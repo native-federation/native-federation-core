@@ -10,6 +10,8 @@
 - Core provides what to watch: the inputs of the last build and the source folders of the
   mappings; the adapter passes them in. Files are watched through their directory, so a save that
   replaces the file is still seen.
+- A tracked file keeps its own directory watch, even under a folder that is watched recursively.
+  Only a polled watch may stand in for it.
 - npm-linked shared packages are polled. This is opt-in (`watchLinkedDeps`), and core says what it
   is not watching.
 - A replayed event is dropped only when the file is provably unchanged. Every ambiguous case is
@@ -25,13 +27,24 @@
   platforms replay events for unchanged files, which keeps a rebuild loop busy. None of this is
   framework-specific, so every adapter would otherwise solve it again.
 - A spurious rebuild is cheaper than a lost edit, so ambiguity resolves toward delivery.
+- A recursive watch does not cover the files under it. Node holds a watch per entry in recursive
+  mode, so a save that replaces a file silences that file for good while new files keep arriving
+  (measured on Node 24, Linux). A watch on the file's own folder keeps reporting it. The overlap
+  this leaves, two watches reporting one save, is deduped by the dirty set and collapsed by
+  `debounceMs`.
 
 ## Rejected
 
 - Running an injected watcher and core's own side by side: it adds API and catches nothing core's
   own watcher misses.
 
+- Letting a recursive folder watch replace the watches of tracked files under it:
+  one rebuild worked, then the file went silent after the first replacing save.
+
 ## Limits
+
+- Watching a mapping's source folder recursively (`sharedMappingDirs`) has the same gap: its files
+  go quiet after their first replacing save. Pass the mapping files as inputs too, or poll.
 
 - Events the platform itself drops, for example under heavy churn, are not recovered.
 

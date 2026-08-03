@@ -39,25 +39,35 @@ export function createNfWatcherCore(
   // A polled watch survives the inode replacement a native one misses (the reason
   // linkedDirs poll at all), so it can stand in for a native watch but never the
   // other way round.
-  const covers = (path: string, poll: boolean): boolean => {
-    for (const [dir, watch] of watchers) {
-      if ((watch.poll || !poll) && isUnderDir(path, dir)) return true;
+  const coversDir = (dir: string, poll: boolean): boolean => {
+    for (const [watched, watch] of watchers) {
+      if ((watch.poll || !poll) && isUnderDir(dir, watched)) return true;
     }
     return false;
   };
 
-  // A recursive watch reports every entry under it, so it supersedes the narrower
-  // watches it covers. Without this a file added before the directory containing it
-  // keeps its own watch and every save there reports twice.
+  // Recursive fs.watch loses a file after a rename-replace save, so only a polled watch
+  // may stand in for a tracked file's directory watch (docs/architecture/file-watcher.md).
+  const coveredByPolled = (file: string): boolean => {
+    for (const [dir, watch] of watchers) {
+      if (watch.poll && isUnderDir(file, dir)) return true;
+    }
+    return false;
+  };
+
+  // A wider watch supersedes the narrower ones it covers -- bounded by the same two
+  // rules: it must be at least as robust as what it replaces.
   const supersede = (dir: string, poll: boolean) => {
-    for (const map of [watchers, fileDirWatchers]) {
-      for (const [key, watch] of map) {
-        if (watch.poll && !poll) continue;
-        if (map === watchers && key === dir) continue;
-        if (!isUnderDir(key, dir)) continue;
-        watch.handle.close();
-        map.delete(key);
-      }
+    for (const [key, watch] of watchers) {
+      if (key === dir || (watch.poll && !poll) || !isUnderDir(key, dir)) continue;
+      watch.handle.close();
+      watchers.delete(key);
+    }
+    if (!poll) return;
+    for (const [key, watch] of fileDirWatchers) {
+      if (!isUnderDir(key, dir)) continue;
+      watch.handle.close();
+      fileDirWatchers.delete(key);
     }
   };
 
@@ -135,7 +145,7 @@ export function createNfWatcherCore(
       for (const p of list) {
         if (io.isDirectory(p)) {
           const dir = dirKey(p);
-          if (watchers.has(dir) || covers(dir, shouldPoll)) continue;
+          if (watchers.has(dir) || coversDir(dir, shouldPoll)) continue;
           try {
             watchers.set(dir, {
               handle: watch(p, { recursive: true, poll }, filename => {
@@ -160,8 +170,7 @@ export function createNfWatcherCore(
           if (identity) lastSeen.set(key, identity);
         }
 
-        // An explicitly watched directory already reports this file recursively.
-        if (covers(key, shouldPoll)) continue;
+        if (coveredByPolled(key)) continue;
         const dir = dirKey(dirname(p));
         if (fileDirWatchers.has(dir)) continue;
         try {
