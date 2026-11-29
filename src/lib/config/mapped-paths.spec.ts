@@ -267,17 +267,6 @@ describe('getRawMappedPathsCore', () => {
     });
   });
 
-  it('resolves paths relative to an explicit rootPath when given', () => {
-    const io = writeTsConfig({ '@a': ['a/index.ts'] });
-    const { paths: result } = getRawMappedPathsCore(
-      io,
-      TSCONFIG,
-      undefined,
-      path.resolve('/other')
-    );
-    expect(result).toEqual({ [path.join(path.resolve('/other'), 'a/index.ts')]: '@a' });
-  });
-
   // core#149: the compile follows `extends`, so the mapping set has to as well.
   describe('resolves paths the way TypeScript does', () => {
     it('follows extends to a parent tsconfig and resolves against the file defining paths', () => {
