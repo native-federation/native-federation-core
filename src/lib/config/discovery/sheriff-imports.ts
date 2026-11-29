@@ -9,7 +9,6 @@ export type GetProjectData = (
 ) => ProjectData;
 
 export interface WorkspaceImports {
-  projectData: ProjectData;
   // sheriff's workspace-relative names, in the order the per-entry merge first inserted them.
   files: readonly string[];
   imports(file: string): readonly ImportEdge[];
@@ -38,7 +37,7 @@ export function sheriffImports(
     files.map(name => [path.join(workspaceRoot, name), toEdges(projectData[name]!, workspaceRoot)])
   );
 
-  return { projectData, files, imports: file => edges.get(file) ?? [] };
+  return { files, imports: file => edges.get(file) ?? [] };
 }
 
 function toEdges(fileInfo: ProjectData[string], workspaceRoot: string): ImportEdge[] {
