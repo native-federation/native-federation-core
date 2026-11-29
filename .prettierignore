@@ -1,3 +1,4 @@
 # Add files here to ignore them from prettier formatting
 /dist
-/coverage
+/coverage# Written by provider-goldens.spec.ts; formatted as the spec writes them
+/src/lib/config/__test-helpers__/discovery-goldens

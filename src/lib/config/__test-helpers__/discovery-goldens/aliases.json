@@ -1,0 +1,48 @@
+{
+  "does not throw on option diagnostics": {
+    "@a": [
+      "a/index.ts"
+    ]
+  },
+  "follows extends into a package": {
+    "@org/ui": [
+      "libs/ui/index.ts"
+    ]
+  },
+  "follows extends to a parent tsconfig and resolves against the file defining paths": {
+    "@org/ui": [
+      "libs/ui/index.ts"
+    ]
+  },
+  "keeps every target of a pattern": {
+    "@a": [
+      "a/first.ts",
+      "a/second.ts"
+    ],
+    "@w/*": [
+      "libs/*/src"
+    ]
+  },
+  "lets a child override the paths it inherits": {
+    "@shell/data": [
+      "apps/shell/src/data/index.ts"
+    ]
+  },
+  "resolves targets against baseUrl": {
+    "@a": [
+      "src/a/index.ts"
+    ]
+  },
+  "skips a key with an empty target list": {
+    "@a": [
+      "a/index.ts"
+    ],
+    "@empty": []
+  },
+  "throws when a relative extends target does not exist": {
+    "error": "Could not resolve the extends chain of tsconfig.json"
+  },
+  "throws when an extended package is not installed": {
+    "error": "Could not resolve the extends chain of tsconfig.json"
+  }
+}

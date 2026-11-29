@@ -31,7 +31,7 @@ function isExternal(specifier: string) {
   return !specifier.startsWith('.') && !path.isAbsolute(specifier);
 }
 
-function parseImports(io: FileReaderPort, file: string): ImportEdge[] {
+export function parseImports(io: FileReaderPort, file: string): ImportEdge[] {
   const edges: ImportEdge[] = [];
   const sourceFile = ts.createSourceFile(file, io.readText(file), ts.ScriptTarget.Latest, true);
 

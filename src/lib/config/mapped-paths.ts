@@ -79,7 +79,7 @@ function resolveTarget(io: FileReaderPort, libPath: string): string {
 
 // Resolved like the compile resolves them: through `extends`, against `baseUrl` or else the
 // tsconfig that defines `paths` (core#149).
-function readAliases(io: FileReaderPort, tsConfigPath: string): AliasMap {
+export function readAliases(io: FileReaderPort, tsConfigPath: string): AliasMap {
   const { config, error } = ts.readConfigFile(tsConfigPath, file => readOrUndefined(io, file));
   if (error) {
     throw new Error(
