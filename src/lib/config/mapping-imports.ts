@@ -6,7 +6,7 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { logger } from '../utils/logger.js';
-import type { AliasMap } from './discovery/provider-shapes.js';
+import type { AliasMap, BindingId } from './discovery/provider-shapes.js';
 
 // The permissive superset of what a mapped lib can spell -- extensionless specifiers, directory
 // indexes, node16's `./x.js` naming `x.ts` -- and it needs no tsconfig.
@@ -23,7 +23,7 @@ const BASE_OPTIONS: ts.CompilerOptions = {
 };
 
 /** Value exports only, keyed by the name an importer spells, resolved past re-export chains. */
-type Surface = Map<string, ts.Symbol>;
+type Surface = Map<string, BindingId>;
 
 /**
  * `complete` false leaves the surface a lower bound: disqualifying for a target, whose names must
@@ -108,6 +108,34 @@ function bindingOf(checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol | null {
   return current;
 }
 
+// Readable, not unique: a class static and a top-level binding, two instantiations of one generic
+// member, or `declare module 'foo'` and `namespace foo` share a declaring file and name.
+function readableId(binding: ts.Symbol): string {
+  const declaration = binding.valueDeclaration ?? binding.declarations?.[0];
+  if (!declaration) return `?#${binding.name}`;
+  const names = [ts.isSourceFile(declaration) ? '*' : binding.name];
+  for (let n = declaration.parent; n; n = n.parent) {
+    if (ts.isModuleDeclaration(n) || ts.isEnumDeclaration(n)) names.unshift(n.name.text);
+  }
+  return `${declaration.getSourceFile().fileName}#${names.join('.')}`;
+}
+
+// A repeat is numbered, so equal ids mean the same symbol within one session.
+function bindingIds(): (binding: ts.Symbol) => BindingId {
+  const ids = new Map<ts.Symbol, BindingId>();
+  const issued = new Set<BindingId>();
+  return binding => {
+    let id = ids.get(binding);
+    if (id !== undefined) return id;
+    const base = readableId(binding);
+    id = base;
+    for (let n = 1; issued.has(id); n++) id = `${base}~${n}`;
+    issued.add(id);
+    ids.set(binding, id);
+    return id;
+  };
+}
+
 function compilerHost(io: FileReaderPort): ts.CompilerHost {
   // The contract lets `readText` throw, and an escaping error fails the bundler's build.
   const readText = (file: string): string | undefined => {
@@ -141,7 +169,12 @@ function compilerHost(io: FileReaderPort): ts.CompilerHost {
   };
 }
 
-function surfaceOf(program: ts.Program, file: string, requireComplete: boolean): Surface | null {
+function surfaceOf(
+  program: ts.Program,
+  idOf: (binding: ts.Symbol) => BindingId,
+  file: string,
+  requireComplete: boolean
+): Surface | null {
   const source = program.getSourceFile(file);
   if (!source) return null;
 
@@ -161,7 +194,7 @@ function surfaceOf(program: ts.Program, file: string, requireComplete: boolean):
     if (audit.ambiguous.get(exported.name)?.has(exported)) continue;
     const binding = bindingOf(checker, exported);
     // Types are erased, so a rewrite carrying one would resolve to undefined at runtime.
-    if (binding && binding.flags & ts.SymbolFlags.Value) surface.set(exported.name, binding);
+    if (binding && binding.flags & ts.SymbolFlags.Value) surface.set(exported.name, idOf(binding));
   }
   return surface;
 }
@@ -192,6 +225,7 @@ export function createAnalysisSession(
   const host = compilerHost(io);
   let program: ts.Program | undefined;
   const surfaces = new Map<string, Surface | null>();
+  const idOf = bindingIds();
 
   const currentProgram = (): ts.Program => (program ??= ts.createProgram(roots, options, host));
 
@@ -205,7 +239,7 @@ export function createAnalysisSession(
       const memo = surfaces.get(key);
       if (memo !== undefined) return memo;
 
-      const value = surfaceOf(currentProgram(), file, complete);
+      const value = surfaceOf(currentProgram(), idOf, file, complete);
       surfaces.set(key, value);
       return value;
     },

@@ -15,13 +15,12 @@
 //   binding id could merge or split what compiler symbol identity keeps apart.
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
-import * as ts from 'typescript';
 import { readAliases } from './mapped-paths.js';
 import { parseImports } from './get-external-imports.js';
 import { createAnalysisSession } from './mapping-imports.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import type { ImportEdge } from './discovery/provider-shapes.js';
+import type { BindingId, ImportEdge } from './discovery/provider-shapes.js';
 import { canonical, GOLDENS, relativeTo } from './__test-helpers__/goldens.js';
 
 describe('alias golden', () => {
@@ -519,32 +518,6 @@ describe('analysis golden', () => {
     },
   };
 
-  // Mirrors mapping-imports.ts's builder: a readable id, numbered when another symbol already holds
-  // it, so equal ids mean the same symbol and `carries` reads the same over ids as over symbols.
-  function bindingIds() {
-    const ids = new Map<ts.Symbol, string>();
-    const issued = new Set<string>();
-    const readable = (s: ts.Symbol): string => {
-      const declaration = s.valueDeclaration ?? s.declarations?.[0];
-      if (!declaration) return `?#${s.name}`;
-      const names = [ts.isSourceFile(declaration) ? '*' : s.name];
-      for (let n = declaration.parent; n; n = n.parent) {
-        if (ts.isModuleDeclaration(n) || ts.isEnumDeclaration(n)) names.unshift(n.name.text);
-      }
-      return `${declaration.getSourceFile().fileName}#${names.join('.')}`;
-    };
-    return (s: ts.Symbol): string => {
-      let id = ids.get(s);
-      if (id !== undefined) return id;
-      const base = readable(s);
-      id = base;
-      for (let n = 1; issued.has(id); n++) id = `${base}~${n}`;
-      issued.add(id);
-      ids.set(s, id);
-      return id;
-    };
-  }
-
   const relId = (id: string) => {
     const at = id.indexOf('#');
     const file = id.slice(0, at);
@@ -562,9 +535,8 @@ describe('analysis golden', () => {
       roots.map(f),
       Object.fromEntries(Object.entries(aliases).map(([k, targets]) => [k, targets.map(f)]))
     );
-    const idOf = bindingIds();
-    const show = (surface: Map<string, ts.Symbol> | null) =>
-      surface && Object.fromEntries([...surface].map(([name, s]) => [name, relId(idOf(s))]));
+    const show = (surface: Map<string, BindingId> | null) =>
+      surface && Object.fromEntries([...surface].map(([name, id]) => [name, relId(id)]));
 
     const asked = [...new Set([...roots, ...Object.keys(files)])]
       .filter(file => !file.endsWith('.json'))

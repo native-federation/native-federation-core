@@ -9,3 +9,6 @@ export interface ImportEdge {
   specifier: string;
   file: string | null;
 }
+
+// Opaque, and compared only within one session, where equal means the same binding.
+export type BindingId = string;
