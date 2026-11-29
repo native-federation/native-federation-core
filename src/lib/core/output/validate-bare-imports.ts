@@ -75,7 +75,8 @@ export function validateBareImports(
   if (!fullReport && previous && findings.length === 0) logger.info('All bare imports resolve.');
 
   const problems = (Object.keys(PROBLEM) as FindingKind[]).flatMap(kind => {
-    const count = findings.filter(f => f.kind === kind && fails(kind)).length;
+    if (!fails(kind)) return [];
+    const count = findings.filter(f => f.kind === kind).length;
     const tag = failsAnyway(kind) ? '' : ' (features.strictImports)';
     return count > 0 ? [PROBLEM[kind](count) + tag] : [];
   });
@@ -162,8 +163,6 @@ function declaredSpecifiers(federationInfo: DenseFederationInfo): Set<string> {
   return declared;
 }
 
-// A shared root decides first: 'process/browser' with 'process' shared is a pruned entry point, not
-// a built-in.
 function explain(
   specifier: string,
   kind: UnresolvedImport['kind'],
@@ -173,7 +172,9 @@ function explain(
   if (kind === 'unlisted-chunk') {
     return (
       'No exposed module or shared record lists this chunk, so the import map has no key for it. ' +
-      'Report this to your build adapter: it must return every file it wrote, chunks included.'
+      'Either nothing imports the files that import it (a worker started with new URL() is ' +
+      'loaded without the import map), or the build adapter did not return the chunk. If ' +
+      'neither applies, report it to Native Federation.'
     );
   }
 
@@ -182,6 +183,8 @@ function explain(
     return `Import the shared mapping '${mapping}' itself, not a subpath.`;
   }
 
+  // A shared root decides before the built-in check: 'process/browser' with 'process' shared is a
+  // pruned entry point, not a built-in.
   const root = inferPackageFromSecondary(specifier);
   if (declared.has(root) || root in config.shared) {
     if (isInSkipList(specifier, config.skip)) {

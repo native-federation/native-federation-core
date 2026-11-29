@@ -321,7 +321,7 @@ describe('findUnresolvedImportsCore', () => {
       ['@nf-internal/chunk-X', ['main.js']],
     ]);
     expect(result[0]!.reason).toContain('No exposed module or shared record lists this chunk');
-    expect(result[0]!.reason).toContain('Report this to your build adapter');
+    expect(result[0]!.reason).toContain('the build adapter did not return the chunk');
   });
 
   it('ignores relative, absolute, URL and computed specifiers', () => {
