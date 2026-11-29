@@ -15,8 +15,8 @@
   in `chunks` every chunk it reaches, `initial` marking its static closure. Nothing else in
   `remoteEntry.json` names a chunk: there is no list per bundle and no bundle name on a record.
 - Core rewrites an import of a chunk to its `@nf-internal` name in every script of a shared bundle,
-  and in the entries of mapping and exposed bundles, a bundle that does not split included. A
-  chunk-to-chunk import in a mapping or exposed bundle stays relative (`./chunk-x.js`).
+  a bundle that does not split included, and in the entries of a mapping or exposed bundle that
+  splits. A chunk-to-chunk import in a mapping or exposed bundle stays relative (`./chunk-x.js`).
 - `build: 'pool'` builds the shared packages of one platform, share scope and `pool` label in one
   bundle, `<platform>-pool-<label>`. Like the combined bundle it keeps every shared specifier bare,
   its members' own subpaths included, so a subpath a member does not publish stays unresolved.

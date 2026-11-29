@@ -84,7 +84,7 @@ export function readImportGraph(
         dynamic: resolveAll(imports.filter(imp => imp.d > -1)),
       };
     } catch {
-      // validateBareImports has reported it.
+      // validateBareImports reports it.
       return none;
     }
   };

@@ -394,7 +394,6 @@ describe('withNativeFederation', () => {
     withNativeFederation({ shared: { 'chart-lib': { ...cfg, preload: true } } });
 
     expect(warn).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
   });
 
   it('normalizes declared packages with the mapping defaults', () => {
