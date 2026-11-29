@@ -10,6 +10,8 @@
 - Every other mapping is a package of its own, with its own config, version and record, published
   under its own import name whatever that name looks like.
 - A declaration is identity only: it does not change how or where the mappings are bundled.
+- `build: 'package'` on an undeclared mapping chooses a bundle, not a package: it builds the
+  mappings under one npm-style name in one bundle, and each still publishes its own record.
 - A mapping record is an ordinary shared record, with `entries` and its own `chunks`
   (see [Chunks](chunks.md)).
 - A declared package cannot set `build`, so it is built in one bundle and publishes one record.

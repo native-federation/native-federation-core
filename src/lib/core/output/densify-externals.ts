@@ -11,13 +11,8 @@ function isDense(entry: SharedInfo | DenseSharedInfo): entry is DenseSharedInfo 
   return 'entries' in entry;
 }
 
-/**
- * Groups a flat `shared` array into {@link DenseSharedInfo} objects: one per shared external,
- * with an `entries` map from each import name to its output file. Entries sharing a parent
- * package but with differing metadata split into separate groups; the build aligns a package's
- * config and version first, so only fields outside them can split. Already-dense entries pass
- * through unchanged.
- */
+// One record per package; a build aligns config and versions first, so differing metadata splits
+// only flat v4 entries the runtime normalizes through ./internal/browser.
 export function densifyExternals(
   shared: Array<SharedInfo | DenseSharedInfo>,
   // The package of each mapping import; any other name is grouped under its npm package.

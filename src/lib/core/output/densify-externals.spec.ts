@@ -118,11 +118,11 @@ describe('densifyExternals', () => {
   });
 
   it('groups entries whose optional fields were added in a different order', () => {
-    const a = { ...flat('rxjs', 'rxjs.js'), bundle: 'browser-shared', pool: 'p' };
+    const a = { ...flat('rxjs', 'rxjs.js'), shareScope: 's', pool: 'p' };
     const b = {
       ...flat('rxjs/operators', 'rxjs-operators.js'),
       pool: 'p',
-      bundle: 'browser-shared',
+      shareScope: 's',
     };
 
     expect(densifyExternals([a, b], new Map())).toHaveLength(1);
