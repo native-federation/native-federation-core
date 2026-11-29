@@ -84,6 +84,18 @@
   "ignores dynamic imports with a computed specifier": {
     "entry.ts": []
   },
+  "keeps a relative import that resolves to nothing": {
+    "entry.ts": [
+      {
+        "file": null,
+        "specifier": "./missing"
+      },
+      {
+        "file": null,
+        "specifier": "dep"
+      }
+    ]
+  },
   "resolves a relative import to a directory index file": {
     "entry.ts": [
       {

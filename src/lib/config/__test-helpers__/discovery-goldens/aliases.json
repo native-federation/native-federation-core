@@ -4,6 +4,12 @@
       "a/index.ts"
     ]
   },
+  "drops an empty target": {
+    "@lone": [],
+    "@x": [
+      "x/index.ts"
+    ]
+  },
   "follows extends into a package": {
     "@org/ui": [
       "libs/ui/index.ts"

@@ -121,6 +121,11 @@ describe('alias golden', () => {
       io: writeTsConfig({ '@a': ['a/first.ts', 'a/second.ts'], '@w/*': ['libs/*/src'] }),
       tsConfig: TSCONFIG,
     },
+    // An absolute map cannot tell '' from the base folder, so the target is dropped.
+    'drops an empty target': {
+      io: writeTsConfig({ '@x': ['', 'x/index.ts'], '@lone': [''] }),
+      tsConfig: TSCONFIG,
+    },
   };
 
   // Only the head of a failure is recorded: the diagnostic text after it is TypeScript's.
@@ -156,6 +161,10 @@ describe('package-edge golden', () => {
         `import { a } from 'react';
          export { b } from '@angular/core';`
       ),
+      entry: 'entry.ts',
+    },
+    'keeps a relative import that resolves to nothing': {
+      io: createMemoryIo().setFile(f('entry.ts'), `import './missing'; import 'dep';`),
       entry: 'entry.ts',
     },
     'detects CommonJS require() specifiers': {
