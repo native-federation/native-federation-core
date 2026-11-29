@@ -73,8 +73,8 @@ export function getUsedDependenciesFactoryCore(
     const workspace = sheriffImports(deps.getProjectData, workspaceRoot, entryFiles);
 
     const usedPackageNames = new Set<string>();
-    for (const fileName of workspace.files) {
-      for (const edge of workspace.imports(path.join(workspaceRoot, fileName))) {
+    for (const { file } of workspace.files) {
+      for (const edge of workspace.imports(file)) {
         if (!edge.file) usedPackageNames.add(edge.specifier);
       }
     }
@@ -87,7 +87,7 @@ export function getUsedDependenciesFactoryCore(
         config.shared ?? {},
         config.platform ?? 'browser'
       ),
-      ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, deps.io),
+      ...resolveUsedMappings(workspace, config.sharedMappings, deps.io),
     };
   };
 }
@@ -169,7 +169,6 @@ function findInstalledPackage(
 
 function resolveUsedMappings(
   workspace: WorkspaceImports,
-  workspaceRoot: string,
   sharedMappings: PathToImport,
   io: FileReaderPort
 ): Pick<UsedDependencies, 'internal' | 'mappingImports'> {
@@ -178,8 +177,7 @@ function resolveUsedMappings(
   const caseOnlyMisses = new Set<string>();
   const specifiersInMappings = new Map<string, string>();
 
-  for (const fileName of workspace.files) {
-    const fullFileName = path.join(workspaceRoot, fileName);
+  for (const { file: fullFileName, name: fileName } of workspace.files) {
     const edges = workspace.imports(fullFileName);
 
     const inMapping = isSharedMapping(fullFileName, sharedMappings);

@@ -6,6 +6,31 @@
 //   and by its specifier (the core#135 spelling).
 // - The .json/.css subpaths are dropped by sheriff's ignoreFileExtensions; only the
 //   preProcessFile backfill sees them, and only inside a mapping.
+import * as path from 'path';
+
+// The node fs calls a spec passes in: the layer rule keeps fs out of files that are not specs.
+export interface WorkspaceFs {
+  mkdtempSync(prefix: string): string;
+  realpathSync(p: string): string;
+  mkdirSync(p: string, options: { recursive: true }): unknown;
+  writeFileSync(p: string, data: string): void;
+  rmSync(p: string, options: { recursive: true; force: true }): void;
+}
+
+export function writeSheriffWorkspace(
+  fs: WorkspaceFs,
+  tmpDir: string,
+  prefix: string
+): { root: string; dispose(): void } {
+  // Realpath'd: sheriff and core both compare resolved paths against this root.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(tmpDir, prefix)));
+  for (const [file, content] of Object.entries(SHERIFF_WORKSPACE)) {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), content);
+  }
+  return { root, dispose: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+
 export const SHERIFF_WORKSPACE: Record<string, string> = {
   'tsconfig.json': JSON.stringify({
     compilerOptions: {
