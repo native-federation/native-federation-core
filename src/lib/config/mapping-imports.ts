@@ -109,7 +109,7 @@ function bindingOf(checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol | null {
 
 // `paths` carries the mappings, so a barrel re-exporting a sibling through its published alias
 // resolves rather than leaving the surface short.
-function createModuleGraph(io: FileReaderPort, paths: ts.MapLike<string[]>) {
+export function createModuleGraph(io: FileReaderPort, paths: ts.MapLike<string[]>) {
   const options: ts.CompilerOptions = { ...BASE_OPTIONS, paths };
   let roots: string[] = [];
   let program: ts.Program | null;
