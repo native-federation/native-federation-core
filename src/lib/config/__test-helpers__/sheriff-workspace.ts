@@ -1,0 +1,59 @@
+// A workspace for real sheriff runs, as path -> content. Specs write it to a temporary folder:
+// sheriff reads the disk itself, so memory io cannot stand in for it.
+//
+// - src/main.ts and src/other.ts are the two entries; both reach src/shared.ts and libs/kit.
+// - libs/ui and libs/kit are mappings; libs/kit/sub is one too, which kit imports both relatively
+//   and by its specifier (the core#135 spelling).
+// - The .json/.css subpaths are dropped by sheriff's ignoreFileExtensions; only the
+//   preProcessFile backfill sees them, and only inside a mapping.
+export const SHERIFF_WORKSPACE: Record<string, string> = {
+  'tsconfig.json': JSON.stringify({
+    compilerOptions: {
+      baseUrl: '.',
+      paths: {
+        '@org/ui': ['libs/ui/index.ts'],
+        '@org/kit': ['libs/kit/index.ts'],
+        '@org/kit/sub': ['libs/kit/sub/index.ts'],
+      },
+    },
+  }),
+  'src/main.ts': [
+    "import { button } from '@org/ui';",
+    "import type { Kit } from '@org/kit';",
+    "import { a } from 'pkg-a';",
+    "import 'missing-pkg';",
+    "import 'pkg-a/styles.css';",
+    "import { helper } from './shared';",
+    "const lazy = () => import('./lazy');",
+    "const cjs = require('cjs-pkg');",
+    'export const main = [button, a, helper, lazy, cjs] as unknown as Kit;',
+  ].join('\n'),
+  'src/lazy.ts': "import 'lazy-pkg';\nexport const lazy = 1;",
+  'src/other.ts': [
+    "import type { Kit } from '@org/kit';",
+    "import { helper } from './shared';",
+    "import 'other-pkg';",
+    'export const other: Kit = { helper };',
+  ].join('\n'),
+  'src/shared.ts': "import 'shared-pkg';\nexport const helper = 1;",
+  'libs/ui/index.ts': [
+    "import theme from '@org/kit/theme.json';",
+    "import 'pkg-a/config.json';",
+    'export const button = theme;',
+  ].join('\n'),
+  'libs/kit/index.ts': [
+    "import 'pkg-a/config.json';",
+    "export * from './sub';",
+    "export * from '@org/kit/sub';",
+    'export type Kit = object;',
+  ].join('\n'),
+  'libs/kit/sub/index.ts': 'export const sub = 1;',
+  'node_modules/pkg-a/package.json': JSON.stringify({
+    name: 'pkg-a',
+    version: '1.0.0',
+    main: 'index.js',
+    types: 'index.d.ts',
+  }),
+  'node_modules/pkg-a/index.js': 'export const a = 1;',
+  'node_modules/pkg-a/index.d.ts': 'export declare const a: number;',
+};
