@@ -5,19 +5,15 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { getUsedDependenciesFactory } from './get-used-dependencies.js';
-import { SHERIFF_WORKSPACE } from './__test-helpers__/sheriff-workspace.js';
+import { writeSheriffWorkspace } from './__test-helpers__/sheriff-workspace.js';
 
 describe('workspace scan on a real sheriff run', () => {
   let root: string;
+  let dispose: () => void;
   let sharedMappings: Record<string, string>;
 
   beforeAll(() => {
-    // Realpath'd: sheriff and core both compare resolved paths against this root.
-    root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nf-workspace-scan-')));
-    for (const [file, content] of Object.entries(SHERIFF_WORKSPACE)) {
-      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-      fs.writeFileSync(path.join(root, file), content);
-    }
+    ({ root, dispose } = writeSheriffWorkspace(fs, os.tmpdir(), 'nf-workspace-scan-'));
     sharedMappings = {
       [path.join(root, 'libs/ui/index.ts')]: '@org/ui',
       [path.join(root, 'libs/kit/index.ts')]: '@org/kit',
@@ -25,9 +21,7 @@ describe('workspace scan on a real sheriff run', () => {
     };
   });
 
-  afterAll(() => {
-    fs.rmSync(root, { recursive: true, force: true });
-  });
+  afterAll(() => dispose());
 
   const scan = (...entries: string[]) =>
     getUsedDependenciesFactory(root, entries)({ sharedMappings });
@@ -56,13 +50,13 @@ describe('workspace scan on a real sheriff run', () => {
   it('reports .json and .css subpaths only from inside a mapping, never as external', () => {
     const used = scan('src/main.ts');
 
-    expect(used.mappingImports).toEqual(
-      new Map([
-        ['@org/kit/theme.json', 'libs/ui/index.ts'],
-        ['pkg-a/config.json', 'libs/ui/index.ts'],
-        ['@org/kit/sub', 'libs/kit/index.ts'],
-      ])
-    );
+    // An array, not a Map: toEqual ignores Map order, and the unresolvable-subpath warning logs
+    // in this order.
+    expect([...used.mappingImports!]).toEqual([
+      ['@org/kit/theme.json', 'libs/ui/index.ts'],
+      ['pkg-a/config.json', 'libs/ui/index.ts'],
+      ['@org/kit/sub', 'libs/kit/index.ts'],
+    ]);
     expect([...used.external].filter(s => /\.(json|css)$/.test(s))).toEqual([]);
   });
 
