@@ -1,4 +1,7 @@
-import { getProjectData as sheriffGetProjectData, type ProjectData } from '@sheriff-arch/sheriff-core';
+import {
+  getProjectData as sheriffGetProjectData,
+  type ProjectData,
+} from '@sheriff-arch/sheriff-core';
 import { sharedPackageJsonRepository } from '../utils/package/package-info.js';
 import { resolveInstalledPackageInfo } from '../utils/package/entry-point-resolver.js';
 import { NOT_EXPORTED } from '../utils/package/exports-resolver.js';
@@ -19,12 +22,7 @@ import { logger } from '../utils/logger.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import * as path from 'path';
 import * as ts from 'typescript';
-
-type GetProjectData = (
-  entryPoint: string,
-  cwd: string,
-  options: { includeExternalLibraries: boolean; includeRawImports: boolean }
-) => ProjectData;
+import { type GetProjectData, sheriffImports } from './discovery/sheriff-imports.js';
 
 export interface UsedDependenciesDeps {
   io: FileReaderPort;
@@ -70,17 +68,7 @@ export function getUsedDependenciesFactoryCore(
       resolveEntryPoint(deps.io, workspaceRoot, entryPoint)
     );
 
-    // Rooted at workspaceRoot because its root-relative results are re-joined onto it below.
-    const fileInfos = entryFiles.reduce(
-      (acc, entryFile) => ({
-        ...acc,
-        ...deps.getProjectData(path.relative(workspaceRoot, entryFile), workspaceRoot, {
-          includeExternalLibraries: true,
-          includeRawImports: true,
-        }),
-      }),
-      {} as ProjectData
-    );
+    const fileInfos = sheriffImports(deps.getProjectData, workspaceRoot, entryFiles).projectData;
 
     const usedPackageNames = new Set<string>();
     for (const fileInfo of Object.values(fileInfos)) {

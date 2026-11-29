@@ -1,0 +1,54 @@
+import { type ProjectData } from '@sheriff-arch/sheriff-core';
+import * as path from 'path';
+import type { ImportEdge } from './provider-shapes.js';
+
+export type GetProjectData = (
+  entryPoint: string,
+  cwd: string,
+  options: { includeExternalLibraries: boolean; includeRawImports: boolean }
+) => ProjectData;
+
+export interface WorkspaceImports {
+  projectData: ProjectData;
+  // sheriff's workspace-relative names, in the order the per-entry merge first inserted them.
+  files: readonly string[];
+  imports(file: string): readonly ImportEdge[];
+}
+
+// sheriff reads the real disk, not the IoPort.
+export function sheriffImports(
+  getProjectData: GetProjectData,
+  workspaceRoot: string,
+  entryFiles: readonly string[]
+): WorkspaceImports {
+  // Rooted at workspaceRoot because its root-relative results are re-joined onto it.
+  const projectData = entryFiles.reduce(
+    (acc, entryFile) => ({
+      ...acc,
+      ...getProjectData(path.relative(workspaceRoot, entryFile), workspaceRoot, {
+        includeExternalLibraries: true,
+        includeRawImports: true,
+      }),
+    }),
+    {} as ProjectData
+  );
+
+  const files = Object.keys(projectData).filter(name => projectData[name]);
+  const edges = new Map(
+    files.map(name => [path.join(workspaceRoot, name), toEdges(projectData[name]!, workspaceRoot)])
+  );
+
+  return { projectData, files, imports: file => edges.get(file) ?? [] };
+}
+
+function toEdges(fileInfo: ProjectData[string], workspaceRoot: string): ImportEdge[] {
+  const resolved = [...new Set(fileInfo.imports ?? [])].flatMap(imp => {
+    const file = path.join(workspaceRoot, imp);
+    // Only canned specs list an import without its specifiers; the resolved path stands in, so
+    // it never equals a mapping name.
+    const raw = fileInfo.rawImports?.[imp];
+    return (raw?.length ? raw : [file]).map(specifier => ({ specifier, file }));
+  });
+  const bare = [...(fileInfo.externalLibraries ?? []), ...(fileInfo.unresolvedImports ?? [])];
+  return [...resolved, ...bare.map(specifier => ({ specifier, file: null }))];
+}
