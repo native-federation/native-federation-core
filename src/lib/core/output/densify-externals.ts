@@ -11,17 +11,12 @@ function isDense(entry: SharedInfo | DenseSharedInfo): entry is DenseSharedInfo 
   return 'entries' in entry;
 }
 
-/**
- * Groups a flat `shared` array into {@link DenseSharedInfo} objects: one per shared external,
- * with an `entries` map from each import name to its output file. Entries sharing a parent
- * package but with differing metadata split into separate groups. Already-dense entries pass
- * through unchanged.
- */
+// One record per package; a build aligns config and versions first, so differing metadata splits
+// only flat v4 entries the runtime normalizes through ./internal/browser.
 export function densifyExternals(
   shared: Array<SharedInfo | DenseSharedInfo>,
-  declaredPackages: ReadonlyMap<string, string>,
-  // An extra grouping key per import name; it splits records but is never written.
-  groupKeys: ReadonlyMap<string, string> = new Map()
+  // The package of each mapping import; any other name is grouped under its npm package.
+  mappingPackages: ReadonlyMap<string, string>
 ): DenseSharedInfo[] {
   const result: DenseSharedInfo[] = [];
   const groupIndex = new Map<string, number>();
@@ -33,12 +28,10 @@ export function densifyExternals(
     }
 
     const { outFileName, packageName, dev, ...meta } = entry;
-    // A declared package publishes one record: its entry points agree, checked before bundling.
-    const parent = declaredPackages.get(packageName) ?? inferPackageFromSecondary(packageName);
+    const parent = mappingPackages.get(packageName) ?? inferPackageFromSecondary(packageName);
     // Denylist, so a field added to SharedInfo later splits groups instead of being dropped.
     const sig = JSON.stringify(meta, Object.keys(meta).sort());
-
-    const key = parent + ' ' + (groupKeys.get(packageName) ?? '') + ' ' + sig;
+    const key = parent + ' ' + sig;
 
     const existing = groupIndex.get(key);
     if (existing === undefined) {
