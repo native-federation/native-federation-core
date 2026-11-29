@@ -18,7 +18,7 @@ import * as path from 'path';
 import * as ts from 'typescript';
 import { readAliases } from './mapped-paths.js';
 import { parseImports } from './get-external-imports.js';
-import { createModuleGraph } from './mapping-imports.js';
+import { createAnalysisSession } from './mapping-imports.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import type { ImportEdge } from './discovery/provider-shapes.js';
@@ -557,11 +557,11 @@ describe('analysis golden', () => {
   function analysisOf({ files, roots, aliases = {} }: Fixture): unknown {
     const io = createMemoryIo();
     for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
-    const graph = createModuleGraph(
+    const session = createAnalysisSession(
       io,
+      roots.map(f),
       Object.fromEntries(Object.entries(aliases).map(([k, targets]) => [k, targets.map(f)]))
     );
-    graph.useRoots(roots.map(f));
     const idOf = bindingIds();
     const show = (surface: Map<string, ts.Symbol> | null) =>
       surface && Object.fromEntries([...surface].map(([name, s]) => [name, relId(idOf(s))]));
@@ -571,8 +571,8 @@ describe('analysis golden', () => {
       .sort();
     const surfaces = asked.map(file => ({
       file,
-      complete: graph.surface(f(file), true),
-      partial: graph.surface(f(file), false),
+      complete: session.exports(f(file), { complete: true }),
+      partial: session.exports(f(file), { complete: false }),
     }));
 
     const carries: Record<string, Record<string, string[]>> = {};
@@ -590,7 +590,7 @@ describe('analysis golden', () => {
       exports: Object.fromEntries(
         surfaces.map(({ file, complete, partial }) => [
           file,
-          { complete: show(complete), partial: show(partial), reaches: graph.reaches(f(file)) },
+          { complete: show(complete), partial: show(partial), reaches: session.reaches(f(file)) },
         ])
       ),
       carries,
