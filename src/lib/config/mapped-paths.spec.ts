@@ -363,6 +363,15 @@ describe('getRawMappedPathsCore', () => {
       expect(Object.values(getRawMappedPathsCore(io, TSCONFIG).paths)).toEqual(['@a']);
     });
 
+    // tsc tries '' as the base folder and falls through to the next target; mapping the base
+    // folder would make the whole workspace one mapping, so the '' target is dropped instead.
+    it('maps a key whose first target is empty to its next target, and skips a lone empty one', () => {
+      const io = writeTsConfig({ '@x': ['', 'x/index.ts'], '@lone': [''] });
+      const { paths, keys } = getRawMappedPathsCore(io, TSCONFIG);
+      expect(paths).toEqual({ [path.join(ROOT, 'x/index.ts')]: '@x' });
+      expect(keys).toEqual(['@x', '@lone']);
+    });
+
     // TS 6 reports a deprecated baseUrl as an error; that is the compile's to raise, not ours.
     it('does not throw on option diagnostics', () => {
       const io = createMemoryIo().setFile(
