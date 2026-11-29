@@ -59,7 +59,7 @@ export function getRawMappedPathsCore(
   const aliases = readAliases(io, rootTsConfigPath);
 
   for (const key in aliases) {
-    // An empty target list is the compile's error to report (TS5066).
+    // No target left: an empty list (TS5066, the compile's to report) or only '' targets.
     const target = aliases[key]![0];
     if (!target) continue;
     if (shareAll || patterns.some(pattern => matchesWildcard(key, pattern))) {
