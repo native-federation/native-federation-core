@@ -13,14 +13,16 @@
   come from the package's main entry, else from its first listed entry point. They are aligned
   once, when the config is normalized, before anything picks a bundle. An entry point that leaves a
   field unset inherits it; one that sets it differently builds, with one warning per package naming
-  the ignored fields. A `version` core derived itself, such as the one `share()` stamps on an
-  `'auto'` entry, is not config and is never reported. `platform` is not package config: an entry
+  the ignored fields. When the main entry sets no `version`, a `version` on another entry point is
+  dropped without being named: one that `share()` stamps on an `'auto'` entry cannot be told from
+  one written by hand. Pin a version on the main entry. `platform` is not package config: an entry
   point keeps its own.
 - Only a `.package()` declaration groups mappings into one package; every other mapping is a
   package of its own (see [Mapping packages](mapping-packages.md)).
 - The version each entry point reads from its own `package.json` is a fact about the record, not
   config, so `remoteEntry.json` assembly aligns it the same way, silently: the record publishes
-  the main entry's `version` and `requiredVersion`, else the first published entry point's.
+  the main entry's `version` and `requiredVersion`, else the first published entry point's, in
+  build order.
 - Only packages of one pool can disagree on `chunks`; the first one listed wins, with a warning.
 - It has one version for all its entry points: the installed one, unless the config pins a
   version. The declared range is a last resort, with a warning. A vendored copy of an installed

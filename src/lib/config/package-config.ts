@@ -45,8 +45,9 @@ function withPackageFields<T extends PackageFields>(own: T, source: T): T {
   return result as T;
 }
 
-// A field the entry leaves unset is inherited, not ignored. share() stamps a version on an 'auto'
-// entry that shareAll() leaves unset; core derived it, so it is no config to ignore.
+// A field the entry leaves unset is inherited, not ignored. With no version on the source, the
+// version share() stamps on an 'auto' entry cannot be told from a hand-written one, so neither is
+// reported.
 function ignoredPackageFields(own: PackageFields, source: PackageFields): PackageConfigField[] {
   return PACKAGE_CONFIG_FIELDS.filter(
     field =>
