@@ -19,7 +19,8 @@
   core never infers coupling.
 - A declared package has one config by construction. Libraries in it that read different versions
   from their own `package.json` publish its main entry's, else its first listed library's, without
-  a warning (see [Shared packages](shared-packages.md)).
+  a warning (see [Shared packages](shared-packages.md)). Set a `version` in `.package()` when they
+  differ.
 
 ## Why
 
