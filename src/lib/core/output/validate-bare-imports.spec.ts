@@ -320,8 +320,8 @@ describe('findUnresolvedImportsCore', () => {
     expect(result.map(r => [r.specifier, r.importers])).toEqual([
       ['@nf-internal/chunk-X', ['main.js']],
     ]);
-    expect(result[0]!.reason).toContain('No exposed module or shared record lists this chunk');
-    expect(result[0]!.reason).toContain('the build adapter did not return the chunk');
+    expect(result[0]!.reason).toContain('No record in remoteEntry.json lists this chunk');
+    expect(result[0]!.reason).toContain('did not return the chunk');
   });
 
   it('ignores relative, absolute, URL and computed specifiers', () => {
@@ -677,7 +677,7 @@ describe('validateBareImports', () => {
       const { config, fedOptions, fedInfo, files } = withUnlistedChunk(false);
 
       expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /^1 chunk\(s\) are listed by no exposed module or shared record\. See the errors above\.$/
+        /^1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
       );
       expect(error).toHaveBeenCalledWith(
         expect.stringContaining("'@nf-internal/chunk-X' will not resolve (imported by 'a.js')")
@@ -690,7 +690,7 @@ describe('validateBareImports', () => {
 
       // The chunk fails without strictImports too, so the message does not blame it.
       expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /^1 chunk\(s\) are listed by no exposed module or shared record\. See the errors above\.$/
+        /^1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
       );
     });
 
@@ -700,7 +700,7 @@ describe('validateBareImports', () => {
       const { config, fedOptions, fedInfo, files } = withUnlistedChunk(true);
 
       expect(() => validateBareImports(config, fedOptions, fedInfo, files, REBUILD)).toThrow(
-        /^1 chunk\(s\) are listed by no exposed module or shared record \(features.strictImports\)\. /
+        /^1 chunk\(s\) not listed in remoteEntry.json \(features.strictImports\)\. /
       );
     });
 
@@ -713,7 +713,7 @@ describe('validateBareImports', () => {
       );
 
       expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features.strictImports\) and 1 chunk\(s\) are listed by no exposed module or shared record\. See the errors above\.$/
+        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features.strictImports\) and 1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
       );
     });
 
@@ -748,7 +748,7 @@ describe('validateBareImports', () => {
       );
 
       expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /^1 chunk\(s\) are listed by no exposed module or shared record\. /
+        /^1 chunk\(s\) not listed in remoteEntry.json\. /
       );
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("'@angular/common/http'"));
       expect(error).toHaveBeenCalledTimes(1);

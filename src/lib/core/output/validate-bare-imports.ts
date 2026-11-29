@@ -87,7 +87,7 @@ export function validateBareImports(
 
 const PROBLEM: Record<FindingKind, (count: number) => string> = {
   unresolved: n => `${n} bare import(s) cannot be resolved from remoteEntry.json`,
-  'unlisted-chunk': n => `${n} chunk(s) are listed by no exposed module or shared record`,
+  'unlisted-chunk': n => `${n} chunk(s) not listed in remoteEntry.json`,
   unparsable: n => `${n} file(s) could not be scanned`,
 };
 
@@ -171,10 +171,9 @@ function explain(
 ): string {
   if (kind === 'unlisted-chunk') {
     return (
-      'No exposed module or shared record lists this chunk, so the import map has no key for it. ' +
-      'Either nothing imports the files that import it (a worker started with new URL() is ' +
-      'loaded without the import map), or the build adapter did not return the chunk. If ' +
-      'neither applies, report it to Native Federation.'
+      'No record in remoteEntry.json lists this chunk. Either nothing imports the file that ' +
+      'imports it (a worker started with new URL() runs without the import map), or the build ' +
+      'adapter did not return the chunk. If neither, report it to Native Federation.'
     );
   }
 
