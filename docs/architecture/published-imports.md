@@ -36,8 +36,8 @@
   configs keep building: a lazy import on a path that is never taken never fails at runtime.
 - An unlisted chunk can never load: only core writes `@nf-internal` names, and the import map
   holds only the chunks an owner lists, so the miss is a build defect, not a config choice: the
-  build adapter did not return the chunk, or a file no owner imports (a worker loaded through
-  `new URL()`) imports it.
+  build adapter did not return the chunk, or a script no owner reaches imports it. Only a shared
+  bundle can hold such a script: elsewhere core rewrites chunk imports in the entries alone.
 - A script the check cannot scan is the only way the chunk-map walk misses an edge, so passing it
   would publish maps that may be incomplete.
 - Specifiers, not importers, are compared across rebuilds because chunks are named after their

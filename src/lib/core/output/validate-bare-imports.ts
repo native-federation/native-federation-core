@@ -172,8 +172,8 @@ function explain(
   if (kind === 'unlisted-chunk') {
     return (
       'No record in remoteEntry.json lists this chunk. Either nothing imports the file that ' +
-      'imports it (a worker started with new URL() runs without the import map), or the build ' +
-      'adapter did not return the chunk. If neither, report it to Native Federation.'
+      'imports it, or the build adapter did not return the chunk. If neither, report it to ' +
+      'Native Federation.'
     );
   }
 
