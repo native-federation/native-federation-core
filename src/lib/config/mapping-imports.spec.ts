@@ -1072,3 +1072,59 @@ describe('createMappingImportResolverCore — a mis-cased mapping key', () => {
     expect(resolve(f('links/ui/src/badge.component'), APP)).toBe('@myorg/ui');
   });
 });
+
+// The analysis program only knows the `sharedMappings` aliases, so an import of any other tsconfig
+// path is unresolved there, and TypeScript resolves every unresolved import to one shared symbol.
+describe('createMappingImportResolverCore — imports the program cannot resolve', () => {
+  const MAPPINGS = {
+    [f('libs/ui/src/index.ts')]: '@myorg/ui',
+    [f('libs/kit/src/index.ts')]: '@myorg/kit',
+  };
+  const APP = f('apps/host/src/app.component.ts');
+
+  beforeEach(() => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // Both sides reach x.ts's own import, so the barrel hands out the same value.
+  it('rewrites an unresolved import x.ts re-exports, behind `export *`', () => {
+    const io = createMemoryIo()
+      .setFile(f('libs/ui/src/index.ts'), `export * from './x';`)
+      .setFile(f('libs/ui/src/x.ts'), `import { env } from '@app/env'; export { env };`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
+  });
+
+  it('rewrites an unresolved import x.ts re-exports, behind a named re-export', () => {
+    const io = createMemoryIo()
+      .setFile(f('libs/ui/src/index.ts'), `export { env } from './x';`)
+      .setFile(f('libs/ui/src/x.ts'), `import { env } from '@app/env'; export { env };`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
+  });
+
+  // Control: through a mapping alias the import resolves, so two files importing the same name
+  // reach one declaration and compare equal.
+  it('rewrites when both sides import the same name through a mapping alias', () => {
+    const io = createMemoryIo()
+      .setFile(f('libs/kit/src/index.ts'), `export class Button {}`)
+      .setFile(f('libs/ui/src/index.ts'), `import './x'; export { Button } from '@myorg/kit';`)
+      .setFile(f('libs/ui/src/x.ts'), `import { Button } from '@myorg/kit'; export { Button };`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
+  });
+
+  // `prototype` has no declarations of its own, yet it is a real binding, not an unresolved one.
+  it('rewrites a `prototype` re-exported from an `export =` class', () => {
+    const io = createMemoryIo()
+      .setFile(f('libs/ui/src/index.ts'), `export * from './x';`)
+      .setFile(f('libs/ui/src/x.ts'), `export { prototype } from './eq';`)
+      .setFile(f('libs/ui/src/eq.ts'), `class E1 {} export = E1;`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
+  });
+});
