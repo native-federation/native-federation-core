@@ -95,12 +95,20 @@ const isTypeOnlyAlias = (s: ts.Symbol): boolean =>
     )
   );
 
+// TypeScript resolves every unresolved import to one shared unknown symbol, which would make any
+// two of them the same binding, so the importing alias stands in as the binding instead.
+const resolvesNowhere = (checker: ts.TypeChecker, alias: ts.Symbol): boolean =>
+  checker.isUnknownSymbol(
+    checker.getImmediateAliasedSymbol(alias) ?? checker.getAliasedSymbol(alias)
+  );
+
 function bindingOf(checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol | null {
   const seen = new Set<ts.Symbol>();
   let current = s;
   while (current.flags & ts.SymbolFlags.Alias && !seen.has(current)) {
     if (isTypeOnlyAlias(current)) return null;
     seen.add(current);
+    if (resolvesNowhere(checker, current)) return current;
     const next = checker.getImmediateAliasedSymbol(current);
     if (!next) return checker.getAliasedSymbol(current);
     current = next;
@@ -194,7 +202,12 @@ function surfaceOf(
     if (audit.ambiguous.get(exported.name)?.has(exported)) continue;
     const binding = bindingOf(checker, exported);
     // Types are erased, so a rewrite carrying one would resolve to undefined at runtime.
-    if (binding && binding.flags & ts.SymbolFlags.Value) surface.set(exported.name, idOf(binding));
+    // An unresolved import cannot tell a type from a value, so it counts as one.
+    const isValue =
+      binding &&
+      (binding.flags & ts.SymbolFlags.Value ||
+        (binding.flags & ts.SymbolFlags.Alias && resolvesNowhere(checker, binding)));
+    if (isValue) surface.set(exported.name, idOf(binding));
   }
   return surface;
 }

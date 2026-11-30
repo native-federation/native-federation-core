@@ -471,9 +471,6 @@
   "an unresolved alias": {
     "carries": {
       "a.ts": {
-        "d.ts": [
-          "Missing"
-        ],
         "index.ts": [
           "Missing"
         ]
@@ -483,23 +480,12 @@
           "Other"
         ]
       },
-      "d.ts": {
-        "a.ts": [
-          "Missing"
-        ],
-        "index.ts": [
-          "Missing"
-        ]
-      },
       "index.ts": {
         "a.ts": [
           "Missing"
         ],
         "b.ts": [
           "Other"
-        ],
-        "d.ts": [
-          "Missing"
         ]
       }
     },
@@ -515,39 +501,39 @@
       },
       "b.ts": {
         "complete": {
-          "Other": "b1"
+          "Other": "b2"
         },
         "partial": {
-          "Other": "b1"
+          "Other": "b2"
         },
         "reaches": true
       },
       "c.ts": {
         "complete": {
-          "Z": "b1"
+          "Z": "b3"
         },
         "partial": {
-          "Z": "b1"
+          "Z": "b3"
         },
         "reaches": true
       },
       "d.ts": {
         "complete": {
-          "Missing": "b1"
+          "Missing": "b4"
         },
         "partial": {
-          "Missing": "b1"
+          "Missing": "b4"
         },
         "reaches": true
       },
       "index.ts": {
         "complete": {
           "Missing": "b1",
-          "Other": "b1"
+          "Other": "b2"
         },
         "partial": {
           "Missing": "b1",
-          "Other": "b1"
+          "Other": "b2"
         },
         "reaches": true
       }
