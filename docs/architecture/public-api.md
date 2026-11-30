@@ -17,9 +17,10 @@
   updating the snapshot on purpose.
 - On `.`, `./config` and `./domain`, removals go through a deprecation and land in a major
   version. A type that appears in a stable signature is stable, whatever entry point exports it.
-- A contract a provider implements (`ModuleNavigator`, `ModuleAnalysis`, `AnalysisSession`,
-  `ImportEdge`) gains no required member and no `kind` value within a major. A type core hands in
-  (`ProviderContext`, `ResolveScope`) may gain fields in a minor.
+- A type a provider implements or returns (`ModuleNavigator`, `ModuleAnalysis`, `AnalysisSession`,
+  `ImportEdge`, `AliasMap`) gains no required member and no `kind` value within a major. A type core
+  hands in (`ProviderContext`, `ResolveScope`) may gain fields in a minor, each safe for an older
+  provider to ignore.
 
 ## Why
 

@@ -9,19 +9,24 @@ export type Resolve = (specifier: string, fromFile: string) => string | null;
 
 export interface ImportEdge {
   specifier: string;
-  /** Always `navigator.resolve(specifier, importer, scope)`. */
+  /** Always `resolve(specifier, <the file passed to imports()>, scope)`; platform separator. */
   file: string | null;
-  /** `'type'` only when the compiled file drops the import; unsure is `'value'`. */
+  /**
+   * `'type'` only when the compiled file drops the import; unsure is `'value'`. A specifier imported
+   * as both gives one edge per kind.
+   */
   kind: 'value' | 'type' | 'asset';
 }
 
 export interface ProviderContext {
   workspaceRoot: string;
+  /** Absolute path of the file `aliases()` reads; `null` means no aliases. */
   aliasSource: string | null;
   /** Absolute path of the tsconfig the build compiles with. */
   tsConfig: string | null;
 }
 
+/** Methods never throw; a factory rejects instead. */
 export interface ModuleNavigator {
   aliases(): AliasMap;
   /** `null` for a package (bare, no alias matches) or an unresolved specifier. */
@@ -36,6 +41,7 @@ export interface ModuleAnalysis {
   session(roots: readonly string[], resolve: Resolve): AnalysisSession;
 }
 
+/** Never throws; it answers from a sync bundler hook. */
 export interface AnalysisSession {
   /**
    * Value exports by name; `null` declines, an empty map means none. With `complete`, every value
