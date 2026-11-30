@@ -535,7 +535,7 @@ describe('analysis golden', () => {
       if (!ordinals.has(id)) ordinals.set(id, `b${ordinals.size + 1}`);
       return ordinals.get(id)!;
     };
-    const show = (surface: Map<string, BindingId> | null) =>
+    const show = (surface: ReadonlyMap<string, BindingId> | null) =>
       surface &&
       Object.fromEntries(
         [...surface]
