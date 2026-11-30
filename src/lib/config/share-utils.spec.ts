@@ -206,8 +206,8 @@ describe('shareCore (end-to-end via injected repository)', () => {
       repo
     );
 
-    expect(rMinor['mylib'].requiredVersion).toBe('^1.2.3');
-    expect(rPatch['mylib'].requiredVersion).toBe('~1.2.3');
+    expect(rMinor['mylib']!.requiredVersion).toBe('^1.2.3');
+    expect(rPatch['mylib']!.requiredVersion).toBe('~1.2.3');
   });
 
   it('overwrites existing simple prefix when range is provided', () => {
@@ -226,7 +226,7 @@ describe('shareCore (end-to-end via injected repository)', () => {
       repo
     );
 
-    expect(result['mylib'].requiredVersion).toBe('~1.2.3');
+    expect(result['mylib']!.requiredVersion).toBe('~1.2.3');
   });
 
   // Same regex as the mapping path: a dash inside the prerelease tag must not defeat it.
@@ -245,7 +245,7 @@ describe('shareCore (end-to-end via injected repository)', () => {
       repo
     );
 
-    expect(result['mylib'].requiredVersion).toBe('^1.0.0-beta.1+sha');
+    expect(result['mylib']!.requiredVersion).toBe('^1.0.0-beta.1+sha');
   });
 
   it('does not change complex ranges when applying auto range', () => {
@@ -264,7 +264,7 @@ describe('shareCore (end-to-end via injected repository)', () => {
       repo
     );
 
-    expect(result['mylib'].requiredVersion).toBe(complex);
+    expect(result['mylib']!.requiredVersion).toBe(complex);
   });
 });
 

@@ -7,6 +7,7 @@ import {
   withStagedExternals,
 } from './federation-cache.js';
 import type { OutputFile, SharedInfo } from '../../domain/core/federation-info.contract.js';
+import type { FederationCache } from '../../domain/core/federation-cache.contract.js';
 
 const browser = (...fileNames: string[]): OutputFile[] =>
   fileNames.map(fileName => ({ fileName, platform: 'browser' }));
@@ -217,7 +218,7 @@ describe('withStagedExternals', () => {
 
   it('does not add a retried run to the previous one', async () => {
     const cache = seeded();
-    const run = async (staged: typeof cache) => {
+    const run = async (staged: FederationCache) => {
       addExternalsToCache(staged, 'browser-shared', {
         externals: [external('new')],
         outputFiles: [],

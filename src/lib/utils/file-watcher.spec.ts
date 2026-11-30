@@ -89,7 +89,7 @@ describe('createNfWatcherCore', () => {
     expect(() => watcher.addPaths(['/a/one.ts', '/b/two.ts', '/c/three.ts'])).not.toThrow();
 
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toContain('/a');
+    expect(warn.mock.calls[0]![0]).toContain('/a');
     expect(debug).toHaveBeenCalledTimes(2);
     warn.mockRestore();
     debug.mockRestore();
