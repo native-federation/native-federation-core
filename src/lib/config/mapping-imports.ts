@@ -225,6 +225,7 @@ export function createAnalysisSession(
   const host = compilerHost(io);
   let program: ts.Program | undefined;
   const surfaces = new Map<string, Surface | null>();
+  // One issuer per program: an id and its ~n suffix mean nothing outside the program it came from.
   const idOf = bindingIds();
 
   const currentProgram = (): ts.Program => (program ??= ts.createProgram(roots, options, host));
