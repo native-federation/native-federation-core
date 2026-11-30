@@ -117,8 +117,11 @@ export function readAliases(io: FileReaderPort, tsConfigPath: string): AliasMap 
 
   const base = path.normalize(pathsBase(options, tsConfigPath));
   for (const [key, targets] of Object.entries(options.paths)) {
-    // An empty substitution would name the whole base folder; it was never a mapping target.
-    aliases[key] = targets.filter(t => t).map(t => path.normalize(path.join(base, t)));
+    // An empty substitution would name the whole base folder; a non-string one is TS5064 for the
+    // compile to report. Neither is a mapping target.
+    aliases[key] = targets
+      .filter((t: unknown) => typeof t === 'string' && t)
+      .map(t => path.normalize(path.join(base, t)));
   }
   return aliases;
 }

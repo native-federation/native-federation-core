@@ -372,6 +372,18 @@ describe('getRawMappedPathsCore', () => {
       expect(keys).toEqual(['@x', '@lone']);
     });
 
+    // TypeScript keeps a non-string target when parsing and reports TS5064 at compile time. Only
+    // the first target used to be read, so a bad later one never threw; it still must not.
+    it('drops a non-string target instead of throwing', () => {
+      const io = createMemoryIo().setFile(
+        TSCONFIG,
+        JSON.stringify({ compilerOptions: { paths: { '@a': ['a/index.ts', 5, null] } } })
+      );
+      expect(getRawMappedPathsCore(io, TSCONFIG).paths).toEqual({
+        [path.join(ROOT, 'a/index.ts')]: '@a',
+      });
+    });
+
     // TS 6 reports a deprecated baseUrl as an error; that is the compile's to raise, not ours.
     it('does not throw on option diagnostics', () => {
       const io = createMemoryIo().setFile(

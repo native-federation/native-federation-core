@@ -116,7 +116,8 @@ describe('alias golden', () => {
       ),
       tsConfig: TSCONFIG,
     },
-    // Not a mapped-paths.spec.ts row: every target is recorded, not only the first one.
+    // Not a mapped-paths.spec.ts row: every target is recorded, not only the first one. Nothing
+    // in 4.x reads past [0] (getRawMappedPathsCore); this pins the full map for the v5 navigator.
     'keeps every target of a pattern': {
       io: writeTsConfig({ '@a': ['a/first.ts', 'a/second.ts'], '@w/*': ['libs/*/src'] }),
       tsConfig: TSCONFIG,
