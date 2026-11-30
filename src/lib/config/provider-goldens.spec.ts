@@ -13,24 +13,7 @@ import { parseImports } from './get-external-imports.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import type { ImportEdge } from './discovery/provider-shapes.js';
-
-const GOLDENS = './__test-helpers__/discovery-goldens';
-
-const relativeTo = (root: string) => (p: string) =>
-  path.relative(root, p).split(path.sep).join('/');
-
-function canonical(value: unknown): string {
-  const sortKeys = (v: unknown): unknown => {
-    if (Array.isArray(v)) return v.map(sortKeys);
-    if (v === null || typeof v !== 'object') return v;
-    return Object.fromEntries(
-      Object.keys(v)
-        .sort()
-        .map(k => [k, sortKeys((v as Record<string, unknown>)[k])])
-    );
-  };
-  return JSON.stringify(sortKeys(value), null, 2) + '\n';
-}
+import { canonical, GOLDENS, relativeTo } from './__test-helpers__/goldens.js';
 
 describe('alias golden', () => {
   const ROOT = path.resolve('/ws');
