@@ -8,8 +8,8 @@
 - 5.0 is the lowest version that has the module resolution core relies on. TypeScript 7 ships
   without the JS API.
 - CI runs the typecheck and the suite a second time with the lowest version of the range
-  installed, so the floor is tested, not assumed: core's source must typecheck on the floor as
-  well as on the version the lockfile pins. Raising the floor is a deliberate change to the range.
+  installed, so the floor is tested, not assumed: core's source and specs must typecheck on the
+  floor as well as on the version the lockfile pins. Raising the floor is a deliberate change to the range.
 
 ## Why
 

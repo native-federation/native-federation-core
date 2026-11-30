@@ -46,7 +46,8 @@ This is a **single-package repository** published as `@softarc/native-federation
   to a mirrored `dist/**/*.js`, preserving `./*.js` import specifiers) then
   `tsc -p tsconfig.build.json` (emits matching `.d.ts` files only).
 - `pnpm typecheck` → `tsc -p tsconfig.build.json --noEmit --emitDeclarationOnly false` (TypeScript
-  5.0 rejects `--noEmit` next to `emitDeclarationOnly`).
+  5.0 rejects `--noEmit` next to `emitDeclarationOnly`), then `tsc -p tsconfig.spec.json --noEmit`
+  for specs and `__test-helpers__`, which the build config excludes and vitest never typechecks.
 - `pnpm lint` → `eslint src`.
 - `pnpm test` → `vitest`, run in CI twice: as is and on the TypeScript floor.
 
