@@ -202,7 +202,7 @@ function surfaceOf(
     if (audit.ambiguous.get(exported.name)?.has(exported)) continue;
     const binding = bindingOf(checker, exported);
     // Types are erased, so a rewrite carrying one would resolve to undefined at runtime.
-    // An unresolved import cannot tell a type from a value, so it counts as one, as before.
+    // An unresolved import cannot tell a type from a value, so it counts as one.
     const isValue =
       binding &&
       (binding.flags & ts.SymbolFlags.Value ||
