@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FederationInfo, SharedInfo } from '../../domain/core/federation-info.contract.js';
+import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
+import type { DenseFederationInfo } from './densify-externals.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 
 vi.mock('./write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));
@@ -21,7 +22,7 @@ const fedOptions = (externals: SharedInfo[]): NormalizedFederationOptions =>
 
 describe('writeFederationOutputs', () => {
   it('hands the federation info to writeFederationInfo', () => {
-    const federationInfo: FederationInfo = { name: 'shell', shared: [], exposes: [] };
+    const federationInfo: DenseFederationInfo = { name: 'shell', shared: [], exposes: [] };
     const options = fedOptions([]);
 
     writeFederationOutputs(federationInfo, options, { mappings: [] });
@@ -37,11 +38,11 @@ describe('writeFederationOutputs', () => {
       flat('@angular/core/rxjs-interop', 'ri.js'),
     ];
     const options = fedOptions(externals);
-    const federationInfo: FederationInfo = {
+    const federationInfo: DenseFederationInfo = {
       name: 'shell',
       shared: [{ packageName: '@angular/core', entries: { '@angular/core': 'core.js' } }],
       exposes: [],
-    } as unknown as FederationInfo;
+    } as unknown as DenseFederationInfo;
 
     writeFederationOutputs(federationInfo, options, { mappings: [] });
 
@@ -91,7 +92,7 @@ describe('writeFederationOutputs', () => {
           chunks: { '@nf-internal/chunk-NUORN2G7': { file: 'chunk-NUORN2G7.js' } },
         },
       ],
-    } as unknown as FederationInfo;
+    } as unknown as DenseFederationInfo;
 
     writeFederationOutputs(federationInfo, options, { mappings: [] });
 
@@ -130,7 +131,7 @@ describe('writeFederationOutputs', () => {
         },
       ],
       exposes: [],
-    } as unknown as FederationInfo;
+    } as unknown as DenseFederationInfo;
 
     writeFederationOutputs(federationInfo, options, { mappings: [] });
 

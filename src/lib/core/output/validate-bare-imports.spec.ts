@@ -2,17 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type {
-  DenseSharedInfo,
-  FederationInfo,
-  OutputFile,
-} from '../../domain/core/federation-info.contract.js';
+import type { DenseSharedInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { prepareSkipList } from '../../config/default-skip-list.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../../utils/logger.js';
+import type { DenseFederationInfo } from './densify-externals.js';
 import { findUnresolvedImportsCore, validateBareImports } from './validate-bare-imports.js';
 
 const OUT = path.resolve('/ws/dist');
@@ -67,7 +64,7 @@ function makeConfig(
   };
 }
 
-function info(overrides: Partial<FederationInfo> = {}): FederationInfo {
+function info(overrides: Partial<DenseFederationInfo> = {}): DenseFederationInfo {
   return { name: 'host', shared: [], exposes: [], ...overrides };
 }
 

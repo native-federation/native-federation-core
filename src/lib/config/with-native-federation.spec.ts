@@ -27,7 +27,10 @@ vi.mock('./mapped-paths.js', () => ({
 import { withNativeFederation } from './with-native-federation.js';
 import { logger } from '../utils/logger.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
-import type { ExternalConfig } from '../domain/config/external-config.contract.js';
+import type {
+  ExternalConfig,
+  NormalizedExternalConfig,
+} from '../domain/config/external-config.contract.js';
 
 describe('withNativeFederation', () => {
   beforeEach(() => {
@@ -320,13 +323,13 @@ describe('withNativeFederation', () => {
 
   // W15: config is per package, like an npm package, not per entry point.
   describe('one config per package', () => {
-    const fields = (cfg: { [key: string]: unknown }) => ({
-      requiredVersion: cfg['requiredVersion'],
-      singleton: cfg['singleton'],
-      strictVersion: cfg['strictVersion'],
-      version: cfg['version'],
-      pool: cfg['pool'],
-    });
+    const fields = ({
+      requiredVersion,
+      singleton,
+      strictVersion,
+      version,
+      pool,
+    }: NormalizedExternalConfig) => ({ requiredVersion, singleton, strictVersion, version, pool });
 
     it("gives every entry point the main entry's config, wherever it is listed", () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);

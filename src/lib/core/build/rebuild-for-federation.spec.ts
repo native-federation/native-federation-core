@@ -364,7 +364,9 @@ describe('rebuildForFederation — exposed chunk closures', () => {
 
     const info = await rebuildForFederation(config(), options, ['a'], ['/src/lib.ts']);
 
-    expect(Object.fromEntries(info.shared.map(s => [s.packageName, s.chunks]))).toEqual({
+    expect(
+      Object.fromEntries(info.shared.map(s => [s.packageName, (s as DenseSharedInfo).chunks]))
+    ).toEqual({
       a: { '@nf-internal/chunk-A': { file: 'chunk-A.js', initial: true } },
       lib: { '@nf-internal/chunk-L': { file: 'chunk-L.js', initial: true } },
     });
