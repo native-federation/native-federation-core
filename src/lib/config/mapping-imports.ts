@@ -199,15 +199,15 @@ function surfaceOf(
   return surface;
 }
 
-function resolve(io: FileReaderPort, rawPath: string): string | null {
+function resolve(host: ts.CompilerHost, rawPath: string): string | null {
   const absolute = path.resolve(rawPath);
   // `resolveModuleName` takes a specifier, not a path, so the last segment is re-spelled
   // relative to its own directory. Always relative, hence BASE_OPTIONS over the session's.
   const from = path.join(path.dirname(absolute), '__nf_resolve__.ts');
   const specifier = './' + path.basename(absolute);
   return (
-    ts.resolveModuleName(specifier, from, BASE_OPTIONS, compilerHost(io)).resolvedModule
-      ?.resolvedFileName ?? null
+    ts.resolveModuleName(specifier, from, BASE_OPTIONS, host).resolvedModule?.resolvedFileName ??
+    null
   );
 }
 
@@ -278,6 +278,7 @@ export function createMappingImportResolverCore(
   sharedMappings: PathToImport,
   io: FileReaderPort
 ): MappingImportResolver {
+  const host = compilerHost(io);
   const aliases: Record<string, string[]> = {};
   for (const [mappedPath, importName] of Object.entries(sharedMappings)) {
     (aliases[importName] ??= []).push(mappedPath);
@@ -297,7 +298,7 @@ export function createMappingImportResolverCore(
   const resolveMappings = () => {
     const resolved = Object.entries(sharedMappings)
       .flatMap(([key, importName]) => {
-        const resolvedKey = resolve(io, key);
+        const resolvedKey = resolve(host, key);
         if (!resolvedKey) return [];
         // A mis-cased key resolves anyway on a case-insensitive fs, then fails every prefix
         // test against the spelling the bundler reports.
@@ -399,7 +400,7 @@ export function createMappingImportResolverCore(
     // Nothing below can rewrite or warn when empty, and the two calls it skips build the program.
     if (reachableFrom.length === 0) return null;
 
-    const target = resolve(io, imported);
+    const target = resolve(host, imported);
     if (!target) return null;
 
     // A file mapped onto its own specifier needs no test, and the one below would wrongly decline
