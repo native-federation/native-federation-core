@@ -6,7 +6,7 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { logger } from '../utils/logger.js';
-import type { AliasMap, BindingId } from './discovery/provider-shapes.js';
+import type { AliasMap, AnalysisSession, BindingId } from '../domain/core/providers.contract.js';
 
 // The permissive superset of what a mapped lib can spell -- extensionless specifiers, directory
 // indexes, node16's `./x.js` naming `x.ts` -- and it needs no tsconfig.
@@ -224,7 +224,8 @@ function resolve(host: ts.CompilerHost, rawPath: string): string | null {
   );
 }
 
-type AnalysisSession = ReturnType<typeof createAnalysisSession>;
+// `reaches` stays here until core walks the navigator's imports itself.
+type MappingAnalysisSession = AnalysisSession & { reaches(file: string): boolean };
 
 // `aliases` carries the mappings, so a barrel re-exporting a sibling through its published alias
 // resolves rather than leaving the surface short. One session per build: its program is built on
@@ -233,7 +234,7 @@ export function createAnalysisSession(
   io: FileReaderPort,
   roots: readonly string[],
   aliases: AliasMap
-) {
+): MappingAnalysisSession {
   const options: ts.CompilerOptions = { ...BASE_OPTIONS, paths: aliases as ts.MapLike<string[]> };
   const host = compilerHost(io);
   let program: ts.Program | undefined;
@@ -364,10 +365,10 @@ export function createMappingImportResolverCore(
    * makes the import rewritable rather than stopping it (#122).
    */
   const warnUnpublished = (
-    session: AnalysisSession,
+    session: MappingAnalysisSession,
     mapping: { entryPoint: string; importName: string } | undefined,
     target: string,
-    targetSurface: Surface | null
+    targetSurface: ReadonlyMap<string, BindingId> | null
   ): void => {
     if (!mapping) return;
 

@@ -20,7 +20,8 @@ import { parseImports } from './get-external-imports.js';
 import { createAnalysisSession } from './mapping-imports.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import type { BindingId, ImportEdge } from './discovery/provider-shapes.js';
+import type { BindingId } from '../domain/core/providers.contract.js';
+import type { ScannedEdge } from './discovery/provider-shapes.js';
 import { canonical, GOLDENS, relativeTo } from './__test-helpers__/goldens.js';
 
 describe('alias golden', () => {
@@ -209,8 +210,8 @@ describe('package-edge golden', () => {
   };
 
   // Every file reachable from the entry -> its edges, in the order the file declares them.
-  function edgesOf({ io, entry }: { io: MemoryIo; entry: string }): Record<string, ImportEdge[]> {
-    const graph: Record<string, ImportEdge[]> = {};
+  function edgesOf({ io, entry }: { io: MemoryIo; entry: string }): Record<string, ScannedEdge[]> {
+    const graph: Record<string, ScannedEdge[]> = {};
     const queue = [f(entry)];
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
       const file = resolveModuleFile(io, next);

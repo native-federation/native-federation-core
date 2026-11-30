@@ -1,6 +1,6 @@
 import { type ProjectData } from '@sheriff-arch/sheriff-core';
 import * as path from 'path';
-import type { ImportEdge } from './provider-shapes.js';
+import type { ScannedEdge } from './provider-shapes.js';
 
 export type GetProjectData = (
   entryPoint: string,
@@ -12,7 +12,7 @@ export interface WorkspaceImports {
   // In the order the per-entry merge first inserted them; `file` is the key imports() takes,
   // `name` is sheriff's workspace-relative spelling of it.
   files: readonly { file: string; name: string }[];
-  imports(file: string): readonly ImportEdge[];
+  imports(file: string): readonly ScannedEdge[];
 }
 
 // sheriff reads the real disk, not the IoPort.
@@ -43,7 +43,7 @@ export function sheriffImports(
   return { files, imports: file => edges.get(file) ?? [] };
 }
 
-function toEdges(fileInfo: ProjectData[string], workspaceRoot: string): ImportEdge[] {
+function toEdges(fileInfo: ProjectData[string], workspaceRoot: string): ScannedEdge[] {
   const resolved = [...new Set(fileInfo.imports ?? [])].flatMap(imp => {
     const file = path.join(workspaceRoot, imp);
     // Only canned specs list an import without its specifiers; the resolved path stands in, so

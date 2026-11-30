@@ -12,7 +12,7 @@ import type {
 import { matchesWildcard } from '../utils/path-patterns.js';
 import { formatDifference } from '../utils/format-list.js';
 import { resolveModuleFile } from '../utils/module-file.js';
-import type { AliasMap } from './discovery/provider-shapes.js';
+import type { AliasMap } from '../domain/core/providers.contract.js';
 
 type SelectionEntry = string | [string[], MappingConfigInput];
 
