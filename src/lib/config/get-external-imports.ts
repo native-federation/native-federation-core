@@ -2,7 +2,7 @@ import * as path from 'path';
 import * as ts from 'typescript';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { resolveModuleFile } from '../utils/module-file.js';
-import type { ImportEdge } from './discovery/provider-shapes.js';
+import type { ScannedEdge } from './discovery/provider-shapes.js';
 
 export function getExternalImportsCore(io: FileReaderPort, entryFilePath: string): string[] {
   const visited = new Set<string>();
@@ -31,8 +31,8 @@ function isExternal(specifier: string) {
   return !specifier.startsWith('.') && !path.isAbsolute(specifier);
 }
 
-export function parseImports(io: FileReaderPort, file: string): ImportEdge[] {
-  const edges: ImportEdge[] = [];
+export function parseImports(io: FileReaderPort, file: string): ScannedEdge[] {
+  const edges: ScannedEdge[] = [];
   const sourceFile = ts.createSourceFile(file, io.readText(file), ts.ScriptTarget.Latest, true);
 
   function addEdge(specifier: string) {

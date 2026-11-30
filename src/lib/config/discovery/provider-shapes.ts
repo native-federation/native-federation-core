@@ -1,14 +1,4 @@
-// The shapes of the v5 navigator contract, internal until they move to ./domain.
+import type { ImportEdge } from '../../domain/core/providers.contract.js';
 
-// Pattern -> every target, absolute.
-export type AliasMap = Readonly<Record<string, readonly string[]>>;
-
-// `file` is where `specifier` resolves from the importing file; null for a package or an
-// unresolved specifier.
-export interface ImportEdge {
-  specifier: string;
-  file: string | null;
-}
-
-// Opaque, and compared only within one session, where equal means the same binding.
-export type BindingId = string;
+// The in-core scanners cannot tell an edge's kind; this goes when providers replace them.
+export type ScannedEdge = Omit<ImportEdge, 'kind'>;

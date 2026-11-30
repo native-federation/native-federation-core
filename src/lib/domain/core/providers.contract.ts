@@ -1,0 +1,64 @@
+/** Pattern -> every target, absolute, in the platform's separator. */
+export type AliasMap = Readonly<Record<string, readonly string[]>>;
+
+export interface ResolveScope {
+  aliases: AliasMap;
+}
+
+/** Core's resolve with the scope already bound; analysis resolves only through it. */
+export type Resolve = (specifier: string, fromFile: string) => string | null;
+
+export interface ImportEdge {
+  specifier: string;
+  /** Always `resolve(specifier, <the file passed to imports()>, scope)`; platform separator. */
+  file: string | null;
+  /**
+   * `'type'` only when the compiled file drops the import; unsure is `'value'`.
+   * `'asset'` for a non-script target (stylesheet, JSON); core never reads its `file`.
+   * A specifier imported as both type and value gives one edge per kind.
+   */
+  kind: 'value' | 'type' | 'asset';
+}
+
+export interface ProviderContext {
+  workspaceRoot: string;
+  /** Absolute path of the file `aliases()` reads; `null` means no aliases. */
+  aliasSource: string | null;
+  /** Absolute path of the tsconfig the build compiles with; `null` means compiler defaults. */
+  tsConfig: string | null;
+}
+
+// Members are properties, not methods, so implementers' parameters are checked strictly.
+
+/** Members never throw; a factory rejects instead. */
+export interface ModuleNavigator {
+  aliases: () => AliasMap;
+  /** `null` for a package (bare, no alias matches) or an unresolved specifier. */
+  resolve: (specifier: string, fromFile: string, scope: ResolveScope) => string | null;
+  /**
+   * Every specifier of the compiled file, in source order: `import()`, `require()` and assets
+   * included, and the imports the compiler injects (`jsx-runtime`, `tslib`).
+   */
+  imports: (file: string, scope: ResolveScope) => readonly ImportEdge[];
+}
+
+/**
+ * Equal ids are the same binding; never compared across sessions.
+ * Every unresolved import is its own binding.
+ */
+export type BindingId = string;
+
+/** Never throws. */
+export interface ModuleAnalysis {
+  session: (roots: readonly string[], resolve: Resolve) => AnalysisSession;
+}
+
+/** Never throws; it answers from a sync bundler hook. */
+export interface AnalysisSession {
+  /**
+   * Value exports by name; `null` declines, an empty map means none.
+   * With `complete`, every value export is listed or the answer is `null`, so an `export *` that
+   * `resolve` cannot follow makes it `null`.
+   */
+  exports: (file: string, options: { complete: boolean }) => ReadonlyMap<string, BindingId> | null;
+}

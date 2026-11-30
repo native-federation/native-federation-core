@@ -32,6 +32,17 @@ export type {
 export { CHUNK_PREFIX, toChunkImport } from './chunk.js';
 export type { FederationCache } from './federation-cache.contract.js';
 export type {
+  AliasMap,
+  AnalysisSession,
+  BindingId,
+  ImportEdge,
+  ModuleAnalysis,
+  ModuleNavigator,
+  ProviderContext,
+  Resolve,
+  ResolveScope,
+} from './providers.contract.js';
+export type {
   /** @deprecated Core never reads a manifest; the orchestrator has its own type. Removed in v5. */
   FederationManifest,
 } from './manifest.contract.js';

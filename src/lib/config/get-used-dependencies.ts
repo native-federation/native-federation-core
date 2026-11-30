@@ -24,7 +24,7 @@ import {
   sheriffImports,
   type WorkspaceImports,
 } from './discovery/sheriff-imports.js';
-import type { ImportEdge } from './discovery/provider-shapes.js';
+import type { ScannedEdge } from './discovery/provider-shapes.js';
 
 export interface UsedDependenciesDeps {
   io: FileReaderPort;
@@ -204,7 +204,7 @@ function resolveUsedMappings(
 }
 
 function bareSpecifiers(
-  edges: readonly ImportEdge[],
+  edges: readonly ScannedEdge[],
   filePath: string,
   io: FileReaderPort
 ): string[] {
