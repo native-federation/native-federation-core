@@ -17,6 +17,9 @@
   updating the snapshot on purpose.
 - On `.`, `./config` and `./domain`, removals go through a deprecation and land in a major
   version. A type that appears in a stable signature is stable, whatever entry point exports it.
+- A contract a provider implements (`ModuleNavigator`, `ModuleAnalysis`, `AnalysisSession`,
+  `ImportEdge`) gains no required member and no `kind` value within a major. A type core hands in
+  (`ProviderContext`, `ResolveScope`) may gain fields in a minor.
 
 ## Why
 
@@ -25,11 +28,13 @@
 - When exports grow without anyone deciding to add them, every helper becomes something someone
   may depend on, and a later cleanup turns into a breaking change. The snapshot makes every
   surface change a reviewed diff.
+- Providers are written against the published types: a new required method or `kind` value breaks
+  every one of them, while a new field core passes in breaks only code that builds the object itself.
 
 ## Limits
 
 - The orchestrator still imports `./internal/browser` under a `^4.8.0` range rather than `~`.
 
 Enforced by: `src/public-api.spec.ts`
-Issues: core#157, core#226
+Issues: core#157, core#163, core#226
 Related: [Build adapter](build-adapter.md), [TypeScript dependency](typescript-dependency.md)
