@@ -17,11 +17,12 @@
   updating the snapshot on purpose.
 - On `.`, `./config` and `./domain`, removals go through a deprecation and land in a major
   version. A type that appears in a stable signature is stable, whatever entry point exports it.
-- Provider contracts are split by direction. What a provider implements or returns
-  (`ModuleNavigator`, `ModuleAnalysis`, `AnalysisSession`, `ImportEdge`, `AliasMap`, `BindingId`) is
-  frozen within a major: no new required member, no new `kind` value, no changed parameter type.
-  What core hands in (`ProviderContext`, `ResolveScope`, `Resolve`, the `exports` options) may gain
-  fields in a minor; from 5.0.0 such a field is optional and safe for a provider to ignore.
+- Provider contracts are split by direction, and the rule binds from 5.0.0; prereleases may still
+  break them. From 5.0.0, what a provider implements or returns (`ModuleNavigator`, `ModuleAnalysis`,
+  `AnalysisSession`, `ImportEdge`, `AliasMap`, `BindingId`) is frozen within the major: no new
+  required member, no new `kind` value, no changed parameter type. What core hands in
+  (`ProviderContext`, `ResolveScope`, `Resolve`, the `exports` options) may gain fields in a minor,
+  each optional and safe for a provider to ignore.
 
 ## Why
 
