@@ -141,7 +141,7 @@ describe('withNativeFederation', () => {
       shared: { react: {} },
     });
 
-    expect(result.shared['react'].platform).toBe('node');
+    expect(result.shared['react']!.platform).toBe('node');
     expect(result.platform).toBe('node');
   });
 
@@ -506,7 +506,7 @@ describe('withNativeFederation', () => {
       shared: { react: { shareScope: 'isolated' } },
     });
 
-    expect(result.shared['react'].shareScope).toBe('isolated');
+    expect(result.shared['react']!.shareScope).toBe('isolated');
   });
 
   it.each([undefined, '', '-'])("throws when build: 'pool' has pool: %j", pool => {
@@ -520,7 +520,7 @@ describe('withNativeFederation', () => {
       shared: { react: { pool: 'critical' } },
     });
 
-    expect(result.shared['react'].pool).toBe('critical');
+    expect(result.shared['react']!.pool).toBe('critical');
   });
 
   it('omits pool when it is not configured', () => {
@@ -528,7 +528,7 @@ describe('withNativeFederation', () => {
       shared: { react: {} },
     });
 
-    expect(result.shared['react'].pool).toBeUndefined();
+    expect(result.shared['react']!.pool).toBeUndefined();
     expect(result.shared['react']).not.toHaveProperty('pool');
   });
 
@@ -537,7 +537,7 @@ describe('withNativeFederation', () => {
       shared: { 'chart-lib': { preload: true } },
     });
 
-    expect(result.shared['chart-lib'].preload).toBe(true);
+    expect(result.shared['chart-lib']!.preload).toBe(true);
   });
 
   // An explicit false and an absent flag must publish the same remoteEntry.json.
@@ -559,7 +559,7 @@ describe('withNativeFederation', () => {
       },
     });
 
-    expect(result.shared['chart-lib/extras'].preload).toBe(true);
+    expect(result.shared['chart-lib/extras']!.preload).toBe(true);
     expect(result.shared['rxjs']).not.toHaveProperty('preload');
   });
 

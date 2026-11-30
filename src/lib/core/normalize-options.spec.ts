@@ -11,6 +11,7 @@ import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { prepareSkipList } from '../config/default-skip-list.js';
 import { logger } from '../utils/logger.js';
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type { NormalizedExternalConfig } from '../domain/config/external-config.contract.js';
 import type { FederationOptions } from '../domain/core/federation-options.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import type { SharedInfo } from '../domain/core/federation-info.contract.js';
@@ -300,7 +301,8 @@ describe('normalizeFederationOptionsCore', () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const config = makeConfig({
-      shared: { keep: {}, drop: {} },
+      // Only the keys matter to the prune.
+      shared: { keep: {} as NormalizedExternalConfig, drop: {} as NormalizedExternalConfig },
       features: { ...makeConfig().features, ignoreUnusedDeps: true },
     });
     // Fake factory: only "keep" is reported used, plus a resolved mapping.
@@ -324,7 +326,10 @@ describe('normalizeFederationOptionsCore', () => {
 
   it('skips the used dependency scan when nothing is shared', async () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
-    const usedDependenciesFactory = vi.fn(() => () => ({ external: new Set(), internal: {} }));
+    const usedDependenciesFactory = vi.fn(() => () => ({
+      external: new Set<string>(),
+      internal: {},
+    }));
     const config = makeConfig({
       shared: {},
       sharedMappings: {},

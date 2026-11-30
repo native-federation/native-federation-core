@@ -510,8 +510,8 @@ describe('characterisation: config forms', () => {
 
   snapshotRow('C4', 'every DEFAULT_SKIP_LIST entry', () => {
     const names = [
-      ...DEFAULT_SKIP_LIST.filter(entry => typeof entry === 'string').map(entry =>
-        entry.replace(/\/$/, '')
+      ...DEFAULT_SKIP_LIST.filter((entry): entry is string => typeof entry === 'string').map(
+        entry => entry.replace(/\/$/, '')
       ),
       '@types/node',
     ];

@@ -12,7 +12,8 @@ function mapOf(code: string, names: string[]): string {
     const segments: SourceMapSegment[] = [];
     names.forEach((name, index) => {
       for (const { index: column } of line.matchAll(new RegExp(`\\b${name}\\b`, 'g'))) {
-        segments.push([column, 0, at, column, index]);
+        // The TypeScript floor (5.0) types a matchAll index as optional.
+        segments.push([column!, 0, at, column!, index]);
       }
     });
     return segments.sort((a, b) => a[0] - b[0]);
