@@ -1,0 +1,1207 @@
+{
+  "a class static under `export =` and a top-level binding of the same name": {
+    "carries": {
+      "eq.ts": {
+        "tgt.ts": [
+          "X"
+        ]
+      },
+      "index.ts": {
+        "t.ts": [
+          "C",
+          "X"
+        ]
+      },
+      "t.ts": {
+        "index.ts": [
+          "C",
+          "X"
+        ]
+      },
+      "tgt.ts": {
+        "eq.ts": [
+          "X"
+        ]
+      }
+    },
+    "exports": {
+      "eq.ts": {
+        "complete": {
+          "X": "b1",
+          "prototype": "b2"
+        },
+        "partial": {
+          "X": "b1",
+          "prototype": "b2"
+        },
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {
+          "C": "b3",
+          "X": "b4",
+          "eqns": "b3",
+          "more": "b5"
+        },
+        "partial": {
+          "C": "b3",
+          "X": "b4",
+          "eqns": "b3",
+          "more": "b5"
+        },
+        "reaches": true
+      },
+      "t.ts": {
+        "complete": {
+          "C": "b3",
+          "X": "b4"
+        },
+        "partial": {
+          "C": "b3",
+          "X": "b4"
+        },
+        "reaches": true
+      },
+      "tgt.ts": {
+        "complete": {
+          "X": "b1"
+        },
+        "partial": {
+          "X": "b1"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "a default export re-exported by name and under another name": {
+    "carries": {
+      "d.ts": {
+        "index.ts": [
+          "default"
+        ]
+      },
+      "index.ts": {
+        "d.ts": [
+          "default"
+        ]
+      }
+    },
+    "exports": {
+      "anon.ts": {
+        "complete": {
+          "default": "b1"
+        },
+        "partial": {
+          "default": "b1"
+        },
+        "reaches": true
+      },
+      "d.ts": {
+        "complete": {
+          "default": "b2"
+        },
+        "partial": {
+          "default": "b2"
+        },
+        "reaches": true
+      },
+      "expr.ts": {
+        "complete": {
+          "default": "b3"
+        },
+        "partial": {
+          "default": "b3"
+        },
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {
+          "D": "b2",
+          "default": "b2"
+        },
+        "partial": {
+          "D": "b2",
+          "default": "b2"
+        },
+        "reaches": true
+      },
+      "ns.ts": {
+        "complete": {
+          "default": "b4"
+        },
+        "partial": {
+          "default": "b4"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "a file that cannot be parsed, or star-exports a CommonJS file": {
+    "carries": {},
+    "exports": {
+      "broken.ts": {
+        "complete": null,
+        "partial": null,
+        "reaches": true
+      },
+      "legacy.js": {
+        "complete": null,
+        "partial": null,
+        "reaches": true
+      },
+      "re.ts": {
+        "complete": {
+          "Own": "b1",
+          "helper": "b2"
+        },
+        "partial": {
+          "Own": "b1",
+          "helper": "b2"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "a function expando under `export =` and a top-level binding of the same name": {
+    "carries": {
+      "a.ts": {
+        "index.ts": [
+          "f",
+          "helper"
+        ]
+      },
+      "index.ts": {
+        "a.ts": [
+          "f",
+          "helper"
+        ]
+      }
+    },
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "f": "b1",
+          "helper": "b2"
+        },
+        "partial": {
+          "f": "b1",
+          "helper": "b2"
+        },
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {
+          "f": "b1",
+          "helper": "b2"
+        },
+        "partial": {
+          "f": "b1",
+          "helper": "b2"
+        },
+        "reaches": true
+      },
+      "x.ts": {
+        "complete": {
+          "helper": "b3"
+        },
+        "partial": {
+          "helper": "b3"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "a named re-export cycle": {
+    "carries": {},
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "A": "b1"
+        },
+        "partial": {
+          "A": "b1"
+        },
+        "reaches": true
+      },
+      "b.ts": {
+        "complete": {},
+        "partial": {},
+        "reaches": true
+      }
+    }
+  },
+  "a namespace or enum member is not the top-level binding of the same name": {
+    "carries": {},
+    "exports": {
+      "index.ts": {
+        "complete": {
+          "A": "b1",
+          "X": "b2"
+        },
+        "partial": {
+          "A": "b1",
+          "X": "b2"
+        },
+        "reaches": true
+      },
+      "t.ts": {
+        "complete": {
+          "A": "b3",
+          "K": "b4",
+          "N": "b5",
+          "X": "b6"
+        },
+        "partial": {
+          "A": "b3",
+          "K": "b4",
+          "N": "b5",
+          "X": "b6"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "a package's .d.ts answers `export * from '<pkg>'`": {
+    "carries": {
+      "index.ts": {
+        "node_modules/pkg/index.d.ts": [
+          "P",
+          "g"
+        ]
+      },
+      "node_modules/pkg/index.d.ts": {
+        "index.ts": [
+          "P",
+          "g"
+        ]
+      }
+    },
+    "exports": {
+      "index.ts": {
+        "complete": {
+          "P": "b1",
+          "Q": "b1",
+          "g": "b2"
+        },
+        "partial": {
+          "P": "b1",
+          "Q": "b1",
+          "g": "b2"
+        },
+        "reaches": true
+      },
+      "node_modules/pkg/index.d.ts": {
+        "complete": {
+          "P": "b1",
+          "g": "b2"
+        },
+        "partial": {
+          "P": "b1",
+          "g": "b2"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "a renamed re-export renamed back carries the original binding": {
+    "carries": {
+      "badge.ts": {
+        "index.ts": [
+          "Badge"
+        ]
+      },
+      "index.ts": {
+        "badge.ts": [
+          "Badge"
+        ],
+        "mid.ts": [
+          "Renamed"
+        ]
+      },
+      "mid.ts": {
+        "index.ts": [
+          "Renamed"
+        ]
+      }
+    },
+    "exports": {
+      "badge.ts": {
+        "complete": {
+          "Badge": "b1"
+        },
+        "partial": {
+          "Badge": "b1"
+        },
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {
+          "Badge": "b1",
+          "Renamed": "b1"
+        },
+        "partial": {
+          "Badge": "b1",
+          "Renamed": "b1"
+        },
+        "reaches": true
+      },
+      "mid.ts": {
+        "complete": {
+          "Renamed": "b1"
+        },
+        "partial": {
+          "Renamed": "b1"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "a sibling mapping re-exported through its published alias": {
+    "carries": {
+      "core/index.ts": {
+        "ui/index.ts": [
+          "Core"
+        ]
+      },
+      "ui/index.ts": {
+        "core/index.ts": [
+          "Core"
+        ]
+      }
+    },
+    "exports": {
+      "core/index.ts": {
+        "complete": {
+          "Core": "b1"
+        },
+        "partial": {
+          "Core": "b1"
+        },
+        "reaches": true
+      },
+      "other/index.ts": {
+        "complete": null,
+        "partial": {},
+        "reaches": true
+      },
+      "ui/index.ts": {
+        "complete": {
+          "Core": "b1",
+          "Ui": "b2"
+        },
+        "partial": {
+          "Core": "b1",
+          "Ui": "b2"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "a star clash shadowed by an explicit export": {
+    "carries": {
+      "a.ts": {
+        "index.ts": [
+          "Dup"
+        ]
+      },
+      "index.ts": {
+        "a.ts": [
+          "Dup"
+        ]
+      }
+    },
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "Dup": "b1"
+        },
+        "partial": {
+          "Dup": "b1"
+        },
+        "reaches": true
+      },
+      "b.ts": {
+        "complete": {
+          "Dup": "b2"
+        },
+        "partial": {
+          "Dup": "b2"
+        },
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {
+          "Dup": "b1"
+        },
+        "partial": {
+          "Dup": "b1"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "an ambient module 'foo' and a namespace foo in one file": {
+    "carries": {},
+    "exports": {
+      "index.ts": {
+        "complete": {
+          "c": "b1"
+        },
+        "partial": {
+          "c": "b1"
+        },
+        "reaches": true
+      },
+      "t.d.ts": {
+        "complete": null,
+        "partial": null,
+        "reaches": true
+      },
+      "x.ts": {
+        "complete": {
+          "c": "b2"
+        },
+        "partial": {
+          "c": "b2"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "an unresolved alias": {
+    "carries": {
+      "a.ts": {
+        "d.ts": [
+          "Missing"
+        ],
+        "index.ts": [
+          "Missing"
+        ]
+      },
+      "b.ts": {
+        "index.ts": [
+          "Other"
+        ]
+      },
+      "d.ts": {
+        "a.ts": [
+          "Missing"
+        ],
+        "index.ts": [
+          "Missing"
+        ]
+      },
+      "index.ts": {
+        "a.ts": [
+          "Missing"
+        ],
+        "b.ts": [
+          "Other"
+        ],
+        "d.ts": [
+          "Missing"
+        ]
+      }
+    },
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "Missing": "b1"
+        },
+        "partial": {
+          "Missing": "b1"
+        },
+        "reaches": true
+      },
+      "b.ts": {
+        "complete": {
+          "Other": "b1"
+        },
+        "partial": {
+          "Other": "b1"
+        },
+        "reaches": true
+      },
+      "c.ts": {
+        "complete": {
+          "Z": "b1"
+        },
+        "partial": {
+          "Z": "b1"
+        },
+        "reaches": true
+      },
+      "d.ts": {
+        "complete": {
+          "Missing": "b1"
+        },
+        "partial": {
+          "Missing": "b1"
+        },
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {
+          "Missing": "b1",
+          "Other": "b1"
+        },
+        "partial": {
+          "Missing": "b1",
+          "Other": "b1"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "collects value declarations carrying an export modifier": {
+    "carries": {},
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "A": "b1",
+          "D": "b2",
+          "b": "b3",
+          "c": "b4"
+        },
+        "partial": {
+          "A": "b1",
+          "D": "b2",
+          "b": "b3",
+          "c": "b4"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "does not carry a default export through `export *`": {
+    "carries": {},
+    "exports": {
+      "badge.ts": {
+        "complete": {
+          "default": "b1"
+        },
+        "partial": {
+          "default": "b1"
+        },
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {},
+        "partial": {},
+        "reaches": true
+      }
+    }
+  },
+  "drops a name two star re-exports disagree on": {
+    "carries": {
+      "a.ts": {
+        "index.ts": [
+          "OnlyA"
+        ]
+      },
+      "b.ts": {
+        "index.ts": [
+          "OnlyB"
+        ]
+      },
+      "index.ts": {
+        "a.ts": [
+          "OnlyA"
+        ],
+        "b.ts": [
+          "OnlyB"
+        ]
+      }
+    },
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "Dup": "b1",
+          "OnlyA": "b2"
+        },
+        "partial": {
+          "Dup": "b1",
+          "OnlyA": "b2"
+        },
+        "reaches": true
+      },
+      "b.ts": {
+        "complete": {
+          "Dup": "b3",
+          "OnlyB": "b4"
+        },
+        "partial": {
+          "Dup": "b3",
+          "OnlyB": "b4"
+        },
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {
+          "OnlyA": "b2",
+          "OnlyB": "b4"
+        },
+        "partial": {
+          "OnlyA": "b2",
+          "OnlyB": "b4"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "export =": {
+    "carries": {},
+    "exports": {
+      "eq1.ts": {
+        "complete": {
+          "prototype": "b1"
+        },
+        "partial": {
+          "prototype": "b1"
+        },
+        "reaches": true
+      },
+      "eq2.ts": {
+        "complete": {
+          "v": "b2"
+        },
+        "partial": {
+          "v": "b2"
+        },
+        "reaches": true
+      },
+      "eq3.ts": {
+        "complete": {
+          "prototype": "b3"
+        },
+        "partial": {
+          "prototype": "b3"
+        },
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {
+          "E1": "b4",
+          "G": "b5",
+          "export=": "b4"
+        },
+        "partial": {
+          "E1": "b4",
+          "G": "b5",
+          "export=": "b4"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "follows `export * from` transitively": {
+    "carries": {
+      "index.ts": {
+        "leaf.ts": [
+          "Leaf"
+        ],
+        "mod.ts": [
+          "Leaf",
+          "Mod"
+        ]
+      },
+      "leaf.ts": {
+        "index.ts": [
+          "Leaf"
+        ],
+        "mod.ts": [
+          "Leaf"
+        ]
+      },
+      "mod.ts": {
+        "index.ts": [
+          "Leaf",
+          "Mod"
+        ],
+        "leaf.ts": [
+          "Leaf"
+        ]
+      }
+    },
+    "exports": {
+      "index.ts": {
+        "complete": {
+          "Leaf": "b1",
+          "Mod": "b2"
+        },
+        "partial": {
+          "Leaf": "b1",
+          "Mod": "b2"
+        },
+        "reaches": true
+      },
+      "leaf.ts": {
+        "complete": {
+          "Leaf": "b1"
+        },
+        "partial": {
+          "Leaf": "b1"
+        },
+        "reaches": true
+      },
+      "mod.ts": {
+        "complete": {
+          "Leaf": "b1",
+          "Mod": "b2"
+        },
+        "partial": {
+          "Leaf": "b1",
+          "Mod": "b2"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "keeps a name two star re-exports agree on": {
+    "carries": {
+      "a.ts": {
+        "b.ts": [
+          "Shared"
+        ],
+        "index.ts": [
+          "Shared"
+        ],
+        "shared.ts": [
+          "Shared"
+        ]
+      },
+      "b.ts": {
+        "a.ts": [
+          "Shared"
+        ],
+        "index.ts": [
+          "Shared"
+        ],
+        "shared.ts": [
+          "Shared"
+        ]
+      },
+      "index.ts": {
+        "a.ts": [
+          "Shared"
+        ],
+        "b.ts": [
+          "Shared"
+        ],
+        "shared.ts": [
+          "Shared"
+        ]
+      },
+      "shared.ts": {
+        "a.ts": [
+          "Shared"
+        ],
+        "b.ts": [
+          "Shared"
+        ],
+        "index.ts": [
+          "Shared"
+        ]
+      }
+    },
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "Shared": "b1"
+        },
+        "partial": {
+          "Shared": "b1"
+        },
+        "reaches": true
+      },
+      "b.ts": {
+        "complete": {
+          "Shared": "b1"
+        },
+        "partial": {
+          "Shared": "b1"
+        },
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {
+          "Shared": "b1"
+        },
+        "partial": {
+          "Shared": "b1"
+        },
+        "reaches": true
+      },
+      "shared.ts": {
+        "complete": {
+          "Shared": "b1"
+        },
+        "partial": {
+          "Shared": "b1"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "merged declarations are one binding": {
+    "carries": {
+      "index.ts": {
+        "merged.ts": [
+          "C",
+          "E",
+          "f"
+        ]
+      },
+      "merged.ts": {
+        "index.ts": [
+          "C",
+          "E",
+          "f"
+        ]
+      }
+    },
+    "exports": {
+      "index.ts": {
+        "complete": {
+          "C": "b1",
+          "E": "b2",
+          "f": "b3"
+        },
+        "partial": {
+          "C": "b1",
+          "E": "b2",
+          "f": "b3"
+        },
+        "reaches": true
+      },
+      "merged.ts": {
+        "complete": {
+          "C": "b1",
+          "E": "b2",
+          "f": "b3"
+        },
+        "partial": {
+          "C": "b1",
+          "E": "b2",
+          "f": "b3"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "names a namespace re-export once and does not inline its contents": {
+    "carries": {},
+    "exports": {
+      "index.ts": {
+        "complete": {
+          "utils": "b1"
+        },
+        "partial": {
+          "utils": "b1"
+        },
+        "reaches": true
+      },
+      "utils.ts": {
+        "complete": {
+          "helper": "b2"
+        },
+        "partial": {
+          "helper": "b2"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "names an `export import` alias": {
+    "carries": {},
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "Alias": "b1"
+        },
+        "partial": {
+          "Alias": "b1"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "names every binding of a destructured export": {
+    "carries": {},
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "a": "b1",
+          "c": "b2",
+          "renamed": "b3"
+        },
+        "partial": {
+          "a": "b1",
+          "c": "b2",
+          "renamed": "b3"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "records the local name of a renaming re-export, not the original": {
+    "carries": {},
+    "exports": {
+      "badge.ts": {
+        "complete": {
+          "Badge": "b1"
+        },
+        "partial": {
+          "Badge": "b1"
+        },
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {
+          "PublicBadge": "b1"
+        },
+        "partial": {
+          "PublicBadge": "b1"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "reports `export default` applied to an expression rather than a declaration": {
+    "carries": {},
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "default": "b1"
+        },
+        "partial": {
+          "default": "b1"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "reports a default export under the name a namespace access would use": {
+    "carries": {},
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "default": "b1"
+        },
+        "partial": {
+          "default": "b1"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "resolves a re-export to a directory index file": {
+    "carries": {
+      "feature/index.ts": {
+        "index.ts": [
+          "Feature"
+        ]
+      },
+      "index.ts": {
+        "feature/index.ts": [
+          "Feature"
+        ]
+      }
+    },
+    "exports": {
+      "feature/index.ts": {
+        "complete": {
+          "Feature": "b1"
+        },
+        "partial": {
+          "Feature": "b1"
+        },
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {
+          "Feature": "b1"
+        },
+        "partial": {
+          "Feature": "b1"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "resolves a re-export to a sibling file before a directory index of the same name": {
+    "carries": {
+      "index.ts": {
+        "thing.js": [
+          "FromFile"
+        ]
+      },
+      "thing.js": {
+        "index.ts": [
+          "FromFile"
+        ]
+      }
+    },
+    "exports": {
+      "index.ts": {
+        "complete": {
+          "FromFile": "b1"
+        },
+        "partial": {
+          "FromFile": "b1"
+        },
+        "reaches": true
+      },
+      "thing.js": {
+        "complete": {
+          "FromFile": "b1"
+        },
+        "partial": {
+          "FromFile": "b1"
+        },
+        "reaches": true
+      },
+      "thing/index.ts": {
+        "complete": null,
+        "partial": null,
+        "reaches": false
+      }
+    }
+  },
+  "returns nothing for a file that cannot be read": {
+    "carries": {},
+    "exports": {
+      "missing.ts": {
+        "complete": null,
+        "partial": null,
+        "reaches": false
+      }
+    }
+  },
+  "skips types, which are erased and would resolve to undefined after a rewrite": {
+    "carries": {
+      "a.ts": {
+        "other.ts": [
+          "Kept"
+        ]
+      },
+      "other.ts": {
+        "a.ts": [
+          "Kept"
+        ]
+      }
+    },
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "Kept": "b1"
+        },
+        "partial": {
+          "Kept": "b1"
+        },
+        "reaches": true
+      },
+      "other.ts": {
+        "complete": {
+          "AlsoGone": "b2",
+          "Kept": "b1"
+        },
+        "partial": {
+          "AlsoGone": "b2",
+          "Kept": "b1"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "terminates on a re-export cycle": {
+    "carries": {
+      "a.ts": {
+        "b.ts": [
+          "A",
+          "B"
+        ]
+      },
+      "b.ts": {
+        "a.ts": [
+          "A",
+          "B"
+        ]
+      }
+    },
+    "exports": {
+      "a.ts": {
+        "complete": {
+          "A": "b1",
+          "B": "b2"
+        },
+        "partial": {
+          "A": "b1",
+          "B": "b2"
+        },
+        "reaches": true
+      },
+      "b.ts": {
+        "complete": {
+          "A": "b1",
+          "B": "b2"
+        },
+        "partial": {
+          "A": "b1",
+          "B": "b2"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "two instantiations of one generic property": {
+    "carries": {},
+    "exports": {
+      "a.d.ts": {
+        "complete": {},
+        "partial": {},
+        "reaches": true
+      },
+      "b.d.ts": {
+        "complete": {},
+        "partial": {},
+        "reaches": true
+      },
+      "box.d.ts": {
+        "complete": {},
+        "partial": {},
+        "reaches": true
+      },
+      "index.ts": {
+        "complete": {
+          "value": "b1"
+        },
+        "partial": {
+          "value": "b1"
+        },
+        "reaches": true
+      },
+      "x.ts": {
+        "complete": {
+          "value": "b2"
+        },
+        "partial": {
+          "value": "b2"
+        },
+        "reaches": true
+      }
+    }
+  },
+  "under-reports rather than guessing at a bare re-export": {
+    "carries": {},
+    "exports": {
+      "index.ts": {
+        "complete": null,
+        "partial": {
+          "Own": "b1"
+        },
+        "reaches": true
+      }
+    }
+  }
+}
