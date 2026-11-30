@@ -7,7 +7,7 @@ import {
   resolveExportsEntry,
 } from './exports-resolver.js';
 import type { ExportEntry, PackageInfo } from '../../domain/utils/package-json.contract.js';
-import { exported } from './__test-helpers__/exported.js';
+import { asExported } from './__test-helpers__/as-exported.js';
 
 const info: PackageInfo = { packageName: 'p', entryPoint: '/pkg', version: '1.0.0', esm: false };
 
@@ -46,27 +46,27 @@ describe('replaceGlob', () => {
 describe('findOptimalExport', () => {
   it('joins a string target onto the entry point', () => {
     const result = findOptimalExport('./index.js', info, 'browser');
-    expect(exported(result)?.entryPoint).toBe(path.join('/pkg', './index.js'));
+    expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './index.js'));
   });
 
   it('prefers an ESM condition and marks the result esm', () => {
     const result = findOptimalExport({ require: './cjs.js', import: './esm.js' }, info, 'browser');
-    expect(exported(result)?.entryPoint).toBe(path.join('/pkg', './esm.js'));
-    expect(exported(result)?.esm).toBe(true);
+    expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './esm.js'));
+    expect(asExported(result)?.esm).toBe(true);
   });
 
   it('falls back to default, ignoring types', () => {
     const result = findOptimalExport({ types: './t.d.ts', default: './d.js' }, info, 'browser');
-    expect(exported(result)?.entryPoint).toBe(path.join('/pkg', './d.js'));
+    expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './d.js'));
   });
 
   // Before the platform narrowing the browser entry took './n.js', the first non-types key.
   it("falls back to the first non-types key, skipping the other platform's", () => {
     const target = { types: './t.d.ts', node: './n.js', browser: './b.js' };
-    expect(exported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
+    expect(asExported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
       path.join('/pkg', './b.js')
     );
-    expect(exported(findOptimalExport(target, info, 'node'))?.entryPoint).toBe(
+    expect(asExported(findOptimalExport(target, info, 'node'))?.entryPoint).toBe(
       path.join('/pkg', './n.js')
     );
   });
@@ -85,7 +85,7 @@ describe('findOptimalExport', () => {
 
   it('moves past an ESM condition that holds only the other platform', () => {
     const target = { import: { node: './n.mjs' }, default: './d.js' };
-    expect(exported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
+    expect(asExported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
       path.join('/pkg', './d.js')
     );
   });
@@ -97,7 +97,7 @@ describe('findOptimalExport', () => {
       entryPoint: path.join('/pkg', './b.js'),
       esm: false,
     });
-    expect(exported(findOptimalExport(target, info, 'node'))?.entryPoint).toBe(
+    expect(asExported(findOptimalExport(target, info, 'node'))?.entryPoint).toBe(
       path.join('/pkg', './n.mjs')
     );
   });
@@ -109,17 +109,17 @@ describe('findOptimalExport', () => {
 
   it('prefers default over a platform key listed before it', () => {
     const result = findOptimalExport({ node: './n.js', default: './d.js' }, info, 'browser');
-    expect(exported(result)?.entryPoint).toBe(path.join('/pkg', './d.js'));
+    expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './d.js'));
   });
 
   // Core has no set of active conditions: a custom key or `require` is taken when nothing
   // better resolves, where Node takes the platform key or nothing.
   it('takes an unknown condition listed first over a platform key', () => {
     const target = { 'react-native': './rn.js', browser: './b.js', node: './n.js' };
-    expect(exported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
+    expect(asExported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
       path.join('/pkg', './rn.js')
     );
-    expect(exported(findOptimalExport(target, info, 'node'))?.entryPoint).toBe(
+    expect(asExported(findOptimalExport(target, info, 'node'))?.entryPoint).toBe(
       path.join('/pkg', './rn.js')
     );
   });
@@ -132,7 +132,7 @@ describe('findOptimalExport', () => {
   // Node throws ERR_INVALID_PACKAGE_CONFIG on a numeric key; core reads it as a condition name.
   it('reads a numeric key as a condition name', () => {
     const target = { 0: './zero.js' } as unknown as ExportEntry;
-    expect(exported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
+    expect(asExported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
       path.join('/pkg', './zero.js')
     );
   });
@@ -143,7 +143,7 @@ describe('findOptimalExport', () => {
       info,
       'browser'
     );
-    expect(exported(result)?.entryPoint).toBe(path.join('/pkg', './w.js'));
+    expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './w.js'));
   });
 
   it('applies the same order inside a nested ESM condition', () => {
@@ -157,7 +157,7 @@ describe('findOptimalExport', () => {
 
   it('resolves the first element of an array target', () => {
     const result = findOptimalExport(['./first.js', './second.js'], info, 'browser');
-    expect(exported(result)?.entryPoint).toBe(path.join('/pkg', './first.js'));
+    expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './first.js'));
   });
 });
 
@@ -173,12 +173,12 @@ describe('findOptimalExport with an array target', () => {
     ['a URL', 'https://example.com/index.js'],
   ])('skips %s to the next valid target', (_, invalid) => {
     const result = findOptimalExport([invalid, './valid.js'], info, 'browser');
-    expect(exported(result)?.entryPoint).toBe(path.join('/pkg', './valid.js'));
+    expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './valid.js'));
   });
 
   it('skips a conditions object that resolves nothing', () => {
     const result = findOptimalExport([{ types: './t.d.ts' }, './valid.js'], info, 'browser');
-    expect(exported(result)?.entryPoint).toBe(path.join('/pkg', './valid.js'));
+    expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './valid.js'));
   });
 
   it('is not exported when no element is a valid target', () => {
@@ -194,7 +194,7 @@ describe('findOptimalExport with an array target', () => {
       [{ default: '../o.mjs' }, './x.mjs'],
     ],
   ])('skips %s to the next element', (_, target) => {
-    expect(exported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
+    expect(asExported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
       path.join('/pkg', './x.mjs')
     );
   });
@@ -207,13 +207,13 @@ describe('findOptimalExport with an array target', () => {
 // Core works with file paths, not URLs; see package-resolution.md#differences-from-node.
 describe('findOptimalExport with a target Node reads as a URL', () => {
   it('keeps a backslash in a valid target as part of the file name', () => {
-    expect(exported(findOptimalExport('./a\\b.js', info, 'browser'))?.entryPoint).toBe(
+    expect(asExported(findOptimalExport('./a\\b.js', info, 'browser'))?.entryPoint).toBe(
       path.join('/pkg', './a\\b.js')
     );
   });
 
   it('does not decode a percent-encoded segment', () => {
-    expect(exported(findOptimalExport('./%2e%2e/x.js', info, 'browser'))?.entryPoint).toBe(
+    expect(asExported(findOptimalExport('./%2e%2e/x.js', info, 'browser'))?.entryPoint).toBe(
       path.join('/pkg', './%2e%2e/x.js')
     );
   });
@@ -258,7 +258,8 @@ describe('findOptimalExport with a null target', () => {
 
   it('still takes a matching condition before default: null', () => {
     expect(
-      exported(findOptimalExport({ browser: './b.js', default: null }, info, 'browser'))?.entryPoint
+      asExported(findOptimalExport({ browser: './b.js', default: null }, info, 'browser'))
+        ?.entryPoint
     ).toBe(path.join('/pkg', './b.js'));
   });
 });

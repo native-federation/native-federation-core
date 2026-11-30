@@ -77,10 +77,7 @@ describe('getRawMappedPathsCore', () => {
   it('returns the declared selection, also when the tsconfig has no paths', () => {
     const selection: SharedMappingEntry[] = ['@a', [['@b/*'], { singleton: false }]];
     const withPaths = writeTsConfig({ '@a': ['a/index.ts'] });
-    expect(getRawMappedPathsCore(withPaths, TSCONFIG, [...selection]).patterns).toEqual([
-      '@a',
-      '@b/*',
-    ]);
+    expect(getRawMappedPathsCore(withPaths, TSCONFIG, selection).patterns).toEqual(['@a', '@b/*']);
     expect(getRawMappedPathsCore(writeTsConfig(undefined), TSCONFIG, ['@a']).patterns).toEqual([
       '@a',
     ]);

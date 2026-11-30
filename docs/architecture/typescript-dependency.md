@@ -9,7 +9,8 @@
   without the JS API.
 - CI runs the typecheck and the suite a second time with the lowest version of the range
   installed, so the floor is tested, not assumed: core's source and specs must typecheck on the
-  floor as well as on the version the lockfile pins. Raising the floor is a deliberate change to the range.
+  floor as well as on the version the lockfile pins. Raising the floor is a deliberate change to
+  the range.
 
 ## Why
 
