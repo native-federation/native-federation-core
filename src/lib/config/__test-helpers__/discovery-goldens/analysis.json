@@ -2,80 +2,72 @@
   "a class static under `export =` and a top-level binding of the same name": {
     "carries": {
       "eq.ts": {
-        "index.ts": [],
-        "t.ts": [],
         "tgt.ts": [
           "X"
         ]
       },
       "index.ts": {
-        "eq.ts": [],
         "t.ts": [
           "C",
           "X"
-        ],
-        "tgt.ts": []
+        ]
       },
       "t.ts": {
-        "eq.ts": [],
         "index.ts": [
           "C",
           "X"
-        ],
-        "tgt.ts": []
+        ]
       },
       "tgt.ts": {
         "eq.ts": [
           "X"
-        ],
-        "index.ts": [],
-        "t.ts": []
+        ]
       }
     },
     "exports": {
       "eq.ts": {
         "complete": {
-          "X": "t.ts#X",
-          "prototype": "?#prototype"
+          "X": "b1",
+          "prototype": "b2"
         },
         "partial": {
-          "X": "t.ts#X",
-          "prototype": "?#prototype"
+          "X": "b1",
+          "prototype": "b2"
         },
         "reaches": true
       },
       "index.ts": {
         "complete": {
-          "C": "t.ts#C",
-          "X": "t.ts#X~1",
-          "eqns": "t.ts#C",
-          "more": "tgt.ts#*"
+          "C": "b3",
+          "X": "b4",
+          "eqns": "b3",
+          "more": "b5"
         },
         "partial": {
-          "C": "t.ts#C",
-          "X": "t.ts#X~1",
-          "eqns": "t.ts#C",
-          "more": "tgt.ts#*"
+          "C": "b3",
+          "X": "b4",
+          "eqns": "b3",
+          "more": "b5"
         },
         "reaches": true
       },
       "t.ts": {
         "complete": {
-          "C": "t.ts#C",
-          "X": "t.ts#X~1"
+          "C": "b3",
+          "X": "b4"
         },
         "partial": {
-          "C": "t.ts#C",
-          "X": "t.ts#X~1"
+          "C": "b3",
+          "X": "b4"
         },
         "reaches": true
       },
       "tgt.ts": {
         "complete": {
-          "X": "t.ts#X"
+          "X": "b1"
         },
         "partial": {
-          "X": "t.ts#X"
+          "X": "b1"
         },
         "reaches": true
       }
@@ -83,86 +75,62 @@
   },
   "a default export re-exported by name and under another name": {
     "carries": {
-      "anon.ts": {
-        "d.ts": [],
-        "expr.ts": [],
-        "index.ts": [],
-        "ns.ts": []
-      },
       "d.ts": {
-        "anon.ts": [],
-        "expr.ts": [],
         "index.ts": [
           "default"
-        ],
-        "ns.ts": []
-      },
-      "expr.ts": {
-        "anon.ts": [],
-        "d.ts": [],
-        "index.ts": [],
-        "ns.ts": []
+        ]
       },
       "index.ts": {
-        "anon.ts": [],
         "d.ts": [
           "default"
-        ],
-        "expr.ts": [],
-        "ns.ts": []
-      },
-      "ns.ts": {
-        "anon.ts": [],
-        "d.ts": [],
-        "expr.ts": [],
-        "index.ts": []
+        ]
       }
     },
     "exports": {
       "anon.ts": {
         "complete": {
-          "default": "anon.ts#default"
+          "default": "b1"
         },
         "partial": {
-          "default": "anon.ts#default"
+          "default": "b1"
         },
         "reaches": true
       },
       "d.ts": {
         "complete": {
-          "default": "d.ts#default"
+          "default": "b2"
         },
         "partial": {
-          "default": "d.ts#default"
+          "default": "b2"
         },
         "reaches": true
       },
       "expr.ts": {
         "complete": {
-          "default": "expr.ts#default"
+          "default": "b3"
         },
         "partial": {
-          "default": "expr.ts#default"
+          "default": "b3"
         },
         "reaches": true
       },
       "index.ts": {
         "complete": {
-          "D": "d.ts#default",
-          "default": "d.ts#default"
+          "D": "b2",
+          "default": "b2"
         },
         "partial": {
-          "D": "d.ts#default",
-          "default": "d.ts#default"
+          "D": "b2",
+          "default": "b2"
         },
         "reaches": true
       },
       "ns.ts": {
         "complete": {
-          "default": "anon.ts#*"
+          "default": "b4"
         },
         "partial": {
-          "default": "anon.ts#*"
+          "default": "b4"
         },
         "reaches": true
       }
@@ -183,12 +151,12 @@
       },
       "re.ts": {
         "complete": {
-          "Own": "re.ts#Own",
-          "helper": "legacy.js#helper"
+          "Own": "b1",
+          "helper": "b2"
         },
         "partial": {
-          "Own": "re.ts#Own",
-          "helper": "legacy.js#helper"
+          "Own": "b1",
+          "helper": "b2"
         },
         "reaches": true
       }
@@ -200,71 +168,58 @@
         "index.ts": [
           "f",
           "helper"
-        ],
-        "x.ts": []
+        ]
       },
       "index.ts": {
         "a.ts": [
           "f",
           "helper"
-        ],
-        "x.ts": []
-      },
-      "x.ts": {
-        "a.ts": [],
-        "index.ts": []
+        ]
       }
     },
     "exports": {
       "a.ts": {
         "complete": {
-          "f": "a.ts#f",
-          "helper": "a.ts#helper"
+          "f": "b1",
+          "helper": "b2"
         },
         "partial": {
-          "f": "a.ts#f",
-          "helper": "a.ts#helper"
+          "f": "b1",
+          "helper": "b2"
         },
         "reaches": true
       },
       "index.ts": {
         "complete": {
-          "f": "a.ts#f",
-          "helper": "a.ts#helper"
+          "f": "b1",
+          "helper": "b2"
         },
         "partial": {
-          "f": "a.ts#f",
-          "helper": "a.ts#helper"
+          "f": "b1",
+          "helper": "b2"
         },
         "reaches": true
       },
       "x.ts": {
         "complete": {
-          "helper": "a.ts#helper~1"
+          "helper": "b3"
         },
         "partial": {
-          "helper": "a.ts#helper~1"
+          "helper": "b3"
         },
         "reaches": true
       }
     }
   },
   "a named re-export cycle": {
-    "carries": {
-      "a.ts": {
-        "b.ts": []
-      },
-      "b.ts": {
-        "a.ts": []
-      }
-    },
+    "carries": {},
     "exports": {
       "a.ts": {
         "complete": {
-          "A": "a.ts#A"
+          "A": "b1"
         },
         "partial": {
-          "A": "a.ts#A"
+          "A": "b1"
         },
         "reaches": true
       },
@@ -276,38 +231,31 @@
     }
   },
   "a namespace or enum member is not the top-level binding of the same name": {
-    "carries": {
-      "index.ts": {
-        "t.ts": []
-      },
-      "t.ts": {
-        "index.ts": []
-      }
-    },
+    "carries": {},
     "exports": {
       "index.ts": {
         "complete": {
-          "A": "t.ts#K.A",
-          "X": "t.ts#N.X"
+          "A": "b1",
+          "X": "b2"
         },
         "partial": {
-          "A": "t.ts#K.A",
-          "X": "t.ts#N.X"
+          "A": "b1",
+          "X": "b2"
         },
         "reaches": true
       },
       "t.ts": {
         "complete": {
-          "A": "t.ts#A",
-          "K": "t.ts#K",
-          "N": "t.ts#N",
-          "X": "t.ts#X"
+          "A": "b3",
+          "K": "b4",
+          "N": "b5",
+          "X": "b6"
         },
         "partial": {
-          "A": "t.ts#A",
-          "K": "t.ts#K",
-          "N": "t.ts#N",
-          "X": "t.ts#X"
+          "A": "b3",
+          "K": "b4",
+          "N": "b5",
+          "X": "b6"
         },
         "reaches": true
       }
@@ -331,25 +279,25 @@
     "exports": {
       "index.ts": {
         "complete": {
-          "P": "node_modules/pkg/index.d.ts#P",
-          "Q": "node_modules/pkg/index.d.ts#P",
-          "g": "node_modules/pkg/index.d.ts#g"
+          "P": "b1",
+          "Q": "b1",
+          "g": "b2"
         },
         "partial": {
-          "P": "node_modules/pkg/index.d.ts#P",
-          "Q": "node_modules/pkg/index.d.ts#P",
-          "g": "node_modules/pkg/index.d.ts#g"
+          "P": "b1",
+          "Q": "b1",
+          "g": "b2"
         },
         "reaches": true
       },
       "node_modules/pkg/index.d.ts": {
         "complete": {
-          "P": "node_modules/pkg/index.d.ts#P",
-          "g": "node_modules/pkg/index.d.ts#g"
+          "P": "b1",
+          "g": "b2"
         },
         "partial": {
-          "P": "node_modules/pkg/index.d.ts#P",
-          "g": "node_modules/pkg/index.d.ts#g"
+          "P": "b1",
+          "g": "b2"
         },
         "reaches": true
       }
@@ -360,8 +308,7 @@
       "badge.ts": {
         "index.ts": [
           "Badge"
-        ],
-        "mid.ts": []
+        ]
       },
       "index.ts": {
         "badge.ts": [
@@ -372,7 +319,6 @@
         ]
       },
       "mid.ts": {
-        "badge.ts": [],
         "index.ts": [
           "Renamed"
         ]
@@ -381,30 +327,30 @@
     "exports": {
       "badge.ts": {
         "complete": {
-          "Badge": "badge.ts#Badge"
+          "Badge": "b1"
         },
         "partial": {
-          "Badge": "badge.ts#Badge"
+          "Badge": "b1"
         },
         "reaches": true
       },
       "index.ts": {
         "complete": {
-          "Badge": "badge.ts#Badge",
-          "Renamed": "badge.ts#Badge"
+          "Badge": "b1",
+          "Renamed": "b1"
         },
         "partial": {
-          "Badge": "badge.ts#Badge",
-          "Renamed": "badge.ts#Badge"
+          "Badge": "b1",
+          "Renamed": "b1"
         },
         "reaches": true
       },
       "mid.ts": {
         "complete": {
-          "Renamed": "badge.ts#Badge"
+          "Renamed": "b1"
         },
         "partial": {
-          "Renamed": "badge.ts#Badge"
+          "Renamed": "b1"
         },
         "reaches": true
       }
@@ -417,10 +363,6 @@
           "Core"
         ]
       },
-      "other/index.ts": {
-        "core/index.ts": [],
-        "ui/index.ts": []
-      },
       "ui/index.ts": {
         "core/index.ts": [
           "Core"
@@ -430,10 +372,10 @@
     "exports": {
       "core/index.ts": {
         "complete": {
-          "Core": "core/index.ts#Core"
+          "Core": "b1"
         },
         "partial": {
-          "Core": "core/index.ts#Core"
+          "Core": "b1"
         },
         "reaches": true
       },
@@ -444,12 +386,12 @@
       },
       "ui/index.ts": {
         "complete": {
-          "Core": "core/index.ts#Core",
-          "Ui": "ui/index.ts#Ui"
+          "Core": "b1",
+          "Ui": "b2"
         },
         "partial": {
-          "Core": "core/index.ts#Core",
-          "Ui": "ui/index.ts#Ui"
+          "Core": "b1",
+          "Ui": "b2"
         },
         "reaches": true
       }
@@ -458,68 +400,55 @@
   "a star clash shadowed by an explicit export": {
     "carries": {
       "a.ts": {
-        "b.ts": [],
         "index.ts": [
           "Dup"
         ]
       },
-      "b.ts": {
-        "a.ts": [],
-        "index.ts": []
-      },
       "index.ts": {
         "a.ts": [
           "Dup"
-        ],
-        "b.ts": []
+        ]
       }
     },
     "exports": {
       "a.ts": {
         "complete": {
-          "Dup": "a.ts#Dup"
+          "Dup": "b1"
         },
         "partial": {
-          "Dup": "a.ts#Dup"
+          "Dup": "b1"
         },
         "reaches": true
       },
       "b.ts": {
         "complete": {
-          "Dup": "b.ts#Dup"
+          "Dup": "b2"
         },
         "partial": {
-          "Dup": "b.ts#Dup"
+          "Dup": "b2"
         },
         "reaches": true
       },
       "index.ts": {
         "complete": {
-          "Dup": "a.ts#Dup"
+          "Dup": "b1"
         },
         "partial": {
-          "Dup": "a.ts#Dup"
+          "Dup": "b1"
         },
         "reaches": true
       }
     }
   },
   "an ambient module 'foo' and a namespace foo in one file": {
-    "carries": {
-      "index.ts": {
-        "x.ts": []
-      },
-      "x.ts": {
-        "index.ts": []
-      }
-    },
+    "carries": {},
     "exports": {
       "index.ts": {
         "complete": {
-          "c": "t.d.ts#foo.c"
+          "c": "b1"
         },
         "partial": {
-          "c": "t.d.ts#foo.c"
+          "c": "b1"
         },
         "reaches": true
       },
@@ -530,10 +459,10 @@
       },
       "x.ts": {
         "complete": {
-          "c": "t.d.ts#foo.c~1"
+          "c": "b2"
         },
         "partial": {
-          "c": "t.d.ts#foo.c~1"
+          "c": "b2"
         },
         "reaches": true
       }
@@ -542,8 +471,6 @@
   "an unresolved alias": {
     "carries": {
       "a.ts": {
-        "b.ts": [],
-        "c.ts": [],
         "d.ts": [
           "Missing"
         ],
@@ -552,25 +479,14 @@
         ]
       },
       "b.ts": {
-        "a.ts": [],
-        "c.ts": [],
-        "d.ts": [],
         "index.ts": [
           "Other"
         ]
-      },
-      "c.ts": {
-        "a.ts": [],
-        "b.ts": [],
-        "d.ts": [],
-        "index.ts": []
       },
       "d.ts": {
         "a.ts": [
           "Missing"
         ],
-        "b.ts": [],
-        "c.ts": [],
         "index.ts": [
           "Missing"
         ]
@@ -582,7 +498,6 @@
         "b.ts": [
           "Other"
         ],
-        "c.ts": [],
         "d.ts": [
           "Missing"
         ]
@@ -591,48 +506,48 @@
     "exports": {
       "a.ts": {
         "complete": {
-          "Missing": "?#unknown"
+          "Missing": "b1"
         },
         "partial": {
-          "Missing": "?#unknown"
+          "Missing": "b1"
         },
         "reaches": true
       },
       "b.ts": {
         "complete": {
-          "Other": "?#unknown"
+          "Other": "b1"
         },
         "partial": {
-          "Other": "?#unknown"
+          "Other": "b1"
         },
         "reaches": true
       },
       "c.ts": {
         "complete": {
-          "Z": "?#unknown"
+          "Z": "b1"
         },
         "partial": {
-          "Z": "?#unknown"
+          "Z": "b1"
         },
         "reaches": true
       },
       "d.ts": {
         "complete": {
-          "Missing": "?#unknown"
+          "Missing": "b1"
         },
         "partial": {
-          "Missing": "?#unknown"
+          "Missing": "b1"
         },
         "reaches": true
       },
       "index.ts": {
         "complete": {
-          "Missing": "?#unknown",
-          "Other": "?#unknown"
+          "Missing": "b1",
+          "Other": "b1"
         },
         "partial": {
-          "Missing": "?#unknown",
-          "Other": "?#unknown"
+          "Missing": "b1",
+          "Other": "b1"
         },
         "reaches": true
       }
@@ -643,37 +558,30 @@
     "exports": {
       "a.ts": {
         "complete": {
-          "A": "a.ts#A",
-          "D": "a.ts#D",
-          "b": "a.ts#b",
-          "c": "a.ts#c"
+          "A": "b1",
+          "D": "b2",
+          "b": "b3",
+          "c": "b4"
         },
         "partial": {
-          "A": "a.ts#A",
-          "D": "a.ts#D",
-          "b": "a.ts#b",
-          "c": "a.ts#c"
+          "A": "b1",
+          "D": "b2",
+          "b": "b3",
+          "c": "b4"
         },
         "reaches": true
       }
     }
   },
   "does not carry a default export through `export *`": {
-    "carries": {
-      "badge.ts": {
-        "index.ts": []
-      },
-      "index.ts": {
-        "badge.ts": []
-      }
-    },
+    "carries": {},
     "exports": {
       "badge.ts": {
         "complete": {
-          "default": "badge.ts#default"
+          "default": "b1"
         },
         "partial": {
-          "default": "badge.ts#default"
+          "default": "b1"
         },
         "reaches": true
       },
@@ -687,13 +595,11 @@
   "drops a name two star re-exports disagree on": {
     "carries": {
       "a.ts": {
-        "b.ts": [],
         "index.ts": [
           "OnlyA"
         ]
       },
       "b.ts": {
-        "a.ts": [],
         "index.ts": [
           "OnlyB"
         ]
@@ -710,100 +616,79 @@
     "exports": {
       "a.ts": {
         "complete": {
-          "Dup": "a.ts#Dup",
-          "OnlyA": "a.ts#OnlyA"
+          "Dup": "b1",
+          "OnlyA": "b2"
         },
         "partial": {
-          "Dup": "a.ts#Dup",
-          "OnlyA": "a.ts#OnlyA"
+          "Dup": "b1",
+          "OnlyA": "b2"
         },
         "reaches": true
       },
       "b.ts": {
         "complete": {
-          "Dup": "b.ts#Dup",
-          "OnlyB": "b.ts#OnlyB"
+          "Dup": "b3",
+          "OnlyB": "b4"
         },
         "partial": {
-          "Dup": "b.ts#Dup",
-          "OnlyB": "b.ts#OnlyB"
+          "Dup": "b3",
+          "OnlyB": "b4"
         },
         "reaches": true
       },
       "index.ts": {
         "complete": {
-          "OnlyA": "a.ts#OnlyA",
-          "OnlyB": "b.ts#OnlyB"
+          "OnlyA": "b2",
+          "OnlyB": "b4"
         },
         "partial": {
-          "OnlyA": "a.ts#OnlyA",
-          "OnlyB": "b.ts#OnlyB"
+          "OnlyA": "b2",
+          "OnlyB": "b4"
         },
         "reaches": true
       }
     }
   },
   "export =": {
-    "carries": {
-      "eq1.ts": {
-        "eq2.ts": [],
-        "eq3.ts": [],
-        "index.ts": []
-      },
-      "eq2.ts": {
-        "eq1.ts": [],
-        "eq3.ts": [],
-        "index.ts": []
-      },
-      "eq3.ts": {
-        "eq1.ts": [],
-        "eq2.ts": [],
-        "index.ts": []
-      },
-      "index.ts": {
-        "eq1.ts": [],
-        "eq2.ts": [],
-        "eq3.ts": []
-      }
-    },
+    "carries": {},
     "exports": {
       "eq1.ts": {
         "complete": {
-          "prototype": "?#prototype"
+          "prototype": "b1"
         },
         "partial": {
-          "prototype": "?#prototype"
+          "prototype": "b1"
         },
         "reaches": true
       },
       "eq2.ts": {
         "complete": {
-          "v": "eq2.ts#g.v"
+          "v": "b2"
         },
         "partial": {
-          "v": "eq2.ts#g.v"
+          "v": "b2"
         },
         "reaches": true
       },
       "eq3.ts": {
         "complete": {
-          "prototype": "?#prototype~1"
+          "prototype": "b3"
         },
         "partial": {
-          "prototype": "?#prototype~1"
+          "prototype": "b3"
         },
         "reaches": true
       },
       "index.ts": {
         "complete": {
-          "E1": "eq1.ts#E1",
-          "G": "eq2.ts#g",
-          "export=": "eq1.ts#E1"
+          "E1": "b4",
+          "G": "b5",
+          "export=": "b4"
         },
         "partial": {
-          "E1": "eq1.ts#E1",
-          "G": "eq2.ts#g",
-          "export=": "eq1.ts#E1"
+          "E1": "b4",
+          "G": "b5",
+          "export=": "b4"
         },
         "reaches": true
       }
@@ -841,32 +726,32 @@
     "exports": {
       "index.ts": {
         "complete": {
-          "Leaf": "leaf.ts#Leaf",
-          "Mod": "mod.ts#Mod"
+          "Leaf": "b1",
+          "Mod": "b2"
         },
         "partial": {
-          "Leaf": "leaf.ts#Leaf",
-          "Mod": "mod.ts#Mod"
+          "Leaf": "b1",
+          "Mod": "b2"
         },
         "reaches": true
       },
       "leaf.ts": {
         "complete": {
-          "Leaf": "leaf.ts#Leaf"
+          "Leaf": "b1"
         },
         "partial": {
-          "Leaf": "leaf.ts#Leaf"
+          "Leaf": "b1"
         },
         "reaches": true
       },
       "mod.ts": {
         "complete": {
-          "Leaf": "leaf.ts#Leaf",
-          "Mod": "mod.ts#Mod"
+          "Leaf": "b1",
+          "Mod": "b2"
         },
         "partial": {
-          "Leaf": "leaf.ts#Leaf",
-          "Mod": "mod.ts#Mod"
+          "Leaf": "b1",
+          "Mod": "b2"
         },
         "reaches": true
       }
@@ -922,37 +807,37 @@
     "exports": {
       "a.ts": {
         "complete": {
-          "Shared": "shared.ts#Shared"
+          "Shared": "b1"
         },
         "partial": {
-          "Shared": "shared.ts#Shared"
+          "Shared": "b1"
         },
         "reaches": true
       },
       "b.ts": {
         "complete": {
-          "Shared": "shared.ts#Shared"
+          "Shared": "b1"
         },
         "partial": {
-          "Shared": "shared.ts#Shared"
+          "Shared": "b1"
         },
         "reaches": true
       },
       "index.ts": {
         "complete": {
-          "Shared": "shared.ts#Shared"
+          "Shared": "b1"
         },
         "partial": {
-          "Shared": "shared.ts#Shared"
+          "Shared": "b1"
         },
         "reaches": true
       },
       "shared.ts": {
         "complete": {
-          "Shared": "shared.ts#Shared"
+          "Shared": "b1"
         },
         "partial": {
-          "Shared": "shared.ts#Shared"
+          "Shared": "b1"
         },
         "reaches": true
       }
@@ -978,57 +863,50 @@
     "exports": {
       "index.ts": {
         "complete": {
-          "C": "merged.ts#C",
-          "E": "merged.ts#E",
-          "f": "merged.ts#f"
+          "C": "b1",
+          "E": "b2",
+          "f": "b3"
         },
         "partial": {
-          "C": "merged.ts#C",
-          "E": "merged.ts#E",
-          "f": "merged.ts#f"
+          "C": "b1",
+          "E": "b2",
+          "f": "b3"
         },
         "reaches": true
       },
       "merged.ts": {
         "complete": {
-          "C": "merged.ts#C",
-          "E": "merged.ts#E",
-          "f": "merged.ts#f"
+          "C": "b1",
+          "E": "b2",
+          "f": "b3"
         },
         "partial": {
-          "C": "merged.ts#C",
-          "E": "merged.ts#E",
-          "f": "merged.ts#f"
+          "C": "b1",
+          "E": "b2",
+          "f": "b3"
         },
         "reaches": true
       }
     }
   },
   "names a namespace re-export once and does not inline its contents": {
-    "carries": {
-      "index.ts": {
-        "utils.ts": []
-      },
-      "utils.ts": {
-        "index.ts": []
-      }
-    },
+    "carries": {},
     "exports": {
       "index.ts": {
         "complete": {
-          "utils": "utils.ts#*"
+          "utils": "b1"
         },
         "partial": {
-          "utils": "utils.ts#*"
+          "utils": "b1"
         },
         "reaches": true
       },
       "utils.ts": {
         "complete": {
-          "helper": "utils.ts#helper"
+          "helper": "b2"
         },
         "partial": {
-          "helper": "utils.ts#helper"
+          "helper": "b2"
         },
         "reaches": true
       }
@@ -1039,10 +917,10 @@
     "exports": {
       "a.ts": {
         "complete": {
-          "Alias": "?#unknown"
+          "Alias": "b1"
         },
         "partial": {
-          "Alias": "?#unknown"
+          "Alias": "b1"
         },
         "reaches": true
       }
@@ -1053,44 +931,37 @@
     "exports": {
       "a.ts": {
         "complete": {
-          "a": "a.ts#a",
-          "c": "a.ts#c",
-          "renamed": "a.ts#renamed"
+          "a": "b1",
+          "c": "b2",
+          "renamed": "b3"
         },
         "partial": {
-          "a": "a.ts#a",
-          "c": "a.ts#c",
-          "renamed": "a.ts#renamed"
+          "a": "b1",
+          "c": "b2",
+          "renamed": "b3"
         },
         "reaches": true
       }
     }
   },
   "records the local name of a renaming re-export, not the original": {
-    "carries": {
-      "badge.ts": {
-        "index.ts": []
-      },
-      "index.ts": {
-        "badge.ts": []
-      }
-    },
+    "carries": {},
     "exports": {
       "badge.ts": {
         "complete": {
-          "Badge": "badge.ts#Badge"
+          "Badge": "b1"
         },
         "partial": {
-          "Badge": "badge.ts#Badge"
+          "Badge": "b1"
         },
         "reaches": true
       },
       "index.ts": {
         "complete": {
-          "PublicBadge": "badge.ts#Badge"
+          "PublicBadge": "b1"
         },
         "partial": {
-          "PublicBadge": "badge.ts#Badge"
+          "PublicBadge": "b1"
         },
         "reaches": true
       }
@@ -1101,10 +972,10 @@
     "exports": {
       "a.ts": {
         "complete": {
-          "default": "a.ts#a"
+          "default": "b1"
         },
         "partial": {
-          "default": "a.ts#a"
+          "default": "b1"
         },
         "reaches": true
       }
@@ -1115,10 +986,10 @@
     "exports": {
       "a.ts": {
         "complete": {
-          "default": "a.ts#default"
+          "default": "b1"
         },
         "partial": {
-          "default": "a.ts#default"
+          "default": "b1"
         },
         "reaches": true
       }
@@ -1140,19 +1011,19 @@
     "exports": {
       "feature/index.ts": {
         "complete": {
-          "Feature": "feature/index.ts#Feature"
+          "Feature": "b1"
         },
         "partial": {
-          "Feature": "feature/index.ts#Feature"
+          "Feature": "b1"
         },
         "reaches": true
       },
       "index.ts": {
         "complete": {
-          "Feature": "feature/index.ts#Feature"
+          "Feature": "b1"
         },
         "partial": {
-          "Feature": "feature/index.ts#Feature"
+          "Feature": "b1"
         },
         "reaches": true
       }
@@ -1174,19 +1045,19 @@
     "exports": {
       "index.ts": {
         "complete": {
-          "FromFile": "thing.js#FromFile"
+          "FromFile": "b1"
         },
         "partial": {
-          "FromFile": "thing.js#FromFile"
+          "FromFile": "b1"
         },
         "reaches": true
       },
       "thing.js": {
         "complete": {
-          "FromFile": "thing.js#FromFile"
+          "FromFile": "b1"
         },
         "partial": {
-          "FromFile": "thing.js#FromFile"
+          "FromFile": "b1"
         },
         "reaches": true
       },
@@ -1223,21 +1094,21 @@
     "exports": {
       "a.ts": {
         "complete": {
-          "Kept": "other.ts#Kept"
+          "Kept": "b1"
         },
         "partial": {
-          "Kept": "other.ts#Kept"
+          "Kept": "b1"
         },
         "reaches": true
       },
       "other.ts": {
         "complete": {
-          "AlsoGone": "other.ts#AlsoGone",
-          "Kept": "other.ts#Kept"
+          "AlsoGone": "b2",
+          "Kept": "b1"
         },
         "partial": {
-          "AlsoGone": "other.ts#AlsoGone",
-          "Kept": "other.ts#Kept"
+          "AlsoGone": "b2",
+          "Kept": "b1"
         },
         "reaches": true
       }
@@ -1261,61 +1132,30 @@
     "exports": {
       "a.ts": {
         "complete": {
-          "A": "a.ts#A",
-          "B": "b.ts#B"
+          "A": "b1",
+          "B": "b2"
         },
         "partial": {
-          "A": "a.ts#A",
-          "B": "b.ts#B"
+          "A": "b1",
+          "B": "b2"
         },
         "reaches": true
       },
       "b.ts": {
         "complete": {
-          "A": "a.ts#A",
-          "B": "b.ts#B"
+          "A": "b1",
+          "B": "b2"
         },
         "partial": {
-          "A": "a.ts#A",
-          "B": "b.ts#B"
+          "A": "b1",
+          "B": "b2"
         },
         "reaches": true
       }
     }
   },
   "two instantiations of one generic property": {
-    "carries": {
-      "a.d.ts": {
-        "b.d.ts": [],
-        "box.d.ts": [],
-        "index.ts": [],
-        "x.ts": []
-      },
-      "b.d.ts": {
-        "a.d.ts": [],
-        "box.d.ts": [],
-        "index.ts": [],
-        "x.ts": []
-      },
-      "box.d.ts": {
-        "a.d.ts": [],
-        "b.d.ts": [],
-        "index.ts": [],
-        "x.ts": []
-      },
-      "index.ts": {
-        "a.d.ts": [],
-        "b.d.ts": [],
-        "box.d.ts": [],
-        "x.ts": []
-      },
-      "x.ts": {
-        "a.d.ts": [],
-        "b.d.ts": [],
-        "box.d.ts": [],
-        "index.ts": []
-      }
-    },
+    "carries": {},
     "exports": {
       "a.d.ts": {
         "complete": {},
@@ -1334,19 +1174,19 @@
       },
       "index.ts": {
         "complete": {
-          "value": "box.d.ts#value"
+          "value": "b1"
         },
         "partial": {
-          "value": "box.d.ts#value"
+          "value": "b1"
         },
         "reaches": true
       },
       "x.ts": {
         "complete": {
-          "value": "box.d.ts#value~1"
+          "value": "b2"
         },
         "partial": {
-          "value": "box.d.ts#value~1"
+          "value": "b2"
         },
         "reaches": true
       }
@@ -1358,7 +1198,7 @@
       "index.ts": {
         "complete": null,
         "partial": {
-          "Own": "index.ts#Own"
+          "Own": "b1"
         },
         "reaches": true
       }

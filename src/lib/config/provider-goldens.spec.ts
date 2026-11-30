@@ -3,9 +3,9 @@
 // fixture root. The v5 provider is checked against these files; a diff is reviewed like the
 // public-api snapshot.
 //
-// A binding id is opaque: equal means the same binding, and only within one session. Its spelling
-// is the TypeScript backing's choice, so a provider is checked against `carries` and the names of
-// each surface, not against the id strings.
+// A binding id is opaque: equal means the same binding, and only within one session. The golden
+// shows ids as per-fixture ordinals (b1, b2, ...) numbered in file, surface and name order, so it
+// records which names share a binding and not how a TypeScript version spells the id.
 //
 // Fixtures are copies of existing spec rows (named after them), kept here so those specs stay
 // untouched:
@@ -233,7 +233,6 @@ describe('package-edge golden', () => {
 describe('analysis golden', () => {
   const ROOT = path.resolve('/lib');
   const f = (p: string) => path.join(ROOT, p);
-  const rel = relativeTo(ROOT);
 
   interface Fixture {
     files: Record<string, string>;
@@ -518,15 +517,10 @@ describe('analysis golden', () => {
     },
   };
 
-  const relId = (id: string) => {
-    const at = id.indexOf('#');
-    const file = id.slice(0, at);
-    return (path.isAbsolute(file) ? rel(file) : file) + id.slice(at);
-  };
-
   // Per file: both surfaces as name -> binding id, and whether the roots reach it. `carries` is the
   // rewrite test of createMappingImportResolverCore: per entry, per target, the names of the
-  // target's complete surface that the entry's surface binds to the same binding.
+  // target's complete surface that the entry's surface binds to the same binding. Pairs that share
+  // no name are left out.
   function analysisOf({ files, roots, aliases = {} }: Fixture): unknown {
     const io = createMemoryIo();
     for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
@@ -535,8 +529,18 @@ describe('analysis golden', () => {
       roots.map(f),
       Object.fromEntries(Object.entries(aliases).map(([k, targets]) => [k, targets.map(f)]))
     );
+    const ordinals = new Map<BindingId, string>();
+    const ordinal = (id: BindingId) => {
+      if (!ordinals.has(id)) ordinals.set(id, `b${ordinals.size + 1}`);
+      return ordinals.get(id)!;
+    };
     const show = (surface: Map<string, BindingId> | null) =>
-      surface && Object.fromEntries([...surface].map(([name, id]) => [name, relId(id)]));
+      surface &&
+      Object.fromEntries(
+        [...surface]
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+          .map(([name, id]) => [name, ordinal(id)])
+      );
 
     const asked = [...new Set([...roots, ...Object.keys(files)])]
       .filter(file => !file.endsWith('.json'))
@@ -551,10 +555,11 @@ describe('analysis golden', () => {
     for (const entry of surfaces) {
       for (const target of surfaces) {
         if (entry === target || !entry.partial || !target.complete) continue;
-        (carries[entry.file] ??= {})[target.file] = [...target.complete]
+        const shared = [...target.complete]
           .filter(([name, binding]) => entry.partial!.get(name) === binding)
           .map(([name]) => name)
           .sort();
+        if (shared.length > 0) (carries[entry.file] ??= {})[target.file] = shared;
       }
     }
 
