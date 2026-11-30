@@ -1,4 +1,4 @@
-import { getProjectData as sheriffGetProjectData, type ProjectData } from '@sheriff-arch/sheriff-core';
+import { getProjectData as sheriffGetProjectData } from '@sheriff-arch/sheriff-core';
 import { sharedPackageJsonRepository } from '../utils/package/package-info.js';
 import { resolveInstalledPackageInfo } from '../utils/package/entry-point-resolver.js';
 import { NOT_EXPORTED } from '../utils/package/exports-resolver.js';
@@ -19,12 +19,12 @@ import { logger } from '../utils/logger.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import * as path from 'path';
 import * as ts from 'typescript';
-
-type GetProjectData = (
-  entryPoint: string,
-  cwd: string,
-  options: { includeExternalLibraries: boolean; includeRawImports: boolean }
-) => ProjectData;
+import {
+  type GetProjectData,
+  sheriffImports,
+  type WorkspaceImports,
+} from './discovery/sheriff-imports.js';
+import type { ImportEdge } from './discovery/provider-shapes.js';
 
 export interface UsedDependenciesDeps {
   io: FileReaderPort;
@@ -70,25 +70,12 @@ export function getUsedDependenciesFactoryCore(
       resolveEntryPoint(deps.io, workspaceRoot, entryPoint)
     );
 
-    // Rooted at workspaceRoot because its root-relative results are re-joined onto it below.
-    const fileInfos = entryFiles.reduce(
-      (acc, entryFile) => ({
-        ...acc,
-        ...deps.getProjectData(path.relative(workspaceRoot, entryFile), workspaceRoot, {
-          includeExternalLibraries: true,
-          includeRawImports: true,
-        }),
-      }),
-      {} as ProjectData
-    );
+    const workspace = sheriffImports(deps.getProjectData, workspaceRoot, entryFiles);
 
     const usedPackageNames = new Set<string>();
-    for (const fileInfo of Object.values(fileInfos)) {
-      for (const pckg of [
-        ...(fileInfo?.externalLibraries || []),
-        ...(fileInfo?.unresolvedImports || []),
-      ]) {
-        usedPackageNames.add(pckg);
+    for (const { file } of workspace.files) {
+      for (const edge of workspace.imports(file)) {
+        if (!edge.file) usedPackageNames.add(edge.specifier);
       }
     }
 
@@ -100,7 +87,7 @@ export function getUsedDependenciesFactoryCore(
         config.shared ?? {},
         config.platform ?? 'browser'
       ),
-      ...resolveUsedMappings(fileInfos, workspaceRoot, config.sharedMappings, deps.io),
+      ...resolveUsedMappings(workspace, config.sharedMappings, deps.io),
     };
   };
 }
@@ -181,8 +168,7 @@ function findInstalledPackage(
 }
 
 function resolveUsedMappings(
-  fileInfos: ProjectData,
-  workspaceRoot: string,
+  workspace: WorkspaceImports,
   sharedMappings: PathToImport,
   io: FileReaderPort
 ): Pick<UsedDependencies, 'internal' | 'mappingImports'> {
@@ -191,28 +177,24 @@ function resolveUsedMappings(
   const caseOnlyMisses = new Set<string>();
   const specifiersInMappings = new Map<string, string>();
 
-  for (const fileName of Object.keys(fileInfos)) {
-    const fullFileName = path.join(workspaceRoot, fileName);
-
-    const fileInfo = fileInfos[fileName];
-    if (!fileInfo) continue;
+  for (const { file: fullFileName, name: fileName } of workspace.files) {
+    const edges = workspace.imports(fullFileName);
 
     const inMapping = isSharedMapping(fullFileName, sharedMappings);
     if (inMapping) {
-      for (const s of bareSpecifiers(fileInfo, fullFileName, io))
+      for (const s of bareSpecifiers(edges, fullFileName, io))
         if (!specifiersInMappings.has(s)) specifiersInMappings.set(s, fileName);
     }
 
-    for (const imp of fileInfo.imports ?? []) {
-      const fullImport = path.join(workspaceRoot, imp);
-      const match = matchMapping(fullImport, sharedMappings);
+    for (const { specifier, file } of edges) {
+      if (!file) continue;
+      const match = matchMapping(file, sharedMappings);
       if (match) {
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
         // imported by specifier is another entry point that must be published (core#135).
-        const bySpecifier =
-          !isNonBarrelImport(match) && !!fileInfo.rawImports?.[imp]?.includes(match);
-        if (!inMapping || bySpecifier) usedMappings[fullImport] = match;
-      } else if (!inMapping && matchesIgnoringCase(fullImport)) caseOnlyMisses.add(fullImport);
+        const bySpecifier = !isNonBarrelImport(match) && specifier === match;
+        if (!inMapping || bySpecifier) usedMappings[file] = match;
+      } else if (!inMapping && matchesIgnoringCase(file)) caseOnlyMisses.add(file);
     }
   }
 
@@ -222,7 +204,7 @@ function resolveUsedMappings(
 }
 
 function bareSpecifiers(
-  fileInfo: ProjectData[string],
+  edges: readonly ImportEdge[],
   filePath: string,
   io: FileReaderPort
 ): string[] {
@@ -233,10 +215,9 @@ function bareSpecifiers(
     : [];
   return [
     ...new Set([
-      ...Object.values(fileInfo.rawImports ?? {}).flat(),
+      ...edges.filter(e => e.file).map(e => e.specifier),
       ...scanned,
-      ...(fileInfo.externalLibraries ?? []),
-      ...(fileInfo.unresolvedImports ?? []),
+      ...edges.filter(e => !e.file).map(e => e.specifier),
     ]),
   ].filter(s => !s.startsWith('.') && !path.isAbsolute(s));
 }

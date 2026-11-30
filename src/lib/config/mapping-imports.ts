@@ -6,6 +6,7 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { logger } from '../utils/logger.js';
+import type { AliasMap, BindingId } from './discovery/provider-shapes.js';
 
 // The permissive superset of what a mapped lib can spell -- extensionless specifiers, directory
 // indexes, node16's `./x.js` naming `x.ts` -- and it needs no tsconfig.
@@ -22,7 +23,7 @@ const BASE_OPTIONS: ts.CompilerOptions = {
 };
 
 /** Value exports only, keyed by the name an importer spells, resolved past re-export chains. */
-type Surface = Map<string, ts.Symbol>;
+type Surface = Map<string, BindingId>;
 
 /**
  * `complete` false leaves the surface a lower bound: disqualifying for a target, whose names must
@@ -94,12 +95,20 @@ const isTypeOnlyAlias = (s: ts.Symbol): boolean =>
     )
   );
 
+// TypeScript resolves every unresolved import to one shared unknown symbol, which would make any
+// two of them the same binding, so the importing alias stands in as the binding instead.
+const resolvesNowhere = (checker: ts.TypeChecker, alias: ts.Symbol): boolean =>
+  checker.isUnknownSymbol(
+    checker.getImmediateAliasedSymbol(alias) ?? checker.getAliasedSymbol(alias)
+  );
+
 function bindingOf(checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol | null {
   const seen = new Set<ts.Symbol>();
   let current = s;
   while (current.flags & ts.SymbolFlags.Alias && !seen.has(current)) {
     if (isTypeOnlyAlias(current)) return null;
     seen.add(current);
+    if (resolvesNowhere(checker, current)) return current;
     const next = checker.getImmediateAliasedSymbol(current);
     if (!next) return checker.getAliasedSymbol(current);
     current = next;
@@ -107,14 +116,35 @@ function bindingOf(checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol | null {
   return current;
 }
 
-// `paths` carries the mappings, so a barrel re-exporting a sibling through its published alias
-// resolves rather than leaving the surface short.
-function createModuleGraph(io: FileReaderPort, paths: ts.MapLike<string[]>) {
-  const options: ts.CompilerOptions = { ...BASE_OPTIONS, paths };
-  let roots: string[] = [];
-  let program: ts.Program | null;
-  const surfaces = new Map<string, Surface | null>();
+// Readable, not unique: a class static and a top-level binding, two instantiations of one generic
+// member, or `declare module 'foo'` and `namespace foo` share a declaring file and name.
+function readableId(binding: ts.Symbol): string {
+  const declaration = binding.valueDeclaration ?? binding.declarations?.[0];
+  if (!declaration) return `?#${binding.name}`;
+  const names = [ts.isSourceFile(declaration) ? '*' : binding.name];
+  for (let n = declaration.parent; n; n = n.parent) {
+    if (ts.isModuleDeclaration(n) || ts.isEnumDeclaration(n)) names.unshift(n.name.text);
+  }
+  return `${declaration.getSourceFile().fileName}#${names.join('.')}`;
+}
 
+// A repeat is numbered, so equal ids mean the same symbol within one session.
+function bindingIds(): (binding: ts.Symbol) => BindingId {
+  const ids = new Map<ts.Symbol, BindingId>();
+  const issued = new Set<BindingId>();
+  return binding => {
+    let id = ids.get(binding);
+    if (id !== undefined) return id;
+    const base = readableId(binding);
+    id = base;
+    for (let n = 1; issued.has(id); n++) id = `${base}~${n}`;
+    issued.add(id);
+    ids.set(binding, id);
+    return id;
+  };
+}
+
+function compilerHost(io: FileReaderPort): ts.CompilerHost {
   // The contract lets `readText` throw, and an escaping error fails the bundler's build.
   const readText = (file: string): string | undefined => {
     try {
@@ -126,7 +156,7 @@ function createModuleGraph(io: FileReaderPort, paths: ts.MapLike<string[]>) {
 
   const caseSensitive = ts.sys?.useCaseSensitiveFileNames ?? true;
 
-  const host: ts.CompilerHost = {
+  return {
     getSourceFile: file => {
       const text = readText(file);
       return text === undefined
@@ -145,84 +175,94 @@ function createModuleGraph(io: FileReaderPort, paths: ts.MapLike<string[]>) {
     realpath: file => io.realpath(file),
     useCaseSensitiveFileNames: () => caseSensitive,
   };
+}
 
-  const surfaceOf = (
-    program: ts.Program,
-    file: string,
-    requireComplete: boolean
-  ): Surface | null => {
-    const source = program.getSourceFile(file);
-    if (!source) return null;
+function surfaceOf(
+  program: ts.Program,
+  idOf: (binding: ts.Symbol) => BindingId,
+  file: string,
+  requireComplete: boolean
+): Surface | null {
+  const source = program.getSourceFile(file);
+  if (!source) return null;
 
-    // A file TypeScript could not parse in full would under-report its exports.
-    if (program.getSyntacticDiagnostics(source).length > 0) return null;
+  // A file TypeScript could not parse in full would under-report its exports.
+  if (program.getSyntacticDiagnostics(source).length > 0) return null;
 
-    const checker = program.getTypeChecker();
-    const audit = auditStarExports(program, checker, file, new Set());
-    if (requireComplete && !audit.complete) return null;
+  const checker = program.getTypeChecker();
+  const audit = auditStarExports(program, checker, file, new Set());
+  if (requireComplete && !audit.complete) return null;
 
-    const moduleSymbol = checker.getSymbolAtLocation(source);
-    if (!moduleSymbol) return null;
+  const moduleSymbol = checker.getSymbolAtLocation(source);
+  if (!moduleSymbol) return null;
 
-    const surface: Surface = new Map();
-    for (const exported of checker.getExportsOfModule(moduleSymbol)) {
-      // Only where the clash actually won: an explicit export of the same name shadows it.
-      if (audit.ambiguous.get(exported.name)?.has(exported)) continue;
-      const binding = bindingOf(checker, exported);
-      // Types are erased, so a rewrite carrying one would resolve to undefined at runtime.
-      if (binding && binding.flags & ts.SymbolFlags.Value) surface.set(exported.name, binding);
-    }
-    return surface;
-  };
+  const surface: Surface = new Map();
+  for (const exported of checker.getExportsOfModule(moduleSymbol)) {
+    // Only where the clash actually won: an explicit export of the same name shadows it.
+    if (audit.ambiguous.get(exported.name)?.has(exported)) continue;
+    const binding = bindingOf(checker, exported);
+    // Types are erased, so a rewrite carrying one would resolve to undefined at runtime.
+    // An unresolved import cannot tell a type from a value, so it counts as one.
+    const isValue =
+      binding &&
+      (binding.flags & ts.SymbolFlags.Value ||
+        (binding.flags & ts.SymbolFlags.Alias && resolvesNowhere(checker, binding)));
+    if (isValue) surface.set(exported.name, idOf(binding));
+  }
+  return surface;
+}
+
+function resolve(host: ts.CompilerHost, rawPath: string): string | null {
+  const absolute = path.resolve(rawPath);
+  // `resolveModuleName` takes a specifier, not a path, so the last segment is re-spelled
+  // relative to its own directory. Always relative, hence BASE_OPTIONS over the session's.
+  const from = path.join(path.dirname(absolute), '__nf_resolve__.ts');
+  const specifier = './' + path.basename(absolute);
+  return (
+    ts.resolveModuleName(specifier, from, BASE_OPTIONS, host).resolvedModule?.resolvedFileName ??
+    null
+  );
+}
+
+type AnalysisSession = ReturnType<typeof createAnalysisSession>;
+
+// `aliases` carries the mappings, so a barrel re-exporting a sibling through its published alias
+// resolves rather than leaving the surface short. One session per build: its program is built on
+// the first question and never reused.
+export function createAnalysisSession(
+  io: FileReaderPort,
+  roots: readonly string[],
+  aliases: AliasMap
+) {
+  const options: ts.CompilerOptions = { ...BASE_OPTIONS, paths: aliases as ts.MapLike<string[]> };
+  const host = compilerHost(io);
+  let program: ts.Program | undefined;
+  const surfaces = new Map<string, Surface | null>();
+  // One issuer per program: an id and its ~n suffix mean nothing outside the program it came from.
+  const idOf = bindingIds();
 
   const currentProgram = (): ts.Program => (program ??= ts.createProgram(roots, options, host));
 
   return {
-    resolveFile(rawPath: string): string | null {
-      const absolute = path.resolve(rawPath);
-      // `resolveModuleName` takes a specifier, not a path, so the last segment is re-spelled
-      // relative to its own directory. Always relative, hence BASE_OPTIONS over `options`.
-      const from = path.join(path.dirname(absolute), '__nf_resolve__.ts');
-      const specifier = './' + path.basename(absolute);
-      return (
-        ts.resolveModuleName(specifier, from, BASE_OPTIONS, host).resolvedModule
-          ?.resolvedFileName ?? null
-      );
-    },
-
-    useRoots(entryPoints: string[]): void {
-      roots = entryPoints;
-      program = null;
-      surfaces.clear();
-    },
-
     reaches(file: string): boolean {
       return !!currentProgram().getSourceFile(file);
     },
 
-    // Symbols compare by identity only within one program, so the memo dies with it.
-    surface(file: string, requireComplete: boolean): Surface | null {
-      const key = (requireComplete ? 'C' : 'P') + file;
+    exports(file: string, { complete }: { complete: boolean }): Surface | null {
+      const key = (complete ? 'C' : 'P') + file;
       const memo = surfaces.get(key);
       if (memo !== undefined) return memo;
 
-      const value = surfaceOf(currentProgram(), file, requireComplete);
+      const value = surfaceOf(currentProgram(), idOf, file, complete);
       surfaces.set(key, value);
       return value;
-    },
-
-    reset(): void {
-      roots = [];
-      program = null;
-      surfaces.clear();
     },
   };
 }
 
 export function mappingExportNames(filePath: string, io: FileReaderPort = nodeIo): Set<string> {
-  const graph = createModuleGraph(io, {});
-  graph.useRoots([filePath]);
-  return new Set(graph.surface(filePath, false)?.keys() ?? []);
+  const session = createAnalysisSession(io, [filePath], {});
+  return new Set(session.exports(filePath, { complete: false })?.keys() ?? []);
 }
 
 /** The specifier to rewrite the import onto, or `null` to leave it alone. */
@@ -252,11 +292,11 @@ export function createMappingImportResolverCore(
   sharedMappings: PathToImport,
   io: FileReaderPort
 ): MappingImportResolver {
-  const aliases: ts.MapLike<string[]> = {};
+  const host = compilerHost(io);
+  const aliases: Record<string, string[]> = {};
   for (const [mappedPath, importName] of Object.entries(sharedMappings)) {
     (aliases[importName] ??= []).push(mappedPath);
   }
-  const graph = createModuleGraph(io, aliases);
 
   const unexpanded = Object.keys(sharedMappings).filter(key => key.includes('*'));
   if (unexpanded.length > 0) {
@@ -272,7 +312,7 @@ export function createMappingImportResolverCore(
   const resolveMappings = () => {
     const resolved = Object.entries(sharedMappings)
       .flatMap(([key, importName]) => {
-        const resolvedKey = graph.resolveFile(key);
+        const resolvedKey = resolve(host, key);
         if (!resolvedKey) return [];
         // A mis-cased key resolves anyway on a case-insensitive fs, then fails every prefix
         // test against the spelling the bundler reports.
@@ -297,8 +337,12 @@ export function createMappingImportResolverCore(
       return { dir, tail, tailPrefix: tail + '/', entryPoint, importName };
     });
 
-    graph.useRoots(mappings.map(m => m.entryPoint));
-    return { root, mappings };
+    const session = createAnalysisSession(
+      io,
+      mappings.map(m => m.entryPoint),
+      aliases
+    );
+    return { root, mappings, session };
   };
 
   let resolved: ReturnType<typeof resolveMappings> | null = null;
@@ -320,6 +364,7 @@ export function createMappingImportResolverCore(
    * makes the import rewritable rather than stopping it (#122).
    */
   const warnUnpublished = (
+    session: AnalysisSession,
     mapping: { entryPoint: string; importName: string } | undefined,
     target: string,
     targetSurface: Surface | null
@@ -334,7 +379,7 @@ export function createMappingImportResolverCore(
 
     // Required complete though the rewrite test is not: an unreadable `export *` may be
     // publishing the file after all, which is not the caller's to fix.
-    const surface = graph.surface(mapping.entryPoint, true);
+    const surface = session.exports(mapping.entryPoint, { complete: true });
     if (!surface) return;
 
     // Absent from the program, so there are no names to quote -- the file itself is the subject.
@@ -351,8 +396,8 @@ export function createMappingImportResolverCore(
     );
   };
 
-  const resolve: MappingImportResolver = (importedFile, importerFile) => {
-    const { root, mappings } = (resolved ??= resolveMappings());
+  const resolveImport: MappingImportResolver = (importedFile, importerFile) => {
+    const { root, mappings, session } = (resolved ??= resolveMappings());
 
     // Both checks below are prefix tests, which an unnormalized `..` into a mapped lib slips past.
     const imported = realDir(path.resolve(importedFile));
@@ -369,7 +414,7 @@ export function createMappingImportResolverCore(
     // Nothing below can rewrite or warn when empty, and the two calls it skips build the program.
     if (reachableFrom.length === 0) return null;
 
-    const target = graph.resolveFile(imported);
+    const target = resolve(host, imported);
     if (!target) return null;
 
     // A file mapped onto its own specifier needs no test, and the one below would wrongly decline
@@ -378,10 +423,10 @@ export function createMappingImportResolverCore(
     if (exact) return exact.importName;
 
     // The rewrite keeps the property access, so each binding must arrive under the same name.
-    const targetSurface = graph.surface(target, true);
+    const targetSurface = session.exports(target, { complete: true });
     if (!targetSurface) {
       // Unreachable means unpublished, which is actionable; present-but-unreadable is not.
-      if (!graph.reaches(target)) warnUnpublished(reachableFrom[0], target, null);
+      if (!session.reaches(target)) warnUnpublished(session, reachableFrom[0], target, null);
       return null;
     }
     if (targetSurface.size === 0) return null; // a side-effect import; the barrel runs more
@@ -389,22 +434,22 @@ export function createMappingImportResolverCore(
 
     // Innermost first: a barrel and a deep entry point can share one directory.
     for (const mapping of reachableFrom) {
-      const surface = graph.surface(mapping.entryPoint, false);
+      const surface = session.exports(mapping.entryPoint, { complete: false });
       if (surface && published.every(([name, binding]) => surface.get(name) === binding)) {
         return mapping.importName;
       }
     }
 
-    warnUnpublished(reachableFrom[0], target, targetSurface);
+    warnUnpublished(session, reachableFrom[0], target, targetSurface);
     return null;
   };
 
-  resolve.reset = () => {
-    graph.reset();
+  // The next lookup starts a new session.
+  resolveImport.reset = () => {
     resolved = null;
     warned.clear();
     realDirs.clear();
   };
 
-  return resolve;
+  return resolveImport;
 }

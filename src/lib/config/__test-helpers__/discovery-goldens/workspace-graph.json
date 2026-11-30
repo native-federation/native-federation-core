@@ -1,0 +1,156 @@
+{
+  "main, then other": {
+    "files": [
+      "src/main.ts",
+      "libs/ui/index.ts",
+      "libs/kit/index.ts",
+      "libs/kit/sub/index.ts",
+      "src/shared.ts",
+      "src/lazy.ts",
+      "src/other.ts"
+    ],
+    "imports": {
+      "libs/kit/index.ts": [
+        {
+          "file": "libs/kit/sub/index.ts",
+          "specifier": "./sub"
+        },
+        {
+          "file": "libs/kit/sub/index.ts",
+          "specifier": "@org/kit/sub"
+        }
+      ],
+      "libs/kit/sub/index.ts": [],
+      "libs/ui/index.ts": [],
+      "src/lazy.ts": [
+        {
+          "file": null,
+          "specifier": "lazy-pkg"
+        }
+      ],
+      "src/main.ts": [
+        {
+          "file": "libs/ui/index.ts",
+          "specifier": "@org/ui"
+        },
+        {
+          "file": "libs/kit/index.ts",
+          "specifier": "@org/kit"
+        },
+        {
+          "file": "src/shared.ts",
+          "specifier": "./shared"
+        },
+        {
+          "file": "src/lazy.ts",
+          "specifier": "./lazy"
+        },
+        {
+          "file": null,
+          "specifier": "pkg-a"
+        },
+        {
+          "file": null,
+          "specifier": "missing-pkg"
+        }
+      ],
+      "src/other.ts": [
+        {
+          "file": "libs/kit/index.ts",
+          "specifier": "@org/kit"
+        },
+        {
+          "file": "src/shared.ts",
+          "specifier": "./shared"
+        },
+        {
+          "file": null,
+          "specifier": "other-pkg"
+        }
+      ],
+      "src/shared.ts": [
+        {
+          "file": null,
+          "specifier": "shared-pkg"
+        }
+      ]
+    }
+  },
+  "other, then main": {
+    "files": [
+      "src/other.ts",
+      "libs/kit/index.ts",
+      "libs/kit/sub/index.ts",
+      "src/shared.ts",
+      "src/main.ts",
+      "libs/ui/index.ts",
+      "src/lazy.ts"
+    ],
+    "imports": {
+      "libs/kit/index.ts": [
+        {
+          "file": "libs/kit/sub/index.ts",
+          "specifier": "./sub"
+        },
+        {
+          "file": "libs/kit/sub/index.ts",
+          "specifier": "@org/kit/sub"
+        }
+      ],
+      "libs/kit/sub/index.ts": [],
+      "libs/ui/index.ts": [],
+      "src/lazy.ts": [
+        {
+          "file": null,
+          "specifier": "lazy-pkg"
+        }
+      ],
+      "src/main.ts": [
+        {
+          "file": "libs/ui/index.ts",
+          "specifier": "@org/ui"
+        },
+        {
+          "file": "libs/kit/index.ts",
+          "specifier": "@org/kit"
+        },
+        {
+          "file": "src/shared.ts",
+          "specifier": "./shared"
+        },
+        {
+          "file": "src/lazy.ts",
+          "specifier": "./lazy"
+        },
+        {
+          "file": null,
+          "specifier": "pkg-a"
+        },
+        {
+          "file": null,
+          "specifier": "missing-pkg"
+        }
+      ],
+      "src/other.ts": [
+        {
+          "file": "libs/kit/index.ts",
+          "specifier": "@org/kit"
+        },
+        {
+          "file": "src/shared.ts",
+          "specifier": "./shared"
+        },
+        {
+          "file": null,
+          "specifier": "other-pkg"
+        }
+      ],
+      "src/shared.ts": [
+        {
+          "file": null,
+          "specifier": "shared-pkg"
+        }
+      ]
+    }
+  }
+}
