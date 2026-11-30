@@ -353,17 +353,17 @@ describe('toDenseSharedInfoFormat', () => {
     ]);
 
     expect(result).toHaveLength(2);
-    expect(result[0].packageName).toBe('@angular/common');
-    expect(result[0].entries).toEqual({ '@angular/common': 'common.js' });
-    expect(result[1].packageName).toBe('@angular/common/http');
-    expect(result[1].entries).toEqual({ '@angular/common/http': 'common-http.js' });
+    expect(result[0]!.packageName).toBe('@angular/common');
+    expect(result[0]!.entries).toEqual({ '@angular/common': 'common.js' });
+    expect(result[1]!.packageName).toBe('@angular/common/http');
+    expect(result[1]!.entries).toEqual({ '@angular/common/http': 'common-http.js' });
   });
 
   it('strips outFileName off the produced dense object', () => {
     const [dense] = toDenseSharedInfoFormat([flat('tslib', 'tslib.js')]);
 
-    expect('outFileName' in dense).toBe(false);
-    expect('entries' in dense).toBe(true);
+    expect('outFileName' in dense!).toBe(false);
+    expect('entries' in dense!).toBe(true);
   });
 
   it('passes already-dense entries through unchanged', () => {
@@ -391,7 +391,7 @@ describe('toDenseSharedInfoFormat', () => {
     const result = toDenseSharedInfoFormat([flat('tslib', 'tslib.js'), dense]);
 
     expect(result).toHaveLength(2);
-    expect(result[0].entries).toEqual({ tslib: 'tslib.js' });
+    expect(result[0]!.entries).toEqual({ tslib: 'tslib.js' });
     expect(result[1]).toBe(dense);
   });
 

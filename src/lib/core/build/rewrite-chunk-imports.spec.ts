@@ -116,9 +116,9 @@ describe('rewriteChunkImportsCore', () => {
     const shifted = JSON.parse(io.readText('/chunk.js.map'));
     const [line1, line2] = decode(shifted.mappings);
 
-    expect(line1[0]).toEqual([0, 0, 0, 0]);
-    expect(line1[1]).toEqual([rewritten.indexOf('function foo'), 0, 10, 0, 0]);
-    expect(line1[2]).toEqual([rewritten.indexOf('return a'), 0, 11, 2]);
+    expect(line1![0]).toEqual([0, 0, 0, 0]);
+    expect(line1![1]).toEqual([rewritten.indexOf('function foo'), 0, 10, 0, 0]);
+    expect(line1![2]).toEqual([rewritten.indexOf('return a'), 0, 11, 2]);
     expect(line2).toEqual([[0, 0, 20, 0]]);
     expect(shifted.sources).toEqual(map.sources);
     expect(shifted.names).toEqual(map.names);

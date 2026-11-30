@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import { resolvePackageInfo } from './entry-point-resolver.js';
 import { NOT_EXPORTED } from './exports-resolver.js';
+import { asExported } from './__test-helpers__/as-exported.js';
 import { createPackageJsonRepository } from '../io/package-json-repository.js';
 import { createMemoryIo } from '../io/__test-helpers__/memory-io.js';
 import { logger } from '../logger.js';
@@ -35,7 +36,7 @@ describe('resolvePackageInfo', () => {
   it('reads a string exports field as the root entry', () => {
     const repo = repoWith({ version: '1.0.0', exports: './esm/index.js', main: './cjs/index.js' });
     const info = resolvePackageInfo(repo, 'pkg', WS, 'browser');
-    expect(info?.entryPoint).toBe(path.join(nm('pkg'), './esm/index.js'));
+    expect(asExported(info)?.entryPoint).toBe(path.join(nm('pkg'), './esm/index.js'));
   });
 
   it('does not fall back to module or main for a null exports target', () => {
@@ -71,7 +72,7 @@ describe('resolvePackageInfo', () => {
 
   it('prefers exports over the top-level module field', () => {
     const repo = repoWith({ version: '1.0.0', exports: './e.js', module: './m.mjs' });
-    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')?.entryPoint).toBe(
+    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
       path.join(nm('pkg'), './e.js')
     );
   });
@@ -95,7 +96,7 @@ describe('resolvePackageInfo', () => {
       exports: { types: './t.d.ts' },
       module: './m.mjs',
     });
-    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')?.entryPoint).toBe(
+    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
       path.join(nm('pkg'), './m.mjs')
     );
   });
@@ -106,7 +107,7 @@ describe('resolvePackageInfo', () => {
       exports: { '.': { node: './n.js' } },
       module: './m.mjs',
     });
-    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')?.entryPoint).toBe(
+    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
       path.join(nm('pkg'), './m.mjs')
     );
   });

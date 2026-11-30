@@ -13,7 +13,7 @@
   "scripts": {
     "build": "node esbuild.config.mjs && tsc -p tsconfig.build.json",
     "lint": "eslint src",
-    "typecheck": "tsc -p tsconfig.build.json --noEmit --emitDeclarationOnly false",
+    "typecheck": "tsc -p tsconfig.build.json --noEmit --emitDeclarationOnly false && tsc -p tsconfig.spec.json --noEmit",
     "knip": "knip",
     "test": "vitest"
   },
