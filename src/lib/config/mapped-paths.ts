@@ -12,6 +12,7 @@ import type {
 import { matchesWildcard } from '../utils/path-patterns.js';
 import { formatDifference } from '../utils/format-list.js';
 import { resolveModuleFile } from '../utils/module-file.js';
+import type { AliasMap } from './discovery/provider-shapes.js';
 
 type SelectionEntry = string | [string[], MappingConfigInput];
 
@@ -31,17 +32,15 @@ export interface RawMappedPaths {
  */
 export function getRawMappedPaths(
   rootTsConfigPath: string | undefined,
-  configuredSharedMappings?: SharedMappingEntry[],
-  rootPath?: string
+  configuredSharedMappings?: SharedMappingEntry[]
 ): RawMappedPaths {
-  return getRawMappedPathsCore(nodeIo, rootTsConfigPath, configuredSharedMappings, rootPath);
+  return getRawMappedPathsCore(nodeIo, rootTsConfigPath, configuredSharedMappings);
 }
 
 export function getRawMappedPathsCore(
   io: FileReaderPort,
   rootTsConfigPath: string | undefined,
-  configuredSharedMappings?: SharedMappingEntry[],
-  rootPath?: string
+  configuredSharedMappings?: SharedMappingEntry[]
 ): RawMappedPaths {
   const mappedPaths: PathToImport = {};
 
@@ -57,24 +56,18 @@ export function getRawMappedPathsCore(
     return { paths: mappedPaths, configs, keys: [], patterns, packages };
   }
 
-  const { paths: mappings, basePath } = readCompilerPaths(io, rootTsConfigPath);
+  const aliases = readAliases(io, rootTsConfigPath);
 
-  if (!mappings) {
-    return { paths: mappedPaths, configs, keys: [], patterns, packages };
-  }
-
-  const base = rootPath ?? basePath;
-
-  for (const key in mappings) {
-    // An empty target list is the compile's error to report (TS5066).
-    const target = mappings[key]?.[0];
+  for (const key in aliases) {
+    // No target left: an empty list (TS5066, the compile's to report) or only '' targets.
+    const target = aliases[key]![0];
     if (!target) continue;
     if (shareAll || patterns.some(pattern => matchesWildcard(key, pattern))) {
-      mappedPaths[resolveTarget(io, path.normalize(path.join(base, target)))] = key;
+      mappedPaths[resolveTarget(io, target)] = key;
     }
   }
 
-  return { paths: mappedPaths, configs, keys: Object.keys(mappings), patterns, packages };
+  return { paths: mappedPaths, configs, keys: Object.keys(aliases), patterns, packages };
 }
 
 // Only a target that names nothing on disk gets an extension: a folder stays a folder, so
@@ -86,10 +79,7 @@ function resolveTarget(io: FileReaderPort, libPath: string): string {
 
 // Resolved like the compile resolves them: through `extends`, against `baseUrl` or else the
 // tsconfig that defines `paths` (core#149).
-function readCompilerPaths(
-  io: FileReaderPort,
-  tsConfigPath: string
-): { paths?: ts.MapLike<string[]>; basePath: string } {
+export function readAliases(io: FileReaderPort, tsConfigPath: string): AliasMap {
   const { config, error } = ts.readConfigFile(tsConfigPath, file => readOrUndefined(io, file));
   if (error) {
     throw new Error(
@@ -122,7 +112,18 @@ function readCompilerPaths(
     );
   }
 
-  return { paths: options.paths, basePath: path.normalize(pathsBase(options, tsConfigPath)) };
+  const aliases: Record<string, string[]> = {};
+  if (!options.paths) return aliases;
+
+  const base = path.normalize(pathsBase(options, tsConfigPath));
+  for (const [key, targets] of Object.entries(options.paths)) {
+    // An empty substitution would name the whole base folder; a non-string one is TS5064 for the
+    // compile to report. Neither is a mapping target.
+    aliases[key] = targets
+      .filter((t: unknown) => typeof t === 'string' && t)
+      .map(t => path.normalize(path.join(base, t)));
+  }
+  return aliases;
 }
 
 // 5083 "Cannot read file" (relative `extends`), 6053 "File not found" (package `extends`).
@@ -130,7 +131,6 @@ const EXTENDS_DIAGNOSTICS = new Set([5083, 6053]);
 
 function pathsBase(options: ts.CompilerOptions, tsConfigPath: string): string {
   if (options.baseUrl) return options.baseUrl;
-  if (!options.paths) return path.dirname(tsConfigPath);
 
   // Internal: the directory of the tsconfig that defines `paths`, set by every TypeScript in the
   // dependency range. Guessed wrong, every mapping would point at a missing file without a word.

@@ -1,0 +1,114 @@
+{
+  "collects bare external specifiers from import and export declarations": {
+    "entry.ts": [
+      {
+        "file": null,
+        "specifier": "react"
+      },
+      {
+        "file": null,
+        "specifier": "@angular/core"
+      }
+    ]
+  },
+  "detects CommonJS require() specifiers": {
+    "entry.ts": [
+      {
+        "file": null,
+        "specifier": "lodash"
+      }
+    ]
+  },
+  "detects dynamic import() specifiers": {
+    "entry.ts": [
+      {
+        "file": null,
+        "specifier": "@angular/animations/browser"
+      },
+      {
+        "file": null,
+        "specifier": "lazy-dep"
+      }
+    ]
+  },
+  "does not revisit files (handles cycles)": {
+    "a.ts": [
+      {
+        "file": "b.ts",
+        "specifier": "./b"
+      },
+      {
+        "file": null,
+        "specifier": "dep-a"
+      }
+    ],
+    "b.ts": [
+      {
+        "file": "a.ts",
+        "specifier": "./a"
+      },
+      {
+        "file": null,
+        "specifier": "dep-b"
+      }
+    ]
+  },
+  "follows relative dynamic imports": {
+    "entry.ts": [
+      {
+        "file": "lazy.ts",
+        "specifier": "./lazy"
+      }
+    ],
+    "lazy.ts": [
+      {
+        "file": null,
+        "specifier": "lazy-external"
+      }
+    ]
+  },
+  "follows relative imports and does not treat them as external": {
+    "entry.ts": [
+      {
+        "file": "local.ts",
+        "specifier": "./local"
+      }
+    ],
+    "local.ts": [
+      {
+        "file": null,
+        "specifier": "external-dep"
+      }
+    ]
+  },
+  "ignores dynamic imports with a computed specifier": {
+    "entry.ts": []
+  },
+  "keeps a relative import that resolves to nothing": {
+    "entry.ts": [
+      {
+        "file": null,
+        "specifier": "./missing"
+      },
+      {
+        "file": null,
+        "specifier": "dep"
+      }
+    ]
+  },
+  "resolves a relative import to a directory index file": {
+    "entry.ts": [
+      {
+        "file": "feature/index.ts",
+        "specifier": "./feature"
+      }
+    ],
+    "feature/index.ts": [
+      {
+        "file": null,
+        "specifier": "feat-dep"
+      }
+    ]
+  },
+  "returns nothing when the entry file does not exist": {}
+}
