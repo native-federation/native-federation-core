@@ -8,7 +8,9 @@
   mapping's import name; the adapter only applies the answer in its bundler's resolve hook.
   `createMappingImportResolver` (from `./internal`) returns the import name, or declines.
 - It rewrites only when every runtime export of the imported file is exported by the mapping's
-  entry point as the same binding, as TypeScript resolves it. Same name is not enough.
+  entry point as the same binding, as TypeScript resolves it. Same name is not enough. An import
+  the analysis cannot resolve (any path outside `sharedMappings`) counts as its own binding, so
+  two files importing one name from one such path do not match.
 - When it cannot prove that, it declines, and the file stays inlined: duplication, never
   breakage. A decline is not an error; the resolver reports when the entry point does not carry
   the file, so the library author can export it.

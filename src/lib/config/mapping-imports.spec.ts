@@ -129,6 +129,15 @@ describe('mappingExportNames', () => {
     expect(names(io, f('a.ts'))).toEqual(['A', 'B']);
   });
 
+  // TypeScript resolves the circular alias to its unknown symbol too, which must not read as an
+  // unresolved import and slip into the surface as a value.
+  it('drops a name whose named re-exports form a cycle', () => {
+    const io = createMemoryIo()
+      .setFile(f('a.ts'), `export { x } from './b'; export class A {}`)
+      .setFile(f('b.ts'), `export { x } from './a';`);
+    expect(names(io, f('a.ts'))).toEqual(['A']);
+  });
+
   // TypeScript exports neither binding when two `export *` branches carry the same name.
   it('drops a name two star re-exports disagree on', () => {
     const io = createMemoryIo()
@@ -1116,6 +1125,56 @@ describe('createMappingImportResolverCore — imports the program cannot resolve
       .setFile(f('libs/ui/src/x.ts'), `import { Button } from '@myorg/kit'; export { Button };`);
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
     expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
+  });
+
+  // x.ts publishes @app/one's `a`, the barrel @app/one's `b` under the name `a`: a rewrite would
+  // hand the importer `b`. Unresolved, both used to end at the same symbol and compare equal.
+  it('declines when the barrel publishes a different unresolved import under the same name', () => {
+    const io = createMemoryIo()
+      .setFile(
+        f('libs/ui/src/index.ts'),
+        `import './x'; import { b as a } from '@app/one'; export { a };`
+      )
+      .setFile(f('libs/ui/src/x.ts'), `import { a } from '@app/one'; export { a };`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
+  });
+
+  // The deliberate trade-off: with nothing to resolve them to, two imports of the same name from
+  // the same specifier cannot be proven one binding, so this duplicates where it could share.
+  // Compare the control above, where the same shape resolves through a mapping and rewrites.
+  it('declines two files importing the same name from the same unresolved specifier', () => {
+    const io = createMemoryIo()
+      .setFile(
+        f('libs/ui/src/index.ts'),
+        `import './x'; import { env } from '@app/env'; export { env };`
+      )
+      .setFile(f('libs/ui/src/x.ts'), `import { env } from '@app/env'; export { env };`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
+  });
+
+  // Two stars carrying the name from different unresolved imports are ambiguous, not one binding.
+  it('declines a name two stars carry from different unresolved imports', () => {
+    const io = createMemoryIo()
+      .setFile(f('libs/ui/src/index.ts'), `export * from './x'; export * from './y';`)
+      .setFile(f('libs/ui/src/x.ts'), `import { a } from '@app/one'; export { a };`)
+      .setFile(f('libs/ui/src/y.ts'), `import { b as a } from '@app/one'; export { a };`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
+  });
+
+  // tsc erases the import and the export depending on it, so there is no runtime `env` to share.
+  it('keeps a type-only unresolved import out of the surface', () => {
+    const io = createMemoryIo()
+      .setFile(f('libs/ui/src/index.ts'), `export * from './x';`)
+      .setFile(
+        f('libs/ui/src/x.ts'),
+        `import type { Env } from '@app/env'; export { Env }; export const v = 1;`
+      );
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
+    expect(mappingExportNames(f('libs/ui/src/x.ts'), io)).toEqual(new Set(['v']));
   });
 
   // `prototype` has no declarations of its own, yet it is a real binding, not an unresolved one.
