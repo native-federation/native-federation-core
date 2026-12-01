@@ -22,6 +22,7 @@ import type {
   NFBundleKind,
 } from '../../domain/core/build-adapter.contract.js';
 import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
+import { DEFAULT_CHUNK_NAMES, type ChunkNames } from '../../domain/core/chunk.js';
 import { renameChunksByContentCore } from './rename-chunks-by-content.js';
 import { getBuildAdapter } from './build-adapter.js';
 import { planMappingBundles } from './mapping-bundle-plan.js';
@@ -163,6 +164,7 @@ export async function bundleExposedAndMappingsCore(
       ...finalizeBundleOutputs(io, resultMap, entries, {
         splits,
         outdir: resolveOutputPath(fedOptions),
+        chunkNames: DEFAULT_CHUNK_NAMES,
       })
     );
   };
@@ -274,16 +276,18 @@ function finalizeBundleOutputs(
   io: IoPort,
   resultMap: Record<string, string>,
   entries: string[],
-  { splits, outdir }: { splits: boolean; outdir: string }
+  { splits, outdir, chunkNames }: { splits: boolean; outdir: string; chunkNames: ChunkNames }
 ): string[] {
   const outputs = Object.values(resultMap);
   if (!splits || entries.length === 0) return [...entries, ...outputs];
 
   const chunks = outputs.filter(file => isScript(file));
   assertWrittenToOutdir(io, [...entries, ...chunks], outdir);
-  const chunkNames = new Set(chunks.map(chunk => path.basename(chunk)));
-  for (const entryFile of entries) rewriteChunkImportsCore(io, entryFile, chunkNames);
-  const renamed = renameChunks(io, chunks, entries);
+  const chunkFiles = new Set(chunks.map(chunk => path.basename(chunk)));
+  for (const entryFile of entries) {
+    rewriteChunkImportsCore(io, entryFile, chunkFiles, chunkNames.importPrefix);
+  }
+  const renamed = renameChunks(io, chunks, entries, chunkNames);
   return [...entries, ...outputs.map(file => renamedPath(file, renamed))];
 }
 
@@ -298,14 +302,20 @@ function renamedPath(file: string, renamed: Map<string, string>): string {
 }
 
 // Chunks are published by name in the `chunks` map, so the name is made to say what the bytes are.
-function renameChunks(io: IoPort, chunkPaths: string[], entryFiles: string[]): Map<string, string> {
+function renameChunks(
+  io: IoPort,
+  chunkPaths: string[],
+  entryFiles: string[],
+  chunkNames: ChunkNames
+): Map<string, string> {
   if (chunkPaths.length === 0) return new Map();
   const dir = path.dirname(chunkPaths[0]!);
   return renameChunksByContentCore(
     io,
     dir,
     [...new Set(chunkPaths.map(chunk => path.basename(chunk)))],
-    entryFiles.map(entry => path.basename(entry))
+    entryFiles.map(entry => path.basename(entry)),
+    chunkNames
   );
 }
 

@@ -11,6 +11,8 @@ import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../../utils/logger.js';
 import type { DenseFederationInfo } from './densify-externals.js';
 import { findUnresolvedImportsCore, validateBareImports } from './validate-bare-imports.js';
+import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
+import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 
 const OUT = path.resolve('/ws/dist');
 const out = (file: string) => path.join(OUT, file);
@@ -76,8 +78,16 @@ const node = (...fileNames: string[]): OutputFile[] =>
 const FULL = { fullReport: true };
 const REBUILD = { fullReport: false };
 
-const unresolvedImports = (...args: Parameters<typeof findUnresolvedImportsCore>) =>
-  findUnresolvedImportsCore(...args).unresolved;
+// The default prefix unless a row names one.
+const unresolvedImports = (
+  io: FileReaderPort,
+  outputDir: string,
+  files: OutputFile[],
+  config: NormalizedFederationConfig,
+  federationInfo: DenseFederationInfo,
+  importPrefix = CHUNK_PREFIX
+) =>
+  findUnresolvedImportsCore(io, outputDir, files, config, federationInfo, importPrefix).unresolved;
 
 describe('findUnresolvedImportsCore', () => {
   // core#168 case 1: provideAnimationsAsync() lazily imports a secondary the scan pruned.
@@ -320,6 +330,29 @@ describe('findUnresolvedImportsCore', () => {
     expect(result[0]!.reason).toContain('did not return the chunk');
   });
 
+  // The import prefix decides which bare names are chunks, so an unlisted
+  // name under it fails like W4, and '@nf-internal' becomes an ordinary package scope.
+  it('classifies chunk imports by the import prefix it is given', () => {
+    const io = createMemoryIo().setFile(
+      out('main.js'),
+      `import "@acme-chunks/chunk-X"; import "@nf-internal/chunk-Y";`
+    );
+
+    const result = unresolvedImports(
+      io,
+      OUT,
+      browser('main.js'),
+      makeConfig(),
+      info({ exposes: [{ key: './main', outFileName: 'main.js' }] }),
+      '@acme-chunks'
+    );
+
+    expect(result.map(r => [r.specifier, r.kind])).toEqual([
+      ['@acme-chunks/chunk-X', 'unlisted-chunk'],
+      ['@nf-internal/chunk-Y', 'unresolved'],
+    ]);
+  });
+
   it('ignores relative, absolute, URL and computed specifiers', () => {
     const io = createMemoryIo().setFile(
       out('main.js'),
@@ -475,7 +508,8 @@ describe('findUnresolvedImportsCore', () => {
       makeConfig(),
       info({
         shared: [shared('a', 'a.js'), shared('b', 'b.js'), shared('s', 'styles.css')],
-      })
+      }),
+      CHUNK_PREFIX
     );
 
     expect(result).toEqual({
@@ -488,7 +522,14 @@ describe('findUnresolvedImportsCore', () => {
   it('skips a reported script that is not in the output folder', () => {
     const io = createMemoryIo().setFile(out('chunks/chunk-A.js'), `import "missing";`);
 
-    const result = findUnresolvedImportsCore(io, OUT, browser('chunk-A.js'), makeConfig(), info());
+    const result = findUnresolvedImportsCore(
+      io,
+      OUT,
+      browser('chunk-A.js'),
+      makeConfig(),
+      info(),
+      CHUNK_PREFIX
+    );
 
     expect(result).toEqual({ unresolved: [], unparsable: [] });
   });
@@ -502,7 +543,8 @@ describe('findUnresolvedImportsCore', () => {
       OUT,
       browser('a.js'),
       makeConfig(),
-      info()
+      info(),
+      CHUNK_PREFIX
     );
 
     expect(unresolved).toEqual([]);

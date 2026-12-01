@@ -49,7 +49,14 @@ export function validateBareImports(
 ): void {
   const start = process.hrtime();
   const outputDir = resolveOutputPath(fedOptions);
-  const scan = findUnresolvedImportsCore(nodeIo, outputDir, files, config, federationInfo);
+  const scan = findUnresolvedImportsCore(
+    nodeIo,
+    outputDir,
+    files,
+    config,
+    federationInfo,
+    CHUNK_PREFIX
+  );
   logger.measure(start, 'Validated the bare imports of the published files.');
 
   // see docs/architecture/published-imports.md
@@ -114,7 +121,8 @@ export function findUnresolvedImportsCore(
   outputDir: string,
   files: OutputFile[],
   config: NormalizedFederationConfig,
-  federationInfo: DenseFederationInfo
+  federationInfo: DenseFederationInfo,
+  importPrefix: string
 ): BareImportScan {
   const declared = declaredSpecifiers(federationInfo);
   const importersBySpecifier = new Map<string, string[]>();
@@ -146,7 +154,7 @@ export function findUnresolvedImportsCore(
   const unresolved = [...importersBySpecifier]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([specifier, importers]): UnresolvedImport => {
-      const kind = specifier.startsWith(CHUNK_PREFIX + '/') ? 'unlisted-chunk' : 'unresolved';
+      const kind = specifier.startsWith(importPrefix + '/') ? 'unlisted-chunk' : 'unresolved';
       return { kind, specifier, importers, reason: explain(specifier, kind, config, declared) };
     });
   return { unresolved, unparsable };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renameChunksByContentCore } from './rename-chunks-by-content.js';
+import { DEFAULT_CHUNK_NAMES } from '../../domain/core/chunk.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { decode, encode, type SourceMapSegment } from '@jridgewell/sourcemap-codec';
 
@@ -36,7 +37,13 @@ describe('renameChunksByContentCore', () => {
   it('names a chunk after its content, keeping the shape of the bundler name', () => {
     const io = createMemoryIo().setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n');
 
-    const renamed = renameChunksByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], []);
+    const renamed = renameChunksByContentCore(
+      io,
+      '/out',
+      ['chunk-AAAAAAAA.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
 
     const target = renamed.get('chunk-AAAAAAAA.js')!;
     expect(target).toMatch(CHUNK);
@@ -45,12 +52,54 @@ describe('renameChunksByContentCore', () => {
     expect(io.readText(`/out/${target}`)).toBe('export const a = 1;\n');
   });
 
+  // contract/02: the configured import prefix is matched literally. Without escaping, '.' would
+  // also match the 'x' in '@axb', and that reference would be renamed too.
+  it("updates '@a.b/' references under the import prefix '@a.b' and leaves '@axb/' alone", () => {
+    const io = createMemoryIo()
+      .setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n')
+      .setFile('/out/entry.js', "import '@a.b/chunk-AAAAAAAA';\nimport '@axb/chunk-AAAAAAAA';\n");
+
+    const renamed = renameChunksByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], ['entry.js'], {
+      importPrefix: '@a.b',
+    });
+
+    const stem = renamed.get('chunk-AAAAAAAA.js')!.replace(/\.js$/, '');
+    expect(stem).not.toBe('chunk-AAAAAAAA');
+    expect(io.readText('/out/entry.js')).toBe(
+      `import '@a.b/${stem}';\nimport '@axb/chunk-AAAAAAAA';\n`
+    );
+  });
+
+  it('leaves references under the default prefix alone when a custom one is set', () => {
+    const io = createMemoryIo()
+      .setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n')
+      .setFile('/out/entry.js', "import '@nf-internal/chunk-AAAAAAAA';\n");
+
+    renameChunksByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], ['entry.js'], {
+      importPrefix: '@acme-chunks',
+    });
+
+    expect(io.readText('/out/entry.js')).toBe("import '@nf-internal/chunk-AAAAAAAA';\n");
+  });
+
   it('gives identical bytes the same name whatever the bundler called them', () => {
     const a = createMemoryIo().setFile('/a/chunk-AAAAAAAA.js', 'export const x = 1;\n');
     const b = createMemoryIo().setFile('/b/chunk-BBBBBBBB.js', 'export const x = 1;\n');
 
-    const fromA = renameChunksByContentCore(a, '/a', ['chunk-AAAAAAAA.js'], []);
-    const fromB = renameChunksByContentCore(b, '/b', ['chunk-BBBBBBBB.js'], []);
+    const fromA = renameChunksByContentCore(
+      a,
+      '/a',
+      ['chunk-AAAAAAAA.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
+    const fromB = renameChunksByContentCore(
+      b,
+      '/b',
+      ['chunk-BBBBBBBB.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
 
     expect(fromA.get('chunk-AAAAAAAA.js')).toBe(fromB.get('chunk-BBBBBBBB.js'));
   });
@@ -59,8 +108,20 @@ describe('renameChunksByContentCore', () => {
     const a = createMemoryIo().setFile('/a/chunk-SAMENAME.js', 'export const x = 1;\n');
     const b = createMemoryIo().setFile('/b/chunk-SAMENAME.js', 'export const x = 2;\n');
 
-    const fromA = renameChunksByContentCore(a, '/a', ['chunk-SAMENAME.js'], []);
-    const fromB = renameChunksByContentCore(b, '/b', ['chunk-SAMENAME.js'], []);
+    const fromA = renameChunksByContentCore(
+      a,
+      '/a',
+      ['chunk-SAMENAME.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
+    const fromB = renameChunksByContentCore(
+      b,
+      '/b',
+      ['chunk-SAMENAME.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
 
     expect(fromA.get('chunk-SAMENAME.js')).not.toBe(fromB.get('chunk-SAMENAME.js'));
   });
@@ -83,7 +144,8 @@ describe('renameChunksByContentCore', () => {
         io,
         '/out',
         ['chunk-TRUNKTRU.js', 'chunk-LEAFLEAF.js'],
-        ['entry.js']
+        ['entry.js'],
+        DEFAULT_CHUNK_NAMES
       );
 
       const leaf = renamed.get('chunk-LEAFLEAF.js')!;
@@ -107,8 +169,8 @@ describe('renameChunksByContentCore', () => {
     const second = build('export const leaf = 2;\n');
     const chunks = ['chunk-TRUNKTRU.js', 'chunk-LEAFLEAF.js'];
 
-    const fromFirst = renameChunksByContentCore(first, '/out', chunks, []);
-    const fromSecond = renameChunksByContentCore(second, '/out', chunks, []);
+    const fromFirst = renameChunksByContentCore(first, '/out', chunks, [], DEFAULT_CHUNK_NAMES);
+    const fromSecond = renameChunksByContentCore(second, '/out', chunks, [], DEFAULT_CHUNK_NAMES);
 
     expect(fromFirst.get('chunk-TRUNKTRU.js')).not.toBe(fromSecond.get('chunk-TRUNKTRU.js'));
   });
@@ -122,7 +184,8 @@ describe('renameChunksByContentCore', () => {
       io,
       '/out',
       ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
-      []
+      [],
+      DEFAULT_CHUNK_NAMES
     );
 
     for (const target of renamed.values()) {
@@ -142,7 +205,13 @@ describe('renameChunksByContentCore', () => {
       )
       .setFile('/out/chunk-AAAAAAAA.js.map', '{"version":3}');
 
-    const renamed = renameChunksByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], []);
+    const renamed = renameChunksByContentCore(
+      io,
+      '/out',
+      ['chunk-AAAAAAAA.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
 
     const target = renamed.get('chunk-AAAAAAAA.js')!;
     expect(io.readText(`/out/${target}`)).toBe(
@@ -165,7 +234,7 @@ describe('renameChunksByContentCore', () => {
       .setFile('/out/entry.js', code)
       .setFile('/out/entry.js.map', mapOf(code, ['import', 'go', 'log']));
 
-    renameChunksByContentCore(io, '/out', ['576.js', '577.js'], ['entry.js']);
+    renameChunksByContentCore(io, '/out', ['576.js', '577.js'], ['entry.js'], DEFAULT_CHUNK_NAMES);
 
     const updated = io.readText('/out/entry.js');
     expect(updated).not.toBe(code);
@@ -181,7 +250,7 @@ describe('renameChunksByContentCore', () => {
       .setFile('/out/entry.js', code)
       .setFile('/out/entry.js.map', map);
 
-    renameChunksByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], ['entry.js']);
+    renameChunksByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], ['entry.js'], DEFAULT_CHUNK_NAMES);
 
     expect(io.readText('/out/entry.js')).not.toBe(code);
     expect(io.readText('/out/entry.js.map')).toBe(map);
@@ -194,7 +263,13 @@ describe('renameChunksByContentCore', () => {
       .setFile('/out/577.js', code)
       .setFile('/out/577.js.map', mapOf(code, ['export', 'lazy', 'import', 'go', 'log']));
 
-    const renamed = renameChunksByContentCore(io, '/out', ['576.js', '577.js'], []);
+    const renamed = renameChunksByContentCore(
+      io,
+      '/out',
+      ['576.js', '577.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
 
     const target = renamed.get('577.js')!;
     expect(io.exists('/out/577.js.map')).toBe(false);
@@ -210,18 +285,36 @@ describe('renameChunksByContentCore', () => {
       'export const a = 1;\n//# sourceMappingURL=chunk-BBBBBBBB.js.map\n'
     );
 
-    const fromPlain = renameChunksByContentCore(plain, '/out', ['chunk-AAAAAAAA.js'], []);
-    const fromMapped = renameChunksByContentCore(mapped, '/out', ['chunk-BBBBBBBB.js'], []);
+    const fromPlain = renameChunksByContentCore(
+      plain,
+      '/out',
+      ['chunk-AAAAAAAA.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
+    const fromMapped = renameChunksByContentCore(
+      mapped,
+      '/out',
+      ['chunk-BBBBBBBB.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
 
     expect(fromPlain.get('chunk-AAAAAAAA.js')).toBe(fromMapped.get('chunk-BBBBBBBB.js'));
   });
 
   it('leaves a chunk whose name already matches its content alone', () => {
     const io = createMemoryIo().setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n');
-    const first = renameChunksByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], []);
+    const first = renameChunksByContentCore(
+      io,
+      '/out',
+      ['chunk-AAAAAAAA.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
     const target = first.get('chunk-AAAAAAAA.js')!;
 
-    const second = renameChunksByContentCore(io, '/out', [target], []);
+    const second = renameChunksByContentCore(io, '/out', [target], [], DEFAULT_CHUNK_NAMES);
 
     expect(second.size).toBe(0);
     expect(io.exists(`/out/${target}`)).toBe(true);
@@ -235,7 +328,13 @@ describe('renameChunksByContentCore', () => {
       )
       .setFile('/out/other.js', 'export {};\n');
 
-    const renamed = renameChunksByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], []);
+    const renamed = renameChunksByContentCore(
+      io,
+      '/out',
+      ['chunk-AAAAAAAA.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
 
     const target = renamed.get('chunk-AAAAAAAA.js')!;
     expect(io.readText(`/out/${target}`)).toBe(
@@ -253,7 +352,8 @@ describe('renameChunksByContentCore', () => {
       io,
       '/out',
       ['index-DqQoMqkL.js', 'chunk-1a2b3c4d.js'],
-      []
+      [],
+      DEFAULT_CHUNK_NAMES
     );
 
     expect(renamed.get('index-DqQoMqkL.js')).toMatch(/^index-[A-Z2-7]{8}\.js$/);
@@ -263,7 +363,13 @@ describe('renameChunksByContentCore', () => {
   it('replaces a Rollup segment with `$` at its length', () => {
     const io = createMemoryIo().setFile('/out/index-Dq$oMqkL.js', 'export const a = 1;\n');
 
-    const renamed = renameChunksByContentCore(io, '/out', ['index-Dq$oMqkL.js'], []);
+    const renamed = renameChunksByContentCore(
+      io,
+      '/out',
+      ['index-Dq$oMqkL.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
 
     expect(renamed.get('index-Dq$oMqkL.js')).toMatch(/^index-[A-Z2-7]{8}\.js$/);
   });
@@ -271,7 +377,13 @@ describe('renameChunksByContentCore', () => {
   it('does not take a short trailing word for a hash segment', () => {
     const io = createMemoryIo().setFile('/out/lazy-panel.js', 'export const a = 1;\n');
 
-    const renamed = renameChunksByContentCore(io, '/out', ['lazy-panel.js'], []);
+    const renamed = renameChunksByContentCore(
+      io,
+      '/out',
+      ['lazy-panel.js'],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
 
     expect(renamed.get('lazy-panel.js')).toMatch(/^lazy-panel-[A-Z2-7]{8}\.js$/);
   });
@@ -285,7 +397,8 @@ describe('renameChunksByContentCore', () => {
       io,
       '/out',
       ['chunk-AAAAAAAA.js', 'styles-BBBBBBBB.css'],
-      []
+      [],
+      DEFAULT_CHUNK_NAMES
     );
 
     expect(renamed.has('styles-BBBBBBBB.css')).toBe(false);
@@ -306,19 +419,22 @@ describe('renameChunksByContentCore', () => {
       first,
       '/out',
       ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
-      []
+      [],
+      DEFAULT_CHUNK_NAMES
     );
     const fromSecond = renameChunksByContentCore(
       second,
       '/out',
       ['chunk-CCCCCCCC.js', 'chunk-DDDDDDDD.js'],
-      []
+      [],
+      DEFAULT_CHUNK_NAMES
     );
     const fromChanged = renameChunksByContentCore(
       changed,
       '/out',
       ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
-      []
+      [],
+      DEFAULT_CHUNK_NAMES
     );
 
     expect(fromFirst.get('chunk-AAAAAAAA.js')).toBe(fromSecond.get('chunk-CCCCCCCC.js'));
@@ -339,7 +455,13 @@ describe('renameChunksByContentCore', () => {
     };
 
     expect(() =>
-      renameChunksByContentCore(io, '/out', ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'], [])
+      renameChunksByContentCore(
+        io,
+        '/out',
+        ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
+        [],
+        DEFAULT_CHUNK_NAMES
+      )
     ).toThrow(/same name/);
   });
 
@@ -358,8 +480,14 @@ describe('renameChunksByContentCore', () => {
       .setFile(`/a/${stem}.js`, 'export const a = 1;\n')
       .setFile(`/b/${base}-BBBBBBBB.js`, 'export const a = 1;\n');
 
-    const renamed = renameChunksByContentCore(io, '/a', [`${stem}.js`], []);
-    const sibling = renameChunksByContentCore(io, '/b', [`${base}-BBBBBBBB.js`], []);
+    const renamed = renameChunksByContentCore(io, '/a', [`${stem}.js`], [], DEFAULT_CHUNK_NAMES);
+    const sibling = renameChunksByContentCore(
+      io,
+      '/b',
+      [`${base}-BBBBBBBB.js`],
+      [],
+      DEFAULT_CHUNK_NAMES
+    );
 
     expect(renamed.get(`${stem}.js`)).toMatch(new RegExp(`^${base}-[A-Z2-7]{8}\\.js$`));
     expect(renamed.get(`${stem}.js`)).toBe(sibling.get(`${base}-BBBBBBBB.js`));
@@ -368,7 +496,7 @@ describe('renameChunksByContentCore', () => {
   it('appends a hash segment to a name that carries none', () => {
     const io = createMemoryIo().setFile('/out/lazy.js', 'export const a = 1;\n');
 
-    const renamed = renameChunksByContentCore(io, '/out', ['lazy.js'], []);
+    const renamed = renameChunksByContentCore(io, '/out', ['lazy.js'], [], DEFAULT_CHUNK_NAMES);
 
     expect(renamed.get('lazy.js')).toMatch(/^lazy-[A-Z2-7]{8}\.js$/);
   });

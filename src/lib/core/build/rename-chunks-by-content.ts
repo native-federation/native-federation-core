@@ -4,7 +4,7 @@ import type {
   FileWriterPort,
   HashPort,
 } from '../../domain/utils/io-port.contract.js';
-import { CHUNK_PREFIX, SCRIPT_EXTENSION } from '../../domain/core/chunk.js';
+import { SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
 import { DEFAULT_HASH_LENGTH, hashChunkContent } from '../../utils/hash.js';
 import {
   applyEdits,
@@ -20,13 +20,15 @@ type RenameDeps = FileReaderPort & FileWriterPort & HashPort;
 // `-`, `-` included (base64url). A trailing word like `-vendor` is not one.
 const HASH_SEGMENT = /-([\w$]{8,}|[\w$-]{8})$/;
 
-// `'./chunk-x.js'` as the bundler wrote it, or `'@nf-internal/chunk-x'` after the rewrite, in
+// `'./chunk-x.js'` as the bundler wrote it, or `'<importPrefix>/chunk-x'` after the rewrite, in
 // quotes or backticks (Rolldown's minified dynamic import).
 const CHUNK_NAME = `[^'"\`/]+`;
-const CHUNK_REFERENCE = new RegExp(
-  `(['"\`])(?:\\.\\/(${CHUNK_NAME})|${CHUNK_PREFIX}\\/(${CHUNK_NAME}))\\1`,
-  'g'
-);
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const chunkReference = (importPrefix: string): RegExp =>
+  new RegExp(
+    `(['"\`])(?:\\.\\/(${CHUNK_NAME})|${escapeRegExp(importPrefix)}\\/(${CHUNK_NAME}))\\1`,
+    'g'
+  );
 
 // The bundler names a chunk after the build graph it belongs to, so the same bytes can land under
 // two names and different bytes under one. The hash segment is therefore replaced by a hash of the
@@ -36,8 +38,10 @@ export function renameChunksByContentCore(
   io: RenameDeps,
   dir: string,
   chunks: string[],
-  referrers: string[]
+  referrers: string[],
+  { importPrefix }: ChunkNames
 ): Map<string, string> {
+  const references = chunkReference(importPrefix);
   const scripts = chunks.filter(isScript);
   const chunkSet = new Set(scripts);
   const byStem = new Map(scripts.map(file => [stemOf(file), file]));
@@ -61,7 +65,7 @@ export function renameChunksByContentCore(
 
   const referencedChunks = (text: string): string[] => {
     const found: string[] = [];
-    for (const [, , relative, bare] of text.matchAll(CHUNK_REFERENCE)) {
+    for (const [, , relative, bare] of text.matchAll(references)) {
       const file = chunkOf(relative, bare);
       if (file) found.push(file);
     }
@@ -70,14 +74,14 @@ export function renameChunksByContentCore(
 
   const renameEdits = (text: string): SpecifierEdit[] => {
     const edits: SpecifierEdit[] = [];
-    for (const { 0: match, 2: relative, 3: bare, index } of text.matchAll(CHUNK_REFERENCE)) {
+    for (const { 0: match, 2: relative, 3: bare, index } of text.matchAll(references)) {
       const file = chunkOf(relative, bare);
       const target = file && renamed.get(file);
       if (!target || index === undefined) continue;
       edits.push({
         start: index + 1,
         end: index + match.length - 1,
-        text: relative !== undefined ? `./${target}` : `${CHUNK_PREFIX}/${stemOf(target)}`,
+        text: relative !== undefined ? `./${target}` : `${importPrefix}/${stemOf(target)}`,
       });
     }
     return edits;
@@ -103,7 +107,7 @@ export function renameChunksByContentCore(
   const settleCycle = (members: string[]): void => {
     const cycle = new Set(members);
     const canonical = (body: string, position: (file: string) => string): string =>
-      body.replace(CHUNK_REFERENCE, (match, quote: string, relative?: string, bare?: string) => {
+      body.replace(references, (match, quote: string, relative?: string, bare?: string) => {
         const file = chunkOf(relative, bare);
         return file && cycle.has(file) ? `${quote}${position(file)}${quote}` : match;
       });

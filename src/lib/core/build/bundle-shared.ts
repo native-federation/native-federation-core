@@ -14,6 +14,7 @@ import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { sharedBundleExternals } from './default-external-list.js';
 import { buildResult, resolveSharedVersions, sharedPackageInfos } from './shared-record.js';
 import { rewriteChunkImportsCore, SOURCE_MAP_COMMENT } from './rewrite-chunk-imports.js';
+import { DEFAULT_CHUNK_NAMES, type ChunkNames } from '../../domain/core/chunk.js';
 import { renameChunksByContentCore } from './rename-chunks-by-content.js';
 import { hashBuildMetadata, hashEntryContent } from '../../utils/hash.js';
 import {
@@ -268,7 +269,8 @@ export async function bundleSharedCore(
     cachedFiles,
     bundleCache.dir,
     new Set(entryPoints.map(ep => ep.outName)),
-    hashEntries
+    hashEntries,
+    DEFAULT_CHUNK_NAMES
   );
   applyRenames(bundleResult, entryPoints, renamed);
 
@@ -389,14 +391,15 @@ function finalizeSharedOutputs(
   cachedFiles: string[],
   bundleDir: string,
   entries: Set<string>,
-  hashEntries: Set<string>
+  hashEntries: Set<string>,
+  chunkNames: ChunkNames
 ): Map<string, string> {
   const sourceFiles = cachedFiles.filter(isScript);
   const chunks = sourceFiles.filter(file => !entries.has(file));
-  const chunkNames = new Set(chunks);
+  const chunkFiles = new Set(chunks);
 
   for (const file of sourceFiles) {
-    rewriteChunkImportsCore(io, path.join(bundleDir, file), chunkNames);
+    rewriteChunkImportsCore(io, path.join(bundleDir, file), chunkFiles, chunkNames.importPrefix);
   }
 
   // Chunks are published under their file name, so the name has to say what the bytes are;
@@ -406,7 +409,8 @@ function finalizeSharedOutputs(
     io,
     bundleDir,
     chunks,
-    sourceFiles.filter(file => entries.has(file))
+    sourceFiles.filter(file => entries.has(file)),
+    chunkNames
   );
   for (const [file, target] of chunkRenames) {
     renamed.set(file, target);

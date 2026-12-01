@@ -29,6 +29,7 @@ import {
   useWorkspace,
   type ConfigurationContext,
 } from '../config/configuration-context.js';
+import { CHUNK_PREFIX } from '../domain/core/chunk.js';
 
 const CONFIG_PATH = path.join('/ws', 'federation.config.js');
 
@@ -657,7 +658,8 @@ describe('adapter externals', () => {
       '/ws/dist',
       [{ fileName: 'a.js', platform: 'browser' }],
       config,
-      { name: 'host', shared: [], exposes: [] }
+      { name: 'host', shared: [], exposes: [] },
+      CHUNK_PREFIX
     );
 
     expect(scan.unresolved).toEqual([]);

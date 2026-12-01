@@ -17,18 +17,23 @@ export interface SpecifierEdit {
 export function collectChunkImportEdits(
   sourceCode: string,
   fileName: string,
-  chunkNames: ReadonlySet<string>
+  chunkFiles: ReadonlySet<string>,
+  importPrefix: string
 ): SpecifierEdit[] {
   const imports = lexImports(sourceCode, fileName);
   const edits: SpecifierEdit[] = [];
 
   for (const imp of imports) {
     // A wildcard external also keeps relative imports such as `./styles.css`.
-    if (!imp.n?.startsWith('./') || !chunkNames.has(imp.n.slice(2))) continue;
+    if (!imp.n?.startsWith('./') || !chunkFiles.has(imp.n.slice(2))) continue;
 
     // A dynamic import's span includes its quotes or backticks.
     const delimiter = imp.d > -1 ? 1 : 0;
-    edits.push({ start: imp.s + delimiter, end: imp.e - delimiter, text: toChunkImport(imp.n) });
+    edits.push({
+      start: imp.s + delimiter,
+      end: imp.e - delimiter,
+      text: toChunkImport(imp.n, importPrefix),
+    });
   }
 
   return edits.sort((a, b) => a.start - b.start);
@@ -112,10 +117,16 @@ export function shiftSourceMap(
 export function rewriteChunkImportsCore(
   io: FileReaderPort & FileWriterPort,
   filePath: string,
-  chunkNames: ReadonlySet<string>
+  chunkFiles: ReadonlySet<string>,
+  importPrefix: string
 ): void {
   const sourceCode = io.readText(filePath);
-  const edits = collectChunkImportEdits(sourceCode, path.basename(filePath), chunkNames);
+  const edits = collectChunkImportEdits(
+    sourceCode,
+    path.basename(filePath),
+    chunkFiles,
+    importPrefix
+  );
   if (edits.length === 0) return;
 
   io.writeText(filePath, applyEdits(sourceCode, edits));
