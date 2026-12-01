@@ -5,7 +5,7 @@ import type {
   HashPort,
 } from '../../domain/utils/io-port.contract.js';
 import { SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
-import { DEFAULT_HASH_LENGTH, hashChunkContent } from '../../utils/hash.js';
+import { DEFAULT_HASH_LENGTH, hashChunkContent, hashEntryContent } from '../../utils/hash.js';
 import {
   applyEdits,
   shiftSourceMap,
@@ -162,6 +162,29 @@ export function renameChunksByContentCore(
     if (file === target) renamed.delete(file);
   }
   return renamed;
+}
+
+// Names an entry `<stem>.<hash><ext>` after its final text and moves its source map along. The
+// source goes too: in the shared cache, metadata does not track it, so clear() could not reap it.
+export function renameEntryByContentCore(
+  io: RenameDeps,
+  dir: string,
+  file: string,
+  stem: string
+): string {
+  const source = path.join(dir, file);
+  const text = io.readText(source);
+  // The comment names the map after the entry, so it cannot be part of what names the entry.
+  const body = text.replace(SOURCE_MAP_COMMENT, '');
+  const extension = file.match(SCRIPT_EXTENSION)?.[0] ?? '';
+  const target = `${stem}.${hashEntryContent(io, body)}${extension}`;
+  io.writeText(path.join(dir, target), text.split(`${file}.map`).join(`${target}.map`));
+  io.remove(source);
+  if (io.exists(`${source}.map`)) {
+    io.copyFile(`${source}.map`, path.join(dir, `${target}.map`));
+    io.remove(`${source}.map`);
+  }
+  return target;
 }
 
 // Tarjan's algorithm; a component is emitted after every component it references.

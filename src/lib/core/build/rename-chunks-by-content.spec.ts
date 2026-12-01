@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { renameChunksByContentCore } from './rename-chunks-by-content.js';
+import { renameChunksByContentCore, renameEntryByContentCore } from './rename-chunks-by-content.js';
 import { DEFAULT_CHUNK_NAMES } from '../../domain/core/chunk.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { decode, encode, type SourceMapSegment } from '@jridgewell/sourcemap-codec';
@@ -499,5 +499,40 @@ describe('renameChunksByContentCore', () => {
     const renamed = renameChunksByContentCore(io, '/out', ['lazy.js'], [], DEFAULT_CHUNK_NAMES);
 
     expect(renamed.get('lazy.js')).toMatch(/^lazy-[A-Z2-7]{8}\.js$/);
+  });
+});
+
+describe('renameEntryByContentCore', () => {
+  it('names the entry after the stem the caller gives and moves its map along', () => {
+    const io = createMemoryIo()
+      .setFile(
+        '/out/foo_bar.v1.js',
+        'export const a = 1;\n//# sourceMappingURL=foo_bar.v1.js.map\n'
+      )
+      .setFile('/out/foo_bar.v1.js.map', '{}');
+
+    const target = renameEntryByContentCore(io, '/out', 'foo_bar.v1.js', 'foo_bar');
+
+    expect(target).toMatch(/^foo_bar\.[\w-]{10}\.js$/);
+    expect(io.exists('/out/foo_bar.v1.js')).toBe(false);
+    expect(io.exists('/out/foo_bar.v1.js.map')).toBe(false);
+    expect(io.readText(`/out/${target}.map`)).toBe('{}');
+    expect(io.readText(`/out/${target}`)).toBe(
+      `export const a = 1;\n//# sourceMappingURL=${target}.map\n`
+    );
+  });
+
+  // Exposed keys `./foo.bar` and `./foo.baz` are written as `foo.bar.js` and `foo.baz.js`: a stem
+  // cut at the first dot would give both the name `foo.<hash>.js` for equal bytes.
+  it('keeps stems that differ after a dot apart', () => {
+    const io = createMemoryIo()
+      .setFile('/out/foo.bar.js', 'export {};\n')
+      .setFile('/out/foo.baz.js', 'export {};\n');
+
+    const bar = renameEntryByContentCore(io, '/out', 'foo.bar.js', 'foo.bar');
+    const baz = renameEntryByContentCore(io, '/out', 'foo.baz.js', 'foo.baz');
+
+    expect(bar).toMatch(/^foo\.bar\.[\w-]{10}\.js$/);
+    expect(baz).toMatch(/^foo\.baz\.[\w-]{10}\.js$/);
   });
 });

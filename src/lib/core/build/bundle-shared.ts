@@ -13,10 +13,10 @@ import { logger } from '../../utils/logger.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { sharedBundleExternals } from './default-external-list.js';
 import { buildResult, resolveSharedVersions, sharedPackageInfos } from './shared-record.js';
-import { rewriteChunkImportsCore, SOURCE_MAP_COMMENT } from './rewrite-chunk-imports.js';
 import type { ChunkNames } from '../../domain/core/chunk.js';
-import { renameChunksByContentCore } from './rename-chunks-by-content.js';
-import { hashBuildMetadata, hashEntryContent } from '../../utils/hash.js';
+import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
+import { renameChunksByContentCore, renameEntryByContentCore } from './rename-chunks-by-content.js';
+import { hashBuildMetadata } from '../../utils/hash.js';
 import {
   cacheEntryCore,
   getChecksumCore,
@@ -256,15 +256,15 @@ export async function bundleSharedCore(
   const cachedFiles = bundleResult.map(br => path.basename(br.fileName));
   // Re-key entry files (version-based names) to a hash of their final content, so a
   // changed bundle always gets a new name and never reuses a stale cached one.
-  const hashEntries = fedOptions.dev
-    ? new Set<string>()
-    : new Set(entryPoints.map(ep => ep.outName));
+  const entryStems = new Map(
+    fedOptions.dev ? [] : entryPoints.map(ep => [ep.outName, ep.outName.split('.')[0]!] as const)
+  );
   const renamed = finalizeSharedOutputs(
     deps.io,
     cachedFiles,
     bundleCache.dir,
     new Set(entryPoints.map(ep => ep.outName)),
-    hashEntries,
+    entryStems,
     config.chunkNames
   );
   applyRenames(bundleResult, entryPoints, renamed);
@@ -386,7 +386,7 @@ function finalizeSharedOutputs(
   cachedFiles: string[],
   bundleDir: string,
   entries: Set<string>,
-  hashEntries: Set<string>,
+  entryStems: Map<string, string>,
   chunkNames: ChunkNames
 ): Map<string, string> {
   const sourceFiles = cachedFiles.filter(isScript);
@@ -413,24 +413,10 @@ function finalizeSharedOutputs(
       renamed.set(`${file}.map`, `${target}.map`);
   }
 
-  for (const file of sourceFiles.filter(file => hashEntries.has(file))) {
-    const filePath = path.join(bundleDir, file);
-    const rewritten = io.readText(filePath);
-    // The comment names the map after the entry, so it cannot be part of what names the entry.
-    const body = rewritten.replace(SOURCE_MAP_COMMENT, '');
-    const hashedName = `${file.split('.')[0]}.${hashEntryContent(io, body)}.js`;
-    io.writeText(
-      path.join(bundleDir, hashedName),
-      rewritten.split(`${file}.map`).join(`${hashedName}.map`)
-    );
-    // Cache hygiene: drop the version-named intermediate (untracked by metadata, so clear() can't reap it).
-    io.remove(filePath);
+  for (const [file, stem] of entryStems) {
+    const hashedName = renameEntryByContentCore(io, bundleDir, file, stem);
     renamed.set(file, hashedName);
-    if (io.exists(`${filePath}.map`)) {
-      io.copyFile(`${filePath}.map`, path.join(bundleDir, `${hashedName}.map`));
-      io.remove(`${filePath}.map`);
-      renamed.set(`${file}.map`, `${hashedName}.map`);
-    }
+    renamed.set(`${file}.map`, `${hashedName}.map`);
   }
 
   return renamed;
