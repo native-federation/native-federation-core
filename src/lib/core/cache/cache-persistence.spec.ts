@@ -74,7 +74,6 @@ describe('getChecksumCore', () => {
       denseChunking: false,
       denseExternals: false,
       integrityHashes: false,
-      synthesizeCjsExports: false,
     };
     const allOff = getChecksumCore(io, base, '0', '1.0.0', flags);
 
@@ -338,7 +337,6 @@ describe('getChecksum parity with bundleShared', () => {
         denseChunking: true,
         denseExternals: false,
         integrityHashes: false,
-        synthesizeCjsExports: true,
         strictImports: false,
       },
     };

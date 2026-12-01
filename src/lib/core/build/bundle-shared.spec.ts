@@ -110,7 +110,6 @@ function makeConfig(): NormalizedFederationConfig {
       denseChunking: true,
       denseExternals: true,
       integrityHashes: false,
-      synthesizeCjsExports: true,
       strictImports: false,
     },
   };
@@ -757,40 +756,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     const synthetic = mem.readText(entryPoint.fileName);
     expect(synthetic).toContain('import _nfDefault from "/n/dayjs/dayjs.min.js";');
     expect(synthetic).toContain('as isDayjs');
-  });
-
-  it('leaves a CommonJS external untouched when synthesizeCjsExports is disabled', async () => {
-    const mem = createMemoryIo()
-      .setFile(ROOT_PKG, '{}')
-      .setFile('/n/dayjs/dayjs.min.js', '!function(t,e){module.exports=e()}(this,function(){})');
-    const adapter = createFakeBuildAdapter({ io: mem });
-    const evaluate = vi.fn(() => ({ isDayjs: () => {} }));
-    const sharedBundles: Record<string, NormalizedExternalConfig> = {
-      dayjs: {
-        singleton: true,
-        strictVersion: false,
-        requiredVersion: '^1.0.0',
-        version: '1.11.0',
-        chunks: false,
-        platform: 'browser',
-        build: 'default',
-        packageInfo: { entryPoint: '/n/dayjs/dayjs.min.js', version: '1.11.0', esm: false },
-      },
-    };
-    const config = makeConfig();
-    config.features.synthesizeCjsExports = false;
-
-    await bundleSharedCore(
-      { io: mem, repo: emptyRepo, adapter, evaluateModule: evaluate },
-      sharedBundles,
-      config,
-      makeFedOptions(),
-      [],
-      BUILD_OPTIONS
-    );
-
-    expect(evaluate).not.toHaveBeenCalled();
-    expect(adapter.calls.setup[0]!.options.entryPoints[0]!.fileName).toBe('/n/dayjs/dayjs.min.js');
   });
 
   it('leaves an ESM external on its original entry and never evaluates it', async () => {

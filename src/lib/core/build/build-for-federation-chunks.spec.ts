@@ -139,7 +139,6 @@ function makeConfig() {
       mappingVersion: false,
       ignoreUnusedDeps: false,
       integrityHashes: false,
-      synthesizeCjsExports: false,
       // Fails the build on any bare import remoteEntry.json does not declare.
       strictImports: true,
       denseChunking: true,

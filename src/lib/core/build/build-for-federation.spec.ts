@@ -95,7 +95,6 @@ function makeConfig(): NormalizedFederationConfig {
       denseChunking: true,
       denseExternals: true,
       integrityHashes: false,
-      synthesizeCjsExports: true,
       strictImports: false,
     },
   };

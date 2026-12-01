@@ -57,7 +57,6 @@ function makeConfig(
       denseChunking: true,
       denseExternals: true,
       integrityHashes: false,
-      synthesizeCjsExports: true,
       strictImports: false,
     },
     ...overrides,

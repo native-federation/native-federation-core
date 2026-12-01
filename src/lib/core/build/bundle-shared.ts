@@ -193,10 +193,9 @@ export async function bundleSharedCore(
     );
 
     // Re-emit named exports of CommonJS externals as static exports. ESM externals are left untouched.
-    const synthetic =
-      deps.evaluateModule && config.features.synthesizeCjsExports
-        ? synthesizeCjsNamedExportsEntry(deps.io, deps.evaluateModule, pi, bundleCache.dir, outName)
-        : null;
+    const synthetic = deps.evaluateModule
+      ? synthesizeCjsNamedExportsEntry(deps.io, deps.evaluateModule, pi, bundleCache.dir, outName)
+      : null;
     return { fileName: synthetic ?? pi.entryPoint, outName };
   });
 
