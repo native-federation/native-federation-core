@@ -1,6 +1,7 @@
 import type { IntegrityMap, OutputFile, SharedInfo } from './federation-info.contract.js';
 
-export type FederationCache<TBundlerCache = unknown> = {
+// Core's build state across the runs of one init; core creates it in normalize.
+export type FederationCache = {
   externals: SharedInfo[];
   integrity?: IntegrityMap;
   // Keyed by bundle name, so re-running a bundle replaces its files instead of adding them again.
@@ -11,6 +12,6 @@ export type FederationCache<TBundlerCache = unknown> = {
   artifactFiles?: OutputFile[];
   // Core-owned: set while a shared bundle run is in flight, and left set when it fails.
   sharedRunIncomplete?: boolean;
-  bundlerCache: TBundlerCache;
+  // `<cacheRoot>/<name>`: core owns this folder and may empty it.
   cachePath: string;
 };

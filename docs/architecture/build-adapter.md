@@ -9,12 +9,12 @@
   `federation.config.mjs`. No knob is settable in both places, and no adapter option overrides a
   config field.
 - The adapter passes core only the run facts core reads, as one `NFAdapterOptions` object:
-  `workspaceRoot`, `outputPath`, `federationConfig`, `tsConfig`, `entryPoints`, `dev`, `cache` and
-  `buildNotificationsEndpoint`. Everything else the adapter knows (logging, its watcher,
+  `workspaceRoot`, `outputPath`, `federationConfig`, `tsConfig`, `entryPoints`, `dev`, `cacheRoot`
+  and `buildNotificationsEndpoint`. Everything else the adapter knows (logging, its watcher,
   linked-dep watching, ports, bundler settings) stays in the adapter. An adapter's own options type
   holds an `NFAdapterOptions` and never extends it, so a new core field is a deliberate adapter
   change.
-- Changing `dev`, `outputPath`, `cache` or `buildNotificationsEndpoint` never changes the
+- Changing `dev`, `outputPath`, `cacheRoot` or `buildNotificationsEndpoint` never changes the
   published selection. The other run facts and `NFBuildAdapter.externals` may.
 - `const fb = await federationBuilder.init({ options, adapter })` is the way to start core; `init`
   adds the adapter's `externals` to the config's externals and resolves to the builder, whose
@@ -27,6 +27,9 @@
   points (`fileName` and `outName`, sorted by `outName`), `external`, `outdir`, `chunks`, `hash`
   and `platform`. Compile context (the tsconfig, dev mode) and the bundler's own caches belong to
   the adapter, which takes them when it is created.
+- Core owns its cache. The adapter passes the folder as `cacheRoot` and never a cache object; core
+  keeps its files under `<cacheRoot>/<name>` and may empty that folder. An adapter keeps its own
+  compiler caches in a folder it names outside it (see [Shared cache](shared-cache.md)).
 - Core imports no bundler and contains no framework-specific code.
 - Adapter output follows a contract core can check: ES modules, written flat into the one output
   directory core hands it, with every written file reported back. The exact rules live in
@@ -56,6 +59,10 @@
   `tsConfigPath`, `dev`, `mappedPaths`, `cache`, `isMappingOrExposed`, `optimizedMappings`): the
   same run facts arrived once per bundle, two fields were dead, and every adapter built the mapping
   resolver from `mappedPaths` itself.
+- An adapter building the `FederationCache` and passing it to core, its bundler cache inside: a
+  supplied cache bought nothing, because normalize copied it and the first build after `init` is
+  full, so only the folder and the bundler cache survived the round trip. Core never read the
+  bundler cache. A builder typed by that cache (`FederationBuilder<T>`) went with it.
 - Handing `setup` core's own entry objects, in config order: they carried `key` and `element` at
   runtime, core changed their `outName` after the build, and config key order moved chunk names
   (see [Chunks](chunks.md)).
@@ -80,6 +87,7 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`
 Issues: core#200, core#203, core#204, core#218, core#219
 History: `FederationOptions`, a positional cache and `NFAdapterInput`, `init` resolving to nothing
-→ 5.0 one `NFAdapterOptions` object, `init` resolving to the builder
+→ 5.0 one `NFAdapterOptions` object, `init` resolving to the builder → 5.0 `NFBundleOptions`,
+`cacheRoot` instead of a cache object
 Related: [Externals](externals.md), [Output files](output-files.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md)

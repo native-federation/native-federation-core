@@ -2,16 +2,8 @@ import type { FederationCache } from '../../domain/core/federation-cache.contrac
 import type { ArtifactInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { SharedBundleResult } from '../build/bundle-shared.js';
 
-export function createFederationCache(cachePath: string): FederationCache<undefined>;
-export function createFederationCache<TBundlerCache>(
-  cachePath: string,
-  bundlerCache: TBundlerCache
-): FederationCache<TBundlerCache>;
-export function createFederationCache<TBundlerCache = unknown>(
-  cachePath: string,
-  bundlerCache?: TBundlerCache
-): FederationCache<TBundlerCache> {
-  return { externals: [], cachePath, bundlerCache } as FederationCache<TBundlerCache>;
+export function createFederationCache(cachePath: string): FederationCache {
+  return { externals: [], cachePath };
 }
 
 export function addExternalsToCache(

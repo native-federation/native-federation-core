@@ -7,7 +7,6 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { NFAdapterOptions } from '../domain/core/federation-options.contract.js';
-import { createFederationCache } from './cache/federation-cache.js';
 import { createFakeBuildAdapter } from './build/__test-helpers__/fake-build-adapter.js';
 
 // The documented entry, unmocked: init -> build -> build({ modifiedFiles }), with only the bundler
@@ -68,7 +67,7 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     workspaceRoot,
     outputPath: 'dist',
     federationConfig: 'federation.config.mjs',
-    cache: createFederationCache(path.join(workspaceRoot, '.cache')),
+    cacheRoot: '.cache',
     ...overrides,
   });
 
@@ -101,23 +100,8 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     expect(fb.config.externals).toEqual(['host-sdk', 'dev-client']);
     expect(fb.externals).toEqual(expect.arrayContaining(['host-sdk', 'dev-client']));
 
-    // The supplied cache is used, scoped by the config's name.
+    // The cache root is resolved against the workspace and scoped by the config's name.
     expect(fb.options.federationCache.cachePath).toBe(path.join(workspaceRoot, '.cache', 'mfe1'));
     expect(fs.existsSync(path.join(workspaceRoot, '.cache', 'mfe1'))).toBe(true);
-  });
-
-  // The adapter may pass the cache object it built on before; the first build after init is
-  // still a full one, so it sets every bundle up again.
-  it('builds in full again after a second init with the same cache', async () => {
-    writeConfig({});
-    const { federationBuilder } = await import('./federation-builder.js');
-    const adapter = createFakeBuildAdapter({ io: nodeIo });
-    const params = { options: options(), adapter };
-
-    await (await federationBuilder.init(params)).build();
-    const setupsPerFullBuild = adapter.calls.setup.length;
-    await (await federationBuilder.init(params)).build();
-
-    expect(adapter.calls.setup).toHaveLength(2 * setupsPerFullBuild);
   });
 });

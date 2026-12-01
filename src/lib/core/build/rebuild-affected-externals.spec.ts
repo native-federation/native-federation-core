@@ -42,7 +42,7 @@ function fedOptions(externals: SharedInfo[]): NormalizedFederationOptions {
     workspaceRoot: '/ws',
     outputPath: 'dist',
     dev: true,
-    federationCache: { externals, bundlerCache: {}, cachePath: '/cache' },
+    federationCache: { externals, cachePath: '/cache' },
   } as NormalizedFederationOptions;
 }
 

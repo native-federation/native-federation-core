@@ -10,7 +10,6 @@ import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.
 import { removeUnusedDeps } from '../config/remove-unused-deps.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
 import { assertBarrelMappings, warnNonNpmMappingNames } from '../config/validate-mappings.js';
-import { type FederationCache } from '../../domain.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
@@ -20,6 +19,7 @@ import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { loadWithConfigContext } from '../config/configuration-context.js';
 import { assertNoImportPrefixCollision, assertValidImportPrefix } from './chunk-names.js';
+import { isUnderDir } from '../utils/path-patterns.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<NormalizedFederationConfig>;
 
@@ -32,12 +32,12 @@ interface NormalizeFederationDeps {
   usedDependenciesFactory?: typeof getUsedDependenciesFactory;
 }
 
-export async function normalizeFederationOptions<TBundlerCache = undefined>(
-  options: NFAdapterOptions<TBundlerCache>,
+export async function normalizeFederationOptions(
+  options: NFAdapterOptions,
   adapter?: Pick<NFBuildAdapter, 'externals'>
 ): Promise<{
   config: NormalizedFederationConfig;
-  options: NormalizedFederationOptions<TBundlerCache>;
+  options: NormalizedFederationOptions;
 }> {
   return normalizeFederationOptionsCore(
     { io: nodeIo, loadConfig: defaultConfigLoader },
@@ -46,13 +46,13 @@ export async function normalizeFederationOptions<TBundlerCache = undefined>(
   );
 }
 
-export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
+export async function normalizeFederationOptionsCore(
   deps: NormalizeFederationDeps,
-  options: NFAdapterOptions<TBundlerCache>,
+  options: NFAdapterOptions,
   adapter?: Pick<NFBuildAdapter, 'externals'>
 ): Promise<{
   config: NormalizedFederationConfig;
-  options: NormalizedFederationOptions<TBundlerCache>;
+  options: NormalizedFederationOptions;
 }> {
   const workspaceRoot = toDiskCaseCore(deps.io, path.resolve(options.workspaceRoot));
   const packageJson =
@@ -88,18 +88,13 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
   }
   assertValidImportPrefix(config.chunkNames.importPrefix);
 
-  const { cache, ...rest } = options;
-  const suppliedCache =
-    cache ??
-    (createFederationCache(getDefaultCachePath(workspaceRoot)) as FederationCache<TBundlerCache>);
+  const { cacheRoot, ...rest } = options;
+  // A new cache per call, so the first build after an init is a full one.
+  const federationCache = createFederationCache(
+    path.join(resolveCacheRoot(deps.io, workspaceRoot, cacheRoot), cacheFolder)
+  );
 
-  const federationCache: FederationCache<TBundlerCache> = {
-    ...suppliedCache,
-    cachePath: path.join(suppliedCache.cachePath, cacheFolder),
-    externals: [...suppliedCache.externals],
-  };
-
-  const normalizedOptions: NormalizedFederationOptions<TBundlerCache> = {
+  const normalizedOptions: NormalizedFederationOptions = {
     ...rest,
     workspaceRoot,
     ...(packageJson && { packageJson }),
@@ -143,4 +138,22 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
   // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
   const externals = [...new Set([...config.externals, ...adapter.externals])];
   return { config: { ...config, externals }, options: normalizedOptions };
+}
+
+// Core deletes `<cacheRoot>/<name>` when its version changes; at or above the workspace root that
+// folder can be a source folder. See docs/architecture/shared-cache.md.
+function resolveCacheRoot(
+  io: FileReaderPort,
+  workspaceRoot: string,
+  cacheRoot = getDefaultCachePath(workspaceRoot)
+) {
+  const root = toDiskCaseCore(io, path.resolve(workspaceRoot, cacheRoot));
+  if (isUnderDir(workspaceRoot, root)) {
+    throw new Error(
+      `cacheRoot '${cacheRoot}' is the workspace root or a folder above it. Core deletes ` +
+        `<cacheRoot>/<name> when its version changes, and here that can be a source folder; ` +
+        `use a folder inside the workspace, such as node_modules/.cache/native-federation.`
+    );
+  }
+  return root;
 }

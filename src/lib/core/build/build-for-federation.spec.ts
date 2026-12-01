@@ -113,7 +113,6 @@ function makeFedOptions(
     entryPoints: [],
     federationCache: {
       externals: [],
-      bundlerCache: {},
       cachePath: '/cache',
     },
     ...overrides,

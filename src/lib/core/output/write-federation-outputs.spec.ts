@@ -17,7 +17,7 @@ const fedOptions = (externals: SharedInfo[]): NormalizedFederationOptions =>
   ({
     workspaceRoot: '/ws',
     outputPath: 'dist',
-    federationCache: { externals, cachePath: '/cache', bundlerCache: undefined },
+    federationCache: { externals, cachePath: '/cache' },
   }) as NormalizedFederationOptions;
 
 describe('writeFederationOutputs', () => {

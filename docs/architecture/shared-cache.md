@@ -8,6 +8,12 @@
   folder of its own, and copied into the output directory on a hit. The project folder is named
   after the config's `name`, which must be set, contain a letter or digit, and be unique per
   workspace.
+- Core creates and owns the cache. The adapter passes only the root folder, `cacheRoot`, resolved
+  against `workspaceRoot`; core keeps its files under `<cacheRoot>/<name>` and may empty that
+  folder when the core version changes. Normalize therefore throws on a `cacheRoot` that is the
+  workspace root or a folder above it. A `cacheRoot` inside the workspace is the user's choice and
+  core does not check it, so `<cacheRoot>/<name>` must not be a source folder. An adapter keeps its
+  own caches in a folder it names outside `<cacheRoot>/<name>`, keyed by what changes their format.
 - No switch turns the cache off. A wrong cache is fixed by deleting the cache folder.
 - The key covers everything that changes the bytes: the shared packages and their resolved
   versions, the core version, the relevant config and flags, and an identity the adapter declares
@@ -45,6 +51,10 @@
   build path to keep correct, and deleting the folder already fixes a wrong cache.
 - Core reading bundler options itself: it breaks build-tool agnosticism.
 - Adapters owning the cache: every adapter would duplicate the key and the persistence.
+- An adapter passing a cache object (`NFAdapterOptions.cache`): normalize copied it and the first
+  build after `init` is full, so only its folder ever reached core.
+- Adapter caches inside `<cacheRoot>/<name>`: core purges that folder on its own version, the
+  wrong trigger for a compiler cache.
 
 ## Limits
 
@@ -55,6 +65,8 @@
 - The cache is per project, so apps in one monorepo that share the same packages each keep and
   copy their own identical bundles.
 - The public `getChecksum` cannot express a custom import prefix.
+- The `cacheRoot` guard corrects letter case but compares a symlinked `cacheRoot` as spelled, so
+  a link to the workspace root or above passes it.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/cache/federation-cache.spec.ts`,
@@ -64,6 +76,6 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 Issues: core#103, core#113, core#152, core#154, core#179, core#190
 History: folder named after `projectName` or `name`, `'shell'` when both are empty, cache off with
 `cacheExternalArtifacts: false` → 5.0 folder named after `name` only, a missing `name` throws, no
-switch
+switch → 5.0 core creates the cache, the adapter passes `cacheRoot`
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

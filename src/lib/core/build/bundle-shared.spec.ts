@@ -129,7 +129,7 @@ function makeFedOptions(
     federationConfig: 'federation.config.js',
     tsConfig: 'tsconfig.json',
     dev: false,
-    federationCache: { externals: [], bundlerCache: undefined, cachePath: '/cache' },
+    federationCache: { externals: [], cachePath: '/cache' },
     entryPoints: [],
     ...overrides,
   };

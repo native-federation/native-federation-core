@@ -51,10 +51,10 @@ describe('federationBuilder.init', () => {
   beforeEach(() => vi.resetModules());
 
   // normalize merges the adapter's externals; the real merge is pinned in normalize-options.spec.ts.
-  it('passes the options, cache included, and the adapter to normalize', async () => {
+  it('passes the options, cacheRoot included, and the adapter to normalize', async () => {
     const { federationBuilder } = await import('./federation-builder.js');
     const { normalizeFederationOptions } = await import('./normalize-options.js');
-    const options = { cache: createFederationCache('/supplied') } as NFAdapterOptions;
+    const options = { cacheRoot: '/supplied' } as NFAdapterOptions;
     const withExternals = { ...adapter, externals: ['dev-client'] };
 
     await federationBuilder.init({ options, adapter: withExternals });

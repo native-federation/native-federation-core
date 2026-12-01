@@ -76,7 +76,7 @@ function fedOptions(
     dev: true,
     federationConfig: 'federation.config.js',
     entryPoints: [],
-    federationCache: { externals, bundlerCache: {}, cachePath: '/cache' },
+    federationCache: { externals, cachePath: '/cache' },
     ...overrides,
   } as NormalizedFederationOptions;
 }
