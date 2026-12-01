@@ -214,19 +214,13 @@ export async function bundleSharedCore(
 
   await blamingPackage(() =>
     deps.adapter.setup(buildOptions.bundleName, {
+      kind: 'shared',
       entryPoints: adapterEntryPoints(entryPoints),
-      tsConfigPath: fedOptions.tsConfig,
       external,
       outdir: bundleCache.dir,
-      mappedPaths: config.sharedMappings,
-      dev: fedOptions.dev,
-      kind: 'shared',
-      isMappingOrExposed: false,
-      hash: false,
       chunks: buildOptions.chunks,
+      hash: false,
       platform: buildOptions.platform,
-      optimizedMappings: config.features.ignoreUnusedDeps,
-      cache: fedOptions.federationCache,
     })
   );
 

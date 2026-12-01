@@ -122,18 +122,12 @@ export async function bundleExposedAndMappingsCore(
     try {
       if (!modifiedFiles) {
         await deps.adapter.setup(bundleName, {
+          kind,
           entryPoints: adapterEntryPoints(entryPoints),
-          outdir: resolveOutputPath(fedOptions),
-          tsConfigPath: fedOptions.tsConfig,
           external: externals,
-          dev: !!fedOptions.dev,
-          mappedPaths: config.sharedMappings,
+          outdir: resolveOutputPath(fedOptions),
           chunks,
           hash,
-          optimizedMappings: config.features.ignoreUnusedDeps,
-          kind,
-          isMappingOrExposed: true,
-          cache: fedOptions.federationCache,
         });
       }
 

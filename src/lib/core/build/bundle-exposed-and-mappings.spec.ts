@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as path from 'path';
 
 import { bundleExposedAndMappingsCore } from './bundle-exposed-and-mappings.js';
@@ -14,6 +14,12 @@ import type {
 } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { ArtifactInfo } from '../../domain/core/federation-info.contract.js';
+import type {
+  EntryPoint,
+  NFBuildAdapter,
+  NFBuildAdapterOptions,
+  NFBundleOptions,
+} from '../../domain/core/build-adapter.contract.js';
 
 // The chunk files a build wrote: every script that is not an entry.
 const chunkFiles = ({ outputFiles = [], exposes, mappings }: ArtifactInfo) => {
@@ -1381,5 +1387,45 @@ describe('mapping output with declared packages', () => {
         1
       );
     });
+  });
+});
+
+// Type-level rows: `pnpm typecheck` enforces them; vitest only runs empty bodies.
+describe('per-bundle options types', () => {
+  it('hold what one bundle needs and nothing else', () => {
+    expectTypeOf<keyof NFBundleOptions>().toEqualTypeOf<
+      'kind' | 'entryPoints' | 'external' | 'outdir' | 'chunks' | 'hash' | 'platform'
+    >();
+    expectTypeOf<keyof EntryPoint>().toEqualTypeOf<'fileName' | 'outName'>();
+    expectTypeOf<NFBundleOptions['external']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<NFBundleOptions['platform']>().toEqualTypeOf<'browser' | 'node' | undefined>();
+    expectTypeOf<Parameters<NFBuildAdapter['setup']>[1]>().toEqualTypeOf<NFBundleOptions>();
+  });
+
+  // The adapter holds compile context and its bundler cache; core's cache is its own.
+  it('drop the run facts, the deprecated flags, the mapped paths and the cache', () => {
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('tsConfigPath');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('dev');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('watch');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('mappedPaths');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('isMappingOrExposed');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('optimizedMappings');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('cache');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('bundlerCache');
+    expectTypeOf<EntryPoint>().not.toHaveProperty('key');
+  });
+
+  it('keep NFBuildAdapterOptions as an alias', () => {
+    expectTypeOf<NFBuildAdapterOptions>().toEqualTypeOf<NFBundleOptions>();
+    const options: NFBundleOptions = {
+      kind: 'shared',
+      entryPoints: [],
+      external: [],
+      outdir: '/out',
+      hash: false,
+      // @ts-expect-error The mapping resolver replaces the mapped paths.
+      mappedPaths: {},
+    };
+    void options;
   });
 });

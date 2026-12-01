@@ -1,6 +1,3 @@
-import type { PathToImport } from '../utils/mapped-path.contract.js';
-import type { FederationCache } from './federation-cache.contract.js';
-
 export interface NFBuildAdapterContext<TBundlerContext = unknown> {
   ctx: TBundlerContext;
   outdir: string;
@@ -26,7 +23,7 @@ export interface NFBuildAdapter {
 
   // Replaces a context already set up under `name`. Bundles under different names may be set up
   // and built concurrently.
-  setup(name: string, options: NFBuildAdapterOptions): Promise<void>;
+  setup(name: string, options: NFBundleOptions): Promise<void>;
 
   // Every file written for the bundle, on a rebuild too, not only the changed ones. Files go flat
   // into `outdir` and `fileName` is their absolute path: core lists and hashes them by base name.
@@ -58,26 +55,22 @@ export interface EntryPoint {
 
 export type NFBundleKind = 'shared' | 'mapping' | 'exposed';
 
-export interface NFBuildAdapterOptions<TBundlerCache = unknown> {
-  // Keep the order: it decides how shared code is split into chunks.
-  entryPoints: EntryPoint[];
-  // Unresolved; a relative path is workspace-relative, not cwd-relative.
-  tsConfigPath?: string;
-  // Read as matchesExternal does, relative imports too; a match stays as written, never resolved.
-  external: string[];
-  outdir: string;
-  mappedPaths: PathToImport;
+// What one bundle needs. Compile context (tsconfig, dev, watch) and bundler caches belong to the
+// adapter: take them when the adapter is created.
+export interface NFBundleOptions {
   kind: NFBundleKind;
-  /** @deprecated Read `kind`; mappings and exposed modules are built in separate bundles. */
-  isMappingOrExposed: boolean;
-  dev?: boolean;
+  // Sorted by outName: the order decides how shared code is split into chunks.
+  entryPoints: EntryPoint[];
+  // Read as matchesExternal does, relative imports too; a match stays as written, never resolved.
+  external: readonly string[];
+  outdir: string;
   chunks?: boolean;
   hash: boolean;
   platform?: 'browser' | 'node';
-  /** @deprecated Unused by core and by the published adapters; removed in v5. */
-  optimizedMappings?: boolean;
-  cache: FederationCache<TBundlerCache>;
 }
+
+/** @deprecated Renamed to `NFBundleOptions`. */
+export type NFBuildAdapterOptions = NFBundleOptions;
 
 export interface NFBuildAdapterResult {
   fileName: string;

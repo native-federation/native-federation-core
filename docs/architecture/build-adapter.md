@@ -23,6 +23,10 @@
 - Core plans the bundles (what is shared, mapped and exposed) and post-processes what comes out:
   import rewriting, content naming, integrity, `remoteEntry.json`. An `NFBuildAdapter` does the
   bundling.
+- `setup` receives what one bundle needs, `NFBundleOptions`: its `kind`, copies of its entry
+  points (`fileName` and `outName`, sorted by `outName`), `external`, `outdir`, `chunks`, `hash`
+  and `platform`. Compile context (the tsconfig, dev mode) and the bundler's own caches belong to
+  the adapter, which takes them when it is created.
 - Core imports no bundler and contains no framework-specific code.
 - Adapter output follows a contract core can check: ES modules, written flat into the one output
   directory core hands it, with every written file reported back. The exact rules live in
@@ -48,6 +52,10 @@
   every new core field would leak into the adapter's own schema.
 - Guessing per bundler from its conventions (file naming, chunk naming, output layout): they
   differ, and a wrong guess fails silently. A contract field states the answer instead.
+- Per-bundle options carrying compile context and core's state (`NFBuildAdapterOptions` with
+  `tsConfigPath`, `dev`, `mappedPaths`, `cache`, `isMappingOrExposed`, `optimizedMappings`): the
+  same run facts arrived once per bundle, two fields were dead, and every adapter built the mapping
+  resolver from `mappedPaths` itself.
 - Handing `setup` core's own entry objects, in config order: they carried `key` and `element` at
   runtime, core changed their `outName` after the build, and config key order moved chunk names
   (see [Chunks](chunks.md)).
@@ -63,6 +71,8 @@
 - Core checks the adapter's obligations only where it reads the output, not at compile time.
 - Core still matches entries by file name when an adapter does not name them. An adapter that
   sets `entry` replaces that match, and the fallback goes away once the field is required in v5.
+- A plain-JS adapter that still reads a removed `NFBundleOptions` field gets `undefined`; only the
+  types catch it.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/federation-builder.spec.ts`,

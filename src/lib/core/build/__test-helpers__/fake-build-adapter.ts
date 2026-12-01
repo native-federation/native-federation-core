@@ -2,13 +2,13 @@ import * as path from 'path';
 import type { IoPort } from '../../../domain/utils/io-port.contract.js';
 import type {
   NFBuildAdapter,
-  NFBuildAdapterOptions,
+  NFBundleOptions,
   NFBuildAdapterResult,
 } from '../../../domain/core/build-adapter.contract.js';
 
 export interface FakeBuildAdapter extends NFBuildAdapter {
   readonly calls: {
-    setup: Array<{ name: string; options: NFBuildAdapterOptions }>;
+    setup: Array<{ name: string; options: NFBundleOptions }>;
     build: Array<{ name: string; modifiedFiles?: string[] }>;
     dispose: Array<string | undefined>;
   };
