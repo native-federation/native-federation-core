@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { bundleSharedCore, type SharedBundleResult } from './bundle-shared.js';
-import { toChunkImport } from '../../domain/core/chunk.js';
-import { parseBuilderVersion, readBuilderPackageJson } from '../cache/cache-persistence.js';
+import { DEFAULT_CHUNK_NAMES, toChunkImport, type ChunkNames } from '../../domain/core/chunk.js';
+import {
+  getChecksumCore,
+  parseBuilderVersion,
+  readBuilderPackageJson,
+} from '../cache/cache-persistence.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import {
   createFakeBuildAdapter,
@@ -104,6 +108,7 @@ function makeConfig(): NormalizedFederationConfig {
     skip: prepareSkipList([]),
     chunks: false,
     externals: [],
+    chunkNames: { importPrefix: '@nf-internal' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
@@ -891,6 +896,51 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(adapter.calls.setup).toHaveLength(1);
   });
 
+  // A cached bundle holds its chunk imports already rewritten under the prefix.
+  describe('chunk import prefix invalidation', () => {
+    const prefixedBuild = async (mem: ReturnType<typeof createMemoryIo>, importPrefix: string) => {
+      const adapter = createFakeBuildAdapter({ io: mem });
+      await bundleSharedCore(
+        { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+        fooWith(),
+        { ...makeConfig(), chunkNames: { importPrefix } },
+        makeFedOptions(),
+        [],
+        BUILD_OPTIONS
+      );
+      return adapter;
+    };
+
+    it('re-uses the cached externals when the prefix is unchanged', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+
+      await prefixedBuild(mem, '@acme-chunks');
+      const adapter = await prefixedBuild(mem, '@acme-chunks');
+
+      expect(adapter.calls.setup).toHaveLength(0);
+    });
+
+    it('rebuilds when the prefix changed under an unchanged config', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+
+      await prefixedBuild(mem, '@nf-internal');
+      const adapter = await prefixedBuild(mem, '@acme-chunks');
+
+      expect(adapter.calls.setup).toHaveLength(1);
+    });
+
+    // Keyed by name and only when not the default, so default keys stay as they were and a name
+    // added later moves no key that sets only the prefix.
+    it('keys a custom prefix, and the default not at all', () => {
+      const key = (chunkNames: ChunkNames) =>
+        getChecksumCore(createMemoryIo(), fooWith(), chunkNames, '0', '', {}, {}, {});
+
+      expect(key({ importPrefix: '@nf-internal' })).toBe(key(DEFAULT_CHUNK_NAMES));
+      expect(key({ importPrefix: '@acme-chunks' })).not.toBe(key(DEFAULT_CHUNK_NAMES));
+      expect(key({ importPrefix: '@acme-chunks' })).not.toBe(key({ importPrefix: '@acme' }));
+    });
+  });
+
   describe('adapter lifecycle', () => {
     it('disposes the bundle when its build fails, and rethrows the build error', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
@@ -1155,6 +1205,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         asset?: boolean;
         entryText?: string;
         chunks?: boolean;
+        importPrefix?: string;
       } = {}
     ) => {
       const adapter: FakeBuildAdapter = createFakeBuildAdapter({
@@ -1180,6 +1231,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       });
       const config = makeConfig();
       config.features.integrityHashes = !!opts.integrityHashes;
+      config.chunkNames = { importPrefix: opts.importPrefix ?? '@nf-internal' };
       const result = await bundleSharedCore(
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         fooWith(),
@@ -1204,6 +1256,19 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
       expect(entry).toContain(toChunkImport(chunk!));
       expect(entry).not.toContain('AAAAAAAA');
+    });
+
+    it('rewrites chunk imports under the configured import prefix', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+
+      const result = await chunkedBuild(mem, 'export const a = 1;\n', {
+        importPrefix: '@acme-chunks',
+      });
+
+      const [chunk] = chunksOf(result);
+      const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
+      expect(entry).toContain(toChunkImport(chunk!, '@acme-chunks'));
+      expect(entry).not.toContain('@nf-internal');
     });
 
     it('follows a backtick chunk import and leaves a relative CSS import as written', async () => {

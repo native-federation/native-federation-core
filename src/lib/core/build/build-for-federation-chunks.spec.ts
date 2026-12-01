@@ -135,6 +135,7 @@ function makeConfig() {
     skip: prepareSkipList([]),
     chunks: true,
     externals: [],
+    chunkNames: { importPrefix: '@nf-internal' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
@@ -163,10 +164,10 @@ const EXTERNALS = ['chart-lib', 'chart-lib/extras', 'tslib', 'tiny-lib'];
 const readPublished = () =>
   JSON.parse(fs.readFileSync(path.join(dist, 'remoteEntry.json'), 'utf-8')) as FederationInfo;
 
-async function build(fedOptions = makeFedOptions()) {
+async function build(fedOptions = makeFedOptions(), config = makeConfig()) {
   const adapter = bundlerAdapter();
   setBuildAdapter(adapter);
-  const returned = await buildForFederation(makeConfig(), fedOptions, EXTERNALS);
+  const returned = await buildForFederation(config, fedOptions, EXTERNALS);
   return { returned, published: readPublished(), adapter };
 }
 
@@ -524,6 +525,34 @@ describe('buildForFederation — published chunk closures', () => {
     expect(deleted).toMatch(/^chunk-\w+\.js$/);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toContain(`remoteEntry.json names '${deleted}'`);
+  });
+
+  // Every reader takes the configured prefix. One reader left on the default would leave
+  // `@nf-internal` in a file or break the strict bare-import check.
+  it('publishes the same chunks under the configured import prefix, and @nf-internal nowhere', async () => {
+    const defaults = await build(makeFedOptions());
+    fs.rmSync(dist, { recursive: true });
+    fs.mkdirSync(dist);
+
+    const custom = await build(makeFedOptions(), {
+      ...makeConfig(),
+      chunkNames: { importPrefix: '@acme-chunks' },
+    });
+
+    for (const file of fs.readdirSync(dist)) {
+      expect(fs.readFileSync(path.join(dist, file), 'utf-8'), file).not.toContain('@nf-internal');
+    }
+    expect(fs.readFileSync(path.join(dist, 'Home.js'), 'utf-8')).toContain('@acme-chunks/chunk-');
+    // Entry names follow their bytes, which hold the prefix, so only the shape is compared.
+    const chunkKeys = (info: FederationInfo) =>
+      [...info.exposes, ...(info.shared as DenseSharedInfo[])].map(owner =>
+        Object.keys(owner.chunks ?? {})
+      );
+    const customKeys = chunkKeys(custom.published);
+    expect(customKeys.map(keys => keys.length)).toEqual(
+      chunkKeys(defaults.published).map(keys => keys.length)
+    );
+    expect(customKeys.flat().every(key => key.startsWith('@acme-chunks/chunk-'))).toBe(true);
   });
 
   it('returns what it publishes', async () => {

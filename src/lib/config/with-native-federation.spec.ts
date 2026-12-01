@@ -66,6 +66,17 @@ describe('withNativeFederation', () => {
     });
   });
 
+  // The prefix's only way in; normalize checks it against the shared, mapped and external names.
+  it('fills in the chunk import prefix, and passes a configured one on', () => {
+    expect(withNativeFederation({}).chunkNames).toEqual({ importPrefix: '@nf-internal' });
+    expect(withNativeFederation({ chunkNames: {} }).chunkNames).toEqual({
+      importPrefix: '@nf-internal',
+    });
+    expect(withNativeFederation({ chunkNames: { importPrefix: '@acme' } }).chunkNames).toEqual({
+      importPrefix: '@acme',
+    });
+  });
+
   it('falls back to shareAll when no shared config is provided', () => {
     shareAll.mockReturnValue({ react: { singleton: true } });
 

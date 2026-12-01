@@ -58,6 +58,7 @@ function makeConfig(
     skip: prepareSkipList([]),
     chunks: false,
     externals: [],
+    chunkNames: { importPrefix: '@nf-internal' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
@@ -98,7 +99,7 @@ describe('normalizeFederationOptionsCore', () => {
       { ...baseOptions, cache }
     );
 
-    expect(result.config).toBe(config);
+    expect(result.config).toEqual(config);
     expect(result.options.entryPoints).toEqual(['./src/comp.ts']);
   });
 
@@ -685,7 +686,8 @@ describe('adapter externals', () => {
       { ...baseOptions, cache }
     );
 
-    expect(config).toBe(loaded);
+    expect(config).toEqual(loaded);
+    expect(config.externals).toBe(loaded.externals);
   });
 
   function writeDiskConfig(externals: string[]) {
@@ -722,6 +724,100 @@ describe('adapter externals', () => {
     );
 
     expect(config.externals).toEqual(['host-sdk', 'dev-client']);
+  });
+});
+
+// The prefix and its checks are pinned in chunk-names.spec.ts; these rows pin the wiring.
+describe('chunk import prefix', () => {
+  const adapter = (externals: string[]) =>
+    ({ externals, setup: vi.fn(), build: vi.fn(), dispose: vi.fn() }) as unknown as NFBuildAdapter;
+
+  async function normalize(config: NormalizedFederationConfig, adapterExternals: string[] = []) {
+    const io = createMemoryIo().setFile(CONFIG_PATH, '');
+    return normalizeFederationOptionsCore(
+      { io, loadConfig: loaderFor(config) },
+      { ...baseOptions, cache },
+      adapter(adapterExternals)
+    );
+  }
+
+  // A config from another core copy's withNativeFederation has no chunkNames; without this check
+  // the first read of it is a TypeError.
+  it('throws on a config without chunkNames, naming the file and withNativeFederation', async () => {
+    const { chunkNames: _, ...older } = makeConfig();
+
+    await expect(normalize(older as NormalizedFederationConfig)).rejects.toThrow(
+      `${CONFIG_PATH} has no chunkNames, so this core's withNativeFederation did not build it`
+    );
+  });
+
+  // The prefix alone decides these, so they fail before the used-dependency scan runs.
+  it.each([
+    ['./x', 'is not a bare name of one segment'],
+    ['fs', 'is the name of a Node built-in'],
+  ])('throws on the prefix %j before the used-dependency scan', async (importPrefix, message) => {
+    const io = createMemoryIo().setFile(CONFIG_PATH, '');
+    const usedDependenciesFactory = vi.fn(() => () => ({
+      external: new Set<string>(),
+      internal: {},
+    }));
+    const config = makeConfig({
+      shared: { rxjs: {} as NormalizedExternalConfig },
+      chunkNames: { importPrefix },
+      features: { ...makeConfig().features, ignoreUnusedDeps: true },
+    });
+
+    await expect(
+      normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(config), usedDependenciesFactory },
+        { ...baseOptions, cache }
+      )
+    ).rejects.toThrow(message);
+    expect(usedDependenciesFactory).not.toHaveBeenCalled();
+  });
+
+  // `@*` names nothing under the prefix until it is expanded, so the collision check runs after.
+  it('throws when a broad wildcard mapping expands to a name under the prefix', async () => {
+    const io = createMemoryIo()
+      .setFile(CONFIG_PATH, '')
+      .setFile(path.join('/ws', 'libs/x/index.ts'), '');
+    // `@x` is no npm package name, which only warns.
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const config = makeConfig({
+      chunkNames: { importPrefix: '@x' },
+      sharedMappings: { [path.join('/ws', 'libs/*/index.ts')]: '@*' },
+      sharedMappingsConfig: {
+        '@*': { singleton: true, strictVersion: true, resolveGlob: true },
+      },
+    });
+
+    await expect(
+      normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(config) },
+        { ...baseOptions, cache }
+      )
+    ).rejects.toThrow("collides with '@x' (shared, mapped or external in the federation config)");
+    warn.mockRestore();
+  });
+
+  it('throws when a name in the config sits under the prefix, naming the config', async () => {
+    await expect(
+      normalize(
+        makeConfig({
+          chunkNames: { importPrefix: '@acme-chunks' },
+          externals: ['@acme-chunks/*'],
+        })
+      )
+    ).rejects.toThrow(
+      "collides with '@acme-chunks/*' (shared, mapped or external in the federation config)"
+    );
+  });
+
+  // The adapter's externals are checked apart from the config's, so the error names their source.
+  it('throws when an external the adapter adds sits under it, naming the adapter', async () => {
+    await expect(
+      normalize(makeConfig({ chunkNames: { importPrefix: '@acme-chunks' } }), ['@acme-chunks/dev'])
+    ).rejects.toThrow("collides with '@acme-chunks/dev' (an external the build adapter adds)");
   });
 });
 

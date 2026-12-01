@@ -11,7 +11,8 @@
 - No switch turns the cache off. A wrong cache is fixed by deleting the cache folder.
 - The key covers everything that changes the bytes: the shared packages and their resolved
   versions, the core version, the relevant config and flags, and an identity the adapter declares
-  (`externalsCacheKey`).
+  (`externalsCacheKey`). Chunk names that differ from the defaults (a custom import prefix) join
+  it by name, next to that identity; the defaults add nothing, so existing keys stay valid.
 - A hit is also checked against the current plan, so a package that has since become external is
   not left inlined in a cached bundle. When in doubt, the cache misses.
 - npm-linked packages are also keyed on their content.
@@ -53,6 +54,7 @@
   is unique is documented, not checked.
 - The cache is per project, so apps in one monorepo that share the same packages each keep and
   copy their own identical bundles.
+- The public `getChecksum` cannot express a custom import prefix.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/cache/federation-cache.spec.ts`,

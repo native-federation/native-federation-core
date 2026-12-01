@@ -52,7 +52,7 @@ describe('renameChunksByContentCore', () => {
     expect(io.readText(`/out/${target}`)).toBe('export const a = 1;\n');
   });
 
-  // contract/02: the configured import prefix is matched literally. Without escaping, '.' would
+  // The import prefix is matched literally. Without escaping, '.' would
   // also match the 'x' in '@axb', and that reference would be renamed too.
   it("updates '@a.b/' references under the import prefix '@a.b' and leaves '@axb/' alone", () => {
     const io = createMemoryIo()

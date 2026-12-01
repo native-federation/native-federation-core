@@ -6,7 +6,6 @@ import type { NormalizedFederationOptions } from '../../domain/core/federation-o
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { FederationCache } from '../../domain/core/federation-cache.contract.js';
 import type { DenseFederationInfo } from './densify-externals.js';
-import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
 import { isScript } from '../../utils/script-file.js';
 import { isInSkipList } from '../../config/default-skip-list.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
@@ -55,7 +54,7 @@ export function validateBareImports(
     files,
     config,
     federationInfo,
-    CHUNK_PREFIX
+    config.chunkNames.importPrefix
   );
   logger.measure(start, 'Validated the bare imports of the published files.');
 
@@ -125,6 +124,7 @@ export function findUnresolvedImportsCore(
   importPrefix: string
 ): BareImportScan {
   const declared = declaredSpecifiers(federationInfo);
+  const isChunkImport = (specifier: string) => specifier.startsWith(importPrefix + '/');
   const importersBySpecifier = new Map<string, string[]>();
   const unparsable: BareImportScan['unparsable'] = [];
 
@@ -141,9 +141,11 @@ export function findUnresolvedImportsCore(
       continue;
     }
     for (const specifier of specifiers) {
-      if (declared.has(specifier) || config.externals.some(e => matchesExternal(specifier, e)))
-        continue;
-      if (file.platform === 'node' && isBuiltin(specifier)) continue;
+      if (declared.has(specifier)) continue;
+      // Only the owner maps decide a chunk import; see docs/architecture/published-imports.md.
+      const userImport = !isChunkImport(specifier);
+      if (userImport && config.externals.some(e => matchesExternal(specifier, e))) continue;
+      if (userImport && file.platform === 'node' && isBuiltin(specifier)) continue;
 
       const importers = importersBySpecifier.get(specifier) ?? [];
       if (!importers.includes(file.fileName)) importers.push(file.fileName);
@@ -154,7 +156,7 @@ export function findUnresolvedImportsCore(
   const unresolved = [...importersBySpecifier]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([specifier, importers]): UnresolvedImport => {
-      const kind = specifier.startsWith(importPrefix + '/') ? 'unlisted-chunk' : 'unresolved';
+      const kind = isChunkImport(specifier) ? 'unlisted-chunk' : 'unresolved';
       return { kind, specifier, importers, reason: explain(specifier, kind, config, declared) };
     });
   return { unresolved, unparsable };

@@ -11,8 +11,9 @@
   bare import against what `remoteEntry.json` declares, the keys of its owners' chunk maps and
   `externals`. Each finding is one of three kinds, and one rule decides whether it fails or warns:
   - an unresolved bare import warns, and fails the build with `features.strictImports`;
-  - an `@nf-internal` chunk that no owner's chunk map lists fails a full build whatever
-    `strictImports` says;
+  - a chunk import (under the import prefix, `@nf-internal` by default) that no owner's chunk map
+    lists fails a full build whatever `strictImports` says. Only the owner maps decide a chunk
+    import: `externals`, however broad, never cover it;
   - a script the check could not scan fails a full build whatever `strictImports` says.
 - A watch rebuild without `strictImports` only warns, for every kind, so the dev loop keeps
   running. The first build of a watch session is a full build and fails like any other; so does
@@ -34,10 +35,11 @@
 - An import map does not resolve file-shaped specifiers reliably, hence barrels only.
 - An ordinary unresolved import fails only with strict mode, which stays opt-in so existing
   configs keep building: a lazy import on a path that is never taken never fails at runtime.
-- An unlisted chunk can never load: only core writes `@nf-internal` names, and the import map
-  holds only the chunks an owner lists, so the miss is a build defect, not a config choice: the
-  build adapter did not return the chunk, or a script no owner reaches imports it. Only a shared
-  bundle can hold such a script: elsewhere core rewrites chunk imports in the entries alone.
+- An unlisted chunk can never load: only core writes names under the import prefix, and the
+  import map holds only the chunks an owner lists, so the miss is a build defect, not a config
+  choice: the build adapter did not return the chunk, or a script no owner reaches imports it.
+  Only a shared bundle can hold such a script: elsewhere core rewrites chunk imports in the
+  entries alone.
 - A script the check cannot scan is the only way the chunk-map walk misses an edge, so passing it
   would publish maps that may be incomplete.
 - Specifiers, not importers, are compared across rebuilds because chunks are named after their

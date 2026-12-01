@@ -19,6 +19,7 @@ import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { loadWithConfigContext } from '../config/configuration-context.js';
+import { assertNoImportPrefixCollision, assertValidImportPrefix } from './chunk-names.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<NormalizedFederationConfig>;
 
@@ -78,6 +79,14 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
       `\`name\` in ${fullConfigPath} names the project's cache folder; use letters or digits`
     );
   }
+  if (!config.chunkNames) {
+    throw new Error(
+      `${fullConfigPath} has no chunkNames, so this core's withNativeFederation did not build it. ` +
+        'An older core copy is the likely cause, such as an import of ' +
+        '@softarc/native-federation/config that resolves to a 4.x install.'
+    );
+  }
+  assertValidImportPrefix(config.chunkNames.importPrefix);
 
   const { cache, ...rest } = options;
   const suppliedCache =
@@ -127,6 +136,9 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
   assertBarrelMappings(config.sharedMappings);
   warnNonNpmMappingNames(config.sharedMappings, Object.keys(config.sharedMappingPackages ?? {}));
 
+  // After expansion, which can turn a broad key such as `@*` into a name under the prefix; before
+  // the adapter's externals merge, so a collision names where the name came from.
+  assertNoImportPrefixCollision(config, adapter?.externals ?? []);
   if (!adapter?.externals?.length) return { config, options: normalizedOptions };
   // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
   const externals = [...new Set([...config.externals, ...adapter.externals])];

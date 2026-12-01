@@ -4,7 +4,7 @@ import type { ChunkMap, OutputFile } from '../../domain/core/federation-info.con
 import type { DenseFederationInfo } from './densify-externals.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import { CHUNK_PREFIX, toChunkImport } from '../../domain/core/chunk.js';
+import { toChunkImport } from '../../domain/core/chunk.js';
 import { isScript } from '../../utils/script-file.js';
 import { lexImports } from '../../utils/lex-imports.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
@@ -132,13 +132,14 @@ export function addChunkClosuresCore(
 export function addChunkClosures(
   fedOptions: NormalizedFederationOptions,
   files: readonly OutputFile[],
-  federationInfo: DenseFederationInfo
+  federationInfo: DenseFederationInfo,
+  importPrefix: string
 ): DenseFederationInfo {
   return addChunkClosuresCore(
     nodeIo,
     resolveOutputPath(fedOptions),
     files,
     federationInfo,
-    CHUNK_PREFIX
+    importPrefix
   );
 }

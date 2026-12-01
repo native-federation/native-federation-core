@@ -30,7 +30,7 @@ export interface NFBuildAdapter {
 
   // Every file written for the bundle, on a rebuild too, not only the changed ones. Files go flat
   // into `outdir` and `fileName` is their absolute path: core lists and hashes them by base name.
-  // Core rewrites `./x` to `@nf-internal/x` only when `x` is a non-entry script listed here.
+  // Core rewrites `./x` to `<importPrefix>/x` only when `x` is a non-entry script listed here.
   // Every listed file is on disk with this build's bytes when the promise resolves: core renames
   // and deletes them next. A watch rebuild of a mapping or exposed bundle calls build without setup.
   build(

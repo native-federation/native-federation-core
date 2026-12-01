@@ -29,6 +29,7 @@ function writeConfig(config: Partial<NormalizedFederationConfig>) {
     skip: { ...prepareSkipList([]), strings: [] },
     chunks: false,
     externals: [],
+    chunkNames: { importPrefix: '@nf-internal' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,

@@ -14,7 +14,7 @@ import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { sharedBundleExternals } from './default-external-list.js';
 import { buildResult, resolveSharedVersions, sharedPackageInfos } from './shared-record.js';
 import { rewriteChunkImportsCore, SOURCE_MAP_COMMENT } from './rewrite-chunk-imports.js';
-import { DEFAULT_CHUNK_NAMES, type ChunkNames } from '../../domain/core/chunk.js';
+import type { ChunkNames } from '../../domain/core/chunk.js';
 import { renameChunksByContentCore } from './rename-chunks-by-content.js';
 import { hashBuildMetadata, hashEntryContent } from '../../utils/hash.js';
 import {
@@ -121,6 +121,7 @@ export async function bundleSharedCore(
   const checksum = getChecksumCore(
     deps.io,
     sharedBundles,
+    config.chunkNames,
     fedOptions.dev ? '1' : '0',
     builderVersion,
     config.features,
@@ -270,7 +271,7 @@ export async function bundleSharedCore(
     bundleCache.dir,
     new Set(entryPoints.map(ep => ep.outName)),
     hashEntries,
-    DEFAULT_CHUNK_NAMES
+    config.chunkNames
   );
   applyRenames(bundleResult, entryPoints, renamed);
 

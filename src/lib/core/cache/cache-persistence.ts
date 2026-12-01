@@ -9,6 +9,7 @@ import type {
   FileWriterPort,
   HashPort,
 } from '../../domain/utils/io-port.contract.js';
+import { DEFAULT_CHUNK_NAMES, type ChunkNames } from '../../domain/core/chunk.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 
@@ -40,6 +41,7 @@ export const getChecksum = (
   getChecksumCore(
     nodeIo,
     shared,
+    DEFAULT_CHUNK_NAMES,
     dev,
     builderVersion,
     features,
@@ -92,9 +94,20 @@ const adapterState = (key: ExternalsCacheKey | undefined): string => {
   return `:adapter=${JSON.stringify([key.adapter, options])}`;
 };
 
+// A cached bundle holds its chunk imports already rewritten. Only names that differ from the
+// default are keyed, by name, so default keys stay as they were and a new name moves no key.
+const chunkNamesState = (names: ChunkNames): string => {
+  const changed = (Object.keys(names) as Array<keyof ChunkNames>)
+    .filter(key => names[key] !== DEFAULT_CHUNK_NAMES[key])
+    .sort()
+    .map(key => `${key}=${JSON.stringify(names[key])}`);
+  return changed.length === 0 ? '' : `:chunkNames=${changed.join(',')}`;
+};
+
 export const getChecksumCore = (
   hash: HashPort,
   shared: Record<string, NormalizedExternalConfig>,
+  chunkNames: ChunkNames,
   dev: '1' | '0',
   builderVersion = '',
   features: FeatureFlags = {},
@@ -134,6 +147,7 @@ export const getChecksumCore = (
       depsState +
         `:dev=${dev}:builder=${builderVersion}:features=${featureState(features)}` +
         adapterState(adapterKey) +
+        chunkNamesState(chunkNames) +
         externalsState(externals) +
         (chunks === undefined ? '' : `:chunks=${chunks ? '1' : '0'}`)
     )

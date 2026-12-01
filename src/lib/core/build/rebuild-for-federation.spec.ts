@@ -12,7 +12,7 @@ import type {
 } from '../../domain/core/federation-info.contract.js';
 
 vi.mock('../output/write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));
-vi.mock('../output/write-import-map.js', () => ({ writeImportMap: vi.fn() }));
+vi.mock('../output/write-import-map.js', () => ({ writeImportMapCore: vi.fn() }));
 vi.mock('./bundle-exposed-and-mappings.js', () => ({
   bundleExposedAndMappings: vi.fn(async () => ({ mappings: [], exposes: [], outputFiles: [] })),
 }));
@@ -60,6 +60,7 @@ function config(overrides: { shareScope?: string } = {}): NormalizedFederationCo
     },
     sharedMappings: {},
     sharedMappingsConfig: {},
+    chunkNames: { importPrefix: '@nf-internal' },
     ...(overrides.shareScope ? { shareScope: overrides.shareScope } : {}),
     features: {},
   } as unknown as NormalizedFederationConfig;

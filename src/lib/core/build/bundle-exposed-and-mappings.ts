@@ -22,7 +22,7 @@ import type {
   NFBundleKind,
 } from '../../domain/core/build-adapter.contract.js';
 import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
-import { DEFAULT_CHUNK_NAMES, type ChunkNames } from '../../domain/core/chunk.js';
+import type { ChunkNames } from '../../domain/core/chunk.js';
 import { renameChunksByContentCore } from './rename-chunks-by-content.js';
 import { getBuildAdapter } from './build-adapter.js';
 import { planMappingBundles } from './mapping-bundle-plan.js';
@@ -164,7 +164,7 @@ export async function bundleExposedAndMappingsCore(
       ...finalizeBundleOutputs(io, resultMap, entries, {
         splits,
         outdir: resolveOutputPath(fedOptions),
-        chunkNames: DEFAULT_CHUNK_NAMES,
+        chunkNames: config.chunkNames,
       })
     );
   };

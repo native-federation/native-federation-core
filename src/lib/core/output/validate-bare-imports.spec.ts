@@ -53,6 +53,7 @@ function makeConfig(
     skip: prepareSkipList([]),
     chunks: true,
     externals: [],
+    chunkNames: { importPrefix: '@nf-internal' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: true,
@@ -350,6 +351,35 @@ describe('findUnresolvedImportsCore', () => {
     expect(result.map(r => [r.specifier, r.kind])).toEqual([
       ['@acme-chunks/chunk-X', 'unlisted-chunk'],
       ['@nf-internal/chunk-Y', 'unresolved'],
+    ]);
+  });
+
+  // Chunk imports are core's, so only the owner maps decide them. A broad
+  // wildcard external is valid, but never hides an unlisted chunk (W4 fails it).
+  it.each([['@*'], ['*']])('reports an unlisted chunk under the external %s', external => {
+    const io = createMemoryIo().setFile(
+      out('main.js'),
+      `import "@nf-internal/chunk-X"; import "@nf-internal/chunk-L"; import "@acme/ui";`
+    );
+
+    const result = unresolvedImports(
+      io,
+      OUT,
+      browser('main.js'),
+      makeConfig({ externals: [external] }),
+      info({
+        exposes: [
+          {
+            key: './main',
+            outFileName: 'main.js',
+            chunks: { '@nf-internal/chunk-L': { file: 'chunk-L.js', initial: true } },
+          },
+        ],
+      })
+    );
+
+    expect(result.map(r => [r.specifier, r.kind])).toEqual([
+      ['@nf-internal/chunk-X', 'unlisted-chunk'],
     ]);
   });
 
@@ -719,6 +749,22 @@ describe('validateBareImports', () => {
       );
       expect(error).toHaveBeenCalledWith(
         expect.stringContaining("'@nf-internal/chunk-X' will not resolve (imported by 'a.js')")
+      );
+    });
+
+    // The wrapper hands the configured prefix to the scan; on the default it would be an ordinary
+    // unresolved import, which only warns.
+    it('fails a full build under a custom prefix without strictImports', () => {
+      vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+      const { config, fedOptions, fedInfo, files } = withUnlistedChunk(false);
+      fs.writeFileSync(
+        path.join(fedOptions.workspaceRoot, 'dist', 'a.js'),
+        `import "@acme/chunk-X";`
+      );
+      config.chunkNames = { importPrefix: '@acme' };
+
+      expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
+        /^1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
       );
     });
 
