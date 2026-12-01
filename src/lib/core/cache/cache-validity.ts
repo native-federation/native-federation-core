@@ -61,9 +61,6 @@ export function staleCacheReason(
   reachable: () => Set<string>,
   expectsAdapterData = false
 ): string | undefined {
-  if (!metadata.builtExternals) {
-    return 'it does not record what it left external';
-  }
   if (expectsAdapterData && !('adapterData' in metadata)) {
     return "it holds no data from the adapter's cacheData";
   }

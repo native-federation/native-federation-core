@@ -18,6 +18,7 @@ import type { NormalizedExternalConfig } from '../domain/config/external-config.
 import type {
   FederationOptions,
   NFAdapterOptions,
+  NormalizedFederationOptions,
 } from '../domain/core/federation-options.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import type { SharedInfo } from '../domain/core/federation-info.contract.js';
@@ -87,7 +88,7 @@ describe('normalizeFederationOptionsCore', () => {
     ).rejects.toThrow(/Expected/);
   });
 
-  it('derives entryPoints and the cache folder from the loaded config', async () => {
+  it('derives entryPoints from the loaded config', async () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const config = makeConfig();
 
@@ -98,10 +99,6 @@ describe('normalizeFederationOptionsCore', () => {
 
     expect(result.config).toBe(config);
     expect(result.options.entryPoints).toEqual(['./src/comp.ts']);
-    expect(result.options.federationCache).toEqual({
-      ...cache,
-      cachePath: path.join('/cache', 'my_app'),
-    });
   });
 
   describe('project-scoped cachePath', () => {
@@ -149,7 +146,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     // These sanitize to an empty folder name, which would be the shared cache root itself: the
     // next purge of that root would delete every project's cache.
-    it.each(['_', '@', '-'])('throws when the name %j has no letter or digit', async name => {
+    it.each(['_', '@', '-'])('throws when the name %j leaves no folder name', async name => {
       const io = createMemoryIo().setFile(CONFIG_PATH, '');
 
       await expect(
@@ -157,7 +154,7 @@ describe('normalizeFederationOptionsCore', () => {
           { io, loadConfig: loaderFor(makeConfig({ name })) },
           { ...baseOptions, cache }
         )
-      ).rejects.toThrow(`\`name\` in ${CONFIG_PATH} needs a letter or digit`);
+      ).rejects.toThrow(`\`name\` in ${CONFIG_PATH} names the project's cache folder`);
     });
 
     // A known limit, documented rather than checked: `name` must be unique per workspace.
@@ -738,6 +735,7 @@ describe('run input types', () => {
     expectTypeOf<NFAdapterOptions>().not.toHaveProperty('watchLinkedDeps');
     expectTypeOf<NFAdapterOptions>().not.toHaveProperty('buildNotifications');
     expectTypeOf<NFBuildAdapterOptions>().not.toHaveProperty('watch');
+    expectTypeOf<NormalizedFederationOptions>().not.toHaveProperty('cache');
     expectTypeOf<NormalizedFederationConfig['features']>().not.toHaveProperty(
       'synthesizeCjsExports'
     );

@@ -75,7 +75,7 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
   const cacheFolder = normalizePackageName(config.name);
   if (!cacheFolder) {
     throw new Error(
-      `\`name\` in ${fullConfigPath} needs a letter or digit: it names the shared cache folder`
+      `\`name\` in ${fullConfigPath} names the project's cache folder; use letters or digits`
     );
   }
 

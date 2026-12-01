@@ -432,16 +432,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(await run([])).toBe(1);
       expect(await run([], ['foo/internal'])).toBe(0);
     });
-
-    it('misses on metadata written before the external list was recorded', async () => {
-      const { mem, run } = setup();
-      expect(await run([])).toBe(1);
-      const metaFile = path.join('/cache', 'browser-foo.meta.json');
-      const { builtExternals: _b, ...legacy } = JSON.parse(mem.readText(metaFile));
-      mem.writeText(metaFile, JSON.stringify(legacy));
-      expect(await run([])).toBe(1);
-      expect(await run([])).toBe(0);
-    });
   });
 
   it('carries a configured pool through to the shared external', async () => {

@@ -143,10 +143,4 @@ describe('staleCacheReason', () => {
     expect(staleCacheReason(meta({}), current, none)).toBeUndefined();
     expect(staleCacheReason(meta({ adapterData: null }), current, none, true)).toBeUndefined();
   });
-
-  it('rejects metadata that predates the recorded list', () => {
-    expect(
-      staleCacheReason(meta({ builtExternals: undefined }), ['rxjs', '@angular/core'], none)
-    ).toBeDefined();
-  });
 });

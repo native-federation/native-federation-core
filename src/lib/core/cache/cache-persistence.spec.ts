@@ -25,6 +25,7 @@ const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   checksum: 'abc',
   externals: [],
   files: [],
+  builtExternals: [],
   externalImports: [],
   ...over,
 });
