@@ -22,6 +22,8 @@
   file while the import map also serves the mapping: it is evaluated twice, and anything that
   relies on one instance breaks.
 - Every adapter needs the same answer, so core owns the rule.
+- The policy reads only its backing, a resolve and an analysis session, so what the answer is
+  computed from (the in-core TypeScript program today) can change without touching the policy.
 - A renamed or same-named export from another file would hand the app a different value, hence
   the binding check.
 

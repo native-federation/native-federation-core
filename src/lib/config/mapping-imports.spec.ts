@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'fs';
 import * as path from 'path';
+import { fileURLToPath } from 'url';
 import { createMappingImportResolverCore, mappingExportNames } from './mapping-imports.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+import { createFakeBacking, type AnalysisGolden } from './__test-helpers__/fake-providers.js';
 import { logger } from '../utils/logger.js';
 
 const ROOT = path.resolve('/proj');
@@ -1185,5 +1188,85 @@ describe('createMappingImportResolverCore — imports the program cannot resolve
       .setFile(f('libs/ui/src/eq.ts'), `class E1 {} export = E1;`);
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
     expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
+  });
+});
+
+// The policy runs on an injected backing. The fake answers from the analysis golden
+// (provider-goldens.spec.ts), the default from the in-core TypeScript program over the same
+// files, so equal answers and warnings mean the policy reads nothing but its backing. The trees are
+// copies of rows in provider-goldens.spec.ts, under the golden's fixture names.
+describe('createMappingImportResolverCore on a fake backing', () => {
+  const GOLDEN_ROOT = path.resolve('/lib');
+  const g = (rel: string) => path.join(GOLDEN_ROOT, rel);
+  const golden = JSON.parse(
+    fs.readFileSync(
+      fileURLToPath(new URL('./__test-helpers__/discovery-goldens/analysis.json', import.meta.url)),
+      'utf-8'
+    )
+  ) as Record<string, AnalysisGolden>;
+
+  const TREES: Record<string, Record<string, string>> = {
+    'follows `export * from` transitively': {
+      'index.ts': `export * from './mod';`,
+      'mod.ts': `export * from './leaf'; export class Mod {}`,
+      'leaf.ts': `export class Leaf {}`,
+    },
+    'drops a name two star re-exports disagree on': {
+      'index.ts': `export * from './a'; export * from './b';`,
+      'a.ts': `export class Dup {} export class OnlyA {}`,
+      'b.ts': `export class Dup {} export class OnlyB {}`,
+    },
+  };
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(Object.keys(TREES))('answers like the in-core backing: %s', name => {
+    const files = TREES[name]!;
+    const io = createMemoryIo();
+    for (const [file, text] of Object.entries(files)) io.setFile(g(file), text);
+    const mappings = { [g('index.ts')]: '@lib' };
+    const importer = path.resolve('/app/main.ts');
+    // Every file but the barrel, with and without its extension, and one path outside the tree.
+    const targets = Object.keys(files)
+      .filter(file => file !== 'index.ts')
+      .flatMap(file => [g(file), g(file.replace(/\.ts$/, ''))]);
+    targets.push(g('missing'));
+
+    const run = (resolve: ReturnType<typeof createMappingImportResolverCore>) => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const answers = targets.map(target => resolve(target, importer));
+      const warnings = warn.mock.calls.map(call => call[0]);
+      warn.mockRestore();
+      return { answers, warnings };
+    };
+
+    const real = run(createMappingImportResolverCore(mappings, io));
+    const fake = run(
+      createMappingImportResolverCore(
+        mappings,
+        io,
+        createFakeBacking(GOLDEN_ROOT, Object.keys(files), golden[name]!)
+      )
+    );
+
+    expect(fake).toEqual(real);
+  });
+
+  // Without this the row above could pass on two backings that both decline everything.
+  it('rewrites and declines on the fake alone', () => {
+    const resolveOn = (name: string) =>
+      createMappingImportResolverCore(
+        { [g('index.ts')]: '@lib' },
+        createMemoryIo(),
+        createFakeBacking(GOLDEN_ROOT, Object.keys(TREES[name]!), golden[name]!)
+      );
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    expect(resolveOn('follows `export * from` transitively')(g('leaf'), '/app/main.ts')).toBe(
+      '@lib'
+    );
+    expect(resolveOn('drops a name two star re-exports disagree on')(g('a'), '/app/main.ts')).toBe(
+      null
+    );
   });
 });
