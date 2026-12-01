@@ -4,6 +4,22 @@
 
 ## Rules
 
+- A value that would change if a different adapter built the same app belongs to the adapter. A
+  value that would change if the same adapter built a different app belongs in
+  `federation.config.mjs`. No knob is settable in both places, and no adapter option overrides a
+  config field.
+- The adapter passes core only the run facts core reads, as one `NFAdapterOptions` object:
+  `workspaceRoot`, `outputPath`, `federationConfig`, `tsConfig`, `entryPoints`, `dev`, `cache` and
+  `buildNotificationsEndpoint`. Everything else the adapter knows (logging, its watcher,
+  linked-dep watching, ports, bundler settings) stays in the adapter. An adapter's own options type
+  holds an `NFAdapterOptions` and never extends it, so a new core field is a deliberate adapter
+  change.
+- Changing `dev`, `outputPath`, `cache` or `buildNotificationsEndpoint` never changes the
+  published selection. The other run facts and `NFBuildAdapter.externals` may.
+- `const fb = await federationBuilder.init({ options, adapter })` is the way to start core; `init`
+  adds the adapter's `externals` to the config's externals and resolves to the builder, whose
+  `config`, `options` and `externals` hold what was normalized. `fb.build()` runs a full build
+  first after every `init`, and rebuilds what changed after that.
 - Core plans the bundles (what is shared, mapped and exposed) and post-processes what comes out:
   import rewriting, content naming, integrity, `remoteEntry.json`. An `NFBuildAdapter` does the
   bundling.
@@ -24,17 +40,33 @@
 
 ## Rejected
 
+- The run input split over `FederationOptions`, a positional cache argument and `NFAdapterInput`,
+  with fields that duplicated the config (`projectName` overriding `name`) or that only the
+  adapter read (`verbose`, `watch`, `watchLinkedDeps`): one build had two identities, and core
+  carried options it never used.
+- An adapter extending `NFAdapterOptions` with its own fields: core would only hand them back, and
+  every new core field would leak into the adapter's own schema.
 - Guessing per bundler from its conventions (file naming, chunk naming, output layout): they
   differ, and a wrong guess fails silently. A contract field states the answer instead.
 
 ## Limits
 
+- `init`, the registered adapter and the log level are process state: one federation build per
+  process. Sequential builds call `init` again.
+- That an adapter's options type holds rather than extends `NFAdapterOptions` is guidance; nothing
+  enforces it.
+- The deprecated `packageJson` run option still chooses which package.json the config's
+  `fromPackageJson` reads by default, so it competes with `projectPath` until it is removed.
 - Core checks the adapter's obligations only where it reads the output, not at compile time.
 - Core still matches entries by file name when an adapter does not name them. An adapter that
   sets `entry` replaces that match, and the fallback goes away once the field is required in v5.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
-`src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
+`src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/federation-builder.spec.ts`,
+`src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
+`src/lib/core/build/build-for-federation-chunks.spec.ts`
 Issues: core#200, core#203, core#204, core#218, core#219
+History: `FederationOptions`, a positional cache and `NFAdapterInput`, `init` resolving to nothing
+→ 5.0 one `NFAdapterOptions` object, `init` resolving to the builder
 Related: [Externals](externals.md), [Output files](output-files.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md)

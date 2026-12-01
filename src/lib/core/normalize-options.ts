@@ -1,6 +1,6 @@
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type {
-  FederationOptions,
+  NFAdapterOptions,
   NormalizedFederationOptions,
 } from '../domain/core/federation-options.contract.js';
 import * as path from 'path';
@@ -11,7 +11,7 @@ import { removeUnusedDeps } from '../config/remove-unused-deps.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
 import { assertBarrelMappings, warnNonNpmMappingNames } from '../config/validate-mappings.js';
 import { type FederationCache } from '../../domain.js';
-import type { NFAdapterInput } from '../domain/core/build-adapter.contract.js';
+import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
 import { getUsedDependenciesFactory } from '../config/get-used-dependencies.js';
@@ -31,24 +31,9 @@ interface NormalizeFederationDeps {
   usedDependenciesFactory?: typeof getUsedDependenciesFactory;
 }
 
-/** @param cache Moves into `NFAdapterInput` in v5. */
-export function normalizeFederationOptions(
-  options: FederationOptions,
-  cache?: undefined,
-  fromAdapter?: NFAdapterInput
-): Promise<{ config: NormalizedFederationConfig; options: NormalizedFederationOptions<undefined> }>;
-export function normalizeFederationOptions<TBundlerCache>(
-  options: FederationOptions,
-  cache: FederationCache<TBundlerCache>,
-  fromAdapter?: NFAdapterInput
-): Promise<{
-  config: NormalizedFederationConfig;
-  options: NormalizedFederationOptions<TBundlerCache>;
-}>;
 export async function normalizeFederationOptions<TBundlerCache = undefined>(
-  options: FederationOptions,
-  cache?: FederationCache<TBundlerCache>,
-  fromAdapter?: NFAdapterInput
+  options: NFAdapterOptions<TBundlerCache>,
+  adapter?: Pick<NFBuildAdapter, 'externals'>
 ): Promise<{
   config: NormalizedFederationConfig;
   options: NormalizedFederationOptions<TBundlerCache>;
@@ -56,16 +41,14 @@ export async function normalizeFederationOptions<TBundlerCache = undefined>(
   return normalizeFederationOptionsCore(
     { io: nodeIo, loadConfig: defaultConfigLoader },
     options,
-    cache,
-    fromAdapter
+    adapter
   );
 }
 
 export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
   deps: NormalizeFederationDeps,
-  options: FederationOptions,
-  cache?: FederationCache<TBundlerCache>,
-  fromAdapter: NFAdapterInput = {}
+  options: NFAdapterOptions<TBundlerCache>,
+  adapter?: Pick<NFBuildAdapter, 'externals'>
 ): Promise<{
   config: NormalizedFederationConfig;
   options: NormalizedFederationOptions<TBundlerCache>;
@@ -96,6 +79,7 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
     );
   }
 
+  const { cache, ...rest } = options;
   const suppliedCache =
     cache ??
     (createFederationCache(getDefaultCachePath(workspaceRoot)) as FederationCache<TBundlerCache>);
@@ -107,7 +91,7 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
   };
 
   const normalizedOptions: NormalizedFederationOptions<TBundlerCache> = {
-    ...options,
+    ...rest,
     workspaceRoot,
     ...(packageJson && { packageJson }),
     entryPoints: options.entryPoints ?? Object.values(config.exposes ?? {}).map(e => e.file),
@@ -143,8 +127,8 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
   assertBarrelMappings(config.sharedMappings);
   warnNonNpmMappingNames(config.sharedMappings, Object.keys(config.sharedMappingPackages ?? {}));
 
-  if (!fromAdapter.externals?.length) return { config, options: normalizedOptions };
+  if (!adapter?.externals?.length) return { config, options: normalizedOptions };
   // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
-  const externals = [...new Set([...config.externals, ...fromAdapter.externals])];
+  const externals = [...new Set([...config.externals, ...adapter.externals])];
   return { config: { ...config, externals }, options: normalizedOptions };
 }

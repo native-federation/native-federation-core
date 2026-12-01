@@ -13,6 +13,10 @@ export {
   /** @deprecated `buildForFederation` writes remoteEntry.json; removed from the API in v5. */
   writeFederationInfo,
 } from './lib/core/output/write-federation-info.js';
-export { type BuildHelperParams, federationBuilder } from './lib/core/federation-builder.js';
+export {
+  type BuildHelperParams,
+  type FederationBuilder,
+  federationBuilder,
+} from './lib/core/federation-builder.js';
 
 export * from './domain.js';

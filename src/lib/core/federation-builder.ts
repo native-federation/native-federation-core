@@ -2,9 +2,9 @@ import type { FederationInfo, OutputFile } from '../domain/core/federation-info.
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
 import { getBuildAdapter, setBuildAdapter } from './build/build-adapter.js';
 import { buildForFederation } from './build/build-for-federation.js';
-import {
-  type FederationOptions,
-  type NormalizedFederationOptions,
+import type {
+  NFAdapterOptions,
+  NormalizedFederationOptions,
 } from '../domain/core/federation-options.contract.js';
 import { getExternals } from './build/get-externals.js';
 import { normalizeFederationOptions } from './normalize-options.js';
@@ -14,8 +14,21 @@ import { collectOutputFiles } from './cache/federation-cache.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 
 export interface BuildHelperParams {
-  options: FederationOptions;
+  options: NFAdapterOptions;
   adapter: NFBuildAdapter;
+}
+
+export interface FederationBuilder {
+  init(params: BuildHelperParams): Promise<FederationBuilder>;
+  // The first build after every init is a full build; later ones rebuild what changed.
+  build(opts?: { modifiedFiles?: string[]; signal?: AbortSignal }): Promise<void>;
+  close(): Promise<void>;
+  readonly federationInfo: FederationInfo;
+  readonly outputFiles: OutputFile[] | undefined;
+  readonly adapterData: Record<string, unknown> | undefined;
+  readonly externals: string[];
+  readonly config: NormalizedFederationConfig;
+  readonly options: NormalizedFederationOptions;
 }
 
 let externals: string[] = [];
@@ -24,10 +37,8 @@ let options: NormalizedFederationOptions;
 let fedInfo: FederationInfo;
 let builtCache: FederationCache | undefined;
 
-async function init(params: BuildHelperParams): Promise<void> {
-  const normalized = await normalizeFederationOptions(params.options, undefined, {
-    externals: params.adapter.externals,
-  });
+async function init(params: BuildHelperParams): Promise<FederationBuilder> {
+  const normalized = await normalizeFederationOptions(params.options, params.adapter);
 
   setBuildAdapter(params.adapter);
 
@@ -35,9 +46,10 @@ async function init(params: BuildHelperParams): Promise<void> {
   config = normalized.config;
 
   externals = getExternals(config);
+  return federationBuilder;
 }
 
-async function build(opts: { modifiedFiles?: string[]; signal?: AbortSignal } = {}): Promise<void> {
+const build: FederationBuilder['build'] = async (opts = {}) => {
   if (builtCache !== options.federationCache) {
     const cache = options.federationCache;
     fedInfo = await buildForFederation(config, options, externals, opts.signal);
@@ -51,13 +63,13 @@ async function build(opts: { modifiedFiles?: string[]; signal?: AbortSignal } = 
       opts.signal
     );
   }
-}
+};
 
 async function close(): Promise<void> {
   return getBuildAdapter().dispose();
 }
 
-export const federationBuilder = {
+export const federationBuilder: FederationBuilder = {
   init,
   build,
   close,

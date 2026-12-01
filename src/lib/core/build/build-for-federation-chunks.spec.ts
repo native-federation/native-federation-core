@@ -436,6 +436,64 @@ describe('buildForFederation — published chunk closures', () => {
     expect(readPublished()).toEqual(fresh.published);
   });
 
+  // dev, outputPath, the cache and the notifications endpoint are run facts that never change
+  // what is published: same keys, versions and flags, same bundle per entry point, same externals
+  // per bundle. File names (hashed entries and chunks), the dev fields of records and the endpoint
+  // itself may differ, so the projection leaves them out.
+  //
+  // Every leg below already builds in a cache folder of its own, so the cache needs no leg here;
+  // that a supplied cache is used is pinned in normalize-options.spec.ts and
+  // federation-builder-init.spec.ts.
+  describe('run facts that leave the published selection alone', () => {
+    const projection = (info: FederationInfo, adapter: ReturnType<typeof bundlerAdapter>) => ({
+      shared: info.shared
+        .map(s => {
+          const { packageName, version, requiredVersion, singleton, strictVersion } = s;
+          const keys = Object.keys((s as DenseSharedInfo).entries).sort();
+          return { packageName, version, requiredVersion, singleton, strictVersion, keys };
+        })
+        .sort((a, b) => a.packageName.localeCompare(b.packageName)),
+      exposes: info.exposes.map(e => e.key).sort(),
+      bundles: adapter.calls.setup
+        .map(({ name, options }) => ({
+          name,
+          entryPoints: options.entryPoints.map(e => e.fileName).sort(),
+          external: [...options.external].sort(),
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    });
+
+    // Each build is cold in its own cache folder: a warm hit skips setup, which would hide the
+    // bundle assignment the projection reads.
+    let legs = 0;
+    async function buildLeg(overrides: Partial<NormalizedFederationOptions>) {
+      const federationCache = createFederationCache(path.join(workspaceRoot, `.cache-${legs++}`));
+      const fedOptions = { ...makeFedOptions(), federationCache, ...overrides };
+      const out = path.join(workspaceRoot, fedOptions.outputPath);
+      fs.mkdirSync(out, { recursive: true });
+      const adapter = bundlerAdapter();
+      setBuildAdapter(adapter);
+      await buildForFederation(makeConfig(), fedOptions, EXTERNALS);
+      const published = JSON.parse(
+        fs.readFileSync(path.join(out, 'remoteEntry.json'), 'utf-8')
+      ) as FederationInfo;
+      return projection(published, adapter);
+    }
+
+    // The endpoint is only read on a dev build, so its leg is compared against a dev baseline.
+    it.each<[string, Partial<NormalizedFederationOptions>, Partial<NormalizedFederationOptions>]>([
+      ['a dev build', { dev: false }, { dev: true }],
+      ['another outputPath', { dev: false }, { dev: false, outputPath: 'dist-b' }],
+      [
+        'a notifications endpoint',
+        { dev: true },
+        { dev: true, buildNotificationsEndpoint: '/nf:events' },
+      ],
+    ])('publishes the same selection for %s', async (_, baseline, leg) => {
+      expect(await buildLeg(leg)).toEqual(await buildLeg(baseline));
+    });
+  });
+
   // The output check must see the owner maps: chart-lazy is named by chart-lib's map alone, so a
   // check run on the info before the maps are added would only warn about it.
   it('fails the build when a chunk an owner map lists is gone from the output folder', async () => {

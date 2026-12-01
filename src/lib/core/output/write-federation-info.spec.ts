@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { writeFederationInfoCore } from './write-federation-info.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
-import type { FederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { NFAdapterOptions } from '../../domain/core/federation-options.contract.js';
 
 const info = (): FederationInfo => ({
   name: 'remote',
@@ -10,8 +10,8 @@ const info = (): FederationInfo => ({
   exposes: [],
 });
 
-const opts = (): FederationOptions =>
-  ({ workspaceRoot: '/ws', outputPath: 'dist' }) as FederationOptions;
+const opts = (): NFAdapterOptions =>
+  ({ workspaceRoot: '/ws', outputPath: 'dist' }) as NFAdapterOptions;
 
 describe('writeFederationInfoCore', () => {
   it('writes remoteEntry.json under workspaceRoot/outputPath', () => {
@@ -25,7 +25,7 @@ describe('writeFederationInfoCore', () => {
     writeFederationInfoCore(io, info(), {
       workspaceRoot: '/ws',
       outputPath: '/out/dist',
-    } as FederationOptions);
+    } as NFAdapterOptions);
     expect(io.isFile('/out/dist/remoteEntry.json')).toBe(true);
   });
 

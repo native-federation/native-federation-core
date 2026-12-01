@@ -1,7 +1,7 @@
 import * as path from 'path';
 import type { IntegrityMap, SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type { FileWriterPort } from '../../domain/utils/io-port.contract.js';
-import type { FederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { NFAdapterOptions } from '../../domain/core/federation-options.contract.js';
 import { toChunkImport } from '../../domain/core/chunk.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
@@ -9,7 +9,7 @@ import { resolveOutputPath } from '../../utils/output-path.js';
 export function writeImportMapCore(
   io: FileWriterPort,
   sharedInfo: { externals: SharedInfo[]; chunks?: string[] },
-  fedOption: FederationOptions,
+  fedOption: NFAdapterOptions,
   fileIntegrity?: IntegrityMap
 ) {
   const imports = sharedInfo.externals.reduce(
@@ -44,7 +44,7 @@ export function writeImportMapCore(
 
 export function writeImportMap(
   sharedInfo: { externals: SharedInfo[]; chunks?: string[] },
-  fedOption: FederationOptions,
+  fedOption: NFAdapterOptions,
   fileIntegrity?: IntegrityMap
 ) {
   writeImportMapCore(nodeIo, sharedInfo, fedOption, fileIntegrity);

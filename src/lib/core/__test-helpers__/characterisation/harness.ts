@@ -25,7 +25,7 @@ import { createMemoryIo } from '../../../utils/io/__test-helpers__/memory-io.js'
 import { createPackageJsonRepository } from '../../../utils/io/package-json-repository.js';
 import { logger } from '../../../utils/logger.js';
 import type { FederationConfig } from '../../../domain/config/federation-config.contract.js';
-import type { FederationOptions } from '../../../domain/core/federation-options.contract.js';
+import type { NFAdapterOptions } from '../../../domain/core/federation-options.contract.js';
 import type { SharedInfo } from '../../../domain/core/federation-info.contract.js';
 
 export type Files = Record<string, string>;
@@ -44,7 +44,7 @@ export interface Row {
   config: () => FederationConfig;
   // Entry file -> the files sheriff reaches from it. Paths are workspace-relative.
   scan?: Record<string, Record<string, ScannedFile>>;
-  options?: Partial<FederationOptions>;
+  options?: Partial<NFAdapterOptions>;
 }
 
 interface RecordProjection {
@@ -124,9 +124,9 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
         outputPath: 'dist',
         federationConfig: 'federation.config.js',
         tsConfig: 'tsconfig.json',
+        cache: { externals: [], bundlerCache: undefined, cachePath: path.join(root, '.cache') },
         ...row.options,
-      },
-      { externals: [], bundlerCache: undefined, cachePath: path.join(root, '.cache') }
+      }
     );
   } catch (e) {
     return { throws: scrub((e as Error).message), warnings };

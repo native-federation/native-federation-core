@@ -65,7 +65,7 @@ import * as esbuild from 'esbuild';
 import { federationBuilder } from '@softarc/native-federation';
 import { esBuildAdapter } from '@softarc/native-federation-esbuild';
 
-await federationBuilder.init({
+const fb = await federationBuilder.init({
   options: {
     workspaceRoot: process.cwd(),
     outputPath: 'dist/mfe1',
@@ -76,10 +76,10 @@ await federationBuilder.init({
 });
 
 // Run your bundler, keeping the shared dependencies external
-await esbuild.build({ /* ... */ external: federationBuilder.externals });
+await esbuild.build({ /* ... */ external: fb.externals });
 
 // Bundle shared + exposed modules and write remoteEntry.json
-await federationBuilder.build();
+await fb.build();
 ```
 
 The resulting `remoteEntry.json` is loaded at runtime by the [orchestrator](https://native-federation.com/docs/v4/orchestrator/).

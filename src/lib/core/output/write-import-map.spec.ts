@@ -3,10 +3,10 @@ import { writeImportMapCore } from './write-import-map.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { toChunkImport } from '../../domain/core/chunk.js';
 import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
-import type { FederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { NFAdapterOptions } from '../../domain/core/federation-options.contract.js';
 
-const opts = (): FederationOptions =>
-  ({ workspaceRoot: '/ws', outputPath: 'dist' }) as FederationOptions;
+const opts = (): NFAdapterOptions =>
+  ({ workspaceRoot: '/ws', outputPath: 'dist' }) as NFAdapterOptions;
 
 const shared = (packageName: string, outFileName: string): SharedInfo =>
   ({ packageName, outFileName }) as SharedInfo;
@@ -64,7 +64,7 @@ describe('writeImportMapCore', () => {
     writeImportMapCore(io, { externals: [] }, {
       workspaceRoot: '/ws',
       outputPath: '/out/dist',
-    } as FederationOptions);
+    } as NFAdapterOptions);
     expect(io.isFile('/out/dist/importmap.json')).toBe(true);
   });
 });

@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
-import type { FederationOptions } from '../domain/core/federation-options.contract.js';
+import type { NFAdapterOptions } from '../domain/core/federation-options.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
+import type { FederationBuilder } from './federation-builder.js';
 
 // The builder is the only stateful entry point; normalize and the build itself are mocked so the
 // getter is tested against the cache shape a real build leaves behind.
@@ -36,7 +37,7 @@ describe('federationBuilder.outputFiles (core#177)', () => {
 
   it('lists the shared and the mapping/exposed files after a build', async () => {
     const { federationBuilder } = await import('./federation-builder.js');
-    await federationBuilder.init({ options: {} as FederationOptions, adapter });
+    await federationBuilder.init({ options: {} as NFAdapterOptions, adapter });
     await federationBuilder.build();
 
     expect(federationBuilder.outputFiles).toEqual([
@@ -49,16 +50,36 @@ describe('federationBuilder.outputFiles (core#177)', () => {
 describe('federationBuilder.init', () => {
   beforeEach(() => vi.resetModules());
 
-  it("passes the adapter's externals to normalize", async () => {
+  // normalize merges the adapter's externals; the real merge is pinned in normalize-options.spec.ts.
+  it('passes the options, cache included, and the adapter to normalize', async () => {
     const { federationBuilder } = await import('./federation-builder.js');
     const { normalizeFederationOptions } = await import('./normalize-options.js');
-    const options = {} as FederationOptions;
+    const options = { cache: createFederationCache('/supplied') } as NFAdapterOptions;
+    const withExternals = { ...adapter, externals: ['dev-client'] };
 
-    await federationBuilder.init({ options, adapter: { ...adapter, externals: ['@vite/client'] } });
+    await federationBuilder.init({ options, adapter: withExternals });
 
-    expect(normalizeFederationOptions).toHaveBeenLastCalledWith(options, undefined, {
-      externals: ['@vite/client'],
-    });
+    expect(normalizeFederationOptions).toHaveBeenLastCalledWith(options, withExternals);
+  });
+
+  it('resolves to the builder, with config, options and externals set', async () => {
+    const { federationBuilder } = await import('./federation-builder.js');
+    const { normalizeFederationOptions } = await import('./normalize-options.js');
+
+    const fb = await federationBuilder.init({ options: {} as NFAdapterOptions, adapter });
+
+    expect(fb).toBe(federationBuilder);
+    const normalized = await vi.mocked(normalizeFederationOptions).mock.results.at(-1)!.value;
+    expect(fb.config).toBe(normalized.config);
+    expect(fb.options).toBe(normalized.options);
+    expect(fb.externals).toEqual([]);
+  });
+
+  // Enforced by `pnpm typecheck`: init's return type must emit in the declarations.
+  it('is typed to resolve to the builder', async () => {
+    const { federationBuilder } = await import('./federation-builder.js');
+    expectTypeOf(federationBuilder).toEqualTypeOf<FederationBuilder>();
+    expectTypeOf(federationBuilder.init).returns.resolves.toEqualTypeOf<FederationBuilder>();
   });
 });
 
@@ -76,7 +97,7 @@ describe('federationBuilder after a second init', () => {
     const { normalizeFederationOptions } = await import('./normalize-options.js');
     const { buildForFederation } = await import('./build/build-for-federation.js');
     const { rebuildForFederation } = await import('./build/rebuild-for-federation.js');
-    const params = { options: {} as FederationOptions, adapter };
+    const params = { options: {} as NFAdapterOptions, adapter };
 
     await federationBuilder.init(params);
     await federationBuilder.build();
@@ -97,7 +118,7 @@ describe('federationBuilder after a second init', () => {
     const { federationBuilder } = await import('./federation-builder.js');
     const { buildForFederation } = await import('./build/build-for-federation.js');
     const { rebuildForFederation } = await import('./build/rebuild-for-federation.js');
-    const params = { options: {} as FederationOptions, adapter };
+    const params = { options: {} as NFAdapterOptions, adapter };
     let finishFirstBuild!: () => void;
     vi.mocked(buildForFederation).mockImplementationOnce(
       () =>
