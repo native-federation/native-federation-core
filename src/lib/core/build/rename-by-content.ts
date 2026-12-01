@@ -4,7 +4,7 @@ import type {
   FileWriterPort,
   HashPort,
 } from '../../domain/utils/io-port.contract.js';
-import { CHUNK_FILE_PREFIX, SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
+import { SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
 import { hashChunkContent, hashEntryContent } from '../../utils/hash.js';
 import {
   applyEdits,
@@ -30,7 +30,7 @@ const chunkReference = (importPrefix: string): RegExp =>
 // The bundler names a chunk after the build graph it belongs to, so the same bytes can land under
 // two names and different bytes under one. Core therefore names every chunk after a hash of the
 // bytes that will be served, dependencies first, because renaming a file changes the text of
-// everything that imports it. `chunks` are named `chunk-<hash>`, and the entries in
+// everything that imports it. `chunks` are named `<filePrefix><hash>`, and the entries in
 // `entryStems` `<stem>.<hash>`, in the same pass, so an entry importing another follows its rename;
 // `referrers` only get their references updated. A renamed file's old name is removed: in the
 // shared cache, metadata does not track it, so clear() could not reap it.
@@ -39,7 +39,7 @@ export function renameByContentCore(
   dir: string,
   chunks: string[],
   referrers: string[],
-  { importPrefix }: ChunkNames,
+  { importPrefix, filePrefix }: ChunkNames,
   entryStems: ReadonlyMap<string, string>
 ): Map<string, string> {
   const references = chunkReference(importPrefix);
@@ -99,7 +99,7 @@ export function renameByContentCore(
     const extension = file.match(SCRIPT_EXTENSION)?.[0] ?? '';
     const target =
       stem === undefined
-        ? `${CHUNK_FILE_PREFIX}${hashChunkContent(io, identity)}${extension}`
+        ? `${filePrefix}${hashChunkContent(io, identity)}${extension}`
         : `${stem}.${hashEntryContent(io, identity)}${extension}`;
     const taken = identities.get(target);
     if (taken !== undefined && taken !== identity) {

@@ -18,7 +18,7 @@ import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { loadWithConfigContext } from '../config/configuration-context.js';
-import { assertNoImportPrefixCollision, assertValidImportPrefix } from './chunk-names.js';
+import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-names.js';
 import { isUnderDir } from '../utils/path-patterns.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<NormalizedFederationConfig>;
@@ -86,7 +86,7 @@ export async function normalizeFederationOptionsCore(
         '@softarc/native-federation/config that resolves to a 4.x install.'
     );
   }
-  assertValidImportPrefix(config.chunkNames.importPrefix);
+  assertValidChunkNames(config.chunkNames);
 
   const { cacheRoot, ...rest } = options;
   // A new cache per call, so the first build after an init is a full one.

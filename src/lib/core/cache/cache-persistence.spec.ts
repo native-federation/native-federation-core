@@ -385,7 +385,7 @@ describe('getChecksum parity with bundleShared', () => {
       skip: prepareSkipList([]),
       chunks: true,
       externals: ['host-sdk'],
-      chunkNames: { importPrefix: '@nf-internal' },
+      chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
       features: {
         mappingVersion: true,
         ignoreUnusedDeps: true,

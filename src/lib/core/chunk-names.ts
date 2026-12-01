@@ -1,11 +1,22 @@
 import { isBuiltin } from 'module';
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type { ChunkNames } from '../domain/core/chunk.js';
 
 // Bare and one segment: not empty, no `.` or `/` in front, no `/`, `\`, `:`, quote or backtick.
 const IMPORT_PREFIX = /^@?[\w-][\w.~-]*$/;
+// May be empty. A quote or backtick breaks the chunk-reference pattern; `?`, `#`, `%` or a space
+// an import map URL; a leading `.` makes every chunk a hidden file.
+const FILE_PREFIX = /^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*)?$/;
 
 // see docs/architecture/chunks.md
-export function assertValidImportPrefix(importPrefix: string): void {
+export function assertValidChunkNames({ importPrefix, filePrefix }: ChunkNames): void {
+  if (!FILE_PREFIX.test(filePrefix)) {
+    throw new Error(
+      `chunkNames.filePrefix '${filePrefix}' in the federation config is not a plain file name ` +
+        'prefix; use letters, digits, `.`, `_` or `-`, not starting with `.`, since hosts may not ' +
+        'serve hidden files.'
+    );
+  }
   if (!IMPORT_PREFIX.test(importPrefix)) {
     throw new Error(
       `chunkNames.importPrefix '${importPrefix}' in the federation config is not a bare name of ` +

@@ -155,7 +155,7 @@ export default withNativeFederation({
 
   chunks: true, // Enable code-splitting (default: true)
 
-  chunkNames: { importPrefix: '@nf-internal' }, // The bare name chunks are imported under (default)
+  chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' }, // Chunk import and file names (defaults)
 
   features: {
     mappingVersion: true, // Use versions for shared mappings, is now opt-out
@@ -190,6 +190,8 @@ export default withNativeFederation({
 - **`chunkNames.importPrefix`**: one bare segment (letters, digits, `-`, `_`, `.`, `~`, an optional
   leading `@`). Normalize throws when a shared, mapped or external name equals it or sits under
   it, such as an external `@x/*` with prefix `@x`; a broad wildcard (`@*`, `*`) is fine.
+- **`chunkNames.filePrefix`**: what every chunk's file name starts with, `<filePrefix><hash>`;
+  letters, digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
 - **`sharedMappings`**: patterns over the tsconfig `paths` the build compiles with; only barrel
   specifiers can be published.
 - **`mappingsFromWorkspace().package(prefix, cfg?)`**: declares a mapping package (one config, one

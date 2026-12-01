@@ -53,7 +53,7 @@ function makeConfig(
     skip: prepareSkipList([]),
     chunks: true,
     externals: [],
-    chunkNames: { importPrefix: '@nf-internal' },
+    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: true,
@@ -761,7 +761,7 @@ describe('validateBareImports', () => {
         path.join(fedOptions.workspaceRoot, 'dist', 'a.js'),
         `import "@acme/chunk-X";`
       );
-      config.chunkNames = { importPrefix: '@acme' };
+      config.chunkNames = { importPrefix: '@acme', filePrefix: 'chunk-' };
 
       expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
         /^1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/

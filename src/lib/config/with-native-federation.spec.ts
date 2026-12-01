@@ -66,14 +66,23 @@ describe('withNativeFederation', () => {
     });
   });
 
-  // The prefix's only way in; normalize checks it against the shared, mapped and external names.
-  it('fills in the chunk import prefix, and passes a configured one on', () => {
-    expect(withNativeFederation({}).chunkNames).toEqual({ importPrefix: '@nf-internal' });
+  // The prefixes' only way in; normalize checks them.
+  it('fills in the chunk prefixes, and passes configured ones on', () => {
+    expect(withNativeFederation({}).chunkNames).toEqual({
+      importPrefix: '@nf-internal',
+      filePrefix: 'chunk-',
+    });
     expect(withNativeFederation({ chunkNames: {} }).chunkNames).toEqual({
       importPrefix: '@nf-internal',
+      filePrefix: 'chunk-',
     });
     expect(withNativeFederation({ chunkNames: { importPrefix: '@acme' } }).chunkNames).toEqual({
       importPrefix: '@acme',
+      filePrefix: 'chunk-',
+    });
+    expect(withNativeFederation({ chunkNames: { filePrefix: '' } }).chunkNames).toEqual({
+      importPrefix: '@nf-internal',
+      filePrefix: '',
     });
   });
 

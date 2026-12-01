@@ -108,7 +108,7 @@ function makeConfig(): NormalizedFederationConfig {
     skip: prepareSkipList([]),
     chunks: false,
     externals: [],
-    chunkNames: { importPrefix: '@nf-internal' },
+    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
@@ -968,7 +968,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       await bundleSharedCore(
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         fooWith(),
-        { ...makeConfig(), chunkNames: { importPrefix } },
+        { ...makeConfig(), chunkNames: { ...DEFAULT_CHUNK_NAMES, importPrefix } },
         makeFedOptions(),
         [],
         BUILD_OPTIONS
@@ -1000,9 +1000,40 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const key = (chunkNames: ChunkNames) =>
         getChecksumCore(createMemoryIo(), fooWith(), chunkNames, '0', '', {}, {}, {});
 
-      expect(key({ importPrefix: '@nf-internal' })).toBe(key(DEFAULT_CHUNK_NAMES));
-      expect(key({ importPrefix: '@acme-chunks' })).not.toBe(key(DEFAULT_CHUNK_NAMES));
-      expect(key({ importPrefix: '@acme-chunks' })).not.toBe(key({ importPrefix: '@acme' }));
+      expect(key({ importPrefix: '@nf-internal', filePrefix: 'chunk-' })).toBe(
+        key(DEFAULT_CHUNK_NAMES)
+      );
+      expect(key({ importPrefix: '@acme-chunks', filePrefix: 'chunk-' })).not.toBe(
+        key(DEFAULT_CHUNK_NAMES)
+      );
+      expect(key({ importPrefix: '@acme-chunks', filePrefix: 'chunk-' })).not.toBe(
+        key({ importPrefix: '@acme', filePrefix: 'chunk-' })
+      );
+    });
+
+    // A cached bundle holds its chunks under their file names, so a new file prefix must miss.
+    it('keys each file prefix apart, the default not at all', () => {
+      const key = (chunkNames: Partial<ChunkNames>) =>
+        getChecksumCore(
+          createMemoryIo(),
+          fooWith(),
+          { ...DEFAULT_CHUNK_NAMES, ...chunkNames },
+          '0',
+          '',
+          {},
+          {},
+          {}
+        );
+
+      const keys = [
+        key({}),
+        key({ filePrefix: 'c.' }),
+        key({ filePrefix: '' }),
+        key({ importPrefix: '@acme-chunks' }),
+        key({ importPrefix: '@acme-chunks', filePrefix: 'c.' }),
+      ];
+      expect(new Set(keys).size).toBe(keys.length);
+      expect(key({ filePrefix: 'chunk-' })).toBe(key({}));
     });
   });
 
@@ -1296,7 +1327,10 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       });
       const config = makeConfig();
       config.features.integrityHashes = !!opts.integrityHashes;
-      config.chunkNames = { importPrefix: opts.importPrefix ?? '@nf-internal' };
+      config.chunkNames = {
+        ...DEFAULT_CHUNK_NAMES,
+        importPrefix: opts.importPrefix ?? '@nf-internal',
+      };
       const result = await bundleSharedCore(
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         fooWith(),

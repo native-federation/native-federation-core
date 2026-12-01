@@ -65,7 +65,8 @@ export interface FederationConfig {
   platform?: 'browser' | 'node';
   sharedMappings?: Array<SharedMappingEntry> | ConfigBuilder<Array<SharedMappingEntry>>;
   chunks?: boolean;
-  // How core names chunks; `importPrefix` is the bare name they are imported under.
+  // How core names chunks: `importPrefix` is the bare name they are imported under, `filePrefix`
+  // what their file names start with.
   chunkNames?: Partial<ChunkNames>;
   skip?: SkipList;
   externals?: string[];

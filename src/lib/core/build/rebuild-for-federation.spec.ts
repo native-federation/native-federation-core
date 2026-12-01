@@ -60,7 +60,7 @@ function config(overrides: { shareScope?: string } = {}): NormalizedFederationCo
     },
     sharedMappings: {},
     sharedMappingsConfig: {},
-    chunkNames: { importPrefix: '@nf-internal' },
+    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     ...(overrides.shareScope ? { shareScope: overrides.shareScope } : {}),
     features: {},
   } as unknown as NormalizedFederationConfig;

@@ -135,7 +135,7 @@ function makeConfig() {
     skip: prepareSkipList([]),
     chunks: true,
     externals: [],
-    chunkNames: { importPrefix: '@nf-internal' },
+    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
@@ -537,7 +537,7 @@ describe('buildForFederation — published chunk closures', () => {
 
     const custom = await build(makeFedOptions(), {
       ...makeConfig(),
-      chunkNames: { importPrefix: '@acme-chunks' },
+      chunkNames: { importPrefix: '@acme-chunks', filePrefix: 'chunk-' },
     });
 
     for (const file of fs.readdirSync(dist)) {
@@ -555,6 +555,25 @@ describe('buildForFederation — published chunk closures', () => {
       chunkKeys(defaults.published).map(keys => keys.length)
     );
     expect(customKeys.flat().every(key => key.startsWith('@acme-chunks/chunk-'))).toBe(true);
+  });
+
+  // Every chunk file, shared and exposed, takes the prefix, and so does every import of it.
+  it('names every chunk after the configured file prefix', async () => {
+    const { published } = await build(makeFedOptions(), {
+      ...makeConfig(),
+      chunkNames: { importPrefix: '@nf-internal', filePrefix: 'c.' },
+    });
+
+    const rows = [...published.exposes, ...(published.shared as DenseSharedInfo[])].flatMap(owner =>
+      Object.entries(owner.chunks ?? {})
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const [key, { file }] of rows) {
+      expect(file).toMatch(/^c\.[A-Z2-7]{8}\.js$/);
+      expect(key).toBe(toChunkImport(file));
+      expect(fs.existsSync(path.join(dist, file))).toBe(true);
+    }
+    expect(fs.readdirSync(dist).filter(file => file.startsWith('chunk-'))).toEqual([]);
   });
 
   it('returns what it publishes', async () => {

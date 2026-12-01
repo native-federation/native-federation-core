@@ -54,7 +54,7 @@ function makeConfig(
     skip: prepareSkipList([]),
     chunks: false,
     externals: [],
-    chunkNames: { importPrefix: '@nf-internal' },
+    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
@@ -771,11 +771,12 @@ describe('chunk import prefix', () => {
     );
   });
 
-  // The prefix alone decides these, so they fail before the used-dependency scan runs.
+  // The prefixes alone decide these, so they fail before the used-dependency scan runs.
   it.each([
-    ['./x', 'is not a bare name of one segment'],
-    ['fs', 'is the name of a Node built-in'],
-  ])('throws on the prefix %j before the used-dependency scan', async (importPrefix, message) => {
+    [{ importPrefix: './x' }, 'is not a bare name of one segment'],
+    [{ importPrefix: 'fs' }, 'is the name of a Node built-in'],
+    [{ filePrefix: 'c?' }, "chunkNames.filePrefix 'c?' in the federation config is not a plain"],
+  ])('throws on %j before the used-dependency scan', async (chunkNames, message) => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const usedDependenciesFactory = vi.fn(() => () => ({
       external: new Set<string>(),
@@ -783,7 +784,7 @@ describe('chunk import prefix', () => {
     }));
     const config = makeConfig({
       shared: { rxjs: {} as NormalizedExternalConfig },
-      chunkNames: { importPrefix },
+      chunkNames: { ...makeConfig().chunkNames, ...chunkNames },
       features: { ...makeConfig().features, ignoreUnusedDeps: true },
     });
 
@@ -804,7 +805,7 @@ describe('chunk import prefix', () => {
     // `@x` is no npm package name, which only warns.
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const config = makeConfig({
-      chunkNames: { importPrefix: '@x' },
+      chunkNames: { importPrefix: '@x', filePrefix: 'chunk-' },
       sharedMappings: { [path.join('/ws', 'libs/*/index.ts')]: '@*' },
       sharedMappingsConfig: {
         '@*': { singleton: true, strictVersion: true, resolveGlob: true },
@@ -824,7 +825,7 @@ describe('chunk import prefix', () => {
     await expect(
       normalize(
         makeConfig({
-          chunkNames: { importPrefix: '@acme-chunks' },
+          chunkNames: { importPrefix: '@acme-chunks', filePrefix: 'chunk-' },
           externals: ['@acme-chunks/*'],
         })
       )
@@ -836,7 +837,10 @@ describe('chunk import prefix', () => {
   // The adapter's externals are checked apart from the config's, so the error names their source.
   it('throws when an external the adapter adds sits under it, naming the adapter', async () => {
     await expect(
-      normalize(makeConfig({ chunkNames: { importPrefix: '@acme-chunks' } }), ['@acme-chunks/dev'])
+      normalize(
+        makeConfig({ chunkNames: { importPrefix: '@acme-chunks', filePrefix: 'chunk-' } }),
+        ['@acme-chunks/dev']
+      )
     ).rejects.toThrow("collides with '@acme-chunks/dev' (an external the build adapter adds)");
   });
 });

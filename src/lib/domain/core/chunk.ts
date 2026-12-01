@@ -4,9 +4,14 @@ export const CHUNK_FILE_PREFIX = 'chunk-';
 // How core names chunks, defaults filled in.
 export interface ChunkNames {
   importPrefix: string;
+  // What every chunk's file name starts with: `<filePrefix><hash>` and its script extension.
+  filePrefix: string;
 }
 
-export const DEFAULT_CHUNK_NAMES: ChunkNames = { importPrefix: CHUNK_PREFIX };
+export const DEFAULT_CHUNK_NAMES: ChunkNames = {
+  importPrefix: CHUNK_PREFIX,
+  filePrefix: CHUNK_FILE_PREFIX,
+};
 
 export const SCRIPT_EXTENSION = /\.(m|c)?js$/;
 

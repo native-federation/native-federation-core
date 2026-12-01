@@ -66,7 +66,7 @@ describe('renameByContentCore', () => {
       '/out',
       ['chunk-AAAAAAAA.js'],
       ['entry.js'],
-      { importPrefix: '@a.b' },
+      { ...DEFAULT_CHUNK_NAMES, importPrefix: '@a.b' },
       new Map()
     );
 
@@ -87,12 +87,40 @@ describe('renameByContentCore', () => {
       '/out',
       ['chunk-AAAAAAAA.js'],
       ['entry.js'],
-      { importPrefix: '@acme-chunks' },
+      { ...DEFAULT_CHUNK_NAMES, importPrefix: '@acme-chunks' },
       new Map()
     );
 
     expect(io.readText('/out/entry.js')).toBe("import '@nf-internal/chunk-AAAAAAAA';\n");
   });
+
+  it.each(['c.', ''])(
+    "names chunks after the file prefix '%s' and points references at them",
+    filePrefix => {
+      const io = createMemoryIo()
+        .setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n')
+        .setFile(
+          '/out/entry.js',
+          "import './chunk-AAAAAAAA.js';\nimport '@nf-internal/chunk-AAAAAAAA';\n"
+        );
+
+      const renamed = renameByContentCore(
+        io,
+        '/out',
+        ['chunk-AAAAAAAA.js'],
+        ['entry.js'],
+        { ...DEFAULT_CHUNK_NAMES, filePrefix },
+        new Map()
+      );
+
+      const target = renamed.get('chunk-AAAAAAAA.js')!;
+      expect(target.startsWith(filePrefix)).toBe(true);
+      expect(target.slice(filePrefix.length)).toMatch(/^[A-Z2-7]{8}\.js$/);
+      expect(io.readText('/out/entry.js')).toBe(
+        `import './${target}';\nimport '@nf-internal/${target.slice(0, -3)}';\n`
+      );
+    }
+  );
 
   it('gives identical bytes the same name whatever the bundler called them', () => {
     const a = createMemoryIo().setFile('/a/chunk-AAAAAAAA.js', 'export const x = 1;\n');

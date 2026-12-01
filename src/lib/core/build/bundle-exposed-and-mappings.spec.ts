@@ -113,7 +113,7 @@ function makeConfig(
     skip: prepareSkipList([]),
     chunks: false,
     externals: [],
-    chunkNames: { importPrefix: '@nf-internal' },
+    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,

@@ -7,10 +7,13 @@
 - Chunks are published as unshared and scoped to the remote that emitted them. A chunk name is
   only meaningful within its own build, not a share key.
 - A chunk is an output the adapter reports as `kind: 'chunk'`, and nothing else: a script the
-  entries reach by import. Core names every chunk `chunk-<hash>` after the bytes it serves, keeping
-  its script extension (`.js`, or `.mjs` for an `.mjs` chunk), in every mode, dev included,
-  whatever the bundler called it, and whether or not the bundle splits: identical bytes keep one
-  name across rebuilds and changed bytes always get a new one.
+  entries reach by import. Core names every chunk `<filePrefix><hash>` after the bytes it serves,
+  keeping its script extension (`.js`, or `.mjs` for an `.mjs` chunk), in every mode, dev
+  included, whatever the bundler called it, and whether or not the bundle splits: identical bytes
+  keep one name across rebuilds and changed bytes always get a new one. `chunkNames.filePrefix` in
+  the federation config sets the prefix, `chunk-` by default, and may be empty; normalize throws
+  on one that starts with `.` or has a character outside `[A-Za-z0-9._-]`, and a non-default one
+  joins the shared cache key.
 - Core names every production entry `<stem>.<hash>` after its final bytes, keeping its script
   extension, the stem being the entry's `outName` without its extension (a shared package's
   encoded name), in the same pass as the chunks: files are named dependencies first, a cycle as
@@ -43,11 +46,11 @@
 - The import prefix is one bare segment and no Node built-in's name (`fs`, whose `fs/promises`
   would read as a chunk import), and none of the shared, mapping or external names may equal it or
   sit under it (an external `@x/*` with prefix `@x`), whether the config or the adapter declares
-  them; normalize throws otherwise, naming where the name came from. It checks the prefix itself
-  before the used-dependency scan and collisions after wildcard expansion, since a broad key such
-  as `@*` only names something under the prefix once expanded. A broad wildcard that merely
-  matches `<prefix>/` (`@*`, `*`) is no collision. A non-default prefix joins the shared cache
-  key.
+  them; normalize throws otherwise, naming where the name came from. It checks both prefixes
+  themselves before the used-dependency scan and collisions after wildcard expansion, since a
+  broad key such as `@*` only names something under the prefix once expanded. A broad wildcard
+  that merely matches `<prefix>/` (`@*`, `*`) is no collision. A non-default prefix joins the
+  shared cache key.
 - Chunk imports are core's: the bare-import check decides an import under the prefix by the owner
   maps alone, and `externals` and `shared` never apply to it.
 - `build: 'pool'` builds the shared packages of one platform, share scope and `pool` label in one
@@ -110,6 +113,10 @@
 - Core names chunks itself rather than keeping the bundler's name with a fresh hash, so no rule
   per bundler decides where a hash starts; a reference that changes length is carried into the
   source maps.
+- A file prefix with a character outside `[A-Za-z0-9._-]` breaks something downstream: a quote or
+  backtick the chunk-reference pattern, and `?`, `#`, `%` or a space an import map URL. One that
+  starts with `.` makes every chunk a hidden file, which static hosts and dev servers commonly
+  skip, so the chunks would 404 after a green build.
 
 ## Rejected
 
@@ -166,6 +173,6 @@ build-local, unshared, mappings built apart from exposed modules → 5.0 dense c
 `features.denseChunking` removed → 5.0 every exposed module and shared record lists its own
 chunks; the per-bundle list and `bundle` removed → 5.0 the federation config sets the import
 prefix → 5.0 a chunk is what the adapter reports as one; core names chunks `chunk-<hash>.js` and
-production entries `<stem>.<hash>.js`
+production entries `<stem>.<hash>.js` → 5.0 the federation config sets the file prefix
 Related: [Mapping packages](mapping-packages.md), [Build adapter](build-adapter.md),
 [Output files](output-files.md)
