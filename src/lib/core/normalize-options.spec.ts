@@ -83,7 +83,7 @@ describe('normalizeFederationOptionsCore', () => {
     ).rejects.toThrow(/Expected/);
   });
 
-  it('derives entryPoints, projectName and defaults from the loaded config', async () => {
+  it('derives entryPoints and the cache folder from the loaded config', async () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const config = makeConfig();
 
@@ -95,7 +95,6 @@ describe('normalizeFederationOptionsCore', () => {
 
     expect(result.config).toBe(config);
     expect(result.options.entryPoints).toEqual(['./src/comp.ts']);
-    expect(result.options.projectName).toBe('my_app');
     expect(result.options.federationCache).toEqual({
       ...cache,
       cachePath: path.join('/cache', 'my_app'),
@@ -103,7 +102,7 @@ describe('normalizeFederationOptionsCore', () => {
   });
 
   describe('project-scoped cachePath', () => {
-    // buildForFederation used to append projectName on every call, so one cache object serving two
+    // buildForFederation used to append the name on every call, so one cache object serving two
     // builds ended up at '/cache/app/app'. Scoping here happens once per normalize instead.
     it('scopes the supplied cache path to the project', async () => {
       const io = createMemoryIo().setFile(CONFIG_PATH, '');
@@ -128,6 +127,52 @@ describe('normalizeFederationOptionsCore', () => {
       expect(result.options.federationCache.cachePath).toBe(
         path.join('/ws', 'node_modules/.cache/native-federation', 'my_app')
       );
+    });
+
+    // The config name is the one identity, so the cache folder cannot be set apart from it.
+    it.each([
+      ['missing', undefined],
+      ['empty', ''],
+    ])('throws when the config name is %s', async (_, name) => {
+      const io = createMemoryIo().setFile(CONFIG_PATH, '');
+      const config = makeConfig({ name: name as string });
+
+      await expect(
+        normalizeFederationOptionsCore({ io, loadConfig: loaderFor(config) }, baseOptions, cache)
+      ).rejects.toThrow(`Set \`name\` in ${CONFIG_PATH}`);
+    });
+
+    // These sanitize to an empty folder name, which would be the shared cache root itself: the
+    // next purge of that root would delete every project's cache.
+    it.each(['_', '@', '-'])('throws when the name %j has no letter or digit', async name => {
+      const io = createMemoryIo().setFile(CONFIG_PATH, '');
+
+      await expect(
+        normalizeFederationOptionsCore(
+          { io, loadConfig: loaderFor(makeConfig({ name })) },
+          baseOptions,
+          cache
+        )
+      ).rejects.toThrow(`\`name\` in ${CONFIG_PATH} needs a letter or digit`);
+    });
+
+    // A known limit, documented rather than checked: `name` must be unique per workspace.
+    // The cold miss this causes is pinned in cache-persistence.spec.ts.
+    it('gives two configs with one name the same cache folder', async () => {
+      const io = createMemoryIo().setFile(CONFIG_PATH, '');
+
+      const host = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(makeConfig({ exposes: {} })) },
+        baseOptions,
+        cache
+      );
+      const remote = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(makeConfig()) },
+        baseOptions,
+        cache
+      );
+
+      expect(remote.options.federationCache.cachePath).toBe(host.options.federationCache.cachePath);
     });
 
     it('leaves the supplied cache untouched so it can be normalized again', async () => {

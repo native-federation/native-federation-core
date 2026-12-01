@@ -110,7 +110,6 @@ function makeFedOptions(
     workspaceRoot: '/ws',
     outputPath: 'dist',
     federationConfig: 'federation.config.js',
-    projectName: 'app',
     entryPoints: [],
     federationCache: {
       externals: [],

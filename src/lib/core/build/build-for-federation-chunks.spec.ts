@@ -154,7 +154,6 @@ function makeFedOptions(): NormalizedFederationOptions {
     workspaceRoot,
     outputPath: 'dist',
     federationConfig: 'federation.config.js',
-    projectName: 'mfe',
     entryPoints: [],
     federationCache: createFederationCache(path.join(workspaceRoot, '.cache')),
   };

@@ -74,7 +74,6 @@ function fedOptions(
     outputPath: 'dist',
     dev: true,
     federationConfig: 'federation.config.js',
-    projectName: 'app',
     entryPoints: [],
     federationCache: { externals, bundlerCache: {}, cachePath: '/cache' },
     ...overrides,

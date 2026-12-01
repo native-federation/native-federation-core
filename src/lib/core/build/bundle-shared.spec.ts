@@ -127,7 +127,6 @@ function makeFedOptions(
     dev: false,
     federationCache: { externals: [], bundlerCache: undefined, cachePath: '/cache' },
     entryPoints: [],
-    projectName: 'app',
     ...overrides,
   };
 }

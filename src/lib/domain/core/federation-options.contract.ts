@@ -4,7 +4,6 @@ export interface FederationOptions {
   workspaceRoot: string;
   outputPath: string;
   federationConfig: string;
-  projectName?: string;
   tsConfig?: string;
   dev?: boolean;
   packageJson?: string;
@@ -16,5 +15,4 @@ export interface FederationOptions {
 export interface NormalizedFederationOptions<TBundlerCache = unknown> extends FederationOptions {
   federationCache: FederationCache<TBundlerCache>;
   entryPoints: string[];
-  projectName: string;
 }

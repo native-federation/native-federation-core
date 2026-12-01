@@ -87,7 +87,14 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
     deps.io
   );
 
-  const projectName = resolveProjectName(options.projectName ?? config.name);
+  if (!config.name) throw new Error(`Set \`name\` in ${fullConfigPath}`);
+  // An empty folder name would put this project's cache entries in the shared cache root.
+  const cacheFolder = normalizePackageName(config.name);
+  if (!cacheFolder) {
+    throw new Error(
+      `\`name\` in ${fullConfigPath} needs a letter or digit: it names the shared cache folder`
+    );
+  }
 
   const suppliedCache =
     cache ??
@@ -95,7 +102,7 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
 
   const federationCache: FederationCache<TBundlerCache> = {
     ...suppliedCache,
-    cachePath: path.join(suppliedCache.cachePath, projectName),
+    cachePath: path.join(suppliedCache.cachePath, cacheFolder),
     externals: [...suppliedCache.externals],
   };
 
@@ -104,7 +111,6 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
     workspaceRoot,
     ...(packageJson && { packageJson }),
     entryPoints: options.entryPoints ?? Object.values(config.exposes ?? {}).map(e => e.file),
-    projectName,
     federationCache,
   };
 
@@ -141,15 +147,4 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
   // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
   const externals = [...new Set([...config.externals, ...fromAdapter.externals])];
   return { config: { ...config, externals }, options: normalizedOptions };
-}
-
-function resolveProjectName(name?: string): string {
-  if (!name || name.length < 1) {
-    logger.warn(
-      "Project name in 'federation.config.js' is empty, defaulting to 'shell' cache folder (could collide with other projects in the workspace)."
-    );
-    return 'shell';
-  }
-
-  return normalizePackageName(name);
 }
