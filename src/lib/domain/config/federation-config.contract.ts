@@ -71,7 +71,6 @@ export interface FederationConfig {
     mappingVersion?: boolean;
     ignoreUnusedDeps?: boolean;
     integrityHashes?: boolean;
-    synthesizeCjsExports?: boolean;
     strictImports?: boolean;
   };
 }
@@ -99,7 +98,6 @@ export interface NormalizedFederationConfig {
     denseChunking: boolean;
     denseExternals: boolean;
     integrityHashes: boolean;
-    synthesizeCjsExports: boolean;
     strictImports: boolean;
   };
 }

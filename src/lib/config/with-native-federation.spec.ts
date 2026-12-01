@@ -796,7 +796,6 @@ describe('withNativeFederation', () => {
       denseChunking: true,
       denseExternals: true,
       integrityHashes: true,
-      synthesizeCjsExports: true,
       strictImports: false,
     });
   });
@@ -817,6 +816,21 @@ describe('withNativeFederation', () => {
     } as FederationConfig);
 
     expect(result.features).toMatchObject({ denseChunking: true, denseExternals: true });
+    expect(warn).not.toHaveBeenCalled();
+    expect(notice).not.toHaveBeenCalled();
+  });
+
+  // The CommonJS wrapper is always generated now; a config that still sets the key builds
+  // without a word, and the key never reaches the normalized features (or the cache checksum).
+  it.each([true, false])('drops a leftover synthesizeCjsExports: %s, silently', value => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
+
+    const result = withNativeFederation({
+      features: { synthesizeCjsExports: value },
+    } as FederationConfig);
+
+    expect(result.features).not.toHaveProperty('synthesizeCjsExports');
     expect(warn).not.toHaveBeenCalled();
     expect(notice).not.toHaveBeenCalled();
   });

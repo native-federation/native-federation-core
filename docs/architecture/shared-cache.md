@@ -5,7 +5,10 @@
 ## Rules
 
 - Each shared bundle is cached on disk per project (the code calls this the externals cache), in a
-  folder of its own, and copied into the output directory on a hit.
+  folder of its own, and copied into the output directory on a hit. The project folder is named
+  after the config's `name`, which must be set, contain a letter or digit, and be unique per
+  workspace.
+- No switch turns the cache off. A wrong cache is fixed by deleting the cache folder.
 - The key covers everything that changes the bytes: the shared packages and their resolved
   versions, the core version, the relevant config and flags, and an identity the adapter declares
   (`externalsCacheKey`).
@@ -35,18 +38,30 @@
 
 ## Rejected
 
+- An adapter option naming the cache folder (`projectName`) apart from the config's `name`: one
+  build had two identities. A missing `name` no longer falls back to a shared default folder.
+- A switch that turns the cache off (`cacheExternalArtifacts`): the uncached path was a second
+  build path to keep correct, and deleting the folder already fixes a wrong cache.
 - Core reading bundler options itself: it breaks build-tool agnosticism.
 - Adapters owning the cache: every adapter would duplicate the key and the persistence.
 
 ## Limits
 
+- Two configs with one `name` in one workspace share a cache folder. Built one after the other,
+  each misses the other's entries and rebuilds; built at the same time, one can delete the bundle
+  folder the other is copying from, which fails with "Cached artifact … is missing". That `name`
+  is unique is documented, not checked.
 - The cache is per project, so apps in one monorepo that share the same packages each keep and
   copy their own identical bundles.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/cache/federation-cache.spec.ts`,
 `src/lib/core/build/rebuild-affected-externals.spec.ts`,
-`src/lib/core/build/build-for-federation-chunks.spec.ts`
+`src/lib/core/build/build-for-federation-chunks.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
+`src/lib/core/cache/cache-persistence.spec.ts`
 Issues: core#103, core#113, core#152, core#154, core#179, core#190
+History: folder named after `projectName` or `name`, `'shell'` when both are empty, cache off with
+`cacheExternalArtifacts: false` → 5.0 folder named after `name` only, a missing `name` throws, no
+switch
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

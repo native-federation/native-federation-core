@@ -121,7 +121,6 @@ export async function bundleExposedAndMappingsCore(
           tsConfigPath: fedOptions.tsConfig,
           external: externals,
           dev: !!fedOptions.dev,
-          watch: fedOptions.watch,
           mappedPaths: config.sharedMappings,
           chunks,
           hash,

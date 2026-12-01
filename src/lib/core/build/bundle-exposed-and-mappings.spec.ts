@@ -99,7 +99,6 @@ function makeConfig(
       denseChunking: true,
       denseExternals: true,
       integrityHashes: false,
-      synthesizeCjsExports: true,
       strictImports: false,
     },
     ...overrides,
@@ -117,9 +116,6 @@ function makeFedOptions(
     dev: true,
     federationCache: { externals: [], bundlerCache: undefined, cachePath: '/cache' },
     entryPoints: [],
-    projectName: 'app',
-    cacheExternalArtifacts: false,
-    watchLinkedDeps: false,
     ...overrides,
   };
 }

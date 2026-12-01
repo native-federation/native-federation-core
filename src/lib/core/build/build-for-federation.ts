@@ -8,7 +8,6 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import { addExternalsToCache, withStagedExternals } from '../cache/federation-cache.js';
 import { finalizeFederationBuild } from './finalize-federation-build.js';
 import { planSharedBundles, type SharedBundlePlan } from './shared-bundle-plan.js';
-import { hintUnwatchedLinkedDeps } from './resolve-shared-dirs.js';
 import { prepareCache } from '../cache/cache-persistence.js';
 
 export async function buildForFederation(
@@ -20,7 +19,6 @@ export async function buildForFederation(
   // 1. Setup
   logger.info('Building federation artifacts');
   logger.notice("Skip packages you don't want to share in your federation config");
-  hintUnwatchedLinkedDeps(config, fedOptions);
   // Before any plan: the separate plans build in parallel.
   prepareCache(fedOptions.federationCache.cachePath);
 

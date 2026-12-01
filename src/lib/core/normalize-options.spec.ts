@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -6,13 +6,20 @@ import { normalizeFederationOptions, normalizeFederationOptionsCore } from './no
 import { setBuildAdapter } from './build/build-adapter.js';
 import { getExternals } from './build/get-externals.js';
 import { findUnresolvedImportsCore } from './output/validate-bare-imports.js';
-import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
+import type {
+  NFBuildAdapter,
+  NFBuildAdapterOptions,
+} from '../domain/core/build-adapter.contract.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { prepareSkipList } from '../config/default-skip-list.js';
 import { logger } from '../utils/logger.js';
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { NormalizedExternalConfig } from '../domain/config/external-config.contract.js';
-import type { FederationOptions } from '../domain/core/federation-options.contract.js';
+import type {
+  FederationOptions,
+  NFAdapterOptions,
+  NormalizedFederationOptions,
+} from '../domain/core/federation-options.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import type { SharedInfo } from '../domain/core/federation-info.contract.js';
 import { addExternalsToCache } from './cache/federation-cache.js';
@@ -31,7 +38,7 @@ const cache: FederationCache = {
   cachePath: '/cache',
 };
 
-const baseOptions: FederationOptions = {
+const baseOptions: NFAdapterOptions = {
   workspaceRoot: '/ws',
   outputPath: 'dist',
   federationConfig: 'federation.config.js',
@@ -56,7 +63,6 @@ function makeConfig(
       denseChunking: true,
       denseExternals: true,
       integrityHashes: false,
-      synthesizeCjsExports: true,
       strictImports: false,
     },
     ...overrides,
@@ -77,42 +83,33 @@ describe('normalizeFederationOptionsCore', () => {
     await expect(
       normalizeFederationOptionsCore(
         { io, loadConfig: loaderFor(makeConfig()) },
-        baseOptions,
-        cache
+        { ...baseOptions, cache }
       )
     ).rejects.toThrow(/Expected/);
   });
 
-  it('derives entryPoints, projectName and defaults from the loaded config', async () => {
+  it('derives entryPoints from the loaded config', async () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const config = makeConfig();
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config) },
-      baseOptions,
-      cache
+      { ...baseOptions, cache }
     );
 
     expect(result.config).toBe(config);
     expect(result.options.entryPoints).toEqual(['./src/comp.ts']);
-    expect(result.options.projectName).toBe('my_app');
-    expect(result.options.cacheExternalArtifacts).toBe(true);
-    expect(result.options.federationCache).toEqual({
-      ...cache,
-      cachePath: path.join('/cache', 'my_app'),
-    });
   });
 
   describe('project-scoped cachePath', () => {
-    // buildForFederation used to append projectName on every call, so one cache object serving two
+    // buildForFederation used to append the name on every call, so one cache object serving two
     // builds ended up at '/cache/app/app'. Scoping here happens once per normalize instead.
     it('scopes the supplied cache path to the project', async () => {
       const io = createMemoryIo().setFile(CONFIG_PATH, '');
 
       const result = await normalizeFederationOptionsCore(
         { io, loadConfig: loaderFor(makeConfig()) },
-        baseOptions,
-        cache
+        { ...baseOptions, cache }
       );
 
       expect(result.options.federationCache.cachePath).toBe(path.join('/cache', 'my_app'));
@@ -131,25 +128,83 @@ describe('normalizeFederationOptionsCore', () => {
       );
     });
 
+    // The config name is the one identity, so the cache folder cannot be set apart from it.
+    it.each([
+      ['missing', undefined],
+      ['empty', ''],
+    ])('throws when the config name is %s', async (_, name) => {
+      const io = createMemoryIo().setFile(CONFIG_PATH, '');
+      const config = makeConfig({ name: name as string });
+
+      await expect(
+        normalizeFederationOptionsCore(
+          { io, loadConfig: loaderFor(config) },
+          { ...baseOptions, cache }
+        )
+      ).rejects.toThrow(`Set \`name\` in ${CONFIG_PATH}`);
+    });
+
+    // These sanitize to an empty folder name, which would be the shared cache root itself: the
+    // next purge of that root would delete every project's cache.
+    it.each(['_', '@', '-'])('throws when the name %j leaves no folder name', async name => {
+      const io = createMemoryIo().setFile(CONFIG_PATH, '');
+
+      await expect(
+        normalizeFederationOptionsCore(
+          { io, loadConfig: loaderFor(makeConfig({ name })) },
+          { ...baseOptions, cache }
+        )
+      ).rejects.toThrow(`\`name\` in ${CONFIG_PATH} names the project's cache folder`);
+    });
+
+    // A known limit, documented rather than checked: `name` must be unique per workspace.
+    // The cold miss this causes is pinned in cache-persistence.spec.ts.
+    it('gives two configs with one name the same cache folder', async () => {
+      const io = createMemoryIo().setFile(CONFIG_PATH, '');
+
+      const host = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(makeConfig({ exposes: {} })) },
+        { ...baseOptions, cache }
+      );
+      const remote = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(makeConfig()) },
+        { ...baseOptions, cache }
+      );
+
+      expect(remote.options.federationCache.cachePath).toBe(host.options.federationCache.cachePath);
+    });
+
     it('leaves the supplied cache untouched so it can be normalized again', async () => {
       const io = createMemoryIo().setFile(CONFIG_PATH, '');
       const supplied: FederationCache = { externals: [], bundlerCache: undefined, cachePath: '/c' };
 
       const first = await normalizeFederationOptionsCore(
         { io, loadConfig: loaderFor(makeConfig()) },
-        baseOptions,
-        supplied
+        { ...baseOptions, cache: supplied }
       );
       const second = await normalizeFederationOptionsCore(
         { io, loadConfig: loaderFor(makeConfig()) },
-        baseOptions,
-        supplied
+        { ...baseOptions, cache: supplied }
       );
 
       expect(supplied.cachePath).toBe('/c');
       expect(second.options.federationCache.cachePath).toBe(
         first.options.federationCache.cachePath
       );
+      // federationBuilder runs a full build when the cache object changes, so every init
+      // with the same supplied cache must still start with one.
+      expect(second.options.federationCache).not.toBe(first.options.federationCache);
+    });
+
+    it('keeps the supplied cache out of the normalized options', async () => {
+      const io = createMemoryIo().setFile(CONFIG_PATH, '');
+
+      const result = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(makeConfig()) },
+        { ...baseOptions, cache }
+      );
+
+      expect(result.options).not.toHaveProperty('cache');
     });
 
     // A build pushes onto externals (addExternalsToCache) but replaces it wholesale on an
@@ -161,8 +216,7 @@ describe('normalizeFederationOptionsCore', () => {
 
       const result = await normalizeFederationOptionsCore(
         { io, loadConfig: loaderFor(makeConfig()) },
-        baseOptions,
-        supplied
+        { ...baseOptions, cache: supplied }
       );
 
       expect(result.options.federationCache.externals).not.toBe(supplied.externals);
@@ -187,8 +241,7 @@ describe('normalizeFederationOptionsCore', () => {
 
       const result = await normalizeFederationOptionsCore(
         { io, loadConfig: loaderFor(makeConfig()) },
-        baseOptions,
-        supplied
+        { ...baseOptions, cache: supplied }
       );
 
       expect(result.options.federationCache.bundlerCache).toBe(bundlerCache);
@@ -199,7 +252,7 @@ describe('normalizeFederationOptionsCore', () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const loadConfig = vi.fn(async () => makeConfig({ name: 'custom' }));
 
-    await normalizeFederationOptionsCore({ io, loadConfig }, baseOptions, cache);
+    await normalizeFederationOptionsCore({ io, loadConfig }, { ...baseOptions, cache });
 
     expect(loadConfig).toHaveBeenCalledWith(CONFIG_PATH);
   });
@@ -216,8 +269,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     await normalizeFederationOptionsCore(
       { io, loadConfig },
-      { ...baseOptions, packageJson: '/ws/package.json' },
-      cache
+      { ...baseOptions, packageJson: '/ws/package.json', cache }
     );
 
     expect(seen).toEqual({ workspaceRoot: '/ws', packageJson: '/ws/package.json' });
@@ -235,8 +287,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig },
-      { ...baseOptions, workspaceRoot: 'ws' },
-      cache
+      { ...baseOptions, workspaceRoot: 'ws', cache }
     );
 
     expect(loadConfig).toHaveBeenCalledWith(path.join(root, 'federation.config.js'));
@@ -255,8 +306,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig },
-      { ...baseOptions, packageJson: 'apps/shell/package.json' },
-      cache
+      { ...baseOptions, packageJson: 'apps/shell/package.json', cache }
     );
 
     const expected = path.join(path.resolve('/ws'), 'apps/shell/package.json');
@@ -270,8 +320,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: vi.fn(async () => makeConfig()) },
-      { ...baseOptions, packageJson: outside },
-      cache
+      { ...baseOptions, packageJson: outside, cache }
     );
 
     expect(result.options.packageJson).toBe(outside);
@@ -313,8 +362,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config), usedDependenciesFactory },
-      baseOptions,
-      cache
+      { ...baseOptions, cache }
     );
 
     expect(usedDependenciesFactory).toHaveBeenCalledWith('/ws', undefined);
@@ -338,8 +386,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config), usedDependenciesFactory },
-      baseOptions,
-      cache
+      { ...baseOptions, cache }
     );
 
     expect(usedDependenciesFactory).not.toHaveBeenCalled();
@@ -362,8 +409,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config), usedDependenciesFactory },
-      baseOptions,
-      cache
+      { ...baseOptions, cache }
     );
 
     expect(usedDependenciesFactory).toHaveBeenCalled();
@@ -378,8 +424,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config) },
-      baseOptions,
-      cache
+      { ...baseOptions, cache }
     );
 
     expect(result.config.sharedMappings).toEqual({ './b': 'lib/b' });
@@ -407,8 +452,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config) },
-      baseOptions,
-      cache
+      { ...baseOptions, cache }
     );
 
     expect(result.config.sharedMappings).toEqual({
@@ -441,8 +485,7 @@ describe('normalizeFederationOptionsCore', () => {
     await expect(
       normalizeFederationOptionsCore(
         { io, loadConfig: loaderFor(config), usedDependenciesFactory },
-        baseOptions,
-        cache
+        { ...baseOptions, cache }
       )
     ).rejects.toThrow(/Only barrel imports can be shared/);
 
@@ -465,8 +508,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config), usedDependenciesFactory },
-      baseOptions,
-      cache
+      { ...baseOptions, cache }
     );
 
     expect(result.config.sharedMappings).toEqual({});
@@ -484,7 +526,10 @@ describe('normalizeFederationOptionsCore', () => {
     });
 
     await expect(
-      normalizeFederationOptionsCore({ io, loadConfig: loaderFor(config) }, baseOptions, cache)
+      normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(config) },
+        { ...baseOptions, cache }
+      )
     ).rejects.toThrow(/Only barrel imports can be shared/);
 
     vi.restoreAllMocks();
@@ -514,8 +559,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config) },
-      { ...baseOptions, workspaceRoot: MIS_CASED },
-      cache
+      { ...baseOptions, workspaceRoot: MIS_CASED, cache }
     );
 
     expect(result.config.sharedMappings).toEqual({
@@ -539,8 +583,8 @@ describe('normalizeFederationOptionsCore', () => {
         ...baseOptions,
         workspaceRoot: MIS_CASED,
         packageJson: path.join(MIS_CASED, 'package.json'),
-      },
-      cache
+        cache,
+      }
     );
 
     expect(result.options.packageJson).toBe(path.join(ON_DISK, 'package.json'));
@@ -562,8 +606,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config) },
-      baseOptions,
-      cache
+      { ...baseOptions, cache }
     );
 
     expect(result.config.sharedMappings).toEqual({
@@ -573,8 +616,8 @@ describe('normalizeFederationOptionsCore', () => {
 });
 
 // An adapter's own externals are merged into config.externals while the options are normalized.
-// They are passed in explicitly: federationBuilder.init does, and a builder that normalizes itself
-// passes its adapter's `externals` too.
+// The adapter is passed in explicitly: federationBuilder.init passes its own, and a builder that
+// normalizes itself passes its adapter as the second argument.
 describe('adapter externals', () => {
   const adapter = (externals: string[]) =>
     ({ externals, setup: vi.fn(), build: vi.fn(), dispose: vi.fn() }) as unknown as NFBuildAdapter;
@@ -592,25 +635,22 @@ describe('adapter externals', () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     return normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config) },
-      baseOptions,
-      cache,
-      {
-        externals: adapterExternals,
-      }
+      { ...baseOptions, cache },
+      adapter(adapterExternals)
     );
   }
 
   // getExternals is the one list every bundle's `external` and the bare import check start from.
   it('reach getExternals, and so every bundle and the bare import check', async () => {
-    const { config } = await normalize(makeConfig({ externals: ['host-sdk'] }), ['@vite/client']);
+    const { config } = await normalize(makeConfig({ externals: ['host-sdk'] }), ['dev-client']);
 
-    expect(config.externals).toEqual(['host-sdk', '@vite/client']);
-    expect(getExternals(config)).toContain('@vite/client');
+    expect(config.externals).toEqual(['host-sdk', 'dev-client']);
+    expect(getExternals(config)).toContain('dev-client');
   });
 
   it('are not reported by the bare import check', async () => {
-    const { config } = await normalize(makeConfig(), ['@vite/client']);
-    const io = createMemoryIo().setFile('/ws/dist/a.js', 'import "@vite/client";');
+    const { config } = await normalize(makeConfig(), ['dev-client']);
+    const io = createMemoryIo().setFile('/ws/dist/a.js', 'import "dev-client";');
 
     const scan = findUnresolvedImportsCore(
       io,
@@ -627,11 +667,11 @@ describe('adapter externals', () => {
     const userExternals = ['host-sdk'];
     const loaded = makeConfig({ externals: userExternals });
 
-    await normalize(loaded, ['@vite/client', 'host-sdk']);
-    const { config } = await normalize(loaded, ['@vite/client', 'host-sdk']);
+    await normalize(loaded, ['dev-client', 'host-sdk']);
+    const { config } = await normalize(loaded, ['dev-client', 'host-sdk']);
 
     expect(userExternals).toEqual(['host-sdk']);
-    expect(config.externals).toEqual(['host-sdk', '@vite/client']);
+    expect(config.externals).toEqual(['host-sdk', 'dev-client']);
   });
 
   it('change nothing without an adapter', async () => {
@@ -640,8 +680,7 @@ describe('adapter externals', () => {
 
     const { config } = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(loaded) },
-      baseOptions,
-      cache
+      { ...baseOptions, cache }
     );
 
     expect(config).toBe(loaded);
@@ -664,18 +703,56 @@ describe('adapter externals', () => {
   // The registry is process-global: a config normalized outside a build, after some adapter was
   // registered, must not silently pick up that adapter's externals.
   it('are not read from the registered adapter', async () => {
-    setBuildAdapter(adapter(['@vite/client']));
+    setBuildAdapter(adapter(['dev-client']));
 
-    const { config } = await normalizeFederationOptions(writeDiskConfig(['host-sdk']), cache);
+    const { config } = await normalizeFederationOptions({
+      ...writeDiskConfig(['host-sdk']),
+      cache,
+    });
 
     expect(config.externals).toEqual(['host-sdk']);
   });
 
   it('are merged and de-duplicated when passed to normalizeFederationOptions', async () => {
-    const { config } = await normalizeFederationOptions(writeDiskConfig(['host-sdk']), cache, {
-      externals: ['@vite/client', 'host-sdk'],
-    });
+    const { config } = await normalizeFederationOptions(
+      { ...writeDiskConfig(['host-sdk']), cache },
+      adapter(['dev-client', 'host-sdk'])
+    );
 
-    expect(config.externals).toEqual(['host-sdk', '@vite/client']);
+    expect(config.externals).toEqual(['host-sdk', 'dev-client']);
+  });
+});
+
+// Type-level rows: `pnpm typecheck` enforces them, on the current TypeScript and on the floor;
+// vitest only runs empty bodies. The public-api snapshot lists names, not fields or signatures.
+describe('run input types', () => {
+  // The config's name, the always-on cache, and adapter-only knobs core never read.
+  it('has none of the removed fields', () => {
+    expectTypeOf<NFAdapterOptions>().not.toHaveProperty('projectName');
+    expectTypeOf<NFAdapterOptions>().not.toHaveProperty('cacheExternalArtifacts');
+    expectTypeOf<NFAdapterOptions>().not.toHaveProperty('verbose');
+    expectTypeOf<NFAdapterOptions>().not.toHaveProperty('watch');
+    expectTypeOf<NFAdapterOptions>().not.toHaveProperty('watchLinkedDeps');
+    expectTypeOf<NFAdapterOptions>().not.toHaveProperty('buildNotifications');
+    expectTypeOf<NFBuildAdapterOptions>().not.toHaveProperty('watch');
+    expectTypeOf<NormalizedFederationOptions>().not.toHaveProperty('cache');
+    expectTypeOf<NormalizedFederationConfig['features']>().not.toHaveProperty(
+      'synthesizeCjsExports'
+    );
+  });
+
+  it('carries the cache and keeps FederationOptions as an alias', () => {
+    expectTypeOf<NFAdapterOptions['cache']>().toEqualTypeOf<FederationCache | undefined>();
+    expectTypeOf<FederationOptions>().toEqualTypeOf<NFAdapterOptions>();
+  });
+
+  it('normalizes from the options and an optional adapter, with no positional cache', () => {
+    expectTypeOf(normalizeFederationOptions).parameter(0).toEqualTypeOf<NFAdapterOptions>();
+    expectTypeOf(normalizeFederationOptions)
+      .parameter(1)
+      .toEqualTypeOf<Pick<NFBuildAdapter, 'externals'> | undefined>();
+    expectTypeOf(normalizeFederationOptions)
+      .parameters.toHaveProperty('length')
+      .toEqualTypeOf<1 | 2>();
   });
 });

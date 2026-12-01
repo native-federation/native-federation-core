@@ -19,8 +19,9 @@ export interface NFBuildAdapter {
   // Read before setup(), so it must be known when the adapter is created (core#152).
   readonly externalsCacheKey?: ExternalsCacheKey;
 
-  // Imports the adapter injects itself (a dev client, a polyfill). Core never reads this field:
-  // pass it to normalizeFederationOptions in `NFAdapterInput`. Keep entries exact or scoped.
+  // Imports the adapter injects itself (a dev client, a polyfill). Core adds these to the config's
+  // externals in `init`, or when the adapter is passed to normalizeFederationOptions. Keep entries
+  // exact or scoped.
   readonly externals?: readonly string[];
 
   // Replaces a context already set up under `name`. Bundles under different names may be set up
@@ -71,7 +72,6 @@ export interface NFBuildAdapterOptions<TBundlerCache = unknown> {
   /** @deprecated Read `kind`; mappings and exposed modules are built in separate bundles. */
   isMappingOrExposed: boolean;
   dev?: boolean;
-  watch?: boolean;
   chunks?: boolean;
   hash: boolean;
   platform?: 'browser' | 'node';
@@ -85,8 +85,4 @@ export interface NFBuildAdapterResult {
   // The EntryPoint.outName this file was built from, verbatim, on the entry's own script only. Once
   // any result sets it, core stops matching entries by file name.
   entry?: string;
-}
-
-export interface NFAdapterInput {
-  externals?: readonly string[];
 }

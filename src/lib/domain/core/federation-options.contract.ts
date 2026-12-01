@@ -1,30 +1,28 @@
-import type { BuildNotificationOptions } from './build-notification-options.contract.js';
 import type { FederationCache } from './federation-cache.contract.js';
 
-export interface FederationOptions {
+// An adapter's own options type holds one of these; it never extends it.
+export interface NFAdapterOptions<TBundlerCache = unknown> {
   workspaceRoot: string;
   outputPath: string;
   federationConfig: string;
-  projectName?: string;
-  cacheExternalArtifacts?: boolean;
   tsConfig?: string;
-  verbose?: boolean;
-  dev?: boolean;
-  watch?: boolean;
-  /** Poll-watch npm-linked shared deps so rebuilding the linked lib live-reloads the host.
-   *  Off by default: a registry dep is bundled once and cached by checksum, so watching
-   *  node_modules cannot change an outcome. With this off a linked lib still re-bundles on
-   *  the next build, it just does not live-reload. */
-  watchLinkedDeps?: boolean;
-  packageJson?: string;
   entryPoints?: string[];
-  buildNotifications?: BuildNotificationOptions;
+  dev?: boolean;
+  cache?: FederationCache<TBundlerCache>;
+  /** Pass it only while build notifications are on; core publishes it on dev builds. */
+  buildNotificationsEndpoint?: string;
+  /** @deprecated Pass the folder as `projectPath` to `fromPackageJson`. */
+  packageJson?: string;
 }
 
-export interface NormalizedFederationOptions<TBundlerCache = unknown> extends FederationOptions {
+/** @deprecated Renamed to `NFAdapterOptions`. */
+export type FederationOptions = NFAdapterOptions;
+
+export interface NormalizedFederationOptions<TBundlerCache = unknown> extends Omit<
+  NFAdapterOptions<TBundlerCache>,
+  'cache'
+> {
+  // Its cachePath is scoped by the config's `name`.
   federationCache: FederationCache<TBundlerCache>;
   entryPoints: string[];
-  projectName: string;
-  cacheExternalArtifacts: boolean;
-  watchLinkedDeps: boolean;
 }

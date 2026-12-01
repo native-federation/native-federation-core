@@ -1,3 +1,7 @@
+/**
+ * @deprecated Core no longer reads it: pass `buildNotificationsEndpoint` while notifications are
+ * on.
+ */
 export interface BuildNotificationOptions {
   enable: boolean;
   endpoint: string;

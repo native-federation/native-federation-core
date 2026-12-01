@@ -10,8 +10,9 @@
 - Core provides what to watch: the inputs of the last build and the source folders of the
   mappings; the adapter passes them in. Files are watched through their directory, so a save that
   replaces the file is still seen.
-- npm-linked shared packages are polled. This is opt-in (`watchLinkedDeps`), and core says what it
-  is not watching.
+- npm-linked shared packages are polled. Core lists them (`linkedSharedDirs`) whatever the
+  adapter's options; the adapter decides whether to watch them and prints any hint about the ones
+  it leaves unwatched, since only it knows the name of its own option.
 - A replayed event is dropped only when the file is provably unchanged. Every ambiguous case is
   delivered.
 - A watch that fails to open is reported, not swallowed.
@@ -28,6 +29,8 @@
 
 ## Rejected
 
+- Core gating linked-dep watching on a run option and hinting at it: the hint named an adapter
+  option core cannot know, and only the adapter's watch loop acted on the flag.
 - Running an injected watcher and core's own side by side: it adds API and catches nothing core's
   own watcher misses.
 

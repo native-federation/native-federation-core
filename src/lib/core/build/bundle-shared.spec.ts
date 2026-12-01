@@ -110,7 +110,6 @@ function makeConfig(): NormalizedFederationConfig {
       denseChunking: true,
       denseExternals: true,
       integrityHashes: false,
-      synthesizeCjsExports: true,
       strictImports: false,
     },
   };
@@ -127,9 +126,6 @@ function makeFedOptions(
     dev: false,
     federationCache: { externals: [], bundlerCache: undefined, cachePath: '/cache' },
     entryPoints: [],
-    projectName: 'app',
-    cacheExternalArtifacts: false,
-    watchLinkedDeps: false,
     ...overrides,
   };
 }
@@ -190,7 +186,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
       },
     };
-    const fedOptions = makeFedOptions({ outputPath: '/out/dist', cacheExternalArtifacts: true });
+    const fedOptions = makeFedOptions({ outputPath: '/out/dist' });
     const run = (adapter: FakeBuildAdapter) =>
       bundleSharedCore(
         { io: mem, repo: emptyRepo, adapter },
@@ -233,7 +229,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { io: mem, repo: emptyRepo, adapter },
         fooBundle,
         makeConfig(),
-        makeFedOptions({ cacheExternalArtifacts: true }),
+        makeFedOptions(),
         [],
         BUILD_OPTIONS
       );
@@ -383,7 +379,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         .setFile('/ws/node_modules/bar/package.json', '{"version":"1.0.0"}')
         .setFile('/ws/node_modules/baz/package.json', '{"version":"1.0.0"}');
       const repo = createPackageJsonRepository(mem);
-      const fedOptions = makeFedOptions({ cacheExternalArtifacts: true });
+      const fedOptions = makeFedOptions();
       const run = (planExternals: string[], userExternals: string[] = [], body = 'export {};') => {
         const adapter = createFakeBuildAdapter({ io: mem, contents: () => body });
         return bundleSharedCore(
@@ -435,20 +431,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const { run } = setup();
       expect(await run([])).toBe(1);
       expect(await run([], ['foo/internal'])).toBe(0);
-    });
-
-    it('misses on metadata written before the external list was recorded', async () => {
-      const { mem, run } = setup();
-      expect(await run([])).toBe(1);
-      const metaFile = path.join('/cache', 'browser-foo.meta.json');
-      const {
-        builtExternals: _b,
-        externalImports: _i,
-        ...legacy
-      } = JSON.parse(mem.readText(metaFile));
-      mem.writeText(metaFile, JSON.stringify(legacy));
-      expect(await run([])).toBe(1);
-      expect(await run([])).toBe(0);
     });
   });
 
@@ -766,40 +748,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(synthetic).toContain('as isDayjs');
   });
 
-  it('leaves a CommonJS external untouched when synthesizeCjsExports is disabled', async () => {
-    const mem = createMemoryIo()
-      .setFile(ROOT_PKG, '{}')
-      .setFile('/n/dayjs/dayjs.min.js', '!function(t,e){module.exports=e()}(this,function(){})');
-    const adapter = createFakeBuildAdapter({ io: mem });
-    const evaluate = vi.fn(() => ({ isDayjs: () => {} }));
-    const sharedBundles: Record<string, NormalizedExternalConfig> = {
-      dayjs: {
-        singleton: true,
-        strictVersion: false,
-        requiredVersion: '^1.0.0',
-        version: '1.11.0',
-        chunks: false,
-        platform: 'browser',
-        build: 'default',
-        packageInfo: { entryPoint: '/n/dayjs/dayjs.min.js', version: '1.11.0', esm: false },
-      },
-    };
-    const config = makeConfig();
-    config.features.synthesizeCjsExports = false;
-
-    await bundleSharedCore(
-      { io: mem, repo: emptyRepo, adapter, evaluateModule: evaluate },
-      sharedBundles,
-      config,
-      makeFedOptions(),
-      [],
-      BUILD_OPTIONS
-    );
-
-    expect(evaluate).not.toHaveBeenCalled();
-    expect(adapter.calls.setup[0]!.options.entryPoints[0]!.fileName).toBe('/n/dayjs/dayjs.min.js');
-  });
-
   it('leaves an ESM external on its original entry and never evaluates it', async () => {
     const mem = createMemoryIo()
       .setFile(ROOT_PKG, '{}')
@@ -867,7 +815,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       { io: mem, repo: repoAtVersion(version), adapter },
       sharedBundles,
       makeConfig(),
-      makeFedOptions({ cacheExternalArtifacts: true }),
+      makeFedOptions(),
       [],
       buildOptions
     );
@@ -994,8 +942,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
   // A linked lib rebuilds under a fixed version, so the installed version cannot invalidate
   // it — the content signal is the only thing standing between an edit and a stale bundle.
-  // Independent of watchLinkedDeps: that option only decides whether the edit is noticed
-  // live, never whether the next build is correct.
+  // Independent of whether the adapter watches linked deps: that only decides whether the
+  // edit is noticed live, never whether the next build is correct.
   describe('linked-content invalidation', () => {
     const linkedAt = (dir: string): PackageJsonRepository => ({
       getPackageJsonFiles: () => [{ content: {}, directory: '/ws' }],
@@ -1010,7 +958,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { io: mem, repo: linkedAt(dir), adapter },
         fooWith(),
         makeConfig(),
-        makeFedOptions({ cacheExternalArtifacts: true }),
+        makeFedOptions(),
         [],
         BUILD_OPTIONS
       );
@@ -1094,7 +1042,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { io: mem, repo, adapter: createFakeBuildAdapter({ io: mem }) },
         sharedBundles,
         makeConfig(),
-        makeFedOptions({ cacheExternalArtifacts: true }),
+        makeFedOptions(),
         [],
         BUILD_OPTIONS
       );
@@ -1203,7 +1151,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       chunkText: string,
       opts: {
         integrityHashes?: boolean;
-        cache?: boolean;
         platform?: 'browser' | 'node';
         asset?: boolean;
         entryText?: string;
@@ -1237,7 +1184,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         fooWith(),
         config,
-        makeFedOptions({ cacheExternalArtifacts: !!opts.cache }),
+        makeFedOptions(),
         [],
         { ...BUILD_OPTIONS, chunks: opts.chunks ?? true, platform: opts.platform ?? 'browser' }
       );
@@ -1365,7 +1312,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       'reports the same files and integrity on a cache hit as on the fresh build (%s)',
       async platform => {
         const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-        const opts = { integrityHashes: true, cache: true, platform };
+        const opts = { integrityHashes: true, platform };
 
         const fresh = await chunkedBuild(mem, 'export const a = 1;\n', opts);
         const cached = await chunkedBuild(mem, 'export const a = 1;\n', opts);
@@ -1487,7 +1434,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
     it('recomputes the same integrity on a cache hit whose metadata has none', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-      const opts = { integrityHashes: true, cache: true };
+      const opts = { integrityHashes: true };
       const fresh = await chunkedBuild(mem, 'export const a = 1;\n', opts);
       const metaFile = path.join('/cache', 'shared.meta.json');
       const { integrity: _dropped, ...meta } = JSON.parse(mem.readText(metaFile));
@@ -1558,7 +1505,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         fooWith(),
         makeConfig(),
-        makeFedOptions({ cacheExternalArtifacts: true }),
+        makeFedOptions(),
         [],
         BUILD_OPTIONS
       );

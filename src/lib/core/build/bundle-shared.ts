@@ -143,32 +143,30 @@ export async function bundleSharedCore(
     externals
   );
 
-  if (fedOptions?.cacheExternalArtifacts) {
-    const cacheMetadata = bundleCache.getMetadata(checksum);
-    const stale =
-      cacheMetadata &&
-      staleCacheReason(
-        cacheMetadata,
-        external,
-        () => dependencyClosureCore(deps.io, Object.keys(sharedBundles), folder, deps.repo),
-        !!deps.adapter.cacheData
-      );
-    if (stale) {
-      logger.info(`Cached ${buildOptions.bundleName} externals are stale (${stale}), rebuilding.`);
-    } else if (cacheMetadata) {
-      logger.info(`Checksum of ${buildOptions.bundleName} matched, re-using cached externals.`);
-      bundleCache.copyFiles(resolveOutputPath(fedOptions), cacheMetadata);
-      let integrity = cacheMetadata.integrity;
-      if (config.features.integrityHashes && !integrity) {
-        integrity = computeIntegrityMapCore(deps.io, cacheMetadata.files, bundleCache.dir);
-      }
-      return {
-        externals: cacheMetadata.externals,
-        integrity,
-        outputFiles: toOutputFiles(cacheMetadata.files, buildOptions.platform),
-        adapterData: deps.adapter.cacheData ? deepFreeze(cacheMetadata.adapterData) : undefined,
-      };
+  const cacheMetadata = bundleCache.getMetadata(checksum);
+  const stale =
+    cacheMetadata &&
+    staleCacheReason(
+      cacheMetadata,
+      external,
+      () => dependencyClosureCore(deps.io, Object.keys(sharedBundles), folder, deps.repo),
+      !!deps.adapter.cacheData
+    );
+  if (stale) {
+    logger.info(`Cached ${buildOptions.bundleName} externals are stale (${stale}), rebuilding.`);
+  } else if (cacheMetadata) {
+    logger.info(`Checksum of ${buildOptions.bundleName} matched, re-using cached externals.`);
+    bundleCache.copyFiles(resolveOutputPath(fedOptions), cacheMetadata);
+    let integrity = cacheMetadata.integrity;
+    if (config.features.integrityHashes && !integrity) {
+      integrity = computeIntegrityMapCore(deps.io, cacheMetadata.files, bundleCache.dir);
     }
+    return {
+      externals: cacheMetadata.externals,
+      integrity,
+      outputFiles: toOutputFiles(cacheMetadata.files, buildOptions.platform),
+      adapterData: deps.adapter.cacheData ? deepFreeze(cacheMetadata.adapterData) : undefined,
+    };
   }
 
   bundleCache.clear();
@@ -195,10 +193,9 @@ export async function bundleSharedCore(
     );
 
     // Re-emit named exports of CommonJS externals as static exports. ESM externals are left untouched.
-    const synthetic =
-      deps.evaluateModule && config.features.synthesizeCjsExports
-        ? synthesizeCjsNamedExportsEntry(deps.io, deps.evaluateModule, pi, bundleCache.dir, outName)
-        : null;
+    const synthetic = deps.evaluateModule
+      ? synthesizeCjsNamedExportsEntry(deps.io, deps.evaluateModule, pi, bundleCache.dir, outName)
+      : null;
     return { fileName: synthetic ?? pi.entryPoint, outName };
   });
 
@@ -292,9 +289,7 @@ export async function bundleSharedCore(
     files: persistedFiles,
     integrity,
     builtExternals: external,
-    externalImports: fedOptions.cacheExternalArtifacts
-      ? externalImportsCore(deps.io, bundleCache.dir, persistedFiles, external)
-      : undefined,
+    externalImports: externalImportsCore(deps.io, bundleCache.dir, persistedFiles, external),
     adapterData,
   };
   bundleCache.persist(metadata);

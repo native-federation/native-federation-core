@@ -194,11 +194,24 @@ export default withNativeFederation({
 Detail lives in `src/lib/domain/core/build-adapter.contract.ts`; the why in
 [Build adapter](docs/architecture/build-adapter.md) and [Externals](docs/architecture/externals.md).
 
+Start core with `init`, which resolves to the builder:
+
+```ts
+const fb = await federationBuilder.init({ options, adapter }); // options: NFAdapterOptions
+await fb.build(); // full build; later calls rebuild what changed
+```
+
+- A value that changes when a different adapter builds the same app is an adapter option; one
+  that changes when the same adapter builds a different app is a `federation.config.mjs` field.
+  Never both, and no adapter option overrides a config field.
+- Pass core only the run facts it reads (`NFAdapterOptions`); logging, watching (linked deps
+  included), ports and bundler settings stay in the adapter. Hold an `NFAdapterOptions` in your
+  own options type, never extend it.
 - Write ESM, flat into `outdir`; core reads only ESM syntax.
 - `build` returns every file it wrote, chunks, source maps and assets included, on a rebuild too.
 - Read `external` the way `matchesExternal` does; widen bundler externals that match exactly.
-- Imports the adapter adds itself go in `NFBuildAdapter.externals`, passed via `NFAdapterInput`
-  when the adapter normalizes the config itself.
+- Imports the adapter adds itself go in `NFBuildAdapter.externals`; `init` adds them to the config's
+  externals (pass the adapter to `normalizeFederationOptions` if you normalize yourself).
 - Write each entry as its `outName`, or set `entry` on its result.
 - A config helper that reads a `projectPath` resolves it with `inferProjectPath` (`./internal`),
   while the config evaluates, so it reads the same folder as `fromPackageJson()`.
@@ -305,7 +318,7 @@ lifetime.
 1. Check `federation.config.mjs` configuration
 2. Verify externals are properly excluded
 3. Check the shared cache in `node_modules/.cache/native-federation`
-4. Enable verbose logging in `federationBuilder.init({ options: { verbose: true } })`
+4. Enable verbose logging with `setLogLevel('verbose')` (`./internal`) before `federationBuilder.init()`
 5. Look at generated `remoteEntry.json` files
 6. Check the import map in browser DevTools
 

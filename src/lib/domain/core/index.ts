@@ -16,6 +16,7 @@ export {
 } from './build-notification-options.contract.js';
 export type {
   FederationOptions,
+  NFAdapterOptions,
   NormalizedFederationOptions,
 } from './federation-options.contract.js';
 export type {
@@ -26,7 +27,6 @@ export type {
   NFBuildAdapterResult,
   /** @deprecated Core never reads it; it moves to the adapters in v5. */
   NFBuildAdapterContext,
-  NFAdapterInput,
   NFBundleKind,
 } from './build-adapter.contract.js';
 export { CHUNK_PREFIX, toChunkImport } from './chunk.js';

@@ -67,7 +67,6 @@ export function withNativeFederation(config: FederationConfig): NormalizedFedera
       denseChunking: true,
       denseExternals: true,
       integrityHashes: config.features?.integrityHashes ?? false,
-      synthesizeCjsExports: config.features?.synthesizeCjsExports ?? true,
       strictImports: config.features?.strictImports ?? false,
     },
     ...(config.shareScope && { shareScope: config.shareScope }),

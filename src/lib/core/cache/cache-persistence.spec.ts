@@ -25,6 +25,8 @@ const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   checksum: 'abc',
   externals: [],
   files: [],
+  builtExternals: [],
+  externalImports: [],
   ...over,
 });
 
@@ -73,7 +75,6 @@ describe('getChecksumCore', () => {
       denseChunking: false,
       denseExternals: false,
       integrityHashes: false,
-      synthesizeCjsExports: false,
     };
     const allOff = getChecksumCore(io, base, '0', '1.0.0', flags);
 
@@ -337,7 +338,6 @@ describe('getChecksum parity with bundleShared', () => {
         denseChunking: true,
         denseExternals: false,
         integrityHashes: false,
-        synthesizeCjsExports: true,
         strictImports: false,
       },
     };
@@ -354,9 +354,6 @@ describe('getChecksum parity with bundleShared', () => {
         dev: false,
         federationCache: { externals: [], bundlerCache: undefined, cachePath: '/cache' },
         entryPoints: [],
-        projectName: 'app',
-        cacheExternalArtifacts: true,
-        watchLinkedDeps: false,
       },
       externals,
       { platform: 'browser', bundleName: 'browser-shared', chunks: true }
@@ -402,6 +399,21 @@ describe('cacheEntryCore', () => {
     const entry = cacheEntryCore(io, '/cache', 'x');
     entry.persist(meta({ checksum: 'sum1' }));
     expect(entry.getMetadata('other')).toBeUndefined();
+  });
+
+  // Two configs with one `name` get one cache folder (normalize-options.spec.ts). Each build
+  // overwrites the other's metadata, so each cold-misses instead of replaying it. That is the
+  // documented limit behind "name must be unique per workspace", not a guard.
+  it('lets two builds sharing one cache folder cold-miss each other', () => {
+    const io = createMemoryIo();
+    const host = cacheEntryCore(io, '/cache/app', 'browser-shared');
+    const remote = cacheEntryCore(io, '/cache/app', 'browser-shared');
+
+    host.persist(meta({ checksum: 'host' }));
+    remote.persist(meta({ checksum: 'remote' }));
+
+    expect(host.getMetadata('host')).toBeUndefined();
+    expect(remote.getMetadata('remote')).toBeDefined();
   });
 
   it('returns undefined when the metadata file is missing', () => {

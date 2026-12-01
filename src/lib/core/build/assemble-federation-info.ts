@@ -32,10 +32,7 @@ export function assembleFederationInfo(
     name: config.name,
     shared: densifyExternals(shared, mappingPackages),
     exposes: artifactInfo.exposes,
-    buildNotificationsEndpoint:
-      fedOptions.buildNotifications?.enable && fedOptions.dev
-        ? fedOptions.buildNotifications?.endpoint
-        : undefined,
+    buildNotificationsEndpoint: fedOptions.dev ? fedOptions.buildNotificationsEndpoint : undefined,
   };
 
   if (config.features.integrityHashes) {

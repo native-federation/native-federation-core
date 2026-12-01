@@ -74,9 +74,7 @@ function fedOptions(
     outputPath: 'dist',
     dev: true,
     federationConfig: 'federation.config.js',
-    projectName: 'app',
     entryPoints: [],
-    cacheExternalArtifacts: true,
     federationCache: { externals, bundlerCache: {}, cachePath: '/cache' },
     ...overrides,
   } as NormalizedFederationOptions;
@@ -273,25 +271,16 @@ describe('rebuildForFederation — build notification endpoint', () => {
 
   beforeEach(() => vi.clearAllMocks());
 
-  it('publishes the endpoint for an enabled dev rebuild', async () => {
-    expect(await rebuildWith({ dev: true, buildNotifications: { enable: true, endpoint } })).toBe(
-      endpoint
-    );
+  it('publishes the endpoint on a dev rebuild', async () => {
+    expect(await rebuildWith({ dev: true, buildNotificationsEndpoint: endpoint })).toBe(endpoint);
   });
 
   it('withholds the endpoint from a production rebuild', async () => {
-    expect(
-      await rebuildWith({ dev: false, buildNotifications: { enable: true, endpoint } })
-    ).toBeUndefined();
+    expect(await rebuildWith({ dev: false, buildNotificationsEndpoint: endpoint })).toBeUndefined();
   });
 
-  it('withholds the endpoint when notifications are disabled', async () => {
-    expect(
-      await rebuildWith({ dev: true, buildNotifications: { enable: false, endpoint } })
-    ).toBeUndefined();
-  });
-
-  it('withholds the endpoint when notifications are unconfigured', async () => {
+  // The adapter passes the endpoint only while its notifications are on.
+  it('withholds the endpoint when the adapter passes none', async () => {
     expect(await rebuildWith({ dev: true })).toBeUndefined();
   });
 });

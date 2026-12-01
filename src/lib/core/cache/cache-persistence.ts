@@ -146,8 +146,8 @@ export type CacheMetadata = {
   integrity?: IntegrityMap;
   files: string[];
   // Checked on a hit against the current plan (cache-validity.ts).
-  builtExternals?: string[];
-  externalImports?: string[];
+  builtExternals: string[];
+  externalImports: string[];
   adapterData?: unknown;
 };
 
