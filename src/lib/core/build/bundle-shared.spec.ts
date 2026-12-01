@@ -176,6 +176,38 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(mem.exists(path.join('/cache', 'shared.meta.json'))).toBe(true);
   });
 
+  // Core renames its own entries' outName after the build; the copies setup
+  // received keep what the adapter was asked to write, sorted by outName whatever the config's
+  // key order.
+  it('hands setup copies holding only fileName and outName, sorted by outName', async () => {
+    const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+    const adapter = createFakeBuildAdapter({ io: mem });
+    const pkg = (entryPoint: string): NormalizedExternalConfig => ({
+      singleton: true,
+      strictVersion: false,
+      requiredVersion: '^1.0.0',
+      version: '1.0.0',
+      chunks: false,
+      platform: 'browser',
+      build: 'default',
+      packageInfo: { entryPoint, version: '1.0.0', esm: true },
+    });
+
+    const result = await bundleSharedCore(
+      { io: mem, repo: emptyRepo, adapter },
+      { zeta: pkg('zeta/index.js'), alpha: pkg('alpha/index.js') },
+      makeConfig(),
+      makeFedOptions(),
+      [],
+      BUILD_OPTIONS
+    );
+
+    const entryPoints = adapter.calls.setup[0]!.options.entryPoints;
+    expect(entryPoints.map(ep => ep.fileName)).toEqual(['alpha/index.js', 'zeta/index.js']);
+    for (const ep of entryPoints) expect(Object.keys(ep)).toEqual(['fileName', 'outName']);
+    expect(entryPoints.map(ep => ep.outName)).not.toContain(result.externals[0]!.outFileName);
+  });
+
   // core#156: path.join nested an absolute outputPath under workspaceRoot (/ws/out/dist).
   it('copies to an absolute outputPath on both the fresh and the cached path', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
@@ -1317,7 +1349,11 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const adapter: FakeBuildAdapter = createFakeBuildAdapter({
         results: name => {
           const { options } = [...adapter.calls.setup].reverse().find(s => s.name === name)!;
-          const [a, b] = options.entryPoints.map(ep => path.join(options.outdir, ep.outName));
+          // By name: setup receives the entries sorted by outName, not in config order.
+          const [a, b] = ['foo', 'bar'].map(name => {
+            const ep = options.entryPoints.find(e => e.outName.startsWith(name))!;
+            return path.join(options.outdir, ep.outName);
+          });
           mem.setFile(a!, `export * from './${path.basename(b!)}';\n`);
           mem.setFile(b!, 'export const b = 1;\n');
           return [{ fileName: a! }, { fileName: b! }];

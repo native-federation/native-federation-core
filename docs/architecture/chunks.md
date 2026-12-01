@@ -8,6 +8,8 @@
   only meaningful within its own build, not a share key.
 - Chunks are named by a hash of the bytes they serve, so identical bytes keep one name across
   rebuilds and changed bytes always get a new one.
+- Core hands every bundle's entry points to the adapter sorted by `outName` in code-unit order,
+  so reordering the keys of a config does not rename its chunks.
 - Shared packages, mappings and exposed modules are bundled apart.
 - Code splitting (`chunks`) is set per bundle; `build` gives a package, or a pool, a bundle of its
   own. Like the rest of a package's config, `chunks` comes from the package, never from one of its
@@ -72,6 +74,9 @@
 - A map rather than a list, keyed by import name, so a runtime reads the name the built files use
   instead of deriving it from the file name. Lazy rows make the map complete enough to build an
   import map from: an entry file imports a lazy chunk by its bare name too.
+- A bundler orders the modules of a shared chunk by the order of the entries that import them,
+  so the bytes, and with them the content name, follow entry order. Code-unit order does not
+  depend on the locale.
 - The prefix is the config's, not the adapter's: core names chunks whatever the adapter, and the
   reason to change it, a name the app already uses, is the app's. A collision error then points
   at the file the user edits. The wire keys each chunk by its full import name, so the runtime
@@ -106,6 +111,8 @@
 ## Limits
 
 - Code that a mapping and an exposed module both use is duplicated rather than split out.
+- Two exposed keys with the same last segment get a `_2` suffix in config order, so reordering
+  them still swaps their file names and the chunks they lead to.
 - Every extra bundle costs build time and memory, so bundles are split only where the config asks.
 - Every build lexes every published script, cached shared bundles included.
 - Without code splitting, each entry point of a bundle inlines its own copy of the private files

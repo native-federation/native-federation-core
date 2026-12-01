@@ -1,4 +1,4 @@
-import type { NFBuildAdapter } from '../../domain/core/build-adapter.contract.js';
+import type { EntryPoint, NFBuildAdapter } from '../../domain/core/build-adapter.contract.js';
 import { logger } from '../../utils/logger.js';
 
 let _buildAdapter: NFBuildAdapter | null = null;
@@ -13,4 +13,13 @@ export function getBuildAdapter(): NFBuildAdapter {
     throw new Error('BuildAdapter not set');
   }
   return _buildAdapter;
+}
+
+// Copies of the adapter's fields only, since core later changes its own entries. Sorted, because
+// a bundler orders a shared chunk's modules by entry order, so config key order would move chunk
+// names; code-unit order, so the locale cannot.
+export function adapterEntryPoints(entryPoints: readonly EntryPoint[]): EntryPoint[] {
+  return entryPoints
+    .map(({ fileName, outName }) => ({ fileName, outName }))
+    .sort((a, b) => (a.outName < b.outName ? -1 : a.outName > b.outName ? 1 : 0));
 }

@@ -48,6 +48,9 @@
   every new core field would leak into the adapter's own schema.
 - Guessing per bundler from its conventions (file naming, chunk naming, output layout): they
   differ, and a wrong guess fails silently. A contract field states the answer instead.
+- Handing `setup` core's own entry objects, in config order: they carried `key` and `element` at
+  runtime, core changed their `outName` after the build, and config key order moved chunk names
+  (see [Chunks](chunks.md)).
 
 ## Limits
 

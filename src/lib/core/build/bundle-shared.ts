@@ -46,7 +46,7 @@ import type {
   NFBuildAdapter,
   NFBuildAdapterResult,
 } from '../../domain/core/build-adapter.contract.js';
-import { getBuildAdapter } from './build-adapter.js';
+import { adapterEntryPoints, getBuildAdapter } from './build-adapter.js';
 import { synthesizeCjsNamedExportsEntry, type ModuleEvaluator } from './synthesize-cjs-exports.js';
 import { createRequire } from 'module';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
@@ -214,7 +214,7 @@ export async function bundleSharedCore(
 
   await blamingPackage(() =>
     deps.adapter.setup(buildOptions.bundleName, {
-      entryPoints,
+      entryPoints: adapterEntryPoints(entryPoints),
       tsConfigPath: fedOptions.tsConfig,
       external,
       outdir: bundleCache.dir,

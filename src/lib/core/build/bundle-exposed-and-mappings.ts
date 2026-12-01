@@ -24,7 +24,7 @@ import type {
 import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
 import type { ChunkNames } from '../../domain/core/chunk.js';
 import { renameChunksByContentCore } from './rename-chunks-by-content.js';
-import { getBuildAdapter } from './build-adapter.js';
+import { adapterEntryPoints, getBuildAdapter } from './build-adapter.js';
 import { planMappingBundles } from './mapping-bundle-plan.js';
 import { mappingRecord, type MappingRecord } from './mapping-record.js';
 import {
@@ -39,6 +39,9 @@ import { isScript } from '../../utils/script-file.js';
 // mapping from another remote, with a copy of its own.
 // The exposed build's name is hard-coded in the orchestrator, which registers it for every remote.
 const EXPOSED_BUNDLE = 'mapping-or-exposed';
+
+// `key` names the entry in core's messages and records; adapters never see it.
+type KeyedEntryPoint = EntryPoint & { key: string };
 
 export async function bundleExposedAndMappings(
   config: NormalizedFederationConfig,
@@ -79,14 +82,16 @@ export async function bundleExposedAndMappingsCore(
   const mappingPlans = planMappingBundles(config).map(plan => ({
     bundleName: plan.bundleName,
     chunks: plan.chunks,
-    entryPoints: Object.entries(plan.entries).map(([entryPoint, mappedImport]) => ({
-      fileName: entryPoint,
-      outName: mappedImport.replace(/[^A-Za-z0-9]/g, '_') + '.js',
-      key: mappedImport,
-    })),
+    entryPoints: Object.entries(plan.entries).map(
+      ([entryPoint, mappedImport]): KeyedEntryPoint => ({
+        fileName: entryPoint,
+        outName: mappedImport.replace(/[^A-Za-z0-9]/g, '_') + '.js',
+        key: mappedImport,
+      })
+    ),
   }));
   const outNames = flatOutNames(Object.keys(config.exposes));
-  const exposes: Array<EntryPoint & { element?: string }> = Object.entries(config.exposes).map(
+  const exposes: Array<KeyedEntryPoint & { element?: string }> = Object.entries(config.exposes).map(
     ([key, expose], i) => {
       // Absolute because adapters resolve a relative entry against cwd, not workspaceRoot.
       const fileName = path.resolve(fedOptions.workspaceRoot, expose.file);
@@ -117,7 +122,7 @@ export async function bundleExposedAndMappingsCore(
     try {
       if (!modifiedFiles) {
         await deps.adapter.setup(bundleName, {
-          entryPoints,
+          entryPoints: adapterEntryPoints(entryPoints),
           outdir: resolveOutputPath(fedOptions),
           tsConfigPath: fedOptions.tsConfig,
           external: externals,
@@ -207,7 +212,7 @@ export async function bundleExposedAndMappingsCore(
     const distEntryFile = popFromResultMap(exposedResults, item.outName);
 
     exposedResult.push({
-      key: item.key!,
+      key: item.key,
       outFileName: path.basename(distEntryFile),
       ...(item.element && { element: item.element }),
       dev: !fedOptions.dev

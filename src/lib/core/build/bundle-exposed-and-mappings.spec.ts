@@ -290,6 +290,37 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(adapter.calls.setup[0]!.options.outdir).toBe('/out/dist');
   });
 
+  // Core keeps `key` and `element` on its own entries, and the adapter gets
+  // copies sorted by outName: a bundler orders a shared chunk's modules by entry order, so config
+  // key order would otherwise move chunk names.
+  it('hands setup copies holding only fileName and outName, sorted by outName', async () => {
+    const config = makeConfig({
+      exposes: {
+        './Zeta': { file: './src/zeta.ts', element: 'x-zeta' },
+        './Alpha': { file: './src/alpha.ts' },
+      },
+      sharedMappings: { '/ws/libs/z': '@org/z', '/ws/libs/a': '@org/a' },
+    });
+    const adapter = createFakeBuildAdapter();
+
+    await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
+
+    expect(adapter.calls.setup.map(c => c.options.entryPoints)).toEqual([
+      [
+        { fileName: '/ws/libs/a', outName: '_org_a.js' },
+        { fileName: '/ws/libs/z', outName: '_org_z.js' },
+      ],
+      [
+        { fileName: path.resolve('/ws', 'src/alpha.ts'), outName: 'Alpha.js' },
+        { fileName: path.resolve('/ws', 'src/zeta.ts'), outName: 'Zeta.js' },
+      ],
+    ]);
+    for (const { options } of adapter.calls.setup) {
+      for (const ep of options.entryPoints)
+        expect(Object.keys(ep)).toEqual(['fileName', 'outName']);
+    }
+  });
+
   // A relative expose was handed over as-is, and the esbuild adapter resolved it against cwd,
   // so a build run from outside the workspace could not find its exposed modules.
   it('hands the adapter exposed entry points resolved against workspaceRoot', async () => {
@@ -355,12 +386,13 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         []
       );
 
-      // './Cmp_2' does not collide, so it keeps its name and the duplicate skips past it.
-      expect(outNames(adapter)).toEqual(['Cmp.js', 'Cmp_3.js', 'Cmp_2.js', 'Cmp_4.js']);
+      // './Cmp_2' does not collide, so it keeps its name and the duplicate skips past it. setup
+      // receives the entries sorted by outName, so the fake's hash follows that order.
+      expect(outNames(adapter)).toEqual(['Cmp.js', 'Cmp_2.js', 'Cmp_3.js', 'Cmp_4.js']);
       expect(result.exposes.map(e => [e.key, e.outFileName])).toEqual([
         ['./a/Cmp', 'Cmp-HASH0000.js'],
-        ['./b/Cmp', 'Cmp_3-HASH0001.js'],
-        ['./Cmp_2', 'Cmp_2-HASH0002.js'],
+        ['./b/Cmp', 'Cmp_3-HASH0002.js'],
+        ['./Cmp_2', 'Cmp_2-HASH0001.js'],
         ['./c/Cmp', 'Cmp_4-HASH0003.js'],
       ]);
     });
@@ -1127,11 +1159,11 @@ describe('mapping output without declared packages', () => {
         'mapping-bundle',
         true,
         [
-          '_shared_components_table.js',
-          '_shared_components_collapse.js',
+          '_org_b_extra.js',
           '_org_lib.js',
           '_org_lib_testing.js',
-          '_org_b_extra.js',
+          '_shared_components_collapse.js',
+          '_shared_components_table.js',
         ],
       ],
       ['mapping-org_b', true, ['_org_b.js']],
@@ -1265,11 +1297,11 @@ describe('mapping output with declared packages', () => {
         'mapping-bundle',
         true,
         [
-          '_shared_components_table.js',
-          '_shared_components_collapse.js',
           '_org_lib.js',
           '_org_lib_testing.js',
           '_org_library.js',
+          '_shared_components_collapse.js',
+          '_shared_components_table.js',
         ],
       ],
     ]);

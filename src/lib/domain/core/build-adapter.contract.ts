@@ -54,7 +54,6 @@ export interface EntryPoint {
   // A flat file name, unique within the bundle: emit it as given, or as `<name>-<hash><ext>` when
   // hashed.
   outName: string;
-  key?: string;
 }
 
 export type NFBundleKind = 'shared' | 'mapping' | 'exposed';
