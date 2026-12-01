@@ -176,25 +176,16 @@ describe('buildForFederation — build notification endpoint', () => {
     vi.clearAllMocks();
   });
 
-  it('publishes the endpoint for an enabled dev build', async () => {
-    expect(await buildWith({ dev: true, buildNotifications: { enable: true, endpoint } })).toBe(
-      endpoint
-    );
+  it('publishes the endpoint on a dev build', async () => {
+    expect(await buildWith({ dev: true, buildNotificationsEndpoint: endpoint })).toBe(endpoint);
   });
 
   it('withholds the endpoint from a production build', async () => {
-    expect(
-      await buildWith({ dev: false, buildNotifications: { enable: true, endpoint } })
-    ).toBeUndefined();
+    expect(await buildWith({ dev: false, buildNotificationsEndpoint: endpoint })).toBeUndefined();
   });
 
-  it('withholds the endpoint when notifications are disabled', async () => {
-    expect(
-      await buildWith({ dev: true, buildNotifications: { enable: false, endpoint } })
-    ).toBeUndefined();
-  });
-
-  it('withholds the endpoint when notifications are unconfigured', async () => {
+  // The adapter passes the endpoint only while its notifications are on.
+  it('withholds the endpoint when the adapter passes none', async () => {
     expect(await buildWith({ dev: true })).toBeUndefined();
   });
 });

@@ -1,4 +1,3 @@
-import type { BuildNotificationOptions } from './build-notification-options.contract.js';
 import type { FederationCache } from './federation-cache.contract.js';
 
 export interface FederationOptions {
@@ -10,7 +9,8 @@ export interface FederationOptions {
   dev?: boolean;
   packageJson?: string;
   entryPoints?: string[];
-  buildNotifications?: BuildNotificationOptions;
+  /** Pass it only while build notifications are on; core publishes it on dev builds. */
+  buildNotificationsEndpoint?: string;
 }
 
 export interface NormalizedFederationOptions<TBundlerCache = unknown> extends FederationOptions {
