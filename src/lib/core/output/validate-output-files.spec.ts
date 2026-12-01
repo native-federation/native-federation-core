@@ -69,17 +69,17 @@ describe('validateOutputFilesCore', () => {
     }
   );
 
-  // A missing outputFiles entry was never fatal (core#181), and a source map or stylesheet
-  // nothing loads by name keeps it that way.
-  it('warns once, listing every missing file remoteEntry.json does not name', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  // A source map or stylesheet nothing loads by name: in 4.x a warning (core#181), now an output
+  // contract break like any other.
+  it('throws, listing every missing file, when remoteEntry.json names none of them', () => {
     const io = createMemoryIo().setFile(out('Comp.js'), '');
 
-    validateOutputFilesCore(io, OUT, INFO, browser('Comp.js', 'Comp.js.map', 'Comp.css'));
-
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringMatching(/^Output file\(s\) 'Comp\.js\.map', 'Comp\.css' missing from /)
+    expect(() =>
+      validateOutputFilesCore(io, OUT, INFO, browser('Comp.js', 'Comp.js.map', 'Comp.css'))
+    ).toThrow(
+      `NFBuildAdapter.build reported 'Comp.js.map', 'Comp.css', missing from '${OUT}': written ` +
+        'into a subfolder, or deleted after it was written (e.g. by a bundle that empties the ' +
+        'output folder).'
     );
   });
 

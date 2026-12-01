@@ -5,7 +5,11 @@
 ## Rules
 
 - Every bundle reports every file it wrote, chunks, source maps and assets included, on a rebuild
-  too. Adapters write them flat into one output directory.
+  too, and what each one is (see [Build adapter](build-adapter.md)). Adapters write them flat into
+  one output directory.
+- An unreported or missing output file fails the build: an entry point no reported output names,
+  and a reported file not on disk directly in the output directory, checked after each bundle for
+  every output it reported, assets included, and again before `remoteEntry.json` is written.
 - That list is the single source for integrity hashes, import validation and adapter
   post-processing. It is exposed as `federationBuilder.outputFiles` and is never published.
 - Before `remoteEntry.json` is written, core checks that the files it lists are still on disk, so
@@ -31,6 +35,8 @@
 
 - Listing the files in the published `chunks` maps of exposed modules and shared records: the
   runtime gives those maps meaning, and they hold only the scripts an owner reaches.
+- A warning, not a failure, for a reported source map or stylesheet missing from the output folder
+  (core#181): an adapter that reported files it never wrote went unnoticed.
 
 ## Limits
 
@@ -39,6 +45,8 @@
 Enforced by: `src/lib/core/output/validate-output-files.spec.ts`,
 `src/lib/core/output/write-federation-outputs.spec.ts`,
 `src/lib/core/cache/federation-cache.spec.ts`
-Issues: core#177, core#178, core#248
+Issues: core#177, core#178, core#181, core#204, core#248
+History: 4.x a reported file that `remoteEntry.json` does not name only warns when missing → 5.0
+every reported file missing from the output folder fails the build
 Related: [Build adapter](build-adapter.md), [Published imports](published-imports.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md)

@@ -37,6 +37,22 @@ const chunkFiles = ({ outputFiles = [], exposes, mappings }: ArtifactInfo) => {
 const importedChunk = (io: ReturnType<typeof createMemoryIo>, entryFile: string) =>
   /@nf-internal\/(chunk-[A-Z2-7]{8})/.exec(io.readText(entryFile))![1] + '.js';
 
+// Core checks that every reported file is in outdir, so the files a fake reports are written to
+// memory.
+const onDisk = (adapter: NFBuildAdapter, io = createMemoryIo()) => ({
+  io,
+  adapter: {
+    ...adapter,
+    async build(...args: Parameters<NFBuildAdapter['build']>) {
+      const result = await adapter.build(...args);
+      for (const { fileName } of result.outputs) {
+        if (!io.exists(fileName)) io.writeText(fileName, 'export {};\n');
+      }
+      return result;
+    },
+  },
+});
+
 // A production build hashes every entry from its bytes, so the fake has to write them.
 const inMemory = () => {
   const io = createMemoryIo();
@@ -149,7 +165,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
     const adapter = createFakeBuildAdapter();
 
-    const result = await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), [
+    const result = await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), [
       'rxjs',
     ]);
 
@@ -280,6 +296,49 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
   });
 
+  // Every bundle, split or not, and every output, assets included.
+  it.each([false, true])(
+    'throws on a reported asset missing from outdir (chunks: %s)',
+    async chunks => {
+      const io = createMemoryIo();
+      const adapter = createFakeBuildAdapter({
+        results: () => {
+          io.setFile('/ws/dist/Comp.js', 'export {};\n');
+          return [{ fileName: '/ws/dist/Comp.js' }, { fileName: '/ws/dist/Comp.css' }];
+        },
+      });
+
+      await expect(
+        bundleExposedAndMappingsCore(
+          { adapter, io },
+          makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks }),
+          makeFedOptions(),
+          []
+        )
+      ).rejects.toThrow("NFBuildAdapter.build returned '/ws/dist/Comp.css', missing from outdir");
+    }
+  );
+
+  // Dev, so no later read of the entry masks a check that skipped it.
+  it('throws on a reported entry missing from outdir', async () => {
+    const io = createMemoryIo();
+    const adapter = createFakeBuildAdapter({
+      results: () => {
+        io.setFile('/ws/dist/sub/Comp.js', 'export {};\n');
+        return [{ fileName: '/ws/dist/sub/Comp.js', entry: 'Comp.js' }];
+      },
+    });
+
+    await expect(
+      bundleExposedAndMappingsCore(
+        { adapter, io },
+        makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } }),
+        makeFedOptions({ dev: true }),
+        []
+      )
+    ).rejects.toThrow("NFBuildAdapter.build returned '/ws/dist/sub/Comp.js', missing from outdir");
+  });
+
   // Per bundle, replaced by each build of it; a new cache per `init` starts the record empty.
   describe('inputs', () => {
     const config = () =>
@@ -295,14 +354,14 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       });
       const fedOptions = makeFedOptions();
 
-      await bundleExposedAndMappingsCore({ adapter }, config(), fedOptions, []);
+      await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, []);
       expect(fedOptions.federationCache.bundleInputs).toEqual({
         'mapping-bundle': ['/ws/mapping-bundle/0.ts', '/ws/libs/shared.ts'],
         'mapping-or-exposed': ['/ws/mapping-or-exposed/0.ts', '/ws/libs/shared.ts'],
       });
 
       round = 1;
-      await bundleExposedAndMappingsCore({ adapter }, config(), fedOptions, [], ['/ws/x.ts']);
+      await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, [], ['/ws/x.ts']);
       expect(fedOptions.federationCache.bundleInputs).toEqual({
         'mapping-bundle': ['/ws/mapping-bundle/1.ts', '/ws/libs/shared.ts'],
         'mapping-or-exposed': ['/ws/mapping-or-exposed/1.ts', '/ws/libs/shared.ts'],
@@ -315,8 +374,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       const adapter = createFakeBuildAdapter({ inputs: () => [] });
       const fedOptions = makeFedOptions({ dev: true });
 
-      await bundleExposedAndMappingsCore({ adapter }, config(), fedOptions, []);
-      await bundleExposedAndMappingsCore({ adapter }, config(), fedOptions, [], ['/ws/x.ts']);
+      await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, []);
+      await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, [], ['/ws/x.ts']);
 
       const messages = warn.mock.calls.map(([m]) => String(m));
       expect(messages).toEqual([
@@ -347,7 +406,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
     const adapter = createFakeBuildAdapter();
 
-    await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
+    await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), []);
 
     expect(adapter.calls.setup.map(c => c.name)).toEqual(['mapping-or-exposed']);
   });
@@ -361,7 +420,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
     const adapter = createFakeBuildAdapter();
 
-    await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
+    await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), []);
 
     expect(adapter.calls.setup.map(c => c.options.outdir)).toEqual(['/ws/dist', '/ws/dist']);
   });
@@ -371,7 +430,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const adapter = createFakeBuildAdapter();
 
     await bundleExposedAndMappingsCore(
-      { adapter },
+      onDisk(adapter),
       config,
       makeFedOptions({ outputPath: '/out/dist' }),
       []
@@ -393,7 +452,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
     const adapter = createFakeBuildAdapter();
 
-    await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
+    await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), []);
 
     expect(adapter.calls.setup.map(c => c.options.entryPoints)).toEqual([
       [
@@ -417,7 +476,12 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
     const adapter = createFakeBuildAdapter();
 
-    const result = await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
+    const result = await bundleExposedAndMappingsCore(
+      onDisk(adapter),
+      config,
+      makeFedOptions(),
+      []
+    );
 
     const resolved = path.resolve('/ws', 'src/comp.ts');
     expect(adapter.calls.setup[0]!.options.entryPoints[0]!.fileName).toBe(resolved);
@@ -430,7 +494,12 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({ exposes: { './Comp': { file } } });
     const adapter = createFakeBuildAdapter();
 
-    const result = await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
+    const result = await bundleExposedAndMappingsCore(
+      onDisk(adapter),
+      config,
+      makeFedOptions(),
+      []
+    );
 
     expect(adapter.calls.setup[0]!.options.entryPoints[0]!.fileName).toBe(file);
     expect(result.exposes[0]!.dev).toEqual({ entryPoint: file.replace(/\\/g, '/') });
@@ -446,7 +515,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       });
       const adapter = createFakeBuildAdapter();
 
-      await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
+      await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), []);
 
       expect(outNames(adapter)).toEqual(['Comp.js', 'Other.js']);
     });
@@ -1333,8 +1402,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const fedOptions = makeFedOptions();
 
     // The full build sets the context up; the fake, like a real adapter, rejects a build without one.
-    await bundleExposedAndMappingsCore({ adapter }, config, fedOptions, []);
-    await bundleExposedAndMappingsCore({ adapter }, config, fedOptions, [], ['/ws/src/x.ts']);
+    await bundleExposedAndMappingsCore(onDisk(adapter), config, fedOptions, []);
+    await bundleExposedAndMappingsCore(onDisk(adapter), config, fedOptions, [], ['/ws/src/x.ts']);
 
     expect(adapter.calls.setup).toHaveLength(1);
     expect(adapter.calls.build.at(-1)!.modifiedFiles).toEqual(['/ws/src/x.ts']);
@@ -1355,7 +1424,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       const adapter = createFakeBuildAdapter();
       const fedOptions = makeFedOptions();
 
-      await bundleExposedAndMappingsCore({ adapter }, mapped(), fedOptions, []);
+      await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, []);
 
       const resolvers = adapter.calls.setup.map(c => c.options.resolveMappingImport);
       expect(adapter.calls.setup.map(c => c.options.kind)).toEqual([
@@ -1372,7 +1441,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
       const fedOptions = makeFedOptions();
 
-      await bundleExposedAndMappingsCore({ adapter }, config, fedOptions, []);
+      await bundleExposedAndMappingsCore(onDisk(adapter), config, fedOptions, []);
 
       expect(adapter.calls.setup[0]!.options.resolveMappingImport).toBeUndefined();
       expect(fedOptions.federationCache.mappingResolver).toBeUndefined();
@@ -1381,12 +1450,12 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     it('keeps the resolver on a rebuild and starts its session anew on every run', async () => {
       const adapter = createFakeBuildAdapter();
       const fedOptions = makeFedOptions();
-      await bundleExposedAndMappingsCore({ adapter }, mapped(), fedOptions, []);
+      await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, []);
       const resolver = fedOptions.federationCache.mappingResolver!;
       const reset = vi.spyOn(resolver, 'reset');
 
-      await bundleExposedAndMappingsCore({ adapter }, mapped(), fedOptions, [], ['/ws/x.ts']);
-      await bundleExposedAndMappingsCore({ adapter }, mapped(), fedOptions, [], ['/ws/x.ts']);
+      await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, [], ['/ws/x.ts']);
+      await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, [], ['/ws/x.ts']);
 
       expect(fedOptions.federationCache.mappingResolver).toBe(resolver);
       expect(reset).toHaveBeenCalledTimes(2);
@@ -1398,10 +1467,10 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       const adapter = createFakeBuildAdapter();
       const fedOptions = makeFedOptions();
 
-      await bundleExposedAndMappingsCore({ adapter }, mapped(), fedOptions, []);
+      await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, []);
       const resolver = fedOptions.federationCache.mappingResolver!;
       const reset = vi.spyOn(resolver, 'reset');
-      await bundleExposedAndMappingsCore({ adapter }, mapped(), fedOptions, []);
+      await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, []);
 
       expect(adapter.calls.setup.at(-1)!.options.resolveMappingImport).toBe(resolver);
       expect(reset).toHaveBeenCalledOnce();
@@ -1415,7 +1484,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
     await expect(
       bundleExposedAndMappingsCore(
-        { adapter },
+        onDisk(adapter),
         makeConfig(),
         makeFedOptions(),
         [],

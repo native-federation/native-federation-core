@@ -266,9 +266,9 @@ function finalizeBundleOutputs(
   }: { hashEntries: boolean; outdir: string; chunkNames: ChunkNames }
 ): { files: string[]; entries: Map<string, string> } {
   const entryFiles = [...entries.values()];
+  assertWrittenToOutdir(io, [...entryFiles, ...chunks, ...assets], outdir);
   // A bundler may emit a chunk for a dynamic import even when told not to split.
   if (chunks.length > 0) {
-    assertWrittenToOutdir(io, [...entryFiles, ...chunks], outdir);
     const chunkFiles = new Set(chunks.map(chunk => path.basename(chunk)));
     for (const entryFile of entryFiles) {
       rewriteChunkImportsCore(io, entryFile, chunkFiles, chunkNames.importPrefix);

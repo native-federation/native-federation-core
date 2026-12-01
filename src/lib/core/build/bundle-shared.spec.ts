@@ -1627,6 +1627,29 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(mem.exists('/cache/shared.meta.json')).toBe(false);
     });
 
+    it('rejects a reported asset never written', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+      const adapter: FakeBuildAdapter = createFakeBuildAdapter({
+        results: () => {
+          const { outdir, entryPoints } = adapter.calls.setup[0]!.options;
+          const entry = path.join(outdir, entryPoints[0]!.outName);
+          mem.setFile(entry, 'export const a = 1;\n');
+          return [{ fileName: entry }, { fileName: path.join(outdir, 'foo.css') }];
+        },
+      });
+
+      await expect(
+        bundleSharedCore(
+          { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+          fooWith(),
+          makeConfig(),
+          makeFedOptions(),
+          [],
+          BUILD_OPTIONS
+        )
+      ).rejects.toThrow(/foo\.css', missing from outdir/);
+    });
+
     // An adapter that names entries itself: taken for a chunk, the entry was renamed by content and
     // published as a chunk, while remoteEntry.json and the cache pointed at a file never written.
     it('rejects a build that reports no entry for an outName', async () => {
