@@ -31,6 +31,12 @@
   only calls it from its resolve hook (see [Mapping imports](mapping-imports.md)). Core rebuilds a
   bundle's context only through `build`: a context the bundler rebuilds on its own (its own watch
   mode) keeps answering from the run it was last built in.
+- Seed or check: every bundle an adapter builds with core's externals is either a starting file of
+  the walk (`entryPoints`) or hands its output files to core's bare-import check, because the check
+  scans only the files core built, and a declared package that only such a bundle imports would
+  stay bare and be published nowhere. Core takes no such files yet, so starting files are the
+  means; the input lands when an adapter asks, at the latest with declared externals. A bundle
+  built without core's externals is outside the rule.
 - `externalsCacheKey` is required: the adapter states what, besides core's own inputs, changes the
   bytes of a shared bundle (see [Shared cache](shared-cache.md)).
 - Core owns its cache. The adapter passes the folder as `cacheRoot` and never a cache object; core
@@ -86,6 +92,9 @@
   sets `entry` replaces that match, and the fallback goes away once the field is required in v5.
 - A plain-JS adapter that still reads a removed `NFBundleOptions` field gets `undefined`, and one
   without `externalsCacheKey` still builds; only the types catch either.
+- Until core takes an adapter's checked outputs, a bundle the adapter builds after `fb.build()`
+  with core's externals is covered only when its entry is a starting file; until declared
+  externals land, a package only such a bundle imports is pruned and inlined instead.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/federation-builder.spec.ts`,

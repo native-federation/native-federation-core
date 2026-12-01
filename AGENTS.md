@@ -155,6 +155,8 @@ export default withNativeFederation({
 
   chunks: true, // Enable code-splitting (default: true)
 
+  chunkNames: { importPrefix: '@nf-internal' }, // The bare name chunks are imported under (default)
+
   features: {
     mappingVersion: true, // Use versions for shared mappings, is now opt-out
     strictImports: false, // Fail the build, instead of warning, on a bare import remoteEntry.json does not declare
@@ -183,7 +185,11 @@ export default withNativeFederation({
   **`mappingsFromWorkspace().patch()`** emits first-match-wins entries.
 - **`preload`**: on a shared package, asks the runtime to fetch it, with the `initial` chunks its
   record lists, once the import map is in place, before anything imports it.
-- **`externals`**: specifiers left bare and never published; something else provides them.
+- **`externals`**: specifiers left bare and never published; something else provides them. They
+  never cover a chunk import, however broad the wildcard.
+- **`chunkNames.importPrefix`**: one bare segment (letters, digits, `-`, `_`, `.`, `~`, an optional
+  leading `@`). Normalize throws when a shared, mapped or external name equals it or sits under
+  it, such as an external `@x/*` with prefix `@x`; a broad wildcard (`@*`, `*`) is fine.
 - **`sharedMappings`**: patterns over the tsconfig `paths` the build compiles with; only barrel
   specifiers can be published.
 - **`mappingsFromWorkspace().package(prefix, cfg?)`**: declares a mapping package (one config, one
@@ -215,10 +221,18 @@ await fb.build(); // full build; later calls rebuild what changed
 - Write each entry as its `outName`, or set `entry` on its result.
 - A config helper that reads a `projectPath` resolves it with `inferProjectPath` (`./internal`),
   while the config evaluates, so it reads the same folder as `fromPackageJson()`.
-- `setup` receives the bundle's `kind`; `isMappingOrExposed` and `optimizedMappings` are deprecated.
-- Declare `externalsCacheKey`; implement `cacheData` only if you need data from a cached build.
-- Map relative imports into a shared mapping with `createMappingImportResolver`
+- `setup` receives `NFBundleOptions` (`NFBuildAdapterOptions` is its deprecated alias): copies of
+  the entry points sorted by `outName`, and no tsconfig, dev flag or cache. Take those, and your
+  bundler cache, when the adapter is created.
+- `externalsCacheKey` is required; implement `cacheData` only if you need data from a cached build.
+- Core passes `resolveMappingImport` to mapping and exposed bundles when anything is mapped: call
+  it from your resolve hook and never reset it. A bundle core does not build takes
+  `fb.createMappingImportResolver()` at the start of each of its runs
   ([Mapping imports](docs/architecture/mapping-imports.md)).
+- Core owns its cache: pass the folder as `cacheRoot` (not the workspace root or above it) and
+  keep your own caches outside `<cacheRoot>/<name>`.
+- Follow the seed-or-check rule for every bundle you build yourself with core's externals
+  ([Build adapter](docs/architecture/build-adapter.md)).
 
 ## Watch mode
 

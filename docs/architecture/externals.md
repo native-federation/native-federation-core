@@ -17,6 +17,7 @@
 - Externals never cover a chunk import (one under the config's `chunkNames.importPrefix`): only
   the owner maps decide those, so a broad wildcard such as `@*` cannot hide an unlisted chunk (see
   [Chunks](chunks.md)).
+- An adapter's own bundles follow the seed-or-check rule in [Build adapter](build-adapter.md).
 
 ## Why
 
