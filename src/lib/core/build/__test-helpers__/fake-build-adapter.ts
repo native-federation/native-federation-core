@@ -3,8 +3,9 @@ import type { IoPort } from '../../../domain/utils/io-port.contract.js';
 import type {
   NFBuildAdapter,
   NFBundleOptions,
-  NFBuildAdapterResult,
+  NFBundleOutput,
 } from '../../../domain/core/build-adapter.contract.js';
+import { isScript } from '../../../utils/script-file.js';
 
 export interface FakeBuildAdapter extends NFBuildAdapter {
   readonly calls: {
@@ -14,23 +15,43 @@ export interface FakeBuildAdapter extends NFBuildAdapter {
   };
 }
 
-type ResultsFor = NFBuildAdapterResult[] | ((name: string) => NFBuildAdapterResult[]);
+// A result without `kind` is reported the way a real adapter classifies its outputs: one with
+// `entry`, or named after an entry point's outName, is that entry; any other script is a chunk,
+// and the rest (source maps included) are assets. Set `kind` to report anything else.
+export type FakeResult = { fileName: string; kind?: NFBundleOutput['kind']; entry?: string };
+type ResultsFor = FakeResult[] | ((name: string) => FakeResult[]);
 
 // When `results` is omitted, `build()` echoes the most recent `setup()` for that
 // name (one result per entry point); with `io`, those files are also written, with `contents`
-// (default `export {};`).
+// (default `export {};`). `inputs` is reported on every build, `[]` by default.
 export function createFakeBuildAdapter(
-  options: { io?: IoPort; results?: ResultsFor; contents?: (fileName: string) => string } = {}
+  options: {
+    io?: IoPort;
+    results?: ResultsFor;
+    contents?: (fileName: string) => string;
+    inputs?: (name: string) => string[];
+  } = {}
 ): FakeBuildAdapter {
   const calls: FakeBuildAdapter['calls'] = { setup: [], build: [], dispose: [] };
   const contexts = new Set<string>();
 
-  const echoFromSetup = (name: string): NFBuildAdapterResult[] => {
-    const setup = [...calls.setup].reverse().find(s => s.name === name);
+  const lastSetup = (name: string) => [...calls.setup].reverse().find(s => s.name === name);
+
+  const echoFromSetup = (name: string): FakeResult[] => {
+    const setup = lastSetup(name);
     if (!setup) return [];
     return setup.options.entryPoints.map(ep => ({
       fileName: path.join(setup.options.outdir, ep.outName),
     }));
+  };
+
+  const classify = (name: string, result: FakeResult): NFBundleOutput => {
+    if (result.kind) return result as NFBundleOutput;
+    if (result.entry !== undefined) return { ...result, kind: 'entry', entry: result.entry };
+    const base = path.basename(result.fileName);
+    const entry = lastSetup(name)?.options.entryPoints.find(ep => ep.outName === base);
+    if (entry) return { ...result, kind: 'entry', entry: entry.outName };
+    return { fileName: result.fileName, kind: isScript(base) ? 'chunk' : 'asset' };
   };
 
   return {
@@ -54,7 +75,10 @@ export function createFakeBuildAdapter(
           options.io.writeText(r.fileName, options.contents?.(r.fileName) ?? 'export {};\n');
         }
       }
-      return results;
+      return {
+        outputs: results.map(r => classify(name, r)),
+        inputs: options.inputs?.(name) ?? [],
+      };
     },
     async dispose(name) {
       calls.dispose.push(name);

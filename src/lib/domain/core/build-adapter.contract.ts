@@ -25,11 +25,10 @@ export interface NFBuildAdapter {
   // and built concurrently.
   setup(name: string, options: NFBundleOptions): Promise<void>;
 
-  // Every file written for the bundle, on a rebuild too, not only the changed ones. Files go flat
-  // into `outdir` and `fileName` is their absolute path: core lists and hashes them by base name.
-  // Core rewrites `./x` to `<importPrefix>/x` only when `x` is a non-entry script listed here.
-  // Every listed file is on disk with this build's bytes when the promise resolves: core renames
-  // and deletes them next. A watch rebuild of a mapping or exposed bundle calls build without setup.
+  // Every file written for the bundle, on a rebuild too, not only the changed ones, and what it
+  // was built from. Every listed file is on disk with this build's bytes when the promise
+  // resolves: core renames and deletes them next. A watch rebuild of a mapping or exposed bundle
+  // calls build without setup.
   build(
     name: string,
     opts?: {
@@ -37,7 +36,7 @@ export interface NFBuildAdapter {
       modifiedFiles?: string[];
       signal?: AbortSignal;
     }
-  ): Promise<NFBuildAdapterResult[]>;
+  ): Promise<NFBundleResult>;
 
   dispose(name?: string): Promise<void>;
 
@@ -79,9 +78,24 @@ export interface NFBundleOptions {
 /** @deprecated Renamed to `NFBundleOptions`. */
 export type NFBuildAdapterOptions = NFBundleOptions;
 
-export interface NFBuildAdapterResult {
-  fileName: string;
-  // The EntryPoint.outName this file was built from, verbatim, on the entry's own script only. Once
-  // any result sets it, core stops matching entries by file name.
-  entry?: string;
+// `fileName` is absolute and directly in `outdir`: core lists and hashes files by base name. A
+// chunk is a script the entries reach by import, a module only imported dynamically included;
+// anything else is an asset: a source map (paired by `<file>.map`), a web worker and its own split
+// files. Core rewrites `./x` to `<importPrefix>/x` only when `x` is a chunk.
+export type NFBundleOutput =
+  | {
+      fileName: string;
+      kind: 'entry';
+      // The EntryPoint.outName this file was built from, verbatim.
+      entry: string;
+    }
+  | { fileName: string; kind: 'chunk' | 'asset' };
+
+export interface NFBundleResult {
+  outputs: NFBundleOutput[];
+  // Absolute paths of every file whose change can change this bundle's output; may be empty.
+  inputs: string[];
 }
+
+/** @deprecated Renamed to `NFBundleOutput`. */
+export type NFBuildAdapterResult = NFBundleOutput;

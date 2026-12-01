@@ -185,7 +185,9 @@ export function createMemoryIo(): MemoryIo {
       registerDirs(key);
     },
     remove(p) {
-      files.delete(toKey(p));
+      // As unlinkSync: a second remove of one file is a bug the port must not hide.
+      if (!files.delete(toKey(p)))
+        throw new Error(`ENOENT: no such file or directory, unlink '${p}'`);
     },
     removeDir(p) {
       const key = toKey(p);

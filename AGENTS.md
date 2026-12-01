@@ -214,11 +214,13 @@ await fb.build(); // full build; later calls rebuild what changed
   included), ports and bundler settings stay in the adapter. Hold an `NFAdapterOptions` in your
   own options type, never extend it.
 - Write ESM, flat into `outdir`; core reads only ESM syntax.
-- `build` returns every file it wrote, chunks, source maps and assets included, on a rebuild too.
+- `build` returns every file it wrote, chunks, source maps and assets included, on a rebuild too,
+  and its `inputs` (absolute, per bundle, may be empty): an `NFBundleResult`.
+- Report each output's `kind` and, on an entry, its `entry`: a dynamically imported module is a
+  `'chunk'`, a source map or a worker an `'asset'`.
 - Read `external` the way `matchesExternal` does; widen bundler externals that match exactly.
 - Imports the adapter adds itself go in `NFBuildAdapter.externals`; `init` adds them to the config's
   externals (pass the adapter to `normalizeFederationOptions` if you normalize yourself).
-- Write each entry as its `outName`, or set `entry` on its result.
 - A config helper that reads a `projectPath` resolves it with `inferProjectPath` (`./internal`),
   while the config evaluates, so it reads the same folder as `fromPackageJson()`.
 - `setup` receives `NFBundleOptions` (`NFBuildAdapterOptions` is its deprecated alias): copies of

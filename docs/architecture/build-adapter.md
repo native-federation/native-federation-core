@@ -46,8 +46,21 @@
 - Adapter output follows a contract core can check: ES modules, written flat into the one output
   directory core hands it, with every written file reported back. The exact rules live in
   `build-adapter.contract.ts`, next to the fields they apply to.
-- When core needs a fact only the bundler knows, the adapter reports it through an optional
-  contract field; core does not guess per bundler.
+- `build` returns an `NFBundleResult`: `outputs`, each with its absolute `fileName` and its
+  `kind`, and `inputs`. An `'entry'` output names the `EntryPoint.outName` it was built from in
+  `entry`. A `'chunk'` is a script the entries reach by import, a module only imported dynamically
+  included; anything else is an `'asset'`: a source map, a web worker and its own split files.
+  Core reads which file is which from `kind` and `entry` alone, never from a file name.
+- Core throws on a result it cannot read: a duplicate `entry`, an `outName` no output names, an
+  `entry` no `outName` asks for (a dynamically imported module reported as an entry), an entry or
+  chunk that is not a script, a `kind` other than the three, a file reported twice (as one kind or
+  two), and a relative path.
+- `inputs` lists, as absolute paths, every file whose change can change the bundle's output: the
+  modules the bundler resolved and the files its plugins read themselves. It is reported on every
+  build, may be empty, and is attributed per bundle: a compiler cache that spans every bundle is
+  not one bundle's inputs. Config files need not be listed.
+- When core needs a fact only the bundler knows, the adapter reports it through a contract field;
+  core does not guess per bundler.
 
 ## Why
 
@@ -66,7 +79,12 @@
 - An adapter extending `NFAdapterOptions` with its own fields: core would only hand them back, and
   every new core field would leak into the adapter's own schema.
 - Guessing per bundler from its conventions (file naming, chunk naming, output layout): they
-  differ, and a wrong guess fails silently. A contract field states the answer instead.
+  differ, and a wrong guess fails silently. A contract field states the answer instead. Matching
+  entries by file name (`<name>-<hash>`) and taking every non-entry script for a chunk went with
+  it: an exposed `./chunk` was read as the bundler's `chunk-<hash>` file, and a worker was renamed
+  as a chunk.
+- A `'sourcemap'` output kind: core pairs a map with its file by the name `<file>.map`, cache hits
+  included, and a kind cannot say which file a map belongs to.
 - Per-bundle options carrying compile context and core's state (`NFBuildAdapterOptions` with
   `tsConfigPath`, `dev`, `mappedPaths`, `cache`, `isMappingOrExposed`, `optimizedMappings`): the
   same run facts arrived once per bundle, two fields were dead, and every adapter built the mapping
@@ -88,10 +106,10 @@
 - The deprecated `packageJson` run option still chooses which package.json the config's
   `fromPackageJson` reads by default, so it competes with `projectPath` until it is removed.
 - Core checks the adapter's obligations only where it reads the output, not at compile time.
-- Core still matches entries by file name when an adapter does not name them. An adapter that
-  sets `entry` replaces that match, and the fallback goes away once the field is required in v5.
 - A plain-JS adapter that still reads a removed `NFBundleOptions` field gets `undefined`, and one
   without `externalsCacheKey` still builds; only the types catch either.
+- Core cannot tell whether `inputs` is complete: a file a plugin reads on the side and leaves out
+  is not watched.
 - Until core takes an adapter's checked outputs, a bundle the adapter builds after `fb.build()`
   with core's externals is covered only when its entry is a starting file; until declared
   externals land, a package only such a bundle imports is pruned and inlined instead.
@@ -99,10 +117,12 @@
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/federation-builder.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
-`src/lib/core/build/build-for-federation-chunks.spec.ts`
-Issues: core#200, core#203, core#204, core#218, core#219, core#226, core#227
+`src/lib/core/build/build-for-federation-chunks.spec.ts`,
+`src/lib/core/build/read-bundle-outputs.spec.ts`
+Issues: core#193, core#200, core#203, core#204, core#218, core#219, core#226, core#227
 History: `FederationOptions`, a positional cache and `NFAdapterInput`, `init` resolving to nothing
 → 5.0 one `NFAdapterOptions` object, `init` resolving to the builder → 5.0 `NFBundleOptions`,
-`cacheRoot` instead of a cache object, core passes the mapping resolver
+`cacheRoot` instead of a cache object, core passes the mapping resolver → 5.0 `build` returns
+`NFBundleResult`, each output's `kind` and `entry`, and `inputs`
 Related: [Externals](externals.md), [Output files](output-files.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md), [Mapping imports](mapping-imports.md)

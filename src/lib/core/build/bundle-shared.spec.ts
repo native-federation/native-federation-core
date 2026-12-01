@@ -744,7 +744,10 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         },
         async build() {
           io.writeText(path.join(outdir, outName), body);
-          return [{ fileName: path.join(outdir, outName) }];
+          return {
+            outputs: [{ fileName: path.join(outdir, outName), kind: 'entry', entry: outName }],
+            inputs: [],
+          };
         },
         async dispose() {},
       };
@@ -1359,6 +1362,44 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(result.externals.some(e => e.packageName.startsWith('@nf-internal/'))).toBe(false);
     });
 
+    // A worker is loaded by URL, not imported: the adapter reports it as an asset, and core never
+    // renames or rewrites an asset, a script included.
+    it('neither renames nor rewrites a script reported as an asset', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+      const workerText = "import './chunk-AAAAAAAA.js';\n";
+      const adapter: FakeBuildAdapter = createFakeBuildAdapter({
+        results: name => {
+          const { options } = [...adapter.calls.setup].reverse().find(s => s.name === name)!;
+          const entry = path.join(options.outdir, options.entryPoints[0]!.outName);
+          const worker = path.join(options.outdir, 'chunk-WORKER01.js');
+          const chunk = path.join(options.outdir, 'chunk-AAAAAAAA.js');
+          mem.setFile(entry, "new Worker(new URL('./chunk-WORKER01.js', import.meta.url));\n");
+          mem.setFile(worker, workerText);
+          mem.setFile(chunk, 'export const a = 1;\n');
+          return [
+            { fileName: entry },
+            { fileName: worker, kind: 'asset' },
+            { fileName: chunk, kind: 'chunk' },
+          ];
+        },
+      });
+
+      const result = await bundleSharedCore(
+        { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+        fooWith(),
+        makeConfig(),
+        makeFedOptions(),
+        [],
+        { ...BUILD_OPTIONS, chunks: true }
+      );
+
+      const files = result.outputFiles.map(f => f.fileName);
+      expect(files).toContain('chunk-WORKER01.js');
+      expect(mem.readText('/ws/dist/chunk-WORKER01.js')).toBe(workerText);
+      const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
+      expect(entry).toContain("new URL('./chunk-WORKER01.js'");
+    });
+
     // The entry's import is rewritten to `@nf-internal/*` whatever `chunks` says; the owner map of
     // the record lists it once remoteEntry.json is assembled.
     it('rewrites the import of a chunk a bundle told not to split emits', async () => {
@@ -1507,7 +1548,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
     // An adapter that names entries itself: taken for a chunk, the entry was renamed by content and
     // published as a chunk, while remoteEntry.json and the cache pointed at a file never written.
-    it('rejects an entry the adapter did not write under its outName', async () => {
+    it('rejects a build that reports no entry for an outName', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
       const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
       const adapter = createFakeBuildAdapter({
@@ -1526,7 +1567,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           [],
           { ...BUILD_OPTIONS, chunks: true }
         )
-      ).rejects.toThrow(/No build result found for 'foo\..*\.js'/);
+      ).rejects.toThrow(/reported no output with kind 'entry' and entry 'foo\..*\.js'/);
       expect(mem.exists('/cache/shared.meta.json')).toBe(false);
       expect(notice).not.toHaveBeenCalled();
     });
@@ -1713,7 +1754,13 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           mem.writeText(path.join(outdir, outName), `import('./${chunk}');\n`);
           if (++written === 2) release();
           await barrier;
-          return [{ fileName: path.join(outdir, outName) }, { fileName: path.join(outdir, chunk) }];
+          return {
+            outputs: [
+              { fileName: path.join(outdir, outName), kind: 'entry', entry: outName },
+              { fileName: path.join(outdir, chunk), kind: 'chunk' },
+            ],
+            inputs: [],
+          };
         },
         async dispose() {},
       };

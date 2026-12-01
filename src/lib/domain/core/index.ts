@@ -27,6 +27,9 @@ export type {
   /** @deprecated Renamed to `NFBundleOptions`. */
   NFBuildAdapterOptions,
   NFBuildAdapter,
+  NFBundleOutput,
+  NFBundleResult,
+  /** @deprecated Renamed to `NFBundleOutput`. */
   NFBuildAdapterResult,
   /** @deprecated Core never reads it; it moves to the adapters in v5. */
   NFBuildAdapterContext,

@@ -12,7 +12,6 @@ import {
   SOURCE_MAP_COMMENT,
   type SpecifierEdit,
 } from './rewrite-chunk-imports.js';
-import { isScript } from '../../utils/script-file.js';
 
 type RenameDeps = FileReaderPort & FileWriterPort & HashPort;
 
@@ -42,9 +41,8 @@ export function renameChunksByContentCore(
   { importPrefix }: ChunkNames
 ): Map<string, string> {
   const references = chunkReference(importPrefix);
-  const scripts = chunks.filter(isScript);
-  const chunkSet = new Set(scripts);
-  const byStem = new Map(scripts.map(file => [stemOf(file), file]));
+  const chunkSet = new Set(chunks);
+  const byStem = new Map(chunks.map(file => [stemOf(file), file]));
   const renamed = new Map<string, string>();
   const identities = new Map<string, string>();
   const texts = new Map<string, string>();
@@ -119,7 +117,7 @@ export function renameChunksByContentCore(
     for (const file of order) assign(file, `${digest}\n${index.get(file)}`);
   };
 
-  const components = stronglyConnected(scripts, file => referencedChunks(textOf(file)));
+  const components = stronglyConnected(chunks, file => referencedChunks(textOf(file)));
   for (const component of components) {
     const [only] = component;
     if (component.length === 1 && !referencedChunks(textOf(only!)).includes(only!)) {
@@ -131,7 +129,7 @@ export function renameChunksByContentCore(
 
   // Written only once every name is final: inside a cycle a member is hashed before its partner
   // is renamed, so its text is settled here rather than at hashing time.
-  for (const file of scripts) {
+  for (const file of chunks) {
     const target = renamed.get(file)!;
     const source = path.join(dir, file);
     const text = textOf(file);

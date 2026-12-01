@@ -8,7 +8,7 @@ import type {
 } from '../../domain/core/federation-info.contract.js';
 import type { IoPort } from '../../domain/utils/io-port.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import { createBuildResultMap, popFromResultMap } from './build-result-map.js';
+import { readBundleOutputs, type BundleOutputs } from './read-bundle-outputs.js';
 import { computeIntegrityMapCore } from './compute-integrity.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { logger } from '../../utils/logger.js';
@@ -28,12 +28,7 @@ import { adapterEntryPoints, getBuildAdapter } from './build-adapter.js';
 import { planMappingBundles } from './mapping-bundle-plan.js';
 import { mappingImportResolverFor } from '../../config/mapping-imports.js';
 import { mappingRecord, type MappingRecord } from './mapping-record.js';
-import {
-  assertAbsoluteFileNames,
-  assertWrittenToOutdir,
-  toOutputFiles,
-} from '../output/output-files.js';
-import { isScript } from '../../utils/script-file.js';
+import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
 
 // Shared mappings and exposed modules build separately so the bundler cannot factor one chunk out
 // of both: the exposed module would keep this build's copy while the import map may serve the
@@ -123,10 +118,9 @@ export async function bundleExposedAndMappingsCore(
     entryPoints: EntryPoint[],
     chunks: boolean,
     kind: NFBundleKind
-  ): Promise<Record<string, string>> => {
-    if (entryPoints.length === 0) return {};
+  ): Promise<BundleOutputs> => {
+    if (entryPoints.length === 0) return { entries: new Map(), chunks: [], assets: [] };
 
-    let result;
     try {
       if (!modifiedFiles) {
         await deps.adapter.setup(bundleName, {
@@ -140,36 +134,29 @@ export async function bundleExposedAndMappingsCore(
         });
       }
 
-      result = await deps.adapter.build(bundleName, { signal, modifiedFiles });
+      const result = await deps.adapter.build(bundleName, { signal, modifiedFiles });
 
       if (signal?.aborted) {
         throw new AbortedError('[bundle-exposed-and-mappings] Aborted after bundle');
       }
-      assertAbsoluteFileNames(result);
+      return readBundleOutputs(
+        result,
+        entryPoints.map(ep => ep.outName)
+      );
     } catch (error) {
       if (!(error instanceof AbortedError)) {
         logger.error('Error building federation artifacts');
       }
       throw error;
     }
-
-    return createBuildResultMap(
-      result,
-      hash,
-      entryPoints.map(ep => ep.outName)
-    );
   };
 
   const written: string[] = [];
 
   // Renamed before the next build runs, so the two never hold the bundler's names at once.
-  const collectBundleOutputs = (
-    resultMap: Record<string, string>,
-    entries: string[],
-    splits: boolean
-  ) => {
+  const collectBundleOutputs = (outputs: BundleOutputs, splits: boolean) => {
     written.push(
-      ...finalizeBundleOutputs(io, resultMap, entries, {
+      ...finalizeBundleOutputs(io, outputs, {
         splits,
         outdir: resolveOutputPath(fedOptions),
         chunkNames: config.chunkNames,
@@ -184,10 +171,9 @@ export async function bundleExposedAndMappingsCore(
     logger.info(`Bundling shared mappings with bundle type '${plan.bundleName}'`);
     const start = process.hrtime();
     const results = await runBuild(plan.bundleName, plan.entryPoints, plan.chunks, 'mapping');
-    const files: string[] = [];
 
     for (const item of plan.entryPoints) {
-      const distEntryFile = popFromResultMap(results, item.outName);
+      const distEntryFile = results.entries.get(item.outName)!;
       const mapping = toSharedMappingInfo(
         item.fileName,
         item.key,
@@ -196,10 +182,9 @@ export async function bundleExposedAndMappingsCore(
         fedOptions
       );
       sharedResult.push(mapping);
-      files.push(distEntryFile);
     }
 
-    collectBundleOutputs(results, files, plan.chunks);
+    collectBundleOutputs(results, plan.chunks);
     logger.measure(start, `Bundling '${plan.bundleName}' shared mappings`);
   }
 
@@ -208,11 +193,10 @@ export async function bundleExposedAndMappingsCore(
   const exposedResults = await runBuild(EXPOSED_BUNDLE, exposes, config.chunks, 'exposed');
 
   const exposedResult: Array<ExposesInfo> = [];
-  const exposedFiles: string[] = [];
 
   // Pick exposed-modules
   for (const item of exposes) {
-    const distEntryFile = popFromResultMap(exposedResults, item.outName);
+    const distEntryFile = exposedResults.entries.get(item.outName)!;
 
     exposedResult.push({
       key: item.key,
@@ -224,10 +208,9 @@ export async function bundleExposedAndMappingsCore(
             entryPoint: normalize(item.fileName),
           },
     });
-    exposedFiles.push(distEntryFile);
   }
 
-  collectBundleOutputs(exposedResults, exposedFiles, config.chunks);
+  collectBundleOutputs(exposedResults, config.chunks);
   if (exposes.length > 0) logger.measure(exposedStart, 'Bundling exposed modules');
 
   const outputPaths = [...new Set(written)];
@@ -279,24 +262,21 @@ function flatOutNames(keys: string[]): string[] {
   });
 }
 
-// `resultMap` holds what is left once the entries were popped from it: chunks, maps and assets.
 function finalizeBundleOutputs(
   io: IoPort,
-  resultMap: Record<string, string>,
-  entries: string[],
+  { entries: entryMap, chunks, assets }: BundleOutputs,
   { splits, outdir, chunkNames }: { splits: boolean; outdir: string; chunkNames: ChunkNames }
 ): string[] {
-  const outputs = Object.values(resultMap);
-  if (!splits || entries.length === 0) return [...entries, ...outputs];
+  const entries = [...entryMap.values()];
+  if (!splits || entries.length === 0) return [...entries, ...chunks, ...assets];
 
-  const chunks = outputs.filter(file => isScript(file));
   assertWrittenToOutdir(io, [...entries, ...chunks], outdir);
   const chunkFiles = new Set(chunks.map(chunk => path.basename(chunk)));
   for (const entryFile of entries) {
     rewriteChunkImportsCore(io, entryFile, chunkFiles, chunkNames.importPrefix);
   }
   const renamed = renameChunks(io, chunks, entries, chunkNames);
-  return [...entries, ...outputs.map(file => renamedPath(file, renamed))];
+  return [...entries, ...[...chunks, ...assets].map(file => renamedPath(file, renamed))];
 }
 
 // A renamed chunk's source map moves with it to `<target>.map`.

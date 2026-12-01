@@ -384,6 +384,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         results: () =>
           outNames(adapter).map((outName, i) => ({
             fileName: `/ws/dist/${path.parse(outName).name}-HASH000${i}.js`,
+            entry: outName,
           })),
       });
 
@@ -675,6 +676,40 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(comp).toContain("import './Other.js';");
     expect(comp).toContain("import './stale-AAAAAAAA.js';");
     expect(comp).toMatch(/from '@nf-internal\/chunk-[A-Z2-7]{8}'/);
+  });
+
+  // A worker is loaded by URL, not imported: reported as an asset, it is neither renamed nor
+  // rewritten, and the entry's reference to it stays as written.
+  it('neither renames nor rewrites a script reported as an asset', async () => {
+    const io = createMemoryIo();
+    const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks: true });
+    const workerText = "import './chunk-AAAAAAAA.js';\n";
+    const adapter = createFakeBuildAdapter({
+      results: () => {
+        io.setFile(
+          '/ws/dist/Comp.js',
+          "export * from './chunk-AAAAAAAA.js';\nnew Worker(new URL('./chunk-WORKER01.js', import.meta.url));\n"
+        );
+        io.setFile('/ws/dist/chunk-WORKER01.js', workerText);
+        io.setFile('/ws/dist/chunk-AAAAAAAA.js', 'export const a = 1;\n');
+        return [
+          { fileName: '/ws/dist/Comp.js' },
+          { fileName: '/ws/dist/chunk-WORKER01.js', kind: 'asset' as const },
+          { fileName: '/ws/dist/chunk-AAAAAAAA.js' },
+        ];
+      },
+    });
+
+    const result = await bundleExposedAndMappingsCore(
+      { adapter, io },
+      config,
+      makeFedOptions(),
+      []
+    );
+
+    expect(result.outputFiles!.map(f => f.fileName)).toContain('chunk-WORKER01.js');
+    expect(io.readText('/ws/dist/chunk-WORKER01.js')).toBe(workerText);
+    expect(io.readText('/ws/dist/Comp.js')).toContain("new URL('./chunk-WORKER01.js'");
   });
 
   it('builds a mapping that asked for its own bundle apart from the rest', async () => {

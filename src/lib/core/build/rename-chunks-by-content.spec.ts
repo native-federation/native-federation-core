@@ -388,23 +388,6 @@ describe('renameChunksByContentCore', () => {
     expect(renamed.get('lazy-panel.js')).toMatch(/^lazy-panel-[A-Z2-7]{8}\.js$/);
   });
 
-  it('leaves a file that is not a script alone', () => {
-    const io = createMemoryIo()
-      .setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n')
-      .setFile('/out/styles-BBBBBBBB.css', '.a{}');
-
-    const renamed = renameChunksByContentCore(
-      io,
-      '/out',
-      ['chunk-AAAAAAAA.js', 'styles-BBBBBBBB.css'],
-      [],
-      DEFAULT_CHUNK_NAMES
-    );
-
-    expect(renamed.has('styles-BBBBBBBB.css')).toBe(false);
-    expect(io.exists('/out/styles-BBBBBBBB.css')).toBe(true);
-  });
-
   it('names the members of a cycle after the cycle, whatever the bundler called them', () => {
     const build = (a: string, b: string, aText: string) =>
       createMemoryIo()

@@ -31,20 +31,15 @@ import {
 } from '../cache/cache-validity.js';
 import { linkedContentSignals } from './resolve-shared-dirs.js';
 import { computeIntegrityMapCore } from './compute-integrity.js';
-import {
-  assertAbsoluteFileNames,
-  assertWrittenToOutdir,
-  toOutputFiles,
-} from '../output/output-files.js';
-import { createBuildResultMap } from './build-result-map.js';
-import { isScript } from '../../utils/script-file.js';
+import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
+import { readBundleOutputs } from './read-bundle-outputs.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { fileURLToPath } from 'url';
 import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
 import type {
   EntryPoint,
   NFBuildAdapter,
-  NFBuildAdapterResult,
+  NFBundleResult,
 } from '../../domain/core/build-adapter.contract.js';
 import { adapterEntryPoints, getBuildAdapter } from './build-adapter.js';
 import { synthesizeCjsNamedExportsEntry, type ModuleEvaluator } from './synthesize-cjs-exports.js';
@@ -224,7 +219,7 @@ export async function bundleSharedCore(
     })
   );
 
-  let bundleResult: NFBuildAdapterResult[];
+  let bundleResult: NFBundleResult;
   let adapterData: unknown;
   try {
     bundleResult = await blamingPackage(() => deps.adapter.build(buildOptions.bundleName));
@@ -239,21 +234,15 @@ export async function bundleSharedCore(
   }
 
   // From here on, what the adapter wrote is not the package's fault, so no 'skip' hint.
-  assertAbsoluteFileNames(bundleResult);
-  assertWrittenToOutdir(
-    deps.io,
-    bundleResult.map(br => br.fileName),
-    bundleCache.dir
-  );
-  const entryFiles = createBuildResultMap(
+  const outputs = readBundleOutputs(
     bundleResult,
-    false,
     entryPoints.map(ep => ep.outName)
   );
-  // An adapter that names an entry itself marks it with `entry`; from here on it goes by that name.
-  for (const ep of entryPoints) ep.outName = path.basename(entryFiles[ep.outName]!);
+  const cachedFiles = bundleResult.outputs.map(output => path.basename(output.fileName));
+  assertWrittenToOutdir(deps.io, cachedFiles, bundleCache.dir);
+  // An adapter may name an entry itself; from here on it goes by that name.
+  for (const ep of entryPoints) ep.outName = path.basename(outputs.entries.get(ep.outName)!);
 
-  const cachedFiles = bundleResult.map(br => path.basename(br.fileName));
   // Re-key entry files (version-based names) to a hash of their final content, so a
   // changed bundle always gets a new name and never reuses a stale cached one.
   const entryStems = new Map(
@@ -261,19 +250,18 @@ export async function bundleSharedCore(
   );
   const renamed = finalizeSharedOutputs(
     deps.io,
-    cachedFiles,
     bundleCache.dir,
-    new Set(entryPoints.map(ep => ep.outName)),
+    entryPoints.map(ep => ep.outName),
+    outputs.chunks.map(chunk => path.basename(chunk)),
     entryStems,
     config.chunkNames
   );
-  applyRenames(bundleResult, entryPoints, renamed);
+  for (const ep of entryPoints) ep.outName = renamed.get(ep.outName) ?? ep.outName;
+  const persistedFiles = cachedFiles.map(file => renamed.get(file) ?? file);
 
   const outFileNames = entryPoints.map(ep => path.join(fullOutputPath, ep.outName));
 
   const result = buildResult(packageInfos, sharedBundles, outFileNames);
-
-  const persistedFiles = bundleResult.map(r => r.fileName.split(path.sep).pop() ?? r.fileName);
 
   // Must run after finalizeSharedOutputs so SRI matches the bytes copied to dist.
   const integrity = config.features.integrityHashes
@@ -381,32 +369,25 @@ function packagesKeepingAllSecondaries(
   return [...new Set(roots)];
 }
 
+// An asset is never rewritten or renamed, a script among them too.
 function finalizeSharedOutputs(
   io: IoPort,
-  cachedFiles: string[],
   bundleDir: string,
-  entries: Set<string>,
+  entries: string[],
+  chunks: string[],
   entryStems: Map<string, string>,
   chunkNames: ChunkNames
 ): Map<string, string> {
-  const sourceFiles = cachedFiles.filter(isScript);
-  const chunks = sourceFiles.filter(file => !entries.has(file));
   const chunkFiles = new Set(chunks);
 
-  for (const file of sourceFiles) {
+  for (const file of [...entries, ...chunks]) {
     rewriteChunkImportsCore(io, path.join(bundleDir, file), chunkFiles, chunkNames.importPrefix);
   }
 
   // Chunks are published under their file name, so the name has to say what the bytes are;
   // entries import them, so they are renamed first and hashed after.
   const renamed = new Map<string, string>();
-  const chunkRenames = renameChunksByContentCore(
-    io,
-    bundleDir,
-    chunks,
-    sourceFiles.filter(file => entries.has(file)),
-    chunkNames
-  );
+  const chunkRenames = renameChunksByContentCore(io, bundleDir, chunks, entries, chunkNames);
   for (const [file, target] of chunkRenames) {
     renamed.set(file, target);
     if (io.exists(path.join(bundleDir, `${target}.map`)))
@@ -420,24 +401,6 @@ function finalizeSharedOutputs(
   }
 
   return renamed;
-}
-
-function applyRenames(
-  bundleResult: NFBuildAdapterResult[],
-  entryPoints: EntryPoint[],
-  renamed: Map<string, string>
-): void {
-  if (renamed.size === 0) return;
-
-  for (const br of bundleResult) {
-    const next = renamed.get(path.basename(br.fileName));
-    if (next) br.fileName = path.join(path.dirname(br.fileName), next);
-  }
-
-  for (const ep of entryPoints) {
-    const next = renamed.get(ep.outName);
-    if (next) ep.outName = next;
-  }
 }
 
 function createOutName(
