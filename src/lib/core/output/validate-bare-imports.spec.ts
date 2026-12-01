@@ -544,6 +544,7 @@ describe('findUnresolvedImportsCore', () => {
 
     expect(result).toEqual({
       unresolved: [expect.objectContaining({ specifier: 'missing', importers: ['a.js', 'b.js'] })],
+      dangling: [],
       unparsable: [],
     });
   });
@@ -561,7 +562,63 @@ describe('findUnresolvedImportsCore', () => {
       CHUNK_PREFIX
     );
 
-    expect(result).toEqual({ unresolved: [], unparsable: [] });
+    expect(result).toEqual({ unresolved: [], dangling: [], unparsable: [] });
+  });
+
+  // A relative import the browser resolves against the importer: a name no published file has
+  // 404s, whether a rename missed the import or the adapter never reported the file.
+  it('reports a relative import, static or dynamic, that names no published file', () => {
+    const io = createMemoryIo().setFile(
+      out('a.js'),
+      "import './b.js'; import './gone.js'; export const l = () => import('./lazy.js');"
+    );
+
+    const { dangling } = findUnresolvedImportsCore(
+      io,
+      OUT,
+      browser('a.js', 'b.js'),
+      makeConfig(),
+      info(),
+      CHUNK_PREFIX
+    );
+
+    expect(dangling).toEqual([
+      { importer: 'a.js', specifier: './gone.js' },
+      { importer: 'a.js', specifier: './lazy.js' },
+    ]);
+  });
+
+  it('accepts relative imports of published files, assets included', () => {
+    const io = createMemoryIo().setFile(
+      out('a.js'),
+      "import './b.js'; import './a.css'; export const l = () => import('./b.js');"
+    );
+
+    const { dangling } = findUnresolvedImportsCore(
+      io,
+      OUT,
+      browser('a.js', 'b.js', 'a.css'),
+      makeConfig(),
+      info(),
+      CHUNK_PREFIX
+    );
+
+    expect(dangling).toEqual([]);
+  });
+
+  it.each(['./b.js?v=1', './b.js#y'])('accepts %s when b.js is published', specifier => {
+    const io = createMemoryIo().setFile(out('a.js'), `import '${specifier}';`);
+
+    const { dangling } = findUnresolvedImportsCore(
+      io,
+      OUT,
+      browser('a.js', 'b.js'),
+      makeConfig(),
+      info(),
+      CHUNK_PREFIX
+    );
+
+    expect(dangling).toEqual([]);
   });
 
   // Valid JS the lexer misreads: '/' after a block starts a regex, not a division.
@@ -637,6 +694,22 @@ describe('validateBareImports', () => {
     expect(() =>
       validateBareImports(config, fedOptions, fedInfo, [...files, ...browser('chunk-X.js')], FULL)
     ).toThrow(/1 bare import/);
+  });
+
+  it('fails a full build on a relative import that names no published file', () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const { config, fedOptions, fedInfo, files } = setup(false);
+    fs.writeFileSync(
+      path.join(fedOptions.workspaceRoot, 'dist', 'a.js'),
+      "export const b = () => import('./b.js');"
+    );
+
+    expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
+      /^1 relative import\(s\) name no published file\. See the errors above\.$/
+    );
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("'a.js' imports './b.js', which names no published file")
+    );
   });
 
   // Real files: the memory IO decodes with TextDecoder, which drops the BOM, while nodeIo keeps it

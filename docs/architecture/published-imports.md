@@ -9,11 +9,15 @@
   like a file path fails the build.
 - After `remoteEntry.json` is assembled, core reads every script the build wrote and checks each
   bare import against what `remoteEntry.json` declares, the keys of its owners' chunk maps and
-  `externals`. Each finding is one of three kinds, and one rule decides whether it fails or warns:
+  `externals`, and each relative import, resolved against its importer, against the files the
+  build reported. Each finding is one of four kinds, and one rule decides whether it fails or
+  warns:
   - an unresolved bare import warns, and fails the build with `features.strictImports`;
   - a chunk import (under the import prefix, `@nf-internal` by default) that no owner's chunk map
     lists fails a full build whatever `strictImports` says. Only the owner maps decide a chunk
     import: `externals`, however broad, never cover it;
+  - a relative import (static, dynamic or a re-export) that names no published file, once a
+    `?…` or `#…` suffix is stripped, fails a full build whatever `strictImports` says;
   - a script the check could not scan fails a full build whatever `strictImports` says.
 - A watch rebuild without `strictImports` only warns, for every kind, so the dev loop keeps
   running. The first build of a watch session is a full build and fails like any other; so does
@@ -40,6 +44,9 @@
   choice: the build adapter did not return the chunk, or a script no owner reaches imports it.
   Only a shared bundle can hold such a script: elsewhere core rewrites chunk imports in the
   entries alone.
+- A relative import that names no published file 404s in the browser, and nothing else sees it:
+  the output check reads only reported names. It catches a rename in core or an adapter that
+  missed an importer.
 - A script the check cannot scan is the only way the chunk-map walk misses an edge, so passing it
   would publish maps that may be incomplete.
 - Specifiers, not importers, are compared across rebuilds because chunks are named after their
@@ -60,7 +67,7 @@ Enforced by: `src/lib/core/output/validate-bare-imports.spec.ts`,
 `src/lib/config/validate-mappings.spec.ts`
 Issues: core#30, core#168, core#172, core#186, vitejs/vite#21036
 History: core#168 checked, warns; `features.strictImports` fails → 5.0 unlisted chunks and
-unscannable files fail every full build
+unscannable files fail every full build → 5.0 a dangling relative import fails every full build
 Related: [Externals](externals.md), [Shared packages](shared-packages.md),
 [Shared mappings](shared-mappings.md), [Output files](output-files.md),
 [Mapping imports](mapping-imports.md)

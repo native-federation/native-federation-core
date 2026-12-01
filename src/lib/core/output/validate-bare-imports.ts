@@ -10,7 +10,7 @@ import { isScript } from '../../utils/script-file.js';
 import { isInSkipList } from '../../config/default-skip-list.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
-import { readBareImports } from '../../utils/bare-specifier.js';
+import { readImports } from '../../utils/bare-specifier.js';
 import { matchesExternal } from '../../utils/path-patterns.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
@@ -25,10 +25,12 @@ interface UnresolvedImport {
 
 export interface BareImportScan {
   unresolved: UnresolvedImport[];
+  // A relative import that names no published file: the browser would 404 on it.
+  dangling: { importer: string; specifier: string }[];
   unparsable: { fileName: string; error: string }[];
 }
 
-type FindingKind = UnresolvedImport['kind'] | 'unparsable';
+type FindingKind = UnresolvedImport['kind'] | 'dangling' | 'unparsable';
 
 interface Finding {
   kind: FindingKind;
@@ -94,11 +96,19 @@ export function validateBareImports(
 const PROBLEM: Record<FindingKind, (count: number) => string> = {
   unresolved: n => `${n} bare import(s) cannot be resolved from remoteEntry.json`,
   'unlisted-chunk': n => `${n} chunk(s) not listed in remoteEntry.json`,
+  dangling: n => `${n} relative import(s) name no published file`,
   unparsable: n => `${n} file(s) could not be scanned`,
 };
 
-function toFindings({ unresolved, unparsable }: BareImportScan): Finding[] {
+function toFindings({ unresolved, dangling, unparsable }: BareImportScan): Finding[] {
   return [
+    ...dangling.map(({ importer, specifier }) => ({
+      kind: 'dangling' as const,
+      specifier: `${importer} ${specifier}`,
+      message:
+        `'${importer}' imports '${specifier}', which names no published file. The build adapter ` +
+        'did not report it, or a rename missed the import; report this to your build adapter.',
+    })),
     ...unparsable.map(({ fileName, error }) => ({
       kind: 'unparsable' as const,
       message:
@@ -126,6 +136,8 @@ export function findUnresolvedImportsCore(
   const declared = declaredSpecifiers(federationInfo);
   const isChunkImport = (specifier: string) => specifier.startsWith(importPrefix + '/');
   const importersBySpecifier = new Map<string, string[]>();
+  const published = new Set(files.map(f => f.fileName));
+  const dangling: BareImportScan['dangling'] = [];
   const unparsable: BareImportScan['unparsable'] = [];
 
   for (const file of files.filter(f => isScript(f.fileName))) {
@@ -133,14 +145,22 @@ export function findUnresolvedImportsCore(
     // validateOutputFiles has reported it.
     if (!io.exists(filePath)) continue;
 
-    let specifiers: string[];
+    let imports: ReturnType<typeof readImports>;
     try {
-      specifiers = readBareImports(io, filePath, file.fileName);
+      imports = readImports(io, filePath, file.fileName);
     } catch (e) {
       unparsable.push({ fileName: file.fileName, error: (e as Error).message });
       continue;
     }
-    for (const specifier of specifiers) {
+    for (const specifier of imports.relative) {
+      // The browser fetches `./x.js?v=1#y` as the file `x.js`.
+      const target = path.posix.join(
+        path.posix.dirname(file.fileName),
+        specifier.replace(/[?#].*$/, '')
+      );
+      if (!published.has(target)) dangling.push({ importer: file.fileName, specifier });
+    }
+    for (const specifier of imports.bare) {
       if (declared.has(specifier)) continue;
       // Only the owner maps decide a chunk import; see docs/architecture/published-imports.md.
       const userImport = !isChunkImport(specifier);
@@ -159,7 +179,7 @@ export function findUnresolvedImportsCore(
       const kind = isChunkImport(specifier) ? 'unlisted-chunk' : 'unresolved';
       return { kind, specifier, importers, reason: explain(specifier, kind, config, declared) };
     });
-  return { unresolved, unparsable };
+  return { unresolved, dangling, unparsable };
 }
 
 function declaredSpecifiers(federationInfo: DenseFederationInfo): Set<string> {
