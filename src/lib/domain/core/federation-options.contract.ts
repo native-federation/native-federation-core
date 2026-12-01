@@ -6,9 +6,7 @@ export interface FederationOptions {
   outputPath: string;
   federationConfig: string;
   projectName?: string;
-  cacheExternalArtifacts?: boolean;
   tsConfig?: string;
-  verbose?: boolean;
   dev?: boolean;
   packageJson?: string;
   entryPoints?: string[];
@@ -19,5 +17,4 @@ export interface NormalizedFederationOptions<TBundlerCache = unknown> extends Fe
   federationCache: FederationCache<TBundlerCache>;
   entryPoints: string[];
   projectName: string;
-  cacheExternalArtifacts: boolean;
 }

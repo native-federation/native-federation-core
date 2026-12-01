@@ -305,7 +305,7 @@ lifetime.
 1. Check `federation.config.mjs` configuration
 2. Verify externals are properly excluded
 3. Check the shared cache in `node_modules/.cache/native-federation`
-4. Enable verbose logging in `federationBuilder.init({ options: { verbose: true } })`
+4. Enable verbose logging with `setLogLevel('verbose')` (`./internal`) before `federationBuilder.init()`
 5. Look at generated `remoteEntry.json` files
 6. Check the import map in browser DevTools
 

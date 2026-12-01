@@ -96,7 +96,6 @@ describe('normalizeFederationOptionsCore', () => {
     expect(result.config).toBe(config);
     expect(result.options.entryPoints).toEqual(['./src/comp.ts']);
     expect(result.options.projectName).toBe('my_app');
-    expect(result.options.cacheExternalArtifacts).toBe(true);
     expect(result.options.federationCache).toEqual({
       ...cache,
       cachePath: path.join('/cache', 'my_app'),

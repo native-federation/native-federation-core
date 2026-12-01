@@ -25,6 +25,7 @@ const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   checksum: 'abc',
   externals: [],
   files: [],
+  externalImports: [],
   ...over,
 });
 
@@ -355,7 +356,6 @@ describe('getChecksum parity with bundleShared', () => {
         federationCache: { externals: [], bundlerCache: undefined, cachePath: '/cache' },
         entryPoints: [],
         projectName: 'app',
-        cacheExternalArtifacts: true,
       },
       externals,
       { platform: 'browser', bundleName: 'browser-shared', chunks: true }

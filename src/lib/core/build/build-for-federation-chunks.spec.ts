@@ -149,14 +149,13 @@ function makeConfig() {
   return config;
 }
 
-function makeFedOptions(cacheExternalArtifacts = false): NormalizedFederationOptions {
+function makeFedOptions(): NormalizedFederationOptions {
   return {
     workspaceRoot,
     outputPath: 'dist',
     federationConfig: 'federation.config.js',
     projectName: 'mfe',
     entryPoints: [],
-    cacheExternalArtifacts,
     federationCache: createFederationCache(path.join(workspaceRoot, '.cache')),
   };
 }
@@ -396,11 +395,11 @@ describe('buildForFederation — published chunk closures', () => {
   // A cache hit skips the adapter for shared bundles, so everything published about them comes from
   // the cache entry and the files it copies back.
   it('publishes the same remoteEntry.json from a warm shared cache', async () => {
-    const cold = await build(makeFedOptions(true));
+    const cold = await build(makeFedOptions());
     fs.rmSync(dist, { recursive: true });
     fs.mkdirSync(dist);
 
-    const warm = await build(makeFedOptions(true));
+    const warm = await build(makeFedOptions());
 
     expect(warm.adapter.calls.setup.map(s => s.name)).not.toContain('browser-shared');
     expect(warm.published).toEqual(cold.published);
@@ -409,7 +408,7 @@ describe('buildForFederation — published chunk closures', () => {
   // Layout 2 cached a bundle name on every record and a chunk list per bundle. Under the same minor
   // such an entry must be purged, never replayed onto the wire.
   it('publishes the same remoteEntry.json after a cache layout purge', async () => {
-    const cold = await build(makeFedOptions(true));
+    const cold = await build(makeFedOptions());
     const cache = path.join(workspaceRoot, '.cache');
     for (const file of fs.readdirSync(cache).filter(f => f.endsWith('.meta.json'))) {
       const meta = JSON.parse(fs.readFileSync(path.join(cache, file), 'utf-8'));
@@ -423,7 +422,7 @@ describe('buildForFederation — published chunk closures', () => {
     fs.rmSync(dist, { recursive: true });
     fs.mkdirSync(dist);
 
-    const purged = await build(makeFedOptions(true));
+    const purged = await build(makeFedOptions());
 
     expect(purged.adapter.calls.setup.map(s => s.name)).toContain('browser-shared');
     expect(purged.published).toEqual(cold.published);

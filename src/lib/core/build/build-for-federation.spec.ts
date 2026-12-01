@@ -112,7 +112,6 @@ function makeFedOptions(
     federationConfig: 'federation.config.js',
     projectName: 'app',
     entryPoints: [],
-    cacheExternalArtifacts: false,
     federationCache: {
       externals: [],
       bundlerCache: {},

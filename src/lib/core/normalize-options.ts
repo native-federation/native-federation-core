@@ -105,7 +105,6 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
     ...(packageJson && { packageJson }),
     entryPoints: options.entryPoints ?? Object.values(config.exposes ?? {}).map(e => e.file),
     projectName,
-    cacheExternalArtifacts: options.cacheExternalArtifacts ?? true,
     federationCache,
   };
 

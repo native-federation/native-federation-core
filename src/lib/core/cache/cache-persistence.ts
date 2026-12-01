@@ -147,7 +147,7 @@ export type CacheMetadata = {
   files: string[];
   // Checked on a hit against the current plan (cache-validity.ts).
   builtExternals?: string[];
-  externalImports?: string[];
+  externalImports: string[];
   adapterData?: unknown;
 };
 

@@ -6,6 +6,7 @@
 
 - Each shared bundle is cached on disk per project (the code calls this the externals cache), in a
   folder of its own, and copied into the output directory on a hit.
+- No switch turns the cache off. A wrong cache is fixed by deleting the cache folder.
 - The key covers everything that changes the bytes: the shared packages and their resolved
   versions, the core version, the relevant config and flags, and an identity the adapter declares
   (`externalsCacheKey`).
@@ -35,6 +36,8 @@
 
 ## Rejected
 
+- A switch that turns the cache off (`cacheExternalArtifacts`): the uncached path was a second
+  build path to keep correct, and deleting the folder already fixes a wrong cache.
 - Core reading bundler options itself: it breaks build-tool agnosticism.
 - Adapters owning the cache: every adapter would duplicate the key and the persistence.
 
@@ -48,5 +51,6 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/rebuild-affected-externals.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`
 Issues: core#103, core#113, core#152, core#154, core#179, core#190
+History: cache off with `cacheExternalArtifacts: false` → 5.0 no switch
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

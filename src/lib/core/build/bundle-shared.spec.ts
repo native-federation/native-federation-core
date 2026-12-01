@@ -128,7 +128,6 @@ function makeFedOptions(
     federationCache: { externals: [], bundlerCache: undefined, cachePath: '/cache' },
     entryPoints: [],
     projectName: 'app',
-    cacheExternalArtifacts: false,
     ...overrides,
   };
 }
@@ -189,7 +188,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
       },
     };
-    const fedOptions = makeFedOptions({ outputPath: '/out/dist', cacheExternalArtifacts: true });
+    const fedOptions = makeFedOptions({ outputPath: '/out/dist' });
     const run = (adapter: FakeBuildAdapter) =>
       bundleSharedCore(
         { io: mem, repo: emptyRepo, adapter },
@@ -232,7 +231,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { io: mem, repo: emptyRepo, adapter },
         fooBundle,
         makeConfig(),
-        makeFedOptions({ cacheExternalArtifacts: true }),
+        makeFedOptions(),
         [],
         BUILD_OPTIONS
       );
@@ -382,7 +381,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         .setFile('/ws/node_modules/bar/package.json', '{"version":"1.0.0"}')
         .setFile('/ws/node_modules/baz/package.json', '{"version":"1.0.0"}');
       const repo = createPackageJsonRepository(mem);
-      const fedOptions = makeFedOptions({ cacheExternalArtifacts: true });
+      const fedOptions = makeFedOptions();
       const run = (planExternals: string[], userExternals: string[] = [], body = 'export {};') => {
         const adapter = createFakeBuildAdapter({ io: mem, contents: () => body });
         return bundleSharedCore(
@@ -440,11 +439,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const { mem, run } = setup();
       expect(await run([])).toBe(1);
       const metaFile = path.join('/cache', 'browser-foo.meta.json');
-      const {
-        builtExternals: _b,
-        externalImports: _i,
-        ...legacy
-      } = JSON.parse(mem.readText(metaFile));
+      const { builtExternals: _b, ...legacy } = JSON.parse(mem.readText(metaFile));
       mem.writeText(metaFile, JSON.stringify(legacy));
       expect(await run([])).toBe(1);
       expect(await run([])).toBe(0);
@@ -866,7 +861,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       { io: mem, repo: repoAtVersion(version), adapter },
       sharedBundles,
       makeConfig(),
-      makeFedOptions({ cacheExternalArtifacts: true }),
+      makeFedOptions(),
       [],
       buildOptions
     );
@@ -1009,7 +1004,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { io: mem, repo: linkedAt(dir), adapter },
         fooWith(),
         makeConfig(),
-        makeFedOptions({ cacheExternalArtifacts: true }),
+        makeFedOptions(),
         [],
         BUILD_OPTIONS
       );
@@ -1093,7 +1088,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { io: mem, repo, adapter: createFakeBuildAdapter({ io: mem }) },
         sharedBundles,
         makeConfig(),
-        makeFedOptions({ cacheExternalArtifacts: true }),
+        makeFedOptions(),
         [],
         BUILD_OPTIONS
       );
@@ -1202,7 +1197,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       chunkText: string,
       opts: {
         integrityHashes?: boolean;
-        cache?: boolean;
         platform?: 'browser' | 'node';
         asset?: boolean;
         entryText?: string;
@@ -1236,7 +1230,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         fooWith(),
         config,
-        makeFedOptions({ cacheExternalArtifacts: !!opts.cache }),
+        makeFedOptions(),
         [],
         { ...BUILD_OPTIONS, chunks: opts.chunks ?? true, platform: opts.platform ?? 'browser' }
       );
@@ -1364,7 +1358,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       'reports the same files and integrity on a cache hit as on the fresh build (%s)',
       async platform => {
         const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-        const opts = { integrityHashes: true, cache: true, platform };
+        const opts = { integrityHashes: true, platform };
 
         const fresh = await chunkedBuild(mem, 'export const a = 1;\n', opts);
         const cached = await chunkedBuild(mem, 'export const a = 1;\n', opts);
@@ -1486,7 +1480,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
     it('recomputes the same integrity on a cache hit whose metadata has none', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-      const opts = { integrityHashes: true, cache: true };
+      const opts = { integrityHashes: true };
       const fresh = await chunkedBuild(mem, 'export const a = 1;\n', opts);
       const metaFile = path.join('/cache', 'shared.meta.json');
       const { integrity: _dropped, ...meta } = JSON.parse(mem.readText(metaFile));
@@ -1557,7 +1551,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         fooWith(),
         makeConfig(),
-        makeFedOptions({ cacheExternalArtifacts: true }),
+        makeFedOptions(),
         [],
         BUILD_OPTIONS
       );
