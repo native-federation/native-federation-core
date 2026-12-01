@@ -579,20 +579,8 @@ describe('createMappingImportResolverCore', () => {
   });
 });
 
-describe('createMappingImportResolverCore — misuse', () => {
+describe('createMappingImportResolverCore — warnings', () => {
   const APP = f('apps/host/src/app.component.ts');
-
-  // Passing the config from `withNativeFederation` instead of the normalized one is silent
-  // otherwise: a wildcard key resolves to no file, so every mapping simply declines.
-  it('warns when handed an unexpanded wildcard mapping', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const io = createMemoryIo().setFile(f('libs/ui/src/index.ts'), `export class Ui {}`);
-
-    createMappingImportResolverCore({ [f('libs/*/src/index.ts')]: '@myorg/*' }, io);
-
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('unexpanded wildcard'));
-    warn.mockRestore();
-  });
 
   it('says nothing for an expanded set', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);

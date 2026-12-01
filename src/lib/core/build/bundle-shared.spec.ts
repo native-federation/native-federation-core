@@ -208,6 +208,35 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(entryPoints.map(ep => ep.outName)).not.toContain(result.externals[0]!.outFileName);
   });
 
+  // A shared package never imports into a workspace lib, so it gets no mapping resolver.
+  it('passes no mapping resolver, even when the config maps something', async () => {
+    const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+    const adapter = createFakeBuildAdapter({ io: mem });
+    const config = { ...makeConfig(), sharedMappings: { '/ws/libs/a/index.ts': '@org/a' } };
+
+    await bundleSharedCore(
+      { io: mem, repo: emptyRepo, adapter },
+      {
+        foo: {
+          singleton: true,
+          strictVersion: false,
+          requiredVersion: '^1.0.0',
+          version: '1.0.0',
+          chunks: false,
+          platform: 'browser',
+          build: 'default',
+          packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
+        },
+      },
+      config,
+      makeFedOptions(),
+      [],
+      BUILD_OPTIONS
+    );
+
+    expect(adapter.calls.setup[0]!.options).not.toHaveProperty('resolveMappingImport');
+  });
+
   // core#156: path.join nested an absolute outputPath under workspaceRoot (/ws/out/dist).
   it('copies to an absolute outputPath on both the fresh and the cached path', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');

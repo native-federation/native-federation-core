@@ -2,6 +2,7 @@ import * as path from 'path';
 import * as ts from 'typescript';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
+import type { ResettableMappingResolver } from '../domain/core/federation-cache.contract.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
@@ -287,46 +288,26 @@ export function mappingExportNames(filePath: string, io: FileReaderPort = nodeIo
   return new Set(session.exports(filePath, { complete: false })?.keys() ?? []);
 }
 
-/** The specifier to rewrite the import onto, or `null` to leave it alone. */
-export interface MappingImportResolver {
-  (importedFile: string, importerFile: string): string | null;
-
-  /** Call where a build starts: a plugin outlives a rebuild, so its program would go stale. */
-  reset(): void;
+// Undefined when nothing is mapped, so an adapter installs no hook.
+export function mappingImportResolverFor(
+  sharedMappings: PathToImport,
+  io: FileReaderPort
+): ResettableMappingResolver | undefined {
+  return Object.keys(sharedMappings).length > 0
+    ? createMappingImportResolverCore(sharedMappings, io)
+    : undefined;
 }
 
-/**
- * Is a relative import landing inside a mapped lib expressible through that mapping's entry
- * point? Adapters keep the bundler hook; see PR #133 for why this decides it rather than them.
- *
- * `sharedMappings` must be post-`normalizeOptions`, expanded *and* pruned: an unexpanded key
- * warns, an unpruned one cannot be detected and rewrites onto an unpublished specifier. Pass
- * paths as the bundler reports them: the resolver realpaths their directories itself.
- *
- * App builds only: where the mappings are themselves the entry points every call is a
- * self-import, so nothing rewrites and the program is never built.
- */
-export function createMappingImportResolver(sharedMappings: PathToImport): MappingImportResolver {
-  return createMappingImportResolverCore(sharedMappings, nodeIo);
-}
-
+// Takes the pruned mappings: an unpruned key rewrites onto an unpublished specifier; see
+// docs/architecture/mapping-imports.md.
 export function createMappingImportResolverCore(
   sharedMappings: PathToImport,
   io: FileReaderPort,
   backing: MappingResolverBacking = inCoreBacking(io)
-): MappingImportResolver {
+): ResettableMappingResolver {
   const aliases: Record<string, string[]> = {};
   for (const [mappedPath, importName] of Object.entries(sharedMappings)) {
     (aliases[importName] ??= []).push(mappedPath);
-  }
-
-  const unexpanded = Object.keys(sharedMappings).filter(key => key.includes('*'));
-  if (unexpanded.length > 0) {
-    logger.warn(
-      `Mapping resolver got ${unexpanded.length} unexpanded wildcard mapping(s), which cannot ` +
-        `match anything: ${unexpanded.slice(0, 3).join(', ')}. Pass the 'sharedMappings' that ` +
-        `'normalizeFederationOptions' leaves on the config, which has them expanded.`
-    );
   }
 
   // A key may name a directory rather than a barrel file, so it resolves like an import would.
@@ -417,7 +398,7 @@ export function createMappingImportResolverCore(
     );
   };
 
-  const resolveImport: MappingImportResolver = (importedFile, importerFile) => {
+  const resolveImport = (importedFile: string, importerFile: string): string | null => {
     const { root, mappings, session } = (resolved ??= resolveMappings());
 
     // Both checks below are prefix tests, which an unnormalized `..` into a mapped lib slips past.
@@ -466,11 +447,11 @@ export function createMappingImportResolverCore(
   };
 
   // The next lookup starts a new session.
-  resolveImport.reset = () => {
+  const reset = () => {
     resolved = null;
     warned.clear();
     realDirs.clear();
   };
 
-  return resolveImport;
+  return Object.assign(resolveImport, { reset });
 }

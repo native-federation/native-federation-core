@@ -1,4 +1,9 @@
 import type { IntegrityMap, OutputFile, SharedInfo } from './federation-info.contract.js';
+import type { MappingImportResolver } from './build-adapter.contract.js';
+
+// Core resets it at the start of every run: a bundler context outlives the run, so its session
+// would go stale.
+export type ResettableMappingResolver = MappingImportResolver & { reset(): void };
 
 // Core's build state across the runs of one init; core creates it in normalize.
 export type FederationCache = {
@@ -12,6 +17,8 @@ export type FederationCache = {
   artifactFiles?: OutputFile[];
   // Core-owned: set while a shared bundle run is in flight, and left set when it fails.
   sharedRunIncomplete?: boolean;
+  // Core-owned: the resolver mapping and exposed bundles were set up with, reset every run.
+  mappingResolver?: ResettableMappingResolver;
   // `<cacheRoot>/<name>`: core owns this folder and may empty it.
   cachePath: string;
 };

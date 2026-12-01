@@ -22,6 +22,7 @@ export type {
 export type {
   EntryPoint,
   ExternalsCacheKey,
+  MappingImportResolver,
   NFBundleOptions,
   /** @deprecated Renamed to `NFBundleOptions`. */
   NFBuildAdapterOptions,

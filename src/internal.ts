@@ -33,7 +33,3 @@ export { linkedSharedDirs, sharedMappingDirs } from './lib/core/build/resolve-sh
 export { isUnderDir, isUnderAnyDir } from './lib/utils/path-patterns.js';
 // For an adapter whose bundler does not read `external` the way core does.
 export { matchesExternal } from './lib/utils/path-patterns.js';
-export {
-  createMappingImportResolver,
-  type MappingImportResolver,
-} from './lib/config/mapping-imports.js';

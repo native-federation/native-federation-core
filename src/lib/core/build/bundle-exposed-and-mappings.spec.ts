@@ -16,6 +16,7 @@ import type { NormalizedFederationOptions } from '../../domain/core/federation-o
 import type { ArtifactInfo } from '../../domain/core/federation-info.contract.js';
 import type {
   EntryPoint,
+  MappingImportResolver,
   NFBuildAdapter,
   NFBuildAdapterOptions,
   NFBundleOptions,
@@ -1092,6 +1093,74 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(adapter.calls.build.at(-1)!.modifiedFiles).toEqual(['/ws/src/x.ts']);
   });
 
+  // One resolver per cache, which normalize creates on every init, and one session per run.
+  describe('the mapping resolver', () => {
+    const mapped = () =>
+      makeConfig({
+        exposes: { './Comp': { file: './src/comp.ts' } },
+        sharedMappings: { '/ws/libs/a/index.ts': '@org/a', '/ws/libs/b/index.ts': '@org/b' },
+        sharedMappingsConfig: {
+          '@org/b': { singleton: true, strictVersion: false, build: 'separate' },
+        },
+      });
+
+    it('hands every mapping and exposed bundle the one resolver core holds', async () => {
+      const adapter = createFakeBuildAdapter();
+      const fedOptions = makeFedOptions();
+
+      await bundleExposedAndMappingsCore({ adapter }, mapped(), fedOptions, []);
+
+      const resolvers = adapter.calls.setup.map(c => c.options.resolveMappingImport);
+      expect(adapter.calls.setup.map(c => c.options.kind)).toEqual([
+        'mapping',
+        'mapping',
+        'exposed',
+      ]);
+      expect(resolvers[0]).toBeTypeOf('function');
+      expect(new Set(resolvers)).toEqual(new Set([fedOptions.federationCache.mappingResolver]));
+    });
+
+    it('passes none when nothing is mapped', async () => {
+      const adapter = createFakeBuildAdapter();
+      const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
+      const fedOptions = makeFedOptions();
+
+      await bundleExposedAndMappingsCore({ adapter }, config, fedOptions, []);
+
+      expect(adapter.calls.setup[0]!.options.resolveMappingImport).toBeUndefined();
+      expect(fedOptions.federationCache.mappingResolver).toBeUndefined();
+    });
+
+    it('keeps the resolver on a rebuild and starts its session anew on every run', async () => {
+      const adapter = createFakeBuildAdapter();
+      const fedOptions = makeFedOptions();
+      await bundleExposedAndMappingsCore({ adapter }, mapped(), fedOptions, []);
+      const resolver = fedOptions.federationCache.mappingResolver!;
+      const reset = vi.spyOn(resolver, 'reset');
+
+      await bundleExposedAndMappingsCore({ adapter }, mapped(), fedOptions, [], ['/ws/x.ts']);
+      await bundleExposedAndMappingsCore({ adapter }, mapped(), fedOptions, [], ['/ws/x.ts']);
+
+      expect(fedOptions.federationCache.mappingResolver).toBe(resolver);
+      expect(reset).toHaveBeenCalledTimes(2);
+    });
+
+    // A full build sets every context up again with the same function; its session still starts
+    // anew. The cache, and with it the resolver, is new on every init.
+    it('hands a later full build the same resolver, reset', async () => {
+      const adapter = createFakeBuildAdapter();
+      const fedOptions = makeFedOptions();
+
+      await bundleExposedAndMappingsCore({ adapter }, mapped(), fedOptions, []);
+      const resolver = fedOptions.federationCache.mappingResolver!;
+      const reset = vi.spyOn(resolver, 'reset');
+      await bundleExposedAndMappingsCore({ adapter }, mapped(), fedOptions, []);
+
+      expect(adapter.calls.setup.at(-1)!.options.resolveMappingImport).toBe(resolver);
+      expect(reset).toHaveBeenCalledOnce();
+    });
+  });
+
   it('throws before invoking the adapter when the signal is already aborted', async () => {
     const controller = new AbortController();
     controller.abort();
@@ -1394,12 +1463,30 @@ describe('mapping output with declared packages', () => {
 describe('per-bundle options types', () => {
   it('hold what one bundle needs and nothing else', () => {
     expectTypeOf<keyof NFBundleOptions>().toEqualTypeOf<
-      'kind' | 'entryPoints' | 'external' | 'outdir' | 'chunks' | 'hash' | 'platform'
+      | 'kind'
+      | 'entryPoints'
+      | 'external'
+      | 'resolveMappingImport'
+      | 'outdir'
+      | 'chunks'
+      | 'hash'
+      | 'platform'
     >();
     expectTypeOf<keyof EntryPoint>().toEqualTypeOf<'fileName' | 'outName'>();
     expectTypeOf<NFBundleOptions['external']>().toEqualTypeOf<readonly string[]>();
     expectTypeOf<NFBundleOptions['platform']>().toEqualTypeOf<'browser' | 'node' | undefined>();
     expectTypeOf<Parameters<NFBuildAdapter['setup']>[1]>().toEqualTypeOf<NFBundleOptions>();
+  });
+
+  // Core owns the resolver's lifetime, so the adapter's type has no reset().
+  it('pass the mapping resolver as a call signature only', () => {
+    expectTypeOf<NFBundleOptions['resolveMappingImport']>().toEqualTypeOf<
+      MappingImportResolver | undefined
+    >();
+    expectTypeOf<MappingImportResolver>().toEqualTypeOf<
+      (importedFile: string, importerFile: string) => string | null
+    >();
+    expectTypeOf<MappingImportResolver>().not.toHaveProperty('reset');
   });
 
   // The adapter holds compile context and its bundler cache; core's cache is its own.

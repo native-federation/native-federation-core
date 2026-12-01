@@ -55,6 +55,10 @@ export interface EntryPoint {
 
 export type NFBundleKind = 'shared' | 'mapping' | 'exposed';
 
+// The specifier to rewrite a relative import onto, or `null` to leave it alone. Pass paths as the
+// bundler reports them.
+export type MappingImportResolver = (importedFile: string, importerFile: string) => string | null;
+
 // What one bundle needs. Compile context (tsconfig, dev, watch) and bundler caches belong to the
 // adapter: take them when the adapter is created.
 export interface NFBundleOptions {
@@ -63,6 +67,9 @@ export interface NFBundleOptions {
   entryPoints: EntryPoint[];
   // Read as matchesExternal does, relative imports too; a match stays as written, never resolved.
   external: readonly string[];
+  // Mapping and exposed bundles, when the config maps anything. Keep the function for the life of
+  // the context: core starts its session anew at the start of every run.
+  resolveMappingImport?: MappingImportResolver;
   outdir: string;
   chunks?: boolean;
   hash: boolean;

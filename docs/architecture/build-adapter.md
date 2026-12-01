@@ -24,9 +24,13 @@
   import rewriting, content naming, integrity, `remoteEntry.json`. An `NFBuildAdapter` does the
   bundling.
 - `setup` receives what one bundle needs, `NFBundleOptions`: its `kind`, copies of its entry
-  points (`fileName` and `outName`, sorted by `outName`), `external`, `outdir`, `chunks`, `hash`
-  and `platform`. Compile context (the tsconfig, dev mode) and the bundler's own caches belong to
-  the adapter, which takes them when it is created.
+  points (`fileName` and `outName`, sorted by `outName`), `external`, the mapping resolver,
+  `outdir`, `chunks`, `hash` and `platform`. Compile context (the tsconfig, dev mode) and the
+  bundler's own caches belong to the adapter, which takes them when it is created.
+- Core builds the mapping import resolver and passes it as `resolveMappingImport`; the adapter
+  only calls it from its resolve hook (see [Mapping imports](mapping-imports.md)). Core rebuilds a
+  bundle's context only through `build`: a context the bundler rebuilds on its own (its own watch
+  mode) keeps answering from the run it was last built in.
 - Core owns its cache. The adapter passes the folder as `cacheRoot` and never a cache object; core
   keeps its files under `<cacheRoot>/<name>` and may empty that folder. An adapter keeps its own
   compiler caches in a folder it names outside it (see [Shared cache](shared-cache.md)).
@@ -85,9 +89,9 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/federation-builder.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`
-Issues: core#200, core#203, core#204, core#218, core#219
+Issues: core#200, core#203, core#204, core#218, core#219, core#226, core#227
 History: `FederationOptions`, a positional cache and `NFAdapterInput`, `init` resolving to nothing
 → 5.0 one `NFAdapterOptions` object, `init` resolving to the builder → 5.0 `NFBundleOptions`,
-`cacheRoot` instead of a cache object
+`cacheRoot` instead of a cache object, core passes the mapping resolver
 Related: [Externals](externals.md), [Output files](output-files.md),
-[Shared cache](shared-cache.md), [Chunks](chunks.md)
+[Shared cache](shared-cache.md), [Chunks](chunks.md), [Mapping imports](mapping-imports.md)

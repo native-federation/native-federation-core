@@ -105,3 +105,92 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     expect(fs.existsSync(path.join(workspaceRoot, '.cache', 'mfe1'))).toBe(true);
   });
 });
+
+// A rebuild calls build without setup, so a context keeps the resolver it was
+// set up with. Core starts that resolver's session anew on every run, or it would answer from the
+// barrel as the full build read it.
+describe('federationBuilder: the mapping resolver across runs', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-resolver-'));
+    fs.mkdirSync(path.join(workspaceRoot, 'dist'));
+    fs.mkdirSync(path.join(workspaceRoot, 'src'));
+    fs.mkdirSync(path.join(workspaceRoot, 'libs/ui'), { recursive: true });
+    fs.writeFileSync(path.join(workspaceRoot, 'src/home.ts'), 'export const home = 1;\n');
+    fs.writeFileSync(path.join(workspaceRoot, 'libs/ui/index.ts'), `export * from './a';\n`);
+    fs.writeFileSync(path.join(workspaceRoot, 'libs/ui/a.ts'), 'export class A {}\n');
+    fs.writeFileSync(path.join(workspaceRoot, 'libs/ui/b.ts'), 'export class B {}\n');
+    for (const level of ['info', 'notice', 'measure', 'warn', 'debug'] as const) {
+      vi.spyOn(logger, level).mockImplementation(() => undefined);
+    }
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(workspaceRoot, { recursive: true, force: true });
+  });
+
+  const init = async (sharedMappings: Record<string, string>) => {
+    writeConfig({ sharedMappings });
+    const { federationBuilder } = await import('./federation-builder.js');
+    const adapter = createFakeBuildAdapter({ io: nodeIo });
+    const fb = await federationBuilder.init({
+      options: { workspaceRoot, outputPath: 'dist', federationConfig: 'federation.config.mjs' },
+      adapter,
+    });
+    return { fb, adapter };
+  };
+
+  it('answers from an edited barrel after fb.build({ modifiedFiles })', async () => {
+    const barrel = path.join(workspaceRoot, 'libs/ui/index.ts');
+    const { fb, adapter } = await init({ [barrel]: '@org/ui' });
+    const app = path.join(workspaceRoot, 'src/home.ts');
+
+    await fb.build();
+    const exposed = adapter.calls.setup.find(c => c.options.kind === 'exposed')!;
+    const resolve = exposed.options.resolveMappingImport!;
+    expect(resolve(path.join(workspaceRoot, 'libs/ui/b'), app)).toBeNull();
+
+    fs.writeFileSync(barrel, `export * from './a';\nexport * from './b';\n`);
+    await fb.build({ modifiedFiles: [barrel] });
+
+    expect(resolve(path.join(workspaceRoot, 'libs/ui/b'), app)).toBe('@org/ui');
+  });
+
+  // Each call starts a session of its own, so a resolver taken after an edit reads the edit while
+  // one taken before keeps its first answer.
+  it('hands out a fresh resolver per call', async () => {
+    const barrel = path.join(workspaceRoot, 'libs/ui/index.ts');
+    const { fb } = await init({ [barrel]: '@org/ui' });
+    const app = path.join(workspaceRoot, 'src/home.ts');
+    const b = path.join(workspaceRoot, 'libs/ui/b');
+
+    const first = fb.createMappingImportResolver()!;
+    expect(first(b, app)).toBeNull();
+    fs.writeFileSync(barrel, `export * from './a';\nexport * from './b';\n`);
+    const second = fb.createMappingImportResolver()!;
+
+    expect(second(b, app)).toBe('@org/ui');
+    expect(first(b, app)).toBeNull();
+  });
+
+  // An adapter installs no hook then, as it gives its bundles none.
+  it('hands out none when nothing is mapped', async () => {
+    const { fb, adapter } = await init({});
+
+    await fb.build();
+
+    expect(fb.createMappingImportResolver()).toBeUndefined();
+    expect(adapter.calls.setup.map(c => c.options)).not.toContainEqual(
+      expect.objectContaining({ resolveMappingImport: expect.anything() })
+    );
+  });
+
+  it('throws when asked for a resolver before init', async () => {
+    const { federationBuilder } = await import('./federation-builder.js');
+
+    expect(() => federationBuilder.createMappingImportResolver()).toThrow(
+      'Call federationBuilder.init before createMappingImportResolver.'
+    );
+  });
+});

@@ -26,6 +26,7 @@ import type { ChunkNames } from '../../domain/core/chunk.js';
 import { renameChunksByContentCore } from './rename-chunks-by-content.js';
 import { adapterEntryPoints, getBuildAdapter } from './build-adapter.js';
 import { planMappingBundles } from './mapping-bundle-plan.js';
+import { mappingImportResolverFor } from '../../config/mapping-imports.js';
 import { mappingRecord, type MappingRecord } from './mapping-record.js';
 import {
   assertAbsoluteFileNames,
@@ -110,6 +111,13 @@ export async function bundleExposedAndMappingsCore(
 
   const hash = !fedOptions.dev;
 
+  // A rebuild calls build without setup, so a context keeps the resolver it was set up with; each
+  // run starts its session anew. See docs/architecture/mapping-imports.md.
+  const cache = fedOptions.federationCache;
+  cache.mappingResolver ??= mappingImportResolverFor(config.sharedMappings, io);
+  const resolveMappingImport = cache.mappingResolver;
+  resolveMappingImport?.reset();
+
   const runBuild = async (
     bundleName: string,
     entryPoints: EntryPoint[],
@@ -125,6 +133,7 @@ export async function bundleExposedAndMappingsCore(
           kind,
           entryPoints: adapterEntryPoints(entryPoints),
           external: externals,
+          resolveMappingImport,
           outdir: resolveOutputPath(fedOptions),
           chunks,
           hash,
