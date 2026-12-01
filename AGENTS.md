@@ -242,7 +242,8 @@ await fb.build(); // full build; later calls rebuild what changed
 
 During development builds core can emit build notifications, and `rebuildForFederation()`
 re-bundles only what changed. Adapters can drive their rebuild loop with core's watcher
-([File watcher](docs/architecture/file-watcher.md)). A consumer that only
+([File watcher](docs/architecture/file-watcher.md)), fed from `fb.inputs` through
+`syncNfFileWatcher`. A consumer that only
 uses the `onChange` listener must still call `clear()`, or the dirty set grows for the process
 lifetime.
 

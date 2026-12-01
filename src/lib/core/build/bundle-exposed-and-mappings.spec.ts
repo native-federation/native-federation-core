@@ -215,6 +215,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       const adapter = createFakeBuildAdapter({
         io,
         contents: fileName => `export const name = '${path.basename(fileName)}';\n`,
+        inputs: () => ['/ws/a.ts'],
       });
       const result = await bundleExposedAndMappingsCore(
         { adapter, io },
@@ -276,6 +277,69 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
       expect(new Set(files.map(file => file.toLowerCase())).size).toBe(2);
       expect(new Set(contents).size).toBe(2);
+    });
+  });
+
+  // Per bundle, replaced by each build of it; a new cache per `init` starts the record empty.
+  describe('inputs', () => {
+    const config = () =>
+      makeConfig({
+        sharedMappings: { './libs/a': '@org/a' },
+        exposes: { './Comp': { file: './src/comp.ts' } },
+      });
+
+    it('keeps the inputs each bundle reported, rebuilds included', async () => {
+      let round = 0;
+      const adapter = createFakeBuildAdapter({
+        inputs: name => [`/ws/${name}/${round}.ts`, '/ws/libs/shared.ts'],
+      });
+      const fedOptions = makeFedOptions();
+
+      await bundleExposedAndMappingsCore({ adapter }, config(), fedOptions, []);
+      expect(fedOptions.federationCache.bundleInputs).toEqual({
+        'mapping-bundle': ['/ws/mapping-bundle/0.ts', '/ws/libs/shared.ts'],
+        'mapping-or-exposed': ['/ws/mapping-or-exposed/0.ts', '/ws/libs/shared.ts'],
+      });
+
+      round = 1;
+      await bundleExposedAndMappingsCore({ adapter }, config(), fedOptions, [], ['/ws/x.ts']);
+      expect(fedOptions.federationCache.bundleInputs).toEqual({
+        'mapping-bundle': ['/ws/mapping-bundle/1.ts', '/ws/libs/shared.ts'],
+        'mapping-or-exposed': ['/ws/mapping-or-exposed/1.ts', '/ws/libs/shared.ts'],
+      });
+    });
+
+    // A watcher fed from fb.inputs would miss every save in such a bundle.
+    it('warns once per bundle when a dev build reports no inputs', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const adapter = createFakeBuildAdapter({ inputs: () => [] });
+      const fedOptions = makeFedOptions({ dev: true });
+
+      await bundleExposedAndMappingsCore({ adapter }, config(), fedOptions, []);
+      await bundleExposedAndMappingsCore({ adapter }, config(), fedOptions, [], ['/ws/x.ts']);
+
+      const messages = warn.mock.calls.map(([m]) => String(m));
+      expect(messages).toEqual([
+        expect.stringContaining("reported no inputs for 'mapping-bundle'"),
+        expect.stringContaining("reported no inputs for 'mapping-or-exposed'"),
+      ]);
+      warn.mockRestore();
+    });
+
+    it('stays quiet about empty inputs in a production build', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const { io } = inMemory();
+      const adapter = createFakeBuildAdapter({ io, inputs: () => [] });
+
+      await bundleExposedAndMappingsCore(
+        { adapter, io },
+        config(),
+        makeFedOptions({ dev: false }),
+        []
+      );
+
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
     });
   });
 

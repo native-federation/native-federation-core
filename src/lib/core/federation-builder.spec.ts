@@ -47,6 +47,16 @@ describe('federationBuilder.outputFiles (core#177)', () => {
   });
 });
 
+// The adapter's builder feeds these to syncNfFileWatcher.
+describe('federationBuilder.inputs', () => {
+  beforeEach(() => vi.resetModules());
+
+  it('is empty before init', async () => {
+    const { federationBuilder } = await import('./federation-builder.js');
+    expect(federationBuilder.inputs).toEqual([]);
+  });
+});
+
 describe('federationBuilder.init', () => {
   beforeEach(() => vi.resetModules());
 

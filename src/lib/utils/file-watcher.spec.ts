@@ -562,69 +562,36 @@ describe('createNfWatcherCore replay dedupe', () => {
 });
 
 describe('syncNfFileWatcher', () => {
-  it('adds non-node_modules cache keys to the watcher', () => {
+  const collect = (inputs: Iterable<string>, linkedDirs?: string[]): string[] => {
     const added: string[] = [];
     const watcher = {
       addPaths: (p: string | readonly string[]) =>
         added.push(...(typeof p === 'string' ? [p] : [...p])),
     } as never;
+    syncNfFileWatcher(watcher, inputs, linkedDirs);
+    return added;
+  };
 
-    syncNfFileWatcher(watcher, {
-      keys: () => ['/proj/a.ts', '/proj/node_modules/x/index.js'][Symbol.iterator](),
-    });
-
-    expect(added).toEqual(['/proj/a.ts']);
+  // fb.inputs: the paths the adapter reported, node_modules left out.
+  it('adds the inputs outside node_modules to the watcher', () => {
+    expect(collect(['/proj/a.ts', '/proj/node_modules/x/index.js'])).toEqual(['/proj/a.ts']);
   });
 
-  it('adds linked shared dirs alongside the filtered cache keys', () => {
-    const added: string[] = [];
-    const watcher = {
-      addPaths: (p: string | readonly string[]) =>
-        added.push(...(typeof p === 'string' ? [p] : [...p])),
-    } as never;
-
-    syncNfFileWatcher(
-      watcher,
-      { keys: () => ['/proj/a.ts', '/proj/node_modules/x/index.js'][Symbol.iterator]() },
-      ['/dev/lib/dist']
-    );
-
-    expect(added).toEqual(['/proj/a.ts', '/dev/lib/dist']);
+  it('adds linked shared dirs alongside the filtered inputs', () => {
+    expect(collect(['/proj/a.ts', '/proj/node_modules/x/index.js'], ['/dev/lib/dist'])).toEqual([
+      '/proj/a.ts',
+      '/dev/lib/dist',
+    ]);
   });
 
-  describe('source shapes', () => {
-    const collect = (sources: Parameters<typeof syncNfFileWatcher>[1]): string[] => {
-      const added: string[] = [];
-      const watcher = {
-        addPaths: (p: string | readonly string[]) =>
-          added.push(...(typeof p === 'string' ? [p] : [...p])),
-      } as never;
-      syncNfFileWatcher(watcher, sources);
-      return added;
-    };
-
-    it('reads a Map keyed by input path', () => {
-      expect(collect(new Map([['/proj/a.ts', {}]]))).toEqual(['/proj/a.ts']);
-    });
-
-    // Arrays expose keys() too, but it yields indices — taking that branch would
-    // hand the watcher '0' and '1'.
-    it('reads an array of paths rather than its indices', () => {
-      expect(collect(['/proj/a.ts', '/proj/node_modules/x/index.js'])).toEqual(['/proj/a.ts']);
-    });
-
-    it('reads a Set of paths', () => {
-      expect(collect(new Set(['/proj/a.ts']))).toEqual(['/proj/a.ts']);
-    });
-
-    it('reads a bare iterable', () => {
-      expect(
-        collect(
-          (function* () {
-            yield '/proj/a.ts';
-          })()
-        )
-      ).toEqual(['/proj/a.ts']);
-    });
+  it('reads any iterable of paths', () => {
+    expect(collect(new Set(['/proj/a.ts']))).toEqual(['/proj/a.ts']);
+    expect(
+      collect(
+        (function* () {
+          yield '/proj/a.ts';
+        })()
+      )
+    ).toEqual(['/proj/a.ts']);
   });
 });

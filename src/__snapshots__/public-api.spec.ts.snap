@@ -170,7 +170,6 @@ exports[`public API > exports exactly the snapshotted names from each entry poin
     "TrackResult: type",
     "WatchHandle: type",
     "WatchPort: type",
-    "WatchSources: type",
     "collectOutputFiles: value",
     "createNfWatcher: value",
     "densifyExternals: value",

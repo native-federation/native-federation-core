@@ -214,34 +214,15 @@ interface DirWatch {
   poll: boolean;
 }
 
-/** A bundler cache keyed by input path, or the input paths themselves. */
-export type WatchSources = Iterable<string> | { keys(): Iterable<string> };
-
-// Arrays expose keys() too, but it yields indices — rule one out before treating
-// a source as a cache.
-function toPaths(sources: WatchSources): Iterable<string> {
-  if (Array.isArray(sources)) return sources;
-  const cache = sources as { keys?: () => Iterable<string> };
-  return typeof cache.keys === 'function' ? cache.keys() : (sources as Iterable<string>);
-}
-
-/**
- * Subscribe the watcher to the inputs the last build compiled.
- *
- * Passing a bundler cache only works when it is keyed by input path. A cache that
- * records its inputs elsewhere yields an empty watch set and, silently, a dev server
- * that serves stale bundles until restart — Angular's `SourceFileCache` extends `Map`
- * but keeps its inputs in `typeScriptFileCache`/`referencedFiles`, which is
- * angular-adapter#94. Adapters over such a cache must expand it and pass the paths.
- */
+// Subscribes the watcher to the inputs the last build reported: `fb.inputs`.
 export function syncNfFileWatcher(
   watcher: NfFileWatcher,
-  sources: WatchSources,
+  inputs: Iterable<string>,
   // Realpath'd dirs of symlinked (npm-linked) shared packages — watched despite
   // living under node_modules. See core's `linkedSharedDirs`.
   linkedDirs: readonly string[] = []
 ): void {
-  const files = [...toPaths(sources)].filter(isOutsideNodeModules);
+  const files = [...inputs].filter(isOutsideNodeModules);
   if (files.length) watcher.addPaths(files);
   if (linkedDirs.length) watcher.addPaths(linkedDirs, { poll: true });
 }

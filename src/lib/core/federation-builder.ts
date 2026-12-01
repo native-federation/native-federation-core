@@ -13,7 +13,7 @@ import type {
   NFBuildAdapter,
 } from '../domain/core/build-adapter.contract.js';
 import { rebuildForFederation } from './build/rebuild-for-federation.js';
-import { collectOutputFiles } from './cache/federation-cache.js';
+import { collectInputs, collectOutputFiles } from './cache/federation-cache.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import { mappingImportResolverFor } from '../config/mapping-imports.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
@@ -33,6 +33,8 @@ export interface FederationBuilder {
   createMappingImportResolver(): MappingImportResolver | undefined;
   readonly federationInfo: FederationInfo;
   readonly outputFiles: OutputFile[] | undefined;
+  // What the mapping and exposed bundles' latest builds read: feed it to the watcher.
+  readonly inputs: string[];
   readonly adapterData: Record<string, unknown> | undefined;
   readonly externals: string[];
   readonly config: NormalizedFederationConfig;
@@ -92,6 +94,9 @@ export const federationBuilder: FederationBuilder = {
   },
   get outputFiles(): OutputFile[] | undefined {
     return options && collectOutputFiles(options.federationCache);
+  },
+  get inputs(): string[] {
+    return options ? collectInputs(options.federationCache) : [];
   },
   get adapterData(): Record<string, unknown> | undefined {
     return options?.federationCache.adapterData;

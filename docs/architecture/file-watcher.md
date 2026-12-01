@@ -7,9 +7,13 @@
 - Core provides a watcher (`createNfWatcher`) that adapters can use to drive rebuilds. It
   reports changes both as a callback and as a set the adapter reads and clears. A host that
   already owns a watcher can inject it; an injected watcher must survive file replacement itself.
-- Core provides what to watch: the inputs of the last build and the source folders of the
-  mappings; the adapter passes them in. Files are watched through their directory, so a save that
-  replaces the file is still seen.
+- Core provides what to watch: `fb.inputs`, the inputs each mapping and exposed bundle's latest
+  build reported (see [Build adapter](build-adapter.md)), and the source folders of the mappings;
+  the adapter's builder passes them to `syncNfFileWatcher`, which takes plain paths. Files are
+  watched through their directory, so a save that replaces the file is still seen.
+- A mapping or exposed bundle that reports no `inputs` in a dev build warns, once per bundle per
+  `init`: its saves would go unnoticed. `dev` stands in for watch mode, as core has no watch
+  flag.
 - npm-linked shared packages are polled. Core lists them (`linkedSharedDirs`) whatever the
   adapter's options; the adapter decides whether to watch them and prints any hint about the ones
   it leaves unwatched, since only it knows the name of its own option.
@@ -26,9 +30,13 @@
   platforms replay events for unchanged files, which keeps a rebuild loop busy. None of this is
   framework-specific, so every adapter would otherwise solve it again.
 - A spurious rebuild is cheaper than a lost edit, so ambiguity resolves toward delivery.
+- A bundler cache is no list of inputs: one that keeps its inputs somewhere other than its keys
+  left the watch set empty, and the dev server served stale bundles until restart
+  (angular-adapter#94). The adapter that built the bundle knows what it read.
 
 ## Rejected
 
+- `syncNfFileWatcher` reading a bundler cache by its `keys()` (`WatchSources`): see Why.
 - Core gating linked-dep watching on a run option and hinting at it: the hint named an adapter
   option core cannot know, and only the adapter's watch loop acted on the flag.
 - Running an injected watcher and core's own side by side: it adds API and catches nothing core's
@@ -38,6 +46,9 @@
 
 - Events the platform itself drops, for example under heavy churn, are not recovered.
 
-Enforced by: `src/lib/utils/file-watcher.spec.ts`, `src/lib/utils/io/node-io-adapter.spec.ts`
-Issues: core#182, core#225
+Enforced by: `src/lib/utils/file-watcher.spec.ts`, `src/lib/utils/io/node-io-adapter.spec.ts`,
+`src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/cache/federation-cache.spec.ts`,
+`src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
+Issues: core#182, core#225, angular-adapter#94
+History: the adapter fed its bundler cache → 5.0 the watcher follows `fb.inputs`
 Related: [Shared cache](shared-cache.md) (linked packages), [Shared mappings](shared-mappings.md)

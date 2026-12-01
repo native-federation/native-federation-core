@@ -72,3 +72,7 @@ export function collectOutputFiles(cache: FederationCache): OutputFile[] {
   }
   return [...byName.values()];
 }
+
+export function collectInputs(cache: FederationCache): string[] {
+  return [...new Set(Object.values(cache.bundleInputs ?? {}).flat())];
+}

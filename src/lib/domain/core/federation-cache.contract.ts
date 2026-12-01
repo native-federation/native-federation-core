@@ -15,6 +15,9 @@ export type FederationCache = {
   adapterData?: Record<string, unknown>;
   // Replaced on every build, never merged.
   artifactFiles?: OutputFile[];
+  // Keyed by mapping or exposed bundle name: the inputs its latest build reported, replaced on
+  // every build of that bundle. A new cache per `init` starts it empty.
+  bundleInputs?: Record<string, string[]>;
   // Core-owned: set while a shared bundle run is in flight, and left set when it fails.
   sharedRunIncomplete?: boolean;
   // Core-owned: the resolver mapping and exposed bundles were set up with, reset every run.

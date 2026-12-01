@@ -104,6 +104,25 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     expect(fb.options.federationCache.cachePath).toBe(path.join(workspaceRoot, '.cache', 'mfe1'));
     expect(fs.existsSync(path.join(workspaceRoot, '.cache', 'mfe1'))).toBe(true);
   });
+
+  // What the adapter reported for the exposed bundle, replaced by the rebuild.
+  it('serves the latest inputs as fb.inputs', async () => {
+    writeConfig({});
+    const { federationBuilder } = await import('./federation-builder.js');
+    let round = 0;
+    const adapter = createFakeBuildAdapter({
+      io: nodeIo,
+      inputs: () => [path.join(workspaceRoot, `src/home.${round}.ts`)],
+    });
+
+    const fb = await federationBuilder.init({ options: options(), adapter });
+    await fb.build();
+    expect(fb.inputs).toEqual([path.join(workspaceRoot, 'src/home.0.ts')]);
+
+    round = 1;
+    await fb.build({ modifiedFiles: [path.join(workspaceRoot, 'src/home.ts')] });
+    expect(fb.inputs).toEqual([path.join(workspaceRoot, 'src/home.1.ts')]);
+  });
 });
 
 // A rebuild calls build without setup, so a context keeps the resolver it was

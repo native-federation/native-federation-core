@@ -7,6 +7,7 @@ import type {
   SharedInfo,
 } from '../../domain/core/federation-info.contract.js';
 import type { IoPort } from '../../domain/utils/io-port.contract.js';
+import type { FederationCache } from '../../domain/core/federation-cache.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { readBundleOutputs, type BundleOutputs } from './read-bundle-outputs.js';
 import { computeIntegrityMapCore } from './compute-integrity.js';
@@ -134,10 +135,13 @@ export async function bundleExposedAndMappingsCore(
       if (signal?.aborted) {
         throw new AbortedError('[bundle-exposed-and-mappings] Aborted after bundle');
       }
-      return readBundleOutputs(
+      const outputs = readBundleOutputs(
         result,
         entryPoints.map(ep => ep.outName)
       );
+      cache.bundleInputs = { ...cache.bundleInputs, [bundleName]: result.inputs };
+      if (fedOptions.dev && result.inputs.length === 0) warnNoInputs(cache, bundleName);
+      return outputs;
     } catch (error) {
       if (!(error instanceof AbortedError)) {
         logger.error('Error building federation artifacts');
@@ -217,6 +221,22 @@ export async function bundleExposedAndMappingsCore(
     integrity,
     outputFiles: toOutputFiles(outputPaths, 'browser'),
   };
+}
+
+// Only how often the warning repeats, so it may sit beside the cache (AGENTS.md, "Build state").
+const warnedNoInputs = new WeakMap<FederationCache, Set<string>>();
+
+// A watcher fed from fb.inputs would miss every save in the bundle. See
+// docs/architecture/file-watcher.md.
+function warnNoInputs(cache: FederationCache, bundleName: string): void {
+  const warned = warnedNoInputs.get(cache) ?? new Set<string>();
+  warnedNoInputs.set(cache, warned);
+  if (warned.has(bundleName)) return;
+  warned.add(bundleName);
+  logger.warn(
+    `The build adapter reported no inputs for '${bundleName}', so a watcher fed from fb.inputs ` +
+      'rebuilds it on no save. Report every file the bundle read in NFBundleResult.inputs.'
+  );
 }
 
 // Every mapping and exposed entry lands in one outdir, and a disk may ignore case, so a stem taken
