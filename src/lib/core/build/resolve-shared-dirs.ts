@@ -4,11 +4,7 @@ import type { NormalizedFederationOptions } from '../../domain/core/federation-o
 import type { FileReaderPort, StatInfo } from '../../domain/utils/io-port.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import { logger } from '../../utils/logger.js';
-import {
-  getPkgFolder,
-  sharedPackageJsonRepository,
-} from '../../utils/io/package-json-repository.js';
+import { sharedPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { isOutsideNodeModules, isUnderDir, toPosix } from '../../utils/path-patterns.js';
 
 interface SharedEntry {
@@ -56,7 +52,7 @@ export function resolveSharedPackageDirs(
 }
 
 /** Realpath'd dirs of symlinked shared packages — the bounded watch set.
- *  Deduped, since secondaries share a package dir. Empty unless `watchLinkedDeps` is on. */
+ *  Deduped, since secondaries share a package dir. The adapter decides whether to watch them. */
 export function linkedSharedDirs(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions
@@ -70,44 +66,8 @@ export function linkedSharedDirsCore(
   io: FileReaderPort,
   repo: PackageJsonRepository
 ): string[] {
-  if (!fedOptions.watchLinkedDeps) return [];
   const entries = resolveEntries(Object.keys(config.shared), folderOf(fedOptions), io, repo);
   return [...new Set(entries.filter(e => e.isLinkedCheckout).map(e => e.realDir))];
-}
-
-/** Names the npm-linked shared packages a watching build leaves unwatched -- see
- *  docs/architecture/file-watcher.md. Advisory only, so a resolution failure must not fail the
- *  build. */
-export function hintUnwatchedLinkedDeps(
-  config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
-  io: FileReaderPort = nodeIo,
-  repo: PackageJsonRepository = sharedPackageJsonRepository
-): void {
-  if (!fedOptions.watch || fedOptions.watchLinkedDeps) return;
-
-  try {
-    const names = new Map<string, string>();
-    for (const entry of resolveEntries(
-      Object.keys(config.shared),
-      folderOf(fedOptions),
-      io,
-      repo
-    )) {
-      // Secondaries resolve to the package dir their main entry does, so name it once.
-      if (entry.isLinkedCheckout && !names.has(entry.realDir)) {
-        names.set(entry.realDir, getPkgFolder(entry.key));
-      }
-    }
-    if (names.size === 0) return;
-
-    logger.notice(
-      `Detected npm-linked shared packages: ${[...names.values()].join(', ')}. ` +
-        `Set 'watchLinkedDeps' to true to rebuild when they change.`
-    );
-  } catch {
-    /* advisory only */
-  }
 }
 
 /**
@@ -160,8 +120,7 @@ function maxMtime(io: FileReaderPort, dir: string): number {
 /** Per-key content signal (max mtime of the resolved dir) for linked checkouts only.
  *  Registry deps get no signal, keeping their checksum version-only. (Every key is
  *  still resolved: detecting the symlink requires the realpath + lstat.)
- *
- *  Deliberately not gated on `watchLinkedDeps`: that option decides whether an edit is
+ *  Not gated on whether the adapter watches linked deps: that decides whether an edit is
  *  noticed live, never whether the next build is correct. */
 export function linkedContentSignals(
   keys: string[],

@@ -157,7 +157,6 @@ function makeFedOptions(cacheExternalArtifacts = false): NormalizedFederationOpt
     projectName: 'mfe',
     entryPoints: [],
     cacheExternalArtifacts,
-    watchLinkedDeps: false,
     federationCache: createFederationCache(path.join(workspaceRoot, '.cache')),
   };
 }

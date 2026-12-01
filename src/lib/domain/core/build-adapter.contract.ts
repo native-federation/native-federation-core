@@ -71,7 +71,6 @@ export interface NFBuildAdapterOptions<TBundlerCache = unknown> {
   /** @deprecated Read `kind`; mappings and exposed modules are built in separate bundles. */
   isMappingOrExposed: boolean;
   dev?: boolean;
-  watch?: boolean;
   chunks?: boolean;
   hash: boolean;
   platform?: 'browser' | 'node';

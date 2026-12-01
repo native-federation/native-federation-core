@@ -11,7 +11,6 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { prepareSkipList } from '../../config/default-skip-list.js';
 import { logger } from '../../utils/logger.js';
-import type * as sharedDirs from './resolve-shared-dirs.js';
 import type * as validation from '../output/validate-bare-imports.js';
 import type * as outputValidation from '../output/validate-output-files.js';
 import type { SharedBundleResult } from './bundle-shared.js';
@@ -55,13 +54,7 @@ vi.mock('../cache/cache-persistence.js', async importActual => ({
   prepareCache: vi.fn(),
 }));
 
-vi.mock('./resolve-shared-dirs.js', async importActual => ({
-  ...(await importActual<typeof sharedDirs>()),
-  hintUnwatchedLinkedDeps: vi.fn(),
-}));
-
 const { buildForFederation } = await import('./build-for-federation.js');
-const { hintUnwatchedLinkedDeps } = await import('./resolve-shared-dirs.js');
 const { writeImportMap } = await import('../output/write-import-map.js');
 const { validateBareImports } = await import('../output/validate-bare-imports.js');
 const { validateOutputFiles } = await import('../output/validate-output-files.js');
@@ -120,7 +113,6 @@ function makeFedOptions(
     projectName: 'app',
     entryPoints: [],
     cacheExternalArtifacts: false,
-    watchLinkedDeps: false,
     federationCache: {
       externals: [],
       bundlerCache: {},
@@ -205,23 +197,6 @@ describe('buildForFederation — build notification endpoint', () => {
 
   it('withholds the endpoint when notifications are unconfigured', async () => {
     expect(await buildWith({ dev: true })).toBeUndefined();
-  });
-});
-
-// Adapters call buildForFederation and nothing else to start a session, so the hint has to
-// be triggered here: an adapter that predates the option still gets the message, and none
-// has to opt in. rebuildForFederation is a separate entry point and does not repeat it.
-describe('buildForFederation — unwatched linked deps hint', () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it('hints once per build, with the config and options it was given', async () => {
-    const config = makeConfig();
-    const fedOptions = makeFedOptions(seededExternals(), { watch: true });
-
-    await buildForFederation(config, fedOptions, []);
-
-    expect(hintUnwatchedLinkedDeps).toHaveBeenCalledTimes(1);
-    expect(hintUnwatchedLinkedDeps).toHaveBeenCalledWith(config, fedOptions);
   });
 });
 

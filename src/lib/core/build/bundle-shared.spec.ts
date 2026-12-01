@@ -129,7 +129,6 @@ function makeFedOptions(
     entryPoints: [],
     projectName: 'app',
     cacheExternalArtifacts: false,
-    watchLinkedDeps: false,
     ...overrides,
   };
 }
@@ -994,8 +993,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
   // A linked lib rebuilds under a fixed version, so the installed version cannot invalidate
   // it — the content signal is the only thing standing between an edit and a stale bundle.
-  // Independent of watchLinkedDeps: that option only decides whether the edit is noticed
-  // live, never whether the next build is correct.
+  // Independent of whether the adapter watches linked deps: that only decides whether the
+  // edit is noticed live, never whether the next build is correct.
   describe('linked-content invalidation', () => {
     const linkedAt = (dir: string): PackageJsonRepository => ({
       getPackageJsonFiles: () => [{ content: {}, directory: '/ws' }],

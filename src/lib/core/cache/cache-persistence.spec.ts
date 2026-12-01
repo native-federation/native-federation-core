@@ -356,7 +356,6 @@ describe('getChecksum parity with bundleShared', () => {
         entryPoints: [],
         projectName: 'app',
         cacheExternalArtifacts: true,
-        watchLinkedDeps: false,
       },
       externals,
       { platform: 'browser', bundleName: 'browser-shared', chunks: true }
