@@ -737,6 +737,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       let outdir = '';
       let outName = '';
       return {
+        externalsCacheKey: { adapter: 'fake' },
         async setup(_name, opts) {
           outdir = opts.outdir;
           outName = opts.entryPoints[0]!.outName;
@@ -873,7 +874,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     mem: ReturnType<typeof createMemoryIo>,
     version: string,
     sharedBundles: Record<string, NormalizedExternalConfig> = fooWith(),
-    externalsCacheKey?: ExternalsCacheKey,
+    externalsCacheKey: ExternalsCacheKey = { adapter: 'fake' },
     buildOptions = BUILD_OPTIONS
   ) => {
     const adapter = { ...createFakeBuildAdapter({ io: mem }), externalsCacheKey };
@@ -1702,6 +1703,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       let outdir = '';
       let outName = '';
       return {
+        externalsCacheKey: { adapter: 'fake' },
         async setup(_name, opts) {
           outdir = opts.outdir;
           outName = opts.entryPoints[0]!.outName;

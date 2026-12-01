@@ -14,7 +14,7 @@ export interface ExternalsCacheKey {
 
 export interface NFBuildAdapter {
   // Read before setup(), so it must be known when the adapter is created (core#152).
-  readonly externalsCacheKey?: ExternalsCacheKey;
+  readonly externalsCacheKey: ExternalsCacheKey;
 
   // Imports the adapter injects itself (a dev client, a polyfill). Core adds these to the config's
   // externals in `init`, or when the adapter is passed to normalizeFederationOptions. Keep entries

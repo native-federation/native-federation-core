@@ -31,6 +31,8 @@
   only calls it from its resolve hook (see [Mapping imports](mapping-imports.md)). Core rebuilds a
   bundle's context only through `build`: a context the bundler rebuilds on its own (its own watch
   mode) keeps answering from the run it was last built in.
+- `externalsCacheKey` is required: the adapter states what, besides core's own inputs, changes the
+  bytes of a shared bundle (see [Shared cache](shared-cache.md)).
 - Core owns its cache. The adapter passes the folder as `cacheRoot` and never a cache object; core
   keeps its files under `<cacheRoot>/<name>` and may empty that folder. An adapter keeps its own
   compiler caches in a folder it names outside it (see [Shared cache](shared-cache.md)).
@@ -82,8 +84,8 @@
 - Core checks the adapter's obligations only where it reads the output, not at compile time.
 - Core still matches entries by file name when an adapter does not name them. An adapter that
   sets `entry` replaces that match, and the fallback goes away once the field is required in v5.
-- A plain-JS adapter that still reads a removed `NFBundleOptions` field gets `undefined`; only the
-  types catch it.
+- A plain-JS adapter that still reads a removed `NFBundleOptions` field gets `undefined`, and one
+  without `externalsCacheKey` still builds; only the types catch either.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/federation-builder.spec.ts`,

@@ -16,6 +16,7 @@ import type { NormalizedFederationOptions } from '../../domain/core/federation-o
 import type { ArtifactInfo } from '../../domain/core/federation-info.contract.js';
 import type {
   EntryPoint,
+  ExternalsCacheKey,
   MappingImportResolver,
   NFBuildAdapter,
   NFBuildAdapterOptions,
@@ -1500,6 +1501,11 @@ describe('per-bundle options types', () => {
     expectTypeOf<NFBundleOptions>().not.toHaveProperty('cache');
     expectTypeOf<NFBundleOptions>().not.toHaveProperty('bundlerCache');
     expectTypeOf<EntryPoint>().not.toHaveProperty('key');
+  });
+
+  // A type change only: a plain-JS adapter without one still builds, keyed by core alone.
+  it('require the adapter to declare its externals cache key', () => {
+    expectTypeOf<NFBuildAdapter['externalsCacheKey']>().toEqualTypeOf<ExternalsCacheKey>();
   });
 
   it('keep NFBuildAdapterOptions as an alias', () => {

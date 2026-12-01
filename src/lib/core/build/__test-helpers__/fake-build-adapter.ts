@@ -34,6 +34,7 @@ export function createFakeBuildAdapter(
   };
 
   return {
+    externalsCacheKey: { adapter: 'fake' },
     calls,
     async setup(name, opts) {
       calls.setup.push({ name, options: opts });
