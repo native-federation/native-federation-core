@@ -243,6 +243,18 @@ describe('getRawMappedPathsCore', () => {
     expect(result.configs).toEqual({ '@org/a': { singleton: true } });
   });
 
+  // `mappingsFromWorkspace().get()` emits bare strings on purpose, so a bare pattern ahead of a
+  // config never shadows it: `@org/ui` keeps `singleton: false` under first-match-wins.
+  it('stores no config for a bare pattern', () => {
+    const io = writeTsConfig({ '@org/ui': ['libs/ui/index.ts'] });
+    const result = getRawMappedPathsCore(io, TSCONFIG, [
+      '@org/*',
+      [['@org/ui'], { singleton: false }],
+    ]);
+
+    expect(result.configs).toEqual({ '@org/ui': { singleton: false } });
+  });
+
   it('uses the first path entry of each mapping', () => {
     const io = writeTsConfig({ '@a': ['a/first.ts', 'a/second.ts'] });
     const { paths: result } = getRawMappedPathsCore(io, TSCONFIG);

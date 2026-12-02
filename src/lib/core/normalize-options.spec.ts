@@ -10,7 +10,7 @@ import type {
   NFBuildAdapter,
   NFBuildAdapterOptions,
 } from '../domain/core/build-adapter.contract.js';
-import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { prepareSkipList } from '../config/default-skip-list.js';
 import { logger } from '../utils/logger.js';
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
@@ -30,6 +30,26 @@ import {
   type ConfigurationContext,
 } from '../config/configuration-context.js';
 import { CHUNK_PREFIX } from '../domain/core/chunk.js';
+import { withNativeFederation } from '../config/with-native-federation.js';
+import type * as processModule from 'process';
+import type * as nodeIoModule from '../utils/io/node-io-adapter.js';
+
+// The alias lookup reads cwd through a named import, which a spy on process.cwd never reaches.
+const stubbedCwd = vi.hoisted(() => ({ path: undefined as string | undefined }));
+vi.mock('process', async importOriginal => {
+  const actual = await importOriginal<typeof processModule>();
+  return { ...actual, cwd: () => stubbedCwd.path ?? actual.cwd() };
+});
+
+// withNativeFederation reads the alias file through nodeIo; a D20 row points it at its memory io.
+const aliasReads = vi.hoisted(() => ({ io: undefined as object | undefined }));
+vi.mock('../utils/io/node-io-adapter.js', async importOriginal => {
+  const actual = await importOriginal<typeof nodeIoModule>();
+  const nodeIo = new Proxy(actual.nodeIo, {
+    get: (real, key) => Reflect.get(aliasReads.io ?? real, key),
+  });
+  return { ...actual, nodeIo };
+});
 
 const CONFIG_PATH = path.join('/ws', 'federation.config.js');
 
@@ -634,6 +654,84 @@ describe('normalizeFederationOptionsCore', () => {
     expect(result.config.sharedMappings).toEqual({
       [path.join('/ws', 'libs/ui/button/index.ts')]: '@org/ui/button',
     });
+  });
+});
+
+// INTENDED_DIFFS.D20: which alias file the build reads. cwd is stubbed so it can differ from the
+// workspace root, which the characterisation harness never lets it; the memory io keeps the walk up
+// to the nearest package.json off the real disk.
+describe('alias lookup', () => {
+  const ROOT = path.resolve('/root');
+
+  afterEach(() => {
+    stubbedCwd.path = undefined;
+    aliasReads.io = undefined;
+    useWorkspace('');
+    usePackageJson(undefined);
+    vi.restoreAllMocks();
+  });
+
+  // `ws` is the workspace root, `runner` where the build is started from.
+  function layout(files: Record<string, string>): MemoryIo {
+    const io = createMemoryIo().setFile(path.join(ROOT, 'ws/federation.config.js'), '');
+    for (const [file, content] of Object.entries(files)) io.setFile(path.join(ROOT, file), content);
+    return io;
+  }
+
+  const aliases = (key: string) =>
+    JSON.stringify({ compilerOptions: { paths: { [key]: [`libs/${key}/index.ts`] } } });
+
+  async function sharedAliases(io: MemoryIo, cwd: string, tsConfig?: string) {
+    stubbedCwd.path = path.join(ROOT, cwd);
+    aliasReads.io = io;
+    const { config } = await normalizeFederationOptionsCore(
+      {
+        io,
+        loadConfig: async () =>
+          withNativeFederation({
+            name: 'app',
+            shared: {},
+            features: { ignoreUnusedDeps: false },
+          }),
+      },
+      { ...baseOptions, workspaceRoot: path.join(ROOT, 'ws'), tsConfig, cacheRoot }
+    );
+    return Object.values(config.sharedMappings);
+  }
+
+  it('D20: cwd and the workspace root each hold a tsconfig', async () => {
+    const io = layout({
+      'ws/package.json': '{}',
+      'ws/tsconfig.json': aliases('@org/ws'),
+      'runner/package.json': '{}',
+      'runner/tsconfig.json': aliases('@org/cwd'),
+    });
+
+    expect(await sharedAliases(io, 'runner')).toEqual(['@org/cwd']);
+  });
+
+  it('D20: a relative tsConfig exists only under cwd', async () => {
+    const io = layout({
+      'ws/package.json': '{}',
+      'ws/tsconfig.json': aliases('@org/ws'),
+      'runner/tsconfig.app.json': aliases('@org/cwd'),
+    });
+
+    expect(await sharedAliases(io, 'runner', 'tsconfig.app.json')).toEqual(['@org/cwd']);
+  });
+
+  it('D20: the tsConfig does not exist', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const io = layout({ 'ws/package.json': '{}', 'ws/tsconfig.json': aliases('@org/ws') });
+
+    expect(await sharedAliases(io, 'ws', 'tsconfig.app.json')).toEqual(['@org/ws']);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('tsconfig.app.json" does not exist'));
+  });
+
+  it('D20: no package.json above the workspace root or cwd', async () => {
+    const io = layout({ 'ws/tsconfig.json': aliases('@org/ws') });
+
+    await expect(sharedAliases(io, 'ws')).rejects.toThrow(/no package.json found/);
   });
 });
 
