@@ -193,71 +193,77 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     }
   );
 
-  // core#196: output names keep only [A-Za-z0-9_], and file systems may ignore case; without a
-  // hash a dev build writes one file over the other, so the config is warned about up front.
-  describe('output files shared by two entries', () => {
-    afterEach(() => vi.restoreAllMocks());
+  // core#196: output names keep only [A-Za-z0-9_], and a disk may ignore case, so two entries once
+  // shared one file: a dev build served one for both, and a bundle holding both failed.
+  describe('entries whose names collide', () => {
     const pkg = { singleton: true, strictVersion: false, build: 'package' as const };
+    // Each entry's file holds its own name, so a file written over another shows.
+    const build = async (overrides: Partial<NormalizedFederationConfig>, dev: boolean) => {
+      const io = createMemoryIo({ caseInsensitive: true });
+      const adapter = createFakeBuildAdapter({
+        io,
+        contents: fileName => `export const name = '${path.basename(fileName)}';\n`,
+      });
+      const result = await bundleExposedAndMappingsCore(
+        { adapter, io },
+        makeConfig(overrides),
+        makeFedOptions({ dev }),
+        []
+      );
+      const files = [...result.exposes, ...result.mappings].map(e => e.outFileName);
+      return { files, contents: files.map(file => io.readText(`/ws/dist/${file}`)) };
+    };
 
+    // Exposed modules are named first, so a mapping is the one that takes the suffix.
     it.each([
+      [
+        'two exposed keys that differ only in case',
+        { exposes: { './Comp': { file: './a.ts' }, './comp': { file: './b.ts' } } },
+        ['Comp.js', 'comp_2.js'],
+      ],
+      [
+        'two mappings in one bundle that differ only in punctuation',
+        { sharedMappings: { './libs/a': '@a/b-c', './libs/b': '@a/b_c' } },
+        ['_a_b_c.js', '_a_b_c_2.js'],
+      ],
+      [
+        'two mappings in one bundle that differ only in case',
+        { sharedMappings: { './libs/a': 'Foo', './libs/b': 'foo' } },
+        ['Foo.js', 'foo_2.js'],
+      ],
       [
         'two mappings in different bundles',
         {
           sharedMappings: { './libs/a': '@org/a-b/x', './libs/b': '@org/a/b-x' },
           sharedMappingsConfig: { '@org/a-b/x': pkg, '@org/a/b-x': pkg },
         },
-        "shared mapping '@org/a-b/x' and shared mapping '@org/a/b-x' are written as '_org_a_b_x.js'",
+        ['_org_a_b_x.js', '_org_a_b_x_2.js'],
       ],
       [
         'a mapping and an exposed module',
         { sharedMappings: { './libs/utils': 'utils' }, exposes: { './utils': { file: './u.ts' } } },
-        "shared mapping 'utils' and exposed module './utils' are written as 'utils.js'",
+        ['utils.js', 'utils_2.js'],
       ],
       [
-        'names that differ only in case',
+        'a mapping and an exposed module that differ only in case',
         { sharedMappings: { './libs/b': 'button' }, exposes: { './Button': { file: './b.ts' } } },
-        "shared mapping 'button' and exposed module './Button' are written as 'button.js'",
+        ['Button.js', 'button_2.js'],
       ],
-    ])('warns about %s', async (_label, overrides, expected) => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const adapter = createFakeBuildAdapter();
+    ])('gives each its own file: %s', async (_label, overrides, expected) => {
+      const { files, contents } = await build(overrides, true);
 
-      await bundleExposedAndMappingsCore({ adapter }, makeConfig(overrides), makeFedOptions(), []);
-
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining(expected));
+      expect(files).toEqual(expected);
+      expect(new Set(contents).size).toBe(2);
     });
 
-    it('stays quiet without a shared file', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const config = makeConfig({
-        sharedMappings: { './libs/a': '@org/a' },
-        exposes: { './a': { file: './a.ts' } },
-      });
-
-      await bundleExposedAndMappingsCore(
-        { adapter: createFakeBuildAdapter() },
-        config,
-        makeFedOptions(),
-        []
+    it('builds two exposed keys that differ only in case in production', async () => {
+      const { files, contents } = await build(
+        { exposes: { './Comp': { file: './a.ts' }, './comp': { file: './b.ts' } } },
+        false
       );
 
-      expect(warn).not.toHaveBeenCalled();
-    });
-
-    // The names come from the config, which a rebuild reuses: once per full build is enough.
-    it('stays quiet on a rebuild', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const adapter = createFakeBuildAdapter();
-      const config = makeConfig({
-        sharedMappings: { './libs/utils': 'utils' },
-        exposes: { './utils': { file: './u.ts' } },
-      });
-
-      await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
-      warn.mockClear();
-      await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), [], ['/ws/x.ts']);
-
-      expect(warn).not.toHaveBeenCalled();
+      expect(new Set(files.map(file => file.toLowerCase())).size).toBe(2);
+      expect(new Set(contents).size).toBe(2);
     });
   });
 

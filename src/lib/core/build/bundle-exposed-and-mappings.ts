@@ -75,34 +75,32 @@ export async function bundleExposedAndMappingsCore(
     ])
   );
 
-  const mappingPlans = planMappingBundles(config).map(plan => ({
+  const plans = planMappingBundles(config);
+  // Exposed modules first, so a collision suffixes the mapping.
+  const outNames = flatOutNames([
+    ...Object.keys(config.exposes).map(key => path.posix.basename(key)),
+    ...plans.flatMap(plan =>
+      Object.values(plan.entries).map(key => key.replace(/[^A-Za-z0-9]/g, '_'))
+    ),
+  ]).values();
+  const exposes: Array<KeyedEntryPoint & { element?: string }> = Object.entries(config.exposes).map(
+    ([key, expose]) => {
+      // Absolute because adapters resolve a relative entry against cwd, not workspaceRoot.
+      const fileName = path.resolve(fedOptions.workspaceRoot, expose.file);
+      return { fileName, outName: outNames.next().value!, key, element: expose.element };
+    }
+  );
+  const mappingPlans = plans.map(plan => ({
     bundleName: plan.bundleName,
     chunks: plan.chunks,
     entryPoints: Object.entries(plan.entries).map(
       ([entryPoint, mappedImport]): KeyedEntryPoint => ({
         fileName: entryPoint,
-        outName: mappedImport.replace(/[^A-Za-z0-9]/g, '_') + '.js',
+        outName: outNames.next().value!,
         key: mappedImport,
       })
     ),
   }));
-  const outNames = flatOutNames(Object.keys(config.exposes));
-  const exposes: Array<KeyedEntryPoint & { element?: string }> = Object.entries(config.exposes).map(
-    ([key, expose], i) => {
-      // Absolute because adapters resolve a relative entry against cwd, not workspaceRoot.
-      const fileName = path.resolve(fedOptions.workspaceRoot, expose.file);
-      return { fileName, outName: outNames[i]!, key, element: expose.element };
-    }
-  );
-
-  if (!modifiedFiles) {
-    warnSharedOutNames([
-      ...mappingPlans.flatMap(plan =>
-        plan.entryPoints.map(ep => ({ outName: ep.outName, label: `shared mapping '${ep.key}'` }))
-      ),
-      ...exposes.map(ep => ({ outName: ep.outName, label: `exposed module '${ep.key}'` })),
-    ]);
-  }
 
   const hash = !fedOptions.dev;
 
@@ -227,37 +225,19 @@ export async function bundleExposedAndMappingsCore(
   };
 }
 
-// Output names keep only [A-Za-z0-9_] and file systems may ignore case, so two entries can share a
-// file, which a dev build (no hash) writes one over the other (core#196).
-function warnSharedOutNames(entries: Array<{ outName: string; label: string }>): void {
-  const byName = new Map<string, { outName: string; labels: string[] }>();
-  for (const { outName, label } of entries) {
-    const group = byName.get(outName.toLowerCase());
-    if (group) group.labels.push(label);
-    else byName.set(outName.toLowerCase(), { outName, labels: [label] });
-  }
-  for (const { outName, labels } of byName.values()) {
-    if (labels.length === 1) continue;
-    logger.warn(
-      `${labels.join(' and ')} are written as '${outName}'. A dev build writes one over the ` +
-        `other, so one is served for both, and a bundle holding both fails. Rename one of them.`
-    );
-  }
-}
-
-// Only a second key with the same last segment gets a suffix, so no other published name changes.
-function flatOutNames(keys: string[]): string[] {
-  const stems = keys.map(key => path.posix.basename(key));
-  const reserved = new Set(stems);
+// Every mapping and exposed entry lands in one outdir, and a disk may ignore case, so a stem taken
+// in any case gets the first free `_N`; no stem that is free changes.
+function flatOutNames(stems: string[]): string[] {
+  const taken = new Set(stems.map(stem => stem.toLowerCase()));
   const emitted = new Set<string>();
   return stems.map(stem => {
-    if (!emitted.has(stem)) {
-      emitted.add(stem);
+    if (!emitted.has(stem.toLowerCase())) {
+      emitted.add(stem.toLowerCase());
       return `${stem}.js`;
     }
     let i = 2;
-    while (reserved.has(`${stem}_${i}`)) i++;
-    reserved.add(`${stem}_${i}`);
+    while (taken.has(`${stem}_${i}`.toLowerCase())) i++;
+    taken.add(`${stem}_${i}`.toLowerCase());
     return `${stem}_${i}.js`;
   });
 }

@@ -11,6 +11,11 @@
 - Core hands every bundle's entry points to the adapter sorted by `outName` in code-unit order,
   so reordering the keys of a config does not rename its chunks.
 - Shared packages, mappings and exposed modules are bundled apart.
+- Mapping and exposed entries share one output directory, so their file names are unique across
+  the run, ignoring case (a macOS or Windows disk does): an exposed key keeps its last segment, a
+  mapping its import with every character outside `[A-Za-z0-9]` as `_`, and a name another entry
+  already took, in any case, gets the first free `_2`, `_3` suffix. Exposed modules are named
+  first, then mappings in bundle order.
 - Code splitting (`chunks`) is set per bundle; `build` gives a package, or a pool, a bundle of its
   own. Like the rest of a package's config, `chunks` comes from the package, never from one of its
   entry points (see [Shared packages](shared-packages.md)), so only the packages of one pool, or
@@ -111,8 +116,8 @@
 ## Limits
 
 - Code that a mapping and an exposed module both use is duplicated rather than split out.
-- Two exposed keys with the same last segment get a `_2` suffix in config order, so reordering
-  them still swaps their file names and the chunks they lead to.
+- A colliding name is suffixed in config order, so reordering the colliding keys still swaps
+  their file names and the chunks they lead to.
 - Every extra bundle costs build time and memory, so bundles are split only where the config asks.
 - Every build lexes every published script, cached shared bundles included.
 - Without code splitting, each entry point of a bundle inlines its own copy of the private files
@@ -134,7 +139,7 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/rename-chunks-by-content.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`,
 `src/lib/core/build/shared-bundle-plan.spec.ts`
-Issues: core#138, core#144, core#145, core#246, core#249
+Issues: core#138, core#144, core#145, core#196, core#246, core#249
 History: core#6 dense chunk list per bundle → core#141 content-named, shared by name → core#145
 build-local, unshared, mappings built apart from exposed modules → 5.0 dense chunk list only,
 `features.denseChunking` removed → 5.0 every exposed module and shared record lists its own
