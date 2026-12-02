@@ -4,7 +4,6 @@ import {
   getConfigContext,
   loadWithConfigContext,
   usePackageJson,
-  useTsConfig,
   useWorkspace,
 } from './configuration-context.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
@@ -14,13 +13,11 @@ describe('configuration-context', () => {
   beforeEach(() => {
     useWorkspace('');
     usePackageJson(undefined);
-    useTsConfig(undefined);
   });
 
   afterEach(() => {
     useWorkspace('');
     usePackageJson(undefined);
-    useTsConfig(undefined);
   });
 
   it('stores the workspace root', () => {
@@ -84,34 +81,18 @@ describe('configuration-context', () => {
       expect(seen).toEqual({ a: '/a', b: '/b' });
     });
 
-    // core#149: withNativeFederation reads the build tsconfig from here; a load without one
-    // must not inherit the previous load's.
-    it('sets the build tsconfig per load', async () => {
-      const io = createMemoryIo();
-      const read = async () => getConfigContext().tsConfig;
-
-      expect(await loadWithConfigContext({ tsConfig: 'a/tsconfig.json' }, read, io)).toBe(
-        'a/tsconfig.json'
-      );
-      expect(await loadWithConfigContext({}, read, io)).toBeUndefined();
-    });
-
     // A config evaluated outside a build, later in the same process, must not read the last
-    // build's tsconfig or workspace root.
+    // build's workspace root.
     it('restores the previous context once a load settles', async () => {
       const io = createMemoryIo();
       useWorkspace('/manual', io);
 
-      await loadWithConfigContext(
-        { workspaceRoot: '/a', tsConfig: 'a/tsconfig.json' },
-        async () => undefined,
-        io
-      );
+      await loadWithConfigContext({ workspaceRoot: '/a' }, async () => undefined, io);
       expect(getConfigContext()).toEqual({ workspaceRoot: '/manual' });
 
       await expect(
         loadWithConfigContext(
-          { workspaceRoot: '/b', tsConfig: 'b/tsconfig.json' },
+          { workspaceRoot: '/b' },
           async () => {
             throw new Error('broken config');
           },

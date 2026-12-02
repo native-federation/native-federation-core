@@ -135,7 +135,7 @@ export function warnUnmatchedMappingPackages(
 export function warnUnmatchedMappingPatterns(
   patterns: readonly string[],
   keys: readonly string[],
-  tsConfigPath: string | undefined
+  aliasSource: string | null
 ): void {
   const unmatched = patterns.filter(pattern => !keys.some(key => matchesWildcard(key, pattern)));
   if (unmatched.length === 0) return;
@@ -144,8 +144,8 @@ export function warnUnmatchedMappingPatterns(
   logger.warn(
     `Shared mapping${one ? '' : 's'} ${formatList(unmatched, MAX_LISTED)} ` +
       `${one ? 'matches' : 'match'} no paths key ` +
-      (tsConfigPath
-        ? `in ${tsConfigPath}${keys.length === 0 ? ', which defines no paths' : ''}`
+      (aliasSource
+        ? `in ${aliasSource}${keys.length === 0 ? ', which defines no paths' : ''}`
         : 'as no tsconfig was found') +
       `, so ${one ? 'it is' : 'they are'} not shared.`
   );

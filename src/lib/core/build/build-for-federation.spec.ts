@@ -80,7 +80,6 @@ function flat(
 
 function makeConfig(): NormalizedFederationConfig {
   return {
-    $type: 'classic',
     name: 'app',
     exposes: {},
     shared: {},

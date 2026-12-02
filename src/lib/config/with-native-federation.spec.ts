@@ -1,27 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// with-native-federation reaches the filesystem through share/project-paths and
-// mapped-paths; stub those so the normalization logic can be tested in isolation.
+// with-native-federation reaches the filesystem only through share-utils; stub it so the
+// normalization logic can be tested in isolation.
 const shareAll = vi.fn();
-const findMappingsTsConfig = vi.fn();
-const getRawMappedPaths = vi.fn();
 
 vi.mock('./share-utils.js', () => ({
   fromPackageJson: (...args: unknown[]) => ({ get: () => shareAll(...args) }),
-}));
-
-vi.mock('./project-paths.js', () => ({
-  findMappingsTsConfig: (...args: unknown[]) => findMappingsTsConfig(...args),
-}));
-
-vi.mock('./mapped-paths.js', () => ({
-  // Only the specs that declare packages set them.
-  getRawMappedPaths: (...args: unknown[]) => ({
-    packages: {},
-    keys: [],
-    patterns: [],
-    ...getRawMappedPaths(...args),
-  }),
 }));
 
 import { withNativeFederation } from './with-native-federation.js';
@@ -35,8 +19,6 @@ import type {
 describe('withNativeFederation', () => {
   beforeEach(() => {
     shareAll.mockReturnValue({});
-    findMappingsTsConfig.mockReturnValue('/ws/tsconfig.json');
-    getRawMappedPaths.mockReturnValue({ paths: {}, configs: {} });
   });
 
   afterEach(() => {
@@ -48,11 +30,11 @@ describe('withNativeFederation', () => {
     const result = withNativeFederation({});
 
     expect(result).toMatchObject({
-      $type: 'classic',
+      $version: 'v5-next.2',
       name: '',
       exposes: {},
       shared: {},
-      sharedMappings: {},
+      sharedMappings: { patterns: null },
       sharedMappingsConfig: {},
       chunks: true,
       externals: [],
@@ -119,11 +101,11 @@ describe('withNativeFederation', () => {
   });
 
   it('resolves a builder passed as sharedMappings', () => {
-    withNativeFederation({ sharedMappings: { get: () => [[['@org/*'], { singleton: true }]] } });
+    const result = withNativeFederation({
+      sharedMappings: { get: () => [[['@org/*'], { singleton: true }]] },
+    });
 
-    expect(getRawMappedPaths).toHaveBeenCalledWith('/ws/tsconfig.json', [
-      [['@org/*'], { singleton: true }],
-    ]);
+    expect(result.sharedMappings).toEqual({ patterns: ['@org/*'] });
   });
 
   it('normalizes string exposes into { file } entries and passes objects through', () => {
@@ -596,14 +578,9 @@ describe('withNativeFederation', () => {
   });
 
   it('normalizes declared packages with the mapping defaults', () => {
-    getRawMappedPaths.mockReturnValue({
-      paths: { '/ws/libs/lib/index.ts': '@org/lib' },
-      configs: {},
-      keys: ['@org/lib'],
-      packages: { '@org/lib': { singleton: false, pool: 'lib' } },
+    const result = withNativeFederation({
+      sharedMappings: [{ package: '@org/lib', singleton: false, pool: 'lib' }],
     });
-
-    const result = withNativeFederation({});
 
     expect(result.sharedMappingPackages).toEqual({
       '@org/lib': { singleton: false, strictVersion: true, pool: 'lib' },
@@ -612,13 +589,11 @@ describe('withNativeFederation', () => {
 
   // 'combined' was the explicit spelling of no build; v5 drops it, so 4.x never accepts it.
   it("rejects build: 'combined' on a mapping", () => {
-    getRawMappedPaths.mockReturnValue({
-      paths: { '/ws/libs/a/index.ts': '@org/a' },
-      configs: { '@org/a': { build: 'combined' } as never },
-      keys: ['@org/a'],
-    });
+    const config: FederationConfig = {
+      sharedMappings: [[['@org/a'], { build: 'combined' } as never]],
+    };
 
-    expect(() => withNativeFederation({})).toThrow(
+    expect(() => withNativeFederation(config)).toThrow(
       "Mapping '@org/a' sets build: 'combined'; a mapping takes 'separate' or 'package'."
     );
   });
@@ -628,122 +603,41 @@ describe('withNativeFederation', () => {
   });
 
   it('rejects a declared prefix that is not a package name', () => {
-    getRawMappedPaths.mockReturnValue({ paths: {}, configs: {}, packages: { '@org': {} } });
-    expect(() => withNativeFederation({})).toThrow(
+    const config: FederationConfig = { sharedMappings: [{ package: '@org' }] };
+    expect(() => withNativeFederation(config)).toThrow(
       "Shared mapping package '@org' is not a package name"
     );
   });
 
   // The package's config goes ahead of every pattern, so this one would never apply.
   it('rejects a config under a declared package', () => {
-    getRawMappedPaths.mockReturnValue({
-      paths: {},
-      configs: { '@org/lib/testing': { singleton: false } },
-      keys: ['@org/lib', '@org/lib/testing'],
-      packages: { '@org/lib': {} },
-    });
-    expect(() => withNativeFederation({})).toThrow(
+    const config: FederationConfig = {
+      sharedMappings: [{ package: '@org/lib' }, [['@org/lib/testing'], { singleton: false }]],
+    };
+    expect(() => withNativeFederation(config)).toThrow(
       "Shared mapping config '@org/lib/testing' sits under declared package '@org/lib'"
     );
   });
 
   // A hand-written `[['@org/lib/*'], {}]` only selects, like the bare string the builder emits.
   it('accepts an empty config under a declared package', () => {
-    getRawMappedPaths.mockReturnValue({
-      paths: {},
-      configs: { '@org/lib/*': {} },
-      keys: ['@org/lib', '@org/lib/*'],
-      packages: { '@org/lib': {} },
-    });
-    expect(() => withNativeFederation({})).not.toThrow();
-  });
-
-  it('warns for a declared package no tsconfig key reaches', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    getRawMappedPaths.mockReturnValue({
-      paths: {},
-      configs: {},
-      keys: ['@org/lib'],
-      packages: { '@org/lbi': {} },
-    });
-
-    withNativeFederation({});
-
-    expect(warn).toHaveBeenCalledWith(
-      "Shared mapping package '@org/lbi' covers no tsconfig paths key."
-    );
-  });
-
-  it('warns for a selected mapping the tsconfig it read has no key for', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    getRawMappedPaths.mockReturnValue({ paths: {}, configs: {}, keys: [], patterns: ['@org/ui'] });
-
-    withNativeFederation({ sharedMappings: ['@org/ui'] });
-
-    expect(warn).toHaveBeenCalledWith(
-      "Shared mapping '@org/ui' matches no paths key in /ws/tsconfig.json, which defines no paths, so it is not shared."
-    );
-  });
-
-  // groundwork/06: no tsconfig reads like a tsconfig without paths.
-  describe('without a tsconfig', () => {
-    beforeEach(() => findMappingsTsConfig.mockReturnValue(undefined));
-
-    it('shares no mappings and does not throw', () => {
-      const result = withNativeFederation({});
-
-      expect(getRawMappedPaths).toHaveBeenCalledWith(undefined, undefined);
-      expect(result.sharedMappings).toEqual({});
-    });
-
-    it('names the missing tsconfig for a declared pattern', () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      getRawMappedPaths.mockReturnValue({ paths: {}, configs: {}, keys: [], patterns: ['@org/*'] });
-
-      withNativeFederation({ sharedMappings: ['@org/*'] });
-
-      expect(warn).toHaveBeenCalledWith(
-        "Shared mapping '@org/*' matches no paths key as no tsconfig was found, so it is not shared."
-      );
-    });
+    const config: FederationConfig = {
+      sharedMappings: [{ package: '@org/lib' }, [['@org/lib/*'], {}]],
+    };
+    expect(() => withNativeFederation(config)).not.toThrow();
   });
 
   // An untyped config from 4.9.0-next.1 can still carry it.
   it("rejects build: 'paths' on a mapping, pointing at .package()", () => {
-    getRawMappedPaths.mockReturnValue({
-      paths: {},
-      configs: { '@org/*': { build: 'paths' } },
-    });
-    expect(() => withNativeFederation({})).toThrow(
+    const config: FederationConfig = {
+      sharedMappings: [[['@org/*'], { build: 'paths' } as never]],
+    };
+    expect(() => withNativeFederation(config)).toThrow(
       /Mapping '@org\/\*' sets build: 'paths'.*mappingsFromWorkspace\(\)\.package/
     );
   });
 
-  it('builds shared mappings from the resolved tsconfig, filtering the skip list', () => {
-    getRawMappedPaths.mockReturnValue({
-      paths: {
-        '/ws/libs/ui/index.ts': '@org/ui',
-        '/ws/libs/skip/index.ts': '@org/skip',
-      },
-      configs: {},
-    });
-
-    const result = withNativeFederation({
-      sharedMappings: ['@org/ui', '@org/skip'],
-      skip: ['@org/skip'],
-    });
-
-    expect(findMappingsTsConfig).toHaveBeenCalled();
-    expect(getRawMappedPaths).toHaveBeenCalledWith('/ws/tsconfig.json', ['@org/ui', '@org/skip']);
-    expect(result.sharedMappings).toEqual({ '/ws/libs/ui/index.ts': '@org/ui' });
-  });
-
   it('normalizes mapping configs, defaulting to the current hardcoded behaviour', () => {
-    getRawMappedPaths.mockReturnValue({
-      paths: { '/ws/libs/ui/index.ts': '@org/ui' },
-      configs: { '@org/ui': {} },
-    });
-
     const result = withNativeFederation({ sharedMappings: [[['@org/ui'], {}]] });
 
     expect(result.sharedMappingsConfig).toEqual({
@@ -753,8 +647,6 @@ describe('withNativeFederation', () => {
 
   // strictVersion tracks the mappingVersion flag, matching what toSharedMappingInfo does today.
   it('defaults strictVersion from the mappingVersion feature flag', () => {
-    getRawMappedPaths.mockReturnValue({ paths: {}, configs: { '@org/ui': {} } });
-
     const result = withNativeFederation({
       sharedMappings: [[['@org/ui'], {}]],
       features: { mappingVersion: false },
@@ -764,20 +656,20 @@ describe('withNativeFederation', () => {
   });
 
   it('keeps explicitly configured mapping values', () => {
-    getRawMappedPaths.mockReturnValue({
-      paths: {},
-      configs: {
-        '@org/ui': {
-          singleton: false,
-          requiredVersion: '^2.0.0',
-          shareScope: 'custom',
-          pool: 'p1',
-          includeSecondaries: { keepAll: true },
-        },
-      },
+    const result = withNativeFederation({
+      sharedMappings: [
+        [
+          ['@org/ui'],
+          {
+            singleton: false,
+            requiredVersion: '^2.0.0',
+            shareScope: 'custom',
+            pool: 'p1',
+            includeSecondaries: { keepAll: true },
+          },
+        ],
+      ],
     });
-
-    const result = withNativeFederation({ sharedMappings: [[['@org/ui'], {}]] });
 
     expect(result.sharedMappingsConfig['@org/ui']).toEqual({
       singleton: false,
@@ -791,12 +683,9 @@ describe('withNativeFederation', () => {
 
   // The version it formats is only read at build time.
   it('carries an object-form requiredVersion through unresolved', () => {
-    getRawMappedPaths.mockReturnValue({
-      paths: {},
-      configs: { '@org/ui': { requiredVersion: { range: '^' as const } } },
+    const result = withNativeFederation({
+      sharedMappings: [[['@org/ui'], { requiredVersion: { range: '^' } }]],
     });
-
-    const result = withNativeFederation({ sharedMappings: [[['@org/ui'], {}]] });
 
     expect(result.sharedMappingsConfig['@org/ui']).toEqual({
       singleton: true,

@@ -1,20 +1,17 @@
-import { getRawMappedPaths } from './mapped-paths.js';
+import { declareSharedMappings } from './declared-mappings.js';
 import { fromPackageJson } from './share-utils.js';
-import { findMappingsTsConfig } from './project-paths.js';
 import type {
+  DeclaredFederationConfig,
   ExposeEntry,
   FederationConfig,
-  NormalizedFederationConfig,
   NormalizedSharedMappingConfigs,
   SharedMappingConfigs,
 } from '../domain/config/federation-config.contract.js';
 import { isInSkipList, prepareSkipList } from './default-skip-list.js';
-import { normalizeMappingConfig, withoutSkippedMappings } from './mapping-utils.js';
+import { normalizeMappingConfig } from './mapping-utils.js';
 import {
   assertMappingPackagePrefixes,
   assertNoConfigUnderMappingPackage,
-  warnUnmatchedMappingPackages,
-  warnUnmatchedMappingPatterns,
 } from './validate-mappings.js';
 import { type PreparedSkipList } from '../domain/config/skip-list.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
@@ -32,15 +29,16 @@ import {
 } from '../utils/normalize.js';
 import { CHUNK_FILE_PREFIX, CHUNK_PREFIX } from '../domain/core/chunk.js';
 
-export function withNativeFederation(config: FederationConfig): NormalizedFederationConfig {
+// Bumped by every change to the declared config's shape; normalize reads only this one.
+export const DECLARED_CONFIG_VERSION = 'v5-next.2';
+
+export function withNativeFederation(config: FederationConfig): DeclaredFederationConfig {
   const skip = prepareSkipList(config.skip ?? []);
 
   const chunks = config.chunks ?? true;
   const mappingVersion = config.features?.mappingVersion ?? true;
 
-  const tsConfigPath = findMappingsTsConfig();
-  const { paths, configs, keys, patterns, packages } = getRawMappedPaths(
-    tsConfigPath,
+  const { selection, configs, packages } = declareSharedMappings(
     fromBuilder(config.sharedMappings)
   );
   const prefixes = Object.keys(packages);
@@ -49,15 +47,13 @@ export function withNativeFederation(config: FederationConfig): NormalizedFedera
     Object.keys(configs).filter(pattern => Object.keys(configs[pattern]!).length > 0),
     prefixes
   );
-  warnUnmatchedMappingPackages(prefixes, keys);
-  warnUnmatchedMappingPatterns(patterns, keys, tsConfigPath);
 
-  const normalized: NormalizedFederationConfig = {
-    $type: 'classic',
+  const normalized: DeclaredFederationConfig = {
+    $version: DECLARED_CONFIG_VERSION,
     name: config.name ?? '',
     exposes: normalizeExposes(config.exposes),
     shared: normalizeShared(config, skip, chunks),
-    sharedMappings: withoutSkippedMappings(paths, skip),
+    sharedMappings: selection,
     sharedMappingsConfig: normalizeMappingConfigs(configs, mappingVersion),
     chunks,
     chunkNames: {
@@ -219,16 +215,19 @@ function normalizeMappingConfigs(
   configs: SharedMappingConfigs,
   mappingVersion: boolean
 ): NormalizedSharedMappingConfigs {
-  return Object.entries(configs).reduce((acc, [pattern, cfg]) => {
-    if (!MAPPING_BUILDS.has(cfg.build)) {
-      throw new Error(
-        `Mapping '${pattern}' sets build: '${cfg.build}'; a mapping takes 'separate' or 'package'. ` +
-          `To bundle and publish a library's entry points as one package, declare it with ` +
-          `mappingsFromWorkspace().package('<library>').`
-      );
-    }
+  return Object.entries(configs).reduce(
+    (acc, [pattern, cfg]) => {
+      if (!MAPPING_BUILDS.has(cfg.build)) {
+        throw new Error(
+          `Mapping '${pattern}' sets build: '${cfg.build}'; a mapping takes 'separate' or 'package'. ` +
+            `To bundle and publish a library's entry points as one package, declare it with ` +
+            `mappingsFromWorkspace().package('<library>').`
+        );
+      }
 
-    acc[pattern] = normalizeMappingConfig(cfg, mappingVersion);
-    return acc;
-  }, Object.create(null) as NormalizedSharedMappingConfigs);
+      acc[pattern] = normalizeMappingConfig(cfg, mappingVersion);
+      return acc;
+    },
+    Object.create(null) as NormalizedSharedMappingConfigs
+  );
 }

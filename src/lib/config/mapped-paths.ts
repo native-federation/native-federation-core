@@ -1,73 +1,44 @@
 import * as path from 'path';
 import * as ts from 'typescript';
-import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
-import type {
-  MappingConfigInput,
-  SharedMappingConfigs,
-  SharedMappingEntry,
-  SharedMappingPackageEntry,
-} from '../domain/config/federation-config.contract.js';
+import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
 import { matchesWildcard } from '../utils/path-patterns.js';
-import { formatDifference } from '../utils/format-list.js';
+import { withoutSkippedMappings } from './mapping-utils.js';
+import { warnUnmatchedMappingPackages, warnUnmatchedMappingPatterns } from './validate-mappings.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import type { AliasMap } from '../domain/core/providers.contract.js';
 
-type SelectionEntry = string | [string[], MappingConfigInput];
-
-export interface RawMappedPaths {
-  paths: PathToImport;
-  configs: SharedMappingConfigs;
-  // Every `paths` key, whether selected or not: declarations are checked against all of them.
-  keys: string[];
-  // The declared selection, empty when everything is shared.
-  patterns: string[];
-  // Declared package prefix -> its config.
-  packages: SharedMappingConfigs;
-}
-
-/**
- * Will return user defined and tsconfig defined paths including their imports, might contain wildcards
- */
-export function getRawMappedPaths(
-  rootTsConfigPath: string | undefined,
-  configuredSharedMappings?: SharedMappingEntry[]
-): RawMappedPaths {
-  return getRawMappedPathsCore(nodeIo, rootTsConfigPath, configuredSharedMappings);
-}
-
-export function getRawMappedPathsCore(
+// The declared selection matched against the alias keys; the two warnings need every key, not
+// just the selected ones.
+export function resolveSharedMappingsCore(
   io: FileReaderPort,
-  rootTsConfigPath: string | undefined,
-  configuredSharedMappings?: SharedMappingEntry[]
-): RawMappedPaths {
+  config: Pick<DeclaredFederationConfig, 'sharedMappings' | 'sharedMappingPackages' | 'skip'>,
+  aliases: AliasMap,
+  aliasSource: string | null
+): PathToImport {
+  const keys = Object.keys(aliases);
+  const { patterns } = config.sharedMappings;
+  warnUnmatchedMappingPackages(Object.keys(config.sharedMappingPackages ?? {}), keys);
+  warnUnmatchedMappingPatterns(patterns ?? [], keys, aliasSource);
+  return withoutSkippedMappings(mapAliases(io, aliases, patterns), config.skip);
+}
+
+export function mapAliases(
+  io: FileReaderPort,
+  aliases: AliasMap,
+  patterns: readonly string[] | null
+): PathToImport {
   const mappedPaths: PathToImport = {};
-
-  if (rootTsConfigPath !== undefined && !path.isAbsolute(rootTsConfigPath)) {
-    throw new Error('SharedMappings.register: tsConfigPath needs to be an absolute path!');
-  }
-
-  const shareAll = !configuredSharedMappings;
-  const { selection, packages } = partitionEntries(configuredSharedMappings ?? []);
-  const { patterns, configs } = flattenEntries(selection);
-
-  if (rootTsConfigPath === undefined) {
-    return { paths: mappedPaths, configs, keys: [], patterns, packages };
-  }
-
-  const aliases = readAliases(io, rootTsConfigPath);
-
-  for (const key in aliases) {
+  for (const [key, targets] of Object.entries(aliases)) {
     // No target left: an empty list (TS5066, the compile's to report) or only '' targets.
-    const target = aliases[key]![0];
+    const target = targets[0];
     if (!target) continue;
-    if (shareAll || patterns.some(pattern => matchesWildcard(key, pattern))) {
+    if (patterns === null || patterns.some(pattern => matchesWildcard(key, pattern))) {
       mappedPaths[resolveTarget(io, target)] = key;
     }
   }
-
-  return { paths: mappedPaths, configs, keys: Object.keys(aliases), patterns, packages };
+  return mappedPaths;
 }
 
 // Only a target that names nothing on disk gets an extension: a folder stays a folder, so
@@ -146,77 +117,4 @@ function pathsBase(options: ts.CompilerOptions, tsConfigPath: string): string {
 
 function readOrUndefined(io: FileReaderPort, file: string): string | undefined {
   return io.isFile(file) ? io.readText(file) : undefined;
-}
-
-// Declarations select nothing, so they are split off before the selection is flattened.
-function partitionEntries(entries: SharedMappingEntry[]): {
-  selection: SelectionEntry[];
-  packages: SharedMappingConfigs;
-} {
-  const selection: SelectionEntry[] = [];
-  const packages: SharedMappingConfigs = Object.create(null);
-
-  for (const entry of entries) {
-    if (typeof entry === 'string' || Array.isArray(entry)) {
-      selection.push(entry);
-      continue;
-    }
-    if (!isMappingPackageEntry(entry)) {
-      throw new Error(
-        `Invalid sharedMappings entry ${JSON.stringify(entry)}: expected a pattern, ` +
-          `[patterns, config] or { package: '<prefix>', ...config }.`
-      );
-    }
-
-    const { package: prefix, ...config } = entry;
-    if ((config as MappingConfigInput).build !== undefined) {
-      throw new Error(
-        `Shared mapping package '${prefix}' sets build, which a declared package does not take: ` +
-          `its entry points are always built in one bundle.`
-      );
-    }
-    const seen = packages[prefix];
-    const difference = seen && formatDifference(seen, config);
-    if (difference) {
-      throw new Error(
-        `Shared mapping package '${prefix}' is declared twice with different configs ` +
-          `(${difference}).`
-      );
-    }
-    packages[prefix] = config;
-  }
-
-  return { selection, packages };
-}
-
-function isMappingPackageEntry(entry: unknown): entry is SharedMappingPackageEntry {
-  return (
-    typeof entry === 'object' &&
-    entry !== null &&
-    typeof (entry as { package?: unknown }).package === 'string'
-  );
-}
-
-function flattenEntries(entries: SelectionEntry[]): {
-  patterns: string[];
-  configs: SharedMappingConfigs;
-} {
-  const patterns: string[] = [];
-  // Prototype-free: patterns are user strings, so `in` must not answer for 'toString' & co.
-  const configs: SharedMappingConfigs = Object.create(null);
-
-  for (const entry of entries) {
-    if (typeof entry === 'string') {
-      patterns.push(entry);
-      continue;
-    }
-    const [keys, config] = entry;
-    for (const key of keys) {
-      patterns.push(key);
-      // Declaration order decides: a later entry never overrides an earlier one.
-      if (!(key in configs)) configs[key] = config;
-    }
-  }
-
-  return { patterns, configs };
 }

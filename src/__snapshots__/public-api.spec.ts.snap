@@ -91,7 +91,6 @@ exports[`public API > exports exactly the snapshotted names from each entry poin
     "SkipList: type",
     "SkipListEntry: type",
     "WorkspaceMappingsBuilder: type",
-    "findRootTsConfigJson: value",
     "fromPackageJson: value",
     "mappingsFromWorkspace: value",
     "setInferVersion: value",
@@ -160,6 +159,7 @@ exports[`public API > exports exactly the snapshotted names from each entry poin
   ],
   "./internal": [
     "AbortedError: value+type",
+    "DeclaredFederationConfig: type",
     "NfFileWatcher: type",
     "NfFileWatcherOptions: type",
     "NormalizedExternalConfig: type",
@@ -193,6 +193,7 @@ exports[`public API > exports exactly the snapshotted names from each entry poin
   ],
   "./internal/browser": [
     "AbortedError: value+type",
+    "DeclaredFederationConfig: type",
     "NormalizedExternalConfig: type",
     "NormalizedFederationConfig: type",
     "NormalizedSharedExternalsConfig: type",

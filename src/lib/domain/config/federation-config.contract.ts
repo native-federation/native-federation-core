@@ -29,6 +29,11 @@ export type SharedMappingEntry =
 /** Selection pattern -> config, kept in declaration order: first match wins. */
 export type SharedMappingConfigs = Record<string, MappingConfigInput>;
 
+/** The declared `sharedMappings` patterns, in order; `null` selects every alias, `[]` none. */
+export interface SharedMappingSelection {
+  patterns: readonly string[] | null;
+}
+
 /**
  * Only the subset of `ExternalConfig` a mapping can act on — `build` picks a bundle of its own,
  * `chunks` applies to the bundle the mapping is built in (absent: the global `chunks`), and
@@ -80,7 +85,6 @@ export interface FederationConfig {
 }
 
 export interface NormalizedFederationConfig {
-  $type: 'classic';
   name: string;
   exposes: Record<string, ExposeEntry>;
   shared: NormalizedSharedExternalsConfig;
@@ -106,4 +110,12 @@ export interface NormalizedFederationConfig {
     integrityHashes: boolean;
     strictImports: boolean;
   };
+}
+
+/** What `withNativeFederation` returns; normalize resolves its `sharedMappings` selection. */
+export interface DeclaredFederationConfig
+  extends Omit<NormalizedFederationConfig, 'sharedMappings'> {
+  /** The format `withNativeFederation` wrote; normalize reads only its own. */
+  $version: string;
+  sharedMappings: SharedMappingSelection;
 }

@@ -22,7 +22,6 @@ const makeConfig = (
   shared: NormalizedFederationConfig['shared'],
   overrides: Partial<NormalizedFederationConfig> = {}
 ): NormalizedFederationConfig => ({
-  $type: 'classic',
   name: 'app',
   exposes: {},
   shared,
@@ -507,7 +506,6 @@ describe('removeUnusedDeps', () => {
     const result = run(used, config);
 
     expect(result.name).toBe('app');
-    expect(result.$type).toBe('classic');
     expect(result.features).toEqual(config.features);
   });
 });

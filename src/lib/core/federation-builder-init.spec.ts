@@ -3,9 +3,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { prepareSkipList } from '../config/default-skip-list.js';
+import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
-import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { NFAdapterOptions } from '../domain/core/federation-options.contract.js';
 import { createFakeBuildAdapter } from './build/__test-helpers__/fake-build-adapter.js';
 
@@ -15,15 +16,15 @@ import { createFakeBuildAdapter } from './build/__test-helpers__/fake-build-adap
 
 let workspaceRoot: string;
 
-// The config file evaluates to a normalized config directly (no withNativeFederation import, so the
+// The config file evaluates to a declared config directly (no withNativeFederation import, so the
 // temp workspace needs no node_modules). JSON cannot carry the skip list's Set, so it is rebuilt.
-function writeConfig(config: Partial<NormalizedFederationConfig>) {
+function writeConfig(config: Partial<DeclaredFederationConfig>) {
   const full = {
-    $type: 'classic',
+    $version: DECLARED_CONFIG_VERSION,
     name: 'mfe1',
     exposes: { './Home': { file: './src/home.ts' } },
     shared: {},
-    sharedMappings: {},
+    sharedMappings: { patterns: [] },
     sharedMappingsConfig: {},
     skip: { ...prepareSkipList([]), strings: [] },
     chunks: false,
@@ -149,12 +150,28 @@ describe('federationBuilder: the mapping resolver across runs', () => {
     fs.rmSync(workspaceRoot, { recursive: true, force: true });
   });
 
+  // Shares every alias of a tsconfig that maps each import to its file.
   const init = async (sharedMappings: Record<string, string>) => {
-    writeConfig({ sharedMappings });
+    const paths = Object.fromEntries(
+      Object.entries(sharedMappings).map(([file, key]) => [
+        key,
+        [path.relative(workspaceRoot, file)],
+      ])
+    );
+    fs.writeFileSync(
+      path.join(workspaceRoot, 'tsconfig.json'),
+      JSON.stringify({ compilerOptions: { paths } })
+    );
+    writeConfig({ sharedMappings: { patterns: null } });
     const { federationBuilder } = await import('./federation-builder.js');
     const adapter = createFakeBuildAdapter({ io: nodeIo });
     const fb = await federationBuilder.init({
-      options: { workspaceRoot, outputPath: 'dist', federationConfig: 'federation.config.mjs' },
+      options: {
+        workspaceRoot,
+        outputPath: 'dist',
+        federationConfig: 'federation.config.mjs',
+        tsConfig: 'tsconfig.json',
+      },
       adapter,
     });
     return { fb, adapter };

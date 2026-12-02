@@ -120,7 +120,6 @@ function makeConfig(
   overrides: Partial<NormalizedFederationConfig> = {}
 ): NormalizedFederationConfig {
   return {
-    $type: 'classic',
     name: 'app',
     exposes: {},
     shared: {},

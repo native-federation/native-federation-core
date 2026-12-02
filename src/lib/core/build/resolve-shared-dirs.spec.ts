@@ -169,7 +169,7 @@ describe('sharedMappingDirs', () => {
   const dirsFor = (sharedMappings: Record<string, string>): string[] =>
     sharedMappingDirs({ sharedMappings } as unknown as NormalizedFederationConfig);
 
-  // getRawMappedPaths keys config.sharedMappings by the absolute entry-point file.
+  // Normalize keys config.sharedMappings by the absolute entry-point file.
   it('returns the source dir of each mapping entry point', () => {
     expect(
       dirsFor({
