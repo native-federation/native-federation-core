@@ -883,13 +883,14 @@ describe('characterisation: entry points scanned', () => {
   );
 
   // The rows below publish what 4.x published: sheriff answered each the same over these files.
-  const readsTo = async (files: Files) =>
+  const readsTo = async (files: Files, options?: Row['options']) =>
     Object.keys(
       projected(
         await characterise({
           files: { ...files, ...installed('unused', '1.0.0') },
           config: exposing(() => shareAll(AUTO), { sharedMappings: [] }),
           read: true,
+          options,
         })
       ).shared
     );
@@ -936,6 +937,24 @@ describe('characterisation: entry points scanned', () => {
       ...installed('pkg', '1.0.0'),
     });
     expect(shared).toEqual(['pkg']);
+  });
+
+  // Red on 6f0bd5c with or without a tsConfig: the package's `utils` resolved to src/utils.
+  it("keeps what an installed package imports by a name the app's baseUrl also holds", async () => {
+    const shared = await readsTo({
+      ...app(
+        { pkg: '^1.0.0', utils: '^1.0.0', 'app-only-dep': '^1.0.0', unused: '^1.0.0' },
+        {
+          'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: 'src' } }),
+          'src/main.ts': "import 'pkg';",
+          'src/utils/index.ts': "import 'app-only-dep';",
+        }
+      ),
+      ...installed('pkg', '1.0.0', {}, { 'index.js': "import 'utils';" }),
+      ...installed('utils', '1.0.0'),
+      ...installed('app-only-dep', '1.0.0'),
+    });
+    expect(shared).toEqual(['pkg', 'utils']);
   });
 
   it('follows a package.json imports specifier', async () => {

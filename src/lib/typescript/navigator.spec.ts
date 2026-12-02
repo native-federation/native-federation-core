@@ -270,6 +270,23 @@ describe('createTypescriptNavigator: resolve', () => {
     expect(navigator.resolve('src/app/x', f('src/main.ts'), NONE)).toBe(f('src/app/x.ts'));
   });
 
+  // No tsconfig of the app compiles an installed file, so the app's baseUrl does not apply there.
+  it("answers null for an installed file's bare import the app's baseUrl also holds; the app's own file still resolves it", () => {
+    const io = withCompilerOptions(
+      createMemoryIo()
+        .setFile(f('src/utils/index.ts'), '')
+        .setFile(f('node_modules/pkg/package.json'), JSON.stringify({ name: 'pkg' }))
+        .setFile(f('node_modules/pkg/index.js'), "import 'utils';"),
+      { baseUrl: 'src' }
+    );
+    const navigator = createTypescriptNavigator(
+      io,
+      context({ tsConfig: TSCONFIG, aliasSource: TSCONFIG })
+    );
+    expect(navigator.resolve('utils', f('node_modules/pkg/index.js'), NONE)).toBeNull();
+    expect(navigator.resolve('utils', f('src/main.ts'), NONE)).toBe(f('src/utils/index.ts'));
+  });
+
   it('resolves a package.json imports specifier', () => {
     const io = withCompilerOptions(
       createMemoryIo()
