@@ -119,6 +119,33 @@ describe('alias golden', () => {
       io: writeTsConfig({ '@x': ['', 'x/index.ts'], '@lone': [''] }),
       tsConfig: TSCONFIG,
     },
+    // Recorded before contract/03 PR b2 moved the reader out of core: mapped-paths.spec.ts rows
+    // the golden lacked.
+    'reads no aliases from a tsconfig without paths': {
+      io: createMemoryIo().setFile(TSCONFIG, JSON.stringify({ compilerOptions: {} })),
+      tsConfig: TSCONFIG,
+    },
+    'throws on a tsconfig that is not JSONC': {
+      io: createMemoryIo().setFile(TSCONFIG, '{ "compilerOptions": '),
+      tsConfig: TSCONFIG,
+    },
+    'reads JSONC, with comments and trailing commas': {
+      io: createMemoryIo().setFile(
+        TSCONFIG,
+        `{
+          // a comment
+          "compilerOptions": { "paths": { "@a": ["a/index.ts",], }, },
+        }`
+      ),
+      tsConfig: TSCONFIG,
+    },
+    'drops a target that is not a string': {
+      io: createMemoryIo().setFile(
+        TSCONFIG,
+        JSON.stringify({ compilerOptions: { paths: { '@a': [42, 'a/index.ts'] } } })
+      ),
+      tsConfig: TSCONFIG,
+    },
   };
 
   // Only the head of a failure is recorded: the diagnostic text after it is TypeScript's.
@@ -206,6 +233,16 @@ describe('package-edge golden', () => {
     'returns nothing when the entry file does not exist': {
       io: createMemoryIo(),
       entry: 'missing.ts',
+    },
+    // A built package ships declarations beside its scripts; the edge names the script.
+    'follows a script, not the declaration file beside it': {
+      io: createMemoryIo()
+        .setFile(f('entry.js'), `export * from './lib.js'; import './util';`)
+        .setFile(f('lib.js'), `import 'lib-dep';`)
+        .setFile(f('lib.d.ts'), `export declare const x: number;`)
+        .setFile(f('util.js'), `import 'util-dep';`)
+        .setFile(f('util.d.ts'), `export {};`),
+      entry: 'entry.js',
     },
   };
 

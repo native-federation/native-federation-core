@@ -53,6 +53,30 @@
       }
     ]
   },
+  "follows a script, not the declaration file beside it": {
+    "entry.js": [
+      {
+        "file": "lib.js",
+        "specifier": "./lib.js"
+      },
+      {
+        "file": "util.js",
+        "specifier": "./util"
+      }
+    ],
+    "lib.js": [
+      {
+        "file": null,
+        "specifier": "lib-dep"
+      }
+    ],
+    "util.js": [
+      {
+        "file": null,
+        "specifier": "util-dep"
+      }
+    ]
+  },
   "follows relative dynamic imports": {
     "entry.ts": [
       {
