@@ -29,6 +29,11 @@ export type SharedMappingEntry =
 /** Selection pattern -> config, kept in declaration order: first match wins. */
 export type SharedMappingConfigs = Record<string, MappingConfigInput>;
 
+/** The declared `sharedMappings` patterns, in order; `null` selects every alias, `[]` none. */
+export interface SharedMappingSelection {
+  patterns: readonly string[] | null;
+}
+
 /**
  * Only the subset of `ExternalConfig` a mapping can act on — `build` picks a bundle of its own,
  * `chunks` applies to the bundle the mapping is built in (absent: the global `chunks`), and

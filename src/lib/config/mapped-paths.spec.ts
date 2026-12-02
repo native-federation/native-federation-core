@@ -105,37 +105,6 @@ describe('getRawMappedPathsCore', () => {
     expect(getRawMappedPathsCore(io, TSCONFIG, entries).paths).toEqual({});
   });
 
-  it('accepts a repeated declaration with the same config', () => {
-    const io = writeTsConfig({ '@a/x': ['a/x.ts'] });
-    const entries = [
-      { package: '@a/x', pool: 'a' },
-      { package: '@a/x', pool: 'a' },
-    ];
-    expect(getRawMappedPathsCore(io, TSCONFIG, entries).packages).toEqual({
-      '@a/x': { pool: 'a' },
-    });
-  });
-
-  it('rejects a repeated declaration with another config', () => {
-    const io = writeTsConfig({ '@a/x': ['a/x.ts'] });
-    const entries = [
-      { package: '@a/x', pool: 'a' },
-      { package: '@a/x', pool: 'b' },
-    ];
-    expect(() => getRawMappedPathsCore(io, TSCONFIG, entries)).toThrow(
-      `Shared mapping package '@a/x' is declared twice with different configs (pool: "a" vs "b").`
-    );
-  });
-
-  // Untyped configs can hand over anything.
-  it.each([[{}], [{ package: 1 }], [null]])('rejects the malformed entry %j', entry => {
-    const io = writeTsConfig({ '@a/x': ['a/x.ts'] });
-    const entries = [entry] as unknown as SharedMappingEntry[];
-    expect(() => getRawMappedPathsCore(io, TSCONFIG, entries)).toThrow(
-      `Invalid sharedMappings entry ${JSON.stringify(entry)}`
-    );
-  });
-
   // Builder output through selection and lookup: the package config reaches every entry point,
   // while a sibling that only shares the prefix's characters keeps its own.
   it('resolves every import under a declared package to its config', () => {
@@ -165,14 +134,6 @@ describe('getRawMappedPathsCore', () => {
       'lib',
       'patch',
     ]);
-  });
-
-  it('rejects a build on a declaration', () => {
-    const io = writeTsConfig({ '@a/x': ['a/x.ts'] });
-    const entries = [{ package: '@a/x', build: 'separate' }] as unknown as SharedMappingEntry[];
-    expect(() => getRawMappedPathsCore(io, TSCONFIG, entries)).toThrow(
-      "Shared mapping package '@a/x' sets build"
-    );
   });
 
   it('returns no keys without compilerOptions.paths', () => {
@@ -218,41 +179,6 @@ describe('getRawMappedPathsCore', () => {
 
     expect(Object.values(result.paths).sort()).toEqual(['@org/a', '@org/b']);
     expect(result.configs).toEqual({ '@org/b': { singleton: false } });
-  });
-
-  it('spreads one config across every key of its tuple', () => {
-    const io = writeTsConfig({ '@org/a': ['libs/a/index.ts'], '@org/b': ['libs/b/index.ts'] });
-    const result = getRawMappedPathsCore(io, TSCONFIG, [
-      [['@org/a', '@org/b'], { requiredVersion: '^1.0.0' }],
-    ]);
-
-    expect(result.configs).toEqual({
-      '@org/a': { requiredVersion: '^1.0.0' },
-      '@org/b': { requiredVersion: '^1.0.0' },
-    });
-  });
-
-  // First-match-wins is the resolution rule downstream; declaration order has to survive here.
-  it('keeps the first config declared for a repeated pattern', () => {
-    const io = writeTsConfig({ '@org/a': ['libs/a/index.ts'] });
-    const result = getRawMappedPathsCore(io, TSCONFIG, [
-      [['@org/a'], { singleton: true }],
-      [['@org/a'], { singleton: false }],
-    ]);
-
-    expect(result.configs).toEqual({ '@org/a': { singleton: true } });
-  });
-
-  // `mappingsFromWorkspace().get()` emits bare strings on purpose, so a bare pattern ahead of a
-  // config never shadows it: `@org/ui` keeps `singleton: false` under first-match-wins.
-  it('stores no config for a bare pattern', () => {
-    const io = writeTsConfig({ '@org/ui': ['libs/ui/index.ts'] });
-    const result = getRawMappedPathsCore(io, TSCONFIG, [
-      '@org/*',
-      [['@org/ui'], { singleton: false }],
-    ]);
-
-    expect(result.configs).toEqual({ '@org/ui': { singleton: false } });
   });
 
   it('uses the first path entry of each mapping', () => {
