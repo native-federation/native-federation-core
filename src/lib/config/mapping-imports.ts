@@ -1,9 +1,10 @@
 import * as path from 'path';
-import * as ts from 'typescript';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
-import type { ResettableMappingResolver } from '../domain/core/federation-cache.contract.js';
-import { nodeIo } from '../utils/io/node-io-adapter.js';
+import type {
+  FederationCache,
+  ResettableMappingResolver,
+} from '../domain/core/federation-cache.contract.js';
 import { isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { logger } from '../utils/logger.js';
@@ -11,212 +12,11 @@ import type {
   AliasMap,
   AnalysisSession,
   BindingId,
+  ModuleAnalysis,
+  ModuleNavigator,
   Resolve,
 } from '../domain/core/providers.contract.js';
-
-// The permissive superset of what a mapped lib can spell -- extensionless specifiers, directory
-// indexes, node16's `./x.js` naming `x.ts` -- and it needs no tsconfig.
-const BASE_OPTIONS: ts.CompilerOptions = {
-  allowJs: true,
-  module: ts.ModuleKind.ESNext,
-  moduleResolution: ts.ModuleResolutionKind.Bundler,
-  target: ts.ScriptTarget.Latest,
-  // Without this a .tsx file resolves but is dropped from the program: file inclusion filters
-  // on the supported extensions, which only carry .tsx once `jsx` is set.
-  jsx: ts.JsxEmit.Preserve,
-  noLib: true,
-  skipLibCheck: true,
-};
-
-/** Value exports only, keyed by the name an importer spells, resolved past re-export chains. */
-type Surface = Map<string, BindingId>;
-
-/**
- * `complete` false leaves the surface a lower bound: disqualifying for a target, whose names must
- * all be accounted for, not for an entry point, which only has to cover them. `ambiguous` holds
- * names two stars carry from different bindings, which ES exports as neither.
- */
-interface StarExportAudit {
-  complete: boolean;
-  ambiguous: Map<string, Set<ts.Symbol>>;
-}
-
-function auditStarExports(
-  program: ts.Program,
-  checker: ts.TypeChecker,
-  file: string,
-  seen: Set<string>
-): StarExportAudit {
-  const audit: StarExportAudit = { complete: true, ambiguous: new Map() };
-  if (seen.has(file)) return audit;
-  seen.add(file);
-
-  const source = program.getSourceFile(file);
-  if (!source) return { complete: false, ambiguous: audit.ambiguous };
-
-  const clash = (name: string, ...symbols: ts.Symbol[]) => {
-    const set = audit.ambiguous.get(name) ?? new Set<ts.Symbol>();
-    for (const symbol of symbols) set.add(symbol);
-    audit.ambiguous.set(name, set);
-  };
-
-  const fromStars = new Map<string, ts.Symbol>();
-  for (const statement of source.statements) {
-    if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) continue;
-    if (!statement.moduleSpecifier) continue;
-
-    const module = checker.getSymbolAtLocation(statement.moduleSpecifier);
-    if (!module) {
-      audit.complete = false;
-      continue;
-    }
-
-    // `export * as ns from` publishes one namespace object, not the target's own bindings.
-    if (statement.exportClause) continue;
-
-    for (const exported of checker.getExportsOfModule(module)) {
-      const earlier = fromStars.get(exported.name);
-      if (earlier && bindingOf(checker, earlier) !== bindingOf(checker, exported)) {
-        clash(exported.name, earlier, exported);
-      }
-      fromStars.set(exported.name, exported);
-    }
-
-    const target = module.declarations?.find(ts.isSourceFile);
-    if (!target) continue;
-    const nested = auditStarExports(program, checker, target.fileName, seen);
-    audit.complete &&= nested.complete;
-    for (const [name, clashing] of nested.ambiguous) clash(name, ...clashing);
-  }
-
-  return audit;
-}
-
-// The flag sits on the specifier or on the clause one or two levels above it, and erases the
-// whole chain -- so the binding at the end of the chain cannot be asked whether it survived.
-const isTypeOnlyAlias = (s: ts.Symbol): boolean =>
-  !!s.declarations?.some(d =>
-    [d, d.parent, d.parent?.parent].some(
-      n => (n as { isTypeOnly?: boolean } | undefined)?.isTypeOnly
-    )
-  );
-
-// TypeScript resolves every unresolved import to one shared unknown symbol, which would make any
-// two of them the same binding, so the importing alias stands in as the binding instead.
-const resolvesNowhere = (checker: ts.TypeChecker, alias: ts.Symbol): boolean =>
-  checker.isUnknownSymbol(
-    checker.getImmediateAliasedSymbol(alias) ?? checker.getAliasedSymbol(alias)
-  );
-
-function bindingOf(checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol | null {
-  const seen = new Set<ts.Symbol>();
-  let current = s;
-  while (current.flags & ts.SymbolFlags.Alias && !seen.has(current)) {
-    if (isTypeOnlyAlias(current)) return null;
-    seen.add(current);
-    if (resolvesNowhere(checker, current)) return current;
-    const next = checker.getImmediateAliasedSymbol(current);
-    if (!next) return checker.getAliasedSymbol(current);
-    current = next;
-  }
-  return current;
-}
-
-// Readable, not unique: a class static and a top-level binding, two instantiations of one generic
-// member, or `declare module 'foo'` and `namespace foo` share a declaring file and name.
-function readableId(binding: ts.Symbol): string {
-  const declaration = binding.valueDeclaration ?? binding.declarations?.[0];
-  if (!declaration) return `?#${binding.name}`;
-  const names = [ts.isSourceFile(declaration) ? '*' : binding.name];
-  for (let n = declaration.parent; n; n = n.parent) {
-    if (ts.isModuleDeclaration(n) || ts.isEnumDeclaration(n)) names.unshift(n.name.text);
-  }
-  return `${declaration.getSourceFile().fileName}#${names.join('.')}`;
-}
-
-// A repeat is numbered, so equal ids mean the same symbol within one session.
-function bindingIds(): (binding: ts.Symbol) => BindingId {
-  const ids = new Map<ts.Symbol, BindingId>();
-  const issued = new Set<BindingId>();
-  return binding => {
-    let id = ids.get(binding);
-    if (id !== undefined) return id;
-    const base = readableId(binding);
-    id = base;
-    for (let n = 1; issued.has(id); n++) id = `${base}~${n}`;
-    issued.add(id);
-    ids.set(binding, id);
-    return id;
-  };
-}
-
-function compilerHost(io: FileReaderPort): ts.CompilerHost {
-  // The contract lets `readText` throw, and an escaping error fails the bundler's build.
-  const readText = (file: string): string | undefined => {
-    try {
-      return io.isFile(file) ? io.readText(file) : undefined;
-    } catch {
-      return undefined;
-    }
-  };
-
-  const caseSensitive = ts.sys?.useCaseSensitiveFileNames ?? true;
-
-  return {
-    getSourceFile: file => {
-      const text = readText(file);
-      return text === undefined
-        ? undefined
-        : ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-    },
-    writeFile: () => {},
-    getCanonicalFileName: file => (caseSensitive ? file : file.toLowerCase()),
-    getNewLine: () => '\n',
-    getCurrentDirectory: () => '/',
-    getDefaultLibFileName: () => 'lib.d.ts',
-    fileExists: file => io.isFile(file),
-    readFile: readText,
-    directoryExists: dir => io.isDirectory(dir),
-    getDirectories: dir => io.readDir(dir).filter(e => io.isDirectory(path.join(dir, e))),
-    realpath: file => io.realpath(file),
-    useCaseSensitiveFileNames: () => caseSensitive,
-  };
-}
-
-function surfaceOf(
-  program: ts.Program,
-  idOf: (binding: ts.Symbol) => BindingId,
-  file: string,
-  requireComplete: boolean
-): Surface | null {
-  const source = program.getSourceFile(file);
-  if (!source) return null;
-
-  // A file TypeScript could not parse in full would under-report its exports.
-  if (program.getSyntacticDiagnostics(source).length > 0) return null;
-
-  const checker = program.getTypeChecker();
-  const audit = auditStarExports(program, checker, file, new Set());
-  if (requireComplete && !audit.complete) return null;
-
-  const moduleSymbol = checker.getSymbolAtLocation(source);
-  if (!moduleSymbol) return null;
-
-  const surface: Surface = new Map();
-  for (const exported of checker.getExportsOfModule(moduleSymbol)) {
-    // Only where the clash actually won: an explicit export of the same name shadows it.
-    if (audit.ambiguous.get(exported.name)?.has(exported)) continue;
-    const binding = bindingOf(checker, exported);
-    // Types are erased, so a rewrite carrying one would resolve to undefined at runtime.
-    // An unresolved import cannot tell a type from a value, so it counts as one.
-    const isValue =
-      binding &&
-      (binding.flags & ts.SymbolFlags.Value ||
-        (binding.flags & ts.SymbolFlags.Alias && resolvesNowhere(checker, binding)));
-    if (isValue) surface.set(exported.name, idOf(binding));
-  }
-  return surface;
-}
+import { walkImports } from './discovery/walk-imports.js';
 
 // A resolve takes a specifier, not a path, so the last segment is re-spelled relative to its own
 // directory.
@@ -228,74 +28,43 @@ function resolvePath(resolve: Resolve, rawPath: string): string | null {
   );
 }
 
-// `reaches` stays here until core walks the navigator's imports itself.
-export type MappingAnalysisSession = AnalysisSession & { reaches(file: string): boolean };
-
-// What the resolver's policy asks of the code it analyses, so the backing can change without the
-// policy; see docs/architecture/mapping-imports.md.
-export interface MappingResolverBacking {
-  resolve: Resolve;
-  session: (roots: readonly string[], aliases: AliasMap) => MappingAnalysisSession;
-}
-
-function inCoreBacking(io: FileReaderPort): MappingResolverBacking {
-  const host = compilerHost(io);
-  return {
-    // Always relative, hence BASE_OPTIONS over the session's.
-    resolve: (specifier, fromFile) =>
-      ts.resolveModuleName(specifier, fromFile, BASE_OPTIONS, host).resolvedModule
-        ?.resolvedFileName ?? null,
-    session: (roots, aliases) => createAnalysisSession(io, roots, aliases),
-  };
+interface MappingSession extends AnalysisSession {
+  reaches(file: string): boolean;
 }
 
 // `aliases` carries the mappings, so a barrel re-exporting a sibling through its published alias
-// resolves rather than leaving the surface short. One session per build: its program is built on
-// the first question and never reused.
-export function createAnalysisSession(
+// resolves rather than leaving the surface short. Whether the barrels reach a file is core's own
+// walk over the navigator's edges, taken only when a decline asks (G3).
+function openSession(
   io: FileReaderPort,
+  navigator: ModuleNavigator,
+  analysis: ModuleAnalysis,
   roots: readonly string[],
   aliases: AliasMap
-): MappingAnalysisSession {
-  const options: ts.CompilerOptions = { ...BASE_OPTIONS, paths: aliases as ts.MapLike<string[]> };
-  const host = compilerHost(io);
-  let program: ts.Program | undefined;
-  const surfaces = new Map<string, Surface | null>();
-  // One issuer per program: an id and its ~n suffix mean nothing outside the program it came from.
-  const idOf = bindingIds();
-
-  const currentProgram = (): ts.Program => (program ??= ts.createProgram(roots, options, host));
-
+): MappingSession {
+  const scope = { aliases };
+  const session = analysis.session(roots, (specifier, fromFile) =>
+    navigator.resolve(specifier, fromFile, scope)
+  );
+  let reached: ReadonlySet<string> | undefined;
   return {
-    reaches(file: string): boolean {
-      return !!currentProgram().getSourceFile(file);
-    },
-
-    exports(file: string, { complete }: { complete: boolean }): Surface | null {
-      const key = (complete ? 'C' : 'P') + file;
-      const memo = surfaces.get(key);
-      if (memo !== undefined) return memo;
-
-      const value = surfaceOf(currentProgram(), idOf, file, complete);
-      surfaces.set(key, value);
-      return value;
-    },
+    exports: (file, options) => session.exports(file, options),
+    reaches: file =>
+      (reached ??= new Set(walkImports(io, navigator, roots, scope).keys())).has(file),
   };
-}
-
-export function mappingExportNames(filePath: string, io: FileReaderPort = nodeIo): Set<string> {
-  const session = createAnalysisSession(io, [filePath], {});
-  return new Set(session.exports(filePath, { complete: false })?.keys() ?? []);
 }
 
 // Undefined when nothing is mapped, so an adapter installs no hook.
 export function mappingImportResolverFor(
   sharedMappings: PathToImport,
-  io: FileReaderPort
+  io: FileReaderPort,
+  providers: Pick<FederationCache, 'navigator' | 'analysis'>
 ): ResettableMappingResolver | undefined {
-  return Object.keys(sharedMappings).length > 0
-    ? createMappingImportResolverCore(sharedMappings, io)
-    : undefined;
+  if (Object.keys(sharedMappings).length === 0) return undefined;
+  const { navigator, analysis } = providers;
+  // Normalize leaves both on the cache whenever a mapping survives.
+  if (!navigator || !analysis) throw new Error('Internal: a shared mapping without providers');
+  return createMappingImportResolverCore(sharedMappings, io, navigator, analysis);
 }
 
 // Takes the pruned mappings: an unpruned key rewrites onto an unpublished specifier; see
@@ -303,8 +72,11 @@ export function mappingImportResolverFor(
 export function createMappingImportResolverCore(
   sharedMappings: PathToImport,
   io: FileReaderPort,
-  backing: MappingResolverBacking = inCoreBacking(io)
+  navigator: ModuleNavigator,
+  analysis: ModuleAnalysis
 ): ResettableMappingResolver {
+  const resolve: Resolve = (specifier, fromFile) =>
+    navigator.resolve(specifier, fromFile, { aliases: {} });
   const aliases: Record<string, string[]> = {};
   for (const [mappedPath, importName] of Object.entries(sharedMappings)) {
     (aliases[importName] ??= []).push(mappedPath);
@@ -315,7 +87,7 @@ export function createMappingImportResolverCore(
   const resolveMappings = () => {
     const resolved = Object.entries(sharedMappings)
       .flatMap(([key, importName]) => {
-        const resolvedKey = resolvePath(backing.resolve, key);
+        const resolvedKey = resolvePath(resolve, key);
         if (!resolvedKey) return [];
         // A mis-cased key resolves anyway on a case-insensitive fs, then fails every prefix
         // test against the spelling the bundler reports.
@@ -340,7 +112,10 @@ export function createMappingImportResolverCore(
       return { dir, tail, tailPrefix: tail + '/', entryPoint, importName };
     });
 
-    const session = backing.session(
+    const session = openSession(
+      io,
+      navigator,
+      analysis,
       mappings.map(m => m.entryPoint),
       aliases
     );
@@ -366,7 +141,7 @@ export function createMappingImportResolverCore(
    * makes the import rewritable rather than stopping it (#122).
    */
   const warnUnpublished = (
-    session: MappingAnalysisSession,
+    session: MappingSession,
     mapping: { entryPoint: string; importName: string } | undefined,
     target: string,
     targetSurface: ReadonlyMap<string, BindingId> | null
@@ -416,7 +191,7 @@ export function createMappingImportResolverCore(
     // Nothing below can rewrite or warn when empty, and the two calls it skips build the program.
     if (reachableFrom.length === 0) return null;
 
-    const target = resolvePath(backing.resolve, imported);
+    const target = resolvePath(resolve, imported);
     if (!target) return null;
 
     // A file mapped onto its own specifier needs no test, and the one below would wrongly decline

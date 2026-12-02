@@ -108,6 +108,9 @@ export const INTENDED_DIFFS = {
     was: 'preload in the combined shared bundle or a pool warns that every chunk of the bundle preloads (with-native-federation.ts warnPreloadInSharedBundle)',
     rows: ['C8'],
   },
+  D31: {
+    was: "a barrel with `export * from '<package>'` is rewritten from the package's .d.ts (mapping-imports.ts createAnalysisSession)",
+  },
   D32: {
     was: "the workspace scan drops require(), `/// <reference types|path>` directives and the imports the compiler injects (tslib, <jsxImportSource>/jsx-runtime), and resolves through each entry's nearest tsconfig.json (sheriff)",
   },

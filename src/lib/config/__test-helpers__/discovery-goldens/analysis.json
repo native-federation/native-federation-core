@@ -1,4 +1,34 @@
 {
+  "D31: `export * from '<pkg>'` declines though the package's .d.ts is installed": {
+    "carries": {},
+    "exports": {
+      "index.ts": {
+        "complete": null,
+        "imports": [
+          {
+            "file": null,
+            "kind": "value",
+            "specifier": "pkg"
+          },
+          {
+            "file": null,
+            "kind": "value",
+            "specifier": "pkg"
+          }
+        ],
+        "partial": {
+          "Q": "b1"
+        },
+        "reaches": true
+      },
+      "node_modules/pkg/index.d.ts": {
+        "complete": null,
+        "imports": [],
+        "partial": null,
+        "reaches": false
+      }
+    }
+  },
   "a class static under `export =` and a top-level binding of the same name": {
     "carries": {
       "eq.ts": {
@@ -30,6 +60,13 @@
           "X": "b1",
           "prototype": "b2"
         },
+        "imports": [
+          {
+            "file": "t.ts",
+            "kind": "value",
+            "specifier": "./t"
+          }
+        ],
         "partial": {
           "X": "b1",
           "prototype": "b2"
@@ -43,6 +80,23 @@
           "eqns": "b3",
           "more": "b5"
         },
+        "imports": [
+          {
+            "file": "t.ts",
+            "kind": "value",
+            "specifier": "./t"
+          },
+          {
+            "file": "tgt.ts",
+            "kind": "value",
+            "specifier": "./tgt"
+          },
+          {
+            "file": "eq.ts",
+            "kind": "value",
+            "specifier": "./eq"
+          }
+        ],
         "partial": {
           "C": "b3",
           "X": "b4",
@@ -56,6 +110,7 @@
           "C": "b3",
           "X": "b4"
         },
+        "imports": [],
         "partial": {
           "C": "b3",
           "X": "b4"
@@ -66,6 +121,13 @@
         "complete": {
           "X": "b1"
         },
+        "imports": [
+          {
+            "file": "eq.ts",
+            "kind": "value",
+            "specifier": "./eq"
+          }
+        ],
         "partial": {
           "X": "b1"
         },
@@ -91,6 +153,7 @@
         "complete": {
           "default": "b1"
         },
+        "imports": [],
         "partial": {
           "default": "b1"
         },
@@ -100,6 +163,7 @@
         "complete": {
           "default": "b2"
         },
+        "imports": [],
         "partial": {
           "default": "b2"
         },
@@ -109,6 +173,7 @@
         "complete": {
           "default": "b3"
         },
+        "imports": [],
         "partial": {
           "default": "b3"
         },
@@ -119,6 +184,18 @@
           "D": "b2",
           "default": "b2"
         },
+        "imports": [
+          {
+            "file": "d.ts",
+            "kind": "value",
+            "specifier": "./d"
+          },
+          {
+            "file": "d.ts",
+            "kind": "value",
+            "specifier": "./d"
+          }
+        ],
         "partial": {
           "D": "b2",
           "default": "b2"
@@ -129,6 +206,13 @@
         "complete": {
           "default": "b4"
         },
+        "imports": [
+          {
+            "file": "anon.ts",
+            "kind": "value",
+            "specifier": "./anon"
+          }
+        ],
         "partial": {
           "default": "b4"
         },
@@ -141,11 +225,13 @@
     "exports": {
       "broken.ts": {
         "complete": null,
+        "imports": [],
         "partial": null,
         "reaches": true
       },
       "legacy.js": {
         "complete": null,
+        "imports": [],
         "partial": null,
         "reaches": true
       },
@@ -154,6 +240,13 @@
           "Own": "b1",
           "helper": "b2"
         },
+        "imports": [
+          {
+            "file": "legacy.js",
+            "kind": "value",
+            "specifier": "./legacy.js"
+          }
+        ],
         "partial": {
           "Own": "b1",
           "helper": "b2"
@@ -183,6 +276,7 @@
           "f": "b1",
           "helper": "b2"
         },
+        "imports": [],
         "partial": {
           "f": "b1",
           "helper": "b2"
@@ -194,6 +288,18 @@
           "f": "b1",
           "helper": "b2"
         },
+        "imports": [
+          {
+            "file": "a.ts",
+            "kind": "value",
+            "specifier": "./a"
+          },
+          {
+            "file": "x.ts",
+            "kind": "value",
+            "specifier": "./x"
+          }
+        ],
         "partial": {
           "f": "b1",
           "helper": "b2"
@@ -204,6 +310,13 @@
         "complete": {
           "helper": "b3"
         },
+        "imports": [
+          {
+            "file": "a.ts",
+            "kind": "value",
+            "specifier": "./a"
+          }
+        ],
         "partial": {
           "helper": "b3"
         },
@@ -218,6 +331,13 @@
         "complete": {
           "A": "b1"
         },
+        "imports": [
+          {
+            "file": "b.ts",
+            "kind": "value",
+            "specifier": "./b"
+          }
+        ],
         "partial": {
           "A": "b1"
         },
@@ -225,6 +345,13 @@
       },
       "b.ts": {
         "complete": {},
+        "imports": [
+          {
+            "file": "a.ts",
+            "kind": "value",
+            "specifier": "./a"
+          }
+        ],
         "partial": {},
         "reaches": true
       }
@@ -238,6 +365,13 @@
           "A": "b1",
           "X": "b2"
         },
+        "imports": [
+          {
+            "file": "t.ts",
+            "kind": "value",
+            "specifier": "./t"
+          }
+        ],
         "partial": {
           "A": "b1",
           "X": "b2"
@@ -251,53 +385,12 @@
           "N": "b5",
           "X": "b6"
         },
+        "imports": [],
         "partial": {
           "A": "b3",
           "K": "b4",
           "N": "b5",
           "X": "b6"
-        },
-        "reaches": true
-      }
-    }
-  },
-  "a package's .d.ts answers `export * from '<pkg>'`": {
-    "carries": {
-      "index.ts": {
-        "node_modules/pkg/index.d.ts": [
-          "P",
-          "g"
-        ]
-      },
-      "node_modules/pkg/index.d.ts": {
-        "index.ts": [
-          "P",
-          "g"
-        ]
-      }
-    },
-    "exports": {
-      "index.ts": {
-        "complete": {
-          "P": "b1",
-          "Q": "b1",
-          "g": "b2"
-        },
-        "partial": {
-          "P": "b1",
-          "Q": "b1",
-          "g": "b2"
-        },
-        "reaches": true
-      },
-      "node_modules/pkg/index.d.ts": {
-        "complete": {
-          "P": "b1",
-          "g": "b2"
-        },
-        "partial": {
-          "P": "b1",
-          "g": "b2"
         },
         "reaches": true
       }
@@ -329,6 +422,7 @@
         "complete": {
           "Badge": "b1"
         },
+        "imports": [],
         "partial": {
           "Badge": "b1"
         },
@@ -339,6 +433,18 @@
           "Badge": "b1",
           "Renamed": "b1"
         },
+        "imports": [
+          {
+            "file": "mid.ts",
+            "kind": "value",
+            "specifier": "./mid"
+          },
+          {
+            "file": "mid.ts",
+            "kind": "value",
+            "specifier": "./mid"
+          }
+        ],
         "partial": {
           "Badge": "b1",
           "Renamed": "b1"
@@ -349,6 +455,13 @@
         "complete": {
           "Renamed": "b1"
         },
+        "imports": [
+          {
+            "file": "badge.ts",
+            "kind": "value",
+            "specifier": "./badge"
+          }
+        ],
         "partial": {
           "Renamed": "b1"
         },
@@ -374,6 +487,7 @@
         "complete": {
           "Core": "b1"
         },
+        "imports": [],
         "partial": {
           "Core": "b1"
         },
@@ -381,6 +495,13 @@
       },
       "other/index.ts": {
         "complete": null,
+        "imports": [
+          {
+            "file": null,
+            "kind": "value",
+            "specifier": "@org/unmapped"
+          }
+        ],
         "partial": {},
         "reaches": true
       },
@@ -389,6 +510,13 @@
           "Core": "b1",
           "Ui": "b2"
         },
+        "imports": [
+          {
+            "file": "core/index.ts",
+            "kind": "value",
+            "specifier": "@org/core"
+          }
+        ],
         "partial": {
           "Core": "b1",
           "Ui": "b2"
@@ -415,6 +543,7 @@
         "complete": {
           "Dup": "b1"
         },
+        "imports": [],
         "partial": {
           "Dup": "b1"
         },
@@ -424,6 +553,7 @@
         "complete": {
           "Dup": "b2"
         },
+        "imports": [],
         "partial": {
           "Dup": "b2"
         },
@@ -433,6 +563,23 @@
         "complete": {
           "Dup": "b1"
         },
+        "imports": [
+          {
+            "file": "a.ts",
+            "kind": "value",
+            "specifier": "./a"
+          },
+          {
+            "file": "b.ts",
+            "kind": "value",
+            "specifier": "./b"
+          },
+          {
+            "file": "a.ts",
+            "kind": "value",
+            "specifier": "./a"
+          }
+        ],
         "partial": {
           "Dup": "b1"
         },
@@ -447,6 +594,18 @@
         "complete": {
           "c": "b1"
         },
+        "imports": [
+          {
+            "file": "t.d.ts",
+            "kind": "type",
+            "specifier": "./t.d.ts"
+          },
+          {
+            "file": "x.ts",
+            "kind": "value",
+            "specifier": "./x"
+          }
+        ],
         "partial": {
           "c": "b1"
         },
@@ -454,6 +613,7 @@
       },
       "t.d.ts": {
         "complete": null,
+        "imports": [],
         "partial": null,
         "reaches": true
       },
@@ -461,6 +621,18 @@
         "complete": {
           "c": "b2"
         },
+        "imports": [
+          {
+            "file": "t.d.ts",
+            "kind": "type",
+            "specifier": "./t.d.ts"
+          },
+          {
+            "file": null,
+            "kind": "value",
+            "specifier": "foo"
+          }
+        ],
         "partial": {
           "c": "b2"
         },
@@ -494,6 +666,13 @@
         "complete": {
           "Missing": "b1"
         },
+        "imports": [
+          {
+            "file": null,
+            "kind": "value",
+            "specifier": "./nope"
+          }
+        ],
         "partial": {
           "Missing": "b1"
         },
@@ -503,6 +682,13 @@
         "complete": {
           "Other": "b2"
         },
+        "imports": [
+          {
+            "file": null,
+            "kind": "value",
+            "specifier": "./gone"
+          }
+        ],
         "partial": {
           "Other": "b2"
         },
@@ -512,6 +698,13 @@
         "complete": {
           "Z": "b3"
         },
+        "imports": [
+          {
+            "file": null,
+            "kind": "value",
+            "specifier": "./nope"
+          }
+        ],
         "partial": {
           "Z": "b3"
         },
@@ -521,6 +714,13 @@
         "complete": {
           "Missing": "b4"
         },
+        "imports": [
+          {
+            "file": null,
+            "kind": "value",
+            "specifier": "./elsewhere"
+          }
+        ],
         "partial": {
           "Missing": "b4"
         },
@@ -531,6 +731,18 @@
           "Missing": "b1",
           "Other": "b2"
         },
+        "imports": [
+          {
+            "file": "a.ts",
+            "kind": "value",
+            "specifier": "./a"
+          },
+          {
+            "file": "b.ts",
+            "kind": "value",
+            "specifier": "./b"
+          }
+        ],
         "partial": {
           "Missing": "b1",
           "Other": "b2"
@@ -549,6 +761,7 @@
           "b": "b3",
           "c": "b4"
         },
+        "imports": [],
         "partial": {
           "A": "b1",
           "D": "b2",
@@ -566,6 +779,7 @@
         "complete": {
           "default": "b1"
         },
+        "imports": [],
         "partial": {
           "default": "b1"
         },
@@ -573,6 +787,13 @@
       },
       "index.ts": {
         "complete": {},
+        "imports": [
+          {
+            "file": "badge.ts",
+            "kind": "value",
+            "specifier": "./badge"
+          }
+        ],
         "partial": {},
         "reaches": true
       }
@@ -605,6 +826,7 @@
           "Dup": "b1",
           "OnlyA": "b2"
         },
+        "imports": [],
         "partial": {
           "Dup": "b1",
           "OnlyA": "b2"
@@ -616,6 +838,7 @@
           "Dup": "b3",
           "OnlyB": "b4"
         },
+        "imports": [],
         "partial": {
           "Dup": "b3",
           "OnlyB": "b4"
@@ -627,6 +850,18 @@
           "OnlyA": "b2",
           "OnlyB": "b4"
         },
+        "imports": [
+          {
+            "file": "a.ts",
+            "kind": "value",
+            "specifier": "./a"
+          },
+          {
+            "file": "b.ts",
+            "kind": "value",
+            "specifier": "./b"
+          }
+        ],
         "partial": {
           "OnlyA": "b2",
           "OnlyB": "b4"
@@ -642,6 +877,7 @@
         "complete": {
           "prototype": "b1"
         },
+        "imports": [],
         "partial": {
           "prototype": "b1"
         },
@@ -651,6 +887,7 @@
         "complete": {
           "v": "b2"
         },
+        "imports": [],
         "partial": {
           "v": "b2"
         },
@@ -660,6 +897,7 @@
         "complete": {
           "prototype": "b3"
         },
+        "imports": [],
         "partial": {
           "prototype": "b3"
         },
@@ -671,6 +909,23 @@
           "G": "b5",
           "export=": "b4"
         },
+        "imports": [
+          {
+            "file": "eq1.ts",
+            "kind": "value",
+            "specifier": "./eq1"
+          },
+          {
+            "file": "eq2.ts",
+            "kind": "value",
+            "specifier": "./eq2"
+          },
+          {
+            "file": "eq1.ts",
+            "kind": "value",
+            "specifier": "./eq1"
+          }
+        ],
         "partial": {
           "E1": "b4",
           "G": "b5",
@@ -715,6 +970,13 @@
           "Leaf": "b1",
           "Mod": "b2"
         },
+        "imports": [
+          {
+            "file": "mod.ts",
+            "kind": "value",
+            "specifier": "./mod"
+          }
+        ],
         "partial": {
           "Leaf": "b1",
           "Mod": "b2"
@@ -725,6 +987,7 @@
         "complete": {
           "Leaf": "b1"
         },
+        "imports": [],
         "partial": {
           "Leaf": "b1"
         },
@@ -735,6 +998,13 @@
           "Leaf": "b1",
           "Mod": "b2"
         },
+        "imports": [
+          {
+            "file": "leaf.ts",
+            "kind": "value",
+            "specifier": "./leaf"
+          }
+        ],
         "partial": {
           "Leaf": "b1",
           "Mod": "b2"
@@ -795,6 +1065,13 @@
         "complete": {
           "Shared": "b1"
         },
+        "imports": [
+          {
+            "file": "shared.ts",
+            "kind": "value",
+            "specifier": "./shared"
+          }
+        ],
         "partial": {
           "Shared": "b1"
         },
@@ -804,6 +1081,13 @@
         "complete": {
           "Shared": "b1"
         },
+        "imports": [
+          {
+            "file": "shared.ts",
+            "kind": "value",
+            "specifier": "./shared"
+          }
+        ],
         "partial": {
           "Shared": "b1"
         },
@@ -813,6 +1097,18 @@
         "complete": {
           "Shared": "b1"
         },
+        "imports": [
+          {
+            "file": "a.ts",
+            "kind": "value",
+            "specifier": "./a"
+          },
+          {
+            "file": "b.ts",
+            "kind": "value",
+            "specifier": "./b"
+          }
+        ],
         "partial": {
           "Shared": "b1"
         },
@@ -822,6 +1118,7 @@
         "complete": {
           "Shared": "b1"
         },
+        "imports": [],
         "partial": {
           "Shared": "b1"
         },
@@ -853,6 +1150,13 @@
           "E": "b2",
           "f": "b3"
         },
+        "imports": [
+          {
+            "file": "merged.ts",
+            "kind": "value",
+            "specifier": "./merged"
+          }
+        ],
         "partial": {
           "C": "b1",
           "E": "b2",
@@ -866,6 +1170,7 @@
           "E": "b2",
           "f": "b3"
         },
+        "imports": [],
         "partial": {
           "C": "b1",
           "E": "b2",
@@ -882,6 +1187,13 @@
         "complete": {
           "utils": "b1"
         },
+        "imports": [
+          {
+            "file": "utils.ts",
+            "kind": "value",
+            "specifier": "./utils"
+          }
+        ],
         "partial": {
           "utils": "b1"
         },
@@ -891,6 +1203,7 @@
         "complete": {
           "helper": "b2"
         },
+        "imports": [],
         "partial": {
           "helper": "b2"
         },
@@ -905,6 +1218,13 @@
         "complete": {
           "Alias": "b1"
         },
+        "imports": [
+          {
+            "file": null,
+            "kind": "value",
+            "specifier": "./ns"
+          }
+        ],
         "partial": {
           "Alias": "b1"
         },
@@ -921,6 +1241,7 @@
           "c": "b2",
           "renamed": "b3"
         },
+        "imports": [],
         "partial": {
           "a": "b1",
           "c": "b2",
@@ -937,6 +1258,7 @@
         "complete": {
           "Badge": "b1"
         },
+        "imports": [],
         "partial": {
           "Badge": "b1"
         },
@@ -946,6 +1268,13 @@
         "complete": {
           "PublicBadge": "b1"
         },
+        "imports": [
+          {
+            "file": "badge.ts",
+            "kind": "value",
+            "specifier": "./badge"
+          }
+        ],
         "partial": {
           "PublicBadge": "b1"
         },
@@ -960,6 +1289,7 @@
         "complete": {
           "default": "b1"
         },
+        "imports": [],
         "partial": {
           "default": "b1"
         },
@@ -974,6 +1304,7 @@
         "complete": {
           "default": "b1"
         },
+        "imports": [],
         "partial": {
           "default": "b1"
         },
@@ -999,6 +1330,7 @@
         "complete": {
           "Feature": "b1"
         },
+        "imports": [],
         "partial": {
           "Feature": "b1"
         },
@@ -1008,6 +1340,13 @@
         "complete": {
           "Feature": "b1"
         },
+        "imports": [
+          {
+            "file": "feature/index.ts",
+            "kind": "value",
+            "specifier": "./feature"
+          }
+        ],
         "partial": {
           "Feature": "b1"
         },
@@ -1033,6 +1372,13 @@
         "complete": {
           "FromFile": "b1"
         },
+        "imports": [
+          {
+            "file": "thing.js",
+            "kind": "value",
+            "specifier": "./thing"
+          }
+        ],
         "partial": {
           "FromFile": "b1"
         },
@@ -1042,6 +1388,7 @@
         "complete": {
           "FromFile": "b1"
         },
+        "imports": [],
         "partial": {
           "FromFile": "b1"
         },
@@ -1049,6 +1396,7 @@
       },
       "thing/index.ts": {
         "complete": null,
+        "imports": [],
         "partial": null,
         "reaches": false
       }
@@ -1059,6 +1407,7 @@
     "exports": {
       "missing.ts": {
         "complete": null,
+        "imports": [],
         "partial": null,
         "reaches": false
       }
@@ -1082,6 +1431,18 @@
         "complete": {
           "Kept": "b1"
         },
+        "imports": [
+          {
+            "file": "other.ts",
+            "kind": "type",
+            "specifier": "./other"
+          },
+          {
+            "file": "other.ts",
+            "kind": "value",
+            "specifier": "./other"
+          }
+        ],
         "partial": {
           "Kept": "b1"
         },
@@ -1092,6 +1453,7 @@
           "AlsoGone": "b2",
           "Kept": "b1"
         },
+        "imports": [],
         "partial": {
           "AlsoGone": "b2",
           "Kept": "b1"
@@ -1121,6 +1483,13 @@
           "A": "b1",
           "B": "b2"
         },
+        "imports": [
+          {
+            "file": "b.ts",
+            "kind": "value",
+            "specifier": "./b"
+          }
+        ],
         "partial": {
           "A": "b1",
           "B": "b2"
@@ -1132,6 +1501,13 @@
           "A": "b1",
           "B": "b2"
         },
+        "imports": [
+          {
+            "file": "a.ts",
+            "kind": "value",
+            "specifier": "./a"
+          }
+        ],
         "partial": {
           "A": "b1",
           "B": "b2"
@@ -1145,16 +1521,31 @@
     "exports": {
       "a.d.ts": {
         "complete": {},
+        "imports": [
+          {
+            "file": "box.d.ts",
+            "kind": "type",
+            "specifier": "./box"
+          }
+        ],
         "partial": {},
         "reaches": true
       },
       "b.d.ts": {
         "complete": {},
+        "imports": [
+          {
+            "file": "box.d.ts",
+            "kind": "type",
+            "specifier": "./box"
+          }
+        ],
         "partial": {},
         "reaches": true
       },
       "box.d.ts": {
         "complete": {},
+        "imports": [],
         "partial": {},
         "reaches": true
       },
@@ -1162,6 +1553,18 @@
         "complete": {
           "value": "b1"
         },
+        "imports": [
+          {
+            "file": "x.ts",
+            "kind": "value",
+            "specifier": "./x"
+          },
+          {
+            "file": "b.d.ts",
+            "kind": "value",
+            "specifier": "./b"
+          }
+        ],
         "partial": {
           "value": "b1"
         },
@@ -1171,6 +1574,13 @@
         "complete": {
           "value": "b2"
         },
+        "imports": [
+          {
+            "file": "a.d.ts",
+            "kind": "value",
+            "specifier": "./a"
+          }
+        ],
         "partial": {
           "value": "b2"
         },
@@ -1183,6 +1593,13 @@
     "exports": {
       "index.ts": {
         "complete": null,
+        "imports": [
+          {
+            "file": null,
+            "kind": "value",
+            "specifier": "@angular/core"
+          }
+        ],
         "partial": {
           "Own": "b1"
         },

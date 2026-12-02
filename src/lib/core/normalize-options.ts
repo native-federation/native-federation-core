@@ -27,7 +27,7 @@ import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-na
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
 import { resolveSharedMappingsCore } from '../config/mapped-paths.js';
-import { requireProvider } from './require-provider.js';
+import { requireProvider } from '../utils/require-provider.js';
 import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 
@@ -163,6 +163,13 @@ export async function normalizeFederationOptionsCore(
     });
   }
 
+  if (Object.keys(config.sharedMappings).length > 0) {
+    federationCache.analysis = await requireProvider(
+      options,
+      'analysis',
+      'Publishing a shared mapping'
+    )(context);
+  }
   if (navigator) federationCache.navigator = await navigator;
 
   // Whatever survived either branch is what remoteEntry.json will advertise.

@@ -37,11 +37,14 @@ export interface ModuleNavigator {
   /**
    * `null` for a package (bare, and resolves into an installed package or not at all) or an
    * unresolved specifier.
+   * `fromFile` need not exist.
    */
   resolve: (specifier: string, fromFile: string, scope: ResolveScope) => string | null;
   /**
-   * Every specifier of the compiled file, in source order: `import()`, `require()` and assets
-   * included, and the imports the compiler injects (`jsx-runtime`, `tslib`).
+   * Every specifier of the compiled file, in source order: `import()`, `require()`,
+   * `import x = require()`, `/// <reference>` and assets included, and the imports the compiler
+   * injects (`jsx-runtime`, `tslib`).
+   * An edge never names a `.d.ts` when a script sits beside it.
    */
   imports: (file: string, scope: ResolveScope) => readonly ImportEdge[];
 }

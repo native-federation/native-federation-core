@@ -14,17 +14,17 @@ import {
   sheriffTable,
   type SheriffFile,
 } from './__test-helpers__/canned-navigator.js';
-import { createTypescriptNavigator } from '../typescript/navigator.js';
+import { typescriptInstances } from '../typescript/__test-helpers__/typescript-providers.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 
 // sheriff's ProjectData, as the 4.x rows canned it.
 type ProjectData = Record<string, SheriffFile>;
 
 const navigatorOver = (io: FileReaderPort, root: string, projectData: ProjectData) =>
-  cannedNavigator(packagesOnly(typescriptNavigatorOver(io, root)), sheriffTable(root, projectData));
-
-const typescriptNavigatorOver = (io: FileReaderPort, root: string) =>
-  createTypescriptNavigator(io, { workspaceRoot: root, aliasSource: null, tsConfig: null });
+  cannedNavigator(
+    packagesOnly(typescriptInstances(io, root).navigator),
+    sheriffTable(root, projectData)
+  );
 
 describe('getUsedDependenciesFactoryCore', () => {
   // Build deps backed by memory-io: `projectData` is the workspace scan, canned the way the 4.x
@@ -557,7 +557,7 @@ describe('getUsedDependenciesFactoryCore', () => {
           "import config from '@internal/kit/sub/config.json';\nexport { config };\n",
       });
       deps.navigator = cannedNavigator(
-        typescriptNavigatorOver(deps.io, '/ws'),
+        typescriptInstances(deps.io, '/ws').navigator,
         sheriffTable('/ws', projectData)
       );
 

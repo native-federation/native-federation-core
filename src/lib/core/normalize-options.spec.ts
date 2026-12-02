@@ -1241,6 +1241,14 @@ describe('providers', () => {
     ).resolves.toBeDefined();
   });
 
+  it('needs the analysis to publish a shared mapping', async () => {
+    const io = withAliases(createMemoryIo(), UI);
+    const { navigator } = typescriptFactories(io);
+    await expect(normalizeWith(io, {}, { navigator })).rejects.toThrow(
+      'Publishing a shared mapping needs NFAdapterOptions.analysis'
+    );
+  });
+
   it('reads no alias file for sharedMappings: []', async () => {
     const io = withAliases(createMemoryIo(), UI);
     const { config } = await normalizeWith(io, { sharedMappings: [] });
@@ -1250,8 +1258,9 @@ describe('providers', () => {
   // C08-6: the alias file is not the tsconfig the build compiles with.
   it('calls the navigator once, with the alias file and no tsConfig when none is passed', async () => {
     const io = withAliases(createMemoryIo(), UI);
-    const navigator = vi.fn(typescriptFactories(io).navigator);
-    await normalizeWith(io, {}, { navigator });
+    const providers = typescriptFactories(io);
+    const navigator = vi.fn(providers.navigator);
+    await normalizeWith(io, {}, { ...providers, navigator });
     expect(navigator).toHaveBeenCalledTimes(1);
     expect(navigator).toHaveBeenCalledWith({
       workspaceRoot: '/ws',
@@ -1262,8 +1271,9 @@ describe('providers', () => {
 
   it('hands a passed tsConfig over as the alias file and the tsconfig the build compiles with', async () => {
     const io = withAliases(createMemoryIo(), UI);
-    const navigator = vi.fn(typescriptFactories(io).navigator);
-    await normalizeWith(io, {}, { navigator, tsConfig: 'tsconfig.json' });
+    const providers = typescriptFactories(io);
+    const navigator = vi.fn(providers.navigator);
+    await normalizeWith(io, {}, { ...providers, navigator, tsConfig: 'tsconfig.json' });
     const tsConfig = path.join('/ws', 'tsconfig.json');
     expect(navigator).toHaveBeenCalledWith({
       workspaceRoot: '/ws',
@@ -1272,7 +1282,7 @@ describe('providers', () => {
     });
   });
 
-  it('keeps the factories out of the options and leaves the navigator on the cache', async () => {
+  it('keeps the factories out of the options and leaves the instances on the cache', async () => {
     const io = withAliases(createMemoryIo(), UI);
     const providers = typescriptFactories(io);
     const { options } = await normalizeWith(io, {}, providers);
@@ -1281,5 +1291,6 @@ describe('providers', () => {
     expect(options.federationCache.navigator?.aliases()).toEqual({
       '@org/ui': [path.join('/ws', 'libs/ui/index.ts')],
     });
+    expect(options.federationCache.analysis).toBeDefined();
   });
 });

@@ -2,168 +2,33 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
-import { createMappingImportResolverCore, mappingExportNames } from './mapping-imports.js';
+import { createMappingImportResolverCore as resolverOn } from './mapping-imports.js';
+import { typescriptInstances } from '../typescript/__test-helpers__/typescript-providers.js';
+import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import { createFakeBacking, type AnalysisGolden } from './__test-helpers__/fake-providers.js';
+import { createFakeProviders, type AnalysisGolden } from './__test-helpers__/fake-providers.js';
 import { logger } from '../utils/logger.js';
+
+// The names the ./typescript analysis gives a file's partial surface.
+function mappingExportNames(file: string, io: FileReaderPort): Set<string> {
+  const { navigator, analysis } = typescriptInstances(io);
+  const session = analysis.session([file], (specifier, fromFile) =>
+    navigator.resolve(specifier, fromFile, { aliases: {} })
+  );
+  return new Set(session.exports(file, { complete: false })?.keys() ?? []);
+}
+
+// The resolver over the ./typescript providers, reading the spec's own io.
+function createMappingImportResolverCore(
+  sharedMappings: Record<string, string>,
+  io: FileReaderPort
+): ReturnType<typeof resolverOn> {
+  const { navigator, analysis } = typescriptInstances(io);
+  return resolverOn(sharedMappings, io, navigator, analysis);
+}
 
 const ROOT = path.resolve('/proj');
 const f = (rel: string) => path.join(ROOT, rel);
-
-const names = (io: ReturnType<typeof createMemoryIo>, file: string) =>
-  [...mappingExportNames(file, io)].sort();
-
-describe('mappingExportNames', () => {
-  it('collects value declarations carrying an export modifier', () => {
-    const io = createMemoryIo().setFile(
-      f('a.ts'),
-      `export class A {}
-       export function b() {}
-       export const c = 1;
-       export enum D {}
-       class Hidden {}`
-    );
-    expect(names(io, f('a.ts'))).toEqual(['A', 'D', 'b', 'c']);
-  });
-
-  it('skips types, which are erased and would resolve to undefined after a rewrite', () => {
-    const io = createMemoryIo()
-      .setFile(
-        f('a.ts'),
-        `export interface Props {}
-       export type Alias = string;
-       export type { Gone } from './other';
-       export { type AlsoGone, Kept } from './other';`
-      )
-      // Real, so the walk can read where `Kept` comes from; a re-export it cannot resolve is
-      // dropped rather than credited to this file.
-      .setFile(f('other.ts'), `export class Kept {} export class AlsoGone {}`);
-    expect(names(io, f('a.ts'))).toEqual(['Kept']);
-  });
-
-  it('follows `export * from` transitively', () => {
-    const io = createMemoryIo()
-      .setFile(f('index.ts'), `export * from './mod';`)
-      .setFile(f('mod.ts'), `export * from './leaf'; export class Mod {}`)
-      .setFile(f('leaf.ts'), `export class Leaf {}`);
-    expect(names(io, f('index.ts'))).toEqual(['Leaf', 'Mod']);
-  });
-
-  it('records the local name of a renaming re-export, not the original', () => {
-    const io = createMemoryIo()
-      .setFile(f('index.ts'), `export { Badge as PublicBadge } from './badge';`)
-      .setFile(f('badge.ts'), `export class Badge {}`);
-    expect(names(io, f('index.ts'))).toEqual(['PublicBadge']);
-  });
-
-  it('names a namespace re-export once and does not inline its contents', () => {
-    const io = createMemoryIo()
-      .setFile(f('index.ts'), `export * as utils from './utils';`)
-      .setFile(f('utils.ts'), `export const helper = 1;`);
-    expect(names(io, f('index.ts'))).toEqual(['utils']);
-  });
-
-  it('reports a default export under the name a namespace access would use', () => {
-    const io = createMemoryIo().setFile(f('a.ts'), `export default class A {}`);
-    expect(names(io, f('a.ts'))).toEqual(['default']);
-  });
-
-  it('reports `export default` applied to an expression rather than a declaration', () => {
-    const io = createMemoryIo().setFile(f('a.ts'), `const a = 1; export default a;`);
-    expect(names(io, f('a.ts'))).toEqual(['default']);
-  });
-
-  // ES `export *` re-exports every name except `default`, so counting one here would claim a
-  // binding the entry point does not have.
-  it('does not carry a default export through `export *`', () => {
-    const io = createMemoryIo()
-      .setFile(f('index.ts'), `export * from './badge';`)
-      .setFile(f('badge.ts'), `export default class Badge {}`);
-    expect(names(io, f('index.ts'))).toEqual([]);
-  });
-
-  it('names every binding of a destructured export', () => {
-    const io = createMemoryIo().setFile(
-      f('a.ts'),
-      `export const { a, b: renamed } = obj;
-       export const [c] = arr;`
-    );
-    expect(names(io, f('a.ts'))).toEqual(['a', 'c', 'renamed']);
-  });
-
-  it('names an `export import` alias', () => {
-    const io = createMemoryIo().setFile(
-      f('a.ts'),
-      `import * as ns from './ns';
-       export import Alias = ns.Thing;`
-    );
-    expect(names(io, f('a.ts'))).toEqual(['Alias']);
-  });
-
-  // Both node and tsc exhaust the file extensions before falling back to a directory index.
-  it('resolves a re-export to a sibling file before a directory index of the same name', () => {
-    const io = createMemoryIo()
-      .setFile(f('index.ts'), `export * from './thing';`)
-      .setFile(f('thing.js'), `export class FromFile {}`)
-      .setFile(f('thing/index.ts'), `export class FromDir {}`);
-    expect(names(io, f('index.ts'))).toEqual(['FromFile']);
-  });
-
-  it('resolves a re-export to a directory index file', () => {
-    const io = createMemoryIo()
-      .setFile(f('index.ts'), `export * from './feature';`)
-      .setFile(f('feature/index.ts'), `export class Feature {}`);
-    expect(names(io, f('index.ts'))).toEqual(['Feature']);
-  });
-
-  it('under-reports rather than guessing at a bare re-export', () => {
-    const io = createMemoryIo().setFile(
-      f('index.ts'),
-      `export * from '@angular/core';
-       export class Own {}`
-    );
-    expect(names(io, f('index.ts'))).toEqual(['Own']);
-  });
-
-  it('terminates on a re-export cycle', () => {
-    const io = createMemoryIo()
-      .setFile(f('a.ts'), `export * from './b'; export class A {}`)
-      .setFile(f('b.ts'), `export * from './a'; export class B {}`);
-    expect(names(io, f('a.ts'))).toEqual(['A', 'B']);
-  });
-
-  // TypeScript resolves the circular alias to its unknown symbol too, which must not read as an
-  // unresolved import and slip into the surface as a value.
-  it('drops a name whose named re-exports form a cycle', () => {
-    const io = createMemoryIo()
-      .setFile(f('a.ts'), `export { x } from './b'; export class A {}`)
-      .setFile(f('b.ts'), `export { x } from './a';`);
-    expect(names(io, f('a.ts'))).toEqual(['A']);
-  });
-
-  // TypeScript exports neither binding when two `export *` branches carry the same name.
-  it('drops a name two star re-exports disagree on', () => {
-    const io = createMemoryIo()
-      .setFile(f('index.ts'), `export * from './a'; export * from './b';`)
-      .setFile(f('a.ts'), `export class Dup {} export class OnlyA {}`)
-      .setFile(f('b.ts'), `export class Dup {} export class OnlyB {}`);
-    expect(names(io, f('index.ts'))).toEqual(['OnlyA', 'OnlyB']);
-  });
-
-  // The same file arriving through two branches is not a disagreement.
-  it('keeps a name two star re-exports agree on', () => {
-    const io = createMemoryIo()
-      .setFile(f('index.ts'), `export * from './a'; export * from './b';`)
-      .setFile(f('a.ts'), `export * from './shared';`)
-      .setFile(f('b.ts'), `export * from './shared';`)
-      .setFile(f('shared.ts'), `export class Shared {}`);
-    expect(names(io, f('index.ts'))).toEqual(['Shared']);
-  });
-
-  it('returns nothing for a file that cannot be read', () => {
-    expect(names(createMemoryIo(), f('missing.ts'))).toEqual([]);
-  });
-});
 
 describe('createMappingImportResolverCore', () => {
   // The shape ngtsc produces: the app imports the barrel, the compiler synthesizes a deep
@@ -330,6 +195,17 @@ describe('createMappingImportResolverCore', () => {
     const io = createMemoryIo()
       .setFile(f('libs/ui/src/index.ts'), `export { Own } from './re';`)
       .setFile(f('libs/ui/src/re.ts'), `export * from '@angular/core'; export class Own {}`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/re'), APP)).toBeNull();
+  });
+
+  // 4.x read the package's .d.ts and rewrote; a decline keeps the file inlined, never wrong.
+  it('D31: declines a target star-exporting a package, though its .d.ts is installed', () => {
+    const io = createMemoryIo()
+      .setFile(f('libs/ui/src/index.ts'), `export * from './re';`)
+      .setFile(f('libs/ui/src/re.ts'), `export * from 'pkg'; export class Own {}`)
+      .setFile(f('node_modules/pkg/package.json'), JSON.stringify({ name: 'pkg', types: 'i.d.ts' }))
+      .setFile(f('node_modules/pkg/i.d.ts'), `export declare class P {}`);
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
     expect(resolve(f('libs/ui/src/re'), APP)).toBeNull();
   });
@@ -1179,11 +1055,11 @@ describe('createMappingImportResolverCore — imports the program cannot resolve
   });
 });
 
-// The policy runs on an injected backing. The fake answers from the analysis golden
-// (provider-goldens.spec.ts), the default from the in-core TypeScript program over the same
-// files, so equal answers and warnings mean the policy reads nothing but its backing. The trees are
-// copies of rows in provider-goldens.spec.ts, under the golden's fixture names.
-describe('createMappingImportResolverCore on a fake backing', () => {
+// The policy runs on the providers it is given. The fakes answer from the analysis golden
+// (provider-goldens.spec.ts), the ./typescript providers from the same files, so equal answers and
+// warnings mean the policy reads nothing but its providers. The trees are copies of rows in
+// provider-goldens.spec.ts, under the golden's fixture names.
+describe('createMappingImportResolverCore on fake providers', () => {
   const GOLDEN_ROOT = path.resolve('/lib');
   const g = (rel: string) => path.join(GOLDEN_ROOT, rel);
   const golden = JSON.parse(
@@ -1208,7 +1084,7 @@ describe('createMappingImportResolverCore on a fake backing', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
-  it.each(Object.keys(TREES))('answers like the in-core backing: %s', name => {
+  it.each(Object.keys(TREES))('answers like the ./typescript providers: %s', name => {
     const files = TREES[name]!;
     const io = createMemoryIo();
     for (const [file, text] of Object.entries(files)) io.setFile(g(file), text);
@@ -1229,25 +1105,23 @@ describe('createMappingImportResolverCore on a fake backing', () => {
     };
 
     const real = run(createMappingImportResolverCore(mappings, io));
-    const fake = run(
-      createMappingImportResolverCore(
-        mappings,
-        io,
-        createFakeBacking(GOLDEN_ROOT, Object.keys(files), golden[name]!)
-      )
-    );
+    const fakes = createFakeProviders(GOLDEN_ROOT, Object.keys(files), golden[name]!);
+    const fake = run(resolverOn(mappings, io, fakes.navigator, fakes.analysis));
 
     expect(fake).toEqual(real);
   });
 
-  // Without this the row above could pass on two backings that both decline everything.
-  it('rewrites and declines on the fake alone', () => {
-    const resolveOn = (name: string) =>
-      createMappingImportResolverCore(
+  // Without this the row above could pass on two sets of providers that both decline everything.
+  it('rewrites and declines on the fakes alone', () => {
+    const resolveOn = (name: string) => {
+      const fakes = createFakeProviders(GOLDEN_ROOT, Object.keys(TREES[name]!), golden[name]!);
+      return resolverOn(
         { [g('index.ts')]: '@lib' },
         createMemoryIo(),
-        createFakeBacking(GOLDEN_ROOT, Object.keys(TREES[name]!), golden[name]!)
+        fakes.navigator,
+        fakes.analysis
       );
+    };
     vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
     expect(resolveOn('follows `export * from` transitively')(g('leaf'), '/app/main.ts')).toBe(
