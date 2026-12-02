@@ -12,14 +12,14 @@ type HashDeps = FileReaderPort & HashPort;
 // those are one file, and the second chunk written would silently overwrite the first.
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
-export const DEFAULT_HASH_LENGTH = 8;
+const CHUNK_HASH_LENGTH = 8;
 
-// The length is the bundler's so that every reference keeps its byte length and the emitted source
-// maps stay valid; 8 chars of base32 is a 40-bit truncation, ~5e-7 collisions across 1000 chunks.
-export function hashChunkContent(io: HashPort, text: string, length: number): string {
+// 8 chars of base32 is a 40-bit truncation, ~5e-7 collisions across 1000 chunks. A reference that
+// changes length is carried into the source maps by shiftSourceMap.
+export function hashChunkContent(io: HashPort, text: string): string {
   const digest = Buffer.from(io.hash('sha256', text).base64(), 'base64');
   let name = '';
-  for (let index = 0; index < length; index++) {
+  for (let index = 0; index < CHUNK_HASH_LENGTH; index++) {
     name += BASE32[digest[index % digest.length]! % BASE32.length];
   }
   return name;

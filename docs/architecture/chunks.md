@@ -6,8 +6,20 @@
 
 - Chunks are published as unshared and scoped to the remote that emitted them. A chunk name is
   only meaningful within its own build, not a share key.
-- Chunks are named by a hash of the bytes they serve, so identical bytes keep one name across
-  rebuilds and changed bytes always get a new one.
+- A chunk is an output the adapter reports as `kind: 'chunk'`, and nothing else: a script the
+  entries reach by import. Core names every chunk `chunk-<hash>` after the bytes it serves, keeping
+  its script extension (`.js`, or `.mjs` for an `.mjs` chunk), in every mode, dev included,
+  whatever the bundler called it, and whether or not the bundle splits: identical bytes keep one
+  name across rebuilds and changed bytes always get a new one.
+- Core names every production entry `<stem>.<hash>` after its final bytes, keeping its script
+  extension, the stem being the entry's `outName` without its extension (a shared package's
+  encoded name), in the same pass as the chunks: files are named dependencies first, a cycle as
+  one unit, and every file that imports a renamed entry or chunk, by a static or dynamic import or
+  a re-export, is rewritten and its source map shifted. A dev entry keeps its `outName`. Records
+  and integrity use the final names.
+- A rename never removes a file another rename of the same bundle just wrote: every file's new
+  text is computed before any file is removed or written. A renamed file's source map moves with
+  it and names it in `file`; a map that does not parse fails the build, naming the map file.
 - Core hands every bundle's entry points to the adapter sorted by `outName` in code-unit order,
   so reordering the keys of a config does not rename its chunks.
 - Shared packages, mappings and exposed modules are bundled apart.
@@ -24,9 +36,9 @@
   in `chunks` every chunk it reaches, `initial` marking its static closure. Nothing else in
   `remoteEntry.json` names a chunk: there is no list per bundle and no bundle name on a record.
 - Core rewrites an import of a chunk to its bare name under the import prefix the federation
-  config sets (`chunkNames.importPrefix`, `@nf-internal` by default) in every script of a shared
-  bundle, a bundle that does not split included, and in the entries of a mapping or exposed
-  bundle that splits. A chunk-to-chunk import in a mapping or exposed bundle stays relative
+  config sets (`chunkNames.importPrefix`, `@nf-internal` by default) in every entry and chunk of a
+  shared bundle, and in the entries of a mapping or exposed bundle, a bundle that does not split
+  included. A chunk-to-chunk import in a mapping or exposed bundle stays relative
   (`./chunk-x.js`).
 - The import prefix is one bare segment and no Node built-in's name (`fs`, whose `fs/promises`
   would read as a chunk import), and none of the shared, mapping or external names may equal it or
@@ -95,6 +107,9 @@
   member's chunks for one package, and the runtime would have to work out which chunks belong to
   which record. The map is per record, not per entry point, because a record is published and
   loaded as one unit.
+- Core names chunks itself rather than keeping the bundler's name with a fresh hash, so no rule
+  per bundler decides where a hash starts; a reference that changes length is carried into the
+  source maps.
 
 ## Rejected
 
@@ -107,6 +122,9 @@
   `denseChunking`, the first 5.0 shape): a preload package in a combined or pool bundle preloaded
   every member's chunks, a lazy chunk preloaded with the static ones, and a package built in two
   bundles split into two records.
+- Replacing only the bundler's hash segment (`HASH_SEGMENT`): it had to guess where a hash starts
+  in each bundler's naming, misread a hashless name ending in a word of eight characters, and took
+  every script that was not an entry for a chunk.
 - One record per pool, a chunk table per pool or bundle, a top-level `{ name: file }` table with
   owners listing only names, or rows that refer to another record's: a pool is a build and
   election label, not a package. Each brings back a join between records. A record or table per
@@ -132,11 +150,14 @@
   serving build does not ship from another build, with its own copy.
 - Each member of a pool or the combined bundle lists the chunks of code no member shares that it
   reaches, so those rows repeat across members. Sharing that dependency removes them.
+- In production, a quoted `./<file>` naming a chunk or entry of the bundle is rewritten to its new
+  name even when it is no import, such as a plain string `'./C.js'`: references are found by a
+  pattern over quoted file names, not by lexing imports.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/output/chunk-closures.spec.ts`, `src/lib/core/chunk-names.spec.ts`,
-`src/lib/core/build/rename-chunks-by-content.spec.ts`,
+`src/lib/core/build/rename-by-content.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`,
 `src/lib/core/build/shared-bundle-plan.spec.ts`
 Issues: core#138, core#144, core#145, core#196, core#246, core#249
@@ -144,6 +165,7 @@ History: core#6 dense chunk list per bundle → core#141 content-named, shared b
 build-local, unshared, mappings built apart from exposed modules → 5.0 dense chunk list only,
 `features.denseChunking` removed → 5.0 every exposed module and shared record lists its own
 chunks; the per-bundle list and `bundle` removed → 5.0 the federation config sets the import
-prefix
+prefix → 5.0 a chunk is what the adapter reports as one; core names chunks `chunk-<hash>.js` and
+production entries `<stem>.<hash>.js`
 Related: [Mapping packages](mapping-packages.md), [Build adapter](build-adapter.md),
 [Output files](output-files.md)

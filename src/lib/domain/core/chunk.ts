@@ -1,4 +1,5 @@
 export const CHUNK_PREFIX = '@nf-internal';
+export const CHUNK_FILE_PREFIX = 'chunk-';
 
 // How core names chunks, defaults filled in.
 export interface ChunkNames {

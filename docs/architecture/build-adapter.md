@@ -25,7 +25,7 @@
   bundling.
 - `setup` receives what one bundle needs, `NFBundleOptions`: its `kind`, copies of its entry
   points (`fileName` and `outName`, sorted by `outName`), `external`, the mapping resolver,
-  `outdir`, `chunks`, `hash` and `platform`. Compile context (the tsconfig, dev mode) and the
+  `outdir`, `chunks` and `platform`. Compile context (the tsconfig, dev mode) and the
   bundler's own caches belong to the adapter, which takes them when it is created.
 - Core builds the mapping import resolver and passes it as `resolveMappingImport`; the adapter
   only calls it from its resolve hook (see [Mapping imports](mapping-imports.md)). Core rebuilds a
@@ -106,8 +106,8 @@
 - The deprecated `packageJson` run option still chooses which package.json the config's
   `fromPackageJson` reads by default, so it competes with `projectPath` until it is removed.
 - Core checks the adapter's obligations only where it reads the output, not at compile time.
-- A plain-JS adapter that still reads a removed `NFBundleOptions` field gets `undefined`, and one
-  without `externalsCacheKey` still builds; only the types catch either.
+- A plain-JS adapter that still reads a removed `NFBundleOptions` field (`hash` among them) gets
+  `undefined`, and one without `externalsCacheKey` still builds; only the types catch either.
 - Core cannot tell whether `inputs` is complete: a file a plugin reads on the side and leaves out
   is not watched.
 - Until core takes an adapter's checked outputs, a bundle the adapter builds after `fb.build()`
@@ -123,6 +123,7 @@ Issues: core#193, core#200, core#203, core#204, core#218, core#219, core#226, co
 History: `FederationOptions`, a positional cache and `NFAdapterInput`, `init` resolving to nothing
 → 5.0 one `NFAdapterOptions` object, `init` resolving to the builder → 5.0 `NFBundleOptions`,
 `cacheRoot` instead of a cache object, core passes the mapping resolver → 5.0 `build` returns
-`NFBundleResult`, each output's `kind` and `entry`, and `inputs`
+`NFBundleResult`, each output's `kind` and `entry`, and `inputs` → 5.0 `hash` removed; core
+names chunks and production entries
 Related: [Externals](externals.md), [Output files](output-files.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md), [Mapping imports](mapping-imports.md)

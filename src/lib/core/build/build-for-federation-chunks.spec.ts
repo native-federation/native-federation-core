@@ -212,7 +212,8 @@ describe('buildForFederation — published chunk closures', () => {
   it('lists the dense chunks of each exposed module', async () => {
     const { published } = await build();
 
-    expect(fs.readFileSync(path.join(dist, 'Home.js'), 'utf-8')).toContain('@nf-internal/chunk-');
+    const home = published.exposes.find(e => e.key === './Home')!.outFileName;
+    expect(fs.readFileSync(path.join(dist, home), 'utf-8')).toContain('@nf-internal/chunk-');
     expect(exposedChunks(published)).toEqual({
       './Home': Object.fromEntries([
         row('home-core', true),
@@ -310,7 +311,7 @@ describe('buildForFederation — published chunk closures', () => {
 
   // The whole wire format a runtime reads: shared packages, a mapping, exposed modules and split
   // chunks, written out by hand (no snapshot file) so a format change shows up as an edit to this
-  // row. Chunk names are content hashes, so they only move when the fixture's bytes do.
+  // row. Chunk and entry names are content hashes, so they only move when the fixture's bytes do.
   it('writes remoteEntry.json', async () => {
     const { published } = await build();
 
@@ -320,7 +321,7 @@ describe('buildForFederation — published chunk closures', () => {
       exposes: [
         {
           key: './Home',
-          outFileName: 'Home.js',
+          outFileName: 'Home.fDFvGlBAlH.js',
           chunks: {
             '@nf-internal/chunk-E4LY4AS4': { file: 'chunk-E4LY4AS4.js', initial: true },
             '@nf-internal/chunk-O4YEPRQO': { file: 'chunk-O4YEPRQO.js', initial: true },
@@ -329,7 +330,7 @@ describe('buildForFederation — published chunk closures', () => {
         },
         {
           key: './Cart',
-          outFileName: 'Cart.js',
+          outFileName: 'Cart.mdbJfupSpW.js',
           chunks: {
             '@nf-internal/chunk-O4YEPRQO': { file: 'chunk-O4YEPRQO.js', initial: true },
             '@nf-internal/chunk-U2RE6XH5': { file: 'chunk-U2RE6XH5.js', initial: true },
@@ -378,7 +379,7 @@ describe('buildForFederation — published chunk closures', () => {
         },
         {
           packageName: 'my-lib',
-          entries: { 'my-lib': 'my_lib.js' },
+          entries: { 'my-lib': 'my_lib.yw_W0WFuVG.js' },
           chunks: {
             '@nf-internal/chunk-4A5BQSGU': { file: 'chunk-4A5BQSGU.js', initial: true },
           },
@@ -542,7 +543,8 @@ describe('buildForFederation — published chunk closures', () => {
     for (const file of fs.readdirSync(dist)) {
       expect(fs.readFileSync(path.join(dist, file), 'utf-8'), file).not.toContain('@nf-internal');
     }
-    expect(fs.readFileSync(path.join(dist, 'Home.js'), 'utf-8')).toContain('@acme-chunks/chunk-');
+    const home = custom.published.exposes.find(e => e.key === './Home')!.outFileName;
+    expect(fs.readFileSync(path.join(dist, home), 'utf-8')).toContain('@acme-chunks/chunk-');
     // Entry names follow their bytes, which hold the prefix, so only the shape is compared.
     const chunkKeys = (info: FederationInfo) =>
       [...info.exposes, ...(info.shared as DenseSharedInfo[])].map(owner =>

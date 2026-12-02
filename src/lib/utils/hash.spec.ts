@@ -25,18 +25,13 @@ const dense = (data: string) =>
     .substring(0, 10);
 
 describe('hashChunkContent', () => {
-  it('fills the requested length in base32', () => {
-    // The lengths esbuild, Rollup and a hex-named bundler write into a chunk name.
-    for (const length of [8, 10, 16]) {
-      const name = hashChunkContent(io, 'export const a = 1;\n', length);
-      expect(name).toHaveLength(length);
-      expect(name).toMatch(/^[A-Z2-7]+$/);
-    }
+  it('writes 8 characters of base32', () => {
+    expect(hashChunkContent(io, 'export const a = 1;\n')).toMatch(/^[A-Z2-7]{8}$/);
   });
 
   it('is a function of the text alone', () => {
-    expect(hashChunkContent(io, 'a', 8)).toBe(hashChunkContent(io, 'a', 8));
-    expect(hashChunkContent(io, 'a', 8)).not.toBe(hashChunkContent(io, 'b', 8));
+    expect(hashChunkContent(io, 'a')).toBe(hashChunkContent(io, 'a'));
+    expect(hashChunkContent(io, 'a')).not.toBe(hashChunkContent(io, 'b'));
   });
 });
 

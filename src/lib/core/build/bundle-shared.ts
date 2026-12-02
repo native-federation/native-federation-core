@@ -15,7 +15,7 @@ import { sharedBundleExternals } from './default-external-list.js';
 import { buildResult, resolveSharedVersions, sharedPackageInfos } from './shared-record.js';
 import type { ChunkNames } from '../../domain/core/chunk.js';
 import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
-import { renameChunksByContentCore, renameEntryByContentCore } from './rename-chunks-by-content.js';
+import { renameByContentCore } from './rename-by-content.js';
 import { hashBuildMetadata } from '../../utils/hash.js';
 import {
   cacheEntryCore,
@@ -214,7 +214,6 @@ export async function bundleSharedCore(
       external,
       outdir: bundleCache.dir,
       chunks: buildOptions.chunks,
-      hash: false,
       platform: buildOptions.platform,
     })
   );
@@ -240,14 +239,19 @@ export async function bundleSharedCore(
   );
   const cachedFiles = bundleResult.outputs.map(output => path.basename(output.fileName));
   assertWrittenToOutdir(deps.io, cachedFiles, bundleCache.dir);
+  // Re-key entry files (version-based names) to a hash of their final content, so a changed
+  // bundle always gets a new name and never reuses a stale cached one. The stem is core's own
+  // `<encName>`, whatever file name the adapter chose.
+  const entryStems = new Map(
+    fedOptions.dev
+      ? []
+      : entryPoints.map(
+          ep =>
+            [path.basename(outputs.entries.get(ep.outName)!), ep.outName.split('.')[0]!] as const
+        )
+  );
   // An adapter may name an entry itself; from here on it goes by that name.
   for (const ep of entryPoints) ep.outName = path.basename(outputs.entries.get(ep.outName)!);
-
-  // Re-key entry files (version-based names) to a hash of their final content, so a
-  // changed bundle always gets a new name and never reuses a stale cached one.
-  const entryStems = new Map(
-    fedOptions.dev ? [] : entryPoints.map(ep => [ep.outName, ep.outName.split('.')[0]!] as const)
-  );
   const renamed = finalizeSharedOutputs(
     deps.io,
     bundleCache.dir,
@@ -384,22 +388,21 @@ function finalizeSharedOutputs(
     rewriteChunkImportsCore(io, path.join(bundleDir, file), chunkFiles, chunkNames.importPrefix);
   }
 
-  // Chunks are published under their file name, so the name has to say what the bytes are;
-  // entries import them, so they are renamed first and hashed after.
+  // Chunks and production entries are published under their file name, so the name has to say
+  // what the bytes are.
   const renamed = new Map<string, string>();
-  const chunkRenames = renameChunksByContentCore(io, bundleDir, chunks, entries, chunkNames);
-  for (const [file, target] of chunkRenames) {
+  const renames = renameByContentCore(
+    io,
+    bundleDir,
+    chunks,
+    entries.filter(file => !entryStems.has(file)),
+    chunkNames,
+    entryStems
+  );
+  for (const [file, target] of renames) {
     renamed.set(file, target);
-    if (io.exists(path.join(bundleDir, `${target}.map`)))
-      renamed.set(`${file}.map`, `${target}.map`);
+    renamed.set(`${file}.map`, `${target}.map`);
   }
-
-  for (const [file, stem] of entryStems) {
-    const hashedName = renameEntryByContentCore(io, bundleDir, file, stem);
-    renamed.set(file, hashedName);
-    renamed.set(`${file}.map`, `${hashedName}.map`);
-  }
-
   return renamed;
 }
 

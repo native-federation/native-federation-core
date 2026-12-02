@@ -217,7 +217,7 @@ await fb.build(); // full build; later calls rebuild what changed
 - `build` returns every file it wrote, chunks, source maps and assets included, on a rebuild too,
   and its `inputs` (absolute, per bundle, may be empty): an `NFBundleResult`.
 - Report each output's `kind` and, on an entry, its `entry`: a dynamically imported module is a
-  `'chunk'`, a source map or a worker an `'asset'`.
+  `'chunk'`, a source map or a worker an `'asset'`. Core names chunks and production entries.
 - Read `external` the way `matchesExternal` does; widen bundler externals that match exactly.
 - Imports the adapter adds itself go in `NFBuildAdapter.externals`; `init` adds them to the config's
   externals (pass the adapter to `normalizeFederationOptions` if you normalize yourself).

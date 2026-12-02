@@ -47,8 +47,8 @@ export interface NFBuildAdapter {
 
 export interface EntryPoint {
   fileName: string;
-  // A flat file name, unique within the bundle: emit it as given, or as `<name>-<hash><ext>` when
-  // hashed.
+  // A flat file name, unique within the bundle. Core names the files itself, so any name the
+  // bundler picks will do once the output's `entry` names this outName.
   outName: string;
 }
 
@@ -71,7 +71,6 @@ export interface NFBundleOptions {
   resolveMappingImport?: MappingImportResolver;
   outdir: string;
   chunks?: boolean;
-  hash: boolean;
   platform?: 'browser' | 'node';
 }
 

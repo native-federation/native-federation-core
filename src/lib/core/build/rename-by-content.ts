@@ -4,20 +4,18 @@ import type {
   FileWriterPort,
   HashPort,
 } from '../../domain/utils/io-port.contract.js';
-import { SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
-import { DEFAULT_HASH_LENGTH, hashChunkContent, hashEntryContent } from '../../utils/hash.js';
+import { CHUNK_FILE_PREFIX, SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
+import { hashChunkContent, hashEntryContent } from '../../utils/hash.js';
 import {
   applyEdits,
+  parseSourceMap,
   shiftSourceMap,
+  shiftSourceMapText,
   SOURCE_MAP_COMMENT,
   type SpecifierEdit,
 } from './rewrite-chunk-imports.js';
 
 type RenameDeps = FileReaderPort & FileWriterPort & HashPort;
-
-// The bundler's hash segment: 8 or more name characters after the last `-`, or exactly 8 after a
-// `-`, `-` included (base64url). A trailing word like `-vendor` is not one.
-const HASH_SEGMENT = /-([\w$]{8,}|[\w$-]{8})$/;
 
 // `'./chunk-x.js'` as the bundler wrote it, or `'<importPrefix>/chunk-x'` after the rewrite, in
 // quotes or backticks (Rolldown's minified dynamic import).
@@ -30,18 +28,24 @@ const chunkReference = (importPrefix: string): RegExp =>
   );
 
 // The bundler names a chunk after the build graph it belongs to, so the same bytes can land under
-// two names and different bytes under one. The hash segment is therefore replaced by a hash of the
-// bytes that will be served, dependencies first, because renaming a chunk changes the text of
-// everything that imports it. Only `chunks` are renamed; `referrers` get their references updated.
-export function renameChunksByContentCore(
+// two names and different bytes under one. Core therefore names every chunk after a hash of the
+// bytes that will be served, dependencies first, because renaming a file changes the text of
+// everything that imports it. `chunks` are named `chunk-<hash>`, and the entries in
+// `entryStems` `<stem>.<hash>`, in the same pass, so an entry importing another follows its rename;
+// `referrers` only get their references updated. A renamed file's old name is removed: in the
+// shared cache, metadata does not track it, so clear() could not reap it.
+export function renameByContentCore(
   io: RenameDeps,
   dir: string,
   chunks: string[],
   referrers: string[],
-  { importPrefix }: ChunkNames
+  { importPrefix }: ChunkNames,
+  entryStems: ReadonlyMap<string, string>
 ): Map<string, string> {
   const references = chunkReference(importPrefix);
-  const chunkSet = new Set(chunks);
+  const files = [...chunks, ...entryStems.keys()];
+  const fileSet = new Set(files);
+  // Only a chunk is imported under the prefix.
   const byStem = new Map(chunks.map(file => [stemOf(file), file]));
   const renamed = new Map<string, string>();
   const identities = new Map<string, string>();
@@ -58,7 +62,7 @@ export function renameChunksByContentCore(
 
   const chunkOf = (relative: string | undefined, bare: string | undefined): string | undefined => {
     const file = relative !== undefined ? relative : byStem.get(bare!);
-    return file && chunkSet.has(file) ? file : undefined;
+    return file && fileSet.has(file) ? file : undefined;
   };
 
   const referencedChunks = (text: string): string[] => {
@@ -91,10 +95,15 @@ export function renameChunksByContentCore(
     withRenames(textOf(file)).replace(SOURCE_MAP_COMMENT, '');
 
   const assign = (file: string, identity: string): void => {
-    const target = hashedName(io, file, identity);
+    const stem = entryStems.get(file);
+    const extension = file.match(SCRIPT_EXTENSION)?.[0] ?? '';
+    const target =
+      stem === undefined
+        ? `${CHUNK_FILE_PREFIX}${hashChunkContent(io, identity)}${extension}`
+        : `${stem}.${hashEntryContent(io, identity)}${extension}`;
     const taken = identities.get(target);
     if (taken !== undefined && taken !== identity) {
-      throw new Error(`Chunks with different content hash to the same name '${target}'.`);
+      throw new Error(`Files with different content hash to the same name '${target}'.`);
     }
     identities.set(target, identity);
     renamed.set(file, target);
@@ -117,7 +126,7 @@ export function renameChunksByContentCore(
     for (const file of order) assign(file, `${digest}\n${index.get(file)}`);
   };
 
-  const components = stronglyConnected(chunks, file => referencedChunks(textOf(file)));
+  const components = stronglyConnected(files, file => referencedChunks(textOf(file)));
   for (const component of components) {
     const [only] = component;
     if (component.length === 1 && !referencedChunks(textOf(only!)).includes(only!)) {
@@ -128,23 +137,30 @@ export function renameChunksByContentCore(
   }
 
   // Written only once every name is final: inside a cycle a member is hashed before its partner
-  // is renamed, so its text is settled here rather than at hashing time.
-  for (const file of chunks) {
+  // is renamed, so its text is settled here rather than at hashing time. Every source goes before
+  // any target is written, as a bundler's name can be another chunk's content name.
+  const outputs = files.map(file => {
     const target = renamed.get(file)!;
     const source = path.join(dir, file);
     const text = textOf(file);
     const edits = renameEdits(text);
-    shiftSourceMap(io, `${source}.map`, text, edits);
-    io.writeText(
-      path.join(dir, target),
-      applyEdits(text, edits).split(`${file}.map`).join(`${target}.map`)
-    );
+    const mapPath = `${source}.map`;
+    const shifted = io.exists(mapPath)
+      ? shiftSourceMapText(mapPath, io.readText(mapPath), text, edits)
+      : undefined;
+    const map =
+      shifted !== undefined && target !== file ? mapOfFile(mapPath, shifted, target) : shifted;
+    const written = applyEdits(text, edits).split(`${file}.map`).join(`${target}.map`);
+    return { file, target, written, map };
+  });
+  for (const { file, target, map } of outputs) {
     if (target === file) continue;
-    io.remove(source);
-    if (io.exists(`${source}.map`)) {
-      io.copyFile(`${source}.map`, path.join(dir, `${target}.map`));
-      io.remove(`${source}.map`);
-    }
+    io.remove(path.join(dir, file));
+    if (map !== undefined) io.remove(path.join(dir, `${file}.map`));
+  }
+  for (const { target, written, map } of outputs) {
+    io.writeText(path.join(dir, target), written);
+    if (map !== undefined) io.writeText(path.join(dir, `${target}.map`), map);
   }
 
   for (const file of referrers) {
@@ -160,29 +176,6 @@ export function renameChunksByContentCore(
     if (file === target) renamed.delete(file);
   }
   return renamed;
-}
-
-// Names an entry `<stem>.<hash><ext>` after its final text and moves its source map along. The
-// source goes too: in the shared cache, metadata does not track it, so clear() could not reap it.
-export function renameEntryByContentCore(
-  io: RenameDeps,
-  dir: string,
-  file: string,
-  stem: string
-): string {
-  const source = path.join(dir, file);
-  const text = io.readText(source);
-  // The comment names the map after the entry, so it cannot be part of what names the entry.
-  const body = text.replace(SOURCE_MAP_COMMENT, '');
-  const extension = file.match(SCRIPT_EXTENSION)?.[0] ?? '';
-  const target = `${stem}.${hashEntryContent(io, body)}${extension}`;
-  io.writeText(path.join(dir, target), text.split(`${file}.map`).join(`${target}.map`));
-  io.remove(source);
-  if (io.exists(`${source}.map`)) {
-    io.copyFile(`${source}.map`, path.join(dir, `${target}.map`));
-    io.remove(`${source}.map`);
-  }
-  return target;
 }
 
 // Tarjan's algorithm; a component is emitted after every component it references.
@@ -229,11 +222,10 @@ function stemOf(file: string): string {
   return file.replace(SCRIPT_EXTENSION, '');
 }
 
-function hashedName(io: HashPort, file: string, identity: string): string {
-  const extension = file.match(SCRIPT_EXTENSION)?.[0] ?? '';
-  const stem = stemOf(file);
-  const segment = stem.match(HASH_SEGMENT);
-  const length = segment ? segment[1]!.length : DEFAULT_HASH_LENGTH;
-  const base = segment ? stem.slice(0, -segment[0].length) : stem;
-  return `${base}-${hashChunkContent(io, identity, length)}${extension}`;
+// A map names the file it maps in `file`; a renamed file's map has to say the new name.
+function mapOfFile(mapPath: string, mapText: string, file: string): string {
+  const map = parseSourceMap<{ file?: unknown }>(mapPath, mapText);
+  if (typeof map.file !== 'string') return mapText;
+  map.file = file;
+  return JSON.stringify(map);
 }

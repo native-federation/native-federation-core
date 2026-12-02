@@ -22,8 +22,8 @@ import type {
   NFBundleKind,
 } from '../../domain/core/build-adapter.contract.js';
 import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
-import type { ChunkNames } from '../../domain/core/chunk.js';
-import { renameChunksByContentCore } from './rename-chunks-by-content.js';
+import { SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
+import { renameByContentCore } from './rename-by-content.js';
 import { adapterEntryPoints, getBuildAdapter } from './build-adapter.js';
 import { planMappingBundles } from './mapping-bundle-plan.js';
 import { mappingImportResolverFor } from '../../config/mapping-imports.js';
@@ -102,8 +102,6 @@ export async function bundleExposedAndMappingsCore(
     ),
   }));
 
-  const hash = !fedOptions.dev;
-
   // A rebuild calls build without setup, so a context keeps the resolver it was set up with; each
   // run starts its session anew. See docs/architecture/mapping-imports.md.
   const cache = fedOptions.federationCache;
@@ -128,7 +126,6 @@ export async function bundleExposedAndMappingsCore(
           resolveMappingImport,
           outdir: resolveOutputPath(fedOptions),
           chunks,
-          hash,
         });
       }
 
@@ -152,14 +149,14 @@ export async function bundleExposedAndMappingsCore(
   const written: string[] = [];
 
   // Renamed before the next build runs, so the two never hold the bundler's names at once.
-  const collectBundleOutputs = (outputs: BundleOutputs, splits: boolean) => {
-    written.push(
-      ...finalizeBundleOutputs(io, outputs, {
-        splits,
-        outdir: resolveOutputPath(fedOptions),
-        chunkNames: config.chunkNames,
-      })
-    );
+  const collectBundleOutputs = (outputs: BundleOutputs): Map<string, string> => {
+    const { files, entries } = finalizeBundleOutputs(io, outputs, {
+      hashEntries: !fedOptions.dev,
+      outdir: resolveOutputPath(fedOptions),
+      chunkNames: config.chunkNames,
+    });
+    written.push(...files);
+    return entries;
   };
 
   const sharedResult: Array<SharedInfo> = [];
@@ -169,36 +166,34 @@ export async function bundleExposedAndMappingsCore(
     logger.info(`Bundling shared mappings with bundle type '${plan.bundleName}'`);
     const start = process.hrtime();
     const results = await runBuild(plan.bundleName, plan.entryPoints, plan.chunks, 'mapping');
+    const entryFiles = collectBundleOutputs(results);
 
     for (const item of plan.entryPoints) {
-      const distEntryFile = results.entries.get(item.outName)!;
       const mapping = toSharedMappingInfo(
         item.fileName,
         item.key,
-        path.basename(distEntryFile),
+        entryFiles.get(item.outName)!,
         records.get(item.fileName)!,
         fedOptions
       );
       sharedResult.push(mapping);
     }
 
-    collectBundleOutputs(results, plan.chunks);
     logger.measure(start, `Bundling '${plan.bundleName}' shared mappings`);
   }
 
   if (exposes.length > 0) logger.info('Bundling exposed modules');
   const exposedStart = process.hrtime();
   const exposedResults = await runBuild(EXPOSED_BUNDLE, exposes, config.chunks, 'exposed');
+  const exposedFiles = collectBundleOutputs(exposedResults);
 
   const exposedResult: Array<ExposesInfo> = [];
 
   // Pick exposed-modules
   for (const item of exposes) {
-    const distEntryFile = exposedResults.entries.get(item.outName)!;
-
     exposedResult.push({
       key: item.key,
-      outFileName: path.basename(distEntryFile),
+      outFileName: exposedFiles.get(item.outName)!,
       ...(item.element && { element: item.element }),
       dev: !fedOptions.dev
         ? undefined
@@ -208,11 +203,10 @@ export async function bundleExposedAndMappingsCore(
     });
   }
 
-  collectBundleOutputs(exposedResults, config.chunks);
   if (exposes.length > 0) logger.measure(exposedStart, 'Bundling exposed modules');
 
   const outputPaths = [...new Set(written)];
-  // Must run after rewriteChunkImports so SRI matches the final on-disk bytes.
+  // Must run after the renames so SRI matches the final on-disk bytes.
   const integrity: IntegrityMap | undefined = config.features.integrityHashes
     ? computeIntegrityMapCore(io, outputPaths, '')
     : undefined;
@@ -244,22 +238,48 @@ function flatOutNames(stems: string[]): string[] {
 
 function finalizeBundleOutputs(
   io: IoPort,
-  { entries: entryMap, chunks, assets }: BundleOutputs,
-  { splits, outdir, chunkNames }: { splits: boolean; outdir: string; chunkNames: ChunkNames }
-): string[] {
-  const entries = [...entryMap.values()];
-  if (!splits || entries.length === 0) return [...entries, ...chunks, ...assets];
-
-  assertWrittenToOutdir(io, [...entries, ...chunks], outdir);
-  const chunkFiles = new Set(chunks.map(chunk => path.basename(chunk)));
-  for (const entryFile of entries) {
-    rewriteChunkImportsCore(io, entryFile, chunkFiles, chunkNames.importPrefix);
+  { entries, chunks, assets }: BundleOutputs,
+  {
+    hashEntries,
+    outdir,
+    chunkNames,
+  }: { hashEntries: boolean; outdir: string; chunkNames: ChunkNames }
+): { files: string[]; entries: Map<string, string> } {
+  const entryFiles = [...entries.values()];
+  // A bundler may emit a chunk for a dynamic import even when told not to split.
+  if (chunks.length > 0) {
+    assertWrittenToOutdir(io, [...entryFiles, ...chunks], outdir);
+    const chunkFiles = new Set(chunks.map(chunk => path.basename(chunk)));
+    for (const entryFile of entryFiles) {
+      rewriteChunkImportsCore(io, entryFile, chunkFiles, chunkNames.importPrefix);
+    }
   }
-  const renamed = renameChunks(io, chunks, entries, chunkNames);
-  return [...entries, ...[...chunks, ...assets].map(file => renamedPath(file, renamed))];
+  const entryStems = new Map(
+    hashEntries
+      ? [...entries].map(([outName, file]) => [
+          path.basename(file),
+          outName.replace(SCRIPT_EXTENSION, ''),
+        ])
+      : []
+  );
+  const renamed = renameByContentCore(
+    io,
+    outdir,
+    chunks.map(chunk => path.basename(chunk)),
+    // Only a chunk's rename reaches an entry that keeps its name.
+    hashEntries || chunks.length === 0 ? [] : entryFiles.map(entry => path.basename(entry)),
+    chunkNames,
+    entryStems
+  );
+  return {
+    files: [...entryFiles, ...chunks, ...assets].map(file => renamedPath(file, renamed)),
+    entries: new Map(
+      [...entries].map(([outName, file]) => [outName, path.basename(renamedPath(file, renamed))])
+    ),
+  };
 }
 
-// A renamed chunk's source map moves with it to `<target>.map`.
+// A renamed file's source map moves with it to `<target>.map`.
 function renamedPath(file: string, renamed: Map<string, string>): string {
   const name = path.basename(file);
   const isSourceMap = name.endsWith('.map');
@@ -267,24 +287,6 @@ function renamedPath(file: string, renamed: Map<string, string>): string {
   const target = renamed.get(source);
   if (!target) return file;
   return path.join(path.dirname(file), isSourceMap ? `${target}.map` : target);
-}
-
-// Chunks are published by name in the `chunks` map, so the name is made to say what the bytes are.
-function renameChunks(
-  io: IoPort,
-  chunkPaths: string[],
-  entryFiles: string[],
-  chunkNames: ChunkNames
-): Map<string, string> {
-  if (chunkPaths.length === 0) return new Map();
-  const dir = path.dirname(chunkPaths[0]!);
-  return renameChunksByContentCore(
-    io,
-    dir,
-    [...new Set(chunkPaths.map(chunk => path.basename(chunk)))],
-    entryFiles.map(entry => path.basename(entry)),
-    chunkNames
-  );
 }
 
 function toSharedMappingInfo(

@@ -1447,6 +1447,53 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(mem.readText(path.join('/ws/dist', a!))).toBe(`export * from './${b}';\n`);
     });
 
+    // A production entry is renamed after its bytes, so an entry that imports it, or a cycle of
+    // two, must follow the new name: the bundler wrote the old one (4.x left it dangling).
+    it.each([
+      ['a re-export', (b: string) => `export * from './${b}';\n`, false],
+      ['a static import', (b: string) => `import './${b}';\n`, false],
+      ['a dynamic import', (b: string) => `export const l = () => import('./${b}');\n`, false],
+      ['a cycle', (b: string) => `export const l = () => import('./${b}');\n`, true],
+    ])('points %s of another entry at its production name', async (_, aText, cycle) => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+      const adapter: FakeBuildAdapter = createFakeBuildAdapter({
+        results: name => {
+          const { options } = [...adapter.calls.setup].reverse().find(s => s.name === name)!;
+          const [a, b] = ['foo', 'bar'].map(name => {
+            const ep = options.entryPoints.find(e => e.outName.startsWith(name))!;
+            return path.join(options.outdir, ep.outName);
+          });
+          mem.setFile(a!, aText(path.basename(b!)));
+          mem.setFile(
+            b!,
+            cycle ? `export const l = () => import('./${path.basename(a!)}');\n` : 'export {};\n'
+          );
+          return [{ fileName: a! }, { fileName: b! }];
+        },
+      });
+
+      const result = await bundleSharedCore(
+        { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+        { ...fooWith(), bar: fooWith().foo! },
+        makeConfig(),
+        makeFedOptions({ dev: false }),
+        [],
+        { ...BUILD_OPTIONS, chunks: true }
+      );
+
+      const [a, b] = result.externals.map(e => e.outFileName);
+      expect([a, b]).toEqual([
+        expect.stringMatching(/^foo\.[\w-]{10}\.js$/),
+        expect.stringMatching(/^bar\.[\w-]{10}\.js$/),
+      ]);
+      expect(mem.readText(path.join('/ws/dist', a!))).toBe(aText(b!));
+      if (cycle) {
+        expect(mem.readText(path.join('/ws/dist', b!))).toBe(
+          `export const l = () => import('./${a}');\n`
+        );
+      }
+    });
+
     // core#177: the list adapters copy from, and the one integrity is computed over.
     it('reports every written file with the platform of its bundle', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
@@ -1598,7 +1645,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
         expect(result.externals).toHaveLength(1);
         const { outFileName } = result.externals[0]!;
-        expect(outFileName).toMatch(dev ? /^foo-abc123\.js$/ : /^foo-abc123\.[^.]+\.js$/);
+        // Core names a production entry after the package and its content, whatever the adapter wrote.
+        expect(outFileName).toMatch(dev ? /^foo-abc123\.js$/ : /^foo\.[\w-]{10}\.js$/);
         expect(chunksOf(result)).toEqual([]);
         expect(mem.isFile(path.join('/ws/dist', outFileName))).toBe(true);
       }
