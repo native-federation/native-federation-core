@@ -5,8 +5,8 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 
-// The build's own tsconfig, so sharing and compiling read the same `paths` (core#149). Resolved
-// against the workspace root only; both adapters resolve it against the workspace root too.
+// The build's own tsconfig, so sharing and compiling read the same `paths` (core#149); see
+// docs/architecture/workspace-root.md (Why).
 export function resolveTsConfigCore(
   io: FileReaderPort,
   workspaceRoot: string,

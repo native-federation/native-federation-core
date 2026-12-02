@@ -27,7 +27,7 @@ import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.
 import { readAliases, resolveSharedMappingsCore } from '../config/mapped-paths.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 
-type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig>;
+type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
 
 const defaultConfigLoader: ConfigLoader = async fullConfigPath =>
   (await import(pathToFileURL(fullConfigPath).href))?.default;
@@ -79,6 +79,11 @@ export async function normalizeFederationOptionsCore(
     () => deps.loadConfig(fullConfigPath),
     deps.io
   );
+  if (!declared) {
+    throw new Error(
+      `${fullConfigPath} has no default export; export the withNativeFederation() result as default`
+    );
+  }
   assertDeclaredByThisCore(fullConfigPath, declared);
 
   if (!declared.name) throw new Error(`Set \`name\` in ${fullConfigPath}`);

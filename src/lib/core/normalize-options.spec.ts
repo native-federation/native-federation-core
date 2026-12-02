@@ -124,6 +124,13 @@ describe('normalizeFederationOptionsCore', () => {
     );
   });
 
+  it('throws on a config without a default export, naming the config file', async () => {
+    const io = createMemoryIo().setFile(CONFIG_PATH, '');
+    await expect(
+      normalizeFederationOptionsCore({ io, loadConfig: async () => undefined }, baseOptions)
+    ).rejects.toThrow(`${CONFIG_PATH} has no default export`);
+  });
+
   it('derives entryPoints from the loaded config', async () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const config = makeConfig();
