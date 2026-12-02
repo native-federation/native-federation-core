@@ -19,9 +19,9 @@
 - Core picks the alias file and the adapter's navigator reads it: the `tsConfig`, else
   `tsconfig.base.json`, else `tsconfig.json`, next to the `package.json` nearest `workspaceRoot`,
   then nearest the working directory. Without either, the build has no aliases.
-- The providers receive the `tsConfig` apart from the alias file, `null` without one, and read
-  compiler options only from it: `jsx` and `importHelpers` for injected imports, `baseUrl` and
-  `moduleResolution` for bare ones.
+- The providers receive the `tsConfig` apart from the alias file, `null` without one. Injected
+  imports (`jsx`, `importHelpers`) come only from the `tsConfig`; bare imports resolve with its
+  `baseUrl` and `moduleResolution`, else the alias file's.
 - Aliases are read while the options are normalized, after the federation config has evaluated;
   evaluating the config reads no tsconfig.
 

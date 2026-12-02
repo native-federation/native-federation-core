@@ -165,7 +165,7 @@ describe('createTypescriptNavigator: imports', () => {
     expect(edgesOf(io, 'c.d.ts', ctx)).toEqual([]);
   });
 
-  it('reads compiler options from tsConfig, never from the alias file', () => {
+  it('reads emit options from tsConfig, never from the alias file', () => {
     const io = withCompilerOptions(createMemoryIo().setFile(f('a.ts'), `export const a = 1;`), {
       importHelpers: true,
     });
@@ -268,6 +268,14 @@ describe('createTypescriptNavigator: resolve', () => {
     });
     const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
     expect(navigator.resolve('src/app/x', f('src/main.ts'), NONE)).toBe(f('src/app/x.ts'));
+  });
+
+  it('resolves a bare specifier against the baseUrl of the alias file without a tsConfig', () => {
+    const io = withCompilerOptions(createMemoryIo().setFile(f('src/app/feature.ts'), ''), {
+      baseUrl: 'src',
+    });
+    const navigator = createTypescriptNavigator(io, context({ aliasSource: TSCONFIG }));
+    expect(navigator.resolve('app/feature', f('src/main.ts'), NONE)).toBe(f('src/app/feature.ts'));
   });
 
   // No tsconfig of the app compiles an installed file, so the app's baseUrl does not apply there.

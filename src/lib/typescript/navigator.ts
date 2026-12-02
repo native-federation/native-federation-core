@@ -140,13 +140,12 @@ export function createTypescriptNavigator(
   io: FileReaderPort,
   ctx: ProviderContext
 ): ModuleNavigator {
-  const compilerOptions = ctx.tsConfig ? readCompilerOptions(io, ctx.tsConfig) : {};
+  // No tsConfig: bare imports resolve by the alias file; emit facts stay the tsConfig's (C08-6).
+  const optionsFile = ctx.tsConfig ?? ctx.aliasSource;
+  const resolution = optionsFile ? readCompilerOptions(io, optionsFile) : {};
+  const compilerOptions = ctx.tsConfig ? resolution : {};
   const aliases = ctx.aliasSource
-    ? readAliases(
-        io,
-        ctx.aliasSource,
-        ctx.aliasSource === ctx.tsConfig ? compilerOptions : undefined
-      )
+    ? readAliases(io, ctx.aliasSource, ctx.aliasSource === optionsFile ? resolution : undefined)
     : {};
   const injected = injectedImports(compilerOptions);
   const verbatim = !!compilerOptions.verbatimModuleSyntax;
@@ -154,7 +153,7 @@ export function createTypescriptNavigator(
   // the scope's aliases for `paths`; BASE_OPTIONS keeps every file kind loadable.
   const bareOptions: ts.CompilerOptions = {
     ...BASE_OPTIONS,
-    ...compilerOptions,
+    ...resolution,
     allowJs: true,
     jsx: ts.JsxEmit.Preserve,
     noLib: true,
@@ -174,7 +173,7 @@ export function createTypescriptNavigator(
       const resolved = ts.resolveModuleName(specifier, fromFile, BASE_OPTIONS, host).resolvedModule;
       return resolved ? path.normalize(scriptFor(resolved.resolvedFileName)) : null;
     }
-    // No tsconfig of the app compiles an installed file, so its bare imports resolve as a package's.
+    // No app tsconfig compiles an installed file, so its bare imports resolve as a package's.
     const base = isInstalled(fromFile) ? BASE_OPTIONS : bareOptions;
     const options = { ...base, paths: scope.aliases as ts.MapLike<string[]> };
     const resolved = ts.resolveModuleName(specifier, fromFile, options, host).resolvedModule;

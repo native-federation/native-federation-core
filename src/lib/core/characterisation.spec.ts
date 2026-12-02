@@ -939,6 +939,25 @@ describe('characterisation: entry points scanned', () => {
     expect(shared).toEqual(['pkg']);
   });
 
+  // The row above passes a tsConfig; an adapter that passes none resolves through the alias file.
+  it('follows a bare import the baseUrl of the alias file resolves, without a tsConfig', async () => {
+    const shared = await readsTo(
+      {
+        ...app(
+          { pkg: '^1.0.0', unused: '^1.0.0' },
+          {
+            'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: 'src' } }),
+            'src/main.ts': "import 'app/feature';",
+            'src/app/feature.ts': "import 'pkg';",
+          }
+        ),
+        ...installed('pkg', '1.0.0'),
+      },
+      { tsConfig: undefined }
+    );
+    expect(shared).toEqual(['pkg']);
+  });
+
   // Red on 6f0bd5c with or without a tsConfig: the package's `utils` resolved to src/utils.
   it("keeps what an installed package imports by a name the app's baseUrl also holds", async () => {
     const shared = await readsTo({

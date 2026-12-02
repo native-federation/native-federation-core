@@ -23,9 +23,15 @@ export interface ImportEdge {
 
 export interface ProviderContext {
   workspaceRoot: string;
-  /** Absolute path of the file `aliases()` reads; `null` means no aliases. */
+  /**
+   * Absolute path of the file `aliases()` reads and, without a `tsConfig`, bare imports resolve
+   * through; `null` means no aliases.
+   */
   aliasSource: string | null;
-  /** Absolute path of the tsconfig the build compiles with; `null` means compiler defaults. */
+  /**
+   * Absolute path of the tsconfig the build compiles with; `null` means no compile facts (no
+   * injected imports).
+   */
   tsConfig: string | null;
 }
 
