@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
-import { getRawMappedPathsCore } from './mapped-paths.js';
+import { mapAliases, readAliases } from './mapped-paths.js';
+import { declareSharedMappings } from './declared-mappings.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type {
   NormalizedFederationConfig,
   SharedMappingConfigs,
@@ -16,30 +18,28 @@ import {
 const ROOT = path.resolve('/ws');
 const TSCONFIG = path.join(ROOT, 'tsconfig.json');
 
+// Read and select as normalize does, without its warnings and the skip list.
+function readMappings(io: FileReaderPort, tsConfig: string, entries?: SharedMappingEntry[]) {
+  const { selection, configs, packages } = declareSharedMappings(entries);
+  const aliases = readAliases(io, tsConfig);
+  const paths = mapAliases(io, aliases, selection.patterns);
+  return { paths, keys: Object.keys(aliases), configs, packages };
+}
+
 const writeTsConfig = (paths: Record<string, string[]> | undefined) =>
   createMemoryIo().setFile(
     TSCONFIG,
     JSON.stringify(paths ? { compilerOptions: { paths } } : { compilerOptions: {} })
   );
 
-describe('getRawMappedPathsCore', () => {
-  it('returns no paths without a tsconfig, keeping the declared patterns', () => {
-    const result = getRawMappedPathsCore(createMemoryIo(), undefined, ['@org/*']);
-
-    expect(result).toMatchObject({ paths: {}, keys: [], patterns: ['@org/*'] });
-  });
-
-  it('throws when the tsconfig path is not absolute', () => {
-    expect(() => getRawMappedPathsCore(createMemoryIo(), 'tsconfig.json')).toThrow(/absolute path/);
-  });
-
+describe('mapAliases', () => {
   it('returns an empty map when there are no compilerOptions.paths', () => {
-    expect(getRawMappedPathsCore(writeTsConfig(undefined), TSCONFIG).paths).toEqual({});
+    expect(readMappings(writeTsConfig(undefined), TSCONFIG).paths).toEqual({});
   });
 
   it('throws on a tsconfig that is not valid JSONC', () => {
     const io = createMemoryIo().setFile(TSCONFIG, '{ "compilerOptions": { "paths": ');
-    expect(() => getRawMappedPathsCore(io, TSCONFIG)).toThrow(/Could not parse .*tsconfig\.json/);
+    expect(() => readMappings(io, TSCONFIG)).toThrow(/Could not parse .*tsconfig\.json/);
   });
 
   it('parses JSONC (comments / trailing commas)', () => {
@@ -50,47 +50,26 @@ describe('getRawMappedPathsCore', () => {
         "compilerOptions": { "paths": { "@lib": ["libs/lib/src/index.ts"], } }
       }`
     );
-    const { paths: result } = getRawMappedPathsCore(io, TSCONFIG);
+    const { paths: result } = readMappings(io, TSCONFIG);
     expect(result).toEqual({ [path.join(ROOT, 'libs/lib/src/index.ts')]: '@lib' });
   });
 
   it('shares all mappings when none are explicitly configured', () => {
     const io = writeTsConfig({ '@a': ['a/index.ts'], '@b': ['b/index.ts'] });
-    const { paths: result } = getRawMappedPathsCore(io, TSCONFIG);
+    const { paths: result } = readMappings(io, TSCONFIG);
     expect(Object.values(result).sort()).toEqual(['@a', '@b']);
   });
 
   it('shares only the configured subset when provided', () => {
     const io = writeTsConfig({ '@a': ['a/index.ts'], '@b': ['b/index.ts'] });
-    const { paths: result } = getRawMappedPathsCore(io, TSCONFIG, ['@a']);
+    const { paths: result } = readMappings(io, TSCONFIG, ['@a']);
     expect(Object.values(result)).toEqual(['@a']);
-  });
-
-  // Declarations are checked against every key, not against what this remote selects; a key
-  // without a target still counts.
-  it('returns every key, whatever the selection', () => {
-    const io = writeTsConfig({ '@a': ['a/index.ts'], '@b/*': ['b/*'], '@c': [] });
-    expect(getRawMappedPathsCore(io, TSCONFIG, ['@a']).keys).toEqual(['@a', '@b/*', '@c']);
-    expect(getRawMappedPathsCore(io, TSCONFIG).keys).toEqual(['@a', '@b/*', '@c']);
-  });
-
-  it('returns the declared selection, also when the tsconfig has no paths', () => {
-    const selection: SharedMappingEntry[] = ['@a', [['@b/*'], { singleton: false }]];
-    const withPaths = writeTsConfig({ '@a': ['a/index.ts'] });
-    expect(getRawMappedPathsCore(withPaths, TSCONFIG, selection).patterns).toEqual(['@a', '@b/*']);
-    expect(getRawMappedPathsCore(writeTsConfig(undefined), TSCONFIG, ['@a']).patterns).toEqual([
-      '@a',
-    ]);
-    expect(getRawMappedPathsCore(withPaths, TSCONFIG).patterns).toEqual([]);
   });
 
   // A declaration names a package; it selects nothing, so `@b` stays unshared.
   it('collects { package } entries with their config, without selecting them', () => {
     const io = writeTsConfig({ '@a/x': ['a/x.ts'], '@b': ['b/index.ts'] });
-    const result = getRawMappedPathsCore(io, TSCONFIG, [
-      { package: '@a/x', singleton: false },
-      '@a/x',
-    ]);
+    const result = readMappings(io, TSCONFIG, [{ package: '@a/x', singleton: false }, '@a/x']);
     expect(result.packages).toEqual({ '@a/x': { singleton: false } });
     expect(Object.values(result.paths)).toEqual(['@a/x']);
     expect(result.configs).toEqual({});
@@ -102,7 +81,7 @@ describe('getRawMappedPathsCore', () => {
     ['an empty list', []],
   ])('selects nothing from %s', (_label, entries) => {
     const io = writeTsConfig({ '@a/x': ['a/x.ts'], '@b': ['b/index.ts'] });
-    expect(getRawMappedPathsCore(io, TSCONFIG, entries).paths).toEqual({});
+    expect(readMappings(io, TSCONFIG, entries).paths).toEqual({});
   });
 
   // Builder output through selection and lookup: the package config reaches every entry point,
@@ -118,7 +97,7 @@ describe('getRawMappedPathsCore', () => {
       .package('@org/lib', { pool: 'lib' })
       .get();
 
-    const { paths, configs, packages } = getRawMappedPathsCore(io, TSCONFIG, entries);
+    const { paths, configs, packages } = readMappings(io, TSCONFIG, entries);
     const normalized = (c: SharedMappingConfigs) =>
       Object.fromEntries(Object.entries(c).map(([k, v]) => [k, normalizeMappingConfig(v, true)]));
     const pool = (importName: string) =>
@@ -136,17 +115,13 @@ describe('getRawMappedPathsCore', () => {
     ]);
   });
 
-  it('returns no keys without compilerOptions.paths', () => {
-    expect(getRawMappedPathsCore(writeTsConfig(undefined), TSCONFIG).keys).toEqual([]);
-  });
-
   it('selects every key matching a wildcard pattern', () => {
     const io = writeTsConfig({
       '@org/ui': ['libs/ui/index.ts'],
       '@org/auth': ['libs/auth/index.ts'],
       '@other/x': ['libs/x/index.ts'],
     });
-    const { paths: result } = getRawMappedPathsCore(io, TSCONFIG, ['@org/*']);
+    const { paths: result } = readMappings(io, TSCONFIG, ['@org/*']);
     expect(Object.values(result).sort()).toEqual(['@org/auth', '@org/ui']);
   });
 
@@ -156,13 +131,13 @@ describe('getRawMappedPathsCore', () => {
       '@org/ui/*': ['libs/ui/*/index.ts'],
       '@org/auth': ['libs/auth/index.ts'],
     });
-    const { paths: result } = getRawMappedPathsCore(io, TSCONFIG, ['@org/ui/*']);
+    const { paths: result } = readMappings(io, TSCONFIG, ['@org/ui/*']);
     expect(Object.values(result)).toEqual(['@org/ui/*']);
   });
 
   it('does not let an exact pattern match a wildcard key', () => {
     const io = writeTsConfig({ '@org/ui/*': ['libs/ui/*/index.ts'] });
-    const { paths: result } = getRawMappedPathsCore(io, TSCONFIG, ['@org/ui']);
+    const { paths: result } = readMappings(io, TSCONFIG, ['@org/ui']);
     expect(result).toEqual({});
   });
 
@@ -172,10 +147,7 @@ describe('getRawMappedPathsCore', () => {
       '@org/b': ['libs/b/index.ts'],
       '@org/c': ['libs/c/index.ts'],
     });
-    const result = getRawMappedPathsCore(io, TSCONFIG, [
-      '@org/a',
-      [['@org/b'], { singleton: false }],
-    ]);
+    const result = readMappings(io, TSCONFIG, ['@org/a', [['@org/b'], { singleton: false }]]);
 
     expect(Object.values(result.paths).sort()).toEqual(['@org/a', '@org/b']);
     expect(result.configs).toEqual({ '@org/b': { singleton: false } });
@@ -183,7 +155,7 @@ describe('getRawMappedPathsCore', () => {
 
   it('uses the first path entry of each mapping', () => {
     const io = writeTsConfig({ '@a': ['a/first.ts', 'a/second.ts'] });
-    const { paths: result } = getRawMappedPathsCore(io, TSCONFIG);
+    const { paths: result } = readMappings(io, TSCONFIG);
     expect(result).toEqual({ [path.join(ROOT, 'a/first.ts')]: '@a' });
   });
 
@@ -194,7 +166,7 @@ describe('getRawMappedPathsCore', () => {
       .setFile(path.join(ROOT, 'libs/noext/index.ts'), '')
       .setFile(path.join(ROOT, 'libs/dir/index.ts'), '');
 
-    const { paths: result } = getRawMappedPathsCore(io, TSCONFIG);
+    const { paths: result } = readMappings(io, TSCONFIG);
 
     expect(result).toEqual({
       [path.join(ROOT, 'libs/noext/index.ts')]: '@p/noext',
@@ -215,7 +187,7 @@ describe('getRawMappedPathsCore', () => {
           JSON.stringify({ extends: '../../tsconfig.base.json', include: ['src/**/*.d.ts'] })
         );
 
-      const { paths: result } = getRawMappedPathsCore(
+      const { paths: result } = readMappings(
         io,
         path.join(ROOT, 'apps/shell/tsconfig.federation.json')
       );
@@ -236,10 +208,7 @@ describe('getRawMappedPathsCore', () => {
           })
         );
 
-      const { paths: result } = getRawMappedPathsCore(
-        io,
-        path.join(ROOT, 'apps/shell/tsconfig.app.json')
-      );
+      const { paths: result } = readMappings(io, path.join(ROOT, 'apps/shell/tsconfig.app.json'));
       expect(result).toEqual({ [path.join(ROOT, 'apps/shell/src/data/index.ts')]: '@shell/data' });
     });
 
@@ -258,7 +227,7 @@ describe('getRawMappedPathsCore', () => {
         )
         .setFile(TSCONFIG, JSON.stringify({ extends: '@org/tsconfig/tsconfig.json' }));
 
-      const { paths: result } = getRawMappedPathsCore(io, TSCONFIG);
+      const { paths: result } = readMappings(io, TSCONFIG);
       expect(result).toEqual({ [path.join(ROOT, 'libs/ui/index.ts')]: '@org/ui' });
     });
 
@@ -267,7 +236,7 @@ describe('getRawMappedPathsCore', () => {
         TSCONFIG,
         JSON.stringify({ compilerOptions: { baseUrl: 'src', paths: { '@a': ['a/index.ts'] } } })
       );
-      const { paths: result } = getRawMappedPathsCore(io, TSCONFIG);
+      const { paths: result } = readMappings(io, TSCONFIG);
       expect(result).toEqual({ [path.join(ROOT, 'src/a/index.ts')]: '@a' });
     });
 
@@ -278,7 +247,7 @@ describe('getRawMappedPathsCore', () => {
         TSCONFIG,
         JSON.stringify({ extends: './tsconfig.bse.json', compilerOptions: {} })
       );
-      expect(() => getRawMappedPathsCore(io, TSCONFIG)).toThrow(
+      expect(() => readMappings(io, TSCONFIG)).toThrow(
         /Could not resolve the extends chain of .*tsconfig\.json.*tsconfig\.bse\.json/
       );
     });
@@ -287,7 +256,7 @@ describe('getRawMappedPathsCore', () => {
       const io = createMemoryIo()
         .setFile(path.join(ROOT, 'package.json'), '{}')
         .setFile(TSCONFIG, JSON.stringify({ extends: '@org/tsconfig/tsconfig.json' }));
-      expect(() => getRawMappedPathsCore(io, TSCONFIG)).toThrow(
+      expect(() => readMappings(io, TSCONFIG)).toThrow(
         /Could not resolve the extends chain.*@org\/tsconfig\/tsconfig\.json/
       );
     });
@@ -295,14 +264,14 @@ describe('getRawMappedPathsCore', () => {
     // TypeScript accepts this when parsing and reports TS5066 at compile time.
     it('skips a key with an empty target list', () => {
       const io = writeTsConfig({ '@empty': [], '@a': ['a/index.ts'] });
-      expect(Object.values(getRawMappedPathsCore(io, TSCONFIG).paths)).toEqual(['@a']);
+      expect(Object.values(readMappings(io, TSCONFIG).paths)).toEqual(['@a']);
     });
 
     // tsc tries '' as the base folder and falls through to the next target; mapping the base
     // folder would make the whole workspace one mapping, so the '' target is dropped instead.
     it('maps a key whose first target is empty to its next target, and skips a lone empty one', () => {
       const io = writeTsConfig({ '@x': ['', 'x/index.ts'], '@lone': [''] });
-      const { paths, keys } = getRawMappedPathsCore(io, TSCONFIG);
+      const { paths, keys } = readMappings(io, TSCONFIG);
       expect(paths).toEqual({ [path.join(ROOT, 'x/index.ts')]: '@x' });
       expect(keys).toEqual(['@x', '@lone']);
     });
@@ -314,7 +283,7 @@ describe('getRawMappedPathsCore', () => {
         TSCONFIG,
         JSON.stringify({ compilerOptions: { paths: { '@a': ['a/index.ts', 5, null] } } })
       );
-      expect(getRawMappedPathsCore(io, TSCONFIG).paths).toEqual({
+      expect(readMappings(io, TSCONFIG).paths).toEqual({
         [path.join(ROOT, 'a/index.ts')]: '@a',
       });
     });
@@ -325,7 +294,7 @@ describe('getRawMappedPathsCore', () => {
         TSCONFIG,
         JSON.stringify({ compilerOptions: { notAnOption: true, paths: { '@a': ['a/index.ts'] } } })
       );
-      expect(Object.values(getRawMappedPathsCore(io, TSCONFIG).paths)).toEqual(['@a']);
+      expect(Object.values(readMappings(io, TSCONFIG).paths)).toEqual(['@a']);
     });
   });
 });

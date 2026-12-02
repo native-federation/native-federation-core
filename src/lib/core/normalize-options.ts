@@ -1,4 +1,7 @@
-import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type {
+  DeclaredFederationConfig,
+  NormalizedFederationConfig,
+} from '../domain/config/federation-config.contract.js';
 import type {
   NFAdapterOptions,
   NormalizedFederationOptions,
@@ -20,8 +23,11 @@ import { toDiskCaseCore } from '../utils/disk-case.js';
 import { loadWithConfigContext } from '../config/configuration-context.js';
 import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-names.js';
 import { isUnderDir } from '../utils/path-patterns.js';
+import { findAliasSourceCore } from '../config/project-paths.js';
+import { readAliases, resolveSharedMappingsCore } from '../config/mapped-paths.js';
+import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 
-type ConfigLoader = (fullConfigPath: string) => Promise<NormalizedFederationConfig>;
+type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig>;
 
 const defaultConfigLoader: ConfigLoader = async fullConfigPath =>
   (await import(pathToFileURL(fullConfigPath).href))?.default;
@@ -65,28 +71,31 @@ export async function normalizeFederationOptionsCore(
     throw new Error('Expected ' + fullConfigPath);
   }
 
-  let config: NormalizedFederationConfig = await loadWithConfigContext(
-    { workspaceRoot, packageJson, tsConfig: options.tsConfig },
+  const declared = await loadWithConfigContext(
+    { workspaceRoot, packageJson },
     () => deps.loadConfig(fullConfigPath),
     deps.io
   );
+  assertDeclaredByThisCore(fullConfigPath, declared);
 
-  if (!config.name) throw new Error(`Set \`name\` in ${fullConfigPath}`);
+  if (!declared.name) throw new Error(`Set \`name\` in ${fullConfigPath}`);
   // An empty folder name would put this project's cache entries in the shared cache root.
-  const cacheFolder = normalizePackageName(config.name);
+  const cacheFolder = normalizePackageName(declared.name);
   if (!cacheFolder) {
     throw new Error(
       `\`name\` in ${fullConfigPath} names the project's cache folder; use letters or digits`
     );
   }
-  if (!config.chunkNames) {
-    throw new Error(
-      `${fullConfigPath} has no chunkNames, so this core's withNativeFederation did not build it. ` +
-        'An older core copy is the likely cause, such as an import of ' +
-        '@softarc/native-federation/config that resolves to a 4.x install.'
-    );
-  }
-  assertValidChunkNames(config.chunkNames);
+  assertValidChunkNames(declared.chunkNames);
+
+  const aliasSource = findAliasSourceCore(deps.io, workspaceRoot, options.tsConfig) ?? null;
+  const aliases = aliasSource ? readAliases(deps.io, aliasSource) : {};
+  // A new object: the loaded config is the config module's cached default export.
+  const { $version: _version, ...fields } = declared;
+  let config: NormalizedFederationConfig = {
+    ...fields,
+    sharedMappings: resolveSharedMappingsCore(deps.io, declared, aliases, aliasSource),
+  };
 
   const { cacheRoot, ...rest } = options;
   // A new cache per call, so the first build after an init is a full one.
@@ -156,4 +165,17 @@ function resolveCacheRoot(
     );
   }
   return root;
+}
+
+// A config another core copy's withNativeFederation built (a 4.x install, another prerelease)
+// has another shape; reading it would fail somewhere far from the cause.
+function assertDeclaredByThisCore(fullConfigPath: string, declared: { $version?: unknown }): void {
+  if (declared.$version === DECLARED_CONFIG_VERSION) return;
+  const found =
+    typeof declared.$version === 'string' ? `format '${declared.$version}'` : 'no format version';
+  throw new Error(
+    `${fullConfigPath} has ${found}, and this core reads '${DECLARED_CONFIG_VERSION}'. Another ` +
+      'core copy behind @softarc/native-federation/config is the likely cause, such as an import ' +
+      'that resolves to a 4.x install or another 5.0.0 prerelease.'
+  );
 }

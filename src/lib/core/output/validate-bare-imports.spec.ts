@@ -44,7 +44,6 @@ function makeConfig(
   overrides: Partial<NormalizedFederationConfig> = {}
 ): NormalizedFederationConfig {
   return {
-    $type: 'classic',
     name: 'host',
     exposes: {},
     shared: {},

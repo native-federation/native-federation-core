@@ -1,69 +1,44 @@
 import * as path from 'path';
 import * as ts from 'typescript';
-import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
-import type {
-  SharedMappingConfigs,
-  SharedMappingEntry,
-} from '../domain/config/federation-config.contract.js';
+import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
 import { matchesWildcard } from '../utils/path-patterns.js';
-import { declareSharedMappings } from './declared-mappings.js';
+import { withoutSkippedMappings } from './mapping-utils.js';
+import { warnUnmatchedMappingPackages, warnUnmatchedMappingPatterns } from './validate-mappings.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import type { AliasMap } from '../domain/core/providers.contract.js';
 
-export interface RawMappedPaths {
-  paths: PathToImport;
-  configs: SharedMappingConfigs;
-  // Every `paths` key, whether selected or not: declarations are checked against all of them.
-  keys: string[];
-  // The declared selection, empty when everything is shared.
-  patterns: string[];
-  // Declared package prefix -> its config.
-  packages: SharedMappingConfigs;
-}
-
-/**
- * Will return user defined and tsconfig defined paths including their imports, might contain wildcards
- */
-export function getRawMappedPaths(
-  rootTsConfigPath: string | undefined,
-  configuredSharedMappings?: SharedMappingEntry[]
-): RawMappedPaths {
-  return getRawMappedPathsCore(nodeIo, rootTsConfigPath, configuredSharedMappings);
-}
-
-export function getRawMappedPathsCore(
+// The declared selection matched against the alias keys; the two warnings need every key, not
+// just the selected ones.
+export function resolveSharedMappingsCore(
   io: FileReaderPort,
-  rootTsConfigPath: string | undefined,
-  configuredSharedMappings?: SharedMappingEntry[]
-): RawMappedPaths {
+  config: Pick<DeclaredFederationConfig, 'sharedMappings' | 'sharedMappingPackages' | 'skip'>,
+  aliases: AliasMap,
+  aliasSource: string | null
+): PathToImport {
+  const keys = Object.keys(aliases);
+  const { patterns } = config.sharedMappings;
+  warnUnmatchedMappingPackages(Object.keys(config.sharedMappingPackages ?? {}), keys);
+  warnUnmatchedMappingPatterns(patterns ?? [], keys, aliasSource);
+  return withoutSkippedMappings(mapAliases(io, aliases, patterns), config.skip);
+}
+
+export function mapAliases(
+  io: FileReaderPort,
+  aliases: AliasMap,
+  patterns: readonly string[] | null
+): PathToImport {
   const mappedPaths: PathToImport = {};
-
-  if (rootTsConfigPath !== undefined && !path.isAbsolute(rootTsConfigPath)) {
-    throw new Error('SharedMappings.register: tsConfigPath needs to be an absolute path!');
-  }
-
-  const { selection, configs, packages } = declareSharedMappings(configuredSharedMappings);
-  const shareAll = selection.patterns === null;
-  const patterns = [...(selection.patterns ?? [])];
-
-  if (rootTsConfigPath === undefined) {
-    return { paths: mappedPaths, configs, keys: [], patterns, packages };
-  }
-
-  const aliases = readAliases(io, rootTsConfigPath);
-
-  for (const key in aliases) {
+  for (const [key, targets] of Object.entries(aliases)) {
     // No target left: an empty list (TS5066, the compile's to report) or only '' targets.
-    const target = aliases[key]![0];
+    const target = targets[0];
     if (!target) continue;
-    if (shareAll || patterns.some(pattern => matchesWildcard(key, pattern))) {
+    if (patterns === null || patterns.some(pattern => matchesWildcard(key, pattern))) {
       mappedPaths[resolveTarget(io, target)] = key;
     }
   }
-
-  return { paths: mappedPaths, configs, keys: Object.keys(aliases), patterns, packages };
+  return mappedPaths;
 }
 
 // Only a target that names nothing on disk gets an extension: a folder stays a folder, so

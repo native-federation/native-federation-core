@@ -3,6 +3,14 @@ import { declareSharedMappings } from './declared-mappings.js';
 import type { SharedMappingEntry } from '../domain/config/federation-config.contract.js';
 
 describe('declareSharedMappings', () => {
+  // Only an absent sharedMappings selects every alias; an empty list selects none.
+  it('returns the declared patterns, or null when none are declared', () => {
+    const selection: SharedMappingEntry[] = ['@a', [['@b/*'], { singleton: false }]];
+    expect(declareSharedMappings(selection).selection.patterns).toEqual(['@a', '@b/*']);
+    expect(declareSharedMappings([]).selection.patterns).toEqual([]);
+    expect(declareSharedMappings().selection.patterns).toBeNull();
+  });
+
   it('accepts a repeated declaration with the same config', () => {
     const entries = [
       { package: '@a/x', pool: 'a' },

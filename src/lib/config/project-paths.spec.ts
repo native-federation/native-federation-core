@@ -3,12 +3,12 @@ import { logger } from '../utils/logger.js';
 import * as path from 'path';
 import { cwd } from 'process';
 import {
-  findMappingsTsConfigCore,
+  findAliasSourceCore,
   findRootTsConfigJsonCore,
   inferProjectPathCore,
 } from './project-paths.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import { usePackageJson, useTsConfig, useWorkspace } from './configuration-context.js';
+import { usePackageJson, useWorkspace } from './configuration-context.js';
 
 const ROOT = cwd();
 
@@ -106,39 +106,31 @@ describe('findRootTsConfigJsonCore', () => {
 });
 
 // core#149: shared mappings come from the tsconfig the build compiles with.
-describe('findMappingsTsConfigCore', () => {
+describe('findAliasSourceCore', () => {
   const WS = path.resolve('/ws');
-
-  afterEach(() => {
-    useWorkspace('');
-    usePackageJson(undefined);
-    useTsConfig(undefined);
-  });
 
   it('resolves the build tsconfig against the workspace root', () => {
     const io = createMemoryIo().setFile(path.join(WS, 'apps/shell/tsconfig.federation.json'), '{}');
-    useWorkspace(WS, io);
-    useTsConfig('apps/shell/tsconfig.federation.json');
 
-    expect(findMappingsTsConfigCore(io)).toBe(path.join(WS, 'apps/shell/tsconfig.federation.json'));
+    expect(findAliasSourceCore(io, WS, 'apps/shell/tsconfig.federation.json')).toBe(
+      path.join(WS, 'apps/shell/tsconfig.federation.json')
+    );
   });
 
   it('keeps an absolute build tsconfig', () => {
     const abs = path.resolve('/elsewhere/tsconfig.app.json');
     const io = createMemoryIo().setFile(abs, '{}');
-    useWorkspace(WS, io);
-    useTsConfig(abs);
 
-    expect(findMappingsTsConfigCore(io)).toBe(abs);
+    expect(findAliasSourceCore(io, WS, abs)).toBe(abs);
   });
 
   // tsConfigPath is the adapter's to resolve; one that resolves it against cwd still works.
   it('falls back to resolving the build tsconfig against cwd', () => {
     const io = createMemoryIo().setFile(path.join(ROOT, 'tsconfig.app.json'), '{}');
-    useWorkspace(WS, io);
-    useTsConfig('tsconfig.app.json');
 
-    expect(findMappingsTsConfigCore(io)).toBe(path.join(ROOT, 'tsconfig.app.json'));
+    expect(findAliasSourceCore(io, WS, 'tsconfig.app.json')).toBe(
+      path.join(ROOT, 'tsconfig.app.json')
+    );
   });
 
   // Before core#149 the build tsconfig was never read, so a stale or wrong one must not start
@@ -148,10 +140,10 @@ describe('findMappingsTsConfigCore', () => {
     const io = createMemoryIo()
       .setFile(path.join(ROOT, 'package.json'), '{}')
       .setFile(path.join(ROOT, 'tsconfig.json'), '{}');
-    useWorkspace(WS, io);
-    useTsConfig('apps/shell/tsconfig.federation.json');
 
-    expect(findMappingsTsConfigCore(io)).toBe(path.join(ROOT, 'tsconfig.json'));
+    expect(findAliasSourceCore(io, WS, 'apps/shell/tsconfig.federation.json')).toBe(
+      path.join(ROOT, 'tsconfig.json')
+    );
     expect(warn).toHaveBeenCalledOnce();
     expect(warn.mock.calls[0]![0]).toMatch(/tsconfig\.federation\.json" does not exist/);
     warn.mockRestore();
@@ -161,10 +153,8 @@ describe('findMappingsTsConfigCore', () => {
   it('warns once and answers none when neither the build nor a root tsconfig exists', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const io = createMemoryIo().setFile(path.join(ROOT, 'package.json'), '{}');
-    useWorkspace(WS, io);
-    useTsConfig('apps/shell/tsconfig.federation.json');
 
-    expect(findMappingsTsConfigCore(io)).toBeUndefined();
+    expect(findAliasSourceCore(io, WS, 'apps/shell/tsconfig.federation.json')).toBeUndefined();
     expect(warn).toHaveBeenCalledOnce();
     expect(warn.mock.calls[0]![0]).toMatch(/; no shared mappings\.$/);
     warn.mockRestore();
@@ -176,16 +166,14 @@ describe('findMappingsTsConfigCore', () => {
     const asked = path.join(WS, 'Apps/Shell/tsconfig.app.json');
     const disk = path.join(WS, 'apps/shell/tsconfig.app.json');
     const io = createMemoryIo().setFile(asked, '{}').setDiskCase(asked, disk);
-    useWorkspace(WS, io);
-    useTsConfig('Apps/Shell/tsconfig.app.json');
 
-    expect(findMappingsTsConfigCore(io)).toBe(disk);
+    expect(findAliasSourceCore(io, WS, 'Apps/Shell/tsconfig.app.json')).toBe(disk);
   });
 
   it('answers none without any tsconfig', () => {
     const io = createMemoryIo().setFile(path.join(ROOT, 'package.json'), '{}');
 
-    expect(findMappingsTsConfigCore(io)).toBeUndefined();
+    expect(findAliasSourceCore(io, ROOT, undefined)).toBeUndefined();
   });
 
   it('falls back to the root tsconfig without a build tsconfig', () => {
@@ -193,7 +181,7 @@ describe('findMappingsTsConfigCore', () => {
       .setFile(path.join(ROOT, 'package.json'), '{}')
       .setFile(path.join(ROOT, 'tsconfig.json'), '{}');
 
-    expect(findMappingsTsConfigCore(io)).toBe(path.join(ROOT, 'tsconfig.json'));
+    expect(findAliasSourceCore(io, ROOT, undefined)).toBe(path.join(ROOT, 'tsconfig.json'));
   });
 });
 

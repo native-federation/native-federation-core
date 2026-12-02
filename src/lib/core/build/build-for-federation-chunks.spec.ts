@@ -118,7 +118,6 @@ const shared = (entryPoint: string, overrides: Partial<NormalizedExternalConfig>
 
 function makeConfig() {
   const config: NormalizedFederationConfig = {
-    $type: 'classic',
     name: 'mfe',
     exposes: {
       './Home': { file: './src/home.ts' },

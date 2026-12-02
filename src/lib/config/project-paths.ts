@@ -11,15 +11,13 @@ export function findRootTsConfigJson(): string {
 }
 
 // The build's own tsconfig when there is one, so sharing and compiling read the same `paths`
-// (core#149). Workspace-relative, as the Angular adapter resolves it.
-// Undefined without any tsconfig: such a build has no aliases to share.
-export function findMappingsTsConfig(): string | undefined {
-  return findMappingsTsConfigCore(nodeIo);
-}
-
-export function findMappingsTsConfigCore(io: FileReaderPort): string | undefined {
-  const { tsConfig, workspaceRoot } = getConfigContext();
-  if (!tsConfig) return findRootTsConfigCore(io);
+// (core#149). Undefined without any tsconfig: such a build has no aliases to share.
+export function findAliasSourceCore(
+  io: FileReaderPort,
+  workspaceRoot: string,
+  tsConfig: string | undefined
+): string | undefined {
+  if (!tsConfig) return findRootTsConfigCore(io, workspaceRoot);
 
   // `tsConfigPath` is the adapter's to resolve, so cwd is tried too before giving up.
   const candidates = [
@@ -28,7 +26,7 @@ export function findMappingsTsConfigCore(io: FileReaderPort): string | undefined
   const found = candidates.find(file => io.isFile(file));
   if (found) return toDiskCaseCore(io, found);
 
-  const fallback = findRootTsConfigCore(io);
+  const fallback = findRootTsConfigCore(io, workspaceRoot);
   logger.warn(
     `The tsconfig "${tsConfig}" does not exist (tried ${candidates.join(', ')}); ` +
       (fallback ? `reading shared mappings from ${fallback} instead.` : 'no shared mappings.')
@@ -37,16 +35,19 @@ export function findMappingsTsConfigCore(io: FileReaderPort): string | undefined
 }
 
 export function findRootTsConfigJsonCore(io: FileReaderPort): string {
-  const found = findRootTsConfigCore(io, true);
+  const found = findRootTsConfigCore(io, getConfigContext().workspaceRoot, true);
   if (!found) throw new Error('Neither a tsconfig.json nor a tsconfig.base.json was found');
   return found;
 }
 
-// Lenient: throws only when neither folder has a package.json. Strict keeps the deprecated
+// Lenient: no package.json above either folder means no tsconfig. Strict keeps the deprecated
 // export's errors as they were.
-function findRootTsConfigCore(io: FileReaderPort, strict = false): string | undefined {
+function findRootTsConfigCore(
+  io: FileReaderPort,
+  workspaceRoot: string | undefined,
+  strict = false
+): string | undefined {
   const from = toDiskCaseCore(io, cwd());
-  const { workspaceRoot } = getConfigContext();
   const second =
     workspaceRoot && path.resolve(workspaceRoot) !== from ? path.resolve(workspaceRoot) : undefined;
   // cwd stays first so an existing resolution doesn't move (core#156).
@@ -58,13 +59,13 @@ function findRootTsConfigCore(io: FileReaderPort, strict = false): string | unde
     cwdError = err;
   }
   if (!second) {
-    if (cwdError) throw cwdError;
+    if (cwdError && strict) throw cwdError;
     return undefined;
   }
   try {
     return findTsConfigNextToPackageJson(io, second);
   } catch (err) {
-    if (cwdError || strict) throw err;
+    if (strict) throw err;
     return undefined;
   }
 }

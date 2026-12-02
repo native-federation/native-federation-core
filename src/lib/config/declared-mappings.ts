@@ -17,6 +17,7 @@ export interface MappingDeclarations {
   packages: SharedMappingConfigs;
 }
 
+// No TypeScript in this module: `withNativeFederation` runs while the config evaluates.
 export function declareSharedMappings(entries?: SharedMappingEntry[]): MappingDeclarations {
   const { patternEntries, packages } = partitionEntries(entries ?? []);
   const { patterns, configs } = flattenEntries(patternEntries);

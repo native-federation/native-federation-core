@@ -85,11 +85,13 @@ export interface FederationConfig {
 }
 
 export interface NormalizedFederationConfig {
-  $type: 'classic';
   name: string;
   exposes: Record<string, ExposeEntry>;
   shared: NormalizedSharedExternalsConfig;
-  /** In v5 each entry also carries its resolved package and config, replacing the two fields below. */
+  /**
+   * Path -> import, resolved by normalize from the declared selection. In v5 each entry also
+   * carries its resolved package and config, replacing the two fields below.
+   */
   sharedMappings: PathToImport;
   /** Removed in v5: read the config from the `sharedMappings` entry. */
   sharedMappingsConfig: NormalizedSharedMappingConfigs;
@@ -111,4 +113,15 @@ export interface NormalizedFederationConfig {
     integrityHashes: boolean;
     strictImports: boolean;
   };
+}
+
+/**
+ * What `withNativeFederation` returns: `sharedMappings` is still the declared selection, which
+ * `normalizeFederationOptions` matches against the tsconfig `paths` it reads.
+ */
+export interface DeclaredFederationConfig
+  extends Omit<NormalizedFederationConfig, 'sharedMappings'> {
+  /** The format `withNativeFederation` wrote; normalize reads only its own. */
+  $version: string;
+  sharedMappings: SharedMappingSelection;
 }

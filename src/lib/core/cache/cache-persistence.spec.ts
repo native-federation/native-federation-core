@@ -376,7 +376,6 @@ describe('getChecksum parity with bundleShared', () => {
       },
     };
     const config: NormalizedFederationConfig = {
-      $type: 'classic',
       name: 'app',
       exposes: {},
       shared,

@@ -13,4 +13,7 @@ export type {
   NormalizedExternalConfig,
   NormalizedSharedExternalsConfig,
 } from '../lib/domain/config/external-config.contract.js';
-export type { NormalizedFederationConfig } from '../lib/domain/config/federation-config.contract.js';
+export type {
+  DeclaredFederationConfig,
+  NormalizedFederationConfig,
+} from '../lib/domain/config/federation-config.contract.js';
