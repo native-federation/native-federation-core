@@ -10,18 +10,17 @@
 // Fixtures are copies of existing spec rows (named after them), kept here so those specs stay
 // untouched:
 // - aliases: the "resolves paths the way TypeScript does" rows of mapped-paths.spec.ts.
-// - package edges: the trees of get-external-imports.spec.ts.
+// - package edges: the trees of get-external-imports.spec.ts (discovery/walk-imports.spec.ts since
+//   contract/03 PR b2).
 // - analysis: the mappingExportNames rows of mapping-imports.spec.ts, plus the cases where a string
 //   binding id could merge or split what compiler symbol identity keeps apart.
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import { createTypescriptNavigator } from '../typescript/navigator.js';
-import { parseImports } from './get-external-imports.js';
 import { createAnalysisSession } from './mapping-imports.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import type { BindingId } from '../domain/core/providers.contract.js';
-import type { ScannedEdge } from './discovery/provider-shapes.js';
+import type { BindingId, ImportEdge } from '../domain/core/providers.contract.js';
 import { canonical, GOLDENS, relativeTo } from './__test-helpers__/goldens.js';
 
 describe('alias golden', () => {
@@ -173,6 +172,8 @@ describe('alias golden', () => {
   });
 });
 
+type Edge = Omit<ImportEdge, 'kind'>;
+
 describe('package-edge golden', () => {
   const ROOT = path.resolve('/proj');
   const f = (p: string) => path.join(ROOT, p);
@@ -250,14 +251,22 @@ describe('package-edge golden', () => {
     },
   };
 
-  // Every file reachable from the entry -> its edges, in the order the file declares them.
-  function edgesOf({ io, entry }: { io: MemoryIo; entry: string }): Record<string, ScannedEdge[]> {
-    const graph: Record<string, ScannedEdge[]> = {};
+  // Every file reachable from the entry -> its edges, in the order the file declares them. The
+  // golden predates edge kinds, so they are left out.
+  function edgesOf({ io, entry }: { io: MemoryIo; entry: string }): Record<string, Edge[]> {
+    const navigator = createTypescriptNavigator(io, {
+      workspaceRoot: ROOT,
+      aliasSource: null,
+      tsConfig: null,
+    });
+    const graph: Record<string, Edge[]> = {};
     const queue = [f(entry)];
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
       const file = resolveModuleFile(io, next);
       if (!file || rel(file) in graph) continue;
-      const edges = parseImports(io, file);
+      const edges = navigator
+        .imports(file, { aliases: {} })
+        .map(({ specifier, file }) => ({ specifier, file }));
       graph[rel(file)] = edges.map(e => ({ ...e, file: e.file && rel(e.file) }));
       for (const edge of edges) if (edge.file) queue.push(edge.file);
     }

@@ -30,6 +30,11 @@ import type {
   NormalizedFederationOptions,
 } from '../domain/core/federation-options.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
+import type {
+  ImportEdge,
+  ModuleNavigator,
+  ProviderContext,
+} from '../domain/core/providers.contract.js';
 import type { SharedInfo } from '../domain/core/federation-info.contract.js';
 import { addExternalsToCache } from './cache/federation-cache.js';
 import {
@@ -88,6 +93,24 @@ function makeConfig(overrides: Partial<DeclaredFederationConfig> = {}): Declared
 }
 
 const loaderFor = (config: DeclaredFederationConfig) => async () => config;
+
+const ENTRY = path.join('/ws', 'src/comp.ts');
+
+// The navigator an adapter passes, reading the aliases from `io` and answering the exposed
+// entry's imports (specifier -> the file it resolves to) from `edges`.
+function scanning(io: MemoryIo, edges: Record<string, string | null> = {}) {
+  io.setFile(ENTRY, '');
+  const imports = vi.fn((file: string): readonly ImportEdge[] =>
+    file === ENTRY
+      ? Object.entries(edges).map(([specifier, to]) => ({ specifier, file: to, kind: 'value' }))
+      : []
+  );
+  const navigator = vi.fn(async (ctx: ProviderContext): Promise<ModuleNavigator> => ({
+    ...(await typescriptFactories(io).navigator(ctx)),
+    imports,
+  }));
+  return { navigator, imports };
+}
 
 // Normalize keeps every declared field but the format marker.
 const withoutVersion = ({ $version: _, ...fields }: DeclaredFederationConfig) => fields;
@@ -351,7 +374,7 @@ describe('normalizeFederationOptionsCore', () => {
     expect(seen).toEqual({ workspaceRoot: '/ws', packageJson: '/ws/package.json' });
   });
 
-  // A relative root would otherwise travel on until sheriff throws "FsPath: … is not absolute".
+  // A relative root would otherwise travel on into every path the scan and the providers read.
   it('resolves a relative workspace root against cwd once', async () => {
     const root = path.resolve('ws');
     const io = createMemoryIo().setFile(path.join(root, 'federation.config.js'), '');
@@ -422,26 +445,29 @@ describe('normalizeFederationOptionsCore', () => {
     expect(seen).toEqual({ [configA]: '/a', [configB]: '/b' });
   });
 
-  it('prunes unused shared deps via the injected factory when ignoreUnusedDeps is on', async () => {
-    const io = createMemoryIo().setFile(CONFIG_PATH, '');
+  it('prunes unused shared deps through the navigator when ignoreUnusedDeps is on', async () => {
+    const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), {
+      '@org/ui/x': 'libs/ui/x.ts',
+    });
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const config = makeConfig({
       // Only the keys matter to the prune.
       shared: { keep: {} as NormalizedExternalConfig, drop: {} as NormalizedExternalConfig },
+      sharedMappings: { patterns: null },
       features: { ...makeConfig().features, ignoreUnusedDeps: true },
     });
-    // Fake factory: only "keep" is reported used, plus a resolved mapping.
-    const usedDependenciesFactory = vi.fn(() => () => ({
-      external: new Set(['keep']),
-      internal: { '/ws/libs/ui/x.ts': '@org/ui/x' },
-    }));
+    // Only "keep" is imported, plus a mapping.
+    const { navigator, imports } = scanning(io, {
+      keep: null,
+      '@org/ui/x': path.join('/ws', 'libs/ui/x.ts'),
+    });
 
     const result = await normalizeFederationOptionsCore(
-      { io, loadConfig: loaderFor(config), usedDependenciesFactory },
-      { ...baseOptions, cacheRoot }
+      { io, loadConfig: loaderFor(config) },
+      { ...baseOptions, cacheRoot, navigator }
     );
 
-    expect(usedDependenciesFactory).toHaveBeenCalledWith('/ws', undefined);
+    expect(imports).toHaveBeenCalledWith(ENTRY, expect.anything());
     expect(Object.keys(result.config.shared)).toEqual(['keep']);
     expect(result.config.sharedMappings).toEqual({ '/ws/libs/ui/x.ts': '@org/ui/x' });
     expect(info).toHaveBeenCalled();
@@ -450,10 +476,7 @@ describe('normalizeFederationOptionsCore', () => {
 
   it('skips the used dependency scan when nothing is shared', async () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
-    const usedDependenciesFactory = vi.fn(() => () => ({
-      external: new Set<string>(),
-      internal: {},
-    }));
+    const { navigator } = scanning(io);
     const config = makeConfig({
       shared: {},
       sharedMappings: { patterns: [] },
@@ -461,22 +484,21 @@ describe('normalizeFederationOptionsCore', () => {
     });
 
     const result = await normalizeFederationOptionsCore(
-      { io, loadConfig: loaderFor(config), usedDependenciesFactory },
-      { ...baseOptions, cacheRoot }
+      { io, loadConfig: loaderFor(config) },
+      { ...baseOptions, cacheRoot, navigator }
     );
 
-    expect(usedDependenciesFactory).not.toHaveBeenCalled();
+    expect(navigator).not.toHaveBeenCalled();
     expect(result.config.shared).toEqual({});
     expect(result.config.sharedMappings).toEqual({});
   });
 
   it('still runs the scan when only shared mappings are configured', async () => {
-    const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), { '@org/ui': 'libs/ui' });
+    const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), { '@org/ui/*': 'libs/ui/*' });
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
-    const usedDependenciesFactory = vi.fn(() => () => ({
-      external: new Set<string>(),
-      internal: { '/ws/libs/ui/x.ts': '@org/ui/x' },
-    }));
+    const { navigator, imports } = scanning(io, {
+      '@org/ui/x': path.join('/ws', 'libs/ui/x.ts'),
+    });
     const config = makeConfig({
       shared: {},
       sharedMappings: { patterns: null },
@@ -484,11 +506,11 @@ describe('normalizeFederationOptionsCore', () => {
     });
 
     const result = await normalizeFederationOptionsCore(
-      { io, loadConfig: loaderFor(config), usedDependenciesFactory },
-      { ...baseOptions, cacheRoot }
+      { io, loadConfig: loaderFor(config) },
+      { ...baseOptions, cacheRoot, navigator }
     );
 
-    expect(usedDependenciesFactory).toHaveBeenCalled();
+    expect(imports).toHaveBeenCalled();
     expect(result.config.sharedMappings).toEqual({ '/ws/libs/ui/x.ts': '@org/ui/x' });
     vi.restoreAllMocks();
   });
@@ -557,17 +579,14 @@ describe('normalizeFederationOptionsCore', () => {
       sharedMappings: { patterns: null },
       features: { ...makeConfig({}).features, ignoreUnusedDeps: true },
     });
-    const usedDependenciesFactory = () => () => ({
-      external: new Set<string>(),
-      internal: {
-        '/ws/libs/ui/button/button.component.ts': '@org/ui/button/button.component',
-      },
+    const { navigator } = scanning(io, {
+      '@org/ui/button/button.component': path.join('/ws', 'libs/ui/button/button.component.ts'),
     });
 
     await expect(
       normalizeFederationOptionsCore(
-        { io, loadConfig: loaderFor(config), usedDependenciesFactory },
-        { ...baseOptions, cacheRoot }
+        { io, loadConfig: loaderFor(config) },
+        { ...baseOptions, cacheRoot, navigator }
       )
     ).rejects.toThrow(/Only barrel imports can be shared/);
 
@@ -585,14 +604,11 @@ describe('normalizeFederationOptionsCore', () => {
       sharedMappings: { patterns: null },
       features: { ...makeConfig({}).features, ignoreUnusedDeps: true },
     });
-    const usedDependenciesFactory = () => () => ({
-      external: new Set<string>(),
-      internal: {},
-    });
+    const { navigator } = scanning(io);
 
     const result = await normalizeFederationOptionsCore(
-      { io, loadConfig: loaderFor(config), usedDependenciesFactory },
-      { ...baseOptions, cacheRoot }
+      { io, loadConfig: loaderFor(config) },
+      { ...baseOptions, cacheRoot, navigator }
     );
 
     expect(result.config.sharedMappings).toEqual({});
@@ -1069,10 +1085,7 @@ describe('chunk import prefix', () => {
     [{ filePrefix: 'c?' }, "chunkNames.filePrefix 'c?' in the federation config is not a plain"],
   ])('throws on %j before the used-dependency scan', async (chunkNames, message) => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
-    const usedDependenciesFactory = vi.fn(() => () => ({
-      external: new Set<string>(),
-      internal: {},
-    }));
+    const { navigator } = scanning(io);
     const config = makeConfig({
       shared: { rxjs: {} as NormalizedExternalConfig },
       chunkNames: { ...makeConfig().chunkNames, ...chunkNames },
@@ -1081,11 +1094,11 @@ describe('chunk import prefix', () => {
 
     await expect(
       normalizeFederationOptionsCore(
-        { io, loadConfig: loaderFor(config), usedDependenciesFactory },
-        { ...baseOptions, cacheRoot }
+        { io, loadConfig: loaderFor(config) },
+        { ...baseOptions, cacheRoot, navigator }
       )
     ).rejects.toThrow(message);
-    expect(usedDependenciesFactory).not.toHaveBeenCalled();
+    expect(navigator).not.toHaveBeenCalled();
   });
 
   // `@*` names nothing under the prefix until it is expanded, so the collision check runs after.
@@ -1216,6 +1229,16 @@ describe('providers', () => {
     await expect(normalizeWith(io)).rejects.toThrow(
       'pass `navigator: typescriptNavigator` from @softarc/native-federation/typescript.'
     );
+  });
+
+  it('needs the navigator to prune when a package is shared', async () => {
+    const shared = { pkg: { singleton: true, strictVersion: true, requiredVersion: '^1.0.0' } };
+    await expect(
+      normalizeWith(createMemoryIo(), { shared, features: { ignoreUnusedDeps: true } })
+    ).rejects.toThrow('Pruning unused shared dependencies needs NFAdapterOptions.navigator');
+    await expect(
+      normalizeWith(createMemoryIo(), { shared, features: { ignoreUnusedDeps: false } })
+    ).resolves.toBeDefined();
   });
 
   it('reads no alias file for sharedMappings: []', async () => {

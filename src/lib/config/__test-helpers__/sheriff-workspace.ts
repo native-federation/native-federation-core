@@ -1,11 +1,12 @@
-// A workspace for real sheriff runs, as path -> content. Specs write it to a temporary folder:
-// sheriff reads the disk itself, so memory io cannot stand in for it.
+// The workspace the workspace-graph golden was recorded on with sheriff, as path -> content. Specs
+// write it to a temporary folder and read it through the ./typescript navigator on the real disk.
 //
 // - src/main.ts and src/other.ts are the two entries; both reach src/shared.ts and libs/kit.
 // - libs/ui and libs/kit are mappings; libs/kit/sub is one too, which kit imports both relatively
 //   and by its specifier (the core#135 spelling).
-// - The .json/.css subpaths are dropped by sheriff's ignoreFileExtensions; only the
-//   preProcessFile backfill sees them, and only inside a mapping.
+// - The .json/.css subpaths are asset edges; sheriff dropped them, and 4.x read them back from the
+//   source of files inside a mapping only.
+// - src/other.ts opens with a `/// <reference types>` directive, which sheriff never read (D32).
 import * as path from 'path';
 
 // The node fs calls a spec passes in: the layer rule keeps fs out of files that are not specs.
@@ -55,6 +56,7 @@ export const SHERIFF_WORKSPACE: Record<string, string> = {
   ].join('\n'),
   'src/lazy.ts': "import 'lazy-pkg';\nexport const lazy = 1;",
   'src/other.ts': [
+    '/// <reference types="node" />',
     "import type { Kit } from '@org/kit';",
     "import { helper } from './shared';",
     "import 'other-pkg';",

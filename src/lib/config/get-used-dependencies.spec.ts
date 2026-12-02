@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { ProjectData } from '@sheriff-arch/sheriff-core';
 import {
   getUsedDependenciesFactoryCore,
   type UsedDependenciesDeps,
@@ -9,12 +8,29 @@ import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memo
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { logger } from '../utils/logger.js';
 import * as path from 'path';
+import {
+  cannedNavigator,
+  packagesOnly,
+  sheriffTable,
+  type SheriffFile,
+} from './__test-helpers__/canned-navigator.js';
+import { createTypescriptNavigator } from '../typescript/navigator.js';
+import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+
+// sheriff's ProjectData, as the 4.x rows canned it.
+type ProjectData = Record<string, SheriffFile>;
+
+const navigatorOver = (io: FileReaderPort, root: string, projectData: ProjectData) =>
+  cannedNavigator(packagesOnly(typescriptNavigatorOver(io, root)), sheriffTable(root, projectData));
+
+const typescriptNavigatorOver = (io: FileReaderPort, root: string) =>
+  createTypescriptNavigator(io, { workspaceRoot: root, aliasSource: null, tsConfig: null });
 
 describe('getUsedDependenciesFactoryCore', () => {
-  // Build deps backed by memory-io: `projectData` is the canned sheriff output
-  // and `node_modules` holds package.json + entry files so transient peer
-  // discovery (getPackageInfo + getExternalImports) runs fs-free. Every analyzed file also
-  // exists under `root`, because entry points are resolved on disk before sheriff runs.
+  // Build deps backed by memory-io: `projectData` is the workspace scan, canned the way the 4.x
+  // rows canned sheriff's output, and `node_modules` holds package.json + entry files so the
+  // package scan runs fs-free. Every scanned file also exists under `root`, because entry points
+  // are resolved on disk before the walk starts.
   function makeDeps(
     projectData: ProjectData,
     files: Record<string, string> = {},
@@ -27,7 +43,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     return {
       io,
       repo: createPackageJsonRepository(io),
-      getProjectData: () => projectData,
+      navigator: navigatorOver(io, root, projectData),
     };
   }
 
@@ -264,7 +280,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       const deps: UsedDependenciesDeps = {
         io,
         repo: createPackageJsonRepository(io),
-        getProjectData: () => projectData,
+        navigator: navigatorOver(io, '/ws', projectData),
       };
       const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
         sharedMappings: {},
@@ -528,28 +544,21 @@ describe('getUsedDependenciesFactoryCore', () => {
       expect(used.mappingImports).toEqual(new Map([['rxjs', 'libs/internal/src/kit/index.ts']]));
     });
 
-    // sheriff's default ignoreFileExtensions drop '*.json' before it records anything, so this
-    // specifier reaches neither rawImports nor externalLibraries; only the source has it.
-    it('reports a specifier sheriff skips for its file extension', () => {
-      const deps = makeDeps(
-        {
-          'src/main.ts': {
-            imports: ['libs/internal/src/kit/index.ts'],
-            rawImports: { 'libs/internal/src/kit/index.ts': ['@internal/kit'] },
-            externalLibraries: [],
-            unresolvedImports: [],
-          },
-          'libs/internal/src/kit/index.ts': {
-            imports: [],
-            rawImports: {},
-            externalLibraries: [],
-            unresolvedImports: [],
-          },
-        } as unknown as ProjectData,
-        {
-          '/ws/libs/internal/src/kit/index.ts':
-            "import config from '@internal/kit/sub/config.json';\nexport { config };\n",
-        }
+    // An asset edge, which sheriff dropped and a backfill read from the source (G4).
+    it('reports an asset specifier a mapping imports', () => {
+      const projectData: ProjectData = {
+        'src/main.ts': {
+          imports: ['libs/internal/src/kit/index.ts'],
+          rawImports: { 'libs/internal/src/kit/index.ts': ['@internal/kit'] },
+        },
+      };
+      const deps = makeDeps(projectData, {
+        '/ws/libs/internal/src/kit/index.ts':
+          "import config from '@internal/kit/sub/config.json';\nexport { config };\n",
+      });
+      deps.navigator = cannedNavigator(
+        typescriptNavigatorOver(deps.io, '/ws'),
+        sheriffTable('/ws', projectData)
       );
 
       expect(run(deps).mappingImports).toEqual(
@@ -685,13 +694,11 @@ describe('getUsedDependenciesFactoryCore', () => {
     expect(used.external).toContain('rxjs');
   });
 
-  // Sheriff's results are relative to the root it is given, and resolveUsedMappings re-joins them
-  // onto workspaceRoot, so a cwd root resolved mappings against the wrong folder whenever the
-  // build ran from elsewhere.
-  it('roots the sheriff scan at workspaceRoot, not cwd', () => {
+  // A cwd root resolved mappings against the wrong folder whenever the build ran from elsewhere.
+  it('roots the scan at workspaceRoot, not cwd', () => {
     const deps = makeDeps({} as ProjectData, { '/ws/src/comp.ts': '' });
-    const getProjectData = vi.fn(() => ({}) as ProjectData);
-    deps.getProjectData = getProjectData;
+    const imports = vi.fn(() => []);
+    deps.navigator = { ...deps.navigator, imports };
 
     getUsedDependenciesFactoryCore(
       deps,
@@ -701,15 +708,14 @@ describe('getUsedDependenciesFactoryCore', () => {
       sharedMappings: {},
     });
 
-    expect(getProjectData).toHaveBeenCalledWith('src/comp.ts', '/ws', expect.anything());
+    expect(imports).toHaveBeenCalledWith(path.join('/ws', 'src', 'comp.ts'), expect.anything());
   });
 
-  // Sheriff joins the entry onto its root unconditionally, so '/ws/src/comp.ts' would become
-  // '/ws/ws/src/comp.ts'.
-  it('hands sheriff an absolute entry point relative to workspaceRoot', () => {
+  // Joined onto the root unconditionally, '/ws/src/comp.ts' would become '/ws/ws/src/comp.ts'.
+  it('walks from an absolute entry point as given', () => {
     const deps = makeDeps({} as ProjectData, { '/ws/src/comp.ts': '' });
-    const getProjectData = vi.fn(() => ({}) as ProjectData);
-    deps.getProjectData = getProjectData;
+    const imports = vi.fn(() => []);
+    deps.navigator = { ...deps.navigator, imports };
 
     getUsedDependenciesFactoryCore(
       deps,
@@ -719,25 +725,21 @@ describe('getUsedDependenciesFactoryCore', () => {
       sharedMappings: {},
     });
 
-    expect(getProjectData).toHaveBeenCalledWith(
-      path.join('src', 'comp.ts'),
-      '/ws',
-      expect.anything()
-    );
+    expect(imports).toHaveBeenCalledWith(path.join('/ws', 'src', 'comp.ts'), expect.anything());
   });
 
-  // Sheriff needs an existing file; the bundler also accepts these spellings, so they were
-  // valid exposes that crashed the analysis with sheriff's FsPath/EISDIR error.
+  // The walk needs an existing file; the bundler also accepts these spellings, so they are valid
+  // exposes (they crashed 4.x's analysis with an FsPath/EISDIR error).
   it.each([
     ['an extensionless expose', 'src/main', path.join('src', 'main.ts')],
     ['a folder expose', 'src/widget', path.join('src', 'widget', 'index.ts')],
-  ])('hands sheriff the file %s resolves to', (_, file, expected) => {
+  ])('walks from the file %s resolves to', (_, file, expected) => {
     const deps = makeDeps({} as ProjectData, {
       '/ws/src/main.ts': '',
       '/ws/src/widget/index.ts': '',
     });
-    const getProjectData = vi.fn(() => ({}) as ProjectData);
-    deps.getProjectData = getProjectData;
+    const imports = vi.fn(() => []);
+    deps.navigator = { ...deps.navigator, imports };
 
     getUsedDependenciesFactoryCore(
       deps,
@@ -747,7 +749,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       sharedMappings: {},
     });
 
-    expect(getProjectData).toHaveBeenCalledWith(expected, '/ws', expect.anything());
+    expect(imports).toHaveBeenCalledWith(path.join('/ws', expected), expect.anything());
   });
 
   it('names the expose file when nothing exists at it', () => {

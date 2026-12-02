@@ -10,13 +10,15 @@ import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
+import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { removeUnusedDeps } from '../config/remove-unused-deps.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
 import { assertBarrelMappings, warnNonNpmMappingNames } from '../config/validate-mappings.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
-import { getUsedDependenciesFactory } from '../config/get-used-dependencies.js';
+import { getUsedDependenciesFactoryCore } from '../config/get-used-dependencies.js';
+import { sharedPackageJsonRepository } from '../utils/package/package-info.js';
 import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
@@ -37,7 +39,7 @@ const defaultConfigLoader: ConfigLoader = async fullConfigPath =>
 interface NormalizeFederationDeps {
   io: FileReaderPort & GlobPort;
   loadConfig: ConfigLoader;
-  usedDependenciesFactory?: typeof getUsedDependenciesFactory;
+  repo?: PackageJsonRepository;
 }
 
 export async function normalizeFederationOptions(
@@ -137,7 +139,12 @@ export async function normalizeFederationOptionsCore(
   if (nothingShared) {
     logger.debug('Nothing is shared, skipping the used dependency scan.');
   } else if (config.features.ignoreUnusedDeps) {
-    const getUsedDeps = (deps.usedDependenciesFactory ?? getUsedDependenciesFactory)(
+    const getUsedDeps = getUsedDependenciesFactoryCore(
+      {
+        io: deps.io,
+        repo: deps.repo ?? sharedPackageJsonRepository,
+        navigator: await openNavigator('Pruning unused shared dependencies'),
+      },
       workspaceRoot,
       options.entryPoints
     );

@@ -1,6 +1,7 @@
 // Planned changes to what core shares and publishes, each named by an id and today's behaviour
 // (`was`). The PR that makes a change updates the rows it touches and cites the id; any other change
-// to a characterisation snapshot is a bug. Prunes less is fine when cited, prunes more never is.
+// to a characterisation snapshot is a bug. Prunes less is fine when cited, prunes more never is, but
+// for D33.
 // Code sites are named by file and symbol, which survive line drift.
 export interface IntendedDiff {
   was: string;
@@ -106,6 +107,12 @@ export const INTENDED_DIFFS = {
   D30: {
     was: 'preload in the combined shared bundle or a pool warns that every chunk of the bundle preloads (with-native-federation.ts warnPreloadInSharedBundle)',
     rows: ['C8'],
+  },
+  D32: {
+    was: "the workspace scan drops require(), `/// <reference types|path>` directives and the imports the compiler injects (tslib, <jsxImportSource>/jsx-runtime), and resolves through each entry's nearest tsconfig.json (sheriff)",
+  },
+  D33: {
+    was: "an asset specifier in a package file (`import 'pkg/x.css'`) marks a package shared with includeSecondaries: { keepAll: true } used (get-external-imports.ts getExternalImportsCore, remove-unused-deps.ts removeUnusedDeps)",
   },
 } satisfies Record<string, IntendedDiff>;
 

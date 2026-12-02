@@ -11,9 +11,6 @@ importers:
       '@jridgewell/sourcemap-codec':
         specifier: ^1.6.0
         version: 1.6.0
-      '@sheriff-arch/sheriff-core':
-        specifier: ^0.21.1
-        version: 0.21.1(typescript@6.0.3)
       chalk:
         specifier: ^6.0.1
         version: 6.0.1
@@ -707,12 +704,6 @@ packages:
 
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==}
-
-  '@sheriff-arch/sheriff-core@0.21.1':
-    resolution: {integrity: sha512-Ok9FN1OomQouYnP0u+/XgbxBWktAmLkn7kGUVSahZnxQ1paiS3/F/yY48AMmURoNVoFt29sdlfW8ezpzoKOmtA==}
-    hasBin: true
-    peerDependencies:
-      typescript: '>=4.8 <7'
 
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
@@ -1947,10 +1938,6 @@ snapshots:
     optional: true
 
   '@rolldown/pluginutils@1.1.1': {}
-
-  '@sheriff-arch/sheriff-core@0.21.1(typescript@6.0.3)':
-    dependencies:
-      typescript: 6.0.3
 
   '@tybys/wasm-util@0.10.5':
     dependencies:
