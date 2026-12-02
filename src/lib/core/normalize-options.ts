@@ -24,7 +24,9 @@ import { loadWithConfigContext } from '../config/configuration-context.js';
 import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-names.js';
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
-import { readAliases, resolveSharedMappingsCore } from '../config/mapped-paths.js';
+import { resolveSharedMappingsCore } from '../config/mapped-paths.js';
+import { requireProvider } from './require-provider.js';
+import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
@@ -97,7 +99,16 @@ export async function normalizeFederationOptionsCore(
   assertValidChunkNames(declared.chunkNames);
 
   const aliasSource = tsConfig ?? findAliasFileCore(deps.io, workspaceRoot);
-  const aliases = aliasSource ? readAliases(deps.io, aliasSource) : {};
+  const context: ProviderContext = { workspaceRoot, aliasSource, tsConfig };
+  // Opened at its first use and at most once, so a build that needs none passes none.
+  let navigator: Promise<ModuleNavigator> | undefined;
+  const openNavigator = (why: string) =>
+    (navigator ??= requireProvider(options, 'navigator', why)(context));
+
+  const aliases =
+    aliasSource && declared.sharedMappings.patterns?.length !== 0
+      ? (await openNavigator(`Reading the tsconfig paths of ${aliasSource}`)).aliases()
+      : {};
   // A new object: the loaded config is the config module's cached default export.
   const { $version: _version, ...fields } = declared;
   let config: NormalizedFederationConfig = {
@@ -105,7 +116,7 @@ export async function normalizeFederationOptionsCore(
     sharedMappings: resolveSharedMappingsCore(deps.io, declared, aliases, aliasSource),
   };
 
-  const { cacheRoot, ...rest } = options;
+  const { cacheRoot, navigator: _navigator, analysis: _analysis, ...rest } = options;
   // A new cache per call, so the first build after an init is a full one.
   const federationCache = createFederationCache(
     path.join(resolveCacheRoot(deps.io, workspaceRoot, cacheRoot), cacheFolder)
@@ -144,6 +155,8 @@ export async function normalizeFederationOptionsCore(
       workspaceRoot,
     });
   }
+
+  if (navigator) federationCache.navigator = await navigator;
 
   // Whatever survived either branch is what remoteEntry.json will advertise.
   assertBarrelMappings(config.sharedMappings);

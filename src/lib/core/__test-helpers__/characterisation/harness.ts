@@ -22,6 +22,7 @@ import {
 import { sharedBundleExternals } from '../../build/default-external-list.js';
 import { mappingRecord } from '../../build/mapping-record.js';
 import { createMemoryIo } from '../../../utils/io/__test-helpers__/memory-io.js';
+import { typescriptFactories } from '../../../typescript/__test-helpers__/typescript-providers.js';
 import { createPackageJsonRepository } from '../../../utils/io/package-json-repository.js';
 import { logger } from '../../../utils/logger.js';
 import type { FederationConfig } from '../../../domain/config/federation-config.contract.js';
@@ -125,6 +126,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
         federationConfig: 'federation.config.js',
         tsConfig: 'tsconfig.json',
         cacheRoot: path.join(root, '.cache'),
+        ...typescriptFactories(io),
         ...row.options,
       }
     );

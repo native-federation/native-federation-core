@@ -15,7 +15,7 @@
 //   binding id could merge or split what compiler symbol identity keeps apart.
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
-import { readAliases } from './mapped-paths.js';
+import { createTypescriptNavigator } from '../typescript/navigator.js';
 import { parseImports } from './get-external-imports.js';
 import { createAnalysisSession } from './mapping-imports.js';
 import { resolveModuleFile } from '../utils/module-file.js';
@@ -151,7 +151,11 @@ describe('alias golden', () => {
   // Only the head of a failure is recorded: the diagnostic text after it is TypeScript's.
   function aliasesOf({ io, tsConfig }: { io: MemoryIo; tsConfig: string }): unknown {
     try {
-      const aliases = readAliases(io, tsConfig);
+      const aliases = createTypescriptNavigator(io, {
+        workspaceRoot: ROOT,
+        aliasSource: tsConfig,
+        tsConfig: null,
+      }).aliases();
       return Object.fromEntries(
         Object.entries(aliases).map(([k, targets]) => [k, targets.map(rel)])
       );

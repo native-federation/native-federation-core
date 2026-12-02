@@ -2,7 +2,12 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { normalizeFederationOptions, normalizeFederationOptionsCore } from './normalize-options.js';
+import {
+  normalizeFederationOptions,
+  normalizeFederationOptionsCore as normalizeCore,
+} from './normalize-options.js';
+import { typescriptFactories } from '../typescript/__test-helpers__/typescript-providers.js';
+import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
 import { setBuildAdapter } from './build/build-adapter.js';
 import { getExternals } from './build/get-externals.js';
 import { findUnresolvedImportsCore } from './output/validate-bare-imports.js';
@@ -43,6 +48,10 @@ vi.mock('process', async importOriginal => {
   const actual = await importOriginal<typeof processModule>();
   return { ...actual, cwd: () => stubbedCwd.path ?? actual.cwd() };
 });
+
+// Every row reads through the ./typescript providers over its own io, unless it passes its own.
+const normalizeFederationOptionsCore: typeof normalizeCore = (deps, options, adapter) =>
+  normalizeCore(deps, { ...typescriptFactories(deps.io), ...options }, adapter);
 
 const CONFIG_PATH = path.join('/ws', 'federation.config.js');
 
@@ -779,11 +788,23 @@ describe('shared mappings from the alias file', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const io = withAliases(createMemoryIo(), { '@org/lib': 'libs/lib/index.ts' });
 
-    await normalizeDeclared(io, { sharedMappings: [{ package: '@org/lbi' }] });
+    // The pattern makes normalize read the alias file; `[{ package }]` alone reads none (R6).
+    await normalizeDeclared(io, { sharedMappings: ['@org/lib', { package: '@org/lbi' }] });
 
     expect(warn).toHaveBeenCalledWith(
       "Shared mapping package '@org/lbi' covers no tsconfig paths key."
     );
+  });
+
+  // R6: `[{ package }]` selects no pattern, so the alias file is never read.
+  it('warns nothing for a declared package when the selection reads no alias file', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const io = withAliases(createMemoryIo(), { '@org/lib': 'libs/lib/index.ts' });
+
+    const { config } = await normalizeDeclared(io, { sharedMappings: [{ package: '@org/lib' }] });
+
+    expect(config.sharedMappings).toEqual({});
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('warns for a selected mapping the tsconfig it read has no key for', async () => {
@@ -995,7 +1016,13 @@ describe('adapter externals', () => {
       path.join(workspaceRoot, 'federation.config.mjs'),
       `const c = ${JSON.stringify(disk)}; c.skip.strings = new Set(); export default c;`
     );
-    return { ...baseOptions, workspaceRoot, federationConfig: 'federation.config.mjs' };
+    return {
+      ...baseOptions,
+      workspaceRoot,
+      federationConfig: 'federation.config.mjs',
+      navigator: typescriptNavigator,
+      analysis: typescriptAnalysis,
+    };
   }
 
   // The registry is process-global: a config normalized outside a build, after some adapter was
@@ -1144,5 +1171,92 @@ describe('run input types', () => {
     expectTypeOf(normalizeFederationOptions)
       .parameters.toHaveProperty('length')
       .toEqualTypeOf<1 | 2>();
+  });
+});
+
+describe('providers', () => {
+  afterEach(() => {
+    useWorkspace('');
+    usePackageJson(undefined);
+  });
+
+  const UI = { '@org/ui': 'libs/ui/index.ts' };
+
+  function normalizeWith(
+    io: MemoryIo,
+    config: FederationConfig = {},
+    options: Partial<NFAdapterOptions> = {}
+  ) {
+    return normalizeCore(
+      {
+        io: io.setFile(CONFIG_PATH, ''),
+        loadConfig: async () =>
+          withNativeFederation({
+            name: 'my-app',
+            shared: {},
+            features: { ignoreUnusedDeps: false },
+            ...config,
+          }),
+      },
+      { ...baseOptions, cacheRoot, ...options }
+    );
+  }
+
+  it('needs no provider without an alias file and without shared', async () => {
+    const { config } = await normalizeWith(createMemoryIo());
+    expect(config.sharedMappings).toEqual({});
+  });
+
+  it('needs the navigator to read an alias file, and names the field', async () => {
+    const io = withAliases(createMemoryIo(), UI);
+    await expect(normalizeWith(io)).rejects.toThrow(
+      `Reading the tsconfig paths of ${path.join('/ws', 'tsconfig.json')} needs ` +
+        'NFAdapterOptions.navigator, and the adapter passed none.'
+    );
+    await expect(normalizeWith(io)).rejects.toThrow(
+      'pass `navigator: typescriptNavigator` from @softarc/native-federation/typescript.'
+    );
+  });
+
+  it('reads no alias file for sharedMappings: []', async () => {
+    const io = withAliases(createMemoryIo(), UI);
+    const { config } = await normalizeWith(io, { sharedMappings: [] });
+    expect(config.sharedMappings).toEqual({});
+  });
+
+  // C08-6: the alias file is not the tsconfig the build compiles with.
+  it('calls the navigator once, with the alias file and no tsConfig when none is passed', async () => {
+    const io = withAliases(createMemoryIo(), UI);
+    const navigator = vi.fn(typescriptFactories(io).navigator);
+    await normalizeWith(io, {}, { navigator });
+    expect(navigator).toHaveBeenCalledTimes(1);
+    expect(navigator).toHaveBeenCalledWith({
+      workspaceRoot: '/ws',
+      aliasSource: path.join('/ws', 'tsconfig.json'),
+      tsConfig: null,
+    });
+  });
+
+  it('hands a passed tsConfig over as the alias file and the tsconfig the build compiles with', async () => {
+    const io = withAliases(createMemoryIo(), UI);
+    const navigator = vi.fn(typescriptFactories(io).navigator);
+    await normalizeWith(io, {}, { navigator, tsConfig: 'tsconfig.json' });
+    const tsConfig = path.join('/ws', 'tsconfig.json');
+    expect(navigator).toHaveBeenCalledWith({
+      workspaceRoot: '/ws',
+      aliasSource: tsConfig,
+      tsConfig,
+    });
+  });
+
+  it('keeps the factories out of the options and leaves the navigator on the cache', async () => {
+    const io = withAliases(createMemoryIo(), UI);
+    const providers = typescriptFactories(io);
+    const { options } = await normalizeWith(io, {}, providers);
+    expect(options).not.toHaveProperty('navigator');
+    expect(options).not.toHaveProperty('analysis');
+    expect(options.federationCache.navigator?.aliases()).toEqual({
+      '@org/ui': [path.join('/ws', 'libs/ui/index.ts')],
+    });
   });
 });
