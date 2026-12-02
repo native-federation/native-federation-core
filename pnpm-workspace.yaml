@@ -4,6 +4,3 @@ allowBuilds:
 onlyBuiltDependencies:
   - esbuild
 minimumReleaseAge: 4320
-# GHSA-ghv9-86vm-4v8m: the fixed cross-spawn 7.1.2 is younger than the release age until 2026-12-02; drop then.
-minimumReleaseAgeExclude:
-  - cross-spawn
