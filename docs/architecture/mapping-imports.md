@@ -16,9 +16,13 @@
   `fb.createMappingImportResolver()` at the start of each of its runs: a fresh one per call,
   `undefined` when nothing is mapped.
 - It rewrites only when every runtime export of the imported file is exported by the mapping's
-  entry point as the same binding, as TypeScript resolves it. Same name is not enough. An import
+  entry point as the same binding, as the analysis provider resolves it. Same name is not enough. An import
   the analysis cannot resolve (a tsconfig path outside `sharedMappings`, or a missing file) counts
   as its own binding, so two files importing one name from one such path do not match.
+- The analysis resolves only through core's resolve, which resolves no package: a file with
+  `export * from '<package>'` cannot list its exports, so a rewrite that needs them declines.
+- Whether the barrels reach a file, which tells an unpublished file from an unreadable one, is
+  core's own walk over the navigator's imports, not the analysis's.
 - When it cannot prove that, it declines, and the file stays inlined: duplication, never
   breakage. A decline is not an error; the resolver reports when the entry point does not carry
   the file, so the library author can export it.
@@ -30,8 +34,8 @@
   file while the import map also serves the mapping: it is evaluated twice, and anything that
   relies on one instance breaks.
 - Every adapter needs the same answer, so core owns the rule.
-- The policy reads only its backing, a resolve and an analysis session, so what the answer is
-  computed from (the in-core TypeScript program today) can change without touching the policy.
+- The policy reads only the navigator and an analysis session, so what the answer is computed
+  from (the provider the adapter passes) can change without touching the policy.
 - A resolver answers from the files as its session first read them, so a session kept across
   runs answers from stale barrels.
 - A renamed or same-named export from another file would hand the app a different value, hence
@@ -56,12 +60,13 @@ Recorded so they are not proposed again:
 ## Limits
 
 - An adapter that does not use the resolver keeps the duplication, and nothing checks for it.
-- Cost: a TypeScript program over the mappings, built at most once per build run.
+- Cost: one analysis session over the mappings per build run (with `./typescript`, a TypeScript
+  program), and a walk over the navigator's imports from the entry points when a decline asks.
 - A "does not re-export" warning prints once per run, whichever bundle met the import first.
 - A resolver taken once from `fb.createMappingImportResolver()` and kept answers from stale
   barrels.
 
-Enforced by: `src/lib/config/mapping-imports.spec.ts`,
+Enforced by: `src/lib/config/mapping-imports.spec.ts`, `src/lib/typescript/analysis.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`
 Issues: core#122, core#133, core#134, core#227

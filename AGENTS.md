@@ -19,7 +19,8 @@
 - **Built with raw esbuild** (`esbuild.config.mjs`) for JS, plus `tsc` for `.d.ts` declarations
 - Single package published from the repository root; managed with pnpm
 - Testing with Vitest, run in CI (`.github/workflows/verify.yml`)
-- `typescript` is a runtime dependency ranged `>=5.0.0 <7`
+- `typescript` is a runtime dependency ranged `>=5.0.0 <7`, imported only by the TypeScript
+  provider in `src/lib/typescript`
   ([TypeScript dependency](docs/architecture/typescript-dependency.md))
 
 ## Repository Structure
@@ -63,6 +64,8 @@ write into `dist/` with `rootDir: src`, so JS and types land side by side.
 - `./internal` - Adapter-facing helpers (`matchesExternal`, the file watcher, `toDiskCase`); not
   for app configs, may change between minors
 - `./internal/browser` - The browser-safe subset of `./internal`
+- `./typescript` - The TypeScript providers adapters pass as `navigator` and `analysis`; the only
+  entry point that loads TypeScript
 
 See [Public API](docs/architecture/public-api.md).
 
@@ -90,6 +93,9 @@ See [Public API](docs/architecture/public-api.md).
 - `src/lib/config/share-utils.ts` - `shareAll()`, `share()` helpers
 - `src/lib/config/remove-unused-deps.ts` - Prunes unused shared dependencies
 - `src/lib/utils/package/` - Resolves a shared entry point to the file it bundles
+- `src/lib/domain/core/providers.contract.ts` - The navigator and analysis contracts
+- `src/lib/config/discovery/walk-imports.ts` - The walk over the navigator's imports
+- `src/lib/typescript/` - The TypeScript providers behind `./typescript`
 
 ## Architecture
 
@@ -215,6 +221,9 @@ await fb.build(); // full build; later calls rebuild what changed
 - Pass core only the run facts it reads (`NFAdapterOptions`); logging, watching (linked deps
   included), ports and bundler settings stay in the adapter. Hold an `NFAdapterOptions` in your
   own options type, never extend it.
+- Pass the providers: `navigator: typescriptNavigator, analysis: typescriptAnalysis` from
+  `@softarc/native-federation/typescript`, uncalled. Core calls each at most once per normalize,
+  only when the build needs it, and throws naming the field when it is missing.
 - Write ESM, flat into `outdir`; core reads only ESM syntax.
 - `build` returns every file it wrote, chunks, source maps and assets included, on a rebuild too,
   and its `inputs` (absolute, per bundle, may be empty): an `NFBundleResult`.

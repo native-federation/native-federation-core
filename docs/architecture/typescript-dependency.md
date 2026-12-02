@@ -5,6 +5,9 @@
 ## Rules
 
 - `typescript` is a regular dependency with a wide range, `>=5.0.0 <7`.
+- Only the TypeScript provider in `src/lib/typescript` imports it, behind the opt-in
+  `./typescript` entry point, and only once an adapter calls one of its factories. Every other
+  entry point loads without it.
 - 5.0 is the lowest version that has the module resolution core relies on. TypeScript 7 ships
   without the JS API.
 - CI runs the typecheck and the suite a second time with the lowest version of the range
@@ -14,8 +17,10 @@
 
 ## Why
 
-- Every build needs TypeScript: core calls its API to read tsconfig files and resolve imports the
-  way the compiler does.
+- Adapters pass the navigator and analysis providers; the `./typescript` ones read tsconfig files,
+  list imports and read exports with TypeScript's API, the way the compiler does. Core itself asks
+  only the provider contracts, so another provider can replace TypeScript without a change to
+  core.
 - Workspaces that install core already have their own TypeScript, often pinned by their
   framework. Core must not decide which compiler a workspace uses, and it must not fail an install
   because the workspace's version differs from core's.
@@ -31,10 +36,12 @@
 
 - A TypeScript API newer than the floor fails the floor typecheck when core's own source calls it;
   an API reached in another way fails the floor run only as far as the suite covers it.
-- Supporting TypeScript 7 needs a different way to read tsconfigs, not a wider range.
+- Supporting TypeScript 7 needs another provider (an oxc-based one is the 5.x option), not a wider
+  range.
 
-Enforced by: `.github/workflows/verify.yml`
+Enforced by: `.github/workflows/verify.yml`, `eslint.config.mts`, `src/entry-points.spec.ts`
 Issues: core#133, core#158, core#229
 History: core#133 runtime dependency at ~6.0.0 (peer range rejected) → core#158 range >=5.0.0 <7 →
-core#229 floor installed in CI, not aliased
+core#229 floor installed in CI, not aliased → 5.0 only the `./typescript` provider imports it
+(core#163)
 Related: [Shared mappings](shared-mappings.md), [Public API](public-api.md)
