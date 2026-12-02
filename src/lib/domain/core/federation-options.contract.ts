@@ -5,6 +5,10 @@ export interface NFAdapterOptions {
   workspaceRoot: string;
   outputPath: string;
   federationConfig: string;
+  /**
+   * The tsconfig the build compiles with; shared mappings read its `paths`. Resolved against
+   * `workspaceRoot` and normalized to an absolute path; a missing file throws.
+   */
   tsConfig?: string;
   entryPoints?: string[];
   dev?: boolean;

@@ -23,7 +23,7 @@ import { toDiskCaseCore } from '../utils/disk-case.js';
 import { loadWithConfigContext } from '../config/configuration-context.js';
 import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-names.js';
 import { isUnderDir } from '../utils/path-patterns.js';
-import { findAliasSourceCore } from '../config/project-paths.js';
+import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
 import { readAliases, resolveSharedMappingsCore } from '../config/mapped-paths.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 
@@ -64,6 +64,9 @@ export async function normalizeFederationOptionsCore(
   const packageJson =
     options.packageJson &&
     toDiskCaseCore(deps.io, path.resolve(workspaceRoot, options.packageJson));
+  const tsConfig = options.tsConfig
+    ? resolveTsConfigCore(deps.io, workspaceRoot, options.tsConfig)
+    : null;
 
   const fullConfigPath = path.join(workspaceRoot, options.federationConfig);
 
@@ -88,7 +91,7 @@ export async function normalizeFederationOptionsCore(
   }
   assertValidChunkNames(declared.chunkNames);
 
-  const aliasSource = findAliasSourceCore(deps.io, workspaceRoot, options.tsConfig) ?? null;
+  const aliasSource = tsConfig ?? findAliasFileCore(deps.io, workspaceRoot);
   const aliases = aliasSource ? readAliases(deps.io, aliasSource) : {};
   // A new object: the loaded config is the config module's cached default export.
   const { $version: _version, ...fields } = declared;
@@ -107,6 +110,7 @@ export async function normalizeFederationOptionsCore(
     ...rest,
     workspaceRoot,
     ...(packageJson && { packageJson }),
+    ...(tsConfig && { tsConfig }),
     entryPoints: options.entryPoints ?? Object.values(config.exposes ?? {}).map(e => e.file),
     federationCache,
   };

@@ -1,187 +1,108 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { logger } from '../utils/logger.js';
+import { afterEach, describe, expect, it } from 'vitest';
 import * as path from 'path';
 import { cwd } from 'process';
-import {
-  findAliasSourceCore,
-  findRootTsConfigJsonCore,
-  inferProjectPathCore,
-} from './project-paths.js';
-import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+import { findAliasFileCore, inferProjectPathCore, resolveTsConfigCore } from './project-paths.js';
+import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { usePackageJson, useWorkspace } from './configuration-context.js';
 
 const ROOT = cwd();
 
-describe('findRootTsConfigJsonCore', () => {
-  const withPackageJson = () => createMemoryIo().setFile(path.join(ROOT, 'package.json'), '{}');
+// core#149: shared mappings come from the tsconfig the build compiles with.
+describe('resolveTsConfigCore', () => {
+  const WS = path.resolve('/ws');
 
-  it('prefers tsconfig.base.json when both exist', () => {
-    const io = withPackageJson()
-      .setFile(path.join(ROOT, 'tsconfig.base.json'), '{}')
-      .setFile(path.join(ROOT, 'tsconfig.json'), '{}');
-    expect(findRootTsConfigJsonCore(io)).toBe(path.join(ROOT, 'tsconfig.base.json'));
+  it('resolves a relative tsConfig against the workspace root', () => {
+    const file = path.join(WS, 'apps/shell/tsconfig.federation.json');
+    const io = createMemoryIo().setFile(file, '{}');
+
+    expect(resolveTsConfigCore(io, WS, 'apps/shell/tsconfig.federation.json')).toBe(file);
+  });
+
+  it('keeps an absolute tsConfig', () => {
+    const abs = path.resolve('/elsewhere/tsconfig.app.json');
+    const io = createMemoryIo().setFile(abs, '{}');
+
+    expect(resolveTsConfigCore(io, WS, abs)).toBe(abs);
+  });
+
+  // pathsBasePath, and with it every mapping path, descends from this path, so it has to carry
+  // the disk spelling the reachability scan compares against.
+  it('returns the on-disk spelling', () => {
+    const asked = path.join(WS, 'Apps/Shell/tsconfig.app.json');
+    const disk = path.join(WS, 'apps/shell/tsconfig.app.json');
+    const io = createMemoryIo().setFile(asked, '{}').setDiskCase(asked, disk);
+
+    expect(resolveTsConfigCore(io, WS, 'Apps/Shell/tsconfig.app.json')).toBe(disk);
+  });
+
+  // A tsconfig that resolves only against cwd is not read either.
+  it('throws naming the resolved path when the file does not exist', () => {
+    const io = createMemoryIo().setFile(path.join(ROOT, 'tsconfig.app.json'), '{}');
+
+    expect(() => resolveTsConfigCore(io, WS, 'tsconfig.app.json')).toThrow(
+      `The tsconfig 'tsconfig.app.json' resolves to ${path.join(WS, 'tsconfig.app.json')}, ` +
+        'which does not exist.'
+    );
+  });
+});
+
+// cwd is the real one here, ROOT; WS stands for a workspace root elsewhere.
+describe('findAliasFileCore', () => {
+  const WS = path.resolve('/elsewhere/ws');
+  const at =
+    (folder: string, ...files: string[]) =>
+    (io: MemoryIo) =>
+      files.reduce((acc, file) => acc.setFile(path.join(folder, file), '{}'), io);
+  const io = (...layouts: ((io: MemoryIo) => MemoryIo)[]) =>
+    layouts.reduce((acc, layout) => layout(acc), createMemoryIo());
+
+  it('prefers tsconfig.base.json next to the package.json', () => {
+    const files = io(at(WS, 'package.json', 'tsconfig.base.json', 'tsconfig.json'));
+    expect(findAliasFileCore(files, WS)).toBe(path.join(WS, 'tsconfig.base.json'));
   });
 
   it('falls back to tsconfig.json when no base config exists', () => {
-    const io = withPackageJson().setFile(path.join(ROOT, 'tsconfig.json'), '{}');
-    expect(findRootTsConfigJsonCore(io)).toBe(path.join(ROOT, 'tsconfig.json'));
+    const files = io(at(WS, 'package.json', 'tsconfig.json'));
+    expect(findAliasFileCore(files, WS)).toBe(path.join(WS, 'tsconfig.json'));
   });
 
-  it('throws when neither config is present', () => {
-    expect(() => findRootTsConfigJsonCore(withPackageJson())).toThrow(/Neither a tsconfig/);
+  it('reads the workspace root before cwd, folder first', () => {
+    const files = io(
+      at(WS, 'package.json', 'tsconfig.json'),
+      at(ROOT, 'package.json', 'tsconfig.base.json')
+    );
+    expect(findAliasFileCore(files, WS)).toBe(path.join(WS, 'tsconfig.json'));
+  });
+
+  it('walks up from the workspace root to the nearest package.json', () => {
+    const files = io(at(WS, 'package.json', 'tsconfig.json'));
+    expect(findAliasFileCore(files, path.join(WS, 'apps/shell'))).toBe(
+      path.join(WS, 'tsconfig.json')
+    );
+  });
+
+  // An unrelated package.json above the workspace root (a home dir) has no tsconfig next to it.
+  it('reads cwd when the workspace root has none', () => {
+    const files = io(at(WS, 'package.json'), at(ROOT, 'package.json', 'tsconfig.json'));
+    expect(findAliasFileCore(files, WS)).toBe(path.join(ROOT, 'tsconfig.json'));
+  });
+
+  // A remote without TypeScript has no aliases to share, and must still build.
+  it('answers none without a tsconfig next to either package.json', () => {
+    expect(findAliasFileCore(io(at(WS, 'package.json'), at(ROOT, 'package.json')), WS)).toBeNull();
+  });
+
+  it('answers none without a package.json above either folder', () => {
+    expect(findAliasFileCore(io(at(WS, 'tsconfig.json')), WS)).toBeNull();
   });
 
   // The mirror image of the Nx case bug: cwd() is the mis-cased side. The returned path
   // seeds every sharedMappings key, so it has to agree with the workspace root.
   it('returns the on-disk spelling when cwd() is mis-cased', () => {
     const disk = path.join(path.dirname(ROOT), path.basename(ROOT).toUpperCase());
-    const io = createMemoryIo()
-      .setDiskCase(ROOT, disk)
-      .setFile(path.join(disk, 'package.json'), '{}')
-      .setFile(path.join(disk, 'tsconfig.base.json'), '{}');
+    const files = io(at(disk, 'package.json', 'tsconfig.base.json')).setDiskCase(ROOT, disk);
 
-    expect(findRootTsConfigJsonCore(io)).toBe(path.join(disk, 'tsconfig.base.json'));
-  });
-
-  // core#156: a build run from outside the workspace. The workspace root is set by
-  // normalizeFederationOptions before the config (and so this lookup) is evaluated.
-  describe('with a workspace root in the context', () => {
-    const WS = path.resolve('/elsewhere/ws');
-
-    afterEach(() => {
-      useWorkspace('');
-      usePackageJson(undefined);
-    });
-
-    it('falls back to workspaceRoot when no package.json is above cwd', () => {
-      const io = createMemoryIo()
-        .setFile(path.join(WS, 'package.json'), '{}')
-        .setFile(path.join(WS, 'tsconfig.json'), '{}');
-      useWorkspace(WS, io);
-
-      expect(findRootTsConfigJsonCore(io)).toBe(path.join(WS, 'tsconfig.json'));
-    });
-
-    // An unrelated package.json above cwd (a home dir) has no tsconfig next to it.
-    it('falls back to workspaceRoot when the package.json above cwd has no tsconfig', () => {
-      const io = withPackageJson()
-        .setFile(path.join(WS, 'package.json'), '{}')
-        .setFile(path.join(WS, 'tsconfig.json'), '{}');
-      useWorkspace(WS, io);
-
-      expect(findRootTsConfigJsonCore(io)).toBe(path.join(WS, 'tsconfig.json'));
-    });
-
-    // A monorepo root's tsconfig.base.json carries the paths; a subproject's tsconfig.json may
-    // not extend it, so the cwd resolution must not move.
-    it('keeps the tsconfig found from cwd', () => {
-      const io = withPackageJson()
-        .setFile(path.join(ROOT, 'tsconfig.base.json'), '{}')
-        .setFile(path.join(WS, 'package.json'), '{}')
-        .setFile(path.join(WS, 'tsconfig.json'), '{}');
-      useWorkspace(WS, io);
-
-      expect(findRootTsConfigJsonCore(io)).toBe(path.join(ROOT, 'tsconfig.base.json'));
-    });
-
-    // The deprecated export keeps its v4 errors, while the mappings lookup answers none here.
-    it('names the missing package.json when cwd has no tsconfig and workspaceRoot no package.json', () => {
-      const io = withPackageJson();
-      useWorkspace(WS, io);
-
-      expect(() => findRootTsConfigJsonCore(io)).toThrow(/no package.json found/);
-    });
-
-    it('throws when workspaceRoot has no tsconfig either', () => {
-      const io = createMemoryIo().setFile(path.join(WS, 'package.json'), '{}');
-      useWorkspace(WS, io);
-
-      expect(() => findRootTsConfigJsonCore(io)).toThrow(/Neither a tsconfig/);
-    });
-  });
-
-  it('rethrows the cwd error without a workspace root in the context', () => {
-    expect(() => findRootTsConfigJsonCore(createMemoryIo())).toThrow(/no package.json found/);
-  });
-});
-
-// core#149: shared mappings come from the tsconfig the build compiles with.
-describe('findAliasSourceCore', () => {
-  const WS = path.resolve('/ws');
-
-  it('resolves the build tsconfig against the workspace root', () => {
-    const io = createMemoryIo().setFile(path.join(WS, 'apps/shell/tsconfig.federation.json'), '{}');
-
-    expect(findAliasSourceCore(io, WS, 'apps/shell/tsconfig.federation.json')).toBe(
-      path.join(WS, 'apps/shell/tsconfig.federation.json')
-    );
-  });
-
-  it('keeps an absolute build tsconfig', () => {
-    const abs = path.resolve('/elsewhere/tsconfig.app.json');
-    const io = createMemoryIo().setFile(abs, '{}');
-
-    expect(findAliasSourceCore(io, WS, abs)).toBe(abs);
-  });
-
-  // tsConfigPath is the adapter's to resolve; one that resolves it against cwd still works.
-  it('falls back to resolving the build tsconfig against cwd', () => {
-    const io = createMemoryIo().setFile(path.join(ROOT, 'tsconfig.app.json'), '{}');
-
-    expect(findAliasSourceCore(io, WS, 'tsconfig.app.json')).toBe(
-      path.join(ROOT, 'tsconfig.app.json')
-    );
-  });
-
-  // Before core#149 the build tsconfig was never read, so a stale or wrong one must not start
-  // failing builds: warn and read the root tsconfig, as before.
-  it('warns and falls back to the root tsconfig when the build tsconfig does not exist', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const io = createMemoryIo()
-      .setFile(path.join(ROOT, 'package.json'), '{}')
-      .setFile(path.join(ROOT, 'tsconfig.json'), '{}');
-
-    expect(findAliasSourceCore(io, WS, 'apps/shell/tsconfig.federation.json')).toBe(
-      path.join(ROOT, 'tsconfig.json')
-    );
-    expect(warn).toHaveBeenCalledOnce();
-    expect(warn.mock.calls[0]![0]).toMatch(/tsconfig\.federation\.json" does not exist/);
-    warn.mockRestore();
-  });
-
-  // A remote without TypeScript has no aliases to share, and must still build.
-  it('warns once and answers none when neither the build nor a root tsconfig exists', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const io = createMemoryIo().setFile(path.join(ROOT, 'package.json'), '{}');
-
-    expect(findAliasSourceCore(io, WS, 'apps/shell/tsconfig.federation.json')).toBeUndefined();
-    expect(warn).toHaveBeenCalledOnce();
-    expect(warn.mock.calls[0]![0]).toMatch(/; no shared mappings\.$/);
-    warn.mockRestore();
-  });
-
-  // pathsBasePath, and with it every mapping path, descends from this path, so it has to carry
-  // the disk spelling the reachability scan compares against.
-  it('returns the on-disk spelling of the build tsconfig', () => {
-    const asked = path.join(WS, 'Apps/Shell/tsconfig.app.json');
-    const disk = path.join(WS, 'apps/shell/tsconfig.app.json');
-    const io = createMemoryIo().setFile(asked, '{}').setDiskCase(asked, disk);
-
-    expect(findAliasSourceCore(io, WS, 'Apps/Shell/tsconfig.app.json')).toBe(disk);
-  });
-
-  it('answers none without any tsconfig', () => {
-    const io = createMemoryIo().setFile(path.join(ROOT, 'package.json'), '{}');
-
-    expect(findAliasSourceCore(io, ROOT, undefined)).toBeUndefined();
-  });
-
-  it('falls back to the root tsconfig without a build tsconfig', () => {
-    const io = createMemoryIo()
-      .setFile(path.join(ROOT, 'package.json'), '{}')
-      .setFile(path.join(ROOT, 'tsconfig.json'), '{}');
-
-    expect(findAliasSourceCore(io, ROOT, undefined)).toBe(path.join(ROOT, 'tsconfig.json'));
+    expect(findAliasFileCore(files, WS)).toBe(path.join(disk, 'tsconfig.base.json'));
   });
 });
 

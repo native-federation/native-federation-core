@@ -72,7 +72,7 @@ export const INTENDED_DIFFS = {
     was: "`features.mappingVersion` sets a mapping's `strictVersion` (mapping-utils.ts normalizeMappingConfig)",
   },
   D20: {
-    was: 'two alias-file lookup orders, cwd first (project-paths.ts findMappingsTsConfigCore, findRootTsConfigCore; core#156)',
+    was: 'two alias-file lookup orders, cwd first (project-paths.ts findMappingsTsConfigCore, findRootTsConfigCore; core#156); a relative `tsConfig` is also tried against cwd; a missing `tsConfig` warns and falls back; no `package.json` above either base throws',
   },
   D21: {
     was: '`includeSecondaries: false` keeps secondaries out of `shared`; an imported one is bundled into its importer',

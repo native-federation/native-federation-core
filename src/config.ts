@@ -2,10 +2,6 @@ export * from './lib/domain/config/index.js';
 
 export { withNativeFederation } from './lib/config/with-native-federation.js';
 export {
-  /** @deprecated Core resolves the tsconfig itself; removed from the API in v5. */
-  findRootTsConfigJson,
-} from './lib/config/project-paths.js';
-export {
   /** @deprecated Set `requiredVersion: 'auto'` on the shared entry; removed in v5. */
   setInferVersion,
 } from './lib/config/version-lookup.js';

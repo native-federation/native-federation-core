@@ -698,7 +698,11 @@ describe('shared mappings from the alias file', () => {
     vi.restoreAllMocks();
   });
 
-  function normalizeDeclared(io: MemoryIo, config: FederationConfig = {}) {
+  function normalizeDeclared(
+    io: MemoryIo,
+    config: FederationConfig = {},
+    options: Partial<NFAdapterOptions> = {}
+  ) {
     return normalizeFederationOptionsCore(
       {
         io: io.setFile(CONFIG_PATH, ''),
@@ -710,9 +714,35 @@ describe('shared mappings from the alias file', () => {
             ...config,
           }),
       },
-      { ...baseOptions, cacheRoot }
+      { ...baseOptions, cacheRoot, ...options }
     );
   }
+
+  // C08-4: what the build compiles with, so it goes ahead of any root tsconfig.
+  it('reads the tsConfig against the workspace root and passes it on absolute', async () => {
+    const tsConfig = path.join('/ws', 'apps/shell/tsconfig.app.json');
+    const io = withAliases(createMemoryIo(), { '@org/root': 'libs/root/index.ts' }).setFile(
+      tsConfig,
+      JSON.stringify({ compilerOptions: { paths: { '@org/app': ['src/index.ts'] } } })
+    );
+
+    const result = await normalizeDeclared(io, {}, { tsConfig: 'apps/shell/tsconfig.app.json' });
+
+    expect(Object.values(result.config.sharedMappings)).toEqual(['@org/app']);
+    expect(result.options.tsConfig).toBe(tsConfig);
+  });
+
+  it('passes the tsConfig on in its on-disk spelling', async () => {
+    const asked = path.join('/ws', 'Apps/tsconfig.app.json');
+    const disk = path.join('/ws', 'apps/tsconfig.app.json');
+    const io = createMemoryIo({ caseInsensitive: true })
+      .setFile(disk, '{}')
+      .setDiskCase(asked, disk);
+
+    const result = await normalizeDeclared(io, {}, { tsConfig: 'Apps/tsconfig.app.json' });
+
+    expect(result.options.tsConfig).toBe(disk);
+  });
 
   it('builds shared mappings from the resolved tsconfig, filtering the skip list', async () => {
     const io = withAliases(createMemoryIo(), {
@@ -844,7 +874,7 @@ describe('alias lookup', () => {
       'runner/tsconfig.json': aliases('@org/cwd'),
     });
 
-    expect(await sharedAliases(io, 'runner')).toEqual(['@org/cwd']);
+    expect(await sharedAliases(io, 'runner')).toEqual(['@org/ws']);
   });
 
   it('D20: a relative tsConfig exists only under cwd', async () => {
@@ -854,15 +884,17 @@ describe('alias lookup', () => {
       'runner/tsconfig.app.json': aliases('@org/cwd'),
     });
 
-    expect(await sharedAliases(io, 'runner', 'tsconfig.app.json')).toEqual(['@org/cwd']);
+    await expect(sharedAliases(io, 'runner', 'tsconfig.app.json')).rejects.toThrow(
+      `resolves to ${path.join(ROOT, 'ws/tsconfig.app.json')}, which does not exist`
+    );
   });
 
   it('D20: the tsConfig does not exist', async () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const io = layout({ 'ws/package.json': '{}', 'ws/tsconfig.json': aliases('@org/ws') });
 
-    expect(await sharedAliases(io, 'ws', 'tsconfig.app.json')).toEqual(['@org/ws']);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('tsconfig.app.json" does not exist'));
+    await expect(sharedAliases(io, 'ws', 'tsconfig.app.json')).rejects.toThrow(
+      `resolves to ${path.join(ROOT, 'ws/tsconfig.app.json')}, which does not exist`
+    );
   });
 
   it('D20: no package.json above the workspace root or cwd', async () => {
