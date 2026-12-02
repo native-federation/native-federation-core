@@ -11,6 +11,8 @@ import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../../utils/logger.js';
 import type { DenseFederationInfo } from './densify-externals.js';
 import { findUnresolvedImportsCore, validateBareImports } from './validate-bare-imports.js';
+import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
+import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 
 const OUT = path.resolve('/ws/dist');
 const out = (file: string) => path.join(OUT, file);
@@ -51,6 +53,7 @@ function makeConfig(
     skip: prepareSkipList([]),
     chunks: true,
     externals: [],
+    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: true,
@@ -76,8 +79,16 @@ const node = (...fileNames: string[]): OutputFile[] =>
 const FULL = { fullReport: true };
 const REBUILD = { fullReport: false };
 
-const unresolvedImports = (...args: Parameters<typeof findUnresolvedImportsCore>) =>
-  findUnresolvedImportsCore(...args).unresolved;
+// The default prefix unless a row names one.
+const unresolvedImports = (
+  io: FileReaderPort,
+  outputDir: string,
+  files: OutputFile[],
+  config: NormalizedFederationConfig,
+  federationInfo: DenseFederationInfo,
+  importPrefix = CHUNK_PREFIX
+) =>
+  findUnresolvedImportsCore(io, outputDir, files, config, federationInfo, importPrefix).unresolved;
 
 describe('findUnresolvedImportsCore', () => {
   // core#168 case 1: provideAnimationsAsync() lazily imports a secondary the scan pruned.
@@ -320,6 +331,58 @@ describe('findUnresolvedImportsCore', () => {
     expect(result[0]!.reason).toContain('did not return the chunk');
   });
 
+  // The import prefix decides which bare names are chunks, so an unlisted
+  // name under it fails like W4, and '@nf-internal' becomes an ordinary package scope.
+  it('classifies chunk imports by the import prefix it is given', () => {
+    const io = createMemoryIo().setFile(
+      out('main.js'),
+      `import "@acme-chunks/chunk-X"; import "@nf-internal/chunk-Y";`
+    );
+
+    const result = unresolvedImports(
+      io,
+      OUT,
+      browser('main.js'),
+      makeConfig(),
+      info({ exposes: [{ key: './main', outFileName: 'main.js' }] }),
+      '@acme-chunks'
+    );
+
+    expect(result.map(r => [r.specifier, r.kind])).toEqual([
+      ['@acme-chunks/chunk-X', 'unlisted-chunk'],
+      ['@nf-internal/chunk-Y', 'unresolved'],
+    ]);
+  });
+
+  // Chunk imports are core's, so only the owner maps decide them. A broad
+  // wildcard external is valid, but never hides an unlisted chunk (W4 fails it).
+  it.each([['@*'], ['*']])('reports an unlisted chunk under the external %s', external => {
+    const io = createMemoryIo().setFile(
+      out('main.js'),
+      `import "@nf-internal/chunk-X"; import "@nf-internal/chunk-L"; import "@acme/ui";`
+    );
+
+    const result = unresolvedImports(
+      io,
+      OUT,
+      browser('main.js'),
+      makeConfig({ externals: [external] }),
+      info({
+        exposes: [
+          {
+            key: './main',
+            outFileName: 'main.js',
+            chunks: { '@nf-internal/chunk-L': { file: 'chunk-L.js', initial: true } },
+          },
+        ],
+      })
+    );
+
+    expect(result.map(r => [r.specifier, r.kind])).toEqual([
+      ['@nf-internal/chunk-X', 'unlisted-chunk'],
+    ]);
+  });
+
   it('ignores relative, absolute, URL and computed specifiers', () => {
     const io = createMemoryIo().setFile(
       out('main.js'),
@@ -475,11 +538,13 @@ describe('findUnresolvedImportsCore', () => {
       makeConfig(),
       info({
         shared: [shared('a', 'a.js'), shared('b', 'b.js'), shared('s', 'styles.css')],
-      })
+      }),
+      CHUNK_PREFIX
     );
 
     expect(result).toEqual({
       unresolved: [expect.objectContaining({ specifier: 'missing', importers: ['a.js', 'b.js'] })],
+      dangling: [],
       unparsable: [],
     });
   });
@@ -488,9 +553,72 @@ describe('findUnresolvedImportsCore', () => {
   it('skips a reported script that is not in the output folder', () => {
     const io = createMemoryIo().setFile(out('chunks/chunk-A.js'), `import "missing";`);
 
-    const result = findUnresolvedImportsCore(io, OUT, browser('chunk-A.js'), makeConfig(), info());
+    const result = findUnresolvedImportsCore(
+      io,
+      OUT,
+      browser('chunk-A.js'),
+      makeConfig(),
+      info(),
+      CHUNK_PREFIX
+    );
 
-    expect(result).toEqual({ unresolved: [], unparsable: [] });
+    expect(result).toEqual({ unresolved: [], dangling: [], unparsable: [] });
+  });
+
+  // A relative import the browser resolves against the importer: a name no published file has
+  // 404s, whether a rename missed the import or the adapter never reported the file.
+  it('reports a relative import, static or dynamic, that names no published file', () => {
+    const io = createMemoryIo().setFile(
+      out('a.js'),
+      "import './b.js'; import './gone.js'; export const l = () => import('./lazy.js');"
+    );
+
+    const { dangling } = findUnresolvedImportsCore(
+      io,
+      OUT,
+      browser('a.js', 'b.js'),
+      makeConfig(),
+      info(),
+      CHUNK_PREFIX
+    );
+
+    expect(dangling).toEqual([
+      { importer: 'a.js', specifier: './gone.js' },
+      { importer: 'a.js', specifier: './lazy.js' },
+    ]);
+  });
+
+  it('accepts relative imports of published files, assets included', () => {
+    const io = createMemoryIo().setFile(
+      out('a.js'),
+      "import './b.js'; import './a.css'; export const l = () => import('./b.js');"
+    );
+
+    const { dangling } = findUnresolvedImportsCore(
+      io,
+      OUT,
+      browser('a.js', 'b.js', 'a.css'),
+      makeConfig(),
+      info(),
+      CHUNK_PREFIX
+    );
+
+    expect(dangling).toEqual([]);
+  });
+
+  it.each(['./b.js?v=1', './b.js#y'])('accepts %s when b.js is published', specifier => {
+    const io = createMemoryIo().setFile(out('a.js'), `import '${specifier}';`);
+
+    const { dangling } = findUnresolvedImportsCore(
+      io,
+      OUT,
+      browser('a.js', 'b.js'),
+      makeConfig(),
+      info(),
+      CHUNK_PREFIX
+    );
+
+    expect(dangling).toEqual([]);
   });
 
   // Valid JS the lexer misreads: '/' after a block starts a regex, not a division.
@@ -502,7 +630,8 @@ describe('findUnresolvedImportsCore', () => {
       OUT,
       browser('a.js'),
       makeConfig(),
-      info()
+      info(),
+      CHUNK_PREFIX
     );
 
     expect(unresolved).toEqual([]);
@@ -565,6 +694,22 @@ describe('validateBareImports', () => {
     expect(() =>
       validateBareImports(config, fedOptions, fedInfo, [...files, ...browser('chunk-X.js')], FULL)
     ).toThrow(/1 bare import/);
+  });
+
+  it('fails a full build on a relative import that names no published file', () => {
+    const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const { config, fedOptions, fedInfo, files } = setup(false);
+    fs.writeFileSync(
+      path.join(fedOptions.workspaceRoot, 'dist', 'a.js'),
+      "export const b = () => import('./b.js');"
+    );
+
+    expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
+      /^1 relative import\(s\) name no published file\. See the errors above\.$/
+    );
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("'a.js' imports './b.js', which names no published file")
+    );
   });
 
   // Real files: the memory IO decodes with TextDecoder, which drops the BOM, while nodeIo keeps it
@@ -677,6 +822,22 @@ describe('validateBareImports', () => {
       );
       expect(error).toHaveBeenCalledWith(
         expect.stringContaining("'@nf-internal/chunk-X' will not resolve (imported by 'a.js')")
+      );
+    });
+
+    // The wrapper hands the configured prefix to the scan; on the default it would be an ordinary
+    // unresolved import, which only warns.
+    it('fails a full build under a custom prefix without strictImports', () => {
+      vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+      const { config, fedOptions, fedInfo, files } = withUnlistedChunk(false);
+      fs.writeFileSync(
+        path.join(fedOptions.workspaceRoot, 'dist', 'a.js'),
+        `import "@acme/chunk-X";`
+      );
+      config.chunkNames = { importPrefix: '@acme', filePrefix: 'chunk-' };
+
+      expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
+        /^1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
       );
     });
 

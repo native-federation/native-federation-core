@@ -31,6 +31,7 @@ const makeConfig = (
   skip: { strings: new Set(), functions: [], regexps: [] },
   chunks: true,
   externals: [],
+  chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
   features: {
     mappingVersion: true,
     ignoreUnusedDeps: true,

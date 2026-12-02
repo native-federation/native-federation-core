@@ -14,6 +14,10 @@
   published in `remoteEntry.json`, because the host or another loader provides them.
 - Imports an adapter adds itself (a dev client, a polyfill) are declared on the adapter and merged
   into the same list, so users do not repeat them.
+- Externals never cover a chunk import (one under the config's `chunkNames.importPrefix`): only
+  the owner maps decide those, so a broad wildcard such as `@*` cannot hide an unlisted chunk (see
+  [Chunks](chunks.md)).
+- An adapter's own bundles follow the seed-or-check rule in [Build adapter](build-adapter.md).
 
 ## Why
 

@@ -30,6 +30,7 @@ import {
   normalizePackageName,
   sharedBundleOf,
 } from '../utils/normalize.js';
+import { CHUNK_FILE_PREFIX, CHUNK_PREFIX } from '../domain/core/chunk.js';
 
 export function withNativeFederation(config: FederationConfig): NormalizedFederationConfig {
   const skip = prepareSkipList(config.skip ?? []);
@@ -59,6 +60,10 @@ export function withNativeFederation(config: FederationConfig): NormalizedFedera
     sharedMappings: withoutSkippedMappings(paths, skip),
     sharedMappingsConfig: normalizeMappingConfigs(configs, mappingVersion),
     chunks,
+    chunkNames: {
+      importPrefix: config.chunkNames?.importPrefix ?? CHUNK_PREFIX,
+      filePrefix: config.chunkNames?.filePrefix ?? CHUNK_FILE_PREFIX,
+    },
     skip,
     externals: config.externals ?? [],
     features: {

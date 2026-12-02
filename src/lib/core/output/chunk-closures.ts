@@ -4,7 +4,7 @@ import type { ChunkMap, OutputFile } from '../../domain/core/federation-info.con
 import type { DenseFederationInfo } from './densify-externals.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import { CHUNK_PREFIX, toChunkImport } from '../../domain/core/chunk.js';
+import { toChunkImport } from '../../domain/core/chunk.js';
 import { isScript } from '../../utils/script-file.js';
 import { lexImports } from '../../utils/lex-imports.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
@@ -34,7 +34,11 @@ function closure(roots: readonly string[], next: (fileName: string) => readonly 
   return reached;
 }
 
-export function ownerChunks(roots: readonly string[], graph: ImportGraph): ChunkMap {
+export function ownerChunks(
+  roots: readonly string[],
+  graph: ImportGraph,
+  importPrefix: string
+): ChunkMap {
   const initial = closure(roots, f => graph(f).static);
   const all = closure(roots, f => {
     const g = graph(f);
@@ -43,26 +47,32 @@ export function ownerChunks(roots: readonly string[], graph: ImportGraph): Chunk
 
   const chunks: ChunkMap = {};
   for (const file of [...all].sort()) {
-    chunks[toChunkImport(file)] = initial.has(file) ? { file, initial: true } : { file };
+    chunks[toChunkImport(file, importPrefix)] = initial.has(file)
+      ? { file, initial: true }
+      : { file };
   }
   return chunks;
 }
 
-// Edges are imports between this build's own scripts: relative ones and its `@nf-internal`
-// chunks. Any other bare specifier is resolved by the import map, possibly to another build's file,
-// so the walk stops there. A non-literal `import(x)` is no edge: bundlers split only on literal ones.
+// Edges are imports between this build's own scripts: relative ones and its chunks under the
+// import prefix. Any other bare specifier is resolved by the import map, possibly to another
+// build's file, so the walk stops there. A non-literal `import(x)` is no edge: bundlers split
+// only on literal ones.
 export function readImportGraph(
   io: FileReaderPort,
   outputDir: string,
-  files: readonly OutputFile[]
+  files: readonly OutputFile[],
+  importPrefix: string
 ): ImportGraph {
   const scripts = new Set(files.map(f => f.fileName).filter(isScript));
-  const byChunkImport = new Map([...scripts].map(fileName => [toChunkImport(fileName), fileName]));
+  const byChunkImport = new Map(
+    [...scripts].map(fileName => [toChunkImport(fileName, importPrefix), fileName])
+  );
   const memo = new Map<string, FileImports>();
   const none: FileImports = { static: [], dynamic: [] };
 
   const resolve = (specifier: string): string | undefined => {
-    if (specifier.startsWith(CHUNK_PREFIX + '/')) return byChunkImport.get(specifier);
+    if (specifier.startsWith(importPrefix + '/')) return byChunkImport.get(specifier);
     if (!specifier.startsWith('./')) return undefined;
     const fileName = path.posix.normalize(specifier);
     return scripts.has(fileName) ? fileName : undefined;
@@ -103,11 +113,12 @@ export function addChunkClosuresCore(
   io: FileReaderPort,
   outputDir: string,
   files: readonly OutputFile[],
-  federationInfo: DenseFederationInfo
+  federationInfo: DenseFederationInfo,
+  importPrefix: string
 ): DenseFederationInfo {
-  const graph = readImportGraph(io, outputDir, files);
+  const graph = readImportGraph(io, outputDir, files, importPrefix);
   const withChunks = <T extends object>(owner: T, roots: readonly string[]): T => {
-    const chunks = ownerChunks(roots, graph);
+    const chunks = ownerChunks(roots, graph, importPrefix);
     return Object.keys(chunks).length > 0 ? { ...owner, chunks } : owner;
   };
 
@@ -121,7 +132,14 @@ export function addChunkClosuresCore(
 export function addChunkClosures(
   fedOptions: NormalizedFederationOptions,
   files: readonly OutputFile[],
-  federationInfo: DenseFederationInfo
+  federationInfo: DenseFederationInfo,
+  importPrefix: string
 ): DenseFederationInfo {
-  return addChunkClosuresCore(nodeIo, resolveOutputPath(fedOptions), files, federationInfo);
+  return addChunkClosuresCore(
+    nodeIo,
+    resolveOutputPath(fedOptions),
+    files,
+    federationInfo,
+    importPrefix
+  );
 }

@@ -4,11 +4,11 @@ import type { DenseFederationInfo } from './densify-externals.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 
 vi.mock('./write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));
-vi.mock('./write-import-map.js', () => ({ writeImportMap: vi.fn() }));
+vi.mock('./write-import-map.js', () => ({ writeImportMapCore: vi.fn() }));
 
 const { writeFederationOutputs } = await import('./write-federation-outputs.js');
 const { writeFederationInfo } = await import('./write-federation-info.js');
-const { writeImportMap } = await import('./write-import-map.js');
+const { writeImportMapCore } = await import('./write-import-map.js');
 
 const flat = (packageName: string, outFileName: string): SharedInfo =>
   ({ packageName, outFileName }) as SharedInfo;
@@ -17,7 +17,7 @@ const fedOptions = (externals: SharedInfo[]): NormalizedFederationOptions =>
   ({
     workspaceRoot: '/ws',
     outputPath: 'dist',
-    federationCache: { externals, cachePath: '/cache', bundlerCache: undefined },
+    federationCache: { externals, cachePath: '/cache' },
   }) as NormalizedFederationOptions;
 
 describe('writeFederationOutputs', () => {
@@ -25,7 +25,7 @@ describe('writeFederationOutputs', () => {
     const federationInfo: DenseFederationInfo = { name: 'shell', shared: [], exposes: [] };
     const options = fedOptions([]);
 
-    writeFederationOutputs(federationInfo, options, { mappings: [] });
+    writeFederationOutputs(federationInfo, options, { mappings: [] }, '@nf-internal');
 
     expect(writeFederationInfo).toHaveBeenCalledWith(federationInfo, options);
   });
@@ -44,12 +44,14 @@ describe('writeFederationOutputs', () => {
       exposes: [],
     } as unknown as DenseFederationInfo;
 
-    writeFederationOutputs(federationInfo, options, { mappings: [] });
+    writeFederationOutputs(federationInfo, options, { mappings: [] }, '@nf-internal');
 
-    expect(writeImportMap).toHaveBeenCalledWith(
+    expect(writeImportMapCore).toHaveBeenCalledWith(
+      expect.anything(),
       { externals, chunks: [] },
       options,
-      undefined
+      undefined,
+      '@nf-internal'
     );
   });
 
@@ -60,14 +62,21 @@ describe('writeFederationOutputs', () => {
     const mapping = flat('@internal/logging', '_internal_logging-3DJSPYNN.js');
     const options = fedOptions([external]);
 
-    writeFederationOutputs({ name: 'mfe1', shared: [], exposes: [] }, options, {
-      mappings: [mapping],
-    });
+    writeFederationOutputs(
+      { name: 'mfe1', shared: [], exposes: [] },
+      options,
+      {
+        mappings: [mapping],
+      },
+      '@nf-internal'
+    );
 
-    expect(writeImportMap).toHaveBeenCalledWith(
+    expect(writeImportMapCore).toHaveBeenCalledWith(
+      expect.anything(),
       { externals: [external, mapping], chunks: [] },
       options,
-      undefined
+      undefined,
+      '@nf-internal'
     );
   });
 
@@ -94,15 +103,17 @@ describe('writeFederationOutputs', () => {
       ],
     } as unknown as DenseFederationInfo;
 
-    writeFederationOutputs(federationInfo, options, { mappings: [] });
+    writeFederationOutputs(federationInfo, options, { mappings: [] }, '@nf-internal');
 
-    expect(writeImportMap).toHaveBeenCalledWith(
+    expect(writeImportMapCore).toHaveBeenCalledWith(
+      expect.anything(),
       {
         externals: [],
         chunks: ['chunk-NUORN2G7.js', 'chunk-YSTJXBMP.js'],
       },
       options,
-      undefined
+      undefined,
+      '@nf-internal'
     );
   });
 
@@ -133,12 +144,14 @@ describe('writeFederationOutputs', () => {
       exposes: [],
     } as unknown as DenseFederationInfo;
 
-    writeFederationOutputs(federationInfo, options, { mappings: [] });
+    writeFederationOutputs(federationInfo, options, { mappings: [] }, '@nf-internal');
 
-    expect(writeImportMap).toHaveBeenCalledWith(
+    expect(writeImportMapCore).toHaveBeenCalledWith(
+      expect.anything(),
       { externals: [], chunks: ['chunk-A.js', 'chunk-C.js', 'chunk-B.js'] },
       options,
-      undefined
+      undefined,
+      '@nf-internal'
     );
   });
 
@@ -146,14 +159,21 @@ describe('writeFederationOutputs', () => {
     const options = fedOptions([]);
     const integrity = { 'core.js': 'sha384-abc' };
 
-    writeFederationOutputs({ name: 'shell', shared: [], exposes: [], integrity }, options, {
-      mappings: [],
-    });
+    writeFederationOutputs(
+      { name: 'shell', shared: [], exposes: [], integrity },
+      options,
+      {
+        mappings: [],
+      },
+      '@nf-internal'
+    );
 
-    expect(writeImportMap).toHaveBeenCalledWith(
+    expect(writeImportMapCore).toHaveBeenCalledWith(
+      expect.anything(),
       { externals: [], chunks: [] },
       options,
-      integrity
+      integrity,
+      '@nf-internal'
     );
   });
 });

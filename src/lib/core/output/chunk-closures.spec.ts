@@ -8,6 +8,7 @@ import type {
 import type { DenseFederationInfo } from './densify-externals.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { addChunkClosuresCore, ownerChunks, readImportGraph } from './chunk-closures.js';
+import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
 
 const OUT = path.resolve('/ws/dist');
 
@@ -96,12 +97,16 @@ describe('ownerChunks', () => {
     ],
   ])('%s', (_name, edges, roots, expected) => {
     // Strict: a lazy row has no `initial` key at all, not `initial: undefined`.
-    expect(ownerChunks(roots, graph(edges))).toStrictEqual(expected);
+    expect(ownerChunks(roots, graph(edges), CHUNK_PREFIX)).toStrictEqual(expected);
   });
 
   // toEqual ignores key order; this pins it, so remoteEntry.json only changes when the files do.
   it('orders rows by file name', () => {
-    const rows = ownerChunks(['entry.js'], graph({ 'entry.js': ['z.js', 'lazy:m.js', 'a.js'] }));
+    const rows = ownerChunks(
+      ['entry.js'],
+      graph({ 'entry.js': ['z.js', 'lazy:m.js', 'a.js'] }),
+      CHUNK_PREFIX
+    );
     expect(Object.values(rows).map(r => r.file)).toEqual(['a.js', 'm.js', 'z.js']);
   });
 });
@@ -110,7 +115,7 @@ describe('readImportGraph', () => {
   const importsOf = (files: Record<string, string>, listed = Object.keys(files)) => {
     const io = createMemoryIo();
     for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
-    return readImportGraph(io, OUT, browser(...listed));
+    return readImportGraph(io, OUT, browser(...listed), CHUNK_PREFIX);
   };
 
   it('follows a dense chunk import back to its file', () => {
@@ -216,7 +221,13 @@ describe('addChunkClosuresCore', () => {
     const io = createMemoryIo();
     for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
     const federationInfo: DenseFederationInfo = { name: 'mfe', exposes: [], shared: [], ...info };
-    return addChunkClosuresCore(io, OUT, browser(...Object.keys(files)), federationInfo);
+    return addChunkClosuresCore(
+      io,
+      OUT,
+      browser(...Object.keys(files)),
+      federationInfo,
+      CHUNK_PREFIX
+    );
   }
 
   it('lists the chunk closure of each exposed module', () => {

@@ -4,7 +4,6 @@ import type { NormalizedFederationOptions } from '../../domain/core/federation-o
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import { logger } from '../../utils/logger.js';
 import { formatList } from '../../utils/format-list.js';
 import type { DenseFederationInfo } from './densify-externals.js';
 
@@ -34,11 +33,12 @@ export function validateOutputFilesCore(
     '(e.g. by a bundle that empties the output folder).';
   const published = publishedFileNames(federationInfo);
   const broken = missing.filter(fileName => published.has(fileName));
-  if (broken.length > 0) {
-    throw new Error(`remoteEntry.json names ${formatList(broken, 3)}, ${cause}`);
-  }
-  // A source map or stylesheet nothing loads by name: an outputFiles contract break, never fatal.
-  logger.warn(`Output file(s) ${formatList(missing, 3)} ${cause}`);
+  // A file remoteEntry.json names is the worse break: the host's import map points at nothing.
+  const subject =
+    broken.length > 0
+      ? `remoteEntry.json names ${formatList(broken, 3)}`
+      : `NFBuildAdapter.build reported ${formatList(missing, 3)}`;
+  throw new Error(`${subject}, ${cause}`);
 }
 
 function publishedFileNames(federationInfo: DenseFederationInfo): Set<string> {

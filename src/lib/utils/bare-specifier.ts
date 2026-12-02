@@ -7,8 +7,20 @@ function isBare(specifier: string): boolean {
 }
 
 // Static and dynamic imports alike; throws on a file the lexer cannot parse.
-export function readBareImports(io: FileReaderPort, filePath: string, fileName: string): string[] {
-  return lexImports(io.readText(filePath), fileName)
-    .filter(imp => imp.d !== -2 && imp.n !== undefined && isBare(imp.n))
+export function readImports(
+  io: FileReaderPort,
+  filePath: string,
+  fileName: string
+): { bare: string[]; relative: string[] } {
+  const specifiers = lexImports(io.readText(filePath), fileName)
+    .filter(imp => imp.d !== -2 && imp.n !== undefined)
     .map(imp => imp.n!);
+  return {
+    bare: specifiers.filter(isBare),
+    relative: specifiers.filter(s => s.startsWith('./') || s.startsWith('../')),
+  };
+}
+
+export function readBareImports(io: FileReaderPort, filePath: string, fileName: string): string[] {
+  return readImports(io, filePath, fileName).bare;
 }

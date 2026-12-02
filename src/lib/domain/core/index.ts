@@ -22,14 +22,20 @@ export type {
 export type {
   EntryPoint,
   ExternalsCacheKey,
+  MappingImportResolver,
+  NFBundleOptions,
+  /** @deprecated Renamed to `NFBundleOptions`. */
   NFBuildAdapterOptions,
   NFBuildAdapter,
+  NFBundleOutput,
+  NFBundleResult,
+  /** @deprecated Renamed to `NFBundleOutput`. */
   NFBuildAdapterResult,
   /** @deprecated Core never reads it; it moves to the adapters in v5. */
   NFBuildAdapterContext,
   NFBundleKind,
 } from './build-adapter.contract.js';
-export { CHUNK_PREFIX, toChunkImport } from './chunk.js';
+export { CHUNK_PREFIX, toChunkImport, type ChunkNames } from './chunk.js';
 export type { FederationCache } from './federation-cache.contract.js';
 export type {
   AliasMap,

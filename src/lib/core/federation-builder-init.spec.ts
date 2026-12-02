@@ -7,7 +7,6 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { NFAdapterOptions } from '../domain/core/federation-options.contract.js';
-import { createFederationCache } from './cache/federation-cache.js';
 import { createFakeBuildAdapter } from './build/__test-helpers__/fake-build-adapter.js';
 
 // The documented entry, unmocked: init -> build -> build({ modifiedFiles }), with only the bundler
@@ -29,6 +28,7 @@ function writeConfig(config: Partial<NormalizedFederationConfig>) {
     skip: { ...prepareSkipList([]), strings: [] },
     chunks: false,
     externals: [],
+    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
@@ -67,7 +67,7 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     workspaceRoot,
     outputPath: 'dist',
     federationConfig: 'federation.config.mjs',
-    cache: createFederationCache(path.join(workspaceRoot, '.cache')),
+    cacheRoot: '.cache',
     ...overrides,
   });
 
@@ -100,23 +100,116 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     expect(fb.config.externals).toEqual(['host-sdk', 'dev-client']);
     expect(fb.externals).toEqual(expect.arrayContaining(['host-sdk', 'dev-client']));
 
-    // The supplied cache is used, scoped by the config's name.
+    // The cache root is resolved against the workspace and scoped by the config's name.
     expect(fb.options.federationCache.cachePath).toBe(path.join(workspaceRoot, '.cache', 'mfe1'));
     expect(fs.existsSync(path.join(workspaceRoot, '.cache', 'mfe1'))).toBe(true);
   });
 
-  // The adapter may pass the cache object it built on before; the first build after init is
-  // still a full one, so it sets every bundle up again.
-  it('builds in full again after a second init with the same cache', async () => {
+  // What the adapter reported for the exposed bundle, replaced by the rebuild.
+  it('serves the latest inputs as fb.inputs', async () => {
     writeConfig({});
     const { federationBuilder } = await import('./federation-builder.js');
+    let round = 0;
+    const adapter = createFakeBuildAdapter({
+      io: nodeIo,
+      inputs: () => [path.join(workspaceRoot, `src/home.${round}.ts`)],
+    });
+
+    const fb = await federationBuilder.init({ options: options(), adapter });
+    await fb.build();
+    expect(fb.inputs).toEqual([path.join(workspaceRoot, 'src/home.0.ts')]);
+
+    round = 1;
+    await fb.build({ modifiedFiles: [path.join(workspaceRoot, 'src/home.ts')] });
+    expect(fb.inputs).toEqual([path.join(workspaceRoot, 'src/home.1.ts')]);
+  });
+});
+
+// A rebuild calls build without setup, so a context keeps the resolver it was
+// set up with. Core starts that resolver's session anew on every run, or it would answer from the
+// barrel as the full build read it.
+describe('federationBuilder: the mapping resolver across runs', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-resolver-'));
+    fs.mkdirSync(path.join(workspaceRoot, 'dist'));
+    fs.mkdirSync(path.join(workspaceRoot, 'src'));
+    fs.mkdirSync(path.join(workspaceRoot, 'libs/ui'), { recursive: true });
+    fs.writeFileSync(path.join(workspaceRoot, 'src/home.ts'), 'export const home = 1;\n');
+    fs.writeFileSync(path.join(workspaceRoot, 'libs/ui/index.ts'), `export * from './a';\n`);
+    fs.writeFileSync(path.join(workspaceRoot, 'libs/ui/a.ts'), 'export class A {}\n');
+    fs.writeFileSync(path.join(workspaceRoot, 'libs/ui/b.ts'), 'export class B {}\n');
+    for (const level of ['info', 'notice', 'measure', 'warn', 'debug'] as const) {
+      vi.spyOn(logger, level).mockImplementation(() => undefined);
+    }
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(workspaceRoot, { recursive: true, force: true });
+  });
+
+  const init = async (sharedMappings: Record<string, string>) => {
+    writeConfig({ sharedMappings });
+    const { federationBuilder } = await import('./federation-builder.js');
     const adapter = createFakeBuildAdapter({ io: nodeIo });
-    const params = { options: options(), adapter };
+    const fb = await federationBuilder.init({
+      options: { workspaceRoot, outputPath: 'dist', federationConfig: 'federation.config.mjs' },
+      adapter,
+    });
+    return { fb, adapter };
+  };
 
-    await (await federationBuilder.init(params)).build();
-    const setupsPerFullBuild = adapter.calls.setup.length;
-    await (await federationBuilder.init(params)).build();
+  it('answers from an edited barrel after fb.build({ modifiedFiles })', async () => {
+    const barrel = path.join(workspaceRoot, 'libs/ui/index.ts');
+    const { fb, adapter } = await init({ [barrel]: '@org/ui' });
+    const app = path.join(workspaceRoot, 'src/home.ts');
 
-    expect(adapter.calls.setup).toHaveLength(2 * setupsPerFullBuild);
+    await fb.build();
+    const exposed = adapter.calls.setup.find(c => c.options.kind === 'exposed')!;
+    const resolve = exposed.options.resolveMappingImport!;
+    expect(resolve(path.join(workspaceRoot, 'libs/ui/b'), app)).toBeNull();
+
+    fs.writeFileSync(barrel, `export * from './a';\nexport * from './b';\n`);
+    await fb.build({ modifiedFiles: [barrel] });
+
+    expect(resolve(path.join(workspaceRoot, 'libs/ui/b'), app)).toBe('@org/ui');
+  });
+
+  // Each call starts a session of its own, so a resolver taken after an edit reads the edit while
+  // one taken before keeps its first answer.
+  it('hands out a fresh resolver per call', async () => {
+    const barrel = path.join(workspaceRoot, 'libs/ui/index.ts');
+    const { fb } = await init({ [barrel]: '@org/ui' });
+    const app = path.join(workspaceRoot, 'src/home.ts');
+    const b = path.join(workspaceRoot, 'libs/ui/b');
+
+    const first = fb.createMappingImportResolver()!;
+    expect(first(b, app)).toBeNull();
+    fs.writeFileSync(barrel, `export * from './a';\nexport * from './b';\n`);
+    const second = fb.createMappingImportResolver()!;
+
+    expect(second(b, app)).toBe('@org/ui');
+    expect(first(b, app)).toBeNull();
+  });
+
+  // An adapter installs no hook then, as it gives its bundles none.
+  it('hands out none when nothing is mapped', async () => {
+    const { fb, adapter } = await init({});
+
+    await fb.build();
+
+    expect(fb.createMappingImportResolver()).toBeUndefined();
+    expect(adapter.calls.setup.map(c => c.options)).not.toContainEqual(
+      expect.objectContaining({ resolveMappingImport: expect.anything() })
+    );
+  });
+
+  it('throws when asked for a resolver before init', async () => {
+    const { federationBuilder } = await import('./federation-builder.js');
+
+    expect(() => federationBuilder.createMappingImportResolver()).toThrow(
+      'Call federationBuilder.init before createMappingImportResolver.'
+    );
   });
 });

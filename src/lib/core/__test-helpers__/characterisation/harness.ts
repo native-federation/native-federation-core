@@ -124,7 +124,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
         outputPath: 'dist',
         federationConfig: 'federation.config.js',
         tsConfig: 'tsconfig.json',
-        cache: { externals: [], bundlerCache: undefined, cachePath: path.join(root, '.cache') },
+        cacheRoot: path.join(root, '.cache'),
         ...row.options,
       }
     );

@@ -6,12 +6,13 @@ import {
   rewriteChunkImportsCore,
 } from './rewrite-chunk-imports.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
+import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
 
 const CHUNKS = new Set(['dep.js', 'side.js']);
 
 const rewrite = (source: string): string => {
   const io = createMemoryIo().setFile('/chunk.js', source);
-  rewriteChunkImportsCore(io, '/chunk.js', CHUNKS);
+  rewriteChunkImportsCore(io, '/chunk.js', CHUNKS, CHUNK_PREFIX);
   return io.readText('/chunk.js');
 };
 
@@ -69,9 +70,9 @@ describe('rewriteChunkImportsCore', () => {
   // es-module-lexer finds no import that directly follows one.
   it('rewrites a chunk import that directly follows a BOM, and keeps the BOM', () => {
     const source = `\uFEFFimport './dep.js';`;
-    expect(applyEdits(source, collectChunkImportEdits(source, 'chunk.js', CHUNKS))).toBe(
-      `\uFEFFimport '@nf-internal/dep';`
-    );
+    expect(
+      applyEdits(source, collectChunkImportEdits(source, 'chunk.js', CHUNKS, CHUNK_PREFIX))
+    ).toBe(`\uFEFFimport '@nf-internal/dep';`);
   });
 
   it('does not write a file without chunk imports', () => {
@@ -82,7 +83,7 @@ describe('rewriteChunkImportsCore', () => {
       writes.push(p);
       original(p, data);
     };
-    rewriteChunkImportsCore(io, '/chunk.js', CHUNKS);
+    rewriteChunkImportsCore(io, '/chunk.js', CHUNKS, CHUNK_PREFIX);
     expect(writes).toEqual([]);
   });
 
@@ -107,7 +108,7 @@ describe('rewriteChunkImportsCore', () => {
       .setFile('/chunk.js', source)
       .setFile('/chunk.js.map', JSON.stringify(map));
 
-    rewriteChunkImportsCore(io, '/chunk.js', CHUNKS);
+    rewriteChunkImportsCore(io, '/chunk.js', CHUNKS, CHUNK_PREFIX);
 
     const rewritten = io.readText('/chunk.js');
     // Without both edits the columns would not move and the assertions below would prove nothing.

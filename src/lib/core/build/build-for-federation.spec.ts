@@ -17,7 +17,7 @@ import type { SharedBundleResult } from './bundle-shared.js';
 
 // Isolate the assembly logic in buildForFederation: no real FS writes, no build adapter.
 vi.mock('../output/write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));
-vi.mock('../output/write-import-map.js', () => ({ writeImportMap: vi.fn() }));
+vi.mock('../output/write-import-map.js', () => ({ writeImportMapCore: vi.fn() }));
 vi.mock('./bundle-exposed-and-mappings.js', () => ({
   bundleExposedAndMappings: vi.fn(async () => ({ mappings: [], exposes: [], outputFiles: [] })),
 }));
@@ -55,7 +55,7 @@ vi.mock('../cache/cache-persistence.js', async importActual => ({
 }));
 
 const { buildForFederation } = await import('./build-for-federation.js');
-const { writeImportMap } = await import('../output/write-import-map.js');
+const { writeImportMapCore } = await import('../output/write-import-map.js');
 const { validateBareImports } = await import('../output/validate-bare-imports.js');
 const { validateOutputFiles } = await import('../output/validate-output-files.js');
 const { collectOutputFiles } = await import('../cache/federation-cache.js');
@@ -89,6 +89,7 @@ function makeConfig(): NormalizedFederationConfig {
     skip: prepareSkipList([]),
     chunks: false,
     externals: [],
+    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
@@ -112,7 +113,6 @@ function makeFedOptions(
     entryPoints: [],
     federationCache: {
       externals: [],
-      bundlerCache: {},
       cachePath: '/cache',
     },
     ...overrides,
@@ -145,9 +145,9 @@ describe('buildForFederation — dense shared records', () => {
     expect(info.shared.every(s => 'entries' in s && !('outFileName' in s))).toBe(true);
   });
 
-  it('feeds writeImportMap the flat cache', async () => {
+  it('feeds the import map the flat cache', async () => {
     await buildForFederation(makeConfig(), makeFedOptions(seededExternals()), []);
-    const arg = vi.mocked(writeImportMap).mock.calls[0]![0];
+    const arg = vi.mocked(writeImportMapCore).mock.calls[0]![1];
 
     // The import map is built from the flat federationCache, never from the dense
     // federationInfo.shared.

@@ -5,8 +5,16 @@
 ## Rules
 
 - Core decides whether a relative import that lands inside a mapping can be rewritten to the
-  mapping's import name; the adapter only applies the answer in its bundler's resolve hook.
-  `createMappingImportResolver` (from `./internal`) returns the import name, or declines.
+  mapping's import name; the adapter only applies the answer in its bundler's resolve hook. Core
+  passes the resolver to `setup` as `resolveMappingImport`, for mapping and exposed bundles and
+  only when the config maps anything. It returns the import name, or declines.
+- Core owns the resolver's lifetime. It holds one on the build's cache, which every `init`
+  creates anew, and starts its session anew at the start of every run, rebuilds included, because
+  a rebuild calls `build` without `setup`. Every bundle of a run shares that session. Adapters
+  never reset it.
+- A bundle core does not build (an app build the adapter runs itself) takes a resolver from
+  `fb.createMappingImportResolver()` at the start of each of its runs: a fresh one per call,
+  `undefined` when nothing is mapped.
 - It rewrites only when every runtime export of the imported file is exported by the mapping's
   entry point as the same binding, as TypeScript resolves it. Same name is not enough. An import
   the analysis cannot resolve (a tsconfig path outside `sharedMappings`, or a missing file) counts
@@ -22,6 +30,10 @@
   file while the import map also serves the mapping: it is evaluated twice, and anything that
   relies on one instance breaks.
 - Every adapter needs the same answer, so core owns the rule.
+- The policy reads only its backing, a resolve and an analysis session, so what the answer is
+  computed from (the in-core TypeScript program today) can change without touching the policy.
+- A resolver answers from the files as its session first read them, so a session kept across
+  runs answers from stale barrels.
 - A renamed or same-named export from another file would hand the app a different value, hence
   the binding check.
 
@@ -37,14 +49,24 @@ Recorded so they are not proposed again:
   workspace-wide change to how libraries are built and consumed.
 - Publishing the deep file itself: ruled out by the barrel rule in
   [Published imports](published-imports.md).
+- Adapters building the resolver themselves (`createMappingImportResolver` in `./internal`, from
+  the `mappedPaths` setup received) and calling its `reset()` where a build starts: every adapter
+  carried the wiring, and a missed reset answered from stale barrels without a word.
 
 ## Limits
 
-- An adapter that does not use the resolver keeps the duplication.
-- Cost: a TypeScript program over the mappings, built once per build.
+- An adapter that does not use the resolver keeps the duplication, and nothing checks for it.
+- Cost: a TypeScript program over the mappings, built at most once per build run.
+- A "does not re-export" warning prints once per run, whichever bundle met the import first.
+- A resolver taken once from `fb.createMappingImportResolver()` and kept answers from stale
+  barrels.
 
-Enforced by: `src/lib/config/mapping-imports.spec.ts`
+Enforced by: `src/lib/config/mapping-imports.spec.ts`,
+`src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
+`src/lib/core/federation-builder-init.spec.ts`
 Issues: core#122, core#133, core#134, core#227
 History: core#124 resolver plus pre-compiled mappings (closed, split) → core#133 resolver that
-checks each binding → core#227 resolves symlinked directories
-Related: [Shared mappings](shared-mappings.md), [Published imports](published-imports.md)
+checks each binding → core#227 resolves symlinked directories → 5.0 core passes the resolver and
+owns its lifetime
+Related: [Shared mappings](shared-mappings.md), [Published imports](published-imports.md),
+[Build adapter](build-adapter.md)

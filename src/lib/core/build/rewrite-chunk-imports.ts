@@ -17,18 +17,23 @@ export interface SpecifierEdit {
 export function collectChunkImportEdits(
   sourceCode: string,
   fileName: string,
-  chunkNames: ReadonlySet<string>
+  chunkFiles: ReadonlySet<string>,
+  importPrefix: string
 ): SpecifierEdit[] {
   const imports = lexImports(sourceCode, fileName);
   const edits: SpecifierEdit[] = [];
 
   for (const imp of imports) {
     // A wildcard external also keeps relative imports such as `./styles.css`.
-    if (!imp.n?.startsWith('./') || !chunkNames.has(imp.n.slice(2))) continue;
+    if (!imp.n?.startsWith('./') || !chunkFiles.has(imp.n.slice(2))) continue;
 
     // A dynamic import's span includes its quotes or backticks.
     const delimiter = imp.d > -1 ? 1 : 0;
-    edits.push({ start: imp.s + delimiter, end: imp.e - delimiter, text: toChunkImport(imp.n) });
+    edits.push({
+      start: imp.s + delimiter,
+      end: imp.e - delimiter,
+      text: toChunkImport(imp.n, importPrefix),
+    });
   }
 
   return edits.sort((a, b) => a.start - b.start);
@@ -93,29 +98,58 @@ function shiftMappings(mappings: string, code: string, edits: SpecifierEdit[]): 
   return encode(decoded);
 }
 
+const movesColumns = (edits: SpecifierEdit[]): boolean =>
+  edits.some(e => e.text.length !== e.end - e.start);
+
 // Rewriting a map re-serializes it, so one that no edit moves is left as the bundler wrote it.
+export function shiftSourceMapText(
+  mapPath: string,
+  mapText: string,
+  sourceCode: string,
+  edits: SpecifierEdit[]
+): string {
+  if (!movesColumns(edits)) return mapText;
+
+  const map = parseSourceMap<{ mappings?: string }>(mapPath, mapText);
+  if (!map.mappings) return mapText;
+
+  map.mappings = shiftMappings(map.mappings, sourceCode, edits);
+  return JSON.stringify(map);
+}
+
+export function parseSourceMap<T>(mapPath: string, mapText: string): T {
+  try {
+    return JSON.parse(mapText) as T;
+  } catch (cause) {
+    throw new Error(`Could not parse the source map '${mapPath}'.`, { cause });
+  }
+}
+
 export function shiftSourceMap(
   io: FileReaderPort & FileWriterPort,
   mapPath: string,
   sourceCode: string,
   edits: SpecifierEdit[]
 ): void {
-  if (!edits.some(e => e.text.length !== e.end - e.start) || !io.exists(mapPath)) return;
-
-  const map = JSON.parse(io.readText(mapPath)) as { mappings?: string };
-  if (!map.mappings) return;
-
-  map.mappings = shiftMappings(map.mappings, sourceCode, edits);
-  io.writeText(mapPath, JSON.stringify(map));
+  if (!movesColumns(edits) || !io.exists(mapPath)) return;
+  const mapText = io.readText(mapPath);
+  const shifted = shiftSourceMapText(mapPath, mapText, sourceCode, edits);
+  if (shifted !== mapText) io.writeText(mapPath, shifted);
 }
 
 export function rewriteChunkImportsCore(
   io: FileReaderPort & FileWriterPort,
   filePath: string,
-  chunkNames: ReadonlySet<string>
+  chunkFiles: ReadonlySet<string>,
+  importPrefix: string
 ): void {
   const sourceCode = io.readText(filePath);
-  const edits = collectChunkImportEdits(sourceCode, path.basename(filePath), chunkNames);
+  const edits = collectChunkImportEdits(
+    sourceCode,
+    path.basename(filePath),
+    chunkFiles,
+    importPrefix
+  );
   if (edits.length === 0) return;
 
   io.writeText(filePath, applyEdits(sourceCode, edits));

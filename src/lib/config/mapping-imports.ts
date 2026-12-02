@@ -2,11 +2,17 @@ import * as path from 'path';
 import * as ts from 'typescript';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
+import type { ResettableMappingResolver } from '../domain/core/federation-cache.contract.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { logger } from '../utils/logger.js';
-import type { AliasMap, AnalysisSession, BindingId } from '../domain/core/providers.contract.js';
+import type {
+  AliasMap,
+  AnalysisSession,
+  BindingId,
+  Resolve,
+} from '../domain/core/providers.contract.js';
 
 // The permissive superset of what a mapped lib can spell -- extensionless specifiers, directory
 // indexes, node16's `./x.js` naming `x.ts` -- and it needs no tsconfig.
@@ -212,20 +218,36 @@ function surfaceOf(
   return surface;
 }
 
-function resolve(host: ts.CompilerHost, rawPath: string): string | null {
+// A resolve takes a specifier, not a path, so the last segment is re-spelled relative to its own
+// directory.
+function resolvePath(resolve: Resolve, rawPath: string): string | null {
   const absolute = path.resolve(rawPath);
-  // `resolveModuleName` takes a specifier, not a path, so the last segment is re-spelled
-  // relative to its own directory. Always relative, hence BASE_OPTIONS over the session's.
-  const from = path.join(path.dirname(absolute), '__nf_resolve__.ts');
-  const specifier = './' + path.basename(absolute);
-  return (
-    ts.resolveModuleName(specifier, from, BASE_OPTIONS, host).resolvedModule?.resolvedFileName ??
-    null
+  return resolve(
+    './' + path.basename(absolute),
+    path.join(path.dirname(absolute), '__nf_resolve__.ts')
   );
 }
 
 // `reaches` stays here until core walks the navigator's imports itself.
-type MappingAnalysisSession = AnalysisSession & { reaches(file: string): boolean };
+export type MappingAnalysisSession = AnalysisSession & { reaches(file: string): boolean };
+
+// What the resolver's policy asks of the code it analyses, so the backing can change without the
+// policy; see docs/architecture/mapping-imports.md.
+export interface MappingResolverBacking {
+  resolve: Resolve;
+  session: (roots: readonly string[], aliases: AliasMap) => MappingAnalysisSession;
+}
+
+function inCoreBacking(io: FileReaderPort): MappingResolverBacking {
+  const host = compilerHost(io);
+  return {
+    // Always relative, hence BASE_OPTIONS over the session's.
+    resolve: (specifier, fromFile) =>
+      ts.resolveModuleName(specifier, fromFile, BASE_OPTIONS, host).resolvedModule
+        ?.resolvedFileName ?? null,
+    session: (roots, aliases) => createAnalysisSession(io, roots, aliases),
+  };
+}
 
 // `aliases` carries the mappings, so a barrel re-exporting a sibling through its published alias
 // resolves rather than leaving the surface short. One session per build: its program is built on
@@ -266,46 +288,26 @@ export function mappingExportNames(filePath: string, io: FileReaderPort = nodeIo
   return new Set(session.exports(filePath, { complete: false })?.keys() ?? []);
 }
 
-/** The specifier to rewrite the import onto, or `null` to leave it alone. */
-export interface MappingImportResolver {
-  (importedFile: string, importerFile: string): string | null;
-
-  /** Call where a build starts: a plugin outlives a rebuild, so its program would go stale. */
-  reset(): void;
-}
-
-/**
- * Is a relative import landing inside a mapped lib expressible through that mapping's entry
- * point? Adapters keep the bundler hook; see PR #133 for why this decides it rather than them.
- *
- * `sharedMappings` must be post-`normalizeOptions`, expanded *and* pruned: an unexpanded key
- * warns, an unpruned one cannot be detected and rewrites onto an unpublished specifier. Pass
- * paths as the bundler reports them: the resolver realpaths their directories itself.
- *
- * App builds only: where the mappings are themselves the entry points every call is a
- * self-import, so nothing rewrites and the program is never built.
- */
-export function createMappingImportResolver(sharedMappings: PathToImport): MappingImportResolver {
-  return createMappingImportResolverCore(sharedMappings, nodeIo);
-}
-
-export function createMappingImportResolverCore(
+// Undefined when nothing is mapped, so an adapter installs no hook.
+export function mappingImportResolverFor(
   sharedMappings: PathToImport,
   io: FileReaderPort
-): MappingImportResolver {
-  const host = compilerHost(io);
+): ResettableMappingResolver | undefined {
+  return Object.keys(sharedMappings).length > 0
+    ? createMappingImportResolverCore(sharedMappings, io)
+    : undefined;
+}
+
+// Takes the pruned mappings: an unpruned key rewrites onto an unpublished specifier; see
+// docs/architecture/mapping-imports.md.
+export function createMappingImportResolverCore(
+  sharedMappings: PathToImport,
+  io: FileReaderPort,
+  backing: MappingResolverBacking = inCoreBacking(io)
+): ResettableMappingResolver {
   const aliases: Record<string, string[]> = {};
   for (const [mappedPath, importName] of Object.entries(sharedMappings)) {
     (aliases[importName] ??= []).push(mappedPath);
-  }
-
-  const unexpanded = Object.keys(sharedMappings).filter(key => key.includes('*'));
-  if (unexpanded.length > 0) {
-    logger.warn(
-      `Mapping resolver got ${unexpanded.length} unexpanded wildcard mapping(s), which cannot ` +
-        `match anything: ${unexpanded.slice(0, 3).join(', ')}. Pass the 'sharedMappings' that ` +
-        `'normalizeFederationOptions' leaves on the config, which has them expanded.`
-    );
   }
 
   // A key may name a directory rather than a barrel file, so it resolves like an import would.
@@ -313,7 +315,7 @@ export function createMappingImportResolverCore(
   const resolveMappings = () => {
     const resolved = Object.entries(sharedMappings)
       .flatMap(([key, importName]) => {
-        const resolvedKey = resolve(host, key);
+        const resolvedKey = resolvePath(backing.resolve, key);
         if (!resolvedKey) return [];
         // A mis-cased key resolves anyway on a case-insensitive fs, then fails every prefix
         // test against the spelling the bundler reports.
@@ -338,8 +340,7 @@ export function createMappingImportResolverCore(
       return { dir, tail, tailPrefix: tail + '/', entryPoint, importName };
     });
 
-    const session = createAnalysisSession(
-      io,
+    const session = backing.session(
       mappings.map(m => m.entryPoint),
       aliases
     );
@@ -397,7 +398,7 @@ export function createMappingImportResolverCore(
     );
   };
 
-  const resolveImport: MappingImportResolver = (importedFile, importerFile) => {
+  const resolveImport = (importedFile: string, importerFile: string): string | null => {
     const { root, mappings, session } = (resolved ??= resolveMappings());
 
     // Both checks below are prefix tests, which an unnormalized `..` into a mapped lib slips past.
@@ -415,7 +416,7 @@ export function createMappingImportResolverCore(
     // Nothing below can rewrite or warn when empty, and the two calls it skips build the program.
     if (reachableFrom.length === 0) return null;
 
-    const target = resolve(host, imported);
+    const target = resolvePath(backing.resolve, imported);
     if (!target) return null;
 
     // A file mapped onto its own specifier needs no test, and the one below would wrongly decline
@@ -446,11 +447,11 @@ export function createMappingImportResolverCore(
   };
 
   // The next lookup starts a new session.
-  resolveImport.reset = () => {
+  const reset = () => {
     resolved = null;
     warned.clear();
     realDirs.clear();
   };
 
-  return resolveImport;
+  return Object.assign(resolveImport, { reset });
 }

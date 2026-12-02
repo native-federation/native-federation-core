@@ -25,9 +25,12 @@ export interface MemoryIo extends IoPort {
   emit(watchedPath: string, filename?: string | null): void;
 }
 
-const toKey = (p: string): string => path.resolve(p).replace(/\\/g, '/');
-
-export function createMemoryIo(): MemoryIo {
+// `caseInsensitive` stands in for a macOS or Windows disk, where `A.js` and `a.js` are one file.
+export function createMemoryIo({ caseInsensitive = false } = {}): MemoryIo {
+  const toKey = (p: string): string => {
+    const key = path.resolve(p).replace(/\\/g, '/');
+    return caseInsensitive ? key.toLowerCase() : key;
+  };
   const files = new Map<string, Uint8Array>();
   const dirs = new Set<string>();
   const watchers = new Map<string, Array<(filename: string | null) => void>>();
@@ -185,7 +188,9 @@ export function createMemoryIo(): MemoryIo {
       registerDirs(key);
     },
     remove(p) {
-      files.delete(toKey(p));
+      // As unlinkSync: a second remove of one file is a bug the port must not hide.
+      if (!files.delete(toKey(p)))
+        throw new Error(`ENOENT: no such file or directory, unlink '${p}'`);
     },
     removeDir(p) {
       const key = toKey(p);

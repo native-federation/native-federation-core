@@ -1,3 +1,4 @@
+import { DEFAULT_CHUNK_NAMES } from '../../domain/core/chunk.js';
 import { describe, expect, it, vi } from 'vitest';
 import * as crypto from 'crypto';
 import * as path from 'path';
@@ -44,26 +45,28 @@ describe('getChecksumCore', () => {
   const io = createMemoryIo();
 
   it('is deterministic and independent of key insertion order', () => {
-    const a = getChecksumCore(io, { react: ext('18'), rxjs: ext('7') }, '0');
-    const b = getChecksumCore(io, { rxjs: ext('7'), react: ext('18') }, '0');
+    const a = getChecksumCore(io, { react: ext('18'), rxjs: ext('7') }, DEFAULT_CHUNK_NAMES, '0');
+    const b = getChecksumCore(io, { rxjs: ext('7'), react: ext('18') }, DEFAULT_CHUNK_NAMES, '0');
     expect(a).toBe(b);
   });
 
   it('changes when the dev flag changes', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, base, '0')).not.toBe(getChecksumCore(io, base, '1'));
+    expect(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0')).not.toBe(
+      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '1')
+    );
   });
 
   it('changes when a version changes', () => {
-    expect(getChecksumCore(io, { react: ext('18') }, '0')).not.toBe(
-      getChecksumCore(io, { react: ext('19') }, '0')
+    expect(getChecksumCore(io, { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0')).not.toBe(
+      getChecksumCore(io, { react: ext('19') }, DEFAULT_CHUNK_NAMES, '0')
     );
   });
 
   it('changes when the builder version changes', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, base, '0', '1.0.0')).not.toBe(
-      getChecksumCore(io, base, '0', '1.0.1')
+    expect(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0')).not.toBe(
+      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.1')
     );
   });
 
@@ -76,10 +79,12 @@ describe('getChecksumCore', () => {
       denseExternals: false,
       integrityHashes: false,
     };
-    const allOff = getChecksumCore(io, base, '0', '1.0.0', flags);
+    const allOff = getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', flags);
 
     for (const flag of Object.keys(flags) as Array<keyof typeof flags>) {
-      expect(getChecksumCore(io, base, '0', '1.0.0', { ...flags, [flag]: true })).not.toBe(allOff);
+      expect(
+        getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', { ...flags, [flag]: true })
+      ).not.toBe(allOff);
     }
   });
 
@@ -87,9 +92,9 @@ describe('getChecksumCore', () => {
   // to invalidate, even when it defaults off.
   it('distinguishes an explicitly disabled flag from an absent one', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, base, '0', '1.0.0', { integrityHashes: false })).not.toBe(
-      getChecksumCore(io, base, '0', '1.0.0', {})
-    );
+    expect(
+      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', { integrityHashes: false })
+    ).not.toBe(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {}));
   });
 
   // These six reach remoteEntry.json via buildResult, and a cache hit replays the recorded
@@ -104,14 +109,14 @@ describe('getChecksumCore', () => {
   ])('shared-info field %s', (_field, left, right) => {
     it('changes the checksum when it changes', () => {
       const at = (over: Partial<NormalizedExternalConfig>) =>
-        getChecksumCore(io, { react: { ...ext('18'), ...over } }, '0');
+        getChecksumCore(io, { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
 
       expect(at(left)).not.toBe(at(right));
     });
 
     it('is stable when it does not', () => {
       const at = (over: Partial<NormalizedExternalConfig>) =>
-        getChecksumCore(io, { react: { ...ext('18'), ...over } }, '0');
+        getChecksumCore(io, { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
 
       expect(at(left)).toBe(at(left));
     });
@@ -120,17 +125,23 @@ describe('getChecksumCore', () => {
   // `singleton: false` and an absent `singleton` mean different things downstream, so they must
   // not collide the way a plain falsy check would make them.
   it('distinguishes an explicitly false shared-info field from an absent one', () => {
-    expect(getChecksumCore(io, { react: { ...ext('18'), singleton: false } }, '0')).not.toBe(
-      getChecksumCore(io, { react: ext('18') }, '0')
-    );
+    expect(
+      getChecksumCore(io, { react: { ...ext('18'), singleton: false } }, DEFAULT_CHUNK_NAMES, '0')
+    ).not.toBe(getChecksumCore(io, { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0'));
   });
 
   it('is independent of feature-flag key insertion order', () => {
     const base = { react: ext('18') };
     expect(
-      getChecksumCore(io, base, '0', '1.0.0', { integrityHashes: true, mappingVersion: false })
+      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
+        integrityHashes: true,
+        mappingVersion: false,
+      })
     ).toBe(
-      getChecksumCore(io, base, '0', '1.0.0', { mappingVersion: false, integrityHashes: true })
+      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
+        mappingVersion: false,
+        integrityHashes: true,
+      })
     );
   });
 
@@ -140,7 +151,7 @@ describe('getChecksumCore', () => {
       .update('deps:react@18:dev=0:builder=2.0.0:features=integrityHashes=1,mappingVersion=0')
       .digest('hex');
     expect(
-      getChecksumCore(io, { react: ext('18') }, '0', '2.0.0', {
+      getChecksumCore(io, { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {
         mappingVersion: false,
         integrityHashes: true,
       })
@@ -150,22 +161,22 @@ describe('getChecksumCore', () => {
   // Registry-dep regression guard: an empty content-signal map must not perturb the hash.
   it('is byte-identical whether contentSignals is omitted or empty', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, base, '0', '2.0.0', {}, {})).toBe(
-      getChecksumCore(io, base, '0', '2.0.0')
+    expect(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {}, {})).toBe(
+      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0')
     );
   });
 
   it('changes when a content signal is added for a (linked) package', () => {
     const base = { '@scope/lib': ext('1.0.0') };
-    expect(getChecksumCore(io, base, '0', '', {}, { '@scope/lib': '111' })).not.toBe(
-      getChecksumCore(io, base, '0')
-    );
+    expect(
+      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '', {}, { '@scope/lib': '111' })
+    ).not.toBe(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0'));
   });
 
   it('is byte-identical whether resolvedVersions is omitted or empty', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, base, '0', '2.0.0', {}, {}, {})).toBe(
-      getChecksumCore(io, base, '0', '2.0.0')
+    expect(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {}, {}, {})).toBe(
+      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0')
     );
   });
 
@@ -173,16 +184,27 @@ describe('getChecksumCore', () => {
   // installed version is the only thing that can distinguish two builds.
   it('changes when the installed version changes and the declared one does not', () => {
     const base = { react: ext() };
-    expect(getChecksumCore(io, base, '0', '', {}, {}, { react: '18.0.0' })).not.toBe(
-      getChecksumCore(io, base, '0', '', {}, {}, { react: '18.0.8' })
+    expect(
+      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '', {}, {}, { react: '18.0.0' })
+    ).not.toBe(
+      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '', {}, {}, { react: '18.0.8' })
     );
   });
 
   // One slot, but a distinct sigil per source: a key that goes from unresolvable-with-a-declared
   // range to actually installed at that same string must still invalidate.
   it('distinguishes a declared version from the same string as an installed one', () => {
-    expect(getChecksumCore(io, { react: ext('18.0.0') }, '0')).not.toBe(
-      getChecksumCore(io, { react: ext() }, '0', '', {}, {}, { react: '18.0.0' })
+    expect(getChecksumCore(io, { react: ext('18.0.0') }, DEFAULT_CHUNK_NAMES, '0')).not.toBe(
+      getChecksumCore(
+        io,
+        { react: ext() },
+        DEFAULT_CHUNK_NAMES,
+        '0',
+        '',
+        {},
+        {},
+        { react: '18.0.0' }
+      )
     );
   });
 
@@ -192,22 +214,22 @@ describe('getChecksumCore', () => {
     const withEntry = (entryPoint: string) => ({
       react: { ...ext('18'), packageInfo: { entryPoint, version: '18.0.0', esm: true } },
     });
-    expect(getChecksumCore(io, withEntry('locales/nl.js'), '0')).not.toBe(
-      getChecksumCore(io, withEntry('locales/nl.mjs'), '0')
+    expect(getChecksumCore(io, withEntry('locales/nl.js'), DEFAULT_CHUNK_NAMES, '0')).not.toBe(
+      getChecksumCore(io, withEntry('locales/nl.mjs'), DEFAULT_CHUNK_NAMES, '0')
     );
-    expect(getChecksumCore(io, withEntry('locales/nl.js'), '0')).not.toBe(
-      getChecksumCore(io, { react: ext('18') }, '0')
+    expect(getChecksumCore(io, withEntry('locales/nl.js'), DEFAULT_CHUNK_NAMES, '0')).not.toBe(
+      getChecksumCore(io, { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0')
     );
   });
 
   describe('adapter key', () => {
     const base = { react: ext('18') };
-    const withKey = (key?: Parameters<typeof getChecksumCore>[7]) =>
-      getChecksumCore(io, base, '0', '2.0.0', {}, {}, {}, key);
+    const withKey = (key?: Parameters<typeof getChecksumCore>[8]) =>
+      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {}, {}, {}, key);
 
     // Adapters that do not declare a key must keep hitting caches written before it existed.
     it('is byte-identical to the pre-adapter-key checksum when omitted', () => {
-      expect(withKey()).toBe(getChecksumCore(io, base, '0', '2.0.0'));
+      expect(withKey()).toBe(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0'));
     });
 
     it('changes when the adapter identity changes', () => {
@@ -245,10 +267,21 @@ describe('getChecksumCore', () => {
   describe('externals', () => {
     const base = { react: ext('18') };
     const withExternals = (externals?: string[]) =>
-      getChecksumCore(io, base, '0', '2.0.0', {}, {}, {}, undefined, externals);
+      getChecksumCore(
+        io,
+        base,
+        DEFAULT_CHUNK_NAMES,
+        '0',
+        '2.0.0',
+        {},
+        {},
+        {},
+        undefined,
+        externals
+      );
 
     it('is byte-identical to the checksum before externals were hashed when there are none', () => {
-      expect(withExternals([])).toBe(getChecksumCore(io, base, '0', '2.0.0'));
+      expect(withExternals([])).toBe(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0'));
     });
 
     it('changes when an external is added', () => {
@@ -265,10 +298,22 @@ describe('getChecksumCore', () => {
   describe('chunks', () => {
     const base = { react: ext('18') };
     const withChunks = (chunks?: boolean) =>
-      getChecksumCore(io, base, '0', '2.0.0', {}, {}, {}, undefined, [], chunks);
+      getChecksumCore(
+        io,
+        base,
+        DEFAULT_CHUNK_NAMES,
+        '0',
+        '2.0.0',
+        {},
+        {},
+        {},
+        undefined,
+        [],
+        chunks
+      );
 
     it('is byte-identical to the checksum before chunks was hashed when omitted', () => {
-      expect(withChunks()).toBe(getChecksumCore(io, base, '0', '2.0.0'));
+      expect(withChunks()).toBe(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0'));
     });
 
     it('changes when chunks flips', () => {
@@ -283,9 +328,17 @@ describe('getChecksumCore', () => {
 
   it('changes when a content signal changes but is stable when it does not', () => {
     const base = { '@scope/lib': ext('1.0.0') };
-    const a = getChecksumCore(io, base, '0', '', {}, { '@scope/lib': '111' });
-    const b = getChecksumCore(io, base, '0', '', {}, { '@scope/lib': '222' });
-    const aAgain = getChecksumCore(io, base, '0', '', {}, { '@scope/lib': '111' });
+    const a = getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '', {}, { '@scope/lib': '111' });
+    const b = getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '', {}, { '@scope/lib': '222' });
+    const aAgain = getChecksumCore(
+      io,
+      base,
+      DEFAULT_CHUNK_NAMES,
+      '0',
+      '',
+      {},
+      { '@scope/lib': '111' }
+    );
     expect(a).not.toBe(b);
     expect(a).toBe(aAgain);
   });
@@ -332,6 +385,7 @@ describe('getChecksum parity with bundleShared', () => {
       skip: prepareSkipList([]),
       chunks: true,
       externals: ['host-sdk'],
+      chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
       features: {
         mappingVersion: true,
         ignoreUnusedDeps: true,
@@ -352,7 +406,7 @@ describe('getChecksum parity with bundleShared', () => {
         outputPath: 'dist',
         federationConfig: 'federation.config.js',
         dev: false,
-        federationCache: { externals: [], bundlerCache: undefined, cachePath: '/cache' },
+        federationCache: { externals: [], cachePath: '/cache' },
         entryPoints: [],
       },
       externals,

@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { bundleSharedCore, type SharedBundleResult } from './bundle-shared.js';
-import { toChunkImport } from '../../domain/core/chunk.js';
-import { parseBuilderVersion, readBuilderPackageJson } from '../cache/cache-persistence.js';
+import { DEFAULT_CHUNK_NAMES, toChunkImport, type ChunkNames } from '../../domain/core/chunk.js';
+import {
+  getChecksumCore,
+  parseBuilderVersion,
+  readBuilderPackageJson,
+} from '../cache/cache-persistence.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import {
   createFakeBuildAdapter,
@@ -104,6 +108,7 @@ function makeConfig(): NormalizedFederationConfig {
     skip: prepareSkipList([]),
     chunks: false,
     externals: [],
+    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
@@ -124,7 +129,7 @@ function makeFedOptions(
     federationConfig: 'federation.config.js',
     tsConfig: 'tsconfig.json',
     dev: false,
-    federationCache: { externals: [], bundlerCache: undefined, cachePath: '/cache' },
+    federationCache: { externals: [], cachePath: '/cache' },
     entryPoints: [],
     ...overrides,
   };
@@ -169,6 +174,67 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(adapter.calls.dispose).toHaveLength(1);
     // metadata persisted through the injected io
     expect(mem.exists(path.join('/cache', 'shared.meta.json'))).toBe(true);
+  });
+
+  // Core renames its own entries' outName after the build; the copies setup
+  // received keep what the adapter was asked to write, sorted by outName whatever the config's
+  // key order.
+  it('hands setup copies holding only fileName and outName, sorted by outName', async () => {
+    const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+    const adapter = createFakeBuildAdapter({ io: mem });
+    const pkg = (entryPoint: string): NormalizedExternalConfig => ({
+      singleton: true,
+      strictVersion: false,
+      requiredVersion: '^1.0.0',
+      version: '1.0.0',
+      chunks: false,
+      platform: 'browser',
+      build: 'default',
+      packageInfo: { entryPoint, version: '1.0.0', esm: true },
+    });
+
+    const result = await bundleSharedCore(
+      { io: mem, repo: emptyRepo, adapter },
+      { zeta: pkg('zeta/index.js'), alpha: pkg('alpha/index.js') },
+      makeConfig(),
+      makeFedOptions(),
+      [],
+      BUILD_OPTIONS
+    );
+
+    const entryPoints = adapter.calls.setup[0]!.options.entryPoints;
+    expect(entryPoints.map(ep => ep.fileName)).toEqual(['alpha/index.js', 'zeta/index.js']);
+    for (const ep of entryPoints) expect(Object.keys(ep)).toEqual(['fileName', 'outName']);
+    expect(entryPoints.map(ep => ep.outName)).not.toContain(result.externals[0]!.outFileName);
+  });
+
+  // A shared package never imports into a workspace lib, so it gets no mapping resolver.
+  it('passes no mapping resolver, even when the config maps something', async () => {
+    const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+    const adapter = createFakeBuildAdapter({ io: mem });
+    const config = { ...makeConfig(), sharedMappings: { '/ws/libs/a/index.ts': '@org/a' } };
+
+    await bundleSharedCore(
+      { io: mem, repo: emptyRepo, adapter },
+      {
+        foo: {
+          singleton: true,
+          strictVersion: false,
+          requiredVersion: '^1.0.0',
+          version: '1.0.0',
+          chunks: false,
+          platform: 'browser',
+          build: 'default',
+          packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
+        },
+      },
+      config,
+      makeFedOptions(),
+      [],
+      BUILD_OPTIONS
+    );
+
+    expect(adapter.calls.setup[0]!.options).not.toHaveProperty('resolveMappingImport');
   });
 
   // core#156: path.join nested an absolute outputPath under workspaceRoot (/ws/out/dist).
@@ -671,13 +737,17 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       let outdir = '';
       let outName = '';
       return {
+        externalsCacheKey: { adapter: 'fake' },
         async setup(_name, opts) {
           outdir = opts.outdir;
           outName = opts.entryPoints[0]!.outName;
         },
         async build() {
           io.writeText(path.join(outdir, outName), body);
-          return [{ fileName: path.join(outdir, outName) }];
+          return {
+            outputs: [{ fileName: path.join(outdir, outName), kind: 'entry', entry: outName }],
+            inputs: [],
+          };
         },
         async dispose() {},
       };
@@ -807,7 +877,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     mem: ReturnType<typeof createMemoryIo>,
     version: string,
     sharedBundles: Record<string, NormalizedExternalConfig> = fooWith(),
-    externalsCacheKey?: ExternalsCacheKey,
+    externalsCacheKey: ExternalsCacheKey = { adapter: 'fake' },
     buildOptions = BUILD_OPTIONS
   ) => {
     const adapter = { ...createFakeBuildAdapter({ io: mem }), externalsCacheKey };
@@ -889,6 +959,82 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
 
     expect(adapter.calls.setup).toHaveLength(1);
+  });
+
+  // A cached bundle holds its chunk imports already rewritten under the prefix.
+  describe('chunk import prefix invalidation', () => {
+    const prefixedBuild = async (mem: ReturnType<typeof createMemoryIo>, importPrefix: string) => {
+      const adapter = createFakeBuildAdapter({ io: mem });
+      await bundleSharedCore(
+        { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+        fooWith(),
+        { ...makeConfig(), chunkNames: { ...DEFAULT_CHUNK_NAMES, importPrefix } },
+        makeFedOptions(),
+        [],
+        BUILD_OPTIONS
+      );
+      return adapter;
+    };
+
+    it('re-uses the cached externals when the prefix is unchanged', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+
+      await prefixedBuild(mem, '@acme-chunks');
+      const adapter = await prefixedBuild(mem, '@acme-chunks');
+
+      expect(adapter.calls.setup).toHaveLength(0);
+    });
+
+    it('rebuilds when the prefix changed under an unchanged config', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+
+      await prefixedBuild(mem, '@nf-internal');
+      const adapter = await prefixedBuild(mem, '@acme-chunks');
+
+      expect(adapter.calls.setup).toHaveLength(1);
+    });
+
+    // Keyed by name and only when not the default, so default keys stay as they were and a name
+    // added later moves no key that sets only the prefix.
+    it('keys a custom prefix, and the default not at all', () => {
+      const key = (chunkNames: ChunkNames) =>
+        getChecksumCore(createMemoryIo(), fooWith(), chunkNames, '0', '', {}, {}, {});
+
+      expect(key({ importPrefix: '@nf-internal', filePrefix: 'chunk-' })).toBe(
+        key(DEFAULT_CHUNK_NAMES)
+      );
+      expect(key({ importPrefix: '@acme-chunks', filePrefix: 'chunk-' })).not.toBe(
+        key(DEFAULT_CHUNK_NAMES)
+      );
+      expect(key({ importPrefix: '@acme-chunks', filePrefix: 'chunk-' })).not.toBe(
+        key({ importPrefix: '@acme', filePrefix: 'chunk-' })
+      );
+    });
+
+    // A cached bundle holds its chunks under their file names, so a new file prefix must miss.
+    it('keys each file prefix apart, the default not at all', () => {
+      const key = (chunkNames: Partial<ChunkNames>) =>
+        getChecksumCore(
+          createMemoryIo(),
+          fooWith(),
+          { ...DEFAULT_CHUNK_NAMES, ...chunkNames },
+          '0',
+          '',
+          {},
+          {},
+          {}
+        );
+
+      const keys = [
+        key({}),
+        key({ filePrefix: 'c.' }),
+        key({ filePrefix: '' }),
+        key({ importPrefix: '@acme-chunks' }),
+        key({ importPrefix: '@acme-chunks', filePrefix: 'c.' }),
+      ];
+      expect(new Set(keys).size).toBe(keys.length);
+      expect(key({ filePrefix: 'chunk-' })).toBe(key({}));
+    });
   });
 
   describe('adapter lifecycle', () => {
@@ -1155,6 +1301,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         asset?: boolean;
         entryText?: string;
         chunks?: boolean;
+        importPrefix?: string;
       } = {}
     ) => {
       const adapter: FakeBuildAdapter = createFakeBuildAdapter({
@@ -1180,6 +1327,10 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       });
       const config = makeConfig();
       config.features.integrityHashes = !!opts.integrityHashes;
+      config.chunkNames = {
+        ...DEFAULT_CHUNK_NAMES,
+        importPrefix: opts.importPrefix ?? '@nf-internal',
+      };
       const result = await bundleSharedCore(
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         fooWith(),
@@ -1204,6 +1355,19 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
       expect(entry).toContain(toChunkImport(chunk!));
       expect(entry).not.toContain('AAAAAAAA');
+    });
+
+    it('rewrites chunk imports under the configured import prefix', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+
+      const result = await chunkedBuild(mem, 'export const a = 1;\n', {
+        importPrefix: '@acme-chunks',
+      });
+
+      const [chunk] = chunksOf(result);
+      const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
+      expect(entry).toContain(toChunkImport(chunk!, '@acme-chunks'));
+      expect(entry).not.toContain('@nf-internal');
     });
 
     it('follows a backtick chunk import and leaves a relative CSS import as written', async () => {
@@ -1232,6 +1396,44 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(result.externals.some(e => e.packageName.startsWith('@nf-internal/'))).toBe(false);
     });
 
+    // A worker is loaded by URL, not imported: the adapter reports it as an asset, and core never
+    // renames or rewrites an asset, a script included.
+    it('neither renames nor rewrites a script reported as an asset', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+      const workerText = "import './chunk-AAAAAAAA.js';\n";
+      const adapter: FakeBuildAdapter = createFakeBuildAdapter({
+        results: name => {
+          const { options } = [...adapter.calls.setup].reverse().find(s => s.name === name)!;
+          const entry = path.join(options.outdir, options.entryPoints[0]!.outName);
+          const worker = path.join(options.outdir, 'chunk-WORKER01.js');
+          const chunk = path.join(options.outdir, 'chunk-AAAAAAAA.js');
+          mem.setFile(entry, "new Worker(new URL('./chunk-WORKER01.js', import.meta.url));\n");
+          mem.setFile(worker, workerText);
+          mem.setFile(chunk, 'export const a = 1;\n');
+          return [
+            { fileName: entry },
+            { fileName: worker, kind: 'asset' },
+            { fileName: chunk, kind: 'chunk' },
+          ];
+        },
+      });
+
+      const result = await bundleSharedCore(
+        { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+        fooWith(),
+        makeConfig(),
+        makeFedOptions(),
+        [],
+        { ...BUILD_OPTIONS, chunks: true }
+      );
+
+      const files = result.outputFiles.map(f => f.fileName);
+      expect(files).toContain('chunk-WORKER01.js');
+      expect(mem.readText('/ws/dist/chunk-WORKER01.js')).toBe(workerText);
+      const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
+      expect(entry).toContain("new URL('./chunk-WORKER01.js'");
+    });
+
     // The entry's import is rewritten to `@nf-internal/*` whatever `chunks` says; the owner map of
     // the record lists it once remoteEntry.json is assembled.
     it('rewrites the import of a chunk a bundle told not to split emits', async () => {
@@ -1252,7 +1454,11 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const adapter: FakeBuildAdapter = createFakeBuildAdapter({
         results: name => {
           const { options } = [...adapter.calls.setup].reverse().find(s => s.name === name)!;
-          const [a, b] = options.entryPoints.map(ep => path.join(options.outdir, ep.outName));
+          // By name: setup receives the entries sorted by outName, not in config order.
+          const [a, b] = ['foo', 'bar'].map(name => {
+            const ep = options.entryPoints.find(e => e.outName.startsWith(name))!;
+            return path.join(options.outdir, ep.outName);
+          });
           mem.setFile(a!, `export * from './${path.basename(b!)}';\n`);
           mem.setFile(b!, 'export const b = 1;\n');
           return [{ fileName: a! }, { fileName: b! }];
@@ -1273,6 +1479,53 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(result.externals.map(e => e.packageName)).toEqual(['foo', 'bar']);
       expect(chunksOf(result)).toEqual([]);
       expect(mem.readText(path.join('/ws/dist', a!))).toBe(`export * from './${b}';\n`);
+    });
+
+    // A production entry is renamed after its bytes, so an entry that imports it, or a cycle of
+    // two, must follow the new name: the bundler wrote the old one (4.x left it dangling).
+    it.each([
+      ['a re-export', (b: string) => `export * from './${b}';\n`, false],
+      ['a static import', (b: string) => `import './${b}';\n`, false],
+      ['a dynamic import', (b: string) => `export const l = () => import('./${b}');\n`, false],
+      ['a cycle', (b: string) => `export const l = () => import('./${b}');\n`, true],
+    ])('points %s of another entry at its production name', async (_, aText, cycle) => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+      const adapter: FakeBuildAdapter = createFakeBuildAdapter({
+        results: name => {
+          const { options } = [...adapter.calls.setup].reverse().find(s => s.name === name)!;
+          const [a, b] = ['foo', 'bar'].map(name => {
+            const ep = options.entryPoints.find(e => e.outName.startsWith(name))!;
+            return path.join(options.outdir, ep.outName);
+          });
+          mem.setFile(a!, aText(path.basename(b!)));
+          mem.setFile(
+            b!,
+            cycle ? `export const l = () => import('./${path.basename(a!)}');\n` : 'export {};\n'
+          );
+          return [{ fileName: a! }, { fileName: b! }];
+        },
+      });
+
+      const result = await bundleSharedCore(
+        { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+        { ...fooWith(), bar: fooWith().foo! },
+        makeConfig(),
+        makeFedOptions({ dev: false }),
+        [],
+        { ...BUILD_OPTIONS, chunks: true }
+      );
+
+      const [a, b] = result.externals.map(e => e.outFileName);
+      expect([a, b]).toEqual([
+        expect.stringMatching(/^foo\.[\w-]{10}\.js$/),
+        expect.stringMatching(/^bar\.[\w-]{10}\.js$/),
+      ]);
+      expect(mem.readText(path.join('/ws/dist', a!))).toBe(aText(b!));
+      if (cycle) {
+        expect(mem.readText(path.join('/ws/dist', b!))).toBe(
+          `export const l = () => import('./${a}');\n`
+        );
+      }
     });
 
     // core#177: the list adapters copy from, and the one integrity is computed over.
@@ -1374,9 +1627,32 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(mem.exists('/cache/shared.meta.json')).toBe(false);
     });
 
+    it('rejects a reported asset never written', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+      const adapter: FakeBuildAdapter = createFakeBuildAdapter({
+        results: () => {
+          const { outdir, entryPoints } = adapter.calls.setup[0]!.options;
+          const entry = path.join(outdir, entryPoints[0]!.outName);
+          mem.setFile(entry, 'export const a = 1;\n');
+          return [{ fileName: entry }, { fileName: path.join(outdir, 'foo.css') }];
+        },
+      });
+
+      await expect(
+        bundleSharedCore(
+          { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+          fooWith(),
+          makeConfig(),
+          makeFedOptions(),
+          [],
+          BUILD_OPTIONS
+        )
+      ).rejects.toThrow(/foo\.css', missing from outdir/);
+    });
+
     // An adapter that names entries itself: taken for a chunk, the entry was renamed by content and
     // published as a chunk, while remoteEntry.json and the cache pointed at a file never written.
-    it('rejects an entry the adapter did not write under its outName', async () => {
+    it('rejects a build that reports no entry for an outName', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
       const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
       const adapter = createFakeBuildAdapter({
@@ -1395,7 +1671,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           [],
           { ...BUILD_OPTIONS, chunks: true }
         )
-      ).rejects.toThrow(/No build result found for 'foo\..*\.js'/);
+      ).rejects.toThrow(/reported no output with kind 'entry' and entry 'foo\..*\.js'/);
       expect(mem.exists('/cache/shared.meta.json')).toBe(false);
       expect(notice).not.toHaveBeenCalled();
     });
@@ -1426,7 +1702,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
         expect(result.externals).toHaveLength(1);
         const { outFileName } = result.externals[0]!;
-        expect(outFileName).toMatch(dev ? /^foo-abc123\.js$/ : /^foo-abc123\.[^.]+\.js$/);
+        // Core names a production entry after the package and its content, whatever the adapter wrote.
+        expect(outFileName).toMatch(dev ? /^foo-abc123\.js$/ : /^foo\.[\w-]{10}\.js$/);
         expect(chunksOf(result)).toEqual([]);
         expect(mem.isFile(path.join('/ws/dist', outFileName))).toBe(true);
       }
@@ -1572,6 +1849,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       let outdir = '';
       let outName = '';
       return {
+        externalsCacheKey: { adapter: 'fake' },
         async setup(_name, opts) {
           outdir = opts.outdir;
           outName = opts.entryPoints[0]!.outName;
@@ -1581,7 +1859,13 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           mem.writeText(path.join(outdir, outName), `import('./${chunk}');\n`);
           if (++written === 2) release();
           await barrier;
-          return [{ fileName: path.join(outdir, outName) }, { fileName: path.join(outdir, chunk) }];
+          return {
+            outputs: [
+              { fileName: path.join(outdir, outName), kind: 'entry', entry: outName },
+              { fileName: path.join(outdir, chunk), kind: 'chunk' },
+            ],
+            inputs: [],
+          };
         },
         async dispose() {},
       };

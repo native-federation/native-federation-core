@@ -66,6 +66,26 @@ describe('withNativeFederation', () => {
     });
   });
 
+  // The prefixes' only way in; normalize checks them.
+  it('fills in the chunk prefixes, and passes configured ones on', () => {
+    expect(withNativeFederation({}).chunkNames).toEqual({
+      importPrefix: '@nf-internal',
+      filePrefix: 'chunk-',
+    });
+    expect(withNativeFederation({ chunkNames: {} }).chunkNames).toEqual({
+      importPrefix: '@nf-internal',
+      filePrefix: 'chunk-',
+    });
+    expect(withNativeFederation({ chunkNames: { importPrefix: '@acme' } }).chunkNames).toEqual({
+      importPrefix: '@acme',
+      filePrefix: 'chunk-',
+    });
+    expect(withNativeFederation({ chunkNames: { filePrefix: '' } }).chunkNames).toEqual({
+      importPrefix: '@nf-internal',
+      filePrefix: '',
+    });
+  });
+
   it('falls back to shareAll when no shared config is provided', () => {
     shareAll.mockReturnValue({ react: { singleton: true } });
 

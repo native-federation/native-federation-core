@@ -2,7 +2,6 @@ export { setBuildAdapter } from './lib/core/build/build-adapter.js';
 
 export { buildForFederation } from './lib/core/build/build-for-federation.js';
 export { rebuildForFederation } from './lib/core/build/rebuild-for-federation.js';
-export { createFederationCache } from './lib/core/cache/federation-cache.js';
 export {
   /** @deprecated A step of `buildForFederation`/`rebuildForFederation`; removed from the API in v5. */
   bundleExposedAndMappings,

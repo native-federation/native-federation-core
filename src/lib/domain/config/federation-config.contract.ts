@@ -7,6 +7,7 @@ import type {
   SharedExternalsConfig,
 } from './external-config.contract.js';
 import type { ConfigBuilder } from './config-builders.contract.js';
+import type { ChunkNames } from '../core/chunk.js';
 
 export type ExposeEntry = { file: string; element?: string };
 
@@ -64,6 +65,9 @@ export interface FederationConfig {
   platform?: 'browser' | 'node';
   sharedMappings?: Array<SharedMappingEntry> | ConfigBuilder<Array<SharedMappingEntry>>;
   chunks?: boolean;
+  // How core names chunks: `importPrefix` is the bare name they are imported under, `filePrefix`
+  // what their file names start with.
+  chunkNames?: Partial<ChunkNames>;
   skip?: SkipList;
   externals?: string[];
   shareScope?: string;
@@ -88,6 +92,8 @@ export interface NormalizedFederationConfig {
   sharedMappingPackages?: NormalizedSharedMappingPackages;
   skip: PreparedSkipList;
   chunks: boolean;
+  // Defaulted by withNativeFederation, checked by normalize.
+  chunkNames: ChunkNames;
   externals: string[];
   shareScope?: string;
   platform?: 'browser' | 'node';

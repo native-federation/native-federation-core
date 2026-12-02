@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addExternalsToCache,
+  collectInputs,
   collectOutputFiles,
   createFederationCache,
   recordArtifactFiles,
@@ -98,6 +99,24 @@ describe('collectOutputFiles', () => {
     recordArtifactFiles(cache, { mappings: [], exposes: [] });
 
     expect(collectOutputFiles(cache)).toEqual(browser('a.js'));
+  });
+});
+
+// fb.inputs: what the adapter's builder hands syncNfFileWatcher.
+describe('collectInputs', () => {
+  // A mapping and the exposed module that imports it both report the mapping's file.
+  it("lists every bundle's inputs, a file two bundles read once", () => {
+    const cache = createFederationCache('/cache');
+    cache.bundleInputs = {
+      'mapping-bundle': ['/ws/libs/a.ts', '/ws/libs/shared.ts'],
+      'mapping-or-exposed': ['/ws/src/comp.ts', '/ws/libs/shared.ts'],
+    };
+
+    expect(collectInputs(cache)).toEqual([
+      '/ws/libs/a.ts',
+      '/ws/libs/shared.ts',
+      '/ws/src/comp.ts',
+    ]);
   });
 });
 

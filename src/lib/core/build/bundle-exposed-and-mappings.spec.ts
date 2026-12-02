@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as path from 'path';
 
 import { bundleExposedAndMappingsCore } from './bundle-exposed-and-mappings.js';
@@ -7,6 +7,7 @@ import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js';
 import { prepareSkipList } from '../../config/default-skip-list.js';
 import { logger } from '../../utils/logger.js';
+import { integrityForFileCore } from '../../utils/hash.js';
 import { assembleFederationInfo } from './assemble-federation-info.js';
 import type {
   NormalizedFederationConfig,
@@ -14,6 +15,14 @@ import type {
 } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { ArtifactInfo } from '../../domain/core/federation-info.contract.js';
+import type {
+  EntryPoint,
+  ExternalsCacheKey,
+  MappingImportResolver,
+  NFBuildAdapter,
+  NFBuildAdapterOptions,
+  NFBundleOptions,
+} from '../../domain/core/build-adapter.contract.js';
 
 // The chunk files a build wrote: every script that is not an entry.
 const chunkFiles = ({ outputFiles = [], exposes, mappings }: ArtifactInfo) => {
@@ -27,6 +36,33 @@ const chunkFiles = ({ outputFiles = [], exposes, mappings }: ArtifactInfo) => {
 // The chunk an entry imports, by the file name its `@nf-internal` import stands for.
 const importedChunk = (io: ReturnType<typeof createMemoryIo>, entryFile: string) =>
   /@nf-internal\/(chunk-[A-Z2-7]{8})/.exec(io.readText(entryFile))![1] + '.js';
+
+// Core checks that every reported file is in outdir, so the files a fake reports are written to
+// memory.
+const onDisk = (adapter: NFBuildAdapter, io = createMemoryIo()) => ({
+  io,
+  adapter: {
+    ...adapter,
+    async build(...args: Parameters<NFBuildAdapter['build']>) {
+      const result = await adapter.build(...args);
+      for (const { fileName } of result.outputs) {
+        if (!io.exists(fileName)) io.writeText(fileName, 'export {};\n');
+      }
+      return result;
+    },
+  },
+});
+
+// A production build hashes every entry from its bytes, so the fake has to write them.
+const inMemory = () => {
+  const io = createMemoryIo();
+  return { adapter: createFakeBuildAdapter({ io }), io };
+};
+
+// A production entry: `<stem>.<hash>.js`.
+const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const hashed = (stem: string) =>
+  expect.stringMatching(new RegExp(`^${escaped(stem)}\\.[\\w-]{10}\\.js$`));
 
 describe('getMappingVersionCore', () => {
   it('returns the version from the nearest package.json walking up', () => {
@@ -93,6 +129,7 @@ function makeConfig(
     skip: prepareSkipList([]),
     chunks: false,
     externals: [],
+    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
@@ -114,7 +151,7 @@ function makeFedOptions(
     federationConfig: 'federation.config.js',
     tsConfig: 'tsconfig.json',
     dev: true,
-    federationCache: { externals: [], bundlerCache: undefined, cachePath: '/cache' },
+    federationCache: { externals: [], cachePath: '/cache' },
     entryPoints: [],
     ...overrides,
   };
@@ -128,7 +165,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
     const adapter = createFakeBuildAdapter();
 
-    const result = await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), [
+    const result = await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), [
       'rxjs',
     ]);
 
@@ -184,71 +221,184 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     }
   );
 
-  // core#196: output names keep only [A-Za-z0-9_], and file systems may ignore case; without a
-  // hash a dev build writes one file over the other, so the config is warned about up front.
-  describe('output files shared by two entries', () => {
-    afterEach(() => vi.restoreAllMocks());
+  // core#196: output names keep only [A-Za-z0-9_], and a disk may ignore case, so two entries once
+  // shared one file: a dev build served one for both, and a bundle holding both failed.
+  describe('entries whose names collide', () => {
     const pkg = { singleton: true, strictVersion: false, build: 'package' as const };
+    // Each entry's file holds its own name, so a file written over another shows.
+    const build = async (overrides: Partial<NormalizedFederationConfig>, dev: boolean) => {
+      const io = createMemoryIo({ caseInsensitive: true });
+      const adapter = createFakeBuildAdapter({
+        io,
+        contents: fileName => `export const name = '${path.basename(fileName)}';\n`,
+        inputs: () => ['/ws/a.ts'],
+      });
+      const result = await bundleExposedAndMappingsCore(
+        { adapter, io },
+        makeConfig(overrides),
+        makeFedOptions({ dev }),
+        []
+      );
+      const files = [...result.exposes, ...result.mappings].map(e => e.outFileName);
+      return { files, contents: files.map(file => io.readText(`/ws/dist/${file}`)) };
+    };
 
+    // Exposed modules are named first, so a mapping is the one that takes the suffix.
     it.each([
+      [
+        'two exposed keys that differ only in case',
+        { exposes: { './Comp': { file: './a.ts' }, './comp': { file: './b.ts' } } },
+        ['Comp.js', 'comp_2.js'],
+      ],
+      [
+        'two mappings in one bundle that differ only in punctuation',
+        { sharedMappings: { './libs/a': '@a/b-c', './libs/b': '@a/b_c' } },
+        ['_a_b_c.js', '_a_b_c_2.js'],
+      ],
+      [
+        'two mappings in one bundle that differ only in case',
+        { sharedMappings: { './libs/a': 'Foo', './libs/b': 'foo' } },
+        ['Foo.js', 'foo_2.js'],
+      ],
       [
         'two mappings in different bundles',
         {
           sharedMappings: { './libs/a': '@org/a-b/x', './libs/b': '@org/a/b-x' },
           sharedMappingsConfig: { '@org/a-b/x': pkg, '@org/a/b-x': pkg },
         },
-        "shared mapping '@org/a-b/x' and shared mapping '@org/a/b-x' are written as '_org_a_b_x.js'",
+        ['_org_a_b_x.js', '_org_a_b_x_2.js'],
       ],
       [
         'a mapping and an exposed module',
         { sharedMappings: { './libs/utils': 'utils' }, exposes: { './utils': { file: './u.ts' } } },
-        "shared mapping 'utils' and exposed module './utils' are written as 'utils.js'",
+        ['utils.js', 'utils_2.js'],
       ],
       [
-        'names that differ only in case',
+        'a mapping and an exposed module that differ only in case',
         { sharedMappings: { './libs/b': 'button' }, exposes: { './Button': { file: './b.ts' } } },
-        "shared mapping 'button' and exposed module './Button' are written as 'button.js'",
+        ['Button.js', 'button_2.js'],
       ],
-    ])('warns about %s', async (_label, overrides, expected) => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const adapter = createFakeBuildAdapter();
+    ])('gives each its own file: %s', async (_label, overrides, expected) => {
+      const { files, contents } = await build(overrides, true);
 
-      await bundleExposedAndMappingsCore({ adapter }, makeConfig(overrides), makeFedOptions(), []);
-
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining(expected));
+      expect(files).toEqual(expected);
+      expect(new Set(contents).size).toBe(2);
     });
 
-    it('stays quiet without a shared file', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const config = makeConfig({
-        sharedMappings: { './libs/a': '@org/a' },
-        exposes: { './a': { file: './a.ts' } },
+    it('builds two exposed keys that differ only in case in production', async () => {
+      const { files, contents } = await build(
+        { exposes: { './Comp': { file: './a.ts' }, './comp': { file: './b.ts' } } },
+        false
+      );
+
+      expect(new Set(files.map(file => file.toLowerCase())).size).toBe(2);
+      expect(new Set(contents).size).toBe(2);
+    });
+  });
+
+  // Every bundle, split or not, and every output, assets included.
+  it.each([false, true])(
+    'throws on a reported asset missing from outdir (chunks: %s)',
+    async chunks => {
+      const io = createMemoryIo();
+      const adapter = createFakeBuildAdapter({
+        results: () => {
+          io.setFile('/ws/dist/Comp.js', 'export {};\n');
+          return [{ fileName: '/ws/dist/Comp.js' }, { fileName: '/ws/dist/Comp.css' }];
+        },
       });
 
+      await expect(
+        bundleExposedAndMappingsCore(
+          { adapter, io },
+          makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks }),
+          makeFedOptions(),
+          []
+        )
+      ).rejects.toThrow("NFBuildAdapter.build returned '/ws/dist/Comp.css', missing from outdir");
+    }
+  );
+
+  // Dev, so no later read of the entry masks a check that skipped it.
+  it('throws on a reported entry missing from outdir', async () => {
+    const io = createMemoryIo();
+    const adapter = createFakeBuildAdapter({
+      results: () => {
+        io.setFile('/ws/dist/sub/Comp.js', 'export {};\n');
+        return [{ fileName: '/ws/dist/sub/Comp.js', entry: 'Comp.js' }];
+      },
+    });
+
+    await expect(
+      bundleExposedAndMappingsCore(
+        { adapter, io },
+        makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } }),
+        makeFedOptions({ dev: true }),
+        []
+      )
+    ).rejects.toThrow("NFBuildAdapter.build returned '/ws/dist/sub/Comp.js', missing from outdir");
+  });
+
+  // Per bundle, replaced by each build of it; a new cache per `init` starts the record empty.
+  describe('inputs', () => {
+    const config = () =>
+      makeConfig({
+        sharedMappings: { './libs/a': '@org/a' },
+        exposes: { './Comp': { file: './src/comp.ts' } },
+      });
+
+    it('keeps the inputs each bundle reported, rebuilds included', async () => {
+      let round = 0;
+      const adapter = createFakeBuildAdapter({
+        inputs: name => [`/ws/${name}/${round}.ts`, '/ws/libs/shared.ts'],
+      });
+      const fedOptions = makeFedOptions();
+
+      await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, []);
+      expect(fedOptions.federationCache.bundleInputs).toEqual({
+        'mapping-bundle': ['/ws/mapping-bundle/0.ts', '/ws/libs/shared.ts'],
+        'mapping-or-exposed': ['/ws/mapping-or-exposed/0.ts', '/ws/libs/shared.ts'],
+      });
+
+      round = 1;
+      await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, [], ['/ws/x.ts']);
+      expect(fedOptions.federationCache.bundleInputs).toEqual({
+        'mapping-bundle': ['/ws/mapping-bundle/1.ts', '/ws/libs/shared.ts'],
+        'mapping-or-exposed': ['/ws/mapping-or-exposed/1.ts', '/ws/libs/shared.ts'],
+      });
+    });
+
+    // A watcher fed from fb.inputs would miss every save in such a bundle.
+    it('warns once per bundle when a dev build reports no inputs', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const adapter = createFakeBuildAdapter({ inputs: () => [] });
+      const fedOptions = makeFedOptions({ dev: true });
+
+      await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, []);
+      await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, [], ['/ws/x.ts']);
+
+      const messages = warn.mock.calls.map(([m]) => String(m));
+      expect(messages).toEqual([
+        expect.stringContaining("reported no inputs for 'mapping-bundle'"),
+        expect.stringContaining("reported no inputs for 'mapping-or-exposed'"),
+      ]);
+      warn.mockRestore();
+    });
+
+    it('stays quiet about empty inputs in a production build', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const { io } = inMemory();
+      const adapter = createFakeBuildAdapter({ io, inputs: () => [] });
+
       await bundleExposedAndMappingsCore(
-        { adapter: createFakeBuildAdapter() },
-        config,
-        makeFedOptions(),
+        { adapter, io },
+        config(),
+        makeFedOptions({ dev: false }),
         []
       );
 
       expect(warn).not.toHaveBeenCalled();
-    });
-
-    // The names come from the config, which a rebuild reuses: once per full build is enough.
-    it('stays quiet on a rebuild', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const adapter = createFakeBuildAdapter();
-      const config = makeConfig({
-        sharedMappings: { './libs/utils': 'utils' },
-        exposes: { './utils': { file: './u.ts' } },
-      });
-
-      await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
-      warn.mockClear();
-      await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), [], ['/ws/x.ts']);
-
-      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
     });
   });
 
@@ -256,7 +406,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
     const adapter = createFakeBuildAdapter();
 
-    await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
+    await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), []);
 
     expect(adapter.calls.setup.map(c => c.name)).toEqual(['mapping-or-exposed']);
   });
@@ -270,7 +420,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
     const adapter = createFakeBuildAdapter();
 
-    await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
+    await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), []);
 
     expect(adapter.calls.setup.map(c => c.options.outdir)).toEqual(['/ws/dist', '/ws/dist']);
   });
@@ -280,7 +430,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const adapter = createFakeBuildAdapter();
 
     await bundleExposedAndMappingsCore(
-      { adapter },
+      onDisk(adapter),
       config,
       makeFedOptions({ outputPath: '/out/dist' }),
       []
@@ -289,13 +439,49 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(adapter.calls.setup[0]!.options.outdir).toBe('/out/dist');
   });
 
+  // Core keeps `key` and `element` on its own entries, and the adapter gets
+  // copies sorted by outName: a bundler orders a shared chunk's modules by entry order, so config
+  // key order would otherwise move chunk names.
+  it('hands setup copies holding only fileName and outName, sorted by outName', async () => {
+    const config = makeConfig({
+      exposes: {
+        './Zeta': { file: './src/zeta.ts', element: 'x-zeta' },
+        './Alpha': { file: './src/alpha.ts' },
+      },
+      sharedMappings: { '/ws/libs/z': '@org/z', '/ws/libs/a': '@org/a' },
+    });
+    const adapter = createFakeBuildAdapter();
+
+    await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), []);
+
+    expect(adapter.calls.setup.map(c => c.options.entryPoints)).toEqual([
+      [
+        { fileName: '/ws/libs/a', outName: '_org_a.js' },
+        { fileName: '/ws/libs/z', outName: '_org_z.js' },
+      ],
+      [
+        { fileName: path.resolve('/ws', 'src/alpha.ts'), outName: 'Alpha.js' },
+        { fileName: path.resolve('/ws', 'src/zeta.ts'), outName: 'Zeta.js' },
+      ],
+    ]);
+    for (const { options } of adapter.calls.setup) {
+      for (const ep of options.entryPoints)
+        expect(Object.keys(ep)).toEqual(['fileName', 'outName']);
+    }
+  });
+
   // A relative expose was handed over as-is, and the esbuild adapter resolved it against cwd,
   // so a build run from outside the workspace could not find its exposed modules.
   it('hands the adapter exposed entry points resolved against workspaceRoot', async () => {
     const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
     const adapter = createFakeBuildAdapter();
 
-    const result = await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
+    const result = await bundleExposedAndMappingsCore(
+      onDisk(adapter),
+      config,
+      makeFedOptions(),
+      []
+    );
 
     const resolved = path.resolve('/ws', 'src/comp.ts');
     expect(adapter.calls.setup[0]!.options.entryPoints[0]!.fileName).toBe(resolved);
@@ -308,7 +494,12 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({ exposes: { './Comp': { file } } });
     const adapter = createFakeBuildAdapter();
 
-    const result = await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
+    const result = await bundleExposedAndMappingsCore(
+      onDisk(adapter),
+      config,
+      makeFedOptions(),
+      []
+    );
 
     expect(adapter.calls.setup[0]!.options.entryPoints[0]!.fileName).toBe(file);
     expect(result.exposes[0]!.dev).toEqual({ entryPoint: file.replace(/\\/g, '/') });
@@ -324,13 +515,13 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       });
       const adapter = createFakeBuildAdapter();
 
-      await bundleExposedAndMappingsCore({ adapter }, config, makeFedOptions(), []);
+      await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), []);
 
       expect(outNames(adapter)).toEqual(['Comp.js', 'Other.js']);
     });
 
     // Both published adapters emit `path.parse(outName).name`, so './a/Cmp' and './b/Cmp' wrote one
-    // file: esbuild failed the dev build, and a hashed build found no result for the second.
+    // file: the dev build failed, and a hashed build found no result for the second.
     it('gives a second key with the same last segment its own name, in a hashed build', async () => {
       const config = makeConfig({
         exposes: {
@@ -340,27 +531,51 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
           './c/Cmp': { file: './src/d.ts' },
         },
       });
+      const io = createMemoryIo();
       const adapter = createFakeBuildAdapter({
+        io,
         results: () =>
           outNames(adapter).map((outName, i) => ({
             fileName: `/ws/dist/${path.parse(outName).name}-HASH000${i}.js`,
+            entry: outName,
           })),
+        contents: fileName => `export const name = '${path.basename(fileName)}';\n`,
       });
 
       const result = await bundleExposedAndMappingsCore(
-        { adapter },
+        { adapter, io },
         config,
         makeFedOptions({ dev: false }),
         []
       );
 
       // './Cmp_2' does not collide, so it keeps its name and the duplicate skips past it.
-      expect(outNames(adapter)).toEqual(['Cmp.js', 'Cmp_3.js', 'Cmp_2.js', 'Cmp_4.js']);
+      expect(outNames(adapter)).toEqual(['Cmp.js', 'Cmp_2.js', 'Cmp_3.js', 'Cmp_4.js']);
       expect(result.exposes.map(e => [e.key, e.outFileName])).toEqual([
-        ['./a/Cmp', 'Cmp-HASH0000.js'],
-        ['./b/Cmp', 'Cmp_3-HASH0001.js'],
-        ['./Cmp_2', 'Cmp_2-HASH0002.js'],
-        ['./c/Cmp', 'Cmp_4-HASH0003.js'],
+        ['./a/Cmp', hashed('Cmp')],
+        ['./b/Cmp', hashed('Cmp_3')],
+        ['./Cmp_2', hashed('Cmp_2')],
+        ['./c/Cmp', hashed('Cmp_4')],
+      ]);
+    });
+
+    // Equal bytes: a stem cut at the first dot would name both `foo.<hash>.js`.
+    it("gives './foo.bar' and './foo.baz' distinct names in a hashed build", async () => {
+      const config = makeConfig({
+        exposes: { './foo.bar': { file: './src/a.ts' }, './foo.baz': { file: './src/b.ts' } },
+      });
+      const { adapter, io } = inMemory();
+
+      const result = await bundleExposedAndMappingsCore(
+        { adapter, io },
+        config,
+        makeFedOptions({ dev: false }),
+        []
+      );
+
+      expect(result.exposes.map(e => [e.key, e.outFileName])).toEqual([
+        ['./foo.bar', hashed('foo.bar')],
+        ['./foo.baz', hashed('foo.baz')],
       ]);
     });
   });
@@ -371,7 +586,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({ sharedMappings: { './libs/foo': 'foo' } });
 
     const result = await bundleExposedAndMappingsCore(
-      { adapter: createFakeBuildAdapter() },
+      inMemory(),
       config,
       makeFedOptions({ dev: false }),
       []
@@ -379,7 +594,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
     expect(result.mappings[0]).toEqual({
       packageName: 'foo',
-      outFileName: 'foo.js',
+      outFileName: hashed('foo'),
       requiredVersion: '',
       singleton: true,
       strictVersion: false,
@@ -403,7 +618,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
 
     const result = await bundleExposedAndMappingsCore(
-      { adapter: createFakeBuildAdapter() },
+      inMemory(),
       config,
       makeFedOptions({ dev: false }),
       []
@@ -430,7 +645,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
 
     const result = await bundleExposedAndMappingsCore(
-      { adapter: createFakeBuildAdapter() },
+      inMemory(),
       config,
       makeFedOptions({ dev: false }),
       []
@@ -447,7 +662,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       });
 
       const result = await bundleExposedAndMappingsCore(
-        { adapter: createFakeBuildAdapter() },
+        inMemory(),
         config,
         makeFedOptions({ dev: false }),
         []
@@ -556,7 +771,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
 
     const result = await bundleExposedAndMappingsCore(
-      { adapter: createFakeBuildAdapter() },
+      inMemory(),
       config,
       makeFedOptions({ dev: false }),
       []
@@ -606,6 +821,61 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     }
   );
 
+  // Chunks share one flat folder in every mode, so a dev build names them by content too; only
+  // the entries keep their dev names.
+  it('names a chunk chunk-<hash>.js in a dev build, whatever the bundler called it', async () => {
+    const io = createMemoryIo();
+    const adapter = createFakeBuildAdapter({
+      results: () => {
+        io.setFile('/ws/dist/Comp.js', "export * from './576.js';\n");
+        io.setFile('/ws/dist/576.js', 'export const a = 1;\n');
+        return [
+          { fileName: '/ws/dist/Comp.js' },
+          { fileName: '/ws/dist/576.js', kind: 'chunk' as const },
+        ];
+      },
+    });
+
+    const result = await bundleExposedAndMappingsCore(
+      { adapter, io },
+      makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks: true }),
+      makeFedOptions({ dev: true }),
+      []
+    );
+
+    const [chunk] = chunkFiles(result);
+    expect(chunk).toMatch(/^chunk-[A-Z2-7]{8}\.js$/);
+    expect(result.exposes[0]!.outFileName).toBe('Comp.js');
+    expect(io.readText('/ws/dist/Comp.js')).toBe(
+      `export * from '@nf-internal/${chunk!.replace(/\.js$/, '')}';\n`
+    );
+  });
+
+  // A bundler may emit a chunk for a dynamic import although the bundle does not split.
+  it('names and prefixes a reported chunk with chunks off', async () => {
+    const io = createMemoryIo();
+    const adapter = createFakeBuildAdapter({
+      results: () => {
+        io.setFile('/ws/dist/Comp.js', "export const l = () => import('./576.js');\n");
+        io.setFile('/ws/dist/576.js', 'export const a = 1;\n');
+        return [{ fileName: '/ws/dist/Comp.js' }, { fileName: '/ws/dist/576.js' }];
+      },
+    });
+
+    const result = await bundleExposedAndMappingsCore(
+      { adapter, io },
+      makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks: false }),
+      makeFedOptions(),
+      []
+    );
+
+    const [chunk] = chunkFiles(result);
+    expect(chunk).toMatch(/^chunk-[A-Z2-7]{8}\.js$/);
+    expect(io.readText('/ws/dist/Comp.js')).toContain(
+      `import('@nf-internal/${chunk!.slice(0, -3)}')`
+    );
+  });
+
   // A chunk is a non-entry script the adapter reported: an entry, or a file left in the folder by
   // an earlier build, is no chunk and keeps its relative import.
   it('rewrites only the reported chunks of a bundle', async () => {
@@ -634,6 +904,40 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(comp).toContain("import './Other.js';");
     expect(comp).toContain("import './stale-AAAAAAAA.js';");
     expect(comp).toMatch(/from '@nf-internal\/chunk-[A-Z2-7]{8}'/);
+  });
+
+  // A worker is loaded by URL, not imported: reported as an asset, it is neither renamed nor
+  // rewritten, and the entry's reference to it stays as written.
+  it('neither renames nor rewrites a script reported as an asset', async () => {
+    const io = createMemoryIo();
+    const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks: true });
+    const workerText = "import './chunk-AAAAAAAA.js';\n";
+    const adapter = createFakeBuildAdapter({
+      results: () => {
+        io.setFile(
+          '/ws/dist/Comp.js',
+          "export * from './chunk-AAAAAAAA.js';\nnew Worker(new URL('./chunk-WORKER01.js', import.meta.url));\n"
+        );
+        io.setFile('/ws/dist/chunk-WORKER01.js', workerText);
+        io.setFile('/ws/dist/chunk-AAAAAAAA.js', 'export const a = 1;\n');
+        return [
+          { fileName: '/ws/dist/Comp.js' },
+          { fileName: '/ws/dist/chunk-WORKER01.js', kind: 'asset' as const },
+          { fileName: '/ws/dist/chunk-AAAAAAAA.js' },
+        ];
+      },
+    });
+
+    const result = await bundleExposedAndMappingsCore(
+      { adapter, io },
+      config,
+      makeFedOptions(),
+      []
+    );
+
+    expect(result.outputFiles!.map(f => f.fileName)).toContain('chunk-WORKER01.js');
+    expect(io.readText('/ws/dist/chunk-WORKER01.js')).toBe(workerText);
+    expect(io.readText('/ws/dist/Comp.js')).toContain("new URL('./chunk-WORKER01.js'");
   });
 
   it('builds a mapping that asked for its own bundle apart from the rest', async () => {
@@ -861,6 +1165,58 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       expect(names(result.outputFiles).every(f => io.isFile(`/ws/dist/${f}`))).toBe(true);
     });
 
+    // Records and integrity are built from the final names, after the chunks were renamed.
+    it('names production entries <stem>.<hash>.js and publishes and hashes those names', async () => {
+      const io = createMemoryIo();
+
+      const result = await bundleExposedAndMappingsCore(
+        { adapter: chunkedFixture(io), io },
+        chunkedConfig(),
+        makeFedOptions({ dev: false }),
+        []
+      );
+
+      const [comp] = result.exposes.map(e => e.outFileName);
+      const [foo] = result.mappings.map(m => m.outFileName);
+      expect([comp, foo]).toEqual([hashed('Comp'), hashed('foo')]);
+      expect(io.exists('/ws/dist/Comp.js')).toBe(false);
+      expect(io.readText(`/ws/dist/${comp}`)).toMatch(/@nf-internal\/chunk-[A-Z2-7]{8}/);
+      expect(names(result.outputFiles)).toEqual(expect.arrayContaining([comp, `${comp}.map`, foo]));
+      expect(Object.keys(result.integrity!).sort()).toEqual(scripts(result.outputFiles));
+      expect(result.integrity![comp!]).toBe(integrityForFileCore(io, `/ws/dist/${comp}`));
+    });
+
+    // A bundler writes `import("./b.js")` when exposed `./a` lazy-loads exposed `./b`: renamed
+    // after its bytes, b must be imported under its new name, or the remote 404s.
+    it.each([
+      ['a dynamic import', "export const l = () => import('./b.js');\n", 'export {};\n'],
+      ['a static import', "import './b.js';\n", 'export {};\n'],
+      ['a re-export', "export * from './b.js';\n", 'export {};\n'],
+      ['a cycle', "export const l = () => import('./b.js');\n", "import('./a.js');\n"],
+    ])('points %s of another exposed entry at its production name', async (_, aText, bText) => {
+      const io = createMemoryIo();
+      const adapter = createFakeBuildAdapter({
+        results: () => {
+          io.setFile('/ws/dist/a.js', aText);
+          io.setFile('/ws/dist/b.js', bText);
+          return [{ fileName: '/ws/dist/a.js' }, { fileName: '/ws/dist/b.js' }];
+        },
+      });
+
+      const result = await bundleExposedAndMappingsCore(
+        { adapter, io },
+        makeConfig({ exposes: { './a': { file: './src/a.ts' }, './b': { file: './src/b.ts' } } }),
+        makeFedOptions({ dev: false }),
+        []
+      );
+
+      const [a, b] = result.exposes.map(e => e.outFileName);
+      expect([a, b]).toEqual([hashed('a'), hashed('b')]);
+      expect(io.readText(`/ws/dist/${a}`)).toBe(aText.replace('./b.js', `./${b}`));
+      expect(io.readText(`/ws/dist/${b}`)).toBe(bText.replace('./a.js', `./${a}`));
+      expect(io.exists('/ws/dist/b.js')).toBe(false);
+    });
+
     // A CSS import or a file-loader asset leaves a non-script output beside the chunks.
     it('lists an emitted asset but never publishes or hashes it', async () => {
       const io = createMemoryIo();
@@ -1046,11 +1402,79 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const fedOptions = makeFedOptions();
 
     // The full build sets the context up; the fake, like a real adapter, rejects a build without one.
-    await bundleExposedAndMappingsCore({ adapter }, config, fedOptions, []);
-    await bundleExposedAndMappingsCore({ adapter }, config, fedOptions, [], ['/ws/src/x.ts']);
+    await bundleExposedAndMappingsCore(onDisk(adapter), config, fedOptions, []);
+    await bundleExposedAndMappingsCore(onDisk(adapter), config, fedOptions, [], ['/ws/src/x.ts']);
 
     expect(adapter.calls.setup).toHaveLength(1);
     expect(adapter.calls.build.at(-1)!.modifiedFiles).toEqual(['/ws/src/x.ts']);
+  });
+
+  // One resolver per cache, which normalize creates on every init, and one session per run.
+  describe('the mapping resolver', () => {
+    const mapped = () =>
+      makeConfig({
+        exposes: { './Comp': { file: './src/comp.ts' } },
+        sharedMappings: { '/ws/libs/a/index.ts': '@org/a', '/ws/libs/b/index.ts': '@org/b' },
+        sharedMappingsConfig: {
+          '@org/b': { singleton: true, strictVersion: false, build: 'separate' },
+        },
+      });
+
+    it('hands every mapping and exposed bundle the one resolver core holds', async () => {
+      const adapter = createFakeBuildAdapter();
+      const fedOptions = makeFedOptions();
+
+      await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, []);
+
+      const resolvers = adapter.calls.setup.map(c => c.options.resolveMappingImport);
+      expect(adapter.calls.setup.map(c => c.options.kind)).toEqual([
+        'mapping',
+        'mapping',
+        'exposed',
+      ]);
+      expect(resolvers[0]).toBeTypeOf('function');
+      expect(new Set(resolvers)).toEqual(new Set([fedOptions.federationCache.mappingResolver]));
+    });
+
+    it('passes none when nothing is mapped', async () => {
+      const adapter = createFakeBuildAdapter();
+      const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
+      const fedOptions = makeFedOptions();
+
+      await bundleExposedAndMappingsCore(onDisk(adapter), config, fedOptions, []);
+
+      expect(adapter.calls.setup[0]!.options.resolveMappingImport).toBeUndefined();
+      expect(fedOptions.federationCache.mappingResolver).toBeUndefined();
+    });
+
+    it('keeps the resolver on a rebuild and starts its session anew on every run', async () => {
+      const adapter = createFakeBuildAdapter();
+      const fedOptions = makeFedOptions();
+      await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, []);
+      const resolver = fedOptions.federationCache.mappingResolver!;
+      const reset = vi.spyOn(resolver, 'reset');
+
+      await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, [], ['/ws/x.ts']);
+      await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, [], ['/ws/x.ts']);
+
+      expect(fedOptions.federationCache.mappingResolver).toBe(resolver);
+      expect(reset).toHaveBeenCalledTimes(2);
+    });
+
+    // A full build sets every context up again with the same function; its session still starts
+    // anew. The cache, and with it the resolver, is new on every init.
+    it('hands a later full build the same resolver, reset', async () => {
+      const adapter = createFakeBuildAdapter();
+      const fedOptions = makeFedOptions();
+
+      await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, []);
+      const resolver = fedOptions.federationCache.mappingResolver!;
+      const reset = vi.spyOn(resolver, 'reset');
+      await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, []);
+
+      expect(adapter.calls.setup.at(-1)!.options.resolveMappingImport).toBe(resolver);
+      expect(reset).toHaveBeenCalledOnce();
+    });
   });
 
   it('throws before invoking the adapter when the signal is already aborted', async () => {
@@ -1060,7 +1484,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
     await expect(
       bundleExposedAndMappingsCore(
-        { adapter },
+        onDisk(adapter),
         makeConfig(),
         makeFedOptions(),
         [],
@@ -1126,11 +1550,11 @@ describe('mapping output without declared packages', () => {
         'mapping-bundle',
         true,
         [
-          '_shared_components_table.js',
-          '_shared_components_collapse.js',
+          '_org_b_extra.js',
           '_org_lib.js',
           '_org_lib_testing.js',
-          '_org_b_extra.js',
+          '_shared_components_collapse.js',
+          '_shared_components_table.js',
         ],
       ],
       ['mapping-org_b', true, ['_org_b.js']],
@@ -1264,11 +1688,11 @@ describe('mapping output with declared packages', () => {
         'mapping-bundle',
         true,
         [
-          '_shared_components_table.js',
-          '_shared_components_collapse.js',
           '_org_lib.js',
           '_org_lib_testing.js',
           '_org_library.js',
+          '_shared_components_collapse.js',
+          '_shared_components_table.js',
         ],
       ],
     ]);
@@ -1278,13 +1702,19 @@ describe('mapping output with declared packages', () => {
     const { info } = await build();
 
     expect(info.shared.map(s => ('entries' in s ? [s.packageName, s.entries] : s))).toEqual([
-      ['@shared/components/table', { '@shared/components/table': '_shared_components_table.js' }],
+      [
+        '@shared/components/table',
+        { '@shared/components/table': hashed('_shared_components_table') },
+      ],
       [
         '@shared/components/collapse',
-        { '@shared/components/collapse': '_shared_components_collapse.js' },
+        { '@shared/components/collapse': hashed('_shared_components_collapse') },
       ],
-      ['@org/lib', { '@org/lib': '_org_lib.js', '@org/lib/testing': '_org_lib_testing.js' }],
-      ['@org/library', { '@org/library': '_org_library.js' }],
+      [
+        '@org/lib',
+        { '@org/lib': hashed('_org_lib'), '@org/lib/testing': hashed('_org_lib_testing') },
+      ],
+      ['@org/library', { '@org/library': hashed('_org_library') }],
     ]);
   });
 
@@ -1327,7 +1757,7 @@ describe('mapping output with declared packages', () => {
           '@org/lib',
           '~1.0.0',
           '1.0.0',
-          { '@org/lib': '_org_lib.js', '@org/lib/testing': '_org_lib_testing.js' },
+          { '@org/lib': hashed('_org_lib'), '@org/lib/testing': hashed('_org_lib_testing') },
         ],
       ]);
       expect(warn).not.toHaveBeenCalled();
@@ -1348,5 +1778,68 @@ describe('mapping output with declared packages', () => {
         1
       );
     });
+  });
+});
+
+// Type-level rows: `pnpm typecheck` enforces them; vitest only runs empty bodies.
+describe('per-bundle options types', () => {
+  it('hold what one bundle needs and nothing else', () => {
+    expectTypeOf<keyof NFBundleOptions>().toEqualTypeOf<
+      | 'kind'
+      | 'entryPoints'
+      | 'external'
+      | 'resolveMappingImport'
+      | 'outdir'
+      | 'chunks'
+      | 'platform'
+    >();
+    expectTypeOf<keyof EntryPoint>().toEqualTypeOf<'fileName' | 'outName'>();
+    expectTypeOf<NFBundleOptions['external']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<NFBundleOptions['platform']>().toEqualTypeOf<'browser' | 'node' | undefined>();
+    expectTypeOf<Parameters<NFBuildAdapter['setup']>[1]>().toEqualTypeOf<NFBundleOptions>();
+  });
+
+  // Core owns the resolver's lifetime, so the adapter's type has no reset().
+  it('pass the mapping resolver as a call signature only', () => {
+    expectTypeOf<NFBundleOptions['resolveMappingImport']>().toEqualTypeOf<
+      MappingImportResolver | undefined
+    >();
+    expectTypeOf<MappingImportResolver>().toEqualTypeOf<
+      (importedFile: string, importerFile: string) => string | null
+    >();
+    expectTypeOf<MappingImportResolver>().not.toHaveProperty('reset');
+  });
+
+  // The adapter holds compile context and its bundler cache; core's cache is its own.
+  it('drop the run facts, the deprecated flags, the mapped paths and the cache', () => {
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('tsConfigPath');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('dev');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('watch');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('mappedPaths');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('isMappingOrExposed');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('optimizedMappings');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('cache');
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('bundlerCache');
+    // Core names every file by content itself.
+    expectTypeOf<NFBundleOptions>().not.toHaveProperty('hash');
+    expectTypeOf<EntryPoint>().not.toHaveProperty('key');
+  });
+
+  // A type change only: a plain-JS adapter without one still builds, keyed by core alone.
+  it('require the adapter to declare its externals cache key', () => {
+    expectTypeOf<NFBuildAdapter['externalsCacheKey']>().toEqualTypeOf<ExternalsCacheKey>();
+  });
+
+  it('keep NFBuildAdapterOptions as an alias', () => {
+    expectTypeOf<NFBuildAdapterOptions>().toEqualTypeOf<NFBundleOptions>();
+    const options: NFBundleOptions = {
+      kind: 'shared',
+      entryPoints: [],
+      external: [],
+      outdir: '/out',
+      // @ts-expect-error The mapping resolver replaces the mapped paths.
+      mappedPaths: {},
+    };
+    void options;
   });
 });
