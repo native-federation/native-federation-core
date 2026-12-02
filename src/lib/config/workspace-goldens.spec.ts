@@ -1,59 +1,96 @@
-// The workspace-graph golden: what the sheriff backing answers, from real sheriff runs over
-// SHERIFF_WORKSPACE, as canonical JSON with posix paths relative to the workspace root. It is a
-// sheriff reference, not a navigator contract: edges come in sheriff's grouping order (resolved,
-// then packages), sheriff drops require() and asset imports, and the file list belongs to the walk.
-// contract/03 PR b2 compares the edge sets and names those differences.
+// The workspace-graph golden: what sheriff answered over SHERIFF_WORKSPACE, frozen as canonical JSON
+// with posix paths relative to the workspace root (recorded before contract/03 PR b2 removed
+// sheriff). The navigator is held to it as per-file edge sets: sheriff grouped resolved imports
+// before packages and dropped require(), asset imports and `/// <reference>` directives, so those
+// differences are named below and any other one fails. The walk is held to its file order.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { getProjectData } from '@sheriff-arch/sheriff-core';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { sheriffImports } from './discovery/sheriff-imports.js';
 import { writeSheriffWorkspace } from './__test-helpers__/sheriff-workspace.js';
-import { canonical, GOLDENS, relativeTo } from './__test-helpers__/goldens.js';
+import { relativeTo } from './__test-helpers__/goldens.js';
+import { walkImports } from './discovery/walk-imports.js';
+import { createTypescriptNavigator } from '../typescript/navigator.js';
+import { nodeIo } from '../utils/io/node-io-adapter.js';
+import type { ImportEdge, ModuleNavigator } from '../domain/core/providers.contract.js';
+import { fileURLToPath } from 'url';
+
+type Edge = Omit<ImportEdge, 'kind'>;
+type Golden = Record<
+  'main, then other' | 'other, then main',
+  { files: string[]; imports: Record<string, Edge[]> }
+>;
+
+const golden = JSON.parse(
+  fs.readFileSync(
+    fileURLToPath(
+      new URL('./__test-helpers__/discovery-goldens/workspace-graph.json', import.meta.url)
+    ),
+    'utf-8'
+  )
+) as Golden;
 
 describe('workspace-graph golden', () => {
   let root: string;
   let dispose: () => void;
+  let navigator: ModuleNavigator;
 
   beforeAll(() => {
     ({ root, dispose } = writeSheriffWorkspace(fs, os.tmpdir(), 'nf-workspace-golden-'));
+    navigator = createTypescriptNavigator(nodeIo, {
+      workspaceRoot: root,
+      aliasSource: path.join(root, 'tsconfig.json'),
+      tsConfig: null,
+    });
   });
 
   afterAll(() => dispose());
 
-  // Entry orders: the file list is ordered, because the first importer wins downstream.
-  const FIXTURES: Record<string, string[]> = {
+  const ENTRIES: Record<keyof Golden, string[]> = {
     'main, then other': ['src/main.ts', 'src/other.ts'],
     'other, then main': ['src/other.ts', 'src/main.ts'],
   };
 
-  // The file list in merge order, and every file's edges in the order imports() answers them.
-  function graphOf(entries: string[]) {
-    const rel = relativeTo(root);
-    const workspace = sheriffImports(
-      getProjectData,
-      root,
-      entries.map(e => path.join(root, e))
-    );
-    const files = workspace.files.map(({ file }) => file);
-    return {
-      files: files.map(rel),
-      imports: Object.fromEntries(
-        files.map(file => [
-          rel(file),
-          workspace
-            .imports(file)
-            .map(e => ({ specifier: e.specifier, file: e.file && rel(e.file) })),
-        ])
-      ),
-    };
-  }
+  const key = (e: Edge) => `${e.specifier} -> ${e.file}`;
 
-  it('answers each scanned file with its import edges', async () => {
-    const golden = Object.fromEntries(
-      Object.entries(FIXTURES).map(([name, entries]) => [name, graphOf(entries)])
-    );
-    await expect(canonical(golden)).toMatchFileSnapshot(`${GOLDENS}/workspace-graph.json`);
+  it.each(Object.keys(ENTRIES) as (keyof Golden)[])(
+    'walks the files in sheriff’s order: %s',
+    name => {
+      const rel = relativeTo(root);
+      const walked = walkImports(
+        nodeIo,
+        navigator,
+        ENTRIES[name].map(entry => path.join(root, entry)),
+        { aliases: navigator.aliases() }
+      );
+      expect([...walked.keys()].map(rel)).toEqual(golden[name].files);
+    }
+  );
+
+  it('reports sheriff’s edges per file, plus require(), asset and directive edges', () => {
+    const rel = relativeTo(root);
+    const scope = { aliases: navigator.aliases() };
+    const missing: string[] = [];
+    const extra: string[] = [];
+    for (const [file, edges] of Object.entries(golden['main, then other'].imports)) {
+      const actual = navigator
+        .imports(path.join(root, file), scope)
+        .map(e => ({ ...e, file: e.file && rel(e.file) }));
+      const actualKeys = new Set(actual.map(key));
+      const goldenKeys = new Set(edges.map(key));
+      for (const e of edges) if (!actualKeys.has(key(e))) missing.push(`${file}: ${key(e)}`);
+      for (const e of actual)
+        if (!goldenKeys.has(key(e))) extra.push(`${file}: ${e.kind} ${key(e)}`);
+    }
+
+    expect(missing).toEqual([]);
+    expect(extra).toEqual([
+      'libs/kit/index.ts: asset pkg-a/config.json -> null',
+      'libs/ui/index.ts: asset @org/kit/theme.json -> null',
+      'libs/ui/index.ts: asset pkg-a/config.json -> null',
+      'src/main.ts: asset pkg-a/styles.css -> null',
+      'src/main.ts: value cjs-pkg -> null',
+      'src/other.ts: type node -> null',
+    ]);
   });
 });

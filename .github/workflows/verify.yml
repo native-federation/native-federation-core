@@ -41,7 +41,7 @@ jobs:
           CI: true
 
       # Last, since it rewrites package.json and the lockfile. The floor is read from the
-      # typescript range, so the two cannot drift; sheriff takes typescript as a peer and gets it too.
+      # typescript range, so the two cannot drift.
       - name: Typecheck and test OK on the lowest supported TypeScript
         run: |
           FLOOR=$(node -p "require('./package.json').dependencies.typescript.match(/^>=(\\d+\\.\\d+)/)[1]")

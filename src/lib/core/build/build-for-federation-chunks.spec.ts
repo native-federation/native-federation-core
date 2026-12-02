@@ -18,6 +18,7 @@ import { setBuildAdapter } from './build-adapter.js';
 import { buildForFederation } from './build-for-federation.js';
 import { rebuildForFederation } from './rebuild-for-federation.js';
 import { toChunkImport } from '../../domain/core/chunk.js';
+import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
 
 // The real build path, unmocked from the plan to remoteEntry.json on disk: only the bundler is
 // faked. It writes what esbuild would, relative `./chunk-*.js` imports between its own files, and
@@ -154,7 +155,10 @@ function makeFedOptions(): NormalizedFederationOptions {
     outputPath: 'dist',
     federationConfig: 'federation.config.js',
     entryPoints: [],
-    federationCache: createFederationCache(path.join(workspaceRoot, '.cache')),
+    federationCache: {
+      ...createFederationCache(path.join(workspaceRoot, '.cache')),
+      ...typescriptInstances(nodeIo),
+    },
   };
 }
 
@@ -468,7 +472,10 @@ describe('buildForFederation — published chunk closures', () => {
     // bundle assignment the projection reads.
     let legs = 0;
     async function buildLeg(overrides: Partial<NormalizedFederationOptions>) {
-      const federationCache = createFederationCache(path.join(workspaceRoot, `.cache-${legs++}`));
+      const federationCache = {
+        ...createFederationCache(path.join(workspaceRoot, `.cache-${legs++}`)),
+        ...typescriptInstances(nodeIo),
+      };
       const fedOptions = { ...makeFedOptions(), federationCache, ...overrides };
       const out = path.join(workspaceRoot, fedOptions.outputPath);
       fs.mkdirSync(out, { recursive: true });

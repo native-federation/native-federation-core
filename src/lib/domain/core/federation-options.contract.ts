@@ -1,4 +1,5 @@
 import type { FederationCache } from './federation-cache.contract.js';
+import type { ModuleAnalysis, ModuleNavigator, ProviderContext } from './providers.contract.js';
 
 // An adapter's own options type holds one of these; it never extends it.
 export interface NFAdapterOptions {
@@ -16,12 +17,23 @@ export interface NFAdapterOptions {
   buildNotificationsEndpoint?: string;
   /** @deprecated Pass the folder as `projectPath` to `fromPackageJson`. */
   packageJson?: string;
+  /**
+   * Called at most once per normalize, only when needed: when the tsconfig paths are read or
+   * unused shared dependencies are pruned.
+   */
+  navigator?: (ctx: ProviderContext) => Promise<ModuleNavigator>;
+  /** Called at most once per normalize, only when a shared mapping is published. */
+  analysis?: (ctx: ProviderContext) => Promise<ModuleAnalysis>;
 }
 
 /** @deprecated Renamed to `NFAdapterOptions`. */
 export type FederationOptions = NFAdapterOptions;
 
-export interface NormalizedFederationOptions extends Omit<NFAdapterOptions, 'cacheRoot'> {
+// The providers' instances live on the federationCache.
+export interface NormalizedFederationOptions extends Omit<
+  NFAdapterOptions,
+  'cacheRoot' | 'navigator' | 'analysis'
+> {
   // Its cachePath is `<cacheRoot>/<name>`.
   federationCache: FederationCache;
   entryPoints: string[];

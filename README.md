@@ -63,6 +63,7 @@ Then wrap your own build with the three `federationBuilder` calls:
 ```js
 import * as esbuild from 'esbuild';
 import { federationBuilder } from '@softarc/native-federation';
+import { typescriptAnalysis, typescriptNavigator } from '@softarc/native-federation/typescript';
 import { esBuildAdapter } from '@softarc/native-federation-esbuild';
 
 const fb = await federationBuilder.init({
@@ -71,6 +72,9 @@ const fb = await federationBuilder.init({
     outputPath: 'dist/mfe1',
     tsConfig: 'tsconfig.json',
     federationConfig: 'mfe1/federation.config.js',
+    // Read tsconfig paths, imports and exports with TypeScript
+    navigator: typescriptNavigator,
+    analysis: typescriptAnalysis,
   },
   adapter: esBuildAdapter,
 });

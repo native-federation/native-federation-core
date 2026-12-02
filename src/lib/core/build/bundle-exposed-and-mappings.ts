@@ -106,7 +106,7 @@ export async function bundleExposedAndMappingsCore(
   // A rebuild calls build without setup, so a context keeps the resolver it was set up with; each
   // run starts its session anew. See docs/architecture/mapping-imports.md.
   const cache = fedOptions.federationCache;
-  cache.mappingResolver ??= mappingImportResolverFor(config.sharedMappings, io);
+  cache.mappingResolver ??= mappingImportResolverFor(config.sharedMappings, io, cache);
   const resolveMappingImport = cache.mappingResolver;
   resolveMappingImport?.reset();
 

@@ -23,6 +23,8 @@ import type {
   NFBuildAdapterOptions,
   NFBundleOptions,
 } from '../../domain/core/build-adapter.contract.js';
+import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
+import { nodeIo } from '../../utils/io/node-io-adapter.js';
 
 // The chunk files a build wrote: every script that is not an entry.
 const chunkFiles = ({ outputFiles = [], exposes, mappings }: ArtifactInfo) => {
@@ -150,7 +152,7 @@ function makeFedOptions(
     federationConfig: 'federation.config.js',
     tsConfig: 'tsconfig.json',
     dev: true,
-    federationCache: { externals: [], cachePath: '/cache' },
+    federationCache: { externals: [], cachePath: '/cache', ...typescriptInstances(nodeIo) },
     entryPoints: [],
     ...overrides,
   };

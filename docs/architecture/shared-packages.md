@@ -44,6 +44,12 @@
 - With `ignoreUnusedDeps` (the default), only the entry points the build reaches are published.
   A shared package nothing reaches is dropped; `keepAll` keeps every entry point of one that is
   still reached.
+- The import scan walks the navigator's imports from the entry points, and from each package it
+  reaches. A bare import resolves as the build's tsconfig resolves it (`baseUrl`, package.json
+  `imports`), with the alias file's `paths`. One that resolves into an installed package, or not
+  at all, marks its package used, whether it is a value or a type import, a `/// <reference>`
+  directive, `require()` or one the compiler injects (`tslib`, `<jsxImportSource>/jsx-runtime`);
+  an asset import (`'pkg/theme.css'`) never does.
 - Which install of a package the import scan reads: see
   [Package resolution](package-resolution.md#which-install-the-unused-dependency-scan-reads).
 - `preload: true` on a shared package is published on its record as `preload`. Like any config

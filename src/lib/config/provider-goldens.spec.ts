@@ -1,7 +1,7 @@
 // Goldens of the discovery seams v5 moves behind ModuleNavigator and ModuleAnalysis: what each seam
 // answers over a curated set of fixture trees, as canonical JSON with posix paths relative to the
-// fixture root. The v5 provider is checked against these files; a diff is reviewed like the
-// public-api snapshot.
+// fixture root. The ./typescript providers are checked against these files, read as input; a change
+// to one is edited by hand and reviewed like the public-api snapshot.
 //
 // A binding id is opaque: equal means the same binding, and only within one session. The golden
 // shows ids as per-fixture ordinals (b1, b2, ...) numbered in file, surface and name order, so it
@@ -10,19 +10,28 @@
 // Fixtures are copies of existing spec rows (named after them), kept here so those specs stay
 // untouched:
 // - aliases: the "resolves paths the way TypeScript does" rows of mapped-paths.spec.ts.
-// - package edges: the trees of get-external-imports.spec.ts.
-// - analysis: the mappingExportNames rows of mapping-imports.spec.ts, plus the cases where a string
-//   binding id could merge or split what compiler symbol identity keeps apart.
+// - package edges: the trees of get-external-imports.spec.ts (discovery/walk-imports.spec.ts since
+//   contract/03 PR b2).
+// - analysis: the mappingExportNames rows of mapping-imports.spec.ts (src/lib/typescript/
+//   analysis.spec.ts since contract/03 PR b2), plus the cases where a string binding id could merge
+//   or split what compiler symbol identity keeps apart.
 import { describe, expect, it } from 'vitest';
+import * as fs from 'fs';
 import * as path from 'path';
-import { readAliases } from './mapped-paths.js';
-import { parseImports } from './get-external-imports.js';
-import { createAnalysisSession } from './mapping-imports.js';
+import { fileURLToPath } from 'url';
+import { createTypescriptNavigator } from '../typescript/navigator.js';
+import { createTypescriptAnalysis } from '../typescript/analysis.js';
+import { walkImports } from './discovery/walk-imports.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import type { BindingId } from '../domain/core/providers.contract.js';
-import type { ScannedEdge } from './discovery/provider-shapes.js';
+import type { BindingId, ImportEdge } from '../domain/core/providers.contract.js';
 import { canonical, GOLDENS, relativeTo } from './__test-helpers__/goldens.js';
+
+// Input, not a snapshot: the providers are held to the 4.x answers, and `-u` never rewrites them.
+const readGolden = (name: string): unknown =>
+  JSON.parse(
+    fs.readFileSync(fileURLToPath(new URL(`${GOLDENS}/${name}`, import.meta.url)), 'utf-8')
+  );
 
 describe('alias golden', () => {
   const ROOT = path.resolve('/ws');
@@ -119,12 +128,43 @@ describe('alias golden', () => {
       io: writeTsConfig({ '@x': ['', 'x/index.ts'], '@lone': [''] }),
       tsConfig: TSCONFIG,
     },
+    // Recorded before contract/03 PR b2 moved the reader out of core: mapped-paths.spec.ts rows
+    // the golden lacked.
+    'reads no aliases from a tsconfig without paths': {
+      io: createMemoryIo().setFile(TSCONFIG, JSON.stringify({ compilerOptions: {} })),
+      tsConfig: TSCONFIG,
+    },
+    'throws on a tsconfig that is not JSONC': {
+      io: createMemoryIo().setFile(TSCONFIG, '{ "compilerOptions": '),
+      tsConfig: TSCONFIG,
+    },
+    'reads JSONC, with comments and trailing commas': {
+      io: createMemoryIo().setFile(
+        TSCONFIG,
+        `{
+          // a comment
+          "compilerOptions": { "paths": { "@a": ["a/index.ts",], }, },
+        }`
+      ),
+      tsConfig: TSCONFIG,
+    },
+    'drops a target that is not a string': {
+      io: createMemoryIo().setFile(
+        TSCONFIG,
+        JSON.stringify({ compilerOptions: { paths: { '@a': [42, 'a/index.ts'] } } })
+      ),
+      tsConfig: TSCONFIG,
+    },
   };
 
   // Only the head of a failure is recorded: the diagnostic text after it is TypeScript's.
   function aliasesOf({ io, tsConfig }: { io: MemoryIo; tsConfig: string }): unknown {
     try {
-      const aliases = readAliases(io, tsConfig);
+      const aliases = createTypescriptNavigator(io, {
+        workspaceRoot: ROOT,
+        aliasSource: tsConfig,
+        tsConfig: null,
+      }).aliases();
       return Object.fromEntries(
         Object.entries(aliases).map(([k, targets]) => [k, targets.map(rel)])
       );
@@ -134,13 +174,15 @@ describe('alias golden', () => {
     }
   }
 
-  it('reads every pattern with all of its targets', async () => {
+  it('reads every pattern with all of its targets', () => {
     const golden = Object.fromEntries(
       Object.entries(FIXTURES).map(([name, fixture]) => [name, aliasesOf(fixture)])
     );
-    await expect(canonical(golden)).toMatchFileSnapshot(`${GOLDENS}/aliases.json`);
+    expect(JSON.parse(canonical(golden))).toEqual(readGolden('aliases.json'));
   });
 });
+
+type Edge = Omit<ImportEdge, 'kind'>;
 
 describe('package-edge golden', () => {
   const ROOT = path.resolve('/proj');
@@ -207,27 +249,45 @@ describe('package-edge golden', () => {
       io: createMemoryIo(),
       entry: 'missing.ts',
     },
+    // A built package ships declarations beside its scripts; the edge names the script.
+    'follows a script, not the declaration file beside it': {
+      io: createMemoryIo()
+        .setFile(f('entry.js'), `export * from './lib.js'; import './util';`)
+        .setFile(f('lib.js'), `import 'lib-dep';`)
+        .setFile(f('lib.d.ts'), `export declare const x: number;`)
+        .setFile(f('util.js'), `import 'util-dep';`)
+        .setFile(f('util.d.ts'), `export {};`),
+      entry: 'entry.js',
+    },
   };
 
-  // Every file reachable from the entry -> its edges, in the order the file declares them.
-  function edgesOf({ io, entry }: { io: MemoryIo; entry: string }): Record<string, ScannedEdge[]> {
-    const graph: Record<string, ScannedEdge[]> = {};
+  // Every file reachable from the entry -> its edges, in the order the file declares them. The
+  // golden predates edge kinds, so they are left out.
+  function edgesOf({ io, entry }: { io: MemoryIo; entry: string }): Record<string, Edge[]> {
+    const navigator = createTypescriptNavigator(io, {
+      workspaceRoot: ROOT,
+      aliasSource: null,
+      tsConfig: null,
+    });
+    const graph: Record<string, Edge[]> = {};
     const queue = [f(entry)];
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
       const file = resolveModuleFile(io, next);
       if (!file || rel(file) in graph) continue;
-      const edges = parseImports(io, file);
+      const edges = navigator
+        .imports(file, { aliases: {} })
+        .map(({ specifier, file }) => ({ specifier, file }));
       graph[rel(file)] = edges.map(e => ({ ...e, file: e.file && rel(e.file) }));
       for (const edge of edges) if (edge.file) queue.push(edge.file);
     }
     return graph;
   }
 
-  it('parses each reachable package file into import edges', async () => {
+  it('parses each reachable package file into import edges', () => {
     const golden = Object.fromEntries(
       Object.entries(FIXTURES).map(([name, fixture]) => [name, edgesOf(fixture)])
     );
-    await expect(canonical(golden)).toMatchFileSnapshot(`${GOLDENS}/package-edges.json`);
+    expect(JSON.parse(canonical(golden))).toEqual(readGolden('package-edges.json'));
   });
 });
 
@@ -447,7 +507,7 @@ describe('analysis golden', () => {
       },
       roots: ['index.ts', 'eq3.ts'],
     },
-    "a package's .d.ts answers `export * from '<pkg>'`": {
+    "D31: `export * from '<pkg>'` declines though the package's .d.ts is installed": {
       files: {
         'index.ts': `export * from 'pkg'; export { P as Q } from 'pkg';`,
         'node_modules/pkg/package.json': JSON.stringify({ name: 'pkg', types: 'index.d.ts' }),
@@ -518,18 +578,29 @@ describe('analysis golden', () => {
     },
   };
 
-  // Per file: both surfaces as name -> binding id, and whether the roots reach it. `carries` is the
-  // rewrite test of createMappingImportResolverCore: per entry, per target, the names of the
-  // target's complete surface that the entry's surface binds to the same binding. Pairs that share
-  // no name are left out.
+  // Per file: both surfaces as name -> binding id, its import edges, and whether the roots reach
+  // it (core's walk over those edges). `carries` is the rewrite test of
+  // createMappingImportResolverCore: per entry, per target, the names of the target's complete
+  // surface that the entry's surface binds to the same binding. Pairs that share no name are left
+  // out.
   function analysisOf({ files, roots, aliases = {} }: Fixture): unknown {
     const io = createMemoryIo();
     for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
-    const session = createAnalysisSession(
-      io,
-      roots.map(f),
-      Object.fromEntries(Object.entries(aliases).map(([k, targets]) => [k, targets.map(f)]))
+    const scope = {
+      aliases: Object.fromEntries(
+        Object.entries(aliases).map(([k, targets]) => [k, targets.map(f)])
+      ),
+    };
+    const navigator = createTypescriptNavigator(io, {
+      workspaceRoot: ROOT,
+      aliasSource: null,
+      tsConfig: null,
+    });
+    const session = createTypescriptAnalysis(io).session(roots.map(f), (specifier, fromFile) =>
+      navigator.resolve(specifier, fromFile, scope)
     );
+    const reached = new Set(walkImports(io, navigator, roots.map(f), scope).keys());
+    const rel = relativeTo(ROOT);
     const ordinals = new Map<BindingId, string>();
     const ordinal = (id: BindingId) => {
       if (!ordinals.has(id)) ordinals.set(id, `b${ordinals.size + 1}`);
@@ -568,17 +639,24 @@ describe('analysis golden', () => {
       exports: Object.fromEntries(
         surfaces.map(({ file, complete, partial }) => [
           file,
-          { complete: show(complete), partial: show(partial), reaches: session.reaches(f(file)) },
+          {
+            complete: show(complete),
+            partial: show(partial),
+            imports: navigator
+              .imports(f(file), scope)
+              .map(e => ({ ...e, file: e.file && rel(e.file) })),
+            reaches: reached.has(f(file)),
+          },
         ])
       ),
       carries,
     };
   }
 
-  it('answers each file with its export surfaces keyed by binding', async () => {
+  it('answers each file with its export surfaces keyed by binding', () => {
     const golden = Object.fromEntries(
       Object.entries(FIXTURES).map(([name, fixture]) => [name, analysisOf(fixture)])
     );
-    await expect(canonical(golden)).toMatchFileSnapshot(`${GOLDENS}/analysis.json`);
+    expect(JSON.parse(canonical(golden))).toEqual(readGolden('analysis.json'));
   });
 });

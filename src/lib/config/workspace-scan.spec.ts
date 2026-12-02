@@ -1,13 +1,17 @@
-// The unused-dependency scan on a real sheriff run. Every other spec feeds canned ProjectData, so
-// these rows are the only ones that pin what sheriff itself reports and how core reads it.
+// The unused-dependency scan on a real disk through the ./typescript navigator. Every other spec
+// feeds a canned scan, so these rows are the only ones that pin what the walk reports and how core
+// reads it.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { getUsedDependenciesFactory } from './get-used-dependencies.js';
+import { getUsedDependenciesFactoryCore } from './get-used-dependencies.js';
+import { createTypescriptNavigator } from '../typescript/navigator.js';
+import { nodeIo } from '../utils/io/node-io-adapter.js';
+import { sharedPackageJsonRepository } from '../utils/package/package-info.js';
 import { writeSheriffWorkspace } from './__test-helpers__/sheriff-workspace.js';
 
-describe('workspace scan on a real sheriff run', () => {
+describe('workspace scan on a real disk', () => {
   let root: string;
   let dispose: () => void;
   let sharedMappings: Record<string, string>;
@@ -24,14 +28,26 @@ describe('workspace scan on a real sheriff run', () => {
   afterAll(() => dispose());
 
   const scan = (...entries: string[]) =>
-    getUsedDependenciesFactory(root, entries)({ sharedMappings });
+    getUsedDependenciesFactoryCore(
+      {
+        io: nodeIo,
+        repo: sharedPackageJsonRepository,
+        navigator: createTypescriptNavigator(nodeIo, {
+          workspaceRoot: root,
+          aliasSource: path.join(root, 'tsconfig.json'),
+          tsConfig: null,
+        }),
+      },
+      root,
+      entries
+    )({ sharedMappings });
 
-  // Installed (pkg-a) and missing (missing-pkg) packages both count; sheriff does not report
-  // require(), so cjs-pkg is not used.
-  it('collects packages from static, type-only and dynamic imports, not from require()', () => {
+  // Installed (pkg-a) and missing (missing-pkg) packages both count.
+  it('D32: collects packages from static, type-only and dynamic imports, and from require()', () => {
     expect([...scan('src/main.ts').external]).toEqual([
       'pkg-a',
       'missing-pkg',
+      'cjs-pkg',
       'shared-pkg',
       'lazy-pkg',
     ]);
@@ -45,8 +61,7 @@ describe('workspace scan on a real sheriff run', () => {
     });
   });
 
-  // sheriff drops these subpaths for their extension; the backfill reads them from the source of
-  // files inside a mapping only, and never as packages.
+  // Asset edges: reported from files inside a mapping only, and never as packages (G4).
   it('reports .json and .css subpaths only from inside a mapping, never as external', () => {
     const used = scan('src/main.ts');
 
@@ -61,23 +76,28 @@ describe('workspace scan on a real sheriff run', () => {
   });
 
   // The per-entry results are merged in entry order; a file both entries reach keeps the place
-  // the first entry gave it, so the first entry's mapping files are the first importers.
-  it('merges two entries that share a file in entry order', () => {
+  // the first entry gave it, so the first entry's mapping files are the first importers. `node` is
+  // src/other.ts's `/// <reference types>` directive.
+  it('D32: merges two entries that share a file in entry order', () => {
     const both = scan('src/main.ts', 'src/other.ts');
     const otherFirst = scan('src/other.ts', 'src/main.ts');
 
     expect([...both.external]).toEqual([
       'pkg-a',
       'missing-pkg',
+      'cjs-pkg',
       'shared-pkg',
       'lazy-pkg',
+      'node',
       'other-pkg',
     ]);
     expect([...otherFirst.external]).toEqual([
+      'node',
       'other-pkg',
       'shared-pkg',
       'pkg-a',
       'missing-pkg',
+      'cjs-pkg',
       'lazy-pkg',
     ]);
     expect(both.mappingImports?.get('pkg-a/config.json')).toBe('libs/ui/index.ts');

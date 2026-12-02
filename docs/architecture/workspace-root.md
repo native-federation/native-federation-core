@@ -16,9 +16,12 @@
   directory, so `remoteEntry.json` always sits next to the files it names.
 - The `tsConfig` option is resolved against `workspaceRoot` only and passed on absolute; one that
   does not exist fails the build, naming the path it resolved to.
-- Without a `tsConfig`, core reads the aliases from `tsconfig.base.json`, else `tsconfig.json`,
-  next to the `package.json` nearest `workspaceRoot`, then nearest the working directory. Without
-  either, the build has no aliases.
+- Core picks the alias file and the adapter's navigator reads it: the `tsConfig`, else
+  `tsconfig.base.json`, else `tsconfig.json`, next to the `package.json` nearest `workspaceRoot`,
+  then nearest the working directory. Without either, the build has no aliases.
+- The providers receive the `tsConfig` apart from the alias file, `null` without one. Injected
+  imports (`jsx`, `importHelpers`) come only from the `tsConfig`; bare imports resolve with its
+  `baseUrl` and `moduleResolution`, else the alias file's.
 - Aliases are read while the options are normalized, after the federation config has evaluated;
   evaluating the config reads no tsconfig.
 

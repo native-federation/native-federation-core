@@ -27,6 +27,10 @@
   points (`fileName` and `outName`, sorted by `outName`), `external`, the mapping resolver,
   `outdir`, `chunks` and `platform`. Compile context (the tsconfig, dev mode) and the
   bundler's own caches belong to the adapter, which takes them when it is created.
+- The adapter passes the providers in `NFAdapterOptions`: `navigator` and `analysis`, the factories
+  `./typescript` exports. Core calls each at most once per normalize, only when the build needs it
+  (the navigator when the tsconfig paths are read or unused shared dependencies are pruned, the
+  analysis when a mapping is published), and throws naming the field when it is missing.
 - Core builds the mapping import resolver and passes it as `resolveMappingImport`; the adapter
   only calls it from its resolve hook (see [Mapping imports](mapping-imports.md)). Core rebuilds a
   bundle's context only through `build`: a context the bundler rebuilds on its own (its own watch

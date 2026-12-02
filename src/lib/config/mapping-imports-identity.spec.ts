@@ -7,8 +7,19 @@
 // "different binding", not "gave up".
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
-import { createMappingImportResolverCore } from './mapping-imports.js';
+import { createMappingImportResolverCore as resolverOn } from './mapping-imports.js';
+import { typescriptInstances } from '../typescript/__test-helpers__/typescript-providers.js';
+import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+
+// The resolver over the ./typescript providers, reading the spec's own io.
+function createMappingImportResolverCore(
+  sharedMappings: Record<string, string>,
+  io: FileReaderPort
+): ReturnType<typeof resolverOn> {
+  const { navigator, analysis } = typescriptInstances(io);
+  return resolverOn(sharedMappings, io, navigator, analysis);
+}
 
 const LIB = path.resolve('/ws/lib');
 const APP = path.resolve('/ws/app/main.ts');

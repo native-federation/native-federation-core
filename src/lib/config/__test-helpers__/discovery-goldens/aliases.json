@@ -4,6 +4,11 @@
       "a/index.ts"
     ]
   },
+  "drops a target that is not a string": {
+    "@a": [
+      "a/index.ts"
+    ]
+  },
   "drops an empty target": {
     "@lone": [],
     "@x": [
@@ -34,6 +39,12 @@
       "apps/shell/src/data/index.ts"
     ]
   },
+  "reads JSONC, with comments and trailing commas": {
+    "@a": [
+      "a/index.ts"
+    ]
+  },
+  "reads no aliases from a tsconfig without paths": {},
   "resolves targets against baseUrl": {
     "@a": [
       "src/a/index.ts"
@@ -44,6 +55,9 @@
       "a/index.ts"
     ],
     "@empty": []
+  },
+  "throws on a tsconfig that is not JSONC": {
+    "error": "Could not parse tsconfig.json"
   },
   "throws when a relative extends target does not exist": {
     "error": "Could not resolve the extends chain of tsconfig.json"

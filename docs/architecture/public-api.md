@@ -4,8 +4,11 @@
 
 ## Rules
 
-- The package exports five entry points: `.` (the build API), `./config` (for federation
-  configs), `./domain` (types and contracts), `./internal` and `./internal/browser`.
+- The package exports six entry points: `.` (the build API), `./config` (for federation
+  configs), `./domain` (types and contracts), `./internal`, `./internal/browser` and
+  `./typescript` (the providers an adapter passes as `navigator` and `analysis`).
+- `./typescript` is opt-in: it is the only entry point that loads TypeScript, and only when an
+  adapter calls one of its factories (see [TypeScript dependency](typescript-dependency.md)).
 - `./internal` and `./internal/browser` are for adapters and the runtime, not app configs, and may
   change between minor versions, never stable within a major. A consumer of either pins core to a
   minor version (`~`).
@@ -38,6 +41,6 @@
 
 - The orchestrator still imports `./internal/browser` under a `^4.8.0` range rather than `~`.
 
-Enforced by: `src/public-api.spec.ts`
+Enforced by: `src/public-api.spec.ts`, `src/entry-points.spec.ts`
 Issues: core#157, core#163, core#226
 Related: [Build adapter](build-adapter.md), [TypeScript dependency](typescript-dependency.md)

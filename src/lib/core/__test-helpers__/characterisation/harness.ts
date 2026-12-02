@@ -1,5 +1,5 @@
 // Runs today's selection in three stages and projects what it publishes, without an adapter:
-//   1. normalizeFederationOptionsCore on a memory io, with canned sheriff output, so pruning and the
+//   1. normalizeFederationOptionsCore on a memory io, with a canned workspace scan, so pruning and the
 //      transitive lookup run;
 //   2. planSharedBundles / planMappingBundles on the normalized config;
 //   3. the record helpers bundleShared and bundleExposedAndMappings use.
@@ -7,10 +7,8 @@
 // `root`, and the memory io mirrors it at the same absolute paths.
 import * as path from 'path';
 import { vi } from 'vitest';
-import type { ProjectData } from '@sheriff-arch/sheriff-core';
 import { normalizeFederationOptionsCore } from '../../normalize-options.js';
 import { withNativeFederation } from '../../../config/with-native-federation.js';
-import { getUsedDependenciesFactoryCore } from '../../../config/get-used-dependencies.js';
 import { getExternals } from '../../build/get-externals.js';
 import { planSharedBundles } from '../../build/shared-bundle-plan.js';
 import { planMappingBundles } from '../../build/mapping-bundle-plan.js';
@@ -22,6 +20,12 @@ import {
 import { sharedBundleExternals } from '../../build/default-external-list.js';
 import { mappingRecord } from '../../build/mapping-record.js';
 import { createMemoryIo } from '../../../utils/io/__test-helpers__/memory-io.js';
+import { typescriptFactories } from '../../../typescript/__test-helpers__/typescript-providers.js';
+import {
+  cannedNavigator,
+  packagesOnly,
+} from '../../../config/__test-helpers__/canned-navigator.js';
+import type { ImportEdge } from '../../../domain/core/providers.contract.js';
 import { createPackageJsonRepository } from '../../../utils/io/package-json-repository.js';
 import { logger } from '../../../utils/logger.js';
 import type { FederationConfig } from '../../../domain/config/federation-config.contract.js';
@@ -30,8 +34,8 @@ import type { SharedInfo } from '../../../domain/core/federation-info.contract.j
 
 export type Files = Record<string, string>;
 
-// What sheriff reports for one analysed file: the bare packages it imports, and the workspace
-// files it imports by specifier (file -> specifier).
+// What the navigator reports for one workspace file: the bare packages it imports, and the
+// workspace files it imports by specifier (file -> specifier).
 export interface ScannedFile {
   packages?: string[];
   files?: Record<string, string>;
@@ -42,9 +46,11 @@ export interface Row {
   // Symlink -> its target, both workspace-relative.
   links?: Record<string, string>;
   config: () => FederationConfig;
-  // Entry file -> the files sheriff reaches from it. Paths are workspace-relative.
+  // Entry file -> the files the walk reaches from it. Paths are workspace-relative.
   scan?: Record<string, Record<string, ScannedFile>>;
   options?: Partial<NFAdapterOptions>;
+  // The ./typescript navigator reads the workspace files instead of `scan`.
+  read?: boolean;
 }
 
 interface RecordProjection {
@@ -84,24 +90,21 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
     vi.spyOn(logger, level).mockImplementation(() => undefined);
   }
 
-  // Sheriff hands back data for a relative entry; the canned data is keyed the same way.
-  const projectData = (entry: string): ProjectData =>
-    Object.fromEntries(
-      Object.entries(row.scan?.[entry.replace(/\\/g, '/')] ?? {}).map(([file, scanned]) => [
-        file,
-        {
-          imports: Object.keys(scanned.files ?? {}),
-          externalLibraries: scanned.packages ?? [],
-          unresolvedImports: [],
-          rawImports: Object.fromEntries(
-            Object.entries(scanned.files ?? {}).map(([imported, specifier]) => [
-              imported,
-              [specifier],
-            ])
-          ),
-        },
-      ])
-    ) as unknown as ProjectData;
+  // The canned scan answers for the workspace files; the walk reads the packages.
+  const scanned = new Map<string, ImportEdge[]>();
+  for (const files of Object.values(row.scan ?? {})) {
+    for (const [file, { files: imported = {}, packages = [] }] of Object.entries(files)) {
+      scanned.set(path.join(root, file), [
+        ...Object.entries(imported).map(([target, specifier]) => ({
+          specifier,
+          file: path.join(root, target),
+          kind: 'value' as const,
+        })),
+        ...packages.map(specifier => ({ specifier, file: null, kind: 'value' as const })),
+      ]);
+    }
+  }
+  const providers = typescriptFactories(io);
 
   // The tsconfig lookup also tries cwd; a workspace stands on its own only from its own folder.
   const cwd = process.cwd();
@@ -112,12 +115,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
       {
         io,
         loadConfig: async () => withNativeFederation(row.config()),
-        usedDependenciesFactory: (workspaceRoot, fallbackEntryPoints) =>
-          getUsedDependenciesFactoryCore(
-            { io, repo, getProjectData: projectData },
-            workspaceRoot,
-            fallbackEntryPoints
-          ),
+        repo,
       },
       {
         workspaceRoot: root,
@@ -125,6 +123,11 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
         federationConfig: 'federation.config.js',
         tsConfig: 'tsconfig.json',
         cacheRoot: path.join(root, '.cache'),
+        navigator: async ctx => {
+          const navigator = await providers.navigator(ctx);
+          return row.read ? navigator : cannedNavigator(packagesOnly(navigator), scanned);
+        },
+        analysis: providers.analysis,
         ...row.options,
       }
     );

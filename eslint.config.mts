@@ -2,6 +2,11 @@ import js from '@eslint/js';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
+const TYPESCRIPT_ONLY_IN_PROVIDER = {
+  name: 'typescript',
+  message: 'Only src/lib/typescript imports typescript; reach it through a provider.',
+};
+
 export default [
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -36,6 +41,22 @@ export default [
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {
+    // Only the ./typescript provider loads TypeScript; every other entry point must load without
+    // it (docs/architecture/typescript-dependency.md).
+    files: ['src/**/*.ts'],
+    ignores: ['src/lib/typescript/**', 'src/**/*.spec.ts', 'src/**/__test-helpers__/**'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: [TYPESCRIPT_ONLY_IN_PROVIDER] }],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "ImportExpression[source.value='typescript']",
+          message: TYPESCRIPT_ONLY_IN_PROVIDER.message,
+        },
+      ],
+    },
+  },
+  {
     // Layer boundary: core/config must reach the filesystem / crypto / glob
     // through IoPort (the nodeIo adapter), never the Node built-ins directly.
     // Specs may still use them to assert against real implementations.
@@ -53,11 +74,13 @@ export default [
             'crypto',
             'node:crypto',
             'tinyglobby',
-          ].map(name => ({
-            name,
-            message:
-              'Do not import this in src/lib/core or src/lib/config. Use IoPort (nodeIo) from utils/io instead.',
-          })),
+          ]
+            .map(name => ({
+              name,
+              message:
+                'Do not import this in src/lib/core or src/lib/config. Use IoPort (nodeIo) from utils/io instead.',
+            }))
+            .concat(TYPESCRIPT_ONLY_IN_PROVIDER),
         },
       ],
     },

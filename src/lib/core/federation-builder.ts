@@ -81,7 +81,7 @@ async function close(): Promise<void> {
 
 function createMappingImportResolver(): MappingImportResolver | undefined {
   if (!config) throw new Error('Call federationBuilder.init before createMappingImportResolver.');
-  return mappingImportResolverFor(config.sharedMappings, nodeIo);
+  return mappingImportResolverFor(config.sharedMappings, nodeIo, options.federationCache);
 }
 
 export const federationBuilder: FederationBuilder = {

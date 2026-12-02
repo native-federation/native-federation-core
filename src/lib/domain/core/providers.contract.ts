@@ -1,6 +1,7 @@
 /** Pattern -> every target, absolute, in the platform's separator. */
 export type AliasMap = Readonly<Record<string, readonly string[]>>;
 
+/** A provider may cache resolutions for the lifetime of one `ResolveScope` object. */
 export interface ResolveScope {
   aliases: AliasMap;
 }
@@ -22,9 +23,15 @@ export interface ImportEdge {
 
 export interface ProviderContext {
   workspaceRoot: string;
-  /** Absolute path of the file `aliases()` reads; `null` means no aliases. */
+  /**
+   * Absolute path of the file `aliases()` reads and, without a `tsConfig`, bare imports resolve
+   * through; `null` means no aliases.
+   */
   aliasSource: string | null;
-  /** Absolute path of the tsconfig the build compiles with; `null` means compiler defaults. */
+  /**
+   * Absolute path of the tsconfig the build compiles with; `null` means no compile facts (no
+   * injected imports).
+   */
   tsConfig: string | null;
 }
 
@@ -33,11 +40,17 @@ export interface ProviderContext {
 /** Members never throw; a factory rejects instead. */
 export interface ModuleNavigator {
   aliases: () => AliasMap;
-  /** `null` for a package (bare, no alias matches) or an unresolved specifier. */
+  /**
+   * `null` for a package (bare, and resolves into an installed package or not at all) or an
+   * unresolved specifier.
+   * `fromFile` need not exist.
+   */
   resolve: (specifier: string, fromFile: string, scope: ResolveScope) => string | null;
   /**
-   * Every specifier of the compiled file, in source order: `import()`, `require()` and assets
-   * included, and the imports the compiler injects (`jsx-runtime`, `tslib`).
+   * Every specifier of the compiled file, in source order: `import()`, `require()`,
+   * `import x = require()`, `/// <reference>` and assets included, and the imports the compiler
+   * injects (`jsx-runtime`, `tslib`).
+   * An edge never names a `.d.ts` when a script sits beside it.
    */
   imports: (file: string, scope: ResolveScope) => readonly ImportEdge[];
 }

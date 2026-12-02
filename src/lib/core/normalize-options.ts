@@ -10,13 +10,15 @@ import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
+import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { removeUnusedDeps } from '../config/remove-unused-deps.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
 import { assertBarrelMappings, warnNonNpmMappingNames } from '../config/validate-mappings.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
-import { getUsedDependenciesFactory } from '../config/get-used-dependencies.js';
+import { getUsedDependenciesFactoryCore } from '../config/get-used-dependencies.js';
+import { sharedPackageJsonRepository } from '../utils/package/package-info.js';
 import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
@@ -24,7 +26,9 @@ import { loadWithConfigContext } from '../config/configuration-context.js';
 import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-names.js';
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
-import { readAliases, resolveSharedMappingsCore } from '../config/mapped-paths.js';
+import { resolveSharedMappingsCore } from '../config/mapped-paths.js';
+import { requireProvider } from '../utils/require-provider.js';
+import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
@@ -35,7 +39,7 @@ const defaultConfigLoader: ConfigLoader = async fullConfigPath =>
 interface NormalizeFederationDeps {
   io: FileReaderPort & GlobPort;
   loadConfig: ConfigLoader;
-  usedDependenciesFactory?: typeof getUsedDependenciesFactory;
+  repo?: PackageJsonRepository;
 }
 
 export async function normalizeFederationOptions(
@@ -97,7 +101,16 @@ export async function normalizeFederationOptionsCore(
   assertValidChunkNames(declared.chunkNames);
 
   const aliasSource = tsConfig ?? findAliasFileCore(deps.io, workspaceRoot);
-  const aliases = aliasSource ? readAliases(deps.io, aliasSource) : {};
+  const context: ProviderContext = { workspaceRoot, aliasSource, tsConfig };
+  // Opened at its first use and at most once, so a build that needs none passes none.
+  let navigator: Promise<ModuleNavigator> | undefined;
+  const openNavigator = (why: string) =>
+    (navigator ??= requireProvider(options, 'navigator', why)(context));
+
+  const aliases =
+    aliasSource && declared.sharedMappings.patterns?.length !== 0
+      ? (await openNavigator(`Reading the tsconfig paths of ${aliasSource}`)).aliases()
+      : {};
   // A new object: the loaded config is the config module's cached default export.
   const { $version: _version, ...fields } = declared;
   let config: NormalizedFederationConfig = {
@@ -105,7 +118,7 @@ export async function normalizeFederationOptionsCore(
     sharedMappings: resolveSharedMappingsCore(deps.io, declared, aliases, aliasSource),
   };
 
-  const { cacheRoot, ...rest } = options;
+  const { cacheRoot, navigator: _navigator, analysis: _analysis, ...rest } = options;
   // A new cache per call, so the first build after an init is a full one.
   const federationCache = createFederationCache(
     path.join(resolveCacheRoot(deps.io, workspaceRoot, cacheRoot), cacheFolder)
@@ -126,7 +139,12 @@ export async function normalizeFederationOptionsCore(
   if (nothingShared) {
     logger.debug('Nothing is shared, skipping the used dependency scan.');
   } else if (config.features.ignoreUnusedDeps) {
-    const getUsedDeps = (deps.usedDependenciesFactory ?? getUsedDependenciesFactory)(
+    const getUsedDeps = getUsedDependenciesFactoryCore(
+      {
+        io: deps.io,
+        repo: deps.repo ?? sharedPackageJsonRepository,
+        navigator: await openNavigator('Pruning unused shared dependencies'),
+      },
       workspaceRoot,
       options.entryPoints
     );
@@ -144,6 +162,15 @@ export async function normalizeFederationOptionsCore(
       workspaceRoot,
     });
   }
+
+  if (Object.keys(config.sharedMappings).length > 0) {
+    federationCache.analysis = await requireProvider(
+      options,
+      'analysis',
+      'Publishing a shared mapping'
+    )(context);
+  }
+  if (navigator) federationCache.navigator = await navigator;
 
   // Whatever survived either branch is what remoteEntry.json will advertise.
   assertBarrelMappings(config.sharedMappings);

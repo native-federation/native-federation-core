@@ -1,5 +1,3 @@
-import { getProjectData as sheriffGetProjectData } from '@sheriff-arch/sheriff-core';
-import { sharedPackageJsonRepository } from '../utils/package/package-info.js';
 import { resolveInstalledPackageInfo } from '../utils/package/entry-point-resolver.js';
 import { NOT_EXPORTED } from '../utils/package/exports-resolver.js';
 import { normalize } from '../utils/normalize.js';
@@ -7,8 +5,6 @@ import {
   type PackageInfo,
   type PackageJsonRepository,
 } from '../domain/utils/package-json.contract.js';
-import { getExternalImportsCore } from './get-external-imports.js';
-import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { type FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { type PathToImport } from '../domain/utils/mapped-path.contract.js';
 import { type UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
@@ -18,25 +14,15 @@ import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import * as path from 'path';
-import * as ts from 'typescript';
-import {
-  type GetProjectData,
-  sheriffImports,
-  type WorkspaceImports,
-} from './discovery/sheriff-imports.js';
-import type { ScannedEdge } from './discovery/provider-shapes.js';
+import type { ModuleNavigator, ResolveScope } from '../domain/core/providers.contract.js';
+import { packagesOf, walkImports, type WalkedImports } from './discovery/walk-imports.js';
+import { isBare } from '../utils/bare-specifier.js';
 
 export interface UsedDependenciesDeps {
   io: FileReaderPort;
   repo: PackageJsonRepository;
-  getProjectData: GetProjectData;
+  navigator: ModuleNavigator;
 }
-
-const defaultDeps: UsedDependenciesDeps = {
-  io: nodeIo,
-  repo: sharedPackageJsonRepository,
-  getProjectData: sheriffGetProjectData,
-};
 
 type UsedDependenciesConfig = {
   name?: string;
@@ -45,13 +31,6 @@ type UsedDependenciesConfig = {
   shared?: Record<string, { platform: 'browser' | 'node' }>;
   platform?: 'browser' | 'node';
 };
-
-export function getUsedDependenciesFactory(
-  workspaceRoot: string,
-  fallbackEntryPoints?: string[]
-): (config: UsedDependenciesConfig) => UsedDependencies {
-  return getUsedDependenciesFactoryCore(defaultDeps, workspaceRoot, fallbackEntryPoints);
-}
 
 export function getUsedDependenciesFactoryCore(
   deps: UsedDependenciesDeps,
@@ -70,24 +49,19 @@ export function getUsedDependenciesFactoryCore(
       resolveEntryPoint(deps.io, workspaceRoot, entryPoint)
     );
 
-    const workspace = sheriffImports(deps.getProjectData, workspaceRoot, entryFiles);
-
-    const usedPackageNames = new Set<string>();
-    for (const { file } of workspace.files) {
-      for (const edge of workspace.imports(file)) {
-        if (!edge.file) usedPackageNames.add(edge.specifier);
-      }
-    }
+    const workspace = walkImports(deps.io, deps.navigator, entryFiles, {
+      aliases: deps.navigator.aliases(),
+    });
 
     return {
       external: addTransientDeps(
-        usedPackageNames,
+        new Set(packagesOf(workspace)),
         workspaceRoot,
         deps,
         config.shared ?? {},
         config.platform ?? 'browser'
       ),
-      ...resolveUsedMappings(workspace, config.sharedMappings, deps.io),
+      ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings),
     };
   };
 }
@@ -122,6 +96,7 @@ function addTransientDeps(
   const scanned = new Set<string>();
   const stack: PendingPackage[] = [...packages].map(name => ({ name }));
 
+  const packageScope: ResolveScope = { aliases: {} };
   while (stack.length > 0) {
     const { name, importer } = stack.pop()!;
 
@@ -136,11 +111,14 @@ function addTransientDeps(
     );
     if (!found) continue;
 
-    const entryPoint = deps.io.realpath(found.info.entryPoint);
+    const entryFile = resolveModuleFile(deps.io, found.info.entryPoint);
+    if (!entryFile) continue;
+    const entryPoint = deps.io.realpath(entryFile);
     if (scanned.has(entryPoint)) continue;
     scanned.add(entryPoint);
 
-    for (const peerDep of getExternalImportsCore(deps.io, found.info.entryPoint)) {
+    const packageFiles = walkImports(deps.io, deps.navigator, [entryFile], packageScope);
+    for (const peerDep of packagesOf(packageFiles)) {
       packagesAndPeers.add(peerDep);
       stack.push({ name: peerDep, importer: found.directory });
     }
@@ -168,26 +146,29 @@ function findInstalledPackage(
 }
 
 function resolveUsedMappings(
-  workspace: WorkspaceImports,
-  sharedMappings: PathToImport,
-  io: FileReaderPort
+  workspace: WalkedImports,
+  workspaceRoot: string,
+  sharedMappings: PathToImport
 ): Pick<UsedDependencies, 'internal' | 'mappingImports'> {
   const usedMappings: PathToImport = {};
   const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
   const caseOnlyMisses = new Set<string>();
   const specifiersInMappings = new Map<string, string>();
 
-  for (const { file: fullFileName, name: fileName } of workspace.files) {
-    const edges = workspace.imports(fullFileName);
-
+  for (const [fullFileName, edges] of workspace) {
+    // Asset edges too: a `.json` or `.css` subpath of a mapping is checked like a script one (G4).
     const inMapping = isSharedMapping(fullFileName, sharedMappings);
     if (inMapping) {
-      for (const s of bareSpecifiers(edges, fullFileName, io))
-        if (!specifiersInMappings.has(s)) specifiersInMappings.set(s, fileName);
+      const fileName = path.relative(workspaceRoot, fullFileName);
+      for (const { specifier } of edges) {
+        if (isBare(specifier) && !specifiersInMappings.has(specifier)) {
+          specifiersInMappings.set(specifier, fileName);
+        }
+      }
     }
 
-    for (const { specifier, file } of edges) {
-      if (!file) continue;
+    for (const { specifier, file, kind } of edges) {
+      if (!file || kind === 'asset') continue;
       const match = matchMapping(file, sharedMappings);
       if (match) {
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
@@ -201,25 +182,6 @@ function resolveUsedMappings(
   warnOnCaseOnlyMisses(caseOnlyMisses);
 
   return { internal: usedMappings, mappingImports: specifiersInMappings };
-}
-
-function bareSpecifiers(
-  edges: readonly ScannedEdge[],
-  filePath: string,
-  io: FileReaderPort
-): string[] {
-  // sheriff drops specifiers ending in its ignoreFileExtensions (json, css, svg, ...) before
-  // recording them, so a subpath like '@org/ui/config.json' only shows up in the source itself.
-  const scanned = io.isFile(filePath)
-    ? ts.preProcessFile(io.readText(filePath)).importedFiles.map(f => f.fileName)
-    : [];
-  return [
-    ...new Set([
-      ...edges.filter(e => e.file).map(e => e.specifier),
-      ...scanned,
-      ...edges.filter(e => !e.file).map(e => e.specifier),
-    ]),
-  ].filter(s => !s.startsWith('.') && !path.isAbsolute(s));
 }
 
 /**

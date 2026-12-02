@@ -256,6 +256,31 @@ describe('characterisation: testing rows R1-R10', () => {
   }));
 });
 
+describe('characterisation: package scan', () => {
+  // Without keepAll, 4.x pruned ui too: an entry point counts only when it is imported itself.
+  intended('D33', 'an asset import in a package file marks no keepAll package used', async () => {
+    const projection = projected(
+      await characterise({
+        files: {
+          ...app({ a: '^1.0.0', ui: '^1.0.0' }),
+          ...installed('a', '1.0.0', {}, { 'index.js': "import 'ui/theme.css';" }),
+          ...installed(
+            'ui',
+            '1.0.0',
+            { exports: { '.': './index.js', './theme.css': './theme.css' } },
+            { 'theme.css': '' }
+          ),
+        },
+        config: exposing(() => shareAll({ ...AUTO, includeSecondaries: { keepAll: true } })),
+        scan: mainImports('a'),
+      })
+    );
+
+    // 4.x kept ui: keepAll keeps every entry point of a package something reaches.
+    expect(Object.keys(projection.shared)).toEqual(['a']);
+  });
+});
+
 // An isolated install: every package lives under node_modules/.pnpm and sees only its own
 // dependencies, linked next to it; the app's direct dependencies are linked into node_modules.
 describe('characterisation: install layouts', () => {
@@ -754,6 +779,224 @@ describe('characterisation: entry points scanned', () => {
     );
 
     expect(Object.keys(projection.shared)).toEqual(['a']);
+  });
+
+  intended('D32', 'require() and the imports the compiler injects mark packages used', async () => {
+    const projection = projected(
+      await characterise({
+        files: {
+          ...app(
+            { cjs: '^1.0.0', react: '^19.0.0', tslib: '^2.0.0', unused: '^1.0.0' },
+            {
+              'tsconfig.json': JSON.stringify({
+                compilerOptions: { jsx: 'react-jsx', importHelpers: true },
+              }),
+              'src/main.tsx': "const c = require('cjs');\nexport const App = () => <p>{c}</p>;",
+            }
+          ),
+          ...installed('cjs', '1.0.0'),
+          ...installed(
+            'react',
+            '19.0.0',
+            { exports: { '.': './index.js', './jsx-runtime': './jsx-runtime.js' } },
+            // As the real one does, through ./cjs/react-jsx-runtime.*.js.
+            { 'jsx-runtime.js': "require('react');" }
+          ),
+          ...installed('tslib', '2.0.0'),
+          ...installed('unused', '1.0.0'),
+        },
+        config: exposing(() => shareAll({ ...AUTO, includeSecondaries: true }), {
+          exposes: { './Main': './src/main.tsx' },
+        }),
+        read: true,
+      })
+    );
+
+    // Each was pruned before; `react` is kept through the runtime's own imports; `unused` is
+    // still pruned.
+    expect(Object.keys(projection.shared).sort()).toEqual([
+      'cjs',
+      'react',
+      'react/jsx-runtime',
+      'tslib',
+    ]);
+  });
+
+  intended('D32', '/// <reference> directives mark packages used', async () => {
+    const projection = projected(
+      await characterise({
+        files: {
+          ...app(
+            { tx: '^1.0.0', py: '^1.0.0', unused: '^1.0.0' },
+            {
+              'src/main.ts':
+                '/// <reference types="tx" />\n/// <reference path="./types.d.ts" />\nexport const a = 1;',
+              'src/types.d.ts': "import type { P } from 'py';\nexport declare const p: P;",
+            }
+          ),
+          ...installed('tx', '1.0.0'),
+          ...installed('py', '1.0.0'),
+          ...installed('unused', '1.0.0'),
+        },
+        config: exposing(() => shareAll(AUTO)),
+        read: true,
+      })
+    );
+
+    // 4.x read neither directive, and pruned both.
+    expect(Object.keys(projection.shared).sort()).toEqual(['py', 'tx']);
+  });
+
+  intended(
+    'D32',
+    'an entry resolves through the alias file, not its nearest tsconfig',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: {
+            ...app(
+              { pkg: '^1.0.0', unused: '^1.0.0' },
+              {
+                'tsconfig.json': JSON.stringify({
+                  compilerOptions: { paths: { '@org/ui': ['libs/ui/index.ts'] } },
+                }),
+                'apps/x/tsconfig.json': JSON.stringify({ compilerOptions: {} }),
+                'apps/x/src/main.ts': "import '@org/ui';",
+                'libs/ui/index.ts': "import 'pkg';",
+              }
+            ),
+            ...installed('pkg', '1.0.0'),
+            ...installed('unused', '1.0.0'),
+          },
+          config: exposing(() => shareAll(AUTO), {
+            exposes: { './Main': './apps/x/src/main.ts' },
+            sharedMappings: [],
+          }),
+          read: true,
+        })
+      );
+
+      // 4.x read apps/x/tsconfig.json, which maps nothing, so `@org/ui` stayed unresolved and
+      // `pkg` was pruned.
+      expect(Object.keys(projection.shared)).toEqual(['pkg']);
+    }
+  );
+
+  // The rows below publish what 4.x published: sheriff answered each the same over these files.
+  const readsTo = async (files: Files, options?: Row['options']) =>
+    Object.keys(
+      projected(
+        await characterise({
+          files: { ...files, ...installed('unused', '1.0.0') },
+          config: exposing(() => shareAll(AUTO), { sharedMappings: [] }),
+          read: true,
+          options,
+        })
+      ).shared
+    );
+
+  it('keeps an installed package an alias pattern matches but no alias target holds', async () => {
+    const shared = await readsTo({
+      ...app(
+        { '@org/ds': '^1.0.0', unused: '^1.0.0' },
+        {
+          'tsconfig.json': JSON.stringify({ compilerOptions: { paths: { '@org/*': ['libs/*'] } } }),
+          'src/main.ts': "import '@org/ds';\nimport '@org/ui';",
+          'libs/ui/index.ts': '',
+        }
+      ),
+      ...installed('@org/ds', '1.0.0'),
+    });
+    expect(shared).toEqual(['@org/ds']);
+  });
+
+  it('keeps an installed package under a catch-all alias', async () => {
+    const shared = await readsTo({
+      ...app(
+        { rxjs: '^7.0.0', unused: '^1.0.0' },
+        {
+          'tsconfig.json': JSON.stringify({ compilerOptions: { paths: { '*': ['src/*'] } } }),
+          'src/main.ts': "import 'rxjs';",
+        }
+      ),
+      ...installed('rxjs', '7.0.0'),
+    });
+    expect(shared).toEqual(['rxjs']);
+  });
+
+  it('follows a bare import the baseUrl resolves', async () => {
+    const shared = await readsTo({
+      ...app(
+        { pkg: '^1.0.0', unused: '^1.0.0' },
+        {
+          'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.' } }),
+          'src/main.ts': "import 'src/app/x';",
+          'src/app/x.ts': "import 'pkg';",
+        }
+      ),
+      ...installed('pkg', '1.0.0'),
+    });
+    expect(shared).toEqual(['pkg']);
+  });
+
+  // The row above passes a tsConfig; an adapter that passes none resolves through the alias file.
+  it('follows a bare import the baseUrl of the alias file resolves, without a tsConfig', async () => {
+    const shared = await readsTo(
+      {
+        ...app(
+          { pkg: '^1.0.0', unused: '^1.0.0' },
+          {
+            'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: 'src' } }),
+            'src/main.ts': "import 'app/feature';",
+            'src/app/feature.ts': "import 'pkg';",
+          }
+        ),
+        ...installed('pkg', '1.0.0'),
+      },
+      { tsConfig: undefined }
+    );
+    expect(shared).toEqual(['pkg']);
+  });
+
+  // Red on 6f0bd5c with or without a tsConfig: the package's `utils` resolved to src/utils.
+  it("keeps what an installed package imports by a name the app's baseUrl also holds", async () => {
+    const shared = await readsTo({
+      ...app(
+        { pkg: '^1.0.0', utils: '^1.0.0', 'app-only-dep': '^1.0.0', unused: '^1.0.0' },
+        {
+          'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: 'src' } }),
+          'src/main.ts': "import 'pkg';",
+          'src/utils/index.ts': "import 'app-only-dep';",
+        }
+      ),
+      ...installed('pkg', '1.0.0', {}, { 'index.js': "import 'utils';" }),
+      ...installed('utils', '1.0.0'),
+      ...installed('app-only-dep', '1.0.0'),
+    });
+    expect(shared).toEqual(['pkg', 'utils']);
+  });
+
+  it('follows a package.json imports specifier', async () => {
+    const shared = await readsTo({
+      ...app(
+        { pkg: '^1.0.0', unused: '^1.0.0' },
+        {
+          'package.json': JSON.stringify({
+            name: 'shell',
+            version: '1.0.0',
+            dependencies: { pkg: '^1.0.0', unused: '^1.0.0' },
+            imports: { '#lib': './src/lib/x.ts' },
+          }),
+          'tsconfig.json': JSON.stringify({
+            compilerOptions: { module: 'esnext', moduleResolution: 'bundler' },
+          }),
+          'src/main.ts': "import '#lib';",
+          'src/lib/x.ts': "import 'pkg';",
+        }
+      ),
+      ...installed('pkg', '1.0.0'),
+    });
+    expect(shared).toEqual(['pkg']);
   });
 });
 
