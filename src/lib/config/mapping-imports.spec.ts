@@ -48,6 +48,28 @@ describe('createMappingImportResolverCore', () => {
     expect(resolve(f('libs/ui/src/badge.component'), APP)).toBe('@myorg/ui');
   });
 
+  // A provider may cache for the lifetime of one scope (R3), so each resolver generation gets its
+  // own: shared within a run, new after reset(). The session's alias-bearing scope is not counted.
+  it('resolves through one scope per run and a new one after reset()', () => {
+    const io = lib(`export * from './ui.module'; export * from './badge.component';`);
+    const { navigator, analysis } = typescriptInstances(io);
+    const scopes = new Set<object>();
+    const spy: typeof navigator = {
+      ...navigator,
+      resolve: (specifier, fromFile, scope) => {
+        if (Object.keys(scope.aliases).length === 0) scopes.add(scope);
+        return navigator.resolve(specifier, fromFile, scope);
+      },
+    };
+    const resolve = resolverOn(MAPPINGS, io, spy, analysis);
+    resolve(f('libs/ui/src/badge.component'), APP);
+    resolve(f('libs/ui/src/ui.module'), APP);
+    expect(scopes.size).toBe(1);
+    resolve.reset();
+    resolve(f('libs/ui/src/badge.component'), APP);
+    expect(scopes.size).toBe(2);
+  });
+
   it('declines a deep import the barrel keeps internal', () => {
     const io = lib(`export * from './ui.module';`);
     const resolve = createMappingImportResolverCore(MAPPINGS, io);

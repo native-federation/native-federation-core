@@ -15,6 +15,7 @@ import type {
   ModuleAnalysis,
   ModuleNavigator,
   Resolve,
+  ResolveScope,
 } from '../domain/core/providers.contract.js';
 import { walkImports } from './discovery/walk-imports.js';
 
@@ -75,8 +76,6 @@ export function createMappingImportResolverCore(
   navigator: ModuleNavigator,
   analysis: ModuleAnalysis
 ): ResettableMappingResolver {
-  const resolve: Resolve = (specifier, fromFile) =>
-    navigator.resolve(specifier, fromFile, { aliases: {} });
   const aliases: Record<string, string[]> = {};
   for (const [mappedPath, importName] of Object.entries(sharedMappings)) {
     (aliases[importName] ??= []).push(mappedPath);
@@ -85,6 +84,9 @@ export function createMappingImportResolverCore(
   // A key may name a directory rather than a barrel file, so it resolves like an import would.
   // Longest dir first, so a `resolveGlob`-expanded secondary wins over the barrel above it.
   const resolveMappings = () => {
+    // One per generation, so whatever a provider caches for the scope is dropped by reset().
+    const scope: ResolveScope = { aliases: {} };
+    const resolve: Resolve = (specifier, fromFile) => navigator.resolve(specifier, fromFile, scope);
     const resolved = Object.entries(sharedMappings)
       .flatMap(([key, importName]) => {
         const resolvedKey = resolvePath(resolve, key);
@@ -119,7 +121,7 @@ export function createMappingImportResolverCore(
       mappings.map(m => m.entryPoint),
       aliases
     );
-    return { root, mappings, session };
+    return { root, mappings, session, resolve };
   };
 
   let resolved: ReturnType<typeof resolveMappings> | null = null;
@@ -174,7 +176,7 @@ export function createMappingImportResolverCore(
   };
 
   const resolveImport = (importedFile: string, importerFile: string): string | null => {
-    const { root, mappings, session } = (resolved ??= resolveMappings());
+    const { root, mappings, session, resolve } = (resolved ??= resolveMappings());
 
     // Both checks below are prefix tests, which an unnormalized `..` into a mapped lib slips past.
     const imported = realDir(path.resolve(importedFile));

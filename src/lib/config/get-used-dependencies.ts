@@ -14,7 +14,7 @@ import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import * as path from 'path';
-import type { ModuleNavigator } from '../domain/core/providers.contract.js';
+import type { ModuleNavigator, ResolveScope } from '../domain/core/providers.contract.js';
 import { packagesOf, walkImports, type WalkedImports } from './discovery/walk-imports.js';
 import { isBare } from '../utils/bare-specifier.js';
 
@@ -96,6 +96,7 @@ function addTransientDeps(
   const scanned = new Set<string>();
   const stack: PendingPackage[] = [...packages].map(name => ({ name }));
 
+  const packageScope: ResolveScope = { aliases: {} };
   while (stack.length > 0) {
     const { name, importer } = stack.pop()!;
 
@@ -116,7 +117,7 @@ function addTransientDeps(
     if (scanned.has(entryPoint)) continue;
     scanned.add(entryPoint);
 
-    const packageFiles = walkImports(deps.io, deps.navigator, [entryFile], { aliases: {} });
+    const packageFiles = walkImports(deps.io, deps.navigator, [entryFile], packageScope);
     for (const peerDep of packagesOf(packageFiles)) {
       packagesAndPeers.add(peerDep);
       stack.push({ name: peerDep, importer: found.directory });
