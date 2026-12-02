@@ -203,5 +203,9 @@ exports[`public API > exports exactly the snapshotted names from each entry poin
     "prepareSkipList: value",
     "toDenseSharedInfoFormat: value",
   ],
+  "./typescript": [
+    "typescriptAnalysis: value",
+    "typescriptNavigator: value",
+  ],
 }
 `;

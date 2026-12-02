@@ -1,6 +1,7 @@
 /** Pattern -> every target, absolute, in the platform's separator. */
 export type AliasMap = Readonly<Record<string, readonly string[]>>;
 
+/** A provider may cache resolutions for the lifetime of one `ResolveScope` object. */
 export interface ResolveScope {
   aliases: AliasMap;
 }
@@ -33,7 +34,10 @@ export interface ProviderContext {
 /** Members never throw; a factory rejects instead. */
 export interface ModuleNavigator {
   aliases: () => AliasMap;
-  /** `null` for a package (bare, no alias matches) or an unresolved specifier. */
+  /**
+   * `null` for a package (bare, and resolves into an installed package or not at all) or an
+   * unresolved specifier.
+   */
   resolve: (specifier: string, fromFile: string, scope: ResolveScope) => string | null;
   /**
    * Every specifier of the compiled file, in source order: `import()`, `require()` and assets

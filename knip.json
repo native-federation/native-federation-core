@@ -4,7 +4,8 @@
     "src/index.ts",
     "src/config.ts",
     "src/domain.ts",
-    "src/internal.ts"
+    "src/internal.ts",
+    "src/typescript.ts"
   ],
   "project": ["src/**/*.ts"],
   "ignore": [],
