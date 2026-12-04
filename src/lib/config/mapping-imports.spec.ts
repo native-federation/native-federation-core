@@ -74,7 +74,7 @@ describe('createMappingImportResolverCore', () => {
     const rewrite = (sharedMappings: ReturnType<typeof mappingPackages>) =>
       resolveWith(sharedMappings)(f('libs/ui/src/badge.component'), APP);
 
-    // Declared because its package name differs from the specifier.
+    // Declared by a .package() its specifier sits under.
     it.each(bothOrders(['@a/ui', '@zed/ui/core']))(
       'rewrites to the specifier in a declared package (%s)',
       (_, specifiers) => {
@@ -82,7 +82,7 @@ describe('createMappingImportResolverCore', () => {
       }
     );
 
-    // Declared because its package has more than one entry point, though named as the specifier.
+    // Declared by a .package() named as the specifier, with more entry points.
     it.each(bothOrders(['@a/ui', '@org/ui']))(
       'rewrites to a package named as its specifier that has more entry points (%s)',
       (_, specifiers) => {
@@ -94,10 +94,13 @@ describe('createMappingImportResolverCore', () => {
       }
     );
 
-    // Limit (mapping-imports.md): a .package() covering only its own name reads as undeclared.
-    it('reads a package of one entry named as its specifier as undeclared', () => {
-      expect(rewrite(onBarrel(['@org/ui', '@a/ui'], { '@org/ui': PKG }))).toBe('@a/ui');
-    });
+    // Declared by its .package() alone: named as its specifier, one entry point left after pruning.
+    it.each(bothOrders(['@alpha/ui', '@zeta/lib']))(
+      'rewrites to a declared package of one entry named as its specifier (%s)',
+      (_, specifiers) => {
+        expect(rewrite(onBarrel(specifiers, { '@zeta/lib': PKG }))).toBe('@zeta/lib');
+      }
+    );
 
     // Not insertion order and not locale order: locale order would pick '@myorg/ui'.
     it.each(bothOrders(['@myorg/ui', '@Zed/ui']))(

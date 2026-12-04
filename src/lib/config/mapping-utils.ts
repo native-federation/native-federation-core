@@ -207,8 +207,13 @@ export function resolveMappingPackages(
   const prefixes = Object.keys(declared.sharedMappingPackages ?? {});
   const packages: ResolvedMappingPackages = {};
   for (const [specifier, entryPoint] of Object.entries(mappings)) {
-    const name = declaredPackageOf(specifier, prefixes) ?? specifier;
-    const pkg = (packages[name] ??= { ...resolveMappingConfig(name, declared), entryPoints: {} });
+    const declaredName = declaredPackageOf(specifier, prefixes);
+    const name = declaredName ?? specifier;
+    const pkg = (packages[name] ??= {
+      ...resolveMappingConfig(name, declared),
+      entryPoints: {},
+      ...(declaredName !== undefined && { declared: true }),
+    });
     pkg.entryPoints[specifier] = entryPoint;
   }
   return packages;

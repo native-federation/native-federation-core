@@ -67,6 +67,8 @@ type NormalizedSharedMappingPackages = Record<string, NormalizedMappingConfig>;
 export interface ResolvedMappingPackage extends NormalizedMappingConfig {
   // Specifier -> the alias target, or one file of a wildcard's expansion.
   entryPoints: Record<string, string>;
+  // Set by a `.package()`; read only by the rewrite tie-break (mapping-imports.md), never published.
+  declared?: true;
 }
 
 // Package name (the longest declared `.package()` prefix, else the specifier) -> package, in the

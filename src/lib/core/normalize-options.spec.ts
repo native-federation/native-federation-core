@@ -583,6 +583,7 @@ describe('normalizeFederationOptionsCore', () => {
         expect(config.sharedMappings).toEqual({
           '@org/lib': {
             ...pkg,
+            declared: true,
             entryPoints: {
               '@org/lib': file('libs/lib/index.ts'),
               '@org/lib/testing': file('libs/lib/testing/index.ts'),

@@ -73,8 +73,7 @@ export function mappingImportResolverFor(
 // One specifier per file: the one in a declared `.package()`, else the first in code-unit order.
 // See docs/architecture/mapping-imports.md.
 function rewriteCandidates(entries: readonly MappingEntry[]): PathToImport {
-  const declared = (entry: MappingEntry) =>
-    entry.packageName !== entry.specifier || Object.keys(entry.package.entryPoints).length > 1;
+  const declared = (entry: MappingEntry) => entry.package.declared === true;
   const prefer = (a: MappingEntry, b: MappingEntry) =>
     declared(a) === declared(b) ? a.specifier < b.specifier : declared(a);
 

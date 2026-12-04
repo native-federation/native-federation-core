@@ -291,8 +291,12 @@ describe('resolveMappingPackages', () => {
       declared({}, { '@org/lib': cfg('outer'), '@org/lib/testing': cfg('inner') })
     );
     expect(packages).toEqual({
-      '@org/lib/testing': { ...cfg('inner'), entryPoints: { '@org/lib/testing/x': '/x.ts' } },
-      '@org/lib': { ...cfg('outer'), entryPoints: { '@org/lib/other': '/o.ts' } },
+      '@org/lib/testing': {
+        ...cfg('inner'),
+        declared: true,
+        entryPoints: { '@org/lib/testing/x': '/x.ts' },
+      },
+      '@org/lib': { ...cfg('outer'), declared: true, entryPoints: { '@org/lib/other': '/o.ts' } },
     });
   });
 
@@ -311,6 +315,7 @@ describe('resolveMappingPackages', () => {
     );
     expect(packages['@org/lib']).toEqual({
       ...cfg('pkg'),
+      declared: true,
       entryPoints: { '@org/lib/testing': '/t.ts' },
     });
   });
@@ -354,6 +359,7 @@ describe('resolveMappingPackages', () => {
     expect(packages).toEqual({
       '@org/ui': {
         ...cfg('pkg'),
+        declared: true,
         entryPoints: { '@org/ui': '/ui.ts', '@org/ui/legacy': '/ui.ts' },
       },
     });

@@ -18,7 +18,8 @@
 - Packages that hold shared state and depend on each other are coupled explicitly with `pool`;
   core never infers coupling.
 - The normalized `sharedMappings` holds one record per package, the config once and the entries as
-  specifier -> file, which is the shape of the package's dense record in `remoteEntry.json`.
+  specifier -> file, which is the shape of the package's dense record in `remoteEntry.json`. A
+  declared package also carries `declared: true`, which is never published.
 - A declared package has one config by construction. Libraries in it that read different versions
   from their own `package.json` publish its main entry's, else its first listed library's, without
   a warning (see [Shared packages](shared-packages.md)). Set a `version` in `.package()` when they
