@@ -1,4 +1,3 @@
-import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
 import { declaredPackageOf } from './mapping-utils.js';
 import { matchesExternal, matchesWildcard, parseWildcard } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
@@ -40,8 +39,8 @@ export function isNonBarrelImport(importName: string): boolean {
  * and the `resolveGlob` guess — have already dropped their non-barrel candidates by now, so
  * this never fires for a path nobody asked to publish.
  */
-export function assertBarrelMappings(paths: PathToImport): void {
-  const invalid = Object.values(paths).filter(isNonBarrelImport);
+export function assertBarrelMappings(specifiers: readonly string[]): void {
+  const invalid = specifiers.filter(isNonBarrelImport);
   if (invalid.length === 0) return;
 
   for (const importName of invalid) {
@@ -67,12 +66,12 @@ export function isNpmStylePackage(importName: string): boolean {
 // '@shared' or '~app/utils' has no sound package to bundle under. A `.package()` declaration
 // cannot set `build`, so its mappings are exempt.
 export function warnNonNpmMappingNames(
-  paths: PathToImport,
+  specifiers: readonly string[],
   declaredPrefixes: readonly string[]
 ): void {
   const offenders = [
     ...new Set(
-      Object.values(paths)
+      specifiers
         .filter(importName => !isNpmStylePackage(importName))
         .filter(importName => declaredPackageOf(importName, declaredPrefixes) === undefined)
         .map(inferPackageFromSecondary)

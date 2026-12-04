@@ -1,5 +1,5 @@
-import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
-import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
+import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
 import { resolveMappingConfig, withoutSkippedMappings } from './mapping-utils.js';
 import {
@@ -12,9 +12,9 @@ import { logger } from '../utils/logger.js';
 
 export function removeUnusedDeps(
   usedDependencies: UsedDependencies,
-  config: NormalizedFederationConfig,
+  config: UnresolvedFederationConfig,
   ctx: MappingExpansionContext
-): NormalizedFederationConfig {
+): UnresolvedFederationConfig {
   // share-utils copies 'keepAll' onto every secondary it finds, so it is read per family: an
   // unreached secondary of a reached package survives, a family nothing reaches does not.
   const usedPackages = new Set([...usedDependencies.external].map(inferPackageFromSecondary));
@@ -35,10 +35,7 @@ export function removeUnusedDeps(
 
   // Legitimate often enough to warn rather than throw, but invisible otherwise: the build
   // succeeds and only surfaces as a runtime NG0201, far from the cause.
-  warnOnUnresolvableSubpaths(
-    usedDependencies.mappingImports,
-    new Set(Object.values(sharedMappings))
-  );
+  warnOnUnresolvableSubpaths(usedDependencies.mappingImports, new Set(Object.keys(sharedMappings)));
 
   if (Object.keys(config.sharedMappings).length > 0 && Object.keys(sharedMappings).length === 0) {
     logger.warn(
@@ -79,17 +76,17 @@ function warnOnUnresolvableSubpaths(
 
 // Mappings that opted out of reachability pruning, wildcards expanded on disk.
 function keptMappings(
-  config: NormalizedFederationConfig,
+  config: UnresolvedFederationConfig,
   ctx: MappingExpansionContext
-): PathToImport {
-  const kept: PathToImport = {};
+): ImportToPath {
+  const kept: ImportToPath = {};
 
-  for (const [mappedPath, mappedImport] of Object.entries(config.sharedMappings)) {
+  for (const [mappedImport, mappedPath] of Object.entries(config.sharedMappings)) {
     const mappingConfig = resolveMappingConfig(mappedImport, config);
     if (!mappingConfig.includeSecondaries) continue;
 
     if (!isWildcardMapping(mappedPath, mappedImport)) {
-      kept[mappedPath] = mappedImport;
+      kept[mappedImport] = mappedPath;
       continue;
     }
 

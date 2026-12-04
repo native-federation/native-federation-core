@@ -50,13 +50,13 @@ describe('mapAliases', () => {
   it('shares all mappings when none are explicitly configured', () => {
     const io = writeTsConfig({ '@a': ['a/index.ts'], '@b': ['b/index.ts'] });
     const { paths: result } = readMappings(io, TSCONFIG);
-    expect(Object.values(result).sort()).toEqual(['@a', '@b']);
+    expect(Object.keys(result).sort()).toEqual(['@a', '@b']);
   });
 
   it('shares only the configured subset when provided', () => {
     const io = writeTsConfig({ '@a': ['a/index.ts'], '@b': ['b/index.ts'] });
     const { paths: result } = readMappings(io, TSCONFIG, ['@a']);
-    expect(Object.values(result)).toEqual(['@a']);
+    expect(Object.keys(result)).toEqual(['@a']);
   });
 
   // A declaration names a package; it selects nothing, so `@b` stays unshared.
@@ -64,7 +64,7 @@ describe('mapAliases', () => {
     const io = writeTsConfig({ '@a/x': ['a/x.ts'], '@b': ['b/index.ts'] });
     const result = readMappings(io, TSCONFIG, [{ package: '@a/x', singleton: false }, '@a/x']);
     expect(result.packages).toEqual({ '@a/x': { singleton: false } });
-    expect(Object.values(result.paths)).toEqual(['@a/x']);
+    expect(Object.keys(result.paths)).toEqual(['@a/x']);
     expect(result.configs).toEqual({});
   });
 
@@ -100,7 +100,7 @@ describe('mapAliases', () => {
         features: { mappingVersion: true } as NormalizedFederationConfig['features'],
       }).pool;
 
-    expect(Object.values(paths).sort()).toEqual(['@org/lib', '@org/lib/testing', '@org/library']);
+    expect(Object.keys(paths).sort()).toEqual(['@org/lib', '@org/lib/testing', '@org/library']);
     expect(['@org/lib', '@org/lib/testing', '@org/library'].map(pool)).toEqual([
       'lib',
       'lib',
@@ -115,7 +115,7 @@ describe('mapAliases', () => {
       '@other/x': ['libs/x/index.ts'],
     });
     const { paths: result } = readMappings(io, TSCONFIG, ['@org/*']);
-    expect(Object.values(result).sort()).toEqual(['@org/auth', '@org/ui']);
+    expect(Object.keys(result).sort()).toEqual(['@org/auth', '@org/ui']);
   });
 
   // A tsconfig key may itself contain the wildcard; the pattern has to match it verbatim too.
@@ -125,7 +125,7 @@ describe('mapAliases', () => {
       '@org/auth': ['libs/auth/index.ts'],
     });
     const { paths: result } = readMappings(io, TSCONFIG, ['@org/ui/*']);
-    expect(Object.values(result)).toEqual(['@org/ui/*']);
+    expect(Object.keys(result)).toEqual(['@org/ui/*']);
   });
 
   it('does not let an exact pattern match a wildcard key', () => {
@@ -142,14 +142,14 @@ describe('mapAliases', () => {
     });
     const result = readMappings(io, TSCONFIG, ['@org/a', [['@org/b'], { singleton: false }]]);
 
-    expect(Object.values(result.paths).sort()).toEqual(['@org/a', '@org/b']);
+    expect(Object.keys(result.paths).sort()).toEqual(['@org/a', '@org/b']);
     expect(result.configs).toEqual({ '@org/b': { singleton: false } });
   });
 
   it('uses the first path entry of each mapping', () => {
     const io = writeTsConfig({ '@a': ['a/first.ts', 'a/second.ts'] });
     const { paths: result } = readMappings(io, TSCONFIG);
-    expect(result).toEqual({ [path.join(ROOT, 'a/first.ts')]: '@a' });
+    expect(result).toEqual({ '@a': path.join(ROOT, 'a/first.ts') });
   });
 
   // An extensionless target never matched the file the analysis reports, so the mapping was
@@ -162,8 +162,21 @@ describe('mapAliases', () => {
     const { paths: result } = readMappings(io, TSCONFIG);
 
     expect(result).toEqual({
-      [path.join(ROOT, 'libs/noext/index.ts')]: '@p/noext',
-      [path.join(ROOT, 'libs/dir')]: '@p/dir',
+      '@p/noext': path.join(ROOT, 'libs/noext/index.ts'),
+      '@p/dir': path.join(ROOT, 'libs/dir'),
+    });
+  });
+
+  // Before, the path key kept only the later of the two.
+  it('keeps two keys on one target as two entries', () => {
+    const io = writeTsConfig({
+      '@org/ui': ['libs/ui/index.ts'],
+      '@legacy/ui': ['libs/ui/index.ts'],
+    });
+    const { paths: result } = readMappings(io, TSCONFIG);
+    expect(result).toEqual({
+      '@org/ui': path.join(ROOT, 'libs/ui/index.ts'),
+      '@legacy/ui': path.join(ROOT, 'libs/ui/index.ts'),
     });
   });
 });

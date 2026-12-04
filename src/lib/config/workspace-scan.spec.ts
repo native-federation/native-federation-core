@@ -19,9 +19,9 @@ describe('workspace scan on a real disk', () => {
   beforeAll(() => {
     ({ root, dispose } = writeSheriffWorkspace(fs, os.tmpdir(), 'nf-workspace-scan-'));
     sharedMappings = {
-      [path.join(root, 'libs/ui/index.ts')]: '@org/ui',
-      [path.join(root, 'libs/kit/index.ts')]: '@org/kit',
-      [path.join(root, 'libs/kit/sub/index.ts')]: '@org/kit/sub',
+      '@org/ui': path.join(root, 'libs/ui/index.ts'),
+      '@org/kit': path.join(root, 'libs/kit/index.ts'),
+      '@org/kit/sub': path.join(root, 'libs/kit/sub/index.ts'),
     };
   });
 
@@ -55,9 +55,9 @@ describe('workspace scan on a real disk', () => {
 
   it('keeps mappings reached by an alias, a type-only alias, and a specifier inside a mapping', () => {
     expect(scan('src/main.ts').internal).toEqual({
-      [path.join(root, 'libs/ui/index.ts')]: '@org/ui',
-      [path.join(root, 'libs/kit/index.ts')]: '@org/kit',
-      [path.join(root, 'libs/kit/sub/index.ts')]: '@org/kit/sub',
+      '@org/ui': path.join(root, 'libs/ui/index.ts'),
+      '@org/kit': path.join(root, 'libs/kit/index.ts'),
+      '@org/kit/sub': path.join(root, 'libs/kit/sub/index.ts'),
     });
   });
 

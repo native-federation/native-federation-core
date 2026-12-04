@@ -81,15 +81,20 @@ function isSelected(pattern: string, selection: string[]): boolean {
  * applied to the raw patterns, so the expanded entries have to be filtered again here.
  */
 export function withoutSkippedMappings(
-  paths: PathToImport,
+  mappings: ImportToPath,
   skipList: PreparedSkipList
-): PathToImport {
-  return Object.entries(paths)
-    .filter(([, mappedImport]) => !isInSkipList(mappedImport, skipList))
-    .reduce((acc, [mappedPath, mappedImport]) => {
-      acc[mappedPath] = mappedImport;
-      return acc;
-    }, {} as PathToImport);
+): ImportToPath {
+  return Object.fromEntries(
+    Object.entries(mappings).filter(([mappedImport]) => !isInSkipList(mappedImport, skipList))
+  );
+}
+
+// A file matches one specifier: of two keys on one target the later wins, as the alias read did.
+export function byPath(mappings: ImportToPath): PathToImport {
+  const paths: PathToImport = {};
+  for (const [mappedImport, mappedPath] of Object.entries(mappings))
+    paths[mappedPath] = mappedImport;
+  return paths;
 }
 
 /**

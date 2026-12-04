@@ -26,11 +26,11 @@ describe('expandWildcardMapping', () => {
     const result = expandWildcardMapping(mappedPath, '@org/ui/*', { io, workspaceRoot: WS });
 
     expect(result).toEqual({
-      [abs('libs/ui/button/index.ts')]: '@org/ui/button',
-      [abs('libs/ui/card/index.ts')]: '@org/ui/card',
+      '@org/ui/button': abs('libs/ui/button/index.ts'),
+      '@org/ui/card': abs('libs/ui/card/index.ts'),
     });
 
-    for (const [file, importName] of Object.entries(result)) {
+    for (const [importName, file] of Object.entries(result)) {
       expect(matchMapping(file, { [mappedPath]: '@org/ui/*' })).toBe(importName);
     }
   });
@@ -39,7 +39,7 @@ describe('expandWildcardMapping', () => {
     const io = createMemoryIo().setFile(abs('libs/ui/button.ts'), '');
 
     expect(expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS })).toEqual(
-      { [abs('libs/ui/button.ts')]: '@org/ui/button' }
+      { '@org/ui/button': abs('libs/ui/button.ts') }
     );
   });
 
@@ -48,7 +48,7 @@ describe('expandWildcardMapping', () => {
 
     expect(
       expandWildcardMapping(abs('libs/ui/*/src/index.ts'), '@org/ui/*', { io, workspaceRoot: WS })
-    ).toEqual({ [abs('libs/ui/button/src/index.ts')]: '@org/ui/button' });
+    ).toEqual({ '@org/ui/button': abs('libs/ui/button/src/index.ts') });
   });
 
   // '**' is a globstar only on a segment of its own, so a prefix that stops mid-segment has to
@@ -63,8 +63,8 @@ describe('expandWildcardMapping', () => {
     expect(
       expandWildcardMapping(abs('libs/ui-*/src/index.ts'), '@org/ui-*', { io, workspaceRoot: WS })
     ).toEqual({
-      [abs('libs/ui-button/src/index.ts')]: '@org/ui-button',
-      [abs('libs/ui-card/src/index.ts')]: '@org/ui-card',
+      '@org/ui-button': abs('libs/ui-button/src/index.ts'),
+      '@org/ui-card': abs('libs/ui-card/src/index.ts'),
     });
   });
 
@@ -77,7 +77,7 @@ describe('expandWildcardMapping', () => {
 
     expect(
       expandWildcardMapping(abs('libs/ui-*/src/index.ts'), '@org/ui-*', { io, workspaceRoot: WS })
-    ).toEqual({ [abs('libs/ui-button/src/index.ts')]: '@org/ui-button' });
+    ).toEqual({ '@org/ui-button': abs('libs/ui-button/src/index.ts') });
   });
 
   // Installed packages are modules with barrel-shaped specifiers, so nothing downstream would
@@ -88,7 +88,7 @@ describe('expandWildcardMapping', () => {
       .setFile(abs('libs/ui/node_modules/lodash/index.js'), '');
 
     expect(expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS })).toEqual(
-      { [abs('libs/ui/button/index.ts')]: '@org/ui/button' }
+      { '@org/ui/button': abs('libs/ui/button/index.ts') }
     );
   });
 
@@ -102,7 +102,7 @@ describe('expandWildcardMapping', () => {
       .setFile(abs('libs/ui/button/index.d.ts'), '');
 
     expect(expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS })).toEqual(
-      { [abs('libs/ui/button/index.ts')]: '@org/ui/button' }
+      { '@org/ui/button': abs('libs/ui/button/index.ts') }
     );
   });
 
@@ -116,7 +116,7 @@ describe('expandWildcardMapping', () => {
       .setFile(abs('libs/ui/card.service.ts'), '');
 
     expect(expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS })).toEqual(
-      { [abs('libs/ui/button/index.ts')]: '@org/ui/button' }
+      { '@org/ui/button': abs('libs/ui/button/index.ts') }
     );
   });
 
@@ -140,7 +140,7 @@ describe('expandWildcardMapping', () => {
 
     const result = expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS });
 
-    expect(result).toEqual({ [abs('libs/ui/button.ts')]: '@org/ui/button' });
+    expect(result).toEqual({ '@org/ui/button': abs('libs/ui/button.ts') });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('duplicate imports'));
   });
 
@@ -152,7 +152,7 @@ describe('expandWildcardMapping', () => {
 
     const result = expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS });
 
-    expect(Object.values(result)).toEqual(['@org/ui/a-b', '@org/ui/a']);
+    expect(Object.keys(result)).toEqual(['@org/ui/a-b', '@org/ui/a']);
   });
 
   it('warns when the mapped path holds no wildcard to expand', () => {

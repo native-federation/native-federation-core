@@ -1,5 +1,5 @@
 import type { PreparedSkipList, SkipList } from './skip-list.contract.js';
-import type { PathToImport } from '../utils/mapped-path.contract.js';
+import type { ImportToPath, PathToImport } from '../utils/mapped-path.contract.js';
 import type {
   AutoRequiredOptions,
   ExternalConfigInput,
@@ -122,6 +122,11 @@ export interface NormalizedFederationConfig {
     strictImports: boolean;
   };
 }
+
+// The normalized config while normalize selects, prunes and expands the mappings.
+export type UnresolvedFederationConfig = Omit<NormalizedFederationConfig, 'sharedMappings'> & {
+  sharedMappings: ImportToPath;
+};
 
 /** What `withNativeFederation` returns; normalize resolves its `sharedMappings` selection. */
 export interface DeclaredFederationConfig

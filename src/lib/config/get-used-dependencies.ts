@@ -6,10 +6,11 @@ import {
   type PackageJsonRepository,
 } from '../domain/utils/package-json.contract.js';
 import { type FileReaderPort } from '../domain/utils/io-port.contract.js';
-import { type PathToImport } from '../domain/utils/mapped-path.contract.js';
+import { type ImportToPath, type PathToImport } from '../domain/utils/mapped-path.contract.js';
 import { type UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
 import { type ExposeEntry } from '../domain/config/federation-config.contract.js';
 import { isSharedMapping, matchMapping } from './match-mapping.js';
+import { byPath } from './mapping-utils.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
 import { resolveModuleFile } from '../utils/module-file.js';
@@ -27,7 +28,7 @@ export interface UsedDependenciesDeps {
 type UsedDependenciesConfig = {
   name?: string;
   exposes?: Record<string, ExposeEntry>;
-  sharedMappings: PathToImport;
+  sharedMappings: ImportToPath;
   shared?: Record<string, { platform: 'browser' | 'node' }>;
   platform?: 'browser' | 'node';
 };
@@ -148,9 +149,10 @@ function findInstalledPackage(
 function resolveUsedMappings(
   workspace: WalkedImports,
   workspaceRoot: string,
-  sharedMappings: PathToImport
+  selected: ImportToPath
 ): Pick<UsedDependencies, 'internal' | 'mappingImports'> {
-  const usedMappings: PathToImport = {};
+  const sharedMappings = byPath(selected);
+  const usedMappings: ImportToPath = {};
   const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
   const caseOnlyMisses = new Set<string>();
   const specifiersInMappings = new Map<string, string>();
@@ -174,7 +176,7 @@ function resolveUsedMappings(
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
         // imported by specifier is another entry point that must be published (core#135).
         const bySpecifier = !isNonBarrelImport(match) && specifier === match;
-        if (!inMapping || bySpecifier) usedMappings[file] = match;
+        if (!inMapping || bySpecifier) usedMappings[match] = file;
       } else if (!inMapping && matchesIgnoringCase(file)) caseOnlyMisses.add(file);
     }
   }
