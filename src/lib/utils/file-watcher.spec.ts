@@ -298,12 +298,40 @@ describe('createNfWatcherCore file watches', () => {
     watcher.addPaths(dir);
     io.setMtime(a, NOW);
 
-    // Both watches are live and both report, which is the accepted cost of keeping a
-    // rename-replace-proof watch on the file: the dirty set dedupes, and a consumer
-    // that cares about the extra wake sets debounceMs (the Angular adapter uses 100).
+    // Both watches are live and both report in the same turn (measured on Node 24,
+    // Linux); the second report finds the file unchanged and is dropped.
     emitFile(io, a);
-    expect(onChange).toHaveBeenCalledTimes(2);
+    expect(onChange).toHaveBeenCalledTimes(1);
     expect([...watcher.get()]).toEqual([posix(a)]);
+  });
+
+  it('delivers a report in the same turn once the file has changed again', () => {
+    const io = createMemoryIo().setDir(dir).setFile(a, '').setMtime(a, AGED);
+    const onChange = vi.fn();
+    const watcher = createNfWatcherCore(io, { onChange }, clock);
+
+    watcher.addPaths(a);
+    io.setMtime(a, NOW);
+    emitFile(io, a);
+    io.setFile(a, 'x');
+    emitFile(io, a);
+
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('delivers an unchanged file again in the next turn, inside the grace window', async () => {
+    const io = createMemoryIo().setDir(dir).setFile(a, '').setMtime(a, AGED);
+    const onChange = vi.fn();
+    const watcher = createNfWatcherCore(io, { onChange }, clock);
+
+    watcher.addPaths(a);
+    io.setMtime(a, NOW);
+    emitFile(io, a);
+    await new Promise(resolve => setImmediate(resolve));
+    emitFile(io, a);
+
+    // Two saves inside one mtime tick look the same; only the turn tells them apart.
+    expect(onChange).toHaveBeenCalledTimes(2);
   });
 
   it('supersedes a file watch when a polled directory covering it is added afterwards', () => {

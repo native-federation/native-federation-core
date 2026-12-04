@@ -30,8 +30,10 @@
 - A recursive watch does not cover the files under it. Node holds a watch per entry in recursive
   mode, so a save that replaces a file silences that file for good while new files keep arriving
   (measured on Node 24, Linux). A watch on the file's own folder keeps reporting it. The overlap
-  this leaves, two watches reporting one save, is deduped by the dirty set and collapsed by
-  `debounceMs`.
+  this leaves, two watches reporting one save, arrives in one event-loop turn, as do the several
+  events one write emits. A report in the same turn that finds the file as the last delivered one
+  left it is dropped, so a save reaches `onChange` once, also with `debounceMs: 0`. Turning
+  `dedupeReplays` off turns this off too.
 
 ## Rejected
 

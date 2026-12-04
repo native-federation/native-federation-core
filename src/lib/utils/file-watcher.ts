@@ -81,22 +81,14 @@ export function createNfWatcherCore(
 
   // Identity first, clock only for what identity cannot settle; a negative age
   // delivers. Why 2000 is the default: replayGraceMs in file-watcher.contract.ts.
-  const isReplay = (path: string, at: number): boolean => {
-    const current = identityOf(path);
+  const isReplay = (path: string, current: FileIdentity | null, at: number): boolean => {
     if (!current) {
       lastSeen.delete(path); // deleted or renamed away — a rebuild must see it
       return false;
     }
     const previous = lastSeen.get(path);
     lastSeen.set(path, current);
-    if (
-      !previous ||
-      previous.mtimeMs !== current.mtimeMs ||
-      previous.ctimeMs !== current.ctimeMs ||
-      previous.size !== current.size
-    ) {
-      return false;
-    }
+    if (!previous || !sameIdentity(previous, current)) return false;
     return at - current.mtimeMs >= replayGraceMs;
   };
 
@@ -111,8 +103,19 @@ export function createNfWatcherCore(
     );
   };
 
+  // A write emits several events per watch, and a tracked file under a recursive watch has two
+  // watches; Node dispatches them all in one event-loop turn. Within a turn, a report that finds
+  // the file as the last delivered one left it adds nothing.
+  const deliveredThisTurn = new Map<string, FileIdentity | null>();
   const deliver = (path: string, at: number) => {
-    if (dedupeReplays && isReplay(path, at)) return;
+    if (dedupeReplays) {
+      const identity = identityOf(path);
+      const last = deliveredThisTurn.get(path);
+      if (last !== undefined && sameIdentity(last, identity)) return;
+      if (isReplay(path, identity, at)) return;
+      if (!deliveredThisTurn.size) setImmediate(() => deliveredThisTurn.clear()).unref?.();
+      deliveredThisTurn.set(path, identity);
+    }
     // Record before notifying: a listener may read get() synchronously and must
     // see itself.
     dirtyPaths.add(path);
@@ -204,6 +207,7 @@ export function createNfWatcherCore(
       // warn again on the first failure.
       trackedFiles.clear();
       lastSeen.clear();
+      deliveredThisTurn.clear();
       watchFailures = 0;
     },
   };
@@ -215,6 +219,11 @@ interface FileIdentity {
   mtimeMs: number;
   ctimeMs?: number;
   size: number;
+}
+
+function sameIdentity(a: FileIdentity | null, b: FileIdentity | null): boolean {
+  if (!a || !b) return a === b;
+  return a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs && a.size === b.size;
 }
 
 interface DirWatch {
