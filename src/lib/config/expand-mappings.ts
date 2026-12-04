@@ -1,8 +1,13 @@
 import * as path from 'path';
-import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { GlobPort } from '../domain/utils/io-port.contract.js';
-import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
-import { resolveMappingConfig, withoutSkippedMappings } from './mapping-utils.js';
+import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
+import {
+  type MappingCollector,
+  mappingCollector,
+  resolveMappingConfig,
+  withoutSkippedMappings,
+} from './mapping-utils.js';
 import { isModuleFile, matchMapping } from './match-mapping.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { parseWildcard, toGlobPattern, toPosix } from '../utils/path-patterns.js';
@@ -38,7 +43,7 @@ export function expandWildcardMapping(
   mappedPath: string,
   mappedImport: string,
   ctx: MappingExpansionContext
-): PathToImport {
+): ImportToPath {
   const pattern = parseWildcard(toPosix(path.relative(ctx.workspaceRoot, mappedPath)));
   if (!pattern.hasWildcard) {
     logger.warn(`Mapping '${mappedImport}' has no wildcard to expand and was not shared.`);
@@ -50,7 +55,7 @@ export function expandWildcardMapping(
     .globFiles(toGlobPattern(pattern), { cwd: ctx.workspaceRoot, ignore: IGNORED_DIRS })
     .sort();
 
-  const expanded: PathToImport = {};
+  const expanded: ImportToPath = {};
   const takenBy: Record<string, string> = {};
   const collisions: string[] = [];
   const notEntryPoints: string[] = [];
@@ -75,7 +80,7 @@ export function expandWildcardMapping(
     }
 
     takenBy[importName] = absPath;
-    expanded[absPath] = importName;
+    expanded[importName] = absPath;
   }
 
   if (notEntryPoints.length > 0) {
@@ -106,21 +111,21 @@ export function expandWildcardMapping(
  * become real entry points, and only `resolveGlob` can do that here.
  */
 export function expandOrDropWildcards(
-  config: NormalizedFederationConfig,
+  config: UnresolvedFederationConfig,
   ctx: MappingExpansionContext
-): PathToImport {
-  const result: PathToImport = {};
+): ImportToPath {
+  const result = mappingCollector(Object.keys(config.sharedMappings));
   const dropped: string[] = [];
 
-  for (const [mappedPath, mappedImport] of Object.entries(config.sharedMappings)) {
+  for (const [mappedImport, mappedPath] of Object.entries(config.sharedMappings)) {
     if (!isWildcardMapping(mappedPath, mappedImport)) {
-      result[mappedPath] = mappedImport;
+      result.add(mappedImport, mappedPath, mappedImport);
       continue;
     }
 
     const mappingConfig = resolveMappingConfig(mappedImport, config);
     if (mappingConfig.resolveGlob) {
-      Object.assign(result, expandWildcardMapping(mappedPath, mappedImport, ctx));
+      addExpansion(result, mappedPath, mappedImport, ctx);
       continue;
     }
 
@@ -133,5 +138,18 @@ export function expandOrDropWildcards(
     );
   }
 
-  return withoutSkippedMappings(result, config.skip);
+  return withoutSkippedMappings(result.mappings, config.skip);
+}
+
+export function addExpansion(
+  into: MappingCollector,
+  mappedPath: string,
+  mappedImport: string,
+  ctx: MappingExpansionContext
+): void {
+  for (const [specifier, file] of Object.entries(
+    expandWildcardMapping(mappedPath, mappedImport, ctx)
+  )) {
+    into.add(specifier, file, mappedImport);
+  }
 }

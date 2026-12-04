@@ -15,6 +15,7 @@ import { matchesExternal } from '../../utils/path-patterns.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 import { formatList } from '../../utils/format-list.js';
+import { mappingEntries } from '../../config/mapping-utils.js';
 
 interface UnresolvedImport {
   kind: 'unresolved' | 'unlisted-chunk';
@@ -207,7 +208,9 @@ function explain(
     );
   }
 
-  const mapping = Object.values(config.sharedMappings).find(m => specifier.startsWith(m + '/'));
+  const mapping = mappingEntries(config.sharedMappings)
+    .map(e => e.specifier)
+    .find(m => specifier.startsWith(m + '/'));
   if (mapping) {
     return `Import the shared mapping '${mapping}' itself, not a subpath.`;
   }

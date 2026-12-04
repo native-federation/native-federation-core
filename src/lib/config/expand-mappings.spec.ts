@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { expandWildcardMapping } from './expand-mappings.js';
+import { expandOrDropWildcards, expandWildcardMapping } from './expand-mappings.js';
+import { prepareSkipList } from './default-skip-list.js';
+import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
+import { TWO_KEY_ORDERS } from './__test-helpers__/two-keys.js';
 import { matchMapping } from './match-mapping.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../utils/logger.js';
@@ -26,11 +30,11 @@ describe('expandWildcardMapping', () => {
     const result = expandWildcardMapping(mappedPath, '@org/ui/*', { io, workspaceRoot: WS });
 
     expect(result).toEqual({
-      [abs('libs/ui/button/index.ts')]: '@org/ui/button',
-      [abs('libs/ui/card/index.ts')]: '@org/ui/card',
+      '@org/ui/button': abs('libs/ui/button/index.ts'),
+      '@org/ui/card': abs('libs/ui/card/index.ts'),
     });
 
-    for (const [file, importName] of Object.entries(result)) {
+    for (const [importName, file] of Object.entries(result)) {
       expect(matchMapping(file, { [mappedPath]: '@org/ui/*' })).toBe(importName);
     }
   });
@@ -39,7 +43,7 @@ describe('expandWildcardMapping', () => {
     const io = createMemoryIo().setFile(abs('libs/ui/button.ts'), '');
 
     expect(expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS })).toEqual(
-      { [abs('libs/ui/button.ts')]: '@org/ui/button' }
+      { '@org/ui/button': abs('libs/ui/button.ts') }
     );
   });
 
@@ -48,7 +52,7 @@ describe('expandWildcardMapping', () => {
 
     expect(
       expandWildcardMapping(abs('libs/ui/*/src/index.ts'), '@org/ui/*', { io, workspaceRoot: WS })
-    ).toEqual({ [abs('libs/ui/button/src/index.ts')]: '@org/ui/button' });
+    ).toEqual({ '@org/ui/button': abs('libs/ui/button/src/index.ts') });
   });
 
   // '**' is a globstar only on a segment of its own, so a prefix that stops mid-segment has to
@@ -63,8 +67,8 @@ describe('expandWildcardMapping', () => {
     expect(
       expandWildcardMapping(abs('libs/ui-*/src/index.ts'), '@org/ui-*', { io, workspaceRoot: WS })
     ).toEqual({
-      [abs('libs/ui-button/src/index.ts')]: '@org/ui-button',
-      [abs('libs/ui-card/src/index.ts')]: '@org/ui-card',
+      '@org/ui-button': abs('libs/ui-button/src/index.ts'),
+      '@org/ui-card': abs('libs/ui-card/src/index.ts'),
     });
   });
 
@@ -77,7 +81,7 @@ describe('expandWildcardMapping', () => {
 
     expect(
       expandWildcardMapping(abs('libs/ui-*/src/index.ts'), '@org/ui-*', { io, workspaceRoot: WS })
-    ).toEqual({ [abs('libs/ui-button/src/index.ts')]: '@org/ui-button' });
+    ).toEqual({ '@org/ui-button': abs('libs/ui-button/src/index.ts') });
   });
 
   // Installed packages are modules with barrel-shaped specifiers, so nothing downstream would
@@ -88,7 +92,7 @@ describe('expandWildcardMapping', () => {
       .setFile(abs('libs/ui/node_modules/lodash/index.js'), '');
 
     expect(expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS })).toEqual(
-      { [abs('libs/ui/button/index.ts')]: '@org/ui/button' }
+      { '@org/ui/button': abs('libs/ui/button/index.ts') }
     );
   });
 
@@ -102,7 +106,7 @@ describe('expandWildcardMapping', () => {
       .setFile(abs('libs/ui/button/index.d.ts'), '');
 
     expect(expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS })).toEqual(
-      { [abs('libs/ui/button/index.ts')]: '@org/ui/button' }
+      { '@org/ui/button': abs('libs/ui/button/index.ts') }
     );
   });
 
@@ -116,7 +120,7 @@ describe('expandWildcardMapping', () => {
       .setFile(abs('libs/ui/card.service.ts'), '');
 
     expect(expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS })).toEqual(
-      { [abs('libs/ui/button/index.ts')]: '@org/ui/button' }
+      { '@org/ui/button': abs('libs/ui/button/index.ts') }
     );
   });
 
@@ -140,7 +144,7 @@ describe('expandWildcardMapping', () => {
 
     const result = expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS });
 
-    expect(result).toEqual({ [abs('libs/ui/button.ts')]: '@org/ui/button' });
+    expect(result).toEqual({ '@org/ui/button': abs('libs/ui/button.ts') });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('duplicate imports'));
   });
 
@@ -152,7 +156,7 @@ describe('expandWildcardMapping', () => {
 
     const result = expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS });
 
-    expect(Object.values(result)).toEqual(['@org/ui/a-b', '@org/ui/a']);
+    expect(Object.keys(result)).toEqual(['@org/ui/a-b', '@org/ui/a']);
   });
 
   it('warns when the mapped path holds no wildcard to expand', () => {
@@ -166,4 +170,29 @@ describe('expandWildcardMapping', () => {
     expect(result).toEqual({});
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('no wildcard'));
   });
+});
+
+describe('expandOrDropWildcards', () => {
+  const expand = (keys: Record<string, string>, files: readonly string[]): ImportToPath => {
+    const io = createMemoryIo();
+    for (const file of files) io.setFile(abs(file), '');
+    const wildcards = Object.keys(keys).filter(k => k.includes('*'));
+    const config = {
+      sharedMappings: Object.fromEntries(Object.entries(keys).map(([k, p]) => [k, abs(p)])),
+      sharedMappingsConfig: Object.fromEntries(
+        wildcards.map(k => [k, { singleton: true, strictVersion: true, resolveGlob: true }])
+      ),
+      skip: prepareSkipList([]),
+      features: { mappingVersion: false },
+    } as unknown as UnresolvedFederationConfig;
+    return expandOrDropWildcards(config, { io, workspaceRoot: WS });
+  };
+
+  // D40: before, the later key won.
+  it.each(TWO_KEY_ORDERS)(
+    'publishes the file TypeScript resolves: %s',
+    (_, { files, keys, specifier, resolves }) => {
+      expect(expand(keys, files)[specifier]).toBe(abs(resolves));
+    }
+  );
 });

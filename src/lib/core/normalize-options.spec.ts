@@ -45,6 +45,7 @@ import {
 } from '../config/configuration-context.js';
 import { CHUNK_PREFIX } from '../domain/core/chunk.js';
 import { DECLARED_CONFIG_VERSION, withNativeFederation } from '../config/with-native-federation.js';
+import { mappingEntries } from '../config/mapping-utils.js';
 import type * as processModule from 'process';
 
 // The alias lookup reads cwd through a named import, which a spy on process.cwd never reaches.
@@ -112,8 +113,17 @@ function scanning(io: MemoryIo, edges: Record<string, string | null> = {}) {
   return { navigator, imports };
 }
 
-// Normalize keeps every declared field but the format marker.
-const withoutVersion = ({ $version: _, ...fields }: DeclaredFederationConfig) => fields;
+// The declared fields normalize carries over unchanged.
+const carried = ({
+  $version: _version,
+  sharedMappingsConfig: _configs,
+  sharedMappingPackages: _packages,
+  ...fields
+}: DeclaredFederationConfig) => fields;
+
+// The selection as specifier -> entry point, so an expectation reads like the alias it came from.
+const entryPoints = ({ sharedMappings }: Pick<NormalizedFederationConfig, 'sharedMappings'>) =>
+  Object.fromEntries(mappingEntries(sharedMappings).map(e => [e.specifier, e.entryPoint]));
 
 // The alias file the lookup finds for a workspace at `root`: `paths` key -> its one target.
 function withAliases(io: MemoryIo, aliases: Record<string, string>, root = '/ws'): MemoryIo {
@@ -172,7 +182,7 @@ describe('normalizeFederationOptionsCore', () => {
       { ...baseOptions, cacheRoot }
     );
 
-    expect(result.config).toEqual({ ...withoutVersion(config), sharedMappings: {} });
+    expect(result.config).toEqual({ ...carried(config), sharedMappings: {} });
     expect(result.options.entryPoints).toEqual(['./src/comp.ts']);
   });
 
@@ -469,7 +479,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     expect(imports).toHaveBeenCalledWith(ENTRY, expect.anything());
     expect(Object.keys(result.config.shared)).toEqual(['keep']);
-    expect(result.config.sharedMappings).toEqual({ '/ws/libs/ui/x.ts': '@org/ui/x' });
+    expect(entryPoints(result.config)).toEqual({ '@org/ui/x': '/ws/libs/ui/x.ts' });
     expect(info).toHaveBeenCalled();
     info.mockRestore();
   });
@@ -490,7 +500,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     expect(navigator).not.toHaveBeenCalled();
     expect(result.config.shared).toEqual({});
-    expect(result.config.sharedMappings).toEqual({});
+    expect(entryPoints(result.config)).toEqual({});
   });
 
   it('still runs the scan when only shared mappings are configured', async () => {
@@ -511,8 +521,114 @@ describe('normalizeFederationOptionsCore', () => {
     );
 
     expect(imports).toHaveBeenCalled();
-    expect(result.config.sharedMappings).toEqual({ '/ws/libs/ui/x.ts': '@org/ui/x' });
+    expect(entryPoints(result.config)).toEqual({ '@org/ui/x': '/ws/libs/ui/x.ts' });
     vi.restoreAllMocks();
+  });
+
+  describe('resolved mapping entries', () => {
+    const pkg = { singleton: true, strictVersion: true, pool: 'lib' };
+    const patch = { singleton: false, strictVersion: false, pool: 'patch' };
+    const file = (rel: string) => path.join('/ws', rel);
+
+    // The entry imports every alias key, or only `imported`.
+    const normalizeMappings = async (
+      aliases: Record<string, string>,
+      overrides: Partial<DeclaredFederationConfig>,
+      imported = Object.keys(aliases)
+    ) => {
+      const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), aliases);
+      const { navigator } = scanning(
+        io,
+        Object.fromEntries(imported.map(key => [key, file(aliases[key]!)]))
+      );
+      vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      const config = makeConfig({ sharedMappings: { patterns: null }, ...overrides });
+      return (
+        await normalizeFederationOptionsCore(
+          { io, loadConfig: loaderFor(config) },
+          { ...baseOptions, cacheRoot, navigator }
+        )
+      ).config;
+    };
+
+    afterEach(() => vi.restoreAllMocks());
+
+    // A spread gets no excess-property check, and the normalized config is hashed into outNames.
+    it('leaves the declared mapping tables out of the result', async () => {
+      const config = await normalizeMappings(
+        { '@org/ui': 'libs/ui/index.ts' },
+        { sharedMappingsConfig: { '@org/ui': patch }, sharedMappingPackages: { '@org/ui': pkg } }
+      );
+
+      expect(config).not.toHaveProperty('sharedMappingsConfig');
+      expect(config).not.toHaveProperty('sharedMappingPackages');
+    });
+
+    it.each([true, false])(
+      'clusters a .package() and carries a patch onto its own package (ignoreUnusedDeps: %s)',
+      async ignoreUnusedDeps => {
+        const config = await normalizeMappings(
+          {
+            '@org/lib': 'libs/lib/index.ts',
+            '@org/lib/testing': 'libs/lib/testing/index.ts',
+            '@org/ui': 'libs/ui/index.ts',
+          },
+          {
+            sharedMappingsConfig: { '@org/ui': patch },
+            sharedMappingPackages: { '@org/lib': pkg },
+            features: { ...makeConfig().features, ignoreUnusedDeps },
+          }
+        );
+
+        expect(config.sharedMappings).toEqual({
+          '@org/lib': {
+            ...pkg,
+            declared: true,
+            entryPoints: {
+              '@org/lib': file('libs/lib/index.ts'),
+              '@org/lib/testing': file('libs/lib/testing/index.ts'),
+            },
+          },
+          '@org/ui': { ...patch, entryPoints: { '@org/ui': file('libs/ui/index.ts') } },
+        });
+      }
+    );
+
+    const TWO_ON_ONE = { '@org/ui': 'libs/ui/src/index.ts', '@legacy/ui': 'libs/ui/src/index.ts' };
+    const SHARED_FILE_WARNING =
+      "Shared mappings '@org/ui' and '@legacy/ui' both point at libs/ui/src/index.ts. A remote " +
+      'that imports both evaluates that file twice. Share one of them and put the other in `skip`.';
+
+    it.each([
+      [false, ['@legacy/ui'], ['@org/ui', '@legacy/ui'], [SHARED_FILE_WARNING]],
+      [true, ['@legacy/ui'], ['@legacy/ui'], []],
+      [true, ['@org/ui', '@legacy/ui'], ['@org/ui', '@legacy/ui'], [SHARED_FILE_WARNING]],
+    ])(
+      'publishes two keys on one file as reached and warns when both are (ignoreUnusedDeps: %s, imports %j)',
+      async (ignoreUnusedDeps, imported, published, warnings) => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+        const config = await normalizeMappings(
+          TWO_ON_ONE,
+          { features: { ...makeConfig().features, ignoreUnusedDeps } },
+          imported
+        );
+
+        expect(Object.keys(config.sharedMappings)).toEqual(published);
+        expect(warn.mock.calls.map(call => call[0])).toEqual(warnings);
+      }
+    );
+
+    it('stays quiet when two keys in one package share a file', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      await normalizeMappings(
+        { '@org/ui': 'libs/ui/index.ts', '@org/ui/legacy': 'libs/ui/index.ts' },
+        { sharedMappingPackages: { '@org/ui': pkg } }
+      );
+
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 
   it('drops wildcard shared mappings and warns when ignoreUnusedDeps is off', async () => {
@@ -528,7 +644,7 @@ describe('normalizeFederationOptionsCore', () => {
       { ...baseOptions, cacheRoot }
     );
 
-    expect(result.config.sharedMappings).toEqual({ [path.join('/ws', 'b')]: 'lib/b' });
+    expect(entryPoints(result.config)).toEqual({ 'lib/b': path.join('/ws', 'b') });
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
@@ -559,8 +675,8 @@ describe('normalizeFederationOptionsCore', () => {
       { ...baseOptions, cacheRoot }
     );
 
-    expect(result.config.sharedMappings).toEqual({
-      [path.join('/ws', 'libs/ui/button/index.ts')]: '@org/ui/button',
+    expect(entryPoints(result.config)).toEqual({
+      '@org/ui/button': path.join('/ws', 'libs/ui/button/index.ts'),
     });
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
@@ -611,7 +727,7 @@ describe('normalizeFederationOptionsCore', () => {
       { ...baseOptions, cacheRoot, navigator }
     );
 
-    expect(result.config.sharedMappings).toEqual({});
+    expect(entryPoints(result.config)).toEqual({});
     vi.restoreAllMocks();
   });
 
@@ -666,8 +782,8 @@ describe('normalizeFederationOptionsCore', () => {
       { ...baseOptions, workspaceRoot: MIS_CASED, cacheRoot }
     );
 
-    expect(result.config.sharedMappings).toEqual({
-      [path.join(ON_DISK, 'libs/ui/button/index.ts')]: '@org/ui/button',
+    expect(entryPoints(result.config)).toEqual({
+      '@org/ui/button': path.join(ON_DISK, 'libs/ui/button/index.ts'),
     });
     expect(result.options.workspaceRoot).toBe(ON_DISK);
   });
@@ -716,8 +832,8 @@ describe('normalizeFederationOptionsCore', () => {
       { ...baseOptions, cacheRoot }
     );
 
-    expect(result.config.sharedMappings).toEqual({
-      [path.join('/ws', 'libs/ui/button/index.ts')]: '@org/ui/button',
+    expect(entryPoints(result.config)).toEqual({
+      '@org/ui/button': path.join('/ws', 'libs/ui/button/index.ts'),
     });
   });
 });
@@ -760,7 +876,7 @@ describe('shared mappings from the alias file', () => {
 
     const result = await normalizeDeclared(io, {}, { tsConfig: 'apps/shell/tsconfig.app.json' });
 
-    expect(Object.values(result.config.sharedMappings)).toEqual(['@org/app']);
+    expect(Object.keys(result.config.sharedMappings)).toEqual(['@org/app']);
     expect(result.options.tsConfig).toBe(tsConfig);
   });
 
@@ -787,7 +903,7 @@ describe('shared mappings from the alias file', () => {
       skip: ['@org/skip'],
     });
 
-    expect(result.sharedMappings).toEqual({ '/ws/libs/ui/index.ts': '@org/ui' });
+    expect(entryPoints(result)).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
   });
 
   it('shares every alias without sharedMappings, and none with sharedMappings: []', async () => {
@@ -796,8 +912,8 @@ describe('shared mappings from the alias file', () => {
     const { config: all } = await normalizeDeclared(io);
     const { config: none } = await normalizeDeclared(io, { sharedMappings: [] });
 
-    expect(all.sharedMappings).toEqual({ '/ws/libs/ui/index.ts': '@org/ui' });
-    expect(none.sharedMappings).toEqual({});
+    expect(entryPoints(all)).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
+    expect(entryPoints(none)).toEqual({});
   });
 
   it('warns for a declared package no tsconfig key reaches', async () => {
@@ -819,7 +935,7 @@ describe('shared mappings from the alias file', () => {
 
     const { config } = await normalizeDeclared(io, { sharedMappings: [{ package: '@org/lib' }] });
 
-    expect(config.sharedMappings).toEqual({});
+    expect(entryPoints(config)).toEqual({});
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -840,7 +956,7 @@ describe('shared mappings from the alias file', () => {
     it('shares no mappings and does not throw', async () => {
       const { config: result } = await normalizeDeclared(io());
 
-      expect(result.sharedMappings).toEqual({});
+      expect(entryPoints(result)).toEqual({});
     });
 
     it('names the missing tsconfig for a declared pattern', async () => {
@@ -907,7 +1023,7 @@ describe('alias lookup', () => {
       },
       { ...baseOptions, workspaceRoot: path.join(ROOT, 'ws'), tsConfig, cacheRoot }
     );
-    return Object.values(config.sharedMappings);
+    return Object.keys(config.sharedMappings);
   }
 
   it('D20: cwd and the workspace root each hold a tsconfig', async () => {
@@ -1017,7 +1133,7 @@ describe('adapter externals', () => {
       { ...baseOptions, cacheRoot }
     );
 
-    expect(config).toEqual({ ...withoutVersion(loaded), sharedMappings: {} });
+    expect(config).toEqual({ ...carried(loaded), sharedMappings: {} });
     expect(config.externals).toBe(loaded.externals);
   });
 
@@ -1217,7 +1333,7 @@ describe('providers', () => {
 
   it('needs no provider without an alias file and without shared', async () => {
     const { config } = await normalizeWith(createMemoryIo());
-    expect(config.sharedMappings).toEqual({});
+    expect(entryPoints(config)).toEqual({});
   });
 
   it('needs the navigator to read an alias file, and names the field', async () => {
@@ -1252,7 +1368,7 @@ describe('providers', () => {
   it('reads no alias file for sharedMappings: []', async () => {
     const io = withAliases(createMemoryIo(), UI);
     const { config } = await normalizeWith(io, { sharedMappings: [] });
-    expect(config.sharedMappings).toEqual({});
+    expect(entryPoints(config)).toEqual({});
   });
 
   // C08-6: the alias file is not the tsconfig the build compiles with.

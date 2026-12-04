@@ -4,9 +4,10 @@ import { removeUnusedDeps } from './remove-unused-deps.js';
 import { logger } from '../utils/logger.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { prepareSkipList } from './default-skip-list.js';
-import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { NormalizedExternalConfig } from '../domain/config/external-config.contract.js';
 import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
+import { TWO_KEY_ORDERS, TWO_KEYS } from './__test-helpers__/two-keys.js';
 
 const external = (overrides: Partial<NormalizedExternalConfig> = {}): NormalizedExternalConfig => ({
   singleton: false,
@@ -19,9 +20,9 @@ const external = (overrides: Partial<NormalizedExternalConfig> = {}): Normalized
 });
 
 const makeConfig = (
-  shared: NormalizedFederationConfig['shared'],
-  overrides: Partial<NormalizedFederationConfig> = {}
-): NormalizedFederationConfig => ({
+  shared: UnresolvedFederationConfig['shared'],
+  overrides: Partial<UnresolvedFederationConfig> = {}
+): UnresolvedFederationConfig => ({
   name: 'app',
   exposes: {},
   shared,
@@ -44,7 +45,7 @@ const makeConfig = (
 
 const WS = path.resolve('/ws');
 
-const run = (used: UsedDependencies, config: NormalizedFederationConfig, io = createMemoryIo()) =>
+const run = (used: UsedDependencies, config: UnresolvedFederationConfig, io = createMemoryIo()) =>
   removeUnusedDeps(used, config, { io, workspaceRoot: WS });
 
 describe('removeUnusedDeps', () => {
@@ -53,7 +54,11 @@ describe('removeUnusedDeps', () => {
   });
 
   it('keeps only shared deps that are actually used externally', () => {
-    const used: UsedDependencies = { external: new Set(['keep']), internal: {} };
+    const used: UsedDependencies = {
+      external: new Set(['keep']),
+      internal: {},
+      internalKeys: new Map(),
+    };
     const config = makeConfig({ keep: external(), drop: external() });
 
     const result = run(used, config);
@@ -65,7 +70,11 @@ describe('removeUnusedDeps', () => {
   // discovered for it, so the flag is read per package family.
   describe('includeSecondaries (keepAll)', () => {
     it('keeps an unreached secondary of a package that is reached', () => {
-      const used: UsedDependencies = { external: new Set(['@ng/core']), internal: {} };
+      const used: UsedDependencies = {
+        external: new Set(['@ng/core']),
+        internal: {},
+        internalKeys: new Map(),
+      };
       const config = makeConfig({
         '@ng/core': external({ includeSecondaries: true }),
         '@ng/core/rxjs-interop': external({ includeSecondaries: true }),
@@ -80,6 +89,7 @@ describe('removeUnusedDeps', () => {
       const used: UsedDependencies = {
         external: new Set(['@ng/core/rxjs-interop']),
         internal: {},
+        internalKeys: new Map(),
       };
       const config = makeConfig({
         '@ng/core': external({ includeSecondaries: true }),
@@ -93,7 +103,11 @@ describe('removeUnusedDeps', () => {
 
     // Without this, keepAll on every package turns ignoreUnusedDeps into a no-op.
     it('drops a whole family that nothing reaches', () => {
-      const used: UsedDependencies = { external: new Set(['rxjs']), internal: {} };
+      const used: UsedDependencies = {
+        external: new Set(['rxjs']),
+        internal: {},
+        internalKeys: new Map(),
+      };
       const config = makeConfig({
         rxjs: external({ includeSecondaries: true }),
         '@ng/core': external({ includeSecondaries: true }),
@@ -106,7 +120,11 @@ describe('removeUnusedDeps', () => {
     });
 
     it('reads unscoped package families the same way', () => {
-      const used: UsedDependencies = { external: new Set(['lodash/fp']), internal: {} };
+      const used: UsedDependencies = {
+        external: new Set(['lodash/fp']),
+        internal: {},
+        internalKeys: new Map(),
+      };
       const config = makeConfig({
         lodash: external({ includeSecondaries: true }),
         'lodash/fp': external({ includeSecondaries: true }),
@@ -120,7 +138,11 @@ describe('removeUnusedDeps', () => {
   });
 
   it('preserves the meta object of retained dependencies', () => {
-    const used: UsedDependencies = { external: new Set(['keep']), internal: {} };
+    const used: UsedDependencies = {
+      external: new Set(['keep']),
+      internal: {},
+      internalKeys: new Map(),
+    };
     const meta = external({ singleton: true, requiredVersion: '^1.0.0' });
     const config = makeConfig({ keep: meta });
 
@@ -132,22 +154,23 @@ describe('removeUnusedDeps', () => {
   it('replaces sharedMappings with the used internal mappings', () => {
     const used: UsedDependencies = {
       external: new Set(),
-      internal: { '/ws/libs/ui/index.ts': '@org/ui' },
+      internal: { '@org/ui': '/ws/libs/ui/index.ts' },
+      internalKeys: new Map([['@org/ui', '@org/ui']]),
     };
     const config = makeConfig({});
 
     const result = run(used, config);
 
-    expect(result.sharedMappings).toEqual({ '/ws/libs/ui/index.ts': '@org/ui' });
+    expect(result.sharedMappings).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
   });
 
   // Issue #100: a host that exposes almost nothing still has to advertise its catalog.
   it('keeps an opted-out mapping the reachability walk never reached', () => {
-    const used: UsedDependencies = { external: new Set(), internal: {} };
+    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
     const config = makeConfig(
       {},
       {
-        sharedMappings: { '/ws/libs/ui/index.ts': '@org/ui' },
+        sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
         sharedMappingsConfig: {
           '@org/ui': {
             singleton: true,
@@ -160,15 +183,15 @@ describe('removeUnusedDeps', () => {
 
     const result = run(used, config);
 
-    expect(result.sharedMappings).toEqual({ '/ws/libs/ui/index.ts': '@org/ui' });
+    expect(result.sharedMappings).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
   });
 
   it('still prunes a mapping that did not opt out', () => {
-    const used: UsedDependencies = { external: new Set(), internal: {} };
+    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
     const config = makeConfig(
       {},
       {
-        sharedMappings: { '/ws/libs/ui/index.ts': '@org/ui' },
+        sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
         sharedMappingsConfig: { '@org/ui': { singleton: true, strictVersion: true } },
       }
     );
@@ -181,12 +204,13 @@ describe('removeUnusedDeps', () => {
   it('merges opted-out mappings with the reachable ones', () => {
     const used: UsedDependencies = {
       external: new Set(),
-      internal: { '/ws/libs/reached/index.ts': '@org/reached' },
+      internal: { '@org/reached': '/ws/libs/reached/index.ts' },
+      internalKeys: new Map([['@org/reached', '@org/reached']]),
     };
     const config = makeConfig(
       {},
       {
-        sharedMappings: { '/ws/libs/ui/index.ts': '@org/ui' },
+        sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
         sharedMappingsConfig: {
           '@org/ui': {
             singleton: true,
@@ -200,8 +224,8 @@ describe('removeUnusedDeps', () => {
     const result = run(used, config);
 
     expect(result.sharedMappings).toEqual({
-      '/ws/libs/ui/index.ts': '@org/ui',
-      '/ws/libs/reached/index.ts': '@org/reached',
+      '@org/ui': '/ws/libs/ui/index.ts',
+      '@org/reached': '/ws/libs/reached/index.ts',
     });
   });
 
@@ -211,11 +235,11 @@ describe('removeUnusedDeps', () => {
       .setFile(path.join(WS, 'libs/ui/button/index.ts'), '')
       .setFile(path.join(WS, 'libs/ui/card/index.ts'), '');
 
-    const used: UsedDependencies = { external: new Set(), internal: {} };
+    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
     const config = makeConfig(
       {},
       {
-        sharedMappings: { [path.join(WS, 'libs/ui/*/index.ts')]: '@org/ui/*' },
+        sharedMappings: { '@org/ui/*': path.join(WS, 'libs/ui/*/index.ts') },
         sharedMappingsConfig: {
           '@org/ui/*': {
             singleton: true,
@@ -228,8 +252,54 @@ describe('removeUnusedDeps', () => {
     );
 
     expect(run(used, config, io).sharedMappings).toEqual({
-      [path.join(WS, 'libs/ui/button/index.ts')]: '@org/ui/button',
-      [path.join(WS, 'libs/ui/card/index.ts')]: '@org/ui/card',
+      '@org/ui/button': path.join(WS, 'libs/ui/button/index.ts'),
+      '@org/ui/card': path.join(WS, 'libs/ui/card/index.ts'),
+    });
+  });
+
+  // D40: before, the later key won.
+  describe('one specifier from two kept keys', () => {
+    const keepAll = (keys: Readonly<Record<string, string>>) =>
+      makeConfig(
+        {},
+        {
+          sharedMappings: Object.fromEntries(
+            Object.entries(keys).map(([key, target]) => [key, path.join(WS, target)])
+          ),
+          sharedMappingsConfig: Object.fromEntries(
+            Object.keys(keys).map(key => [
+              key,
+              { singleton: true, strictVersion: true, includeSecondaries: true, resolveGlob: true },
+            ])
+          ),
+        }
+      );
+    const ioWith = (files: readonly string[]) => {
+      const io = createMemoryIo();
+      for (const file of files) io.setFile(path.join(WS, file), '');
+      return io;
+    };
+    const unused: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
+
+    it.each(TWO_KEY_ORDERS)(
+      'keeps the file TypeScript resolves: %s',
+      (_, { files, keys, specifier, resolves }) => {
+        const result = run(unused, keepAll(keys), ioWith(files));
+        expect(result.sharedMappings[specifier]).toBe(path.join(WS, resolves));
+      }
+    );
+
+    // A reached entry no longer always wins: it ranks by the key the walk marked it through.
+    it('ranks a reached entry by the key it was marked through', () => {
+      const { files, keys } = TWO_KEYS['exact key vs wildcard'];
+      const used: UsedDependencies = {
+        external: new Set(),
+        internal: { '@org/ui/button': path.join(WS, 'libs/ui/src/button.ts') },
+        internalKeys: new Map([['@org/ui/button', '@org/ui/*']]),
+      };
+      const config = keepAll({ '@org/ui/button': keys['@org/ui/button'] });
+      const result = run(used, config, ioWith(files));
+      expect(result.sharedMappings['@org/ui/button']).toBe(path.join(WS, 'libs/other/button.ts'));
     });
   });
 
@@ -244,13 +314,14 @@ describe('removeUnusedDeps', () => {
     const used: UsedDependencies = {
       external: new Set(),
       internal: {
-        [path.join(WS, 'libs/ui/button/button.component.ts')]: '@org/ui/button/button.component',
+        '@org/ui/button/button.component': path.join(WS, 'libs/ui/button/button.component.ts'),
       },
+      internalKeys: new Map([['@org/ui/button/button.component', '@org/ui/*']]),
     };
     const config = makeConfig(
       {},
       {
-        sharedMappings: { [path.join(WS, 'libs/ui/*')]: '@org/ui/*' },
+        sharedMappings: { '@org/ui/*': path.join(WS, 'libs/ui/*') },
         sharedMappingsConfig: {
           '@org/ui/*': {
             singleton: true,
@@ -263,18 +334,18 @@ describe('removeUnusedDeps', () => {
     );
 
     expect(run(used, config, io).sharedMappings).toEqual({
-      [path.join(WS, 'libs/ui/button/index.ts')]: '@org/ui/button',
-      [path.join(WS, 'libs/ui/button/button.component.ts')]: '@org/ui/button/button.component',
+      '@org/ui/button': path.join(WS, 'libs/ui/button/index.ts'),
+      '@org/ui/button/button.component': path.join(WS, 'libs/ui/button/button.component.ts'),
     });
   });
 
   it('warns when an expanded wildcard matches nothing on disk', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const used: UsedDependencies = { external: new Set(), internal: {} };
+    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
     const config = makeConfig(
       {},
       {
-        sharedMappings: { [path.join(WS, 'libs/ui/*/index.ts')]: '@org/ui/*' },
+        sharedMappings: { '@org/ui/*': path.join(WS, 'libs/ui/*/index.ts') },
         sharedMappingsConfig: {
           '@org/ui/*': {
             singleton: true,
@@ -293,11 +364,11 @@ describe('removeUnusedDeps', () => {
   // Without resolveGlob there is nothing that can turn the pattern into entry points.
   it('warns and prunes a wildcard mapping that opted out without resolveGlob', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const used: UsedDependencies = { external: new Set(), internal: {} };
+    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
     const config = makeConfig(
       {},
       {
-        sharedMappings: { '/ws/libs/ui/*': '@org/ui/*' },
+        sharedMappings: { '@org/ui/*': '/ws/libs/ui/*' },
         sharedMappingsConfig: {
           '@org/ui/*': {
             singleton: true,
@@ -318,11 +389,11 @@ describe('removeUnusedDeps', () => {
   // reachability entirely (issue #100 -- a host advertises a catalog it does not import itself),
   // while a shared external only opts its secondaries out of it.
   it('keeps an unreached mapping but not an unreached shared external', () => {
-    const used: UsedDependencies = { external: new Set(), internal: {} };
+    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
     const config = makeConfig(
       { lib: external({ includeSecondaries: true }) },
       {
-        sharedMappings: { '/ws/libs/ui/index.ts': '@org/ui' },
+        sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
         sharedMappingsConfig: {
           '@org/ui': { singleton: true, strictVersion: true, includeSecondaries: true },
         },
@@ -332,7 +403,7 @@ describe('removeUnusedDeps', () => {
     const result = run(used, config);
 
     expect(Object.keys(result.shared)).toEqual([]);
-    expect(result.sharedMappings).toEqual({ '/ws/libs/ui/index.ts': '@org/ui' });
+    expect(result.sharedMappings).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
   });
 
   // The skip list only ever saw the raw pattern, so expanded imports must be re-checked.
@@ -341,12 +412,12 @@ describe('removeUnusedDeps', () => {
       .setFile(path.join(WS, 'libs/ui/button/index.ts'), '')
       .setFile(path.join(WS, 'libs/ui/internal/index.ts'), '');
 
-    const used: UsedDependencies = { external: new Set(), internal: {} };
+    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
     const config = makeConfig(
       {},
       {
         skip: prepareSkipList(['@org/ui/internal']),
-        sharedMappings: { [path.join(WS, 'libs/ui/*/index.ts')]: '@org/ui/*' },
+        sharedMappings: { '@org/ui/*': path.join(WS, 'libs/ui/*/index.ts') },
         sharedMappingsConfig: {
           '@org/ui/*': {
             singleton: true,
@@ -359,7 +430,7 @@ describe('removeUnusedDeps', () => {
     );
 
     expect(run(used, config, io).sharedMappings).toEqual({
-      [path.join(WS, 'libs/ui/button/index.ts')]: '@org/ui/button',
+      '@org/ui/button': path.join(WS, 'libs/ui/button/index.ts'),
     });
   });
 
@@ -368,14 +439,18 @@ describe('removeUnusedDeps', () => {
     const used: UsedDependencies = {
       external: new Set(),
       internal: {
-        '/ws/libs/ui/button/index.ts': '@org/ui/button',
-        '/ws/libs/ui/internal/index.ts': '@org/ui/internal',
+        '@org/ui/button': '/ws/libs/ui/button/index.ts',
+        '@org/ui/internal': '/ws/libs/ui/internal/index.ts',
       },
+      internalKeys: new Map([
+        ['@org/ui/button', '@org/ui/*'],
+        ['@org/ui/internal', '@org/ui/*'],
+      ]),
     };
     const config = makeConfig({}, { skip: prepareSkipList(['@org/ui/internal']) });
 
     expect(run(used, config).sharedMappings).toEqual({
-      '/ws/libs/ui/button/index.ts': '@org/ui/button',
+      '@org/ui/button': '/ws/libs/ui/button/index.ts',
     });
   });
 
@@ -387,8 +462,8 @@ describe('removeUnusedDeps', () => {
 
     it('warns when a non-empty mapping set is pruned to nothing', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const used: UsedDependencies = { external: new Set(), internal: {} };
-      const config = makeConfig({}, { sharedMappings: { '/ws/libs/ui/index.ts': '@org/ui' } });
+      const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
+      const config = makeConfig({}, { sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' } });
 
       expect(run(used, config).sharedMappings).toEqual({});
       expect(warn).toHaveBeenCalledWith(expect.stringMatching(allPruned));
@@ -396,7 +471,7 @@ describe('removeUnusedDeps', () => {
 
     it('stays quiet when the config declared no mappings to begin with', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const used: UsedDependencies = { external: new Set(), internal: {} };
+      const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
 
       run(used, makeConfig({}));
 
@@ -407,9 +482,10 @@ describe('removeUnusedDeps', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const used: UsedDependencies = {
         external: new Set(),
-        internal: { '/ws/libs/reached/index.ts': '@org/reached' },
+        internal: { '@org/reached': '/ws/libs/reached/index.ts' },
+        internalKeys: new Map([['@org/reached', '@org/reached']]),
       };
-      const config = makeConfig({}, { sharedMappings: { '/ws/libs/ui/index.ts': '@org/ui' } });
+      const config = makeConfig({}, { sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' } });
 
       run(used, config);
 
@@ -427,7 +503,8 @@ describe('removeUnusedDeps', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const used: UsedDependencies = {
         external: new Set(),
-        internal: { '/ws/libs/ui/index.ts': '@org/ui' },
+        internal: { '@org/ui': '/ws/libs/ui/index.ts' },
+        internalKeys: new Map([['@org/ui', '@org/ui']]),
         mappingImports,
       };
 
@@ -443,11 +520,16 @@ describe('removeUnusedDeps', () => {
     // Nothing reaches @org/ui, but includeSecondaries publishes it anyway.
     it('warns on a subpath of a mapping kept only by includeSecondaries', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const used: UsedDependencies = { external: new Set(), internal: {}, mappingImports };
+      const used: UsedDependencies = {
+        external: new Set(),
+        internal: {},
+        internalKeys: new Map(),
+        mappingImports,
+      };
       const config = makeConfig(
         {},
         {
-          sharedMappings: { '/ws/libs/ui/index.ts': '@org/ui' },
+          sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
           sharedMappingsConfig: {
             '@org/ui': { singleton: true, strictVersion: true, includeSecondaries: true },
           },
@@ -464,7 +546,8 @@ describe('removeUnusedDeps', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const used: UsedDependencies = {
         external: new Set(),
-        internal: { '/ws/libs/ui/index.ts': '@org/ui' },
+        internal: { '@org/ui': '/ws/libs/ui/index.ts' },
+        internalKeys: new Map([['@org/ui', '@org/ui']]),
         mappingImports,
       };
 
@@ -478,9 +561,13 @@ describe('removeUnusedDeps', () => {
       const used: UsedDependencies = {
         external: new Set(),
         internal: {
-          '/ws/libs/ui/index.ts': '@org/ui',
-          '/ws/libs/ui/button/index.ts': '@org/ui/button',
+          '@org/ui': '/ws/libs/ui/index.ts',
+          '@org/ui/button': '/ws/libs/ui/button/index.ts',
         },
+        internalKeys: new Map([
+          ['@org/ui', '@org/ui'],
+          ['@org/ui/button', '@org/ui/button'],
+        ]),
         mappingImports: new Map([['@org/ui/button', 'libs/feature/index.ts']]),
       };
 
@@ -491,7 +578,11 @@ describe('removeUnusedDeps', () => {
   });
 
   it('does not mutate the original config', () => {
-    const used: UsedDependencies = { external: new Set(['keep']), internal: {} };
+    const used: UsedDependencies = {
+      external: new Set(['keep']),
+      internal: {},
+      internalKeys: new Map(),
+    };
     const config = makeConfig({ keep: external(), drop: external() });
 
     run(used, config);
@@ -500,7 +591,7 @@ describe('removeUnusedDeps', () => {
   });
 
   it('leaves the rest of the config untouched', () => {
-    const used: UsedDependencies = { external: new Set(), internal: {} };
+    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
     const config = makeConfig({});
 
     const result = run(used, config);

@@ -1,18 +1,25 @@
 import type { WorkspaceMappingsBuilder } from '../domain/config/config-builders.contract.js';
 import type {
+  DeclaredFederationConfig,
   MappingConfigInput,
-  NormalizedFederationConfig,
   NormalizedMappingConfig,
+  ResolvedMappingPackage,
+  ResolvedMappingPackages,
   SharedMappingEntry,
   SharedMappingPackageEntry,
 } from '../domain/config/federation-config.contract.js';
 import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
-import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
+import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import { isInSkipList } from './default-skip-list.js';
 import { matchesExternal, matchesWildcard } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
 
 const ALL = '*';
+
+type DeclaredMappingTables = Pick<
+  DeclaredFederationConfig,
+  'sharedMappingsConfig' | 'sharedMappingPackages' | 'features'
+>;
 
 /**
  * Sugar over the `sharedMappings` array form: `get()` returns entries that could equally
@@ -80,15 +87,49 @@ function isSelected(pattern: string, selection: string[]): boolean {
  * applied to the raw patterns, so the expanded entries have to be filtered again here.
  */
 export function withoutSkippedMappings(
-  paths: PathToImport,
+  mappings: ImportToPath,
   skipList: PreparedSkipList
-): PathToImport {
-  return Object.entries(paths)
-    .filter(([, mappedImport]) => !isInSkipList(mappedImport, skipList))
-    .reduce((acc, [mappedPath, mappedImport]) => {
-      acc[mappedPath] = mappedImport;
-      return acc;
-    }, {} as PathToImport);
+): ImportToPath {
+  return Object.fromEntries(
+    Object.entries(mappings).filter(([mappedImport]) => !isInSkipList(mappedImport, skipList))
+  );
+}
+
+export interface MappingCollector {
+  readonly mappings: ImportToPath;
+  readonly keys: ReadonlyMap<string, string>;
+  add(specifier: string, file: string, key: string): void;
+}
+
+// TypeScript's `paths` precedence between two keys that match one specifier: an exact key, else
+// the longest prefix before '*', else the key listed first. See docs/architecture/shared-mappings.md.
+export function keyPrecedence(
+  keyOrder: readonly string[]
+): (key: string, other: string) => boolean {
+  const position = new Map(keyOrder.map((key, i) => [key, i]));
+  const prefix = (key: string) => (key.includes('*') ? key.indexOf('*') : Infinity);
+  return (key, other) =>
+    prefix(key) !== prefix(other)
+      ? prefix(key) > prefix(other)
+      : (position.get(key) ?? Infinity) < (position.get(other) ?? Infinity);
+}
+
+// Of two keys that produce one specifier, keeps the file of the key `keyPrecedence` puts first. A
+// key adding again replaces itself.
+export function mappingCollector(keyOrder: readonly string[]): MappingCollector {
+  const outranks = keyPrecedence(keyOrder);
+  const mappings: ImportToPath = {};
+  const keys = new Map<string, string>();
+  return {
+    mappings,
+    keys,
+    add(specifier, file, key) {
+      const incumbent = keys.get(specifier);
+      if (incumbent !== undefined && key !== incumbent && !outranks(key, incumbent)) return;
+      mappings[specifier] = file;
+      keys.set(specifier, key);
+    },
+  };
 }
 
 /**
@@ -129,10 +170,7 @@ export function normalizeMappingConfig(
  */
 export function resolveMappingConfig(
   importName: string,
-  config: Pick<
-    NormalizedFederationConfig,
-    'sharedMappingsConfig' | 'sharedMappingPackages' | 'features'
-  >
+  config: DeclaredMappingTables
 ): NormalizedMappingConfig {
   const packages = config.sharedMappingPackages ?? {};
   const declared = declaredPackageOf(importName, Object.keys(packages));
@@ -158,14 +196,42 @@ export function declaredPackageOf(
   return best;
 }
 
-// Only a .package() declaration groups mappings; every other mapping is a package of its own.
-export function mappingPackageByImport(
-  config: NormalizedFederationConfig
-): ReadonlyMap<string, string> {
-  const prefixes = Object.keys(config.sharedMappingPackages ?? {});
-  const packages = new Map<string, string>();
-  for (const mappedImport of Object.values(config.sharedMappings)) {
-    packages.set(mappedImport, declaredPackageOf(mappedImport, prefixes) ?? mappedImport);
+// Runs once, on the final selection: a wildcard key's own config steers pruning and expansion, so
+// resolving earlier would change what is published. A package's name resolves to the config every
+// entry under it does. See docs/architecture/shared-mappings.md.
+export function resolveMappingPackages(
+  mappings: ImportToPath,
+  declared: DeclaredMappingTables
+): ResolvedMappingPackages {
+  const prefixes = Object.keys(declared.sharedMappingPackages ?? {});
+  const packages: ResolvedMappingPackages = {};
+  for (const [specifier, entryPoint] of Object.entries(mappings)) {
+    const declaredName = declaredPackageOf(specifier, prefixes);
+    const name = declaredName ?? specifier;
+    const pkg = (packages[name] ??= {
+      ...resolveMappingConfig(name, declared),
+      entryPoints: {},
+      ...(declaredName !== undefined && { declared: true }),
+    });
+    pkg.entryPoints[specifier] = entryPoint;
   }
   return packages;
+}
+
+export interface MappingEntry {
+  specifier: string;
+  entryPoint: string;
+  packageName: string;
+  package: ResolvedMappingPackage;
+}
+
+export function mappingEntries(packages: ResolvedMappingPackages): MappingEntry[] {
+  return Object.entries(packages).flatMap(([packageName, pkg]) =>
+    Object.entries(pkg.entryPoints).map(([specifier, entryPoint]) => ({
+      specifier,
+      entryPoint,
+      packageName,
+      package: pkg,
+    }))
+  );
 }

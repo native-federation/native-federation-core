@@ -1,6 +1,12 @@
-import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
-import { declaredPackageOf } from './mapping-utils.js';
-import { matchesExternal, matchesWildcard, parseWildcard } from '../utils/path-patterns.js';
+import * as path from 'path';
+import type { ResolvedMappingPackages } from '../domain/config/federation-config.contract.js';
+import { declaredPackageOf, mappingEntries } from './mapping-utils.js';
+import {
+  matchesExternal,
+  matchesWildcard,
+  parseWildcard,
+  toPosix,
+} from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { formatList } from '../utils/format-list.js';
@@ -40,8 +46,8 @@ export function isNonBarrelImport(importName: string): boolean {
  * and the `resolveGlob` guess — have already dropped their non-barrel candidates by now, so
  * this never fires for a path nobody asked to publish.
  */
-export function assertBarrelMappings(paths: PathToImport): void {
-  const invalid = Object.values(paths).filter(isNonBarrelImport);
+export function assertBarrelMappings(specifiers: readonly string[]): void {
+  const invalid = specifiers.filter(isNonBarrelImport);
   if (invalid.length === 0) return;
 
   for (const importName of invalid) {
@@ -67,12 +73,12 @@ export function isNpmStylePackage(importName: string): boolean {
 // '@shared' or '~app/utils' has no sound package to bundle under. A `.package()` declaration
 // cannot set `build`, so its mappings are exempt.
 export function warnNonNpmMappingNames(
-  paths: PathToImport,
+  specifiers: readonly string[],
   declaredPrefixes: readonly string[]
 ): void {
   const offenders = [
     ...new Set(
-      Object.values(paths)
+      specifiers
         .filter(importName => !isNpmStylePackage(importName))
         .filter(importName => declaredPackageOf(importName, declaredPrefixes) === undefined)
         .map(inferPackageFromSecondary)
@@ -84,6 +90,34 @@ export function warnNonNpmMappingNames(
         `'package' or '@company/package' (lowercase). Subpaths and wildcards ` +
         `('@company/package/*') are allowed, but belong to that package: ` +
         `build: 'package' bundles them together.`
+    );
+  }
+}
+
+// Each package is its own import map entry, so a file shared under two packages evaluates twice in
+// a remote that imports both.
+export function warnSharedEntryPoints(
+  packages: ResolvedMappingPackages,
+  workspaceRoot: string
+): void {
+  const byEntryPoint = new Map<string, Array<[string, string]>>();
+  for (const { specifier, entryPoint, packageName } of mappingEntries(packages)) {
+    const onFile = byEntryPoint.get(entryPoint) ?? [];
+    onFile.push([specifier, packageName]);
+    byEntryPoint.set(entryPoint, onFile);
+  }
+
+  for (const [entryPoint, onFile] of byEntryPoint) {
+    if (new Set(onFile.map(([, pkg]) => pkg)).size < 2) continue;
+    const names = onFile.map(([specifier]) => `'${specifier}'`);
+    const [all, imports, twice, other] =
+      names.length === 2
+        ? ['both', 'both', 'twice', 'other']
+        : ['all', 'several', 'more than once', 'others'];
+    logger.warn(
+      `Shared mappings ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} ${all} ` +
+        `point at ${toPosix(path.relative(workspaceRoot, entryPoint))}. A remote that imports ` +
+        `${imports} evaluates that file ${twice}. Share one of them and put the ${other} in \`skip\`.`
     );
   }
 }

@@ -7,6 +7,7 @@ import { typescriptInstances } from '../typescript/__test-helpers__/typescript-p
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createFakeProviders, type AnalysisGolden } from './__test-helpers__/fake-providers.js';
+import { mappingPackages } from './__test-helpers__/mapping-packages.js';
 import { logger } from '../utils/logger.js';
 
 // The names the ./typescript analysis gives a file's partial surface.
@@ -18,13 +19,17 @@ function mappingExportNames(file: string, io: FileReaderPort): Set<string> {
   return new Set(session.exports(file, { complete: false })?.keys() ?? []);
 }
 
+// Fixtures are written path -> import, one specifier per file; entries come from the production step.
+const entries = (paths: Record<string, string>) =>
+  mappingPackages(Object.fromEntries(Object.entries(paths).map(([file, name]) => [name, file])));
+
 // The resolver over the ./typescript providers, reading the spec's own io.
 function createMappingImportResolverCore(
   sharedMappings: Record<string, string>,
   io: FileReaderPort
 ): ReturnType<typeof resolverOn> {
   const { navigator, analysis } = typescriptInstances(io);
-  return resolverOn(sharedMappings, io, navigator, analysis);
+  return resolverOn(entries(sharedMappings), io, navigator, analysis);
 }
 
 const ROOT = path.resolve('/proj');
@@ -48,6 +53,64 @@ describe('createMappingImportResolverCore', () => {
     expect(resolve(f('libs/ui/src/badge.component'), APP)).toBe('@myorg/ui');
   });
 
+  // One file, two specifiers: the rewrite picks one, by the tie-break in mapping-imports.md.
+  describe('a file shared under two specifiers', () => {
+    const BARREL = f('libs/ui/src/index.ts');
+    const resolveWith = (sharedMappings: ReturnType<typeof mappingPackages>) => {
+      const io = lib(`export * from './ui.module'; export * from './badge.component';`);
+      const { navigator, analysis } = typescriptInstances(io);
+      return resolverOn(sharedMappings, io, navigator, analysis);
+    };
+
+    const PKG = { singleton: true, strictVersion: true };
+    const bothOrders = ([a, b]: [string, string]): Array<[string, string[]]> => [
+      ['as listed', [a, b]],
+      ['reversed', [b, a]],
+    ];
+    const onBarrel = (specifiers: readonly string[], packages?: Record<string, typeof PKG>) =>
+      mappingPackages(Object.fromEntries(specifiers.map(s => [s, BARREL])), {
+        sharedMappingPackages: packages,
+      });
+    const rewrite = (sharedMappings: ReturnType<typeof mappingPackages>) =>
+      resolveWith(sharedMappings)(f('libs/ui/src/badge.component'), APP);
+
+    // Declared by a .package() its specifier sits under.
+    it.each(bothOrders(['@a/ui', '@zed/ui/core']))(
+      'rewrites to the specifier in a declared package (%s)',
+      (_, specifiers) => {
+        expect(rewrite(onBarrel(specifiers, { '@zed/ui': PKG }))).toBe('@zed/ui/core');
+      }
+    );
+
+    // Declared by a .package() named as the specifier, with more entry points.
+    it.each(bothOrders(['@a/ui', '@org/ui']))(
+      'rewrites to a package named as its specifier that has more entry points (%s)',
+      (_, specifiers) => {
+        const sharedMappings = mappingPackages(
+          { ...Object.fromEntries(specifiers.map(s => [s, BARREL])), '@org/ui/x': f('libs/x.ts') },
+          { sharedMappingPackages: { '@org/ui': PKG } }
+        );
+        expect(rewrite(sharedMappings)).toBe('@org/ui');
+      }
+    );
+
+    // Declared by its .package() alone: named as its specifier, one entry point left after pruning.
+    it.each(bothOrders(['@alpha/ui', '@zeta/lib']))(
+      'rewrites to a declared package of one entry named as its specifier (%s)',
+      (_, specifiers) => {
+        expect(rewrite(onBarrel(specifiers, { '@zeta/lib': PKG }))).toBe('@zeta/lib');
+      }
+    );
+
+    // Not insertion order and not locale order: locale order would pick '@myorg/ui'.
+    it.each(bothOrders(['@myorg/ui', '@Zed/ui']))(
+      'rewrites to the first in code-unit order without one (%s)',
+      (_, specifiers) => {
+        expect(rewrite(onBarrel(specifiers))).toBe('@Zed/ui');
+      }
+    );
+  });
+
   // A provider may cache for the lifetime of one scope (R3), so each resolver generation gets its
   // own: shared within a run, new after reset(). The session's alias-bearing scope is not counted.
   it('resolves through one scope per run and a new one after reset()', () => {
@@ -61,7 +124,7 @@ describe('createMappingImportResolverCore', () => {
         return navigator.resolve(specifier, fromFile, scope);
       },
     };
-    const resolve = resolverOn(MAPPINGS, io, spy, analysis);
+    const resolve = resolverOn(entries(MAPPINGS), io, spy, analysis);
     resolve(f('libs/ui/src/badge.component'), APP);
     resolve(f('libs/ui/src/ui.module'), APP);
     expect(scopes.size).toBe(1);
@@ -1128,7 +1191,7 @@ describe('createMappingImportResolverCore on fake providers', () => {
 
     const real = run(createMappingImportResolverCore(mappings, io));
     const fakes = createFakeProviders(GOLDEN_ROOT, Object.keys(files), golden[name]!);
-    const fake = run(resolverOn(mappings, io, fakes.navigator, fakes.analysis));
+    const fake = run(resolverOn(entries(mappings), io, fakes.navigator, fakes.analysis));
 
     expect(fake).toEqual(real);
   });
@@ -1138,7 +1201,7 @@ describe('createMappingImportResolverCore on fake providers', () => {
     const resolveOn = (name: string) => {
       const fakes = createFakeProviders(GOLDEN_ROOT, Object.keys(TREES[name]!), golden[name]!);
       return resolverOn(
-        { [g('index.ts')]: '@lib' },
+        entries({ [g('index.ts')]: '@lib' }),
         createMemoryIo(),
         fakes.navigator,
         fakes.analysis

@@ -380,7 +380,6 @@ describe('getChecksum parity with bundleShared', () => {
       exposes: {},
       shared,
       sharedMappings: {},
-      sharedMappingsConfig: {},
       skip: prepareSkipList([]),
       chunks: true,
       externals: ['host-sdk'],

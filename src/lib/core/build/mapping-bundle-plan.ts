@@ -2,8 +2,7 @@ import type {
   NormalizedFederationConfig,
   NormalizedMappingConfig,
 } from '../../domain/config/federation-config.contract.js';
-import type { PathToImport } from '../../domain/utils/mapped-path.contract.js';
-import { resolveMappingConfig } from '../../config/mapping-utils.js';
+import { type MappingEntry, mappingEntries } from '../../config/mapping-utils.js';
 import { inferPackageFromSecondary, normalizePackageName } from '../../utils/normalize.js';
 
 const DEFAULT_MAPPING_BUNDLE = 'mapping-bundle';
@@ -11,11 +10,11 @@ const DEFAULT_MAPPING_BUNDLE = 'mapping-bundle';
 export interface MappingBundlePlan {
   bundleName: string;
   chunks: boolean;
-  entries: PathToImport;
+  entries: MappingEntry[];
 }
 
 interface MappingGroup {
-  entries: PathToImport;
+  entries: MappingEntry[];
   chunks?: { value: boolean; setBy: string };
 }
 
@@ -25,12 +24,14 @@ interface MappingGroup {
 export function planMappingBundles(config: NormalizedFederationConfig): MappingBundlePlan[] {
   const groups = new Map<string, MappingGroup>();
 
-  for (const [mappedPath, mappedImport] of Object.entries(config.sharedMappings)) {
-    const { build, chunks } = resolveMappingConfig(mappedImport, config);
-    const bundleName = bundleNameFor(build, mappedImport);
-    const group = groups.get(bundleName) ?? { entries: {} };
-    group.entries[mappedPath] = mappedImport;
-    if (chunks !== undefined) group.chunks = agreeOnChunks(group, bundleName, chunks, mappedImport);
+  for (const entry of mappingEntries(config.sharedMappings)) {
+    const { build, chunks } = entry.package;
+    const bundleName = bundleNameFor(build, entry.specifier);
+    const group = groups.get(bundleName) ?? { entries: [] };
+    group.entries.push(entry);
+    if (chunks !== undefined) {
+      group.chunks = agreeOnChunks(group, bundleName, chunks, entry.specifier);
+    }
     groups.set(bundleName, group);
   }
 

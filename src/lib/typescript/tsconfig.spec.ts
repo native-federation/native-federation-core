@@ -47,7 +47,7 @@ describe('the navigator reads the alias file', () => {
       }`
     );
     const { paths: result } = readMappings(io, TSCONFIG);
-    expect(result).toEqual({ [path.join(ROOT, 'libs/lib/src/index.ts')]: '@lib' });
+    expect(result).toEqual({ '@lib': path.join(ROOT, 'libs/lib/src/index.ts') });
   });
 
   // core#149: the compile follows `extends`, so the mapping set has to as well.
@@ -67,7 +67,7 @@ describe('the navigator reads the alias file', () => {
         io,
         path.join(ROOT, 'apps/shell/tsconfig.federation.json')
       );
-      expect(result).toEqual({ [path.join(ROOT, 'libs/ui/index.ts')]: '@org/ui' });
+      expect(result).toEqual({ '@org/ui': path.join(ROOT, 'libs/ui/index.ts') });
     });
 
     it('lets a child override the paths it inherits', () => {
@@ -85,7 +85,7 @@ describe('the navigator reads the alias file', () => {
         );
 
       const { paths: result } = readMappings(io, path.join(ROOT, 'apps/shell/tsconfig.app.json'));
-      expect(result).toEqual({ [path.join(ROOT, 'apps/shell/src/data/index.ts')]: '@shell/data' });
+      expect(result).toEqual({ '@shell/data': path.join(ROOT, 'apps/shell/src/data/index.ts') });
     });
 
     it('follows extends into a package', () => {
@@ -104,7 +104,7 @@ describe('the navigator reads the alias file', () => {
         .setFile(TSCONFIG, JSON.stringify({ extends: '@org/tsconfig/tsconfig.json' }));
 
       const { paths: result } = readMappings(io, TSCONFIG);
-      expect(result).toEqual({ [path.join(ROOT, 'libs/ui/index.ts')]: '@org/ui' });
+      expect(result).toEqual({ '@org/ui': path.join(ROOT, 'libs/ui/index.ts') });
     });
 
     it('resolves targets against baseUrl', () => {
@@ -113,7 +113,7 @@ describe('the navigator reads the alias file', () => {
         JSON.stringify({ compilerOptions: { baseUrl: 'src', paths: { '@a': ['a/index.ts'] } } })
       );
       const { paths: result } = readMappings(io, TSCONFIG);
-      expect(result).toEqual({ [path.join(ROOT, 'src/a/index.ts')]: '@a' });
+      expect(result).toEqual({ '@a': path.join(ROOT, 'src/a/index.ts') });
     });
 
     // A missing extends target is only a diagnostic to TypeScript; swallowed, the inherited
@@ -140,7 +140,7 @@ describe('the navigator reads the alias file', () => {
     // TypeScript accepts this when parsing and reports TS5066 at compile time.
     it('skips a key with an empty target list', () => {
       const io = writeTsConfig({ '@empty': [], '@a': ['a/index.ts'] });
-      expect(Object.values(readMappings(io, TSCONFIG).paths)).toEqual(['@a']);
+      expect(Object.keys(readMappings(io, TSCONFIG).paths)).toEqual(['@a']);
     });
 
     // tsc tries '' as the base folder and falls through to the next target; mapping the base
@@ -148,7 +148,7 @@ describe('the navigator reads the alias file', () => {
     it('maps a key whose first target is empty to its next target, and skips a lone empty one', () => {
       const io = writeTsConfig({ '@x': ['', 'x/index.ts'], '@lone': [''] });
       const { paths, keys } = readMappings(io, TSCONFIG);
-      expect(paths).toEqual({ [path.join(ROOT, 'x/index.ts')]: '@x' });
+      expect(paths).toEqual({ '@x': path.join(ROOT, 'x/index.ts') });
       expect(keys).toEqual(['@x', '@lone']);
     });
 
@@ -160,7 +160,7 @@ describe('the navigator reads the alias file', () => {
         JSON.stringify({ compilerOptions: { paths: { '@a': ['a/index.ts', 5, null] } } })
       );
       expect(readMappings(io, TSCONFIG).paths).toEqual({
-        [path.join(ROOT, 'a/index.ts')]: '@a',
+        '@a': path.join(ROOT, 'a/index.ts'),
       });
     });
 
@@ -170,7 +170,7 @@ describe('the navigator reads the alias file', () => {
         TSCONFIG,
         JSON.stringify({ compilerOptions: { notAnOption: true, paths: { '@a': ['a/index.ts'] } } })
       );
-      expect(Object.values(readMappings(io, TSCONFIG).paths)).toEqual(['@a']);
+      expect(Object.keys(readMappings(io, TSCONFIG).paths)).toEqual(['@a']);
     });
   });
 });

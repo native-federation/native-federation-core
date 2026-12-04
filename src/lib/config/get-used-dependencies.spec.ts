@@ -16,6 +16,7 @@ import {
 } from './__test-helpers__/canned-navigator.js';
 import { typescriptInstances } from '../typescript/__test-helpers__/typescript-providers.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+import { TWO_KEY_ORDERS } from './__test-helpers__/two-keys.js';
 
 // sheriff's ProjectData, as the 4.x rows canned it.
 type ProjectData = Record<string, SheriffFile>;
@@ -435,16 +436,120 @@ describe('getUsedDependenciesFactoryCore', () => {
       '/ws'
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: { '/ws/libs/ui/*': '@org/ui/*' },
+      sharedMappings: { '@org/ui/*': '/ws/libs/ui/*' },
     });
 
-    expect(used.internal).toEqual({ '/ws/libs/ui/button.ts': '@org/ui/button' });
+    expect(used.internal).toEqual({ '@org/ui/button': '/ws/libs/ui/button.ts' });
   });
+
+  // Matching by path alone picks the later key on the file; the import names which one it uses.
+  it.each([
+    ['@org/ui', { '@org/ui': '/ws/libs/ui/index.ts' }],
+    ['@legacy/ui', { '@legacy/ui': '/ws/libs/ui/index.ts' }],
+  ])('marks the key an import names when two keys share a file (%s)', (specifier, expected) => {
+    const deps = makeDeps({
+      'src/main.ts': {
+        imports: ['libs/ui/index.ts'],
+        rawImports: { 'libs/ui/index.ts': [specifier] },
+        externalLibraries: [],
+        unresolvedImports: [],
+      },
+    } as unknown as ProjectData);
+
+    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+      sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' },
+    });
+
+    expect(used.internal).toEqual(expected);
+  });
+
+  const mainImporting = (rawImports: Record<string, string[]>) =>
+    makeDeps({
+      'src/main.ts': {
+        imports: Object.keys(rawImports),
+        rawImports,
+        externalLibraries: [],
+        unresolvedImports: [],
+      },
+    } as unknown as ProjectData);
+
+  // Nothing names a key, so the path match decides: of two keys on one file, the later.
+  it('marks the later key on a file a relative import reaches', () => {
+    const deps = mainImporting({ 'libs/ui/index.ts': ['../libs/ui'] });
+    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+      sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' },
+    });
+    expect(used.internal).toEqual({ '@legacy/ui': '/ws/libs/ui/index.ts' });
+  });
+
+  // The import names '@org/ui', but resolved elsewhere: the file it reached is what is used.
+  it('does not mark a key by name when its import resolved to another key', () => {
+    const deps = mainImporting({ 'libs/legacy/index.ts': ['@org/ui'] });
+    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+      sharedMappings: {
+        '@org/ui': '/ws/libs/ui/index.ts',
+        '@legacy/ui': '/ws/libs/legacy/index.ts',
+      },
+    });
+    expect(used.internal).toEqual({ '@legacy/ui': '/ws/libs/legacy/index.ts' });
+  });
+
+  // The winning key is remembered per specifier, the file check is not: an edge whose file the key
+  // does not map leaves a later edge of the same specifier free to mark it.
+  it('marks a key by name after an import of the same name resolved elsewhere', () => {
+    const deps = mainImporting({
+      'libs/legacy/index.ts': ['@org/ui'],
+      'libs/ui/index.ts': ['@org/ui'],
+    });
+    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+      sharedMappings: {
+        '@org/ui': '/ws/libs/ui/index.ts',
+        '@legacy/ui': '/ws/libs/legacy/index.ts',
+      },
+    });
+    expect(used.internal).toEqual({
+      '@org/ui': '/ws/libs/ui/index.ts',
+      '@legacy/ui': '/ws/libs/legacy/index.ts',
+    });
+  });
+
+  // D40: the import by specifier resolves through the key TypeScript picks; a relative import of
+  // the other key's file used to overwrite it, in either walk order.
+  describe.each(TWO_KEY_ORDERS)(
+    'one specifier from two keys: %s',
+    (_, { files, keys, specifier, resolves }) => {
+      const other = files.find(f => f !== resolves)!;
+      const bySpecifier = { [resolves]: [specifier] };
+      const relative = { [other]: ['./' + path.basename(other)] };
+
+      it.each([
+        ['specifier first', { ...bySpecifier, ...relative }],
+        ['relative first', { ...relative, ...bySpecifier }],
+      ])('marks the file TypeScript resolves (%s)', (_order, rawImports) => {
+        const deps = makeDeps({
+          'src/main.ts': {
+            imports: Object.keys(rawImports),
+            rawImports,
+            externalLibraries: [],
+            unresolvedImports: [],
+          },
+        } as unknown as ProjectData);
+
+        const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+          sharedMappings: Object.fromEntries(
+            Object.entries(keys).map(([key, target]) => [key, path.join('/ws', target)])
+          ),
+        });
+
+        expect(used.internal[specifier]).toBe(path.join('/ws', resolves));
+      });
+    }
+  );
 
   // core#135: a mapping reachable only through another mapping's barrel was pruned, while the
   // surviving barrel chunk still imported it, so the app failed to resolve the specifier.
   describe('mapping-to-mapping references', () => {
-    const sharedMappings = { '/ws/libs/internal/src/*': '@internal/*' };
+    const sharedMappings = { '@internal/*': '/ws/libs/internal/src/*' };
 
     // The issue's fixture: the host imports @internal/kit, whose barrel republishes
     // @internal/kit/sub through its own alias. Nothing in app code names the sub entry point.
@@ -494,8 +599,8 @@ describe('getUsedDependenciesFactoryCore', () => {
       );
 
       expect(used.internal).toEqual({
-        '/ws/libs/internal/src/kit/index.ts': '@internal/kit',
-        '/ws/libs/internal/src/kit/sub/index.ts': '@internal/kit/sub',
+        '@internal/kit': '/ws/libs/internal/src/kit/index.ts',
+        '@internal/kit/sub': '/ws/libs/internal/src/kit/sub/index.ts',
       });
     });
 
@@ -505,7 +610,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         kitFixture({ 'libs/internal/src/kit/sub/index.ts': ['./sub', '@internal/kit/sub'] })
       );
 
-      expect(used.internal['/ws/libs/internal/src/kit/sub/index.ts']).toBe('@internal/kit/sub');
+      expect(used.internal['@internal/kit/sub']).toBe('/ws/libs/internal/src/kit/sub/index.ts');
     });
 
     // Relative imports are the lib's own implementation and are bundled into it. Counting them
@@ -519,7 +624,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         })
       );
 
-      expect(used.internal).toEqual({ '/ws/libs/internal/src/kit/index.ts': '@internal/kit' });
+      expect(used.internal).toEqual({ '@internal/kit': '/ws/libs/internal/src/kit/index.ts' });
     });
 
     // A deep import through the alias names a file, not an entry point: publishing it would make
@@ -532,7 +637,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         })
       );
 
-      expect(used.internal).toEqual({ '/ws/libs/internal/src/kit/index.ts': '@internal/kit' });
+      expect(used.internal).toEqual({ '@internal/kit': '/ws/libs/internal/src/kit/index.ts' });
       expect(used.mappingImports).toEqual(
         new Map([['@internal/kit/sub/widget.component', 'libs/internal/src/kit/index.ts']])
       );
@@ -594,12 +699,12 @@ describe('getUsedDependenciesFactoryCore', () => {
       } as unknown as ProjectData);
 
       const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
-        sharedMappings: { '/ws/libs/feature': '@org/feature', '/ws/libs/ui': '@org/ui' },
+        sharedMappings: { '@org/feature': '/ws/libs/feature', '@org/ui': '/ws/libs/ui' },
       });
 
       expect(used.internal).toEqual({
-        '/ws/libs/feature/index.ts': '@org/feature',
-        '/ws/libs/ui/index.ts': '@org/ui',
+        '@org/feature': '/ws/libs/feature/index.ts',
+        '@org/ui': '/ws/libs/ui/index.ts',
       });
     });
   });
@@ -643,7 +748,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     it('warns and prunes when the mapping key differs from the import by case alone', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      const used = runWith({ 'C:/ws/libs/ui/*': '@org/ui/*' });
+      const used = runWith({ '@org/ui/*': 'C:/ws/libs/ui/*' });
 
       expect(used.internal).toEqual({});
       expect(warn).toHaveBeenCalledWith(expect.stringMatching(caseOnly));
@@ -653,7 +758,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     it('names every affected import so the mismatch is visible', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      runWith({ 'C:/ws/libs/ui/*': '@org/ui/*' }, 'c:/ws', [
+      runWith({ '@org/ui/*': 'C:/ws/libs/ui/*' }, 'c:/ws', [
         'libs/ui/button.ts',
         'libs/ui/card.ts',
       ]);
@@ -666,7 +771,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     it('stays silent when the import genuinely reaches no mapping', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      const used = runWith({ 'c:/ws/libs/unrelated/*': '@org/unrelated/*' });
+      const used = runWith({ '@org/unrelated/*': 'c:/ws/libs/unrelated/*' });
 
       expect(used.internal).toEqual({});
       expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(caseOnly));
@@ -675,7 +780,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     it('stays silent when the mapping matches on the nose', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      const used = runWith({ [path.join('c:/ws', 'libs/ui') + '/*']: '@org/ui/*' });
+      const used = runWith({ '@org/ui/*': path.join('c:/ws', 'libs/ui') + '/*' });
 
       expect(Object.keys(used.internal)).toHaveLength(1);
       expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(caseOnly));

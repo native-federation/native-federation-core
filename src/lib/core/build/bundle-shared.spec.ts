@@ -26,6 +26,7 @@ import type {
 import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 describe('readBuilderPackageJson', () => {
   it('walks up to the nearest package.json regardless of file depth', () => {
@@ -103,7 +104,6 @@ function makeConfig(): NormalizedFederationConfig {
     exposes: {},
     shared: {},
     sharedMappings: {},
-    sharedMappingsConfig: {},
     skip: prepareSkipList([]),
     chunks: false,
     externals: [],
@@ -211,7 +211,10 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   it('passes no mapping resolver, even when the config maps something', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
-    const config = { ...makeConfig(), sharedMappings: { '/ws/libs/a/index.ts': '@org/a' } };
+    const config = {
+      ...makeConfig(),
+      sharedMappings: mappingPackages({ '@org/a': '/ws/libs/a/index.ts' }),
+    };
 
     await bundleSharedCore(
       { io: mem, repo: emptyRepo, adapter },

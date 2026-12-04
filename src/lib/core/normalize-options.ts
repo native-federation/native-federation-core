@@ -1,6 +1,7 @@
 import type {
   DeclaredFederationConfig,
   NormalizedFederationConfig,
+  UnresolvedFederationConfig,
 } from '../domain/config/federation-config.contract.js';
 import type {
   NFAdapterOptions,
@@ -12,8 +13,13 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { removeUnusedDeps } from '../config/remove-unused-deps.js';
+import { resolveMappingPackages } from '../config/mapping-utils.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
-import { assertBarrelMappings, warnNonNpmMappingNames } from '../config/validate-mappings.js';
+import {
+  assertBarrelMappings,
+  warnNonNpmMappingNames,
+  warnSharedEntryPoints,
+} from '../config/validate-mappings.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
@@ -113,7 +119,7 @@ export async function normalizeFederationOptionsCore(
       : {};
   // A new object: the loaded config is the config module's cached default export.
   const { $version: _version, ...fields } = declared;
-  let config: NormalizedFederationConfig = {
+  let config: UnresolvedFederationConfig = {
     ...fields,
     sharedMappings: resolveSharedMappingsCore(deps.io, declared, aliases, aliasSource),
   };
@@ -173,16 +179,28 @@ export async function normalizeFederationOptionsCore(
   if (navigator) federationCache.navigator = await navigator;
 
   // Whatever survived either branch is what remoteEntry.json will advertise.
-  assertBarrelMappings(config.sharedMappings);
-  warnNonNpmMappingNames(config.sharedMappings, Object.keys(config.sharedMappingPackages ?? {}));
+  const specifiers = Object.keys(config.sharedMappings);
+  assertBarrelMappings(specifiers);
+  warnNonNpmMappingNames(specifiers, Object.keys(config.sharedMappingPackages ?? {}));
 
+  // By name: a spread gets no excess-property check, and the normalized config is hashed.
+  const {
+    sharedMappingsConfig: _configs,
+    sharedMappingPackages: _packages,
+    ...unresolved
+  } = config;
+  const resolved: NormalizedFederationConfig = {
+    ...unresolved,
+    sharedMappings: resolveMappingPackages(config.sharedMappings, config),
+  };
+  warnSharedEntryPoints(resolved.sharedMappings, workspaceRoot);
   // After expansion, which can turn a broad key such as `@*` into a name under the prefix; before
   // the adapter's externals merge, so a collision names where the name came from.
-  assertNoImportPrefixCollision(config, adapter?.externals ?? []);
-  if (!adapter?.externals?.length) return { config, options: normalizedOptions };
+  assertNoImportPrefixCollision(resolved, adapter?.externals ?? []);
+  if (!adapter?.externals?.length) return { config: resolved, options: normalizedOptions };
   // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
-  const externals = [...new Set([...config.externals, ...adapter.externals])];
-  return { config: { ...config, externals }, options: normalizedOptions };
+  const externals = [...new Set([...resolved.externals, ...adapter.externals])];
+  return { config: { ...resolved, externals }, options: normalizedOptions };
 }
 
 // Core deletes `<cacheRoot>/<name>` when its version changes; at or above the workspace root that

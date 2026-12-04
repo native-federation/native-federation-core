@@ -1,5 +1,5 @@
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
-import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
+import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
 import { matchesWildcard } from '../utils/path-patterns.js';
 import { withoutSkippedMappings } from './mapping-utils.js';
@@ -14,7 +14,7 @@ export function resolveSharedMappingsCore(
   config: Pick<DeclaredFederationConfig, 'sharedMappings' | 'sharedMappingPackages' | 'skip'>,
   aliases: AliasMap,
   aliasSource: string | null
-): PathToImport {
+): ImportToPath {
   const keys = Object.keys(aliases);
   const { patterns } = config.sharedMappings;
   // `[]` reads no alias file, so there are no keys to check a declaration against.
@@ -28,17 +28,17 @@ export function mapAliases(
   io: FileReaderPort,
   aliases: AliasMap,
   patterns: readonly string[] | null
-): PathToImport {
-  const mappedPaths: PathToImport = {};
+): ImportToPath {
+  const mappings: ImportToPath = {};
   for (const [key, targets] of Object.entries(aliases)) {
     // No target left: an empty list (TS5066, the compile's to report) or only '' targets.
     const target = targets[0];
     if (!target) continue;
     if (patterns === null || patterns.some(pattern => matchesWildcard(key, pattern))) {
-      mappedPaths[resolveTarget(io, target)] = key;
+      mappings[key] = resolveTarget(io, target);
     }
   }
-  return mappedPaths;
+  return mappings;
 }
 
 // Only a target that names nothing on disk gets an extension: a folder stays a folder, so

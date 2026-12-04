@@ -1,5 +1,5 @@
 import type { PreparedSkipList, SkipList } from './skip-list.contract.js';
-import type { PathToImport } from '../utils/mapped-path.contract.js';
+import type { ImportToPath } from '../utils/mapped-path.contract.js';
 import type {
   AutoRequiredOptions,
   ExternalConfigInput,
@@ -63,6 +63,18 @@ export type NormalizedSharedMappingConfigs = Record<string, NormalizedMappingCon
 // A prefix covers itself and its subpaths, and its config outranks every sharedMappingsConfig pattern.
 type NormalizedSharedMappingPackages = Record<string, NormalizedMappingConfig>;
 
+// One config per package; see docs/architecture/mapping-packages.md.
+export interface ResolvedMappingPackage extends NormalizedMappingConfig {
+  // Specifier -> the alias target, or one file of a wildcard's expansion.
+  entryPoints: Record<string, string>;
+  // Set by a `.package()`; read only by the rewrite tie-break (mapping-imports.md), never published.
+  declared?: true;
+}
+
+// Package name (the longest declared `.package()` prefix, else the specifier) -> package, in the
+// order of each package's first entry.
+export type ResolvedMappingPackages = Record<string, ResolvedMappingPackage>;
+
 export interface FederationConfig {
   name?: string;
   exposes?: Record<string, string | ExposeEntry>;
@@ -88,12 +100,7 @@ export interface NormalizedFederationConfig {
   name: string;
   exposes: Record<string, ExposeEntry>;
   shared: NormalizedSharedExternalsConfig;
-  /** In v5 each entry also carries its resolved package and config, replacing the two fields below. */
-  sharedMappings: PathToImport;
-  /** Removed in v5: read the config from the `sharedMappings` entry. */
-  sharedMappingsConfig: NormalizedSharedMappingConfigs;
-  /** Removed in v5: read the package from the `sharedMappings` entry. */
-  sharedMappingPackages?: NormalizedSharedMappingPackages;
+  sharedMappings: ResolvedMappingPackages;
   skip: PreparedSkipList;
   chunks: boolean;
   // Defaulted by withNativeFederation, checked by normalize.
@@ -118,4 +125,14 @@ export interface DeclaredFederationConfig
   /** The format `withNativeFederation` wrote; normalize reads only its own. */
   $version: string;
   sharedMappings: SharedMappingSelection;
+  sharedMappingsConfig: NormalizedSharedMappingConfigs;
+  sharedMappingPackages?: NormalizedSharedMappingPackages;
 }
+
+// The config while normalize selects, prunes and expands the mappings, before it resolves them.
+export type UnresolvedFederationConfig = Omit<
+  DeclaredFederationConfig,
+  '$version' | 'sharedMappings'
+> & {
+  sharedMappings: ImportToPath;
+};

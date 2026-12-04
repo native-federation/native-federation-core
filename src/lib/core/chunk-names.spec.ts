@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-names.js';
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
 import { DEFAULT_CHUNK_NAMES, type ChunkNames } from '../domain/core/chunk.js';
+import { mappingPackages } from '../config/__test-helpers__/mapping-packages.js';
 
 const config = (overrides: Partial<NormalizedFederationConfig> = {}) =>
   ({
@@ -94,7 +95,7 @@ describe('assertNoImportPrefixCollision', () => {
   it.each([
     ['a shared package equal to it', config({ shared: { '@x': {} } as never })],
     ['a shared package under it', config({ shared: { '@x/chunks': {} } as never })],
-    ['a mapping under it', config({ sharedMappings: { '/ws/libs/a': '@x/a' } })],
+    ['a mapping under it', config({ sharedMappings: mappingPackages({ '@x/a': '/ws/libs/a' }) })],
     ['an external equal to it', config({ externals: ['@x'] })],
     ['a wildcard external under it', config({ externals: ['@x/*'] })],
   ])('throws when %s, naming the federation config', (_, cfg) => {

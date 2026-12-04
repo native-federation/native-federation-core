@@ -26,6 +26,9 @@
 - When it cannot prove that, it declines, and the file stays inlined: duplication, never
   breakage. A decline is not an error; the resolver reports when the entry point does not carry
   the file, so the library author can export it.
+- A file shared under two specifiers rewrites to one: the one in a declared `.package()` (the
+  package's `declared` flag, whatever its name or number of entry points), else the first in
+  code-unit order. Every specifier still resolves inside the session.
 
 ## Why
 

@@ -165,11 +165,11 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   }
 
   for (const plan of planMappingBundles(config)) {
-    for (const [mappedPath, mappedImport] of Object.entries(plan.entries)) {
-      const record = mappingRecord(io, mappedPath, mappedImport, config, options);
-      projection.mappings[mappedImport] = {
+    for (const entry of plan.entries) {
+      const record = mappingRecord(io, entry.package, entry.entryPoint, config, options);
+      projection.mappings[entry.specifier] = {
         ...projectRecord(plan.bundleName, record),
-        path: relative(mappedPath),
+        path: relative(entry.entryPoint),
       };
     }
     projection.bundles[plan.bundleName] = { chunks: plan.chunks };

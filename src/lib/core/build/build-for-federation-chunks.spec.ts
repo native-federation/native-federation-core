@@ -19,6 +19,7 @@ import { buildForFederation } from './build-for-federation.js';
 import { rebuildForFederation } from './rebuild-for-federation.js';
 import { toChunkImport } from '../../domain/core/chunk.js';
 import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
+import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 // The real build path, unmocked from the plan to remoteEntry.json on disk: only the bundler is
 // faked. It writes what esbuild would, relative `./chunk-*.js` imports between its own files, and
@@ -130,8 +131,7 @@ function makeConfig() {
       tslib: shared(TSLIB),
       'tiny-lib': shared(TINY),
     },
-    sharedMappings: { [MY_LIB]: 'my-lib' },
-    sharedMappingsConfig: {},
+    sharedMappings: mappingPackages({ 'my-lib': MY_LIB }),
     skip: prepareSkipList([]),
     chunks: true,
     externals: [],

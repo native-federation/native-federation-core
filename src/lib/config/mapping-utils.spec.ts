@@ -1,12 +1,17 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
   declaredPackageOf,
-  mappingPackageByImport,
   mappingsFromWorkspace,
   normalizeMappingConfig,
   resolveMappingConfig,
+  mappingEntries,
+  resolveMappingPackages,
 } from './mapping-utils.js';
-import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type {
+  DeclaredFederationConfig,
+  NormalizedFederationConfig,
+  ResolvedMappingPackages,
+} from '../domain/config/federation-config.contract.js';
 import { logger } from '../utils/logger.js';
 
 const BASE = { singleton: true, strictVersion: true };
@@ -158,9 +163,9 @@ describe('resolveMappingConfig', () => {
   const cfg = (pool: string) => ({ singleton: true, strictVersion: true, pool });
   const resolve = (
     importName: string,
-    sharedMappingsConfig: NormalizedFederationConfig['sharedMappingsConfig'],
+    sharedMappingsConfig: DeclaredFederationConfig['sharedMappingsConfig'],
     mappingVersion: boolean,
-    sharedMappingPackages?: NormalizedFederationConfig['sharedMappingPackages']
+    sharedMappingPackages?: DeclaredFederationConfig['sharedMappingPackages']
   ) =>
     resolveMappingConfig(importName, {
       sharedMappingsConfig,
@@ -260,23 +265,137 @@ describe('declaredPackageOf', () => {
   });
 });
 
-describe('mappingPackageByImport', () => {
-  it('maps a mapping under a declared package to it and every other mapping to itself', () => {
-    const config = {
-      sharedMappings: {
-        '/libs/lib/index.ts': '@org/lib',
-        '/libs/lib/testing/index.ts': '@org/lib/testing',
-        '/libs/library/index.ts': '@org/library',
-      },
-      sharedMappingPackages: { '@org/lib': BASE },
-    } as unknown as NormalizedFederationConfig;
+describe('resolveMappingPackages', () => {
+  const cfg = (pool: string) => ({ singleton: true, strictVersion: true, pool });
+  const declared = (
+    sharedMappingsConfig: DeclaredFederationConfig['sharedMappingsConfig'] = {},
+    sharedMappingPackages?: DeclaredFederationConfig['sharedMappingPackages'],
+    mappingVersion = true
+  ) => ({
+    sharedMappingsConfig,
+    sharedMappingPackages,
+    features: { mappingVersion } as NormalizedFederationConfig['features'],
+  });
+  const packageOf = (packages: ResolvedMappingPackages, specifier: string) =>
+    mappingEntries(packages).find(e => e.specifier === specifier)!;
 
-    expect(mappingPackageByImport(config)).toEqual(
-      new Map([
-        ['@org/lib', '@org/lib'],
-        ['@org/lib/testing', '@org/lib'],
-        ['@org/library', '@org/library'],
-      ])
+  it('gives an undeclared entry its own specifier as package', () => {
+    expect(resolveMappingPackages({ '@org/ui': '/libs/ui/index.ts' }, declared())).toEqual({
+      '@org/ui': { ...BASE, entryPoints: { '@org/ui': '/libs/ui/index.ts' } },
+    });
+  });
+
+  it('gives an entry the longest declared prefix as package', () => {
+    const packages = resolveMappingPackages(
+      { '@org/lib/testing/x': '/x.ts', '@org/lib/other': '/o.ts' },
+      declared({}, { '@org/lib': cfg('outer'), '@org/lib/testing': cfg('inner') })
     );
+    expect(packages).toEqual({
+      '@org/lib/testing': {
+        ...cfg('inner'),
+        declared: true,
+        entryPoints: { '@org/lib/testing/x': '/x.ts' },
+      },
+      '@org/lib': { ...cfg('outer'), declared: true, entryPoints: { '@org/lib/other': '/o.ts' } },
+    });
+  });
+
+  it("covers a specifier only at '/'", () => {
+    const packages = resolveMappingPackages(
+      { '@org/library': '/libs/library/index.ts' },
+      declared({}, { '@org/lib': cfg('pkg') })
+    );
+    expect(Object.keys(packages)).toEqual(['@org/library']);
+  });
+
+  it("gives a declared package's config precedence over an earlier pattern", () => {
+    const packages = resolveMappingPackages(
+      { '@org/lib/testing': '/t.ts' },
+      declared({ '*': cfg('base') }, { '@org/lib': cfg('pkg') })
+    );
+    expect(packages['@org/lib']).toEqual({
+      ...cfg('pkg'),
+      declared: true,
+      entryPoints: { '@org/lib/testing': '/t.ts' },
+    });
+  });
+
+  // An expansion of '@org/ui/*' resolves by its own name, so a patch declared first applies.
+  it('resolves an expansion by its own name', () => {
+    const packages = resolveMappingPackages(
+      { '@org/ui/button': '/ui/button/index.ts', '@org/ui/card': '/ui/card/index.ts' },
+      declared({ '@org/ui/button': cfg('patch'), '@org/ui/*': cfg('wild') })
+    );
+    expect(packages['@org/ui/button']!.pool).toBe('patch');
+    expect(packages['@org/ui/card']!.pool).toBe('wild');
+  });
+
+  it('gives an unconfigured entry the mappingVersion default', () => {
+    const packages = resolveMappingPackages(
+      { '@org/ui': '/ui.ts' },
+      declared({}, undefined, false)
+    );
+    expect(packages['@org/ui']).toEqual({
+      singleton: true,
+      strictVersion: false,
+      entryPoints: { '@org/ui': '/ui.ts' },
+    });
+  });
+
+  it('keeps two specifiers on one path as two entries', () => {
+    expect(
+      resolveMappingPackages({ '@org/ui': '/ui.ts', '@legacy/ui': '/ui.ts' }, declared())
+    ).toEqual({
+      '@org/ui': { ...BASE, entryPoints: { '@org/ui': '/ui.ts' } },
+      '@legacy/ui': { ...BASE, entryPoints: { '@legacy/ui': '/ui.ts' } },
+    });
+  });
+
+  it('puts two specifiers on one path in one declared package once', () => {
+    const packages = resolveMappingPackages(
+      { '@org/ui': '/ui.ts', '@org/ui/legacy': '/ui.ts' },
+      declared({}, { '@org/ui': cfg('pkg') })
+    );
+    expect(packages).toEqual({
+      '@org/ui': {
+        ...cfg('pkg'),
+        declared: true,
+        entryPoints: { '@org/ui': '/ui.ts', '@org/ui/legacy': '/ui.ts' },
+      },
+    });
+  });
+
+  // Bundle entry order and chunk order follow it.
+  it('orders packages by their first entry, entries as given', () => {
+    const packages = resolveMappingPackages(
+      { '@z/a': '/a.ts', '@org/ui/b': '/b.ts', '@a/z': '/z.ts', '@org/ui/a': '/ua.ts' },
+      declared({}, { '@org/ui': cfg('pkg') })
+    );
+    expect(Object.keys(packages)).toEqual(['@z/a', '@org/ui', '@a/z']);
+    expect(Object.keys(packages['@org/ui']!.entryPoints)).toEqual(['@org/ui/b', '@org/ui/a']);
+    expect(mappingEntries(packages).map(e => e.specifier)).toEqual([
+      '@z/a',
+      '@org/ui/b',
+      '@org/ui/a',
+      '@a/z',
+    ]);
+  });
+
+  it('flattens each entry with its package', () => {
+    const packages = resolveMappingPackages(
+      { '@org/ui': '/ui.ts' },
+      declared({}, { '@org/ui': cfg('pkg') })
+    );
+    expect(packageOf(packages, '@org/ui')).toEqual({
+      specifier: '@org/ui',
+      entryPoint: '/ui.ts',
+      packageName: '@org/ui',
+      package: packages['@org/ui'],
+    });
+  });
+
+  it('resolves nothing to nothing', () => {
+    expect(resolveMappingPackages({}, declared())).toEqual({});
+    expect(mappingEntries({})).toEqual([]);
   });
 });

@@ -7,9 +7,12 @@ import {
   isNpmStylePackage,
   warnNonNpmMappingNames,
   warnUnmatchedMappingPackages,
+  warnSharedEntryPoints,
   warnUnmatchedMappingPatterns,
 } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
+import * as path from 'path';
+import { mappingPackages } from './__test-helpers__/mapping-packages.js';
 
 describe('isNonBarrelImport', () => {
   it('accepts barrel specifiers', () => {
@@ -44,18 +47,15 @@ describe('assertBarrelMappings', () => {
   });
 
   it('passes a barrel-only mapping set', () => {
-    expect(() => assertBarrelMappings({ '/ws/libs/ui/index.ts': '@org/ui' })).not.toThrow();
+    expect(() => assertBarrelMappings(['@org/ui'])).not.toThrow();
   });
 
   it('throws and names every offender', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    expect(() =>
-      assertBarrelMappings({
-        '/ws/libs/ui/index.ts': '@org/ui',
-        '/ws/libs/ui/button/button.component.ts': '@org/ui/button/button.component',
-      })
-    ).toThrow(/'@org\/ui\/button\/button\.component'/);
+    expect(() => assertBarrelMappings(['@org/ui', '@org/ui/button/button.component'])).toThrow(
+      /'@org\/ui\/button\/button\.component'/
+    );
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Only barrel imports can be shared'));
   });
@@ -64,13 +64,11 @@ describe('assertBarrelMappings', () => {
   it('states the rule and lists the offenders', () => {
     vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    expect(() => assertBarrelMappings({ '/a.ts': '@org/a.service' })).toThrow(
+    expect(() => assertBarrelMappings(['@org/a.service'])).toThrow(
       "Invalid 'shared mappings' config. Only barrel imports can be shared as a sharedMapping: '@org/a.service'."
     );
 
-    expect(() =>
-      assertBarrelMappings({ '/a.ts': '@org/a.service', '/b.ts': '@org/b.service' })
-    ).toThrow(
+    expect(() => assertBarrelMappings(['@org/a.service', '@org/b.service'])).toThrow(
       "Invalid 'shared mappings' config. Only barrel imports can be shared as a sharedMapping: '@org/a.service', '@org/b.service'."
     );
   });
@@ -78,11 +76,9 @@ describe('assertBarrelMappings', () => {
   // A shareAll workspace can produce a lot of these; the warnings still list every one.
   it('truncates a long offender list but warns about each', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const paths = Object.fromEntries(
-      Array.from({ length: 8 }, (_, i) => [`/lib${i}.ts`, `@org/lib${i}.service`])
-    );
+    const specifiers = Array.from({ length: 8 }, (_, i) => `@org/lib${i}.service`);
 
-    expect(() => assertBarrelMappings(paths)).toThrow(/and 3 more\.$/);
+    expect(() => assertBarrelMappings(specifiers)).toThrow(/and 3 more\.$/);
     expect(warn).toHaveBeenCalledTimes(8);
   });
 });
@@ -119,21 +115,14 @@ describe('warnNonNpmMappingNames', () => {
 
   it('stays quiet for npm-style names', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    warnNonNpmMappingNames({ '/ws/libs/ui/index.ts': '@org/ui' }, []);
+    warnNonNpmMappingNames(['@org/ui'], []);
     expect(warn).not.toHaveBeenCalled();
   });
 
   // Secondaries of one offending package collapse into a single warning.
   it('warns once per offending package', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    warnNonNpmMappingNames(
-      {
-        '/ws/libs/a/index.ts': '~app/a',
-        '/ws/libs/b/index.ts': '~app/b',
-        '/ws/libs/ui/index.ts': '@org/ui',
-      },
-      []
-    );
+    warnNonNpmMappingNames(['~app/a', '~app/b', '@org/ui'], []);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("'~app'"));
   });
@@ -141,15 +130,7 @@ describe('warnNonNpmMappingNames', () => {
   // A declaration names the package, so core does not have to infer it from the name.
   it('stays quiet for mappings under a declared package', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    warnNonNpmMappingNames(
-      {
-        '/ws/libs/a/index.ts': '~app/a',
-        '/ws/libs/b/index.ts': '~app/b',
-        '/ws/libs/s/index.ts': '#internal/ui',
-        '/ws/libs/o/index.ts': '~other/x',
-      },
-      ['~app', '#internal']
-    );
+    warnNonNpmMappingNames(['~app/a', '~app/b', '#internal/ui', '~other/x'], ['~app', '#internal']);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("'~other'"));
   });
@@ -275,5 +256,78 @@ describe('warnUnmatchedMappingPatterns', () => {
     expect(warn).toHaveBeenCalledWith(
       "Shared mapping '@react-internal/ui' matches no paths key in /ws/tsconfig.json, which defines no paths, so it is not shared."
     );
+  });
+});
+
+describe('warnSharedEntryPoints', () => {
+  const cfg = { singleton: true, strictVersion: true };
+  const file = path.join('/ws', 'libs/ui/src/index.ts');
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('warns once per file shared under specifiers in different packages', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    warnSharedEntryPoints(mappingPackages({ '@org/ui': file, '@legacy/ui': file }), '/ws');
+    expect(warn.mock.calls).toEqual([
+      [
+        "Shared mappings '@org/ui' and '@legacy/ui' both point at libs/ui/src/index.ts. A remote " +
+          'that imports both evaluates that file twice. Share one of them and put the other in `skip`.',
+      ],
+    ]);
+  });
+
+  it('names every specifier on the file', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    warnSharedEntryPoints(mappingPackages({ '@a/ui': file, '@b/ui': file, '@c/ui': file }), '/ws');
+    expect(warn.mock.calls).toEqual([
+      [
+        "Shared mappings '@a/ui', '@b/ui' and '@c/ui' all point at libs/ui/src/index.ts. A remote " +
+          'that imports several evaluates that file more than once. Share one of them and put the ' +
+          'others in `skip`.',
+      ],
+    ]);
+  });
+
+  // Two in one package and one outside still make two packages on the file.
+  it('names all three when two of them share a package', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    warnSharedEntryPoints(
+      mappingPackages(
+        { '@org/ui': file, '@a/ui': file, '@org/ui/legacy': file },
+        { sharedMappingPackages: { '@org/ui': cfg } }
+      ),
+      '/ws'
+    );
+    expect(warn.mock.calls).toEqual([
+      [
+        "Shared mappings '@org/ui', '@org/ui/legacy' and '@a/ui' all point at " +
+          'libs/ui/src/index.ts. A remote that imports several evaluates that file more than once. ' +
+          'Share one of them and put the others in `skip`.',
+      ],
+    ]);
+  });
+
+  it('stays quiet for specifiers of one package', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    warnSharedEntryPoints(
+      mappingPackages(
+        { '@org/ui': file, '@org/ui/legacy': file },
+        { sharedMappingPackages: { '@org/ui': cfg } }
+      ),
+      '/ws'
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  // Normalize holds a folder target as a folder, so it is another file than its index.
+  it('compares entry points as normalize holds them', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    warnSharedEntryPoints(
+      mappingPackages({ '@org/ui': file, '@legacy/ui': path.dirname(file) }),
+      '/ws'
+    );
+    expect(warn).not.toHaveBeenCalled();
   });
 });
