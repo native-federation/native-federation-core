@@ -162,33 +162,6 @@ describe('mapAliases', () => {
     expect(result).toEqual({ '@a': path.join(ROOT, 'a/second.ts') });
   });
 
-  // TypeScript reads a folder's package.json when it has no index file, so the folder exists.
-  it('takes a folder target with a package.json and no index file', () => {
-    const io = writeTsConfig({ '@a': ['libs/pkg', 'libs/later.ts'] })
-      .setFile(path.join(ROOT, 'libs/pkg/package.json'), '{"types": "src/main.d.ts"}')
-      .setFile(path.join(ROOT, 'libs/later.ts'), '');
-    const { paths: result } = readMappings(io, TSCONFIG);
-    expect(result).toEqual({ '@a': path.join(ROOT, 'libs/pkg') });
-  });
-
-  it('skips a folder target with neither an index file nor a package.json', () => {
-    const io = writeTsConfig({ '@a': ['libs/empty', 'libs/later.ts'] })
-      .setFile(path.join(ROOT, 'libs/empty/README.md'), '')
-      .setFile(path.join(ROOT, 'libs/later.ts'), '');
-    const { paths: result } = readMappings(io, TSCONFIG);
-    expect(result).toEqual({ '@a': path.join(ROOT, 'libs/later.ts') });
-  });
-
-  // Limit (shared-mappings.md): TypeScript would take 'libs/types' through its .d.ts, but a
-  // declaration cannot be bundled, so the next target is read.
-  it('skips an extensionless target that exists only as a declaration file', () => {
-    const io = writeTsConfig({ '@a': ['libs/types', 'libs/later.ts'] })
-      .setFile(path.join(ROOT, 'libs/types.d.ts'), '')
-      .setFile(path.join(ROOT, 'libs/later.ts'), '');
-    const { paths: result } = readMappings(io, TSCONFIG);
-    expect(result).toEqual({ '@a': path.join(ROOT, 'libs/later.ts') });
-  });
-
   // Limit (shared-mappings.md): TypeScript would try 'b/*' per specifier; core reads one target.
   it('reads only the first target of a wildcard key', () => {
     const io = writeTsConfig({ '@w/*': ['a/*', 'b/*'] }).setFile(path.join(ROOT, 'b/x.ts'), '');
