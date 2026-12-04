@@ -17,7 +17,6 @@ export function assembleFederationInfo(
 ): DenseFederationInfo {
   const federationCache = fedOptions.federationCache;
 
-  // The clusters are the dense records' grouping already.
   const mappingPackages = new Map(
     mappingEntries(config.sharedMappings).map(e => [e.specifier, e.packageName])
   );
