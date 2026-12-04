@@ -1,7 +1,7 @@
 import {
   type MappingFixture,
   withMappingEntries,
-} from '../../config/__test-helpers__/mapping-entries.js';
+} from '../../config/__test-helpers__/mapping-packages.js';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as path from 'path';
 

@@ -13,7 +13,7 @@ import type { DenseFederationInfo } from './densify-externals.js';
 import { findUnresolvedImportsCore, validateBareImports } from './validate-bare-imports.js';
 import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import { mappingEntries } from '../../config/__test-helpers__/mapping-entries.js';
+import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 const OUT = path.resolve('/ws/dist');
 const out = (file: string) => path.join(OUT, file);
@@ -512,7 +512,7 @@ describe('findUnresolvedImportsCore', () => {
       io,
       OUT,
       browser('Component.js'),
-      makeConfig({ sharedMappings: mappingEntries({ '@my-org/ui': '/ws/libs/ui/index.ts' }) }),
+      makeConfig({ sharedMappings: mappingPackages({ '@my-org/ui': '/ws/libs/ui/index.ts' }) }),
       info({
         shared: [shared('@my-org/ui', '_my_org_ui.js')],
         exposes: [{ key: './Component', outFileName: 'Component.js' }],

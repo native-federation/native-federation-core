@@ -1,24 +1,24 @@
 import type {
   DeclaredFederationConfig,
   NormalizedFederationConfig,
-  ResolvedMappingEntries,
+  ResolvedMappingPackages,
 } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
-import { resolveMappingEntries } from '../mapping-utils.js';
+import { resolveMappingPackages } from '../mapping-utils.js';
 
 // The declared mapping tables a fixture may set; normalize resolves them away.
 type MappingTables = Partial<
   Pick<DeclaredFederationConfig, 'sharedMappingsConfig' | 'sharedMappingPackages'>
 >;
 
-// Fixtures build entries through the production step, never by hand: hand-written records drift
+// Fixtures build packages through the production step, never by hand: hand-written records drift
 // from its defaults (strictVersion follows mappingVersion) and its package rule.
-export function mappingEntries(
+export function mappingPackages(
   mappings: ImportToPath,
   { sharedMappingsConfig = {}, sharedMappingPackages }: MappingTables = {},
   mappingVersion = false
-): ResolvedMappingEntries {
-  return resolveMappingEntries(mappings, {
+): ResolvedMappingPackages {
+  return resolveMappingPackages(mappings, {
     sharedMappingsConfig,
     sharedMappingPackages,
     features: { mappingVersion } as NormalizedFederationConfig['features'],
@@ -33,10 +33,12 @@ export function withMappingEntries<T extends Pick<NormalizedFederationConfig, 'f
   sharedMappingsConfig,
   sharedMappingPackages,
   ...config
-}: T & MappingFixture): Omit<T, keyof MappingFixture> & { sharedMappings: ResolvedMappingEntries } {
+}: T & MappingFixture): Omit<T, keyof MappingFixture> & {
+  sharedMappings: ResolvedMappingPackages;
+} {
   return {
     ...config,
-    sharedMappings: mappingEntries(
+    sharedMappings: mappingPackages(
       sharedMappings,
       { sharedMappingsConfig, sharedMappingPackages },
       config.features.mappingVersion

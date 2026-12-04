@@ -2,7 +2,10 @@ import path from 'path';
 
 import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
+import type {
+  NormalizedFederationConfig,
+  ResolvedMappingPackage,
+} from '../../domain/config/federation-config.contract.js';
 import { type NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { AutoRequiredOptions } from '../../domain/config/external-config.contract.js';
 import { logger } from '../../utils/logger.js';
@@ -12,7 +15,8 @@ export type MappingRecord = Omit<SharedInfo, 'packageName' | 'outFileName' | 'de
 
 export function mappingRecord(
   io: FileReaderPort,
-  { entryPoint, config: mappingConfig }: NormalizedFederationConfig['sharedMappings'][string],
+  pkg: ResolvedMappingPackage,
+  entryPoint: string,
   config: Pick<NormalizedFederationConfig, 'features'>,
   fedOptions: NormalizedFederationOptions
 ): MappingRecord {
@@ -20,22 +24,22 @@ export function mappingRecord(
     ? getMappingVersionCore(io, entryPoint, fedOptions.workspaceRoot)
     : '';
 
-  const requiredVersionCfg = mappingConfig.requiredVersion;
+  const requiredVersionCfg = pkg.requiredVersion;
   // An explicit version drives requiredVersion too, the same way the detected one does.
   const explicitVersion =
     requiredVersionCfg && typeof requiredVersionCfg === 'object'
       ? requiredVersionCfg.version
       : undefined;
   const asked = explicitVersion && explicitVersion !== 'auto' ? explicitVersion : undefined;
-  const version = asked ?? mappingConfig.version ?? mappingVersion;
+  const version = asked ?? pkg.version ?? mappingVersion;
 
   return {
     requiredVersion: mappingRequiredVersion(requiredVersionCfg, version),
-    singleton: mappingConfig.singleton,
-    strictVersion: mappingConfig.strictVersion,
+    singleton: pkg.singleton,
+    strictVersion: pkg.strictVersion,
     version,
-    ...(mappingConfig.shareScope && { shareScope: mappingConfig.shareScope }),
-    ...(mappingConfig.pool && { pool: mappingConfig.pool }),
+    ...(pkg.shareScope && { shareScope: pkg.shareScope }),
+    ...(pkg.pool && { pool: pkg.pool }),
   };
 }
 

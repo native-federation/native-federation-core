@@ -7,7 +7,7 @@ import { typescriptInstances } from '../typescript/__test-helpers__/typescript-p
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createFakeProviders, type AnalysisGolden } from './__test-helpers__/fake-providers.js';
-import { mappingEntries } from './__test-helpers__/mapping-entries.js';
+import { mappingPackages } from './__test-helpers__/mapping-packages.js';
 import { logger } from '../utils/logger.js';
 
 // The names the ./typescript analysis gives a file's partial surface.
@@ -21,7 +21,7 @@ function mappingExportNames(file: string, io: FileReaderPort): Set<string> {
 
 // Fixtures are written path -> import, one specifier per file; entries come from the production step.
 const entries = (paths: Record<string, string>) =>
-  mappingEntries(Object.fromEntries(Object.entries(paths).map(([file, name]) => [name, file])));
+  mappingPackages(Object.fromEntries(Object.entries(paths).map(([file, name]) => [name, file])));
 
 // The resolver over the ./typescript providers, reading the spec's own io.
 function createMappingImportResolverCore(
@@ -56,7 +56,7 @@ describe('createMappingImportResolverCore', () => {
   // One file, two specifiers: the rewrite picks one, by the tie-break in mapping-imports.md.
   describe('a file shared under two specifiers', () => {
     const BARREL = f('libs/ui/src/index.ts');
-    const resolveWith = (sharedMappings: ReturnType<typeof mappingEntries>) => {
+    const resolveWith = (sharedMappings: ReturnType<typeof mappingPackages>) => {
       const io = lib(`export * from './ui.module'; export * from './badge.component';`);
       const { navigator, analysis } = typescriptInstances(io);
       return resolverOn(sharedMappings, io, navigator, analysis);
@@ -64,7 +64,7 @@ describe('createMappingImportResolverCore', () => {
 
     it('rewrites to the specifier in a declared package', () => {
       const resolve = resolveWith(
-        mappingEntries(
+        mappingPackages(
           { '@a/ui': BARREL, '@zed/ui/core': BARREL },
           { sharedMappingPackages: { '@zed/ui': { singleton: true, strictVersion: true } } }
         )
@@ -74,7 +74,7 @@ describe('createMappingImportResolverCore', () => {
 
     // Not insertion order and not locale order, both of which would pick '@myorg/ui'.
     it('rewrites to the first in code-unit order without one', () => {
-      const resolve = resolveWith(mappingEntries({ '@myorg/ui': BARREL, '@Zed/ui': BARREL }));
+      const resolve = resolveWith(mappingPackages({ '@myorg/ui': BARREL, '@Zed/ui': BARREL }));
       expect(resolve(f('libs/ui/src/badge.component'), APP)).toBe('@Zed/ui');
     });
   });

@@ -6,6 +6,7 @@ import type { PackageJsonRepository } from '../../domain/utils/package-json.cont
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { sharedPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { isOutsideNodeModules, isUnderDir, toPosix } from '../../utils/path-patterns.js';
+import { mappingEntries } from '../../config/mapping-utils.js';
 
 interface SharedEntry {
   key: string;
@@ -86,7 +87,7 @@ export function linkedSharedDirsCore(
  * they are source trees, not the dist output `linkedSharedDirs` exists for.
  */
 export function sharedMappingDirs(config: NormalizedFederationConfig): string[] {
-  const dirs = Object.values(config.sharedMappings)
+  const dirs = mappingEntries(config.sharedMappings)
     .map(({ entryPoint }) => toPosix(path.dirname(entryPoint)))
     .filter(isOutsideNodeModules);
   return [...new Set(dirs)];

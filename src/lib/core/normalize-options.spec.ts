@@ -45,6 +45,7 @@ import {
 } from '../config/configuration-context.js';
 import { CHUNK_PREFIX } from '../domain/core/chunk.js';
 import { DECLARED_CONFIG_VERSION, withNativeFederation } from '../config/with-native-federation.js';
+import { mappingEntries } from '../config/mapping-utils.js';
 import type * as processModule from 'process';
 
 // The alias lookup reads cwd through a named import, which a spy on process.cwd never reaches.
@@ -122,9 +123,7 @@ const carried = ({
 
 // The selection as specifier -> entry point, so an expectation reads like the alias it came from.
 const entryPoints = ({ sharedMappings }: Pick<NormalizedFederationConfig, 'sharedMappings'>) =>
-  Object.fromEntries(
-    Object.entries(sharedMappings).map(([name, entry]) => [name, entry.entryPoint])
-  );
+  Object.fromEntries(mappingEntries(sharedMappings).map(e => [e.specifier, e.entryPoint]));
 
 // The alias file the lookup finds for a workspace at `root`: `paths` key -> its one target.
 function withAliases(io: MemoryIo, aliases: Record<string, string>, root = '/ws'): MemoryIo {
@@ -564,7 +563,7 @@ describe('normalizeFederationOptionsCore', () => {
     });
 
     it.each([true, false])(
-      'carries a .package() and a patch onto each entry (ignoreUnusedDeps: %s)',
+      'clusters a .package() and carries a patch onto its own package (ignoreUnusedDeps: %s)',
       async ignoreUnusedDeps => {
         const config = await normalizeMappings(
           {
@@ -580,13 +579,14 @@ describe('normalizeFederationOptionsCore', () => {
         );
 
         expect(config.sharedMappings).toEqual({
-          '@org/lib': { entryPoint: file('libs/lib/index.ts'), package: '@org/lib', config: pkg },
-          '@org/lib/testing': {
-            entryPoint: file('libs/lib/testing/index.ts'),
-            package: '@org/lib',
-            config: pkg,
+          '@org/lib': {
+            ...pkg,
+            entryPoints: {
+              '@org/lib': file('libs/lib/index.ts'),
+              '@org/lib/testing': file('libs/lib/testing/index.ts'),
+            },
           },
-          '@org/ui': { entryPoint: file('libs/ui/index.ts'), package: '@org/ui', config: patch },
+          '@org/ui': { ...patch, entryPoints: { '@org/ui': file('libs/ui/index.ts') } },
         });
       }
     );

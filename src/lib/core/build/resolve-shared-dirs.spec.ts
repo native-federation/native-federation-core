@@ -10,7 +10,7 @@ import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
-import { mappingEntries } from '../../config/__test-helpers__/mapping-entries.js';
+import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 describe('affectedSharedKeys', () => {
   const dirs = new Map([
@@ -169,7 +169,7 @@ describe('linkedSharedDirsCore', () => {
 describe('sharedMappingDirs', () => {
   const dirsFor = (sharedMappings: Record<string, string>): string[] =>
     sharedMappingDirs({
-      sharedMappings: mappingEntries(sharedMappings),
+      sharedMappings: mappingPackages(sharedMappings),
     } as unknown as NormalizedFederationConfig);
 
   // Each entry holds its absolute entry-point file.

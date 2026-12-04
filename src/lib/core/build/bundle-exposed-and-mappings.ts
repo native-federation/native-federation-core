@@ -69,20 +69,11 @@ export async function bundleExposedAndMappingsCore(
     throw new AbortedError('[bundle-exposed-and-mappings] Aborted before bundling');
   }
   const io = deps.io ?? nodeIo;
-  const records = new Map(
-    Object.entries(config.sharedMappings).map(([mappedImport, entry]) => [
-      mappedImport,
-      mappingRecord(io, entry, config, fedOptions),
-    ])
-  );
-
   const plans = planMappingBundles(config);
   // Exposed modules first, so a collision suffixes the mapping.
   const outNames = flatOutNames([
     ...Object.keys(config.exposes).map(key => path.posix.basename(key)),
-    ...plans.flatMap(plan =>
-      Object.keys(plan.entries).map(key => key.replace(/[^A-Za-z0-9]/g, '_'))
-    ),
+    ...plans.flatMap(plan => plan.entries.map(e => e.specifier.replace(/[^A-Za-z0-9]/g, '_'))),
   ]).values();
   const exposes: Array<KeyedEntryPoint & { element?: string }> = Object.entries(config.exposes).map(
     ([key, expose]) => {
@@ -94,13 +85,12 @@ export async function bundleExposedAndMappingsCore(
   const mappingPlans = plans.map(plan => ({
     bundleName: plan.bundleName,
     chunks: plan.chunks,
-    entryPoints: Object.entries(plan.entries).map(
-      ([mappedImport, { entryPoint }]): KeyedEntryPoint => ({
-        fileName: entryPoint,
-        outName: outNames.next().value!,
-        key: mappedImport,
-      })
-    ),
+    entryPoints: plan.entries.map(entry => ({
+      fileName: entry.entryPoint,
+      outName: outNames.next().value!,
+      key: entry.specifier,
+      record: mappingRecord(io, entry.package, entry.entryPoint, config, fedOptions),
+    })),
   }));
 
   // A rebuild calls build without setup, so a context keeps the resolver it was set up with; each
@@ -177,7 +167,7 @@ export async function bundleExposedAndMappingsCore(
         item.fileName,
         item.key,
         entryFiles.get(item.outName)!,
-        records.get(item.key)!,
+        item.record,
         fedOptions
       );
       sharedResult.push(mapping);

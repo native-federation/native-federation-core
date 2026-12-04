@@ -12,7 +12,7 @@ import {
 } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
 import * as path from 'path';
-import { mappingEntries } from './__test-helpers__/mapping-entries.js';
+import { mappingPackages } from './__test-helpers__/mapping-packages.js';
 
 describe('isNonBarrelImport', () => {
   it('accepts barrel specifiers', () => {
@@ -269,7 +269,7 @@ describe('warnSharedEntryPoints', () => {
 
   it('warns once per file shared under specifiers in different packages', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    warnSharedEntryPoints(mappingEntries({ '@org/ui': file, '@legacy/ui': file }), '/ws');
+    warnSharedEntryPoints(mappingPackages({ '@org/ui': file, '@legacy/ui': file }), '/ws');
     expect(warn.mock.calls).toEqual([
       [
         "Shared mappings '@org/ui' and '@legacy/ui' both point at libs/ui/src/index.ts. A remote " +
@@ -280,7 +280,7 @@ describe('warnSharedEntryPoints', () => {
 
   it('names every specifier on the file', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    warnSharedEntryPoints(mappingEntries({ '@a/ui': file, '@b/ui': file, '@c/ui': file }), '/ws');
+    warnSharedEntryPoints(mappingPackages({ '@a/ui': file, '@b/ui': file, '@c/ui': file }), '/ws');
     expect(warn).toHaveBeenCalledOnce();
     expect(warn.mock.calls[0]![0]).toContain("Shared mappings '@a/ui', '@b/ui' and '@c/ui' all");
   });
@@ -288,7 +288,7 @@ describe('warnSharedEntryPoints', () => {
   it('stays quiet for specifiers of one package', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     warnSharedEntryPoints(
-      mappingEntries(
+      mappingPackages(
         { '@org/ui': file, '@org/ui/legacy': file },
         { sharedMappingPackages: { '@org/ui': cfg } }
       ),
@@ -301,7 +301,7 @@ describe('warnSharedEntryPoints', () => {
   it('compares entry points as normalize holds them', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     warnSharedEntryPoints(
-      mappingEntries({ '@org/ui': file, '@legacy/ui': path.dirname(file) }),
+      mappingPackages({ '@org/ui': file, '@legacy/ui': path.dirname(file) }),
       '/ws'
     );
     expect(warn).not.toHaveBeenCalled();

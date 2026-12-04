@@ -63,16 +63,15 @@ export type NormalizedSharedMappingConfigs = Record<string, NormalizedMappingCon
 // A prefix covers itself and its subpaths, and its config outranks every sharedMappingsConfig pattern.
 type NormalizedSharedMappingPackages = Record<string, NormalizedMappingConfig>;
 
-interface ResolvedMappingEntry {
-  // The alias target, or one file of a wildcard's expansion.
-  entryPoint: string;
-  // The longest declared `.package()` prefix, else the specifier.
-  package: string;
-  config: NormalizedMappingConfig;
+// One config per package; see docs/architecture/mapping-packages.md.
+export interface ResolvedMappingPackage extends NormalizedMappingConfig {
+  // Specifier -> the alias target, or one file of a wildcard's expansion.
+  entryPoints: Record<string, string>;
 }
 
-// Specifier -> entry, in the order normalize produced them.
-export type ResolvedMappingEntries = Record<string, ResolvedMappingEntry>;
+// Package name (the longest declared `.package()` prefix, else the specifier) -> package, in the
+// order of each package's first entry.
+export type ResolvedMappingPackages = Record<string, ResolvedMappingPackage>;
 
 export interface FederationConfig {
   name?: string;
@@ -99,7 +98,7 @@ export interface NormalizedFederationConfig {
   name: string;
   exposes: Record<string, ExposeEntry>;
   shared: NormalizedSharedExternalsConfig;
-  sharedMappings: ResolvedMappingEntries;
+  sharedMappings: ResolvedMappingPackages;
   skip: PreparedSkipList;
   chunks: boolean;
   // Defaulted by withNativeFederation, checked by normalize.

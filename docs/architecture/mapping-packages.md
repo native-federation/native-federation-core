@@ -17,6 +17,8 @@
 - A declared package cannot set `build`, so it is built in one bundle and publishes one record.
 - Packages that hold shared state and depend on each other are coupled explicitly with `pool`;
   core never infers coupling.
+- The normalized `sharedMappings` holds one record per package, the config once and the entries as
+  specifier -> file, which is the shape of the package's dense record in `remoteEntry.json`.
 - A declared package has one config by construction. Libraries in it that read different versions
   from their own `package.json` publish its main entry's, else its first listed library's, without
   a warning (see [Shared packages](shared-packages.md)). Set a `version` in `.package()` when they
@@ -51,7 +53,7 @@
 - A mapping name that is not npm-style warns, unless a declaration covers it; it never fails the
   build.
 
-Enforced by: `src/lib/config/mapping-utils.spec.ts` (`resolveMappingEntries`),
+Enforced by: `src/lib/config/mapping-utils.spec.ts` (`resolveMappingPackages`),
 `src/lib/core/output/densify-externals.spec.ts`,
 `src/lib/core/build/mapping-bundle-plan.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`

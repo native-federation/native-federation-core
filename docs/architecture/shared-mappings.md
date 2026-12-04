@@ -19,9 +19,10 @@
   leaving it out shares every key, and an empty list shares none.
 - A mapping is pruned like a shared package: one that nothing in the build reaches, directly or
   through another mapping, is not published, unless the config keeps it.
-- Each selected key is an entry of its own, keyed by its specifier. Normalize resolves every
-  entry's package and config once, after pruning and wildcard expansion, so an expanded entry
-  resolves by its own name.
+- Each selected key is an entry of its own. Normalize resolves every entry's package once, after
+  pruning and wildcard expansion, so an expanded entry resolves by its own name, and holds the
+  mappings by package: one config per package, with its entries as specifier -> file
+  ([Mapping packages](mapping-packages.md)).
 - Two keys on one target are two entries, and both are published. When they sit in different
   packages, normalize warns once per file: a remote that imports both evaluates the file twice.
   Targets are compared as normalize holds them, so a folder and its index file are two files.

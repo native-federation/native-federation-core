@@ -4,6 +4,7 @@ import type { NormalizedFederationOptions } from '../../domain/core/federation-o
 import { type DenseFederationInfo, densifyExternals } from '../output/densify-externals.js';
 import { alignPackageVersions } from '../output/align-package-versions.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
+import { mappingEntries } from '../../config/mapping-utils.js';
 
 /**
  * Derives the `remoteEntry.json` payload from the populated federation cache. Shared by the initial
@@ -16,11 +17,9 @@ export function assembleFederationInfo(
 ): DenseFederationInfo {
   const federationCache = fedOptions.federationCache;
 
+  // The clusters are the dense records' grouping already.
   const mappingPackages = new Map(
-    Object.entries(config.sharedMappings).map(([mappedImport, entry]) => [
-      mappedImport,
-      entry.package,
-    ])
+    mappingEntries(config.sharedMappings).map(e => [e.specifier, e.packageName])
   );
   // Scope before densify: shareScope is part of the grouping signature, so an entry inheriting the
   // default must carry it already or it splits from a sibling that set the same scope explicitly.

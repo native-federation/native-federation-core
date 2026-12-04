@@ -3,7 +3,8 @@ import type {
   DeclaredFederationConfig,
   MappingConfigInput,
   NormalizedMappingConfig,
-  ResolvedMappingEntries,
+  ResolvedMappingPackage,
+  ResolvedMappingPackages,
   SharedMappingEntry,
   SharedMappingPackageEntry,
 } from '../domain/config/federation-config.contract.js';
@@ -205,20 +206,37 @@ export function declaredPackageOf(
 }
 
 // Runs once, on the final selection: a wildcard key's own config steers pruning and expansion, so
-// resolving earlier would change what is published. See docs/architecture/shared-mappings.md.
-export function resolveMappingEntries(
+// resolving earlier would change what is published. A package's name resolves to the config every
+// entry under it does. See docs/architecture/shared-mappings.md.
+export function resolveMappingPackages(
   mappings: ImportToPath,
   declared: DeclaredMappingTables
-): ResolvedMappingEntries {
+): ResolvedMappingPackages {
   const prefixes = Object.keys(declared.sharedMappingPackages ?? {});
-  return Object.fromEntries(
-    Object.entries(mappings).map(([specifier, entryPoint]) => [
+  const packages: ResolvedMappingPackages = {};
+  for (const [specifier, entryPoint] of Object.entries(mappings)) {
+    const name = declaredPackageOf(specifier, prefixes) ?? specifier;
+    const pkg = (packages[name] ??= { ...resolveMappingConfig(name, declared), entryPoints: {} });
+    pkg.entryPoints[specifier] = entryPoint;
+  }
+  return packages;
+}
+
+export interface MappingEntry {
+  specifier: string;
+  entryPoint: string;
+  packageName: string;
+  package: ResolvedMappingPackage;
+}
+
+// The per-specifier view, package by package.
+export function mappingEntries(packages: ResolvedMappingPackages): MappingEntry[] {
+  return Object.entries(packages).flatMap(([packageName, pkg]) =>
+    Object.entries(pkg.entryPoints).map(([specifier, entryPoint]) => ({
       specifier,
-      {
-        entryPoint,
-        package: declaredPackageOf(specifier, prefixes) ?? specifier,
-        config: resolveMappingConfig(specifier, declared),
-      },
-    ])
+      entryPoint,
+      packageName,
+      package: pkg,
+    }))
   );
 }

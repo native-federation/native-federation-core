@@ -26,7 +26,7 @@ import type {
 import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
-import { mappingEntries } from '../../config/__test-helpers__/mapping-entries.js';
+import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 describe('readBuilderPackageJson', () => {
   it('walks up to the nearest package.json regardless of file depth', () => {
@@ -213,7 +213,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     const adapter = createFakeBuildAdapter({ io: mem });
     const config = {
       ...makeConfig(),
-      sharedMappings: mappingEntries({ '@org/a': '/ws/libs/a/index.ts' }),
+      sharedMappings: mappingPackages({ '@org/a': '/ws/libs/a/index.ts' }),
     };
 
     await bundleSharedCore(

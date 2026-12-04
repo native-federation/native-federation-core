@@ -13,7 +13,7 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { removeUnusedDeps } from '../config/remove-unused-deps.js';
-import { resolveMappingEntries } from '../config/mapping-utils.js';
+import { resolveMappingPackages } from '../config/mapping-utils.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
 import {
   assertBarrelMappings,
@@ -191,7 +191,7 @@ export async function normalizeFederationOptionsCore(
   } = config;
   const resolved: NormalizedFederationConfig = {
     ...unresolved,
-    sharedMappings: resolveMappingEntries(config.sharedMappings, config),
+    sharedMappings: resolveMappingPackages(config.sharedMappings, config),
   };
   warnSharedEntryPoints(resolved.sharedMappings, workspaceRoot);
   // After expansion, which can turn a broad key such as `@*` into a name under the prefix; before

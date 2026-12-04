@@ -5,7 +5,7 @@ import type {
   NormalizedMappingConfig,
 } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
-import { mappingEntries } from '../../config/__test-helpers__/mapping-entries.js';
+import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 function mappingCfg(overrides: Partial<NormalizedMappingConfig> = {}): NormalizedMappingConfig {
   return { singleton: true, strictVersion: false, ...overrides };
@@ -18,7 +18,10 @@ function config(
   sharedMappingPackages?: Record<string, NormalizedMappingConfig>
 ): NormalizedFederationConfig {
   return {
-    sharedMappings: mappingEntries(sharedMappings, { sharedMappingsConfig, sharedMappingPackages }),
+    sharedMappings: mappingPackages(sharedMappings, {
+      sharedMappingsConfig,
+      sharedMappingPackages,
+    }),
     chunks,
     features: { mappingVersion: false },
   } as NormalizedFederationConfig;
@@ -28,7 +31,7 @@ function config(
 function plan(cfg: NormalizedFederationConfig) {
   return planMappingBundles(cfg).map(p => ({
     ...p,
-    entries: Object.fromEntries(Object.entries(p.entries).map(([s, e]) => [s, e.entryPoint])),
+    entries: Object.fromEntries(p.entries.map(e => [e.specifier, e.entryPoint])),
   }));
 }
 
@@ -132,7 +135,9 @@ describe('planMappingBundles', () => {
         { '@org/ui/*': mappingCfg({ build: 'package' }), '*': mappingCfg({ build: 'separate' }) }
       );
 
-      expect(planMappingBundles(cfg).map(p => [p.bundleName, Object.keys(p.entries)])).toEqual([
+      expect(
+        planMappingBundles(cfg).map(p => [p.bundleName, p.entries.map(e => e.specifier)])
+      ).toEqual([
         ['mapping-org_a', ['@org/a']],
         ['mapping-org_ui', ['@org/ui/button']],
         ['mapping-bundle', ['@shared/forms', '@shared/forms/input']],

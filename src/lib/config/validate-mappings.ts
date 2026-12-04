@@ -1,6 +1,6 @@
 import * as path from 'path';
-import type { ResolvedMappingEntries } from '../domain/config/federation-config.contract.js';
-import { declaredPackageOf } from './mapping-utils.js';
+import type { ResolvedMappingPackages } from '../domain/config/federation-config.contract.js';
+import { declaredPackageOf, mappingEntries } from './mapping-utils.js';
 import {
   matchesExternal,
   matchesWildcard,
@@ -97,14 +97,14 @@ export function warnNonNpmMappingNames(
 // Each package is its own import map entry, so a file shared under two packages evaluates twice in
 // a remote that imports both.
 export function warnSharedEntryPoints(
-  entries: ResolvedMappingEntries,
+  packages: ResolvedMappingPackages,
   workspaceRoot: string
 ): void {
   const byEntryPoint = new Map<string, Array<[string, string]>>();
-  for (const [specifier, entry] of Object.entries(entries)) {
-    const onFile = byEntryPoint.get(entry.entryPoint) ?? [];
-    onFile.push([specifier, entry.package]);
-    byEntryPoint.set(entry.entryPoint, onFile);
+  for (const { specifier, entryPoint, packageName } of mappingEntries(packages)) {
+    const onFile = byEntryPoint.get(entryPoint) ?? [];
+    onFile.push([specifier, packageName]);
+    byEntryPoint.set(entryPoint, onFile);
   }
 
   for (const [entryPoint, onFile] of byEntryPoint) {
