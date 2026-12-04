@@ -51,7 +51,8 @@
 - A mapping name that is not npm-style warns, unless a declaration covers it; it never fails the
   build.
 
-Enforced by: `src/lib/config/mapping-utils.spec.ts`, `src/lib/core/output/densify-externals.spec.ts`,
+Enforced by: `src/lib/config/mapping-utils.spec.ts` (`resolveMappingEntries`),
+`src/lib/core/output/densify-externals.spec.ts`,
 `src/lib/core/build/mapping-bundle-plan.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
 Issues: core#198, core#213, core#214, core#215

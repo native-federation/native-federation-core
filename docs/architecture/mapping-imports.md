@@ -26,6 +26,8 @@
 - When it cannot prove that, it declines, and the file stays inlined: duplication, never
   breakage. A decline is not an error; the resolver reports when the entry point does not carry
   the file, so the library author can export it.
+- A file shared under two specifiers rewrites to one: the one in a declared `.package()`, else
+  the first in code-unit order. Every specifier still resolves inside the session.
 
 ## Why
 
@@ -65,6 +67,8 @@ Recorded so they are not proposed again:
 - A "does not re-export" warning prints once per run, whichever bundle met the import first.
 - A resolver taken once from `fb.createMappingImportResolver()` and kept answers from stale
   barrels.
+- A `.package()` that covers exactly one specifier and is named as it reads as undeclared to that
+  choice, so the first in code-unit order wins; its config still applies.
 
 Enforced by: `src/lib/config/mapping-imports.spec.ts`, `src/lib/typescript/analysis.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,

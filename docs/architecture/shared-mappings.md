@@ -19,6 +19,12 @@
   leaving it out shares every key, and an empty list shares none.
 - A mapping is pruned like a shared package: one that nothing in the build reaches, directly or
   through another mapping, is not published, unless the config keeps it.
+- Each selected key is an entry of its own, keyed by its specifier. Normalize resolves every
+  entry's package and config once, after pruning and wildcard expansion, so an expanded entry
+  resolves by its own name.
+- Two keys on one target are two entries, and both are published. When they sit in different
+  packages, normalize warns once per file: a remote that imports both evaluates the file twice.
+  Targets are compared as normalize holds them, so a folder and its index file are two files.
 - A pattern that selects nothing, or a tsconfig without the expected `paths`, is reported rather
   than publishing no mappings silently.
 - Without a tsconfig there are no mappings; a `sharedMappings` pattern is then reported as
@@ -37,6 +43,7 @@
 
 Enforced by: `src/lib/config/project-paths.spec.ts`, `src/lib/config/mapped-paths.spec.ts`,
 `src/lib/config/declared-mappings.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
+`src/lib/config/mapping-utils.spec.ts`, `src/lib/config/validate-mappings.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/typescript/tsconfig.spec.ts`,
 `src/entry-points.spec.ts`
 Issues: core#102, core#135, core#149, core#163
