@@ -494,6 +494,25 @@ describe('getUsedDependenciesFactoryCore', () => {
     expect(used.internal).toEqual({ '@legacy/ui': '/ws/libs/legacy/index.ts' });
   });
 
+  // The winning key is remembered per specifier, the file check is not: an edge whose file the key
+  // does not map leaves a later edge of the same specifier free to mark it.
+  it('marks a key by name after an import of the same name resolved elsewhere', () => {
+    const deps = mainImporting({
+      'libs/legacy/index.ts': ['@org/ui'],
+      'libs/ui/index.ts': ['@org/ui'],
+    });
+    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+      sharedMappings: {
+        '@org/ui': '/ws/libs/ui/index.ts',
+        '@legacy/ui': '/ws/libs/legacy/index.ts',
+      },
+    });
+    expect(used.internal).toEqual({
+      '@org/ui': '/ws/libs/ui/index.ts',
+      '@legacy/ui': '/ws/libs/legacy/index.ts',
+    });
+  });
+
   // D40: the import by specifier resolves through the key TypeScript picks; a relative import of
   // the other key's file used to overwrite it, in either walk order.
   describe.each(Object.entries(TWO_KEYS))(

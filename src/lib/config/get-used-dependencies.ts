@@ -11,7 +11,7 @@ import { type UsedDependencies } from '../domain/utils/used-dependencies.contrac
 import { type ExposeEntry } from '../domain/config/federation-config.contract.js';
 import { isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
 import { keyPrecedence, mappingCollector } from './mapping-utils.js';
-import { matchesExternal } from '../utils/path-patterns.js';
+import { parseWildcard } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
 import { resolveModuleFile } from '../utils/module-file.js';
@@ -162,7 +162,7 @@ function resolveUsedMappings(
 ): Pick<UsedDependencies, 'internal' | 'internalKeys' | 'mappingImports'> {
   const sharedMappings = byPath(selected);
   const usedMappings = mappingCollector(Object.keys(selected));
-  const outranks = keyPrecedence(Object.keys(selected));
+  const ownKey = ownKeyResolver(selected, keyPrecedence(Object.keys(selected)));
   const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
   const caseOnlyMisses = new Set<string>();
   const specifiersInMappings = new Map<string, string>();
@@ -181,7 +181,7 @@ function resolveUsedMappings(
 
     for (const { specifier, file, kind } of edges) {
       if (!file || kind === 'asset') continue;
-      const own = isBare(specifier) ? ownKey(specifier, file, selected, outranks) : null;
+      const own = isBare(specifier) ? ownKey(specifier, file) : null;
       const match = own ? { specifier, key: own } : matchMappingKey(file, sharedMappings);
       if (match) {
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
@@ -203,19 +203,36 @@ function resolveUsedMappings(
 
 // The key an import by specifier resolved through, by TypeScript's precedence, when it maps the
 // imported file under that specifier. Matching by path alone picks one of two keys on one file.
-function ownKey(
-  specifier: string,
-  file: string,
+function ownKeyResolver(
   selected: ImportToPath,
   outranks: (key: string, other: string) => boolean
-): string | null {
-  let best: string | undefined;
-  for (const key of Object.keys(selected)) {
-    if (!(key.includes('*') ? matchesExternal(specifier, key) : specifier === key)) continue;
-    if (best === undefined || outranks(key, best)) best = key;
-  }
-  if (best === undefined) return null;
-  return matchMapping(file, { [selected[best]!]: best }) === specifier ? best : null;
+): (specifier: string, file: string) => string | null {
+  const keys = Object.keys(selected);
+  const exact = new Set(keys.filter(key => !key.includes('*')));
+  const wildcards = keys
+    .filter(key => key.includes('*'))
+    .map(key => ({ key, ...parseWildcard(key) }));
+  // Every bare edge asks, npm imports included, and the winner depends on the specifier alone.
+  const winners = new Map<string, string | null>();
+
+  const winnerOf = (specifier: string): string | null => {
+    // An exact key outranks every wildcard.
+    if (exact.has(specifier)) return specifier;
+    let best: string | undefined;
+    for (const { key, prefix, suffix } of wildcards) {
+      if (specifier.length < prefix.length + suffix.length) continue;
+      if (!specifier.startsWith(prefix) || !specifier.endsWith(suffix)) continue;
+      if (best === undefined || outranks(key, best)) best = key;
+    }
+    return best ?? null;
+  };
+
+  return (specifier, file) => {
+    let best = winners.get(specifier);
+    if (best === undefined) winners.set(specifier, (best = winnerOf(specifier)));
+    if (best === null) return null;
+    return matchMapping(file, { [selected[best]!]: best }) === specifier ? best : null;
+  };
 }
 
 /**
