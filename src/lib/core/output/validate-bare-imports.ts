@@ -207,7 +207,7 @@ function explain(
     );
   }
 
-  const mapping = Object.values(config.sharedMappings).find(m => specifier.startsWith(m + '/'));
+  const mapping = Object.keys(config.sharedMappings).find(m => specifier.startsWith(m + '/'));
   if (mapping) {
     return `Import the shared mapping '${mapping}' itself, not a subpath.`;
   }

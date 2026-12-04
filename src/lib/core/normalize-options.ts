@@ -13,9 +13,13 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { removeUnusedDeps } from '../config/remove-unused-deps.js';
-import { byPath } from '../config/mapping-utils.js';
+import { resolveMappingEntries } from '../config/mapping-utils.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
-import { assertBarrelMappings, warnNonNpmMappingNames } from '../config/validate-mappings.js';
+import {
+  assertBarrelMappings,
+  warnNonNpmMappingNames,
+  warnSharedEntryPoints,
+} from '../config/validate-mappings.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
@@ -174,14 +178,22 @@ export async function normalizeFederationOptionsCore(
   }
   if (navigator) federationCache.navigator = await navigator;
 
-  const sharedMappings = byPath(config.sharedMappings);
-  const specifiers = Object.values(sharedMappings);
-
   // Whatever survived either branch is what remoteEntry.json will advertise.
+  const specifiers = Object.keys(config.sharedMappings);
   assertBarrelMappings(specifiers);
   warnNonNpmMappingNames(specifiers, Object.keys(config.sharedMappingPackages ?? {}));
 
-  const resolved: NormalizedFederationConfig = { ...config, sharedMappings };
+  // By name: a spread gets no excess-property check, and the normalized config is hashed.
+  const {
+    sharedMappingsConfig: _configs,
+    sharedMappingPackages: _packages,
+    ...unresolved
+  } = config;
+  const resolved: NormalizedFederationConfig = {
+    ...unresolved,
+    sharedMappings: resolveMappingEntries(config.sharedMappings, config),
+  };
+  warnSharedEntryPoints(resolved.sharedMappings, workspaceRoot);
   // After expansion, which can turn a broad key such as `@*` into a name under the prefix; before
   // the adapter's externals merge, so a collision names where the name came from.
   assertNoImportPrefixCollision(resolved, adapter?.externals ?? []);

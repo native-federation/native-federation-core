@@ -436,6 +436,45 @@ describe('characterisation: config forms', () => {
     });
   });
 
+  intended('D37', 'two keys on one file publish both, with a warning', async () => {
+    const { mappings, warnings } = projected(
+      await characterise({
+        files: {
+          ...app(
+            {},
+            {
+              'tsconfig.json': JSON.stringify({
+                compilerOptions: {
+                  paths: {
+                    '@org/ui': ['libs/ui/src/index.ts'],
+                    '@legacy/ui': ['libs/ui/src/index.ts'],
+                  },
+                },
+              }),
+            }
+          ),
+          'libs/ui/package.json': JSON.stringify({ name: '@org/ui', version: '1.2.3' }),
+          'libs/ui/src/index.ts': 'export {};',
+        },
+        config: exposing(() => ({}), { features: { ignoreUnusedDeps: false } }),
+      })
+    );
+
+    const published = {
+      bundle: 'mapping-bundle',
+      path: 'libs/ui/src/index.ts',
+      version: '1.2.3',
+      requiredVersion: '~1.2.3',
+      singleton: true,
+      strictVersion: true,
+    };
+    expect(mappings).toEqual({ '@org/ui': published, '@legacy/ui': published });
+    expect(warnings).toEqual([
+      "Shared mappings '@org/ui' and '@legacy/ui' both point at libs/ui/src/index.ts. A remote " +
+        'that imports both evaluates that file twice. Share one of them and put the other in `skip`.',
+    ]);
+  });
+
   snapshotRow('C1', 'mappings with a build of their own and a declared package', () => ({
     files: {
       ...app(

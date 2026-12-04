@@ -6,23 +6,20 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import { type NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { AutoRequiredOptions } from '../../domain/config/external-config.contract.js';
 import { logger } from '../../utils/logger.js';
-import { resolveMappingConfig } from '../../config/mapping-utils.js';
 import { applyAutoRequiredOptions } from '../../config/version-lookup.js';
 
 export type MappingRecord = Omit<SharedInfo, 'packageName' | 'outFileName' | 'dev'>;
 
 export function mappingRecord(
   io: FileReaderPort,
-  mappedPath: string,
-  mappedImport: string,
-  config: NormalizedFederationConfig,
+  { entryPoint, config: mappingConfig }: NormalizedFederationConfig['sharedMappings'][string],
+  config: Pick<NormalizedFederationConfig, 'features'>,
   fedOptions: NormalizedFederationOptions
 ): MappingRecord {
   const mappingVersion = config.features.mappingVersion
-    ? getMappingVersionCore(io, mappedPath, fedOptions.workspaceRoot)
+    ? getMappingVersionCore(io, entryPoint, fedOptions.workspaceRoot)
     : '';
 
-  const mappingConfig = resolveMappingConfig(mappedImport, config);
   const requiredVersionCfg = mappingConfig.requiredVersion;
   // An explicit version drives requiredVersion too, the same way the detected one does.
   const explicitVersion =

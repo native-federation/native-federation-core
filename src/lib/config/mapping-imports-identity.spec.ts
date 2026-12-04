@@ -11,6 +11,11 @@ import { createMappingImportResolverCore as resolverOn } from './mapping-imports
 import { typescriptInstances } from '../typescript/__test-helpers__/typescript-providers.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+import { mappingEntries } from './__test-helpers__/mapping-entries.js';
+
+// Fixtures are written path -> import, one specifier per file; entries come from the production step.
+const entries = (paths: Record<string, string>) =>
+  mappingEntries(Object.fromEntries(Object.entries(paths).map(([file, name]) => [name, file])));
 
 // The resolver over the ./typescript providers, reading the spec's own io.
 function createMappingImportResolverCore(
@@ -18,7 +23,7 @@ function createMappingImportResolverCore(
   io: FileReaderPort
 ): ReturnType<typeof resolverOn> {
   const { navigator, analysis } = typescriptInstances(io);
-  return resolverOn(sharedMappings, io, navigator, analysis);
+  return resolverOn(entries(sharedMappings), io, navigator, analysis);
 }
 
 const LIB = path.resolve('/ws/lib');

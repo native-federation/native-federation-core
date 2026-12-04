@@ -70,9 +70,9 @@ export async function bundleExposedAndMappingsCore(
   }
   const io = deps.io ?? nodeIo;
   const records = new Map(
-    Object.entries(config.sharedMappings).map(([mappedPath, mappedImport]) => [
-      mappedPath,
-      mappingRecord(io, mappedPath, mappedImport, config, fedOptions),
+    Object.entries(config.sharedMappings).map(([mappedImport, entry]) => [
+      mappedImport,
+      mappingRecord(io, entry, config, fedOptions),
     ])
   );
 
@@ -81,7 +81,7 @@ export async function bundleExposedAndMappingsCore(
   const outNames = flatOutNames([
     ...Object.keys(config.exposes).map(key => path.posix.basename(key)),
     ...plans.flatMap(plan =>
-      Object.values(plan.entries).map(key => key.replace(/[^A-Za-z0-9]/g, '_'))
+      Object.keys(plan.entries).map(key => key.replace(/[^A-Za-z0-9]/g, '_'))
     ),
   ]).values();
   const exposes: Array<KeyedEntryPoint & { element?: string }> = Object.entries(config.exposes).map(
@@ -95,7 +95,7 @@ export async function bundleExposedAndMappingsCore(
     bundleName: plan.bundleName,
     chunks: plan.chunks,
     entryPoints: Object.entries(plan.entries).map(
-      ([entryPoint, mappedImport]): KeyedEntryPoint => ({
+      ([mappedImport, { entryPoint }]): KeyedEntryPoint => ({
         fileName: entryPoint,
         outName: outNames.next().value!,
         key: mappedImport,
@@ -177,7 +177,7 @@ export async function bundleExposedAndMappingsCore(
         item.fileName,
         item.key,
         entryFiles.get(item.outName)!,
-        records.get(item.fileName)!,
+        records.get(item.key)!,
         fedOptions
       );
       sharedResult.push(mapping);

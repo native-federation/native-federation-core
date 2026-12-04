@@ -1,5 +1,5 @@
 import type { PreparedSkipList, SkipList } from './skip-list.contract.js';
-import type { ImportToPath, PathToImport } from '../utils/mapped-path.contract.js';
+import type { ImportToPath } from '../utils/mapped-path.contract.js';
 import type {
   AutoRequiredOptions,
   ExternalConfigInput,
@@ -99,12 +99,7 @@ export interface NormalizedFederationConfig {
   name: string;
   exposes: Record<string, ExposeEntry>;
   shared: NormalizedSharedExternalsConfig;
-  /** In v5 each entry also carries its resolved package and config, replacing the two fields below. */
-  sharedMappings: PathToImport;
-  /** Removed in v5: read the config from the `sharedMappings` entry. */
-  sharedMappingsConfig: NormalizedSharedMappingConfigs;
-  /** Removed in v5: read the package from the `sharedMappings` entry. */
-  sharedMappingPackages?: NormalizedSharedMappingPackages;
+  sharedMappings: ResolvedMappingEntries;
   skip: PreparedSkipList;
   chunks: boolean;
   // Defaulted by withNativeFederation, checked by normalize.
@@ -123,15 +118,20 @@ export interface NormalizedFederationConfig {
   };
 }
 
-// The normalized config while normalize selects, prunes and expands the mappings.
-export type UnresolvedFederationConfig = Omit<NormalizedFederationConfig, 'sharedMappings'> & {
-  sharedMappings: ImportToPath;
-};
-
 /** What `withNativeFederation` returns; normalize resolves its `sharedMappings` selection. */
 export interface DeclaredFederationConfig
   extends Omit<NormalizedFederationConfig, 'sharedMappings'> {
   /** The format `withNativeFederation` wrote; normalize reads only its own. */
   $version: string;
   sharedMappings: SharedMappingSelection;
+  sharedMappingsConfig: NormalizedSharedMappingConfigs;
+  sharedMappingPackages?: NormalizedSharedMappingPackages;
 }
+
+// The config while normalize selects, prunes and expands the mappings, before it resolves them.
+export type UnresolvedFederationConfig = Omit<
+  DeclaredFederationConfig,
+  '$version' | 'sharedMappings'
+> & {
+  sharedMappings: ImportToPath;
+};

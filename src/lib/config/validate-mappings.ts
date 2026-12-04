@@ -1,5 +1,12 @@
+import * as path from 'path';
+import type { ResolvedMappingEntries } from '../domain/config/federation-config.contract.js';
 import { declaredPackageOf } from './mapping-utils.js';
-import { matchesExternal, matchesWildcard, parseWildcard } from '../utils/path-patterns.js';
+import {
+  matchesExternal,
+  matchesWildcard,
+  parseWildcard,
+  toPosix,
+} from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { formatList } from '../utils/format-list.js';
@@ -83,6 +90,34 @@ export function warnNonNpmMappingNames(
         `'package' or '@company/package' (lowercase). Subpaths and wildcards ` +
         `('@company/package/*') are allowed, but belong to that package: ` +
         `build: 'package' bundles them together.`
+    );
+  }
+}
+
+// Each package is its own import map entry, so a file shared under two packages evaluates twice in
+// a remote that imports both.
+export function warnSharedEntryPoints(
+  entries: ResolvedMappingEntries,
+  workspaceRoot: string
+): void {
+  const byEntryPoint = new Map<string, Array<[string, string]>>();
+  for (const [specifier, entry] of Object.entries(entries)) {
+    const onFile = byEntryPoint.get(entry.entryPoint) ?? [];
+    onFile.push([specifier, entry.package]);
+    byEntryPoint.set(entry.entryPoint, onFile);
+  }
+
+  for (const [entryPoint, onFile] of byEntryPoint) {
+    if (new Set(onFile.map(([, pkg]) => pkg)).size < 2) continue;
+    const names = onFile.map(([specifier]) => `'${specifier}'`);
+    const [all, imports, twice, other] =
+      names.length === 2
+        ? ['both', 'both', 'twice', 'other']
+        : ['all', 'several', 'more than once', 'others'];
+    logger.warn(
+      `Shared mappings ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} ${all} ` +
+        `point at ${toPosix(path.relative(workspaceRoot, entryPoint))}. A remote that imports ` +
+        `${imports} evaluates that file ${twice}. Share one of them and put the ${other} in \`skip\`.`
     );
   }
 }

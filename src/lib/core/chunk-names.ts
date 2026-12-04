@@ -41,7 +41,7 @@ export function assertNoImportPrefixCollision(
   const names: Array<[name: string, source: string]> = [
     ...[
       ...Object.keys(config.shared),
-      ...Object.values(config.sharedMappings),
+      ...Object.keys(config.sharedMappings),
       ...config.externals,
     ].map((name): [string, string] => [name, fromConfig]),
     ...adapterExternals.map((name): [string, string] => [

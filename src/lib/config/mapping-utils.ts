@@ -1,7 +1,7 @@
 import type { WorkspaceMappingsBuilder } from '../domain/config/config-builders.contract.js';
 import type {
+  DeclaredFederationConfig,
   MappingConfigInput,
-  NormalizedFederationConfig,
   NormalizedMappingConfig,
   ResolvedMappingEntries,
   SharedMappingEntry,
@@ -14,6 +14,11 @@ import { matchesExternal, matchesWildcard } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
 
 const ALL = '*';
+
+type DeclaredMappingTables = Pick<
+  DeclaredFederationConfig,
+  'sharedMappingsConfig' | 'sharedMappingPackages' | 'features'
+>;
 
 /**
  * Sugar over the `sharedMappings` array form: `get()` returns entries that could equally
@@ -135,10 +140,7 @@ export function normalizeMappingConfig(
  */
 export function resolveMappingConfig(
   importName: string,
-  config: Pick<
-    NormalizedFederationConfig,
-    'sharedMappingsConfig' | 'sharedMappingPackages' | 'features'
-  >
+  config: DeclaredMappingTables
 ): NormalizedMappingConfig {
   const packages = config.sharedMappingPackages ?? {};
   const declared = declaredPackageOf(importName, Object.keys(packages));
@@ -168,10 +170,7 @@ export function declaredPackageOf(
 // resolving earlier would change what is published. See docs/architecture/shared-mappings.md.
 export function resolveMappingEntries(
   mappings: ImportToPath,
-  declared: Pick<
-    NormalizedFederationConfig,
-    'sharedMappingsConfig' | 'sharedMappingPackages' | 'features'
-  >
+  declared: DeclaredMappingTables
 ): ResolvedMappingEntries {
   const prefixes = Object.keys(declared.sharedMappingPackages ?? {});
   return Object.fromEntries(
@@ -184,16 +183,4 @@ export function resolveMappingEntries(
       },
     ])
   );
-}
-
-// Only a .package() declaration groups mappings; every other mapping is a package of its own.
-export function mappingPackageByImport(
-  config: NormalizedFederationConfig
-): ReadonlyMap<string, string> {
-  const prefixes = Object.keys(config.sharedMappingPackages ?? {});
-  const packages = new Map<string, string>();
-  for (const mappedImport of Object.values(config.sharedMappings)) {
-    packages.set(mappedImport, declaredPackageOf(mappedImport, prefixes) ?? mappedImport);
-  }
-  return packages;
 }

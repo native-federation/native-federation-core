@@ -86,8 +86,8 @@ export function linkedSharedDirsCore(
  * they are source trees, not the dist output `linkedSharedDirs` exists for.
  */
 export function sharedMappingDirs(config: NormalizedFederationConfig): string[] {
-  const dirs = Object.keys(config.sharedMappings)
-    .map(entryPoint => toPosix(path.dirname(entryPoint)))
+  const dirs = Object.values(config.sharedMappings)
+    .map(({ entryPoint }) => toPosix(path.dirname(entryPoint)))
     .filter(isOutsideNodeModules);
   return [...new Set(dirs)];
 }

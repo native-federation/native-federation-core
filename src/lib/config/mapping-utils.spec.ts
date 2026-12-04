@@ -1,13 +1,15 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import {
   declaredPackageOf,
-  mappingPackageByImport,
   mappingsFromWorkspace,
   normalizeMappingConfig,
   resolveMappingConfig,
   resolveMappingEntries,
 } from './mapping-utils.js';
-import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type {
+  DeclaredFederationConfig,
+  NormalizedFederationConfig,
+} from '../domain/config/federation-config.contract.js';
 import { logger } from '../utils/logger.js';
 
 const BASE = { singleton: true, strictVersion: true };
@@ -159,9 +161,9 @@ describe('resolveMappingConfig', () => {
   const cfg = (pool: string) => ({ singleton: true, strictVersion: true, pool });
   const resolve = (
     importName: string,
-    sharedMappingsConfig: NormalizedFederationConfig['sharedMappingsConfig'],
+    sharedMappingsConfig: DeclaredFederationConfig['sharedMappingsConfig'],
     mappingVersion: boolean,
-    sharedMappingPackages?: NormalizedFederationConfig['sharedMappingPackages']
+    sharedMappingPackages?: DeclaredFederationConfig['sharedMappingPackages']
   ) =>
     resolveMappingConfig(importName, {
       sharedMappingsConfig,
@@ -261,32 +263,11 @@ describe('declaredPackageOf', () => {
   });
 });
 
-describe('mappingPackageByImport', () => {
-  it('maps a mapping under a declared package to it and every other mapping to itself', () => {
-    const config = {
-      sharedMappings: {
-        '/libs/lib/index.ts': '@org/lib',
-        '/libs/lib/testing/index.ts': '@org/lib/testing',
-        '/libs/library/index.ts': '@org/library',
-      },
-      sharedMappingPackages: { '@org/lib': BASE },
-    } as unknown as NormalizedFederationConfig;
-
-    expect(mappingPackageByImport(config)).toEqual(
-      new Map([
-        ['@org/lib', '@org/lib'],
-        ['@org/lib/testing', '@org/lib'],
-        ['@org/library', '@org/library'],
-      ])
-    );
-  });
-});
-
 describe('resolveMappingEntries', () => {
   const cfg = (pool: string) => ({ singleton: true, strictVersion: true, pool });
   const declared = (
-    sharedMappingsConfig: NormalizedFederationConfig['sharedMappingsConfig'] = {},
-    sharedMappingPackages?: NormalizedFederationConfig['sharedMappingPackages'],
+    sharedMappingsConfig: DeclaredFederationConfig['sharedMappingsConfig'] = {},
+    sharedMappingPackages?: DeclaredFederationConfig['sharedMappingPackages'],
     mappingVersion = true
   ) => ({
     sharedMappingsConfig,

@@ -7,9 +7,12 @@ import {
   isNpmStylePackage,
   warnNonNpmMappingNames,
   warnUnmatchedMappingPackages,
+  warnSharedEntryPoints,
   warnUnmatchedMappingPatterns,
 } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
+import * as path from 'path';
+import { mappingEntries } from './__test-helpers__/mapping-entries.js';
 
 describe('isNonBarrelImport', () => {
   it('accepts barrel specifiers', () => {
@@ -253,5 +256,54 @@ describe('warnUnmatchedMappingPatterns', () => {
     expect(warn).toHaveBeenCalledWith(
       "Shared mapping '@react-internal/ui' matches no paths key in /ws/tsconfig.json, which defines no paths, so it is not shared."
     );
+  });
+});
+
+describe('warnSharedEntryPoints', () => {
+  const cfg = { singleton: true, strictVersion: true };
+  const file = path.join('/ws', 'libs/ui/src/index.ts');
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('warns once per file shared under specifiers in different packages', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    warnSharedEntryPoints(mappingEntries({ '@org/ui': file, '@legacy/ui': file }), '/ws');
+    expect(warn.mock.calls).toEqual([
+      [
+        "Shared mappings '@org/ui' and '@legacy/ui' both point at libs/ui/src/index.ts. A remote " +
+          'that imports both evaluates that file twice. Share one of them and put the other in `skip`.',
+      ],
+    ]);
+  });
+
+  it('names every specifier on the file', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    warnSharedEntryPoints(mappingEntries({ '@a/ui': file, '@b/ui': file, '@c/ui': file }), '/ws');
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]![0]).toContain("Shared mappings '@a/ui', '@b/ui' and '@c/ui' all");
+  });
+
+  it('stays quiet for specifiers of one package', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    warnSharedEntryPoints(
+      mappingEntries(
+        { '@org/ui': file, '@org/ui/legacy': file },
+        { sharedMappingPackages: { '@org/ui': cfg } }
+      ),
+      '/ws'
+    );
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  // Normalize holds a folder target as a folder, so it is another file than its index.
+  it('compares entry points as normalize holds them', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    warnSharedEntryPoints(
+      mappingEntries({ '@org/ui': file, '@legacy/ui': path.dirname(file) }),
+      '/ws'
+    );
+    expect(warn).not.toHaveBeenCalled();
   });
 });

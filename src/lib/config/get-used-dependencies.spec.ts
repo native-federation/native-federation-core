@@ -441,6 +441,27 @@ describe('getUsedDependenciesFactoryCore', () => {
     expect(used.internal).toEqual({ '@org/ui/button': '/ws/libs/ui/button.ts' });
   });
 
+  // Matching by path alone picks the later key on the file; the import names which one it uses.
+  it.each([
+    ['@org/ui', { '@org/ui': '/ws/libs/ui/index.ts' }],
+    ['@legacy/ui', { '@legacy/ui': '/ws/libs/ui/index.ts' }],
+  ])('marks the key an import names when two keys share a file (%s)', (specifier, expected) => {
+    const deps = makeDeps({
+      'src/main.ts': {
+        imports: ['libs/ui/index.ts'],
+        rawImports: { 'libs/ui/index.ts': [specifier] },
+        externalLibraries: [],
+        unresolvedImports: [],
+      },
+    } as unknown as ProjectData);
+
+    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+      sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' },
+    });
+
+    expect(used.internal).toEqual(expected);
+  });
+
   // core#135: a mapping reachable only through another mapping's barrel was pruned, while the
   // surviving barrel chunk still imported it, so the app failed to resolve the specifier.
   describe('mapping-to-mapping references', () => {

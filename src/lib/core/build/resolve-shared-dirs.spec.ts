@@ -10,6 +10,7 @@ import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
+import { mappingEntries } from '../../config/__test-helpers__/mapping-entries.js';
 
 describe('affectedSharedKeys', () => {
   const dirs = new Map([
@@ -167,14 +168,16 @@ describe('linkedSharedDirsCore', () => {
 
 describe('sharedMappingDirs', () => {
   const dirsFor = (sharedMappings: Record<string, string>): string[] =>
-    sharedMappingDirs({ sharedMappings } as unknown as NormalizedFederationConfig);
+    sharedMappingDirs({
+      sharedMappings: mappingEntries(sharedMappings),
+    } as unknown as NormalizedFederationConfig);
 
-  // Normalize keys config.sharedMappings by the absolute entry-point file.
+  // Each entry holds its absolute entry-point file.
   it('returns the source dir of each mapping entry point', () => {
     expect(
       dirsFor({
-        '/ws/libs/shell/src/index.ts': '@apex/shell',
-        '/ws/libs/ui/src/index.ts': '@apex/ui',
+        '@apex/shell': '/ws/libs/shell/src/index.ts',
+        '@apex/ui': '/ws/libs/ui/src/index.ts',
       })
     ).toEqual(['/ws/libs/shell/src', '/ws/libs/ui/src']);
   });
@@ -182,8 +185,8 @@ describe('sharedMappingDirs', () => {
   it('dedupes libs that expose several entry points from one dir', () => {
     expect(
       dirsFor({
-        '/ws/libs/ui/src/index.ts': '@apex/ui',
-        '/ws/libs/ui/src/testing.ts': '@apex/ui/testing',
+        '@apex/ui': '/ws/libs/ui/src/index.ts',
+        '@apex/ui/testing': '/ws/libs/ui/src/testing.ts',
       })
     ).toEqual(['/ws/libs/ui/src']);
   });
@@ -191,8 +194,8 @@ describe('sharedMappingDirs', () => {
   it('drops a mapping resolving into node_modules', () => {
     expect(
       dirsFor({
-        '/ws/node_modules/@apex/vendor/index.ts': '@apex/vendor',
-        '/ws/libs/ui/src/index.ts': '@apex/ui',
+        '@apex/vendor': '/ws/node_modules/@apex/vendor/index.ts',
+        '@apex/ui': '/ws/libs/ui/src/index.ts',
       })
     ).toEqual(['/ws/libs/ui/src']);
   });

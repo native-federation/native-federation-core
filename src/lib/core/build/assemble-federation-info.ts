@@ -2,7 +2,6 @@ import type { ArtifactInfo, SharedInfo } from '../../domain/core/federation-info
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { type DenseFederationInfo, densifyExternals } from '../output/densify-externals.js';
-import { mappingPackageByImport } from '../../config/mapping-utils.js';
 import { alignPackageVersions } from '../output/align-package-versions.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 
@@ -17,7 +16,12 @@ export function assembleFederationInfo(
 ): DenseFederationInfo {
   const federationCache = fedOptions.federationCache;
 
-  const mappingPackages = mappingPackageByImport(config);
+  const mappingPackages = new Map(
+    Object.entries(config.sharedMappings).map(([mappedImport, entry]) => [
+      mappedImport,
+      entry.package,
+    ])
+  );
   // Scope before densify: shareScope is part of the grouping signature, so an entry inheriting the
   // default must carry it already or it splits from a sibling that set the same scope explicitly.
   const shared = applyShareScope(

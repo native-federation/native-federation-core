@@ -171,7 +171,7 @@ function resolveUsedMappings(
 
     for (const { specifier, file, kind } of edges) {
       if (!file || kind === 'asset') continue;
-      const match = matchMapping(file, sharedMappings);
+      const match = ownKey(specifier, file, selected) ?? matchMapping(file, sharedMappings);
       if (match) {
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
         // imported by specifier is another entry point that must be published (core#135).
@@ -184,6 +184,13 @@ function resolveUsedMappings(
   warnOnCaseOnlyMisses(caseOnlyMisses);
 
   return { internal: usedMappings, mappingImports: specifiersInMappings };
+}
+
+// Of two keys on one file, an import by one of them marks that one; matching by path picks one.
+function ownKey(specifier: string, file: string, selected: ImportToPath): string | null {
+  const mappedPath = Object.hasOwn(selected, specifier) ? selected[specifier] : undefined;
+  if (mappedPath === undefined) return null;
+  return matchMapping(file, { [mappedPath]: specifier }) === specifier ? specifier : null;
 }
 
 /**

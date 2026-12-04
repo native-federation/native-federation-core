@@ -117,6 +117,9 @@ export const INTENDED_DIFFS = {
   D33: {
     was: "an asset specifier in a package file (`import 'pkg/x.css'`) marks a package shared with includeSecondaries: { keepAll: true } used (get-external-imports.ts getExternalImportsCore, remove-unused-deps.ts removeUnusedDeps)",
   },
+  D37: {
+    was: 'two alias keys on one target: the later key won and the earlier was never shared (mapped-paths.ts mapAliases)',
+  },
 } satisfies Record<string, IntendedDiff>;
 
 export type IntendedDiffId = keyof typeof INTENDED_DIFFS;

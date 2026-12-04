@@ -1,3 +1,7 @@
+import {
+  type MappingFixture,
+  withMappingEntries,
+} from '../../config/__test-helpers__/mapping-entries.js';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as path from 'path';
 
@@ -118,15 +122,13 @@ describe('getMappingVersionCore', () => {
   });
 });
 
-function makeConfig(
-  overrides: Partial<NormalizedFederationConfig> = {}
-): NormalizedFederationConfig {
-  return {
+type ConfigOverrides = Partial<Omit<NormalizedFederationConfig, 'sharedMappings'>> & MappingFixture;
+
+function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig {
+  return withMappingEntries({
     name: 'app',
     exposes: {},
     shared: {},
-    sharedMappings: {},
-    sharedMappingsConfig: {},
     skip: prepareSkipList([]),
     chunks: false,
     externals: [],
@@ -140,7 +142,7 @@ function makeConfig(
       strictImports: false,
     },
     ...overrides,
-  };
+  });
 }
 
 function makeFedOptions(
@@ -162,7 +164,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   it('maps exposes and shared mappings from the adapter results', async () => {
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' } },
-      sharedMappings: { './libs/foo': 'foo' },
+      sharedMappings: { foo: './libs/foo' },
     });
     const adapter = createFakeBuildAdapter();
 
@@ -192,10 +194,10 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         chunks,
         exposes: { './Comp': { file: './src/comp.ts' } },
         sharedMappings: {
-          './libs/a': '@org/a',
-          './libs/b': '@org/b',
-          './libs/c/x': '@org/c/x',
-          './libs/c/y': '@org/c/y',
+          '@org/a': './libs/a',
+          '@org/b': './libs/b',
+          '@org/c/x': './libs/c/x',
+          '@org/c/y': './libs/c/y',
         },
         sharedMappingsConfig: {
           '@org/b': { singleton: true, strictVersion: false, build: 'separate' },
@@ -227,7 +229,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   describe('entries whose names collide', () => {
     const pkg = { singleton: true, strictVersion: false, build: 'package' as const };
     // Each entry's file holds its own name, so a file written over another shows.
-    const build = async (overrides: Partial<NormalizedFederationConfig>, dev: boolean) => {
+    const build = async (overrides: ConfigOverrides, dev: boolean) => {
       const io = createMemoryIo({ caseInsensitive: true });
       const adapter = createFakeBuildAdapter({
         io,
@@ -253,30 +255,30 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       ],
       [
         'two mappings in one bundle that differ only in punctuation',
-        { sharedMappings: { './libs/a': '@a/b-c', './libs/b': '@a/b_c' } },
+        { sharedMappings: { '@a/b-c': './libs/a', '@a/b_c': './libs/b' } },
         ['_a_b_c.js', '_a_b_c_2.js'],
       ],
       [
         'two mappings in one bundle that differ only in case',
-        { sharedMappings: { './libs/a': 'Foo', './libs/b': 'foo' } },
+        { sharedMappings: { Foo: './libs/a', foo: './libs/b' } },
         ['Foo.js', 'foo_2.js'],
       ],
       [
         'two mappings in different bundles',
         {
-          sharedMappings: { './libs/a': '@org/a-b/x', './libs/b': '@org/a/b-x' },
+          sharedMappings: { '@org/a-b/x': './libs/a', '@org/a/b-x': './libs/b' },
           sharedMappingsConfig: { '@org/a-b/x': pkg, '@org/a/b-x': pkg },
         },
         ['_org_a_b_x.js', '_org_a_b_x_2.js'],
       ],
       [
         'a mapping and an exposed module',
-        { sharedMappings: { './libs/utils': 'utils' }, exposes: { './utils': { file: './u.ts' } } },
+        { sharedMappings: { utils: './libs/utils' }, exposes: { './utils': { file: './u.ts' } } },
         ['utils.js', 'utils_2.js'],
       ],
       [
         'a mapping and an exposed module that differ only in case',
-        { sharedMappings: { './libs/b': 'button' }, exposes: { './Button': { file: './b.ts' } } },
+        { sharedMappings: { button: './libs/b' }, exposes: { './Button': { file: './b.ts' } } },
         ['Button.js', 'button_2.js'],
       ],
     ])('gives each its own file: %s', async (_label, overrides, expected) => {
@@ -344,7 +346,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   describe('inputs', () => {
     const config = () =>
       makeConfig({
-        sharedMappings: { './libs/a': '@org/a' },
+        sharedMappings: { '@org/a': './libs/a' },
         exposes: { './Comp': { file: './src/comp.ts' } },
       });
 
@@ -417,7 +419,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   it('hands the adapter an outdir resolved against workspaceRoot', async () => {
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' } },
-      sharedMappings: { './libs/foo': 'foo' },
+      sharedMappings: { foo: './libs/foo' },
     });
     const adapter = createFakeBuildAdapter();
 
@@ -449,7 +451,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         './Zeta': { file: './src/zeta.ts', element: 'x-zeta' },
         './Alpha': { file: './src/alpha.ts' },
       },
-      sharedMappings: { '/ws/libs/z': '@org/z', '/ws/libs/a': '@org/a' },
+      sharedMappings: { '@org/z': '/ws/libs/z', '@org/a': '/ws/libs/a' },
     });
     const adapter = createFakeBuildAdapter();
 
@@ -584,7 +586,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   // mappingVersion is off in makeConfig, so this is the un-annotated baseline: no version
   // is detected and requiredVersion stays empty.
   it('emits the pre-existing defaults for an un-annotated mapping', async () => {
-    const config = makeConfig({ sharedMappings: { './libs/foo': 'foo' } });
+    const config = makeConfig({ sharedMappings: { foo: './libs/foo' } });
 
     const result = await bundleExposedAndMappingsCore(
       inMemory(),
@@ -606,7 +608,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
   it('applies a configured mapping override', async () => {
     const config = makeConfig({
-      sharedMappings: { './libs/foo': 'foo' },
+      sharedMappings: { foo: './libs/foo' },
       sharedMappingsConfig: {
         foo: {
           singleton: false,
@@ -639,7 +641,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
   it('lets an explicit requiredVersion win over the derived one', async () => {
     const config = makeConfig({
-      sharedMappings: { './libs/foo': 'foo' },
+      sharedMappings: { foo: './libs/foo' },
       sharedMappingsConfig: {
         foo: { singleton: true, strictVersion: true, version: '2.1.0', requiredVersion: '^2.0.0' },
       },
@@ -658,7 +660,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   describe('requiredVersion as a range format', () => {
     async function mappingFor(cfg: Partial<NormalizedMappingConfig>) {
       const config = makeConfig({
-        sharedMappings: { './libs/foo': 'foo' },
+        sharedMappings: { foo: './libs/foo' },
         sharedMappingsConfig: { foo: { singleton: true, strictVersion: true, ...cfg } },
       });
 
@@ -767,7 +769,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   // The config table is keyed by the pattern the user wrote, not the resolved import.
   it('matches a resolved mapping import against its wildcard pattern', async () => {
     const config = makeConfig({
-      sharedMappings: { './libs/ui/button': '@org/ui/button' },
+      sharedMappings: { '@org/ui/button': './libs/ui/button' },
       sharedMappingsConfig: { '@org/ui/*': { singleton: false, strictVersion: false } },
     });
 
@@ -944,7 +946,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   it('builds a mapping that asked for its own bundle apart from the rest', async () => {
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' } },
-      sharedMappings: { './libs/a': '@org/a', './libs/b': '@org/b' },
+      sharedMappings: { '@org/a': './libs/a', '@org/b': './libs/b' },
       sharedMappingsConfig: {
         '@org/a': { singleton: true, strictVersion: false, build: 'separate' },
       },
@@ -973,7 +975,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({
       chunks: true,
       exposes: { './Comp': { file: './src/comp.ts' } },
-      sharedMappings: { './libs/a': '@org/a', './libs/b': '@org/b' },
+      sharedMappings: { '@org/a': './libs/a', '@org/b': './libs/b' },
       sharedMappingsConfig: {
         '@org/a': { singleton: true, strictVersion: false, build: 'separate', chunks: false },
       },
@@ -996,7 +998,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const io = createMemoryIo();
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' } },
-      sharedMappings: { './libs/foo': 'foo' },
+      sharedMappings: { foo: './libs/foo' },
       sharedMappingsConfig: { foo: { singleton: true, strictVersion: false, chunks: true } },
       chunks: false,
     });
@@ -1027,7 +1029,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const io = createMemoryIo();
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' } },
-      sharedMappings: { './libs/foo': 'foo' },
+      sharedMappings: { foo: './libs/foo' },
       chunks: true,
     });
     // Adversarial fixture: a real bundler hashes a chunk's output bytes, so one name means one
@@ -1083,7 +1085,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const chunkedConfig = () =>
       makeConfig({
         exposes: { './Comp': { file: './src/comp.ts' } },
-        sharedMappings: { './libs/foo': 'foo' },
+        sharedMappings: { foo: './libs/foo' },
         chunks: true,
         features: { ...makeConfig().features, integrityHashes: true },
       });
@@ -1415,7 +1417,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const mapped = () =>
       makeConfig({
         exposes: { './Comp': { file: './src/comp.ts' } },
-        sharedMappings: { '/ws/libs/a/index.ts': '@org/a', '/ws/libs/b/index.ts': '@org/b' },
+        sharedMappings: { '@org/a': '/ws/libs/a/index.ts', '@org/b': '/ws/libs/b/index.ts' },
         sharedMappingsConfig: {
           '@org/b': { singleton: true, strictVersion: false, build: 'separate' },
         },
@@ -1508,14 +1510,14 @@ describe('mapping output without declared packages', () => {
     makeConfig({
       chunks: true,
       sharedMappings: {
-        './libs/components/table': '@shared/components/table',
-        './libs/components/collapse': '@shared/components/collapse',
-        './libs/lib': '@org/lib',
-        './libs/lib/testing': '@org/lib/testing',
-        './libs/b': '@org/b',
-        './libs/b/extra': '@org/b/extra',
-        './libs/c/x': '@org/c/x',
-        './libs/c/y': '@org/c/y',
+        '@shared/components/table': './libs/components/table',
+        '@shared/components/collapse': './libs/components/collapse',
+        '@org/lib': './libs/lib',
+        '@org/lib/testing': './libs/lib/testing',
+        '@org/b': './libs/b',
+        '@org/b/extra': './libs/b/extra',
+        '@org/c/x': './libs/c/x',
+        '@org/c/y': './libs/c/y',
       },
       sharedMappingsConfig: {
         '@org/b': { ...cfg, build: 'separate' },
@@ -1600,8 +1602,8 @@ describe('mapping output for undeclared mappings that differ', () => {
     const { info, warn } = await build(
       makeConfig({
         sharedMappings: {
-          './libs/ui/table': '@org/ui/table',
-          './libs/ui/button': '@org/ui/button',
+          '@org/ui/table': './libs/ui/table',
+          '@org/ui/button': './libs/ui/button',
         },
         sharedMappingsConfig: {
           '@org/ui/button': { singleton: false, strictVersion: false, pool: 'b' },
@@ -1628,8 +1630,8 @@ describe('mapping output for undeclared mappings that differ', () => {
     const { info, warn } = await build(
       makeConfig({
         sharedMappings: {
-          '/ws/libs/ui/table/index.ts': '@org/ui/table',
-          '/ws/libs/ui/button/index.ts': '@org/ui/button',
+          '@org/ui/table': '/ws/libs/ui/table/index.ts',
+          '@org/ui/button': '/ws/libs/ui/button/index.ts',
         },
         features: { ...makeConfig().features, mappingVersion: true },
       }),
@@ -1652,11 +1654,11 @@ describe('mapping output with declared packages', () => {
     makeConfig({
       chunks: true,
       sharedMappings: {
-        './libs/components/table': '@shared/components/table',
-        './libs/components/collapse': '@shared/components/collapse',
-        './libs/lib': '@org/lib',
-        './libs/lib/testing': '@org/lib/testing',
-        './libs/library': '@org/library',
+        '@shared/components/table': './libs/components/table',
+        '@shared/components/collapse': './libs/components/collapse',
+        '@org/lib': './libs/lib',
+        '@org/lib/testing': './libs/lib/testing',
+        '@org/library': './libs/library',
       },
       sharedMappingsConfig: { '*': pkg },
       sharedMappingPackages: {
@@ -1731,8 +1733,8 @@ describe('mapping output with declared packages', () => {
       const adapter = createFakeBuildAdapter({ io });
       const cfg = makeConfig({
         sharedMappings: {
-          '/ws/libs/lib/index.ts': '@org/lib',
-          '/ws/libs/lib/testing/index.ts': '@org/lib/testing',
+          '@org/lib': '/ws/libs/lib/index.ts',
+          '@org/lib/testing': '/ws/libs/lib/testing/index.ts',
         },
         sharedMappingPackages: { '@org/lib': pkg },
         features: { ...makeConfig().features, mappingVersion: true },
