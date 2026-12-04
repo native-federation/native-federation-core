@@ -1,3 +1,4 @@
+import * as path from 'path';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
@@ -33,13 +34,21 @@ export function mapAliases(
   for (const [key, targets] of Object.entries(aliases)) {
     // No target left: an empty list (TS5066, the compile's to report) or only '' targets. Of
     // several, the first that exists, as TypeScript tries them; a wildcard target is not checked.
-    const target = targets.find(t => t.includes('*') || resolveModuleFile(io, t)) ?? targets[0];
+    const target = targets.find(t => t.includes('*') || exists(io, t)) ?? targets[0];
     if (!target) continue;
     if (patterns === null || patterns.some(pattern => matchesWildcard(key, pattern))) {
       mappings[key] = resolveTarget(io, target);
     }
   }
   return mappings;
+}
+
+// A folder without an index file is still a module to TypeScript when its package.json points
+// at one; see docs/architecture/shared-mappings.md, Limits.
+function exists(io: FileReaderPort, target: string): boolean {
+  return (
+    !!resolveModuleFile(io, target) || io.isFile(path.join(path.resolve(target), 'package.json'))
+  );
 }
 
 // Only a target that names nothing on disk gets an extension: a folder stays a folder, so
