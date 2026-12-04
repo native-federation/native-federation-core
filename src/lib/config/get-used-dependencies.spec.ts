@@ -16,7 +16,7 @@ import {
 } from './__test-helpers__/canned-navigator.js';
 import { typescriptInstances } from '../typescript/__test-helpers__/typescript-providers.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
-import { reversed, TWO_KEYS } from './__test-helpers__/two-keys.js';
+import { TWO_KEY_ORDERS } from './__test-helpers__/two-keys.js';
 
 // sheriff's ProjectData, as the 4.x rows canned it.
 type ProjectData = Record<string, SheriffFile>;
@@ -515,7 +515,7 @@ describe('getUsedDependenciesFactoryCore', () => {
 
   // D40: the import by specifier resolves through the key TypeScript picks; a relative import of
   // the other key's file used to overwrite it, in either walk order.
-  describe.each(Object.entries(TWO_KEYS))(
+  describe.each(TWO_KEY_ORDERS)(
     'one specifier from two keys: %s',
     (_, { files, keys, specifier, resolves }) => {
       const other = files.find(f => f !== resolves)!;
@@ -523,11 +523,9 @@ describe('getUsedDependenciesFactoryCore', () => {
       const relative = { [other]: ['./' + path.basename(other)] };
 
       it.each([
-        ['keys as listed, specifier first', keys, { ...bySpecifier, ...relative }],
-        ['keys as listed, relative first', keys, { ...relative, ...bySpecifier }],
-        ['keys reversed, specifier first', reversed(keys), { ...bySpecifier, ...relative }],
-        ['keys reversed, relative first', reversed(keys), { ...relative, ...bySpecifier }],
-      ])('marks the file TypeScript resolves (%s)', (_order, order, rawImports) => {
+        ['specifier first', { ...bySpecifier, ...relative }],
+        ['relative first', { ...relative, ...bySpecifier }],
+      ])('marks the file TypeScript resolves (%s)', (_order, rawImports) => {
         const deps = makeDeps({
           'src/main.ts': {
             imports: Object.keys(rawImports),
@@ -539,7 +537,7 @@ describe('getUsedDependenciesFactoryCore', () => {
 
         const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
           sharedMappings: Object.fromEntries(
-            Object.entries(order).map(([key, target]) => [key, path.join('/ws', target)])
+            Object.entries(keys).map(([key, target]) => [key, path.join('/ws', target)])
           ),
         });
 

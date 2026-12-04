@@ -7,7 +7,7 @@ import { prepareSkipList } from './default-skip-list.js';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { NormalizedExternalConfig } from '../domain/config/external-config.contract.js';
 import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
-import { reversed, TWO_KEYS } from './__test-helpers__/two-keys.js';
+import { TWO_KEY_ORDERS, TWO_KEYS } from './__test-helpers__/two-keys.js';
 
 const external = (overrides: Partial<NormalizedExternalConfig> = {}): NormalizedExternalConfig => ({
   singleton: false,
@@ -259,7 +259,7 @@ describe('removeUnusedDeps', () => {
 
   // D40: before, the later key won.
   describe('one specifier from two kept keys', () => {
-    const keepAll = (keys: Record<string, string>) =>
+    const keepAll = (keys: Readonly<Record<string, string>>) =>
       makeConfig(
         {},
         {
@@ -281,24 +281,13 @@ describe('removeUnusedDeps', () => {
     };
     const unused: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
 
-    describe.each(Object.entries(TWO_KEYS))('%s', (_, { files, keys, specifier, resolves }) => {
-      it.each([
-        ['as listed', keys],
-        ['reversed', reversed(keys)],
-      ])('keeps the file TypeScript resolves, keys %s', (_order, order) => {
-        const result = run(unused, keepAll(order), ioWith(files));
+    it.each(TWO_KEY_ORDERS)(
+      'keeps the file TypeScript resolves: %s',
+      (_, { files, keys, specifier, resolves }) => {
+        const result = run(unused, keepAll(keys), ioWith(files));
         expect(result.sharedMappings[specifier]).toBe(path.join(WS, resolves));
-      });
-    });
-
-    it.each([
-      [{ '@x/*': 'libs/a/*', '@x/*/core': 'libs/b/*/core.ts' }, 'libs/a/thing/core.ts'],
-      [{ '@x/*/core': 'libs/b/*/core.ts', '@x/*': 'libs/a/*' }, 'libs/b/thing/core.ts'],
-    ])('of two equal prefixes keeps the key listed first: %o', (keys, resolves) => {
-      const io = ioWith(['libs/a/thing/core.ts', 'libs/b/thing/core.ts']);
-      const result = run(unused, keepAll(keys), io);
-      expect(result.sharedMappings['@x/thing/core']).toBe(path.join(WS, resolves));
-    });
+      }
+    );
 
     // A reached entry no longer always wins: it ranks by the key the walk marked it through.
     it('ranks a reached entry by the key it was marked through', () => {
