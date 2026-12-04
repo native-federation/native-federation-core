@@ -14,7 +14,7 @@
   options are normalized. `./config` therefore loads no TypeScript.
 - A `paths` target may be a file, a folder (its index file is the entry point) or a file without
   its extension, which is resolved the way a module import is; a folder is never narrowed to its
-  index file. Of several targets, the first that exists is read, as TypeScript tries them.
+  index file.
 - `sharedMappings` selects from those keys by pattern, optionally with per-mapping settings;
   leaving it out shares every key, and an empty list shares none.
 - A mapping is pruned like a shared package: one that nothing in the build reaches, directly or
@@ -46,8 +46,9 @@
 ## Limits
 
 - Changing the `paths` of the build's tsconfig changes what a remote publishes.
-- A wildcard key is read through its first target only; TypeScript would try the next target per
-  specifier. Pinned in `mapped-paths.spec.ts`.
+- Of several targets, core reads the first; TypeScript falls back to the next when the first does
+  not resolve. Put the target to publish first. A specifier that exists only under a later target
+  is not shared and is bundled into the app. Pinned in `mapped-paths.spec.ts`.
 
 Enforced by: `src/lib/config/project-paths.spec.ts`, `src/lib/config/mapped-paths.spec.ts`,
 `src/lib/config/declared-mappings.spec.ts`, `src/lib/core/normalize-options.spec.ts`,

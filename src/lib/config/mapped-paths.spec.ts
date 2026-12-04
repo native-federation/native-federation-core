@@ -146,27 +146,17 @@ describe('mapAliases', () => {
     expect(result.configs).toEqual({ '@org/b': { singleton: false } });
   });
 
-  it('uses the first path entry of each mapping', () => {
-    const io = writeTsConfig({ '@a': ['a/first.ts', 'a/second.ts'] });
+  // Limit (shared-mappings.md): TypeScript falls back to 'a/second.ts' when the first target
+  // does not resolve; core reads the first whatever is on disk.
+  it('reads the first target of a key with several, exact or wildcard', () => {
+    const io = writeTsConfig({ '@a': ['a/missing.ts', 'a/second.ts'], '@w/*': ['a/*', 'b/*'] })
+      .setFile(path.join(ROOT, 'a/second.ts'), '')
+      .setFile(path.join(ROOT, 'b/x.ts'), '');
     const { paths: result } = readMappings(io, TSCONFIG);
-    expect(result).toEqual({ '@a': path.join(ROOT, 'a/first.ts') });
-  });
-
-  // D40: TypeScript tries the targets in order and takes the first that exists.
-  it('takes the first target of a key that exists', () => {
-    const io = writeTsConfig({ '@a': ['a/missing.ts', 'a/second.ts'] }).setFile(
-      path.join(ROOT, 'a/second.ts'),
-      ''
-    );
-    const { paths: result } = readMappings(io, TSCONFIG);
-    expect(result).toEqual({ '@a': path.join(ROOT, 'a/second.ts') });
-  });
-
-  // Limit (shared-mappings.md): TypeScript would try 'b/*' per specifier; core reads one target.
-  it('reads only the first target of a wildcard key', () => {
-    const io = writeTsConfig({ '@w/*': ['a/*', 'b/*'] }).setFile(path.join(ROOT, 'b/x.ts'), '');
-    const { paths: result } = readMappings(io, TSCONFIG);
-    expect(result).toEqual({ '@w/*': path.join(ROOT, 'a/*') });
+    expect(result).toEqual({
+      '@a': path.join(ROOT, 'a/missing.ts'),
+      '@w/*': path.join(ROOT, 'a/*'),
+    });
   });
 
   // An extensionless target never matched the file the analysis reports, so the mapping was
