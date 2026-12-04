@@ -14,7 +14,7 @@
   options are normalized. `./config` therefore loads no TypeScript.
 - A `paths` target may be a file, a folder (its index file is the entry point) or a file without
   its extension, which is resolved the way a module import is; a folder is never narrowed to its
-  index file.
+  index file. Of several targets, the first that exists is read, as TypeScript tries them.
 - `sharedMappings` selects from those keys by pattern, optionally with per-mapping settings;
   leaving it out shares every key, and an empty list shares none.
 - A mapping is pruned like a shared package: one that nothing in the build reaches, directly or
@@ -25,6 +25,9 @@
 - Two keys on one target are two entries, and both are published. When they sit in different
   packages, normalize warns once per file: a remote that imports both evaluates the file twice.
   Targets are compared as normalize holds them, so a folder and its index file are two files.
+- One specifier that two keys produce publishes the file TypeScript resolves it to: an exact key
+  beats every wildcard, then the longest prefix before `*` wins, then the key listed first. This
+  holds for wildcard expansion, kept mappings and the reachability walk alike.
 - A pattern that selects nothing, or a tsconfig without the expected `paths`, is reported rather
   than publishing no mappings silently.
 - Without a tsconfig there are no mappings; a `sharedMappings` pattern is then reported as
@@ -40,12 +43,15 @@
 ## Limits
 
 - Changing the `paths` of the build's tsconfig changes what a remote publishes.
+- A wildcard key is read through its first target only; TypeScript would try the next target per
+  specifier. Pinned in `mapped-paths.spec.ts`.
 
 Enforced by: `src/lib/config/project-paths.spec.ts`, `src/lib/config/mapped-paths.spec.ts`,
 `src/lib/config/declared-mappings.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/config/mapping-utils.spec.ts`, `src/lib/config/validate-mappings.spec.ts`,
-`src/lib/config/get-used-dependencies.spec.ts`, `src/lib/typescript/tsconfig.spec.ts`,
-`src/entry-points.spec.ts`
+`src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/expand-mappings.spec.ts`,
+`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/core/characterisation.spec.ts` (D40),
+`src/lib/typescript/tsconfig.spec.ts`, `src/entry-points.spec.ts`
 Issues: core#102, core#135, core#149, core#163
 Related: [Workspace root](workspace-root.md), [Shared packages](shared-packages.md),
 [Published imports](published-imports.md), [Mapping packages](mapping-packages.md),

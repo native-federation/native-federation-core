@@ -16,6 +16,7 @@ import {
 } from './__test-helpers__/canned-navigator.js';
 import { typescriptInstances } from '../typescript/__test-helpers__/typescript-providers.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+import { reversed, TWO_KEYS } from './__test-helpers__/two-keys.js';
 
 // sheriff's ProjectData, as the 4.x rows canned it.
 type ProjectData = Record<string, SheriffFile>;
@@ -461,6 +462,41 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     expect(used.internal).toEqual(expected);
   });
+
+  // D40: the import by specifier resolves through the key TypeScript picks; a relative import of
+  // the other key's file used to overwrite it, in either walk order.
+  describe.each(Object.entries(TWO_KEYS))(
+    'one specifier from two keys: %s',
+    (_, { files, keys, specifier, resolves }) => {
+      const other = files.find(f => f !== resolves)!;
+      const bySpecifier = { [resolves]: [specifier] };
+      const relative = { [other]: ['./' + path.basename(other)] };
+
+      it.each([
+        ['keys as listed, specifier first', keys, { ...bySpecifier, ...relative }],
+        ['keys as listed, relative first', keys, { ...relative, ...bySpecifier }],
+        ['keys reversed, specifier first', reversed(keys), { ...bySpecifier, ...relative }],
+        ['keys reversed, relative first', reversed(keys), { ...relative, ...bySpecifier }],
+      ])('marks the file TypeScript resolves (%s)', (_order, order, rawImports) => {
+        const deps = makeDeps({
+          'src/main.ts': {
+            imports: Object.keys(rawImports),
+            rawImports,
+            externalLibraries: [],
+            unresolvedImports: [],
+          },
+        } as unknown as ProjectData);
+
+        const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+          sharedMappings: Object.fromEntries(
+            Object.entries(order).map(([key, target]) => [key, path.join('/ws', target)])
+          ),
+        });
+
+        expect(used.internal[specifier]).toBe(path.join('/ws', resolves));
+      });
+    }
+  );
 
   // core#135: a mapping reachable only through another mapping's barrel was pruned, while the
   // surviving barrel chunk still imported it, so the app failed to resolve the specifier.

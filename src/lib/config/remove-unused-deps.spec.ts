@@ -7,6 +7,7 @@ import { prepareSkipList } from './default-skip-list.js';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { NormalizedExternalConfig } from '../domain/config/external-config.contract.js';
 import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
+import { reversed, TWO_KEYS } from './__test-helpers__/two-keys.js';
 
 const external = (overrides: Partial<NormalizedExternalConfig> = {}): NormalizedExternalConfig => ({
   singleton: false,
@@ -230,6 +231,66 @@ describe('removeUnusedDeps', () => {
     expect(run(used, config, io).sharedMappings).toEqual({
       '@org/ui/button': path.join(WS, 'libs/ui/button/index.ts'),
       '@org/ui/card': path.join(WS, 'libs/ui/card/index.ts'),
+    });
+  });
+
+  // D40: before, the later key won.
+  describe('one specifier from two kept keys', () => {
+    const keepAll = (keys: Record<string, string>) =>
+      makeConfig(
+        {},
+        {
+          sharedMappings: Object.fromEntries(
+            Object.entries(keys).map(([key, target]) => [key, path.join(WS, target)])
+          ),
+          sharedMappingsConfig: Object.fromEntries(
+            Object.keys(keys).map(key => [
+              key,
+              { singleton: true, strictVersion: true, includeSecondaries: true, resolveGlob: true },
+            ])
+          ),
+        }
+      );
+    const ioWith = (files: readonly string[]) => {
+      const io = createMemoryIo();
+      for (const file of files) io.setFile(path.join(WS, file), '');
+      return io;
+    };
+    const unused: UsedDependencies = { external: new Set(), internal: {} };
+
+    describe.each(Object.entries(TWO_KEYS))('%s', (_, { files, keys, specifier, resolves }) => {
+      it.each([
+        ['as listed', keys],
+        ['reversed', reversed(keys)],
+      ])('keeps the file TypeScript resolves, keys %s', (_order, order) => {
+        const result = run(unused, keepAll(order), ioWith(files));
+        expect(result.sharedMappings[specifier]).toBe(path.join(WS, resolves));
+      });
+    });
+
+    it.each([
+      [{ '@x/*': 'libs/a/*', '@x/*/core': 'libs/b/*/core.ts' }, 'libs/a/thing/core.ts'],
+      [{ '@x/*/core': 'libs/b/*/core.ts', '@x/*': 'libs/a/*' }, 'libs/b/thing/core.ts'],
+    ])('of two equal prefixes keeps the key listed first: %o', (keys, resolves) => {
+      const io = ioWith(['libs/a/thing/core.ts', 'libs/b/thing/core.ts']);
+      const result = run(unused, keepAll(keys), io);
+      expect(result.sharedMappings['@x/thing/core']).toBe(path.join(WS, resolves));
+    });
+
+    // A reached entry no longer always wins: it ranks by the key the walk marked it through.
+    it.each([
+      ['a wildcard key', new Map([['@org/ui/button', '@org/ui/*']]), 'libs/other/button.ts'],
+      ['its own name', undefined, 'libs/ui/src/button.ts'],
+    ])('ranks a reached entry marked through %s', (_, internalKeys, resolves) => {
+      const { files, keys } = TWO_KEYS['exact key vs wildcard'];
+      const used: UsedDependencies = {
+        external: new Set(),
+        internal: { '@org/ui/button': path.join(WS, 'libs/ui/src/button.ts') },
+        internalKeys,
+      };
+      const config = keepAll({ '@org/ui/button': keys['@org/ui/button'] });
+      const result = run(used, config, ioWith(files));
+      expect(result.sharedMappings['@org/ui/button']).toBe(path.join(WS, resolves));
     });
   });
 

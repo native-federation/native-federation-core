@@ -31,8 +31,9 @@ export function mapAliases(
 ): ImportToPath {
   const mappings: ImportToPath = {};
   for (const [key, targets] of Object.entries(aliases)) {
-    // No target left: an empty list (TS5066, the compile's to report) or only '' targets.
-    const target = targets[0];
+    // No target left: an empty list (TS5066, the compile's to report) or only '' targets. Of
+    // several, the first that exists, as TypeScript tries them; a wildcard target is not checked.
+    const target = targets.find(t => t.includes('*') || resolveModuleFile(io, t)) ?? targets[0];
     if (!target) continue;
     if (patterns === null || patterns.some(pattern => matchesWildcard(key, pattern))) {
       mappings[key] = resolveTarget(io, target);

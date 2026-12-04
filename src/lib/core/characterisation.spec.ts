@@ -475,6 +475,50 @@ describe('characterisation: config forms', () => {
     ]);
   });
 
+  // TypeScript resolves '@org/ui/button' to the same file in either key order (shared-mappings.md).
+  const twoKeyRows = [
+    {
+      title: 'an exact key beats a wildcard expanding to its name',
+      paths: { '@org/ui/button': ['libs/other/button.ts'], '@org/ui/*': ['libs/ui/src/*'] },
+      files: ['libs/other/button.ts', 'libs/ui/src/button.ts'],
+      resolves: 'libs/other/button.ts',
+      // The expansion path: nothing is pruned.
+      config: { features: { ignoreUnusedDeps: false } },
+      secondaries: { resolveGlob: true },
+    },
+    {
+      title: 'the longer wildcard prefix beats the shorter',
+      paths: { '@org/ui/*': ['libs/ui/src/*'], '@org/*': ['libs/*'] },
+      files: ['libs/ui/src/button.ts', 'libs/ui/button/index.ts'],
+      resolves: 'libs/ui/src/button.ts',
+      // The pruning path: kept without being reached.
+      config: {},
+      secondaries: { resolveGlob: true, keepAll: true },
+    },
+  ];
+  for (const { title, paths, files, resolves, config, secondaries } of twoKeyRows) {
+    for (const order of ['as listed', 'reversed']) {
+      intended('D40', `${title}, keys ${order}`, async () => {
+        const keys =
+          order === 'as listed' ? paths : Object.fromEntries(Object.entries(paths).reverse());
+        const { mappings } = projected(
+          await characterise({
+            files: {
+              ...app({}, { 'tsconfig.json': JSON.stringify({ compilerOptions: { paths: keys } }) }),
+              ...Object.fromEntries(files.map(file => [file, 'export {};'])),
+            },
+            config: exposing(() => ({}), {
+              ...config,
+              sharedMappings: [[Object.keys(keys), { includeSecondaries: secondaries }]],
+            }),
+          })
+        );
+
+        expect(mappings['@org/ui/button']?.path).toBe(resolves);
+      });
+    }
+  }
+
   snapshotRow('C1', 'mappings with a build of their own and a declared package', () => ({
     files: {
       ...app(

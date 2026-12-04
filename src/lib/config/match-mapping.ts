@@ -29,6 +29,14 @@ export function isSharedMapping(filePath: string, sharedMappings: PathToImport):
  * end up advertised under a name the other side would not have produced.
  */
 export function matchMapping(filePath: string, sharedMappings: PathToImport): string | null {
+  return matchMappingKey(filePath, sharedMappings)?.specifier ?? null;
+}
+
+// As `matchMapping`, with the alias key the specifier came from.
+export function matchMappingKey(
+  filePath: string,
+  sharedMappings: PathToImport
+): { specifier: string; key: string } | null {
   for (const [sharedPath, sharedImport] of Object.entries(sharedMappings)) {
     const { prefix, suffix, hasWildcard } = parseWildcard(sharedPath);
     if (hasWildcard) {
@@ -38,9 +46,12 @@ export function matchMapping(filePath: string, sharedMappings: PathToImport): st
       const captured = suffix
         ? filePath.slice(prefix.length, filePath.indexOf(suffix, prefix.length))
         : filePath.slice(prefix.length);
-      return substituteWildcard(sharedImport, toImportPath(captured));
+      return {
+        specifier: substituteWildcard(sharedImport, toImportPath(captured)),
+        key: sharedImport,
+      };
     } else if (filePath === sharedPath || isIndexOf(filePath, sharedPath)) {
-      return sharedImport;
+      return { specifier: sharedImport, key: sharedImport };
     }
   }
   return null;

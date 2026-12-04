@@ -1,9 +1,13 @@
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
-import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
-import { resolveMappingConfig, withoutSkippedMappings } from './mapping-utils.js';
 import {
-  expandWildcardMapping,
+  type MappingCollector,
+  mappingCollector,
+  resolveMappingConfig,
+  withoutSkippedMappings,
+} from './mapping-utils.js';
+import {
+  addExpansion,
   isWildcardMapping,
   type MappingExpansionContext,
 } from './expand-mappings.js';
@@ -27,11 +31,12 @@ export function removeUnusedDeps(
     )
     .reduce((acc, [shared, meta]) => ({ ...acc, [shared]: meta }), {});
 
+  const merged = keptMappings(config, ctx);
+  for (const [specifier, file] of Object.entries(usedDependencies.internal)) {
+    merged.add(specifier, file, usedDependencies.internalKeys?.get(specifier) ?? specifier);
+  }
   // Both halves can contain wildcard-expanded imports, which the skip list has not seen yet.
-  const sharedMappings = withoutSkippedMappings(
-    { ...keptMappings(config, ctx), ...usedDependencies.internal },
-    config.skip
-  );
+  const sharedMappings = withoutSkippedMappings(merged.mappings, config.skip);
 
   // Legitimate often enough to warn rather than throw, but invisible otherwise: the build
   // succeeds and only surfaces as a runtime NG0201, far from the cause.
@@ -78,15 +83,15 @@ function warnOnUnresolvableSubpaths(
 function keptMappings(
   config: UnresolvedFederationConfig,
   ctx: MappingExpansionContext
-): ImportToPath {
-  const kept: ImportToPath = {};
+): MappingCollector {
+  const kept = mappingCollector(Object.keys(config.sharedMappings));
 
   for (const [mappedImport, mappedPath] of Object.entries(config.sharedMappings)) {
     const mappingConfig = resolveMappingConfig(mappedImport, config);
     if (!mappingConfig.includeSecondaries) continue;
 
     if (!isWildcardMapping(mappedPath, mappedImport)) {
-      kept[mappedImport] = mappedPath;
+      kept.add(mappedImport, mappedPath, mappedImport);
       continue;
     }
 
@@ -98,7 +103,7 @@ function keptMappings(
       continue;
     }
 
-    Object.assign(kept, expandWildcardMapping(mappedPath, mappedImport, ctx));
+    addExpansion(kept, mappedPath, mappedImport, ctx);
   }
 
   return kept;

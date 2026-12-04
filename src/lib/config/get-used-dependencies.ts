@@ -9,8 +9,9 @@ import { type FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { type ImportToPath, type PathToImport } from '../domain/utils/mapped-path.contract.js';
 import { type UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
 import { type ExposeEntry } from '../domain/config/federation-config.contract.js';
-import { isSharedMapping, matchMapping } from './match-mapping.js';
-import { byPath } from './mapping-utils.js';
+import { isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
+import { byPath, keyPrecedence, mappingCollector } from './mapping-utils.js';
+import { matchesExternal } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
 import { resolveModuleFile } from '../utils/module-file.js';
@@ -150,9 +151,10 @@ function resolveUsedMappings(
   workspace: WalkedImports,
   workspaceRoot: string,
   selected: ImportToPath
-): Pick<UsedDependencies, 'internal' | 'mappingImports'> {
+): Pick<UsedDependencies, 'internal' | 'internalKeys' | 'mappingImports'> {
   const sharedMappings = byPath(selected);
-  const usedMappings: ImportToPath = {};
+  const usedMappings = mappingCollector(Object.keys(selected));
+  const outranks = keyPrecedence(Object.keys(selected));
   const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
   const caseOnlyMisses = new Set<string>();
   const specifiersInMappings = new Map<string, string>();
@@ -171,26 +173,41 @@ function resolveUsedMappings(
 
     for (const { specifier, file, kind } of edges) {
       if (!file || kind === 'asset') continue;
-      const match = ownKey(specifier, file, selected) ?? matchMapping(file, sharedMappings);
+      const own = isBare(specifier) ? ownKey(specifier, file, selected, outranks) : null;
+      const match = own ? { specifier, key: own } : matchMappingKey(file, sharedMappings);
       if (match) {
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
         // imported by specifier is another entry point that must be published (core#135).
-        const bySpecifier = !isNonBarrelImport(match) && specifier === match;
-        if (!inMapping || bySpecifier) usedMappings[match] = file;
+        const bySpecifier = !isNonBarrelImport(match.specifier) && specifier === match.specifier;
+        if (!inMapping || bySpecifier) usedMappings.add(match.specifier, file, match.key);
       } else if (!inMapping && matchesIgnoringCase(file)) caseOnlyMisses.add(file);
     }
   }
 
   warnOnCaseOnlyMisses(caseOnlyMisses);
 
-  return { internal: usedMappings, mappingImports: specifiersInMappings };
+  return {
+    internal: usedMappings.mappings,
+    internalKeys: usedMappings.keys,
+    mappingImports: specifiersInMappings,
+  };
 }
 
-// Of two keys on one file, an import by one of them marks that one; matching by path picks one.
-function ownKey(specifier: string, file: string, selected: ImportToPath): string | null {
-  const mappedPath = Object.hasOwn(selected, specifier) ? selected[specifier] : undefined;
-  if (mappedPath === undefined) return null;
-  return matchMapping(file, { [mappedPath]: specifier }) === specifier ? specifier : null;
+// The key an import by specifier resolved through, by TypeScript's precedence, when it maps the
+// imported file under that specifier. Matching by path alone picks one of two keys on one file.
+function ownKey(
+  specifier: string,
+  file: string,
+  selected: ImportToPath,
+  outranks: (key: string, other: string) => boolean
+): string | null {
+  let best: string | undefined;
+  for (const key of Object.keys(selected)) {
+    if (!(key.includes('*') ? matchesExternal(specifier, key) : specifier === key)) continue;
+    if (best === undefined || outranks(key, best)) best = key;
+  }
+  if (best === undefined) return null;
+  return matchMapping(file, { [selected[best]!]: best }) === specifier ? best : null;
 }
 
 /**

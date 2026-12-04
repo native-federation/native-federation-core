@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { expandWildcardMapping } from './expand-mappings.js';
+import { expandOrDropWildcards, expandWildcardMapping } from './expand-mappings.js';
+import { prepareSkipList } from './default-skip-list.js';
+import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
+import { reversed, TWO_KEYS } from './__test-helpers__/two-keys.js';
 import { matchMapping } from './match-mapping.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../utils/logger.js';
@@ -165,5 +169,41 @@ describe('expandWildcardMapping', () => {
 
     expect(result).toEqual({});
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('no wildcard'));
+  });
+});
+
+describe('expandOrDropWildcards', () => {
+  const expand = (keys: Record<string, string>, files: readonly string[]): ImportToPath => {
+    const io = createMemoryIo();
+    for (const file of files) io.setFile(abs(file), '');
+    const wildcards = Object.keys(keys).filter(k => k.includes('*'));
+    const config = {
+      sharedMappings: Object.fromEntries(Object.entries(keys).map(([k, p]) => [k, abs(p)])),
+      sharedMappingsConfig: Object.fromEntries(
+        wildcards.map(k => [k, { singleton: true, strictVersion: true, resolveGlob: true }])
+      ),
+      skip: prepareSkipList([]),
+      features: { mappingVersion: false },
+    } as unknown as UnresolvedFederationConfig;
+    return expandOrDropWildcards(config, { io, workspaceRoot: WS });
+  };
+
+  // D40: before, the later key won.
+  describe.each(Object.entries(TWO_KEYS))('%s', (_, { files, keys, specifier, resolves }) => {
+    it.each([
+      ['as listed', keys],
+      ['reversed', reversed(keys)],
+    ])('publishes the file TypeScript resolves, keys %s', (_order, order) => {
+      expect(expand(order, files)[specifier]).toBe(abs(resolves));
+    });
+  });
+
+  // TypeScript's findBestPatternMatch keeps the first of two equal prefixes.
+  it.each([
+    [{ '@x/*': 'libs/a/*', '@x/*/core': 'libs/b/*/core.ts' }, 'libs/a/thing/core.ts'],
+    [{ '@x/*/core': 'libs/b/*/core.ts', '@x/*': 'libs/a/*' }, 'libs/b/thing/core.ts'],
+  ])('of two equal prefixes keeps the key listed first: %o', (keys, resolves) => {
+    const result = expand(keys, ['libs/a/thing/core.ts', 'libs/b/thing/core.ts']);
+    expect(result['@x/thing/core']).toBe(abs(resolves));
   });
 });

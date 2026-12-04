@@ -2,7 +2,12 @@ import * as path from 'path';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { GlobPort } from '../domain/utils/io-port.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
-import { resolveMappingConfig, withoutSkippedMappings } from './mapping-utils.js';
+import {
+  type MappingCollector,
+  mappingCollector,
+  resolveMappingConfig,
+  withoutSkippedMappings,
+} from './mapping-utils.js';
 import { isModuleFile, matchMapping } from './match-mapping.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { parseWildcard, toGlobPattern, toPosix } from '../utils/path-patterns.js';
@@ -109,18 +114,18 @@ export function expandOrDropWildcards(
   config: UnresolvedFederationConfig,
   ctx: MappingExpansionContext
 ): ImportToPath {
-  const result: ImportToPath = {};
+  const result = mappingCollector(Object.keys(config.sharedMappings));
   const dropped: string[] = [];
 
   for (const [mappedImport, mappedPath] of Object.entries(config.sharedMappings)) {
     if (!isWildcardMapping(mappedPath, mappedImport)) {
-      result[mappedImport] = mappedPath;
+      result.add(mappedImport, mappedPath, mappedImport);
       continue;
     }
 
     const mappingConfig = resolveMappingConfig(mappedImport, config);
     if (mappingConfig.resolveGlob) {
-      Object.assign(result, expandWildcardMapping(mappedPath, mappedImport, ctx));
+      addExpansion(result, mappedPath, mappedImport, ctx);
       continue;
     }
 
@@ -133,5 +138,18 @@ export function expandOrDropWildcards(
     );
   }
 
-  return withoutSkippedMappings(result, config.skip);
+  return withoutSkippedMappings(result.mappings, config.skip);
+}
+
+export function addExpansion(
+  into: MappingCollector,
+  mappedPath: string,
+  mappedImport: string,
+  ctx: MappingExpansionContext
+): void {
+  for (const [specifier, file] of Object.entries(
+    expandWildcardMapping(mappedPath, mappedImport, ctx)
+  )) {
+    into.add(specifier, file, mappedImport);
+  }
 }

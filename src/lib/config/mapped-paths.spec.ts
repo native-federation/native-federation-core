@@ -152,6 +152,23 @@ describe('mapAliases', () => {
     expect(result).toEqual({ '@a': path.join(ROOT, 'a/first.ts') });
   });
 
+  // D40: TypeScript tries the targets in order and takes the first that exists.
+  it('takes the first target of a key that exists', () => {
+    const io = writeTsConfig({ '@a': ['a/missing.ts', 'a/second.ts'] }).setFile(
+      path.join(ROOT, 'a/second.ts'),
+      ''
+    );
+    const { paths: result } = readMappings(io, TSCONFIG);
+    expect(result).toEqual({ '@a': path.join(ROOT, 'a/second.ts') });
+  });
+
+  // Limit (shared-mappings.md): TypeScript would try 'b/*' per specifier; core reads one target.
+  it('reads only the first target of a wildcard key', () => {
+    const io = writeTsConfig({ '@w/*': ['a/*', 'b/*'] }).setFile(path.join(ROOT, 'b/x.ts'), '');
+    const { paths: result } = readMappings(io, TSCONFIG);
+    expect(result).toEqual({ '@w/*': path.join(ROOT, 'a/*') });
+  });
+
   // An extensionless target never matched the file the analysis reports, so the mapping was
   // pruned and inlined. A folder must stay a folder: everything under it belongs to the mapping.
   it('adds the extension to a target that names no file or folder, and leaves a folder alone', () => {
