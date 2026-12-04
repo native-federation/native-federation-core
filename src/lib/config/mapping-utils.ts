@@ -97,7 +97,6 @@ export function withoutSkippedMappings(
 
 export interface MappingCollector {
   readonly mappings: ImportToPath;
-  // The alias key each specifier came from.
   readonly keys: ReadonlyMap<string, string>;
   add(specifier: string, file: string, key: string): void;
 }

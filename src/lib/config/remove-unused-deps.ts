@@ -33,7 +33,7 @@ export function removeUnusedDeps(
 
   const merged = keptMappings(config, ctx);
   for (const [specifier, file] of Object.entries(usedDependencies.internal)) {
-    merged.add(specifier, file, usedDependencies.internalKeys?.get(specifier) ?? specifier);
+    merged.add(specifier, file, usedDependencies.internalKeys.get(specifier)!);
   }
   // Both halves can contain wildcard-expanded imports, which the skip list has not seen yet.
   const sharedMappings = withoutSkippedMappings(merged.mappings, config.skip);
