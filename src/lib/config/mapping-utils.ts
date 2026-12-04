@@ -3,11 +3,12 @@ import type {
   MappingConfigInput,
   NormalizedFederationConfig,
   NormalizedMappingConfig,
+  ResolvedMappingEntries,
   SharedMappingEntry,
   SharedMappingPackageEntry,
 } from '../domain/config/federation-config.contract.js';
 import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
-import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
+import type { ImportToPath, PathToImport } from '../domain/utils/mapped-path.contract.js';
 import { isInSkipList } from './default-skip-list.js';
 import { matchesExternal, matchesWildcard } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
@@ -156,6 +157,28 @@ export function declaredPackageOf(
     if (best === undefined || prefix.length > best.length) best = prefix;
   }
   return best;
+}
+
+// Runs once, on the final selection: a wildcard key's own config steers pruning and expansion, so
+// resolving earlier would change what is published. See docs/architecture/shared-mappings.md.
+export function resolveMappingEntries(
+  mappings: ImportToPath,
+  declared: Pick<
+    NormalizedFederationConfig,
+    'sharedMappingsConfig' | 'sharedMappingPackages' | 'features'
+  >
+): ResolvedMappingEntries {
+  const prefixes = Object.keys(declared.sharedMappingPackages ?? {});
+  return Object.fromEntries(
+    Object.entries(mappings).map(([specifier, entryPoint]) => [
+      specifier,
+      {
+        entryPoint,
+        package: declaredPackageOf(specifier, prefixes) ?? specifier,
+        config: resolveMappingConfig(specifier, declared),
+      },
+    ])
+  );
 }
 
 // Only a .package() declaration groups mappings; every other mapping is a package of its own.
