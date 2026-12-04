@@ -226,7 +226,6 @@ export interface MappingEntry {
   package: ResolvedMappingPackage;
 }
 
-// The per-specifier view, package by package.
 export function mappingEntries(packages: ResolvedMappingPackages): MappingEntry[] {
   return Object.entries(packages).flatMap(([packageName, pkg]) =>
     Object.entries(pkg.entryPoints).map(([specifier, entryPoint]) => ({

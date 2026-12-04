@@ -32,7 +32,6 @@ export function matchMapping(filePath: string, sharedMappings: PathToImport): st
   return matchMappingKey(filePath, sharedMappings)?.specifier ?? null;
 }
 
-// As `matchMapping`, with the alias key the specifier came from.
 export function matchMappingKey(
   filePath: string,
   sharedMappings: PathToImport
