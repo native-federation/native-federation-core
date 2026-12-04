@@ -530,14 +530,16 @@ describe('normalizeFederationOptionsCore', () => {
     const patch = { singleton: false, strictVersion: false, pool: 'patch' };
     const file = (rel: string) => path.join('/ws', rel);
 
+    // The entry imports every alias key, or only `imported`.
     const normalizeMappings = async (
       aliases: Record<string, string>,
-      overrides: Partial<DeclaredFederationConfig>
+      overrides: Partial<DeclaredFederationConfig>,
+      imported = Object.keys(aliases)
     ) => {
       const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), aliases);
       const { navigator } = scanning(
         io,
-        Object.fromEntries(Object.entries(aliases).map(([key, to]) => [key, file(to)]))
+        Object.fromEntries(imported.map(key => [key, file(aliases[key]!)]))
       );
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const config = makeConfig({ sharedMappings: { patterns: null }, ...overrides });
@@ -591,20 +593,30 @@ describe('normalizeFederationOptionsCore', () => {
       }
     );
 
-    it('warns once when two keys in different packages share a file', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const TWO_ON_ONE = { '@org/ui': 'libs/ui/src/index.ts', '@legacy/ui': 'libs/ui/src/index.ts' };
+    const SHARED_FILE_WARNING =
+      "Shared mappings '@org/ui' and '@legacy/ui' both point at libs/ui/src/index.ts. A remote " +
+      'that imports both evaluates that file twice. Share one of them and put the other in `skip`.';
 
-      const config = await normalizeMappings(
-        { '@org/ui': 'libs/ui/src/index.ts', '@legacy/ui': 'libs/ui/src/index.ts' },
-        {}
-      );
+    it.each([
+      [false, ['@legacy/ui'], ['@org/ui', '@legacy/ui'], [SHARED_FILE_WARNING]],
+      [true, ['@legacy/ui'], ['@legacy/ui'], []],
+      [true, ['@org/ui', '@legacy/ui'], ['@org/ui', '@legacy/ui'], [SHARED_FILE_WARNING]],
+    ])(
+      'publishes two keys on one file as reached and warns when both are (ignoreUnusedDeps: %s, imports %j)',
+      async (ignoreUnusedDeps, imported, published, warnings) => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      expect(Object.keys(config.sharedMappings)).toEqual(['@org/ui', '@legacy/ui']);
-      expect(warn.mock.calls.map(call => call[0])).toEqual([
-        "Shared mappings '@org/ui' and '@legacy/ui' both point at libs/ui/src/index.ts. A remote " +
-          'that imports both evaluates that file twice. Share one of them and put the other in `skip`.',
-      ]);
-    });
+        const config = await normalizeMappings(
+          TWO_ON_ONE,
+          { features: { ...makeConfig().features, ignoreUnusedDeps } },
+          imported
+        );
+
+        expect(Object.keys(config.sharedMappings)).toEqual(published);
+        expect(warn.mock.calls.map(call => call[0])).toEqual(warnings);
+      }
+    );
 
     it('stays quiet when two keys in one package share a file', async () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);

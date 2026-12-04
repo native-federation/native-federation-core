@@ -463,6 +463,37 @@ describe('getUsedDependenciesFactoryCore', () => {
     expect(used.internal).toEqual(expected);
   });
 
+  const mainImporting = (rawImports: Record<string, string[]>) =>
+    makeDeps({
+      'src/main.ts': {
+        imports: Object.keys(rawImports),
+        rawImports,
+        externalLibraries: [],
+        unresolvedImports: [],
+      },
+    } as unknown as ProjectData);
+
+  // Nothing names a key, so the path match decides: of two keys on one file, the later.
+  it('marks the later key on a file a relative import reaches', () => {
+    const deps = mainImporting({ 'libs/ui/index.ts': ['../libs/ui'] });
+    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+      sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' },
+    });
+    expect(used.internal).toEqual({ '@legacy/ui': '/ws/libs/ui/index.ts' });
+  });
+
+  // The import names '@org/ui', but resolved elsewhere: the file it reached is what is used.
+  it('does not mark a key by name when its import resolved to another key', () => {
+    const deps = mainImporting({ 'libs/legacy/index.ts': ['@org/ui'] });
+    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+      sharedMappings: {
+        '@org/ui': '/ws/libs/ui/index.ts',
+        '@legacy/ui': '/ws/libs/legacy/index.ts',
+      },
+    });
+    expect(used.internal).toEqual({ '@legacy/ui': '/ws/libs/legacy/index.ts' });
+  });
+
   // D40: the import by specifier resolves through the key TypeScript picks; a relative import of
   // the other key's file used to overwrite it, in either walk order.
   describe.each(Object.entries(TWO_KEYS))(

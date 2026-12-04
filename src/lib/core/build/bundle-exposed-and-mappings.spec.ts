@@ -1,7 +1,4 @@
-import {
-  type MappingFixture,
-  withMappingEntries,
-} from '../../config/__test-helpers__/mapping-packages.js';
+import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as path from 'path';
 
@@ -14,9 +11,12 @@ import { logger } from '../../utils/logger.js';
 import { integrityForFileCore } from '../../utils/hash.js';
 import { assembleFederationInfo } from './assemble-federation-info.js';
 import type {
+  DeclaredFederationConfig,
   NormalizedFederationConfig,
   NormalizedMappingConfig,
+  ResolvedMappingPackages,
 } from '../../domain/config/federation-config.contract.js';
+import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { ArtifactInfo } from '../../domain/core/federation-info.contract.js';
 import type {
@@ -121,6 +121,29 @@ describe('getMappingVersionCore', () => {
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to parse'));
   });
 });
+
+type MappingFixture = Partial<
+  Pick<DeclaredFederationConfig, 'sharedMappingsConfig' | 'sharedMappingPackages'>
+> & { sharedMappings?: ImportToPath };
+
+// For a spec's config builder: takes the selection and tables as a fixture writes them.
+function withMappingEntries<T extends Pick<NormalizedFederationConfig, 'features'>>({
+  sharedMappings = {},
+  sharedMappingsConfig,
+  sharedMappingPackages,
+  ...config
+}: T & MappingFixture): Omit<T, keyof MappingFixture> & {
+  sharedMappings: ResolvedMappingPackages;
+} {
+  return {
+    ...config,
+    sharedMappings: mappingPackages(
+      sharedMappings,
+      { sharedMappingsConfig, sharedMappingPackages },
+      config.features.mappingVersion
+    ),
+  };
+}
 
 type ConfigOverrides = Partial<Omit<NormalizedFederationConfig, 'sharedMappings'>> & MappingFixture;
 
@@ -637,6 +660,54 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       shareScope: 'custom',
       pool: 'p1',
     });
+  });
+
+  // Each record is the specifier's own: keyed by file, both would carry one package's config.
+  it('gives two specifiers on one file in different packages their own output and config', async () => {
+    const config = makeConfig({
+      sharedMappings: { '@org/ui': './libs/ui/index.ts', '@legacy/ui': './libs/ui/index.ts' },
+      sharedMappingsConfig: {
+        '@legacy/ui': { singleton: false, strictVersion: false, pool: 'legacy' },
+        '@org/ui': { singleton: true, strictVersion: true },
+      },
+    });
+    const adapter = createFakeBuildAdapter();
+
+    const result = await bundleExposedAndMappingsCore(
+      onDisk(adapter),
+      config,
+      makeFedOptions(),
+      []
+    );
+
+    expect(adapter.calls.setup[0]!.options.entryPoints).toEqual([
+      { fileName: './libs/ui/index.ts', outName: '_legacy_ui.js' },
+      { fileName: './libs/ui/index.ts', outName: '_org_ui.js' },
+    ]);
+    expect(
+      result.mappings.map(({ packageName, outFileName, singleton, strictVersion, pool }) => ({
+        packageName,
+        outFileName,
+        singleton,
+        strictVersion,
+        pool,
+      }))
+    ).toEqual([
+      {
+        packageName: '@org/ui',
+        outFileName: '_org_ui.js',
+        singleton: true,
+        strictVersion: true,
+        pool: undefined,
+      },
+      {
+        packageName: '@legacy/ui',
+        outFileName: '_legacy_ui.js',
+        singleton: false,
+        strictVersion: false,
+        pool: 'legacy',
+      },
+    ]);
   });
 
   it('lets an explicit requiredVersion win over the derived one', async () => {

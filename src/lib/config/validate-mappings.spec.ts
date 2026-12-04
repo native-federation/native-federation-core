@@ -281,8 +281,32 @@ describe('warnSharedEntryPoints', () => {
   it('names every specifier on the file', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     warnSharedEntryPoints(mappingPackages({ '@a/ui': file, '@b/ui': file, '@c/ui': file }), '/ws');
-    expect(warn).toHaveBeenCalledOnce();
-    expect(warn.mock.calls[0]![0]).toContain("Shared mappings '@a/ui', '@b/ui' and '@c/ui' all");
+    expect(warn.mock.calls).toEqual([
+      [
+        "Shared mappings '@a/ui', '@b/ui' and '@c/ui' all point at libs/ui/src/index.ts. A remote " +
+          'that imports several evaluates that file more than once. Share one of them and put the ' +
+          'others in `skip`.',
+      ],
+    ]);
+  });
+
+  // Two in one package and one outside still make two packages on the file.
+  it('names all three when two of them share a package', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    warnSharedEntryPoints(
+      mappingPackages(
+        { '@org/ui': file, '@a/ui': file, '@org/ui/legacy': file },
+        { sharedMappingPackages: { '@org/ui': cfg } }
+      ),
+      '/ws'
+    );
+    expect(warn.mock.calls).toEqual([
+      [
+        "Shared mappings '@org/ui', '@org/ui/legacy' and '@a/ui' all point at " +
+          'libs/ui/src/index.ts. A remote that imports several evaluates that file more than once. ' +
+          'Share one of them and put the others in `skip`.',
+      ],
+    ]);
   });
 
   it('stays quiet for specifiers of one package', () => {

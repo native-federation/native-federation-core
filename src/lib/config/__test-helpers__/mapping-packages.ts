@@ -24,24 +24,3 @@ export function mappingPackages(
     features: { mappingVersion } as NormalizedFederationConfig['features'],
   });
 }
-
-export type MappingFixture = MappingTables & { sharedMappings?: ImportToPath };
-
-// For a spec's config builder: takes the selection and tables as a fixture writes them.
-export function withMappingEntries<T extends Pick<NormalizedFederationConfig, 'features'>>({
-  sharedMappings = {},
-  sharedMappingsConfig,
-  sharedMappingPackages,
-  ...config
-}: T & MappingFixture): Omit<T, keyof MappingFixture> & {
-  sharedMappings: ResolvedMappingPackages;
-} {
-  return {
-    ...config,
-    sharedMappings: mappingPackages(
-      sharedMappings,
-      { sharedMappingsConfig, sharedMappingPackages },
-      config.features.mappingVersion
-    ),
-  };
-}
