@@ -68,8 +68,9 @@ Recorded so they are not proposed again:
 - A "does not re-export" warning prints once per run, whichever bundle met the import first.
 - A resolver taken once from `fb.createMappingImportResolver()` and kept answers from stale
   barrels.
-- A `.package()` that covers exactly one specifier and is named as it reads as undeclared to that
-  choice, so the first in code-unit order wins; its config still applies.
+- A `.package()` that covers exactly one specifier that survives pruning, and is named as it,
+  reads as undeclared to that choice, so the first in code-unit order wins; its config still
+  applies.
 
 Enforced by: `src/lib/config/mapping-imports.spec.ts`, `src/lib/typescript/analysis.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,

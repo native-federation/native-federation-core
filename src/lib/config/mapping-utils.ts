@@ -9,7 +9,7 @@ import type {
   SharedMappingPackageEntry,
 } from '../domain/config/federation-config.contract.js';
 import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
-import type { ImportToPath, PathToImport } from '../domain/utils/mapped-path.contract.js';
+import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import { isInSkipList } from './default-skip-list.js';
 import { matchesExternal, matchesWildcard } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
@@ -131,14 +131,6 @@ export function mappingCollector(keyOrder: readonly string[]): MappingCollector 
       keys.set(specifier, key);
     },
   };
-}
-
-// A file matches one specifier: of two keys on one target the later wins, as the alias read did.
-export function byPath(mappings: ImportToPath): PathToImport {
-  const paths: PathToImport = {};
-  for (const [mappedImport, mappedPath] of Object.entries(mappings))
-    paths[mappedPath] = mappedImport;
-  return paths;
 }
 
 /**

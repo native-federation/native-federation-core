@@ -26,6 +26,8 @@
 - Two keys on one target are two entries, and both are published. When they sit in different
   packages, normalize warns once per file: a remote that imports both evaluates the file twice.
   Targets are compared as normalize holds them, so a folder and its index file are two files.
+  Two specifiers of one package on one file stay quiet, but with `chunks: false` each inlines the
+  file, so a remote that imports both evaluates it twice ([Chunks](chunks.md), Limits).
 - One specifier that two keys produce publishes the file TypeScript resolves it to: an exact key
   beats every wildcard, then the longest prefix before `*` wins, then the key listed first. This
   holds for wildcard expansion, kept mappings and the reachability walk alike.

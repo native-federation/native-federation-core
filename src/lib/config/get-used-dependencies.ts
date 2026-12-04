@@ -10,7 +10,7 @@ import { type ImportToPath, type PathToImport } from '../domain/utils/mapped-pat
 import { type UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
 import { type ExposeEntry } from '../domain/config/federation-config.contract.js';
 import { isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
-import { byPath, keyPrecedence, mappingCollector } from './mapping-utils.js';
+import { keyPrecedence, mappingCollector } from './mapping-utils.js';
 import { matchesExternal } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
@@ -145,6 +145,14 @@ function findInstalledPackage(
     return { info, directory: deps.io.realpath(path.dirname(pkgJsonPath)) };
   }
   return null;
+}
+
+// A file matches one specifier: of two keys on one target the later wins.
+function byPath(mappings: ImportToPath): PathToImport {
+  const paths: PathToImport = {};
+  for (const [mappedImport, mappedPath] of Object.entries(mappings))
+    paths[mappedPath] = mappedImport;
+  return paths;
 }
 
 function resolveUsedMappings(
