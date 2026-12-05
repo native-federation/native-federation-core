@@ -235,7 +235,7 @@ export function createTypescriptNavigator(
   const resolve = (specifier: string, fromFile: string, scope: ResolveScope): string | null => {
     if (!isNonRelative(specifier)) {
       const resolved = ts.resolveModuleName(specifier, fromFile, BASE_OPTIONS, host).resolvedModule;
-      return resolved ? path.normalize(scriptFor(resolved.resolvedFileName)) : null;
+      return resolved ? path.normalize(scriptFor(path.normalize(resolved.resolvedFileName))) : null;
     }
     // No app tsconfig compiles an installed file, so its bare imports resolve as a package's.
     const base = isInstalled(fromFile) ? BASE_OPTIONS : bareOptions;
