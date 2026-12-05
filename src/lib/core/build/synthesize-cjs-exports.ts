@@ -82,6 +82,6 @@ export function synthesizeCjsNamedExportsEntry(
   // Name the synthetic entry after `outName` (version + entry + config hash) so two shared
   // packages whose names normalize to the same identifier can't clobber each other's entry.
   const syntheticPath = path.join(dir, outName);
-  io.writeText(syntheticPath, buildSyntheticCjsEntry(entryPoint, plan.keys, plan.esModule));
+  io.writeText(syntheticPath, buildSyntheticCjsEntry(entryPoint, plan));
   return syntheticPath;
 }

@@ -6,6 +6,23 @@ import {
   isEsmInteropError,
 } from './cjs-named-exports.js';
 
+// Runs a synthetic entry with its one import bound to `namespace` and returns its exports.
+const evaluateEntry = (code: string, namespace: object): Record<string, unknown> => {
+  const body = code
+    .replace(/^import \* as _nfModule from .*$/m, 'const _nfModule = namespace;')
+    .replace(/^export default (.*);$/m, 'exports.default = $1;')
+    .replace(/^export \{ (.*) \};$/m, (_, list: string) =>
+      list
+        .split(', ')
+        .map(pair => pair.split(' as '))
+        .map(([local, name]) => `exports[${JSON.stringify(name)}] = ${local};`)
+        .join('\n')
+    );
+  const exports: Record<string, unknown> = {};
+  new Function('namespace', 'exports', body)(namespace, exports);
+  return exports;
+};
+
 describe('isIdentifierName', () => {
   it('accepts valid identifiers and rejects the rest', () => {
     for (const ok of ['isDayjs', '_x', '$', 'a1']) expect(isIdentifierName(ok)).toBe(true);
@@ -44,7 +61,10 @@ describe('planCjsWrap', () => {
 
 describe('buildSyntheticCjsEntry', () => {
   it('re-exports default plus each name via an alias clause', () => {
-    const out = buildSyntheticCjsEntry('/n/dayjs/dayjs.min.js', ['isDayjs', 'extend']);
+    const out = buildSyntheticCjsEntry('/n/dayjs/dayjs.min.js', {
+      keys: ['isDayjs', 'extend'],
+      esModule: false,
+    });
     expect(out).toContain(`import _nfModule from "/n/dayjs/dayjs.min.js";`);
     expect(out).toContain(`export default _nfModule;`);
     expect(out).toContain(`const _nf0 = _nfModule["isDayjs"];`);
@@ -52,14 +72,32 @@ describe('buildSyntheticCjsEntry', () => {
   });
 
   it('reads the names of an __esModule module through its namespace', () => {
-    const out = buildSyntheticCjsEntry('/n/rxjs/dist/cjs/index.js', ['Observable'], true);
+    const out = buildSyntheticCjsEntry('/n/rxjs/dist/cjs/index.js', {
+      keys: ['Observable'],
+      esModule: true,
+    });
     expect(out).toContain(`import * as _nfModule from "/n/rxjs/dist/cjs/index.js";`);
     expect(out).toContain(`const _nf0 = _nfModule["Observable"];`);
     expect(out).toContain(`export { _nf0 as Observable };`);
   });
 
+  // The namespace a bundler hands the entry for a CommonJS module differs by interop mode:
+  // `default` is either `exports.default` or the whole `module.exports`. Both must yield the
+  // module's own default.
+  it('default-exports the default property of an __esModule module in either interop mode', () => {
+    const theDefault = () => 'default';
+    const cjs = { __esModule: true, default: theDefault, named: 'named' };
+    const out = buildSyntheticCjsEntry('/n/x/index.js', { keys: ['named'], esModule: true });
+
+    for (const namespace of [{ ...cjs }, { ...cjs, default: cjs }]) {
+      const exports = evaluateEntry(out, namespace);
+      expect(exports['default']).toBe(theDefault);
+      expect(exports['named']).toBe('named');
+    }
+  });
+
   it('emits default-only when there are no names', () => {
-    const out = buildSyntheticCjsEntry('/n/x/index.js', []);
+    const out = buildSyntheticCjsEntry('/n/x/index.js', { keys: [], esModule: false });
     expect(out).toContain('export default _nfModule;');
     expect(out).not.toContain('export {');
   });
@@ -69,7 +107,7 @@ describe('isEsmInteropError', () => {
   it('recognises ESM require errors', () => {
     expect(isEsmInteropError({ code: 'ERR_REQUIRE_ESM' })).toBe(true);
     expect(isEsmInteropError({ code: 'ERR_REQUIRE_ASYNC_MODULE' })).toBe(true);
-    expect(isEsmInteropError(new SyntaxError('Unexpected token \'export\''))).toBe(true);
+    expect(isEsmInteropError(new SyntaxError("Unexpected token 'export'"))).toBe(true);
   });
 
   it('does not treat genuine failures as ESM interop', () => {

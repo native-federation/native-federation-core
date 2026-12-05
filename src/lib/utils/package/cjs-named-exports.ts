@@ -1,6 +1,5 @@
 /** A key is re-exportable only if it is a syntactically valid identifier name. */
-export const isIdentifierName = (name: string): boolean =>
-  /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
+export const isIdentifierName = (name: string): boolean => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
 
 export interface CjsWrapPlan {
   wrap: boolean;
@@ -37,13 +36,18 @@ export const planCjsWrap = (mod: unknown): CjsWrapPlan => {
  */
 export const buildSyntheticCjsEntry = (
   importPath: string,
-  keys: string[],
-  esModule = false
+  { keys, esModule }: Pick<CjsWrapPlan, 'keys' | 'esModule'>
 ): string => {
   const spec = JSON.stringify(importPath);
-  // A default import of an `__esModule` module is its `default` property, not the module.
-  const binding = esModule ? '* as _nfModule' : '_nfModule';
-  const lines = [`import ${binding} from ${spec};`, `export default _nfModule;`];
+  // An `__esModule` module's default export is its `default` property. Under node-style
+  // interop the namespace's `default` is the whole module instead, so unwrap it once more.
+  const lines = esModule
+    ? [
+        `import * as _nfModule from ${spec};`,
+        `const _nfDefault = _nfModule.default;`,
+        `export default _nfDefault && _nfDefault.__esModule ? _nfDefault.default : _nfDefault;`,
+      ]
+    : [`import _nfModule from ${spec};`, `export default _nfModule;`];
 
   if (keys.length > 0) {
     keys.forEach((key, i) => lines.push(`const _nf${i} = _nfModule[${JSON.stringify(key)}];`));
@@ -59,6 +63,8 @@ export const isEsmInteropError = (err: unknown): boolean => {
   if (code === 'ERR_REQUIRE_ESM' || code === 'ERR_REQUIRE_ASYNC_MODULE') return true;
   return (
     err instanceof SyntaxError &&
-    /Unexpected token 'export'|Cannot use import statement|export|import statement/.test(err.message)
+    /Unexpected token 'export'|Cannot use import statement|export|import statement/.test(
+      err.message
+    )
   );
 };
