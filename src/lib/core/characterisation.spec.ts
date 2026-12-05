@@ -1097,6 +1097,21 @@ describe('characterisation: entry points scanned', () => {
     expect(shared).toEqual([]);
   });
 
+  // The row above stops at the first hop; this one fails if type edges are followed again.
+  intended('D39', 'a package behind a type-imported file is pruned', async () => {
+    const shared = await readsTo({
+      ...app(
+        { side: '^1.0.0', unused: '^1.0.0' },
+        {
+          'src/main.ts': "import type { T } from './types';\nexport type A = T;",
+          'src/types.ts': "import 'side';\nexport type T = 1;",
+        }
+      ),
+      ...installed('side', '1.0.0'),
+    });
+    expect(shared).toEqual([]);
+  });
+
   intended('D39', 'a mapping reached only by import type is pruned', async () => {
     const { mappings } = projected(
       await characterise({
