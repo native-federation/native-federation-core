@@ -1196,6 +1196,30 @@ describe('characterisation: exports resolution', () => {
     expect(await entryOf({ exports }, { 'c.cjs': '' })).toBe('node_modules/p/main.js');
   });
 
+  intended('D25', "rxjs 7.8.2's root takes es2015 on browser and node on node", async () => {
+    // dist/esm/index.js on both
+    const exports = {
+      '.': {
+        types: './dist/types/index.d.ts',
+        node: './dist/cjs/index.js',
+        require: './dist/cjs/index.js',
+        es2015: './dist/esm/index.js',
+        default: './dist/esm5/index.js',
+      },
+    };
+    const files = { 'dist/cjs/index.js': '', 'dist/esm/index.js': '', 'dist/esm5/index.js': '' };
+    expect(await entryOf({ exports }, files)).toBe('node_modules/p/dist/esm/index.js');
+    expect(await entryOf({ exports }, files, 'node')).toBe('node_modules/p/dist/cjs/index.js');
+  });
+
+  intended('D25', 'es5 and esm are not es-year conditions', async () => {
+    // e.mjs
+    const exports = { '.': { es5: './5.js', esm: './e.mjs', default: './d.js' } };
+    const files = { '5.js': '', 'e.mjs': '', 'd.js': '' };
+    expect(await entryOf({ exports }, files)).toBe('node_modules/p/d.js');
+    expect(await entryOf({ exports }, files, 'node')).toBe('node_modules/p/d.js');
+  });
+
   intended('D25', 'a browser entry reads the browser field before module', async () => {
     // m.js
     const manifest = { exports: undefined, browser: 'b.js', module: 'm.js' };

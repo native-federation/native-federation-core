@@ -49,8 +49,8 @@ conventional file for an entry point the package blocks. Steps 2 to 7 exist for 
 reads for the platform, `browser` before `module` before `main`. An object `browser` field, which
 replaces files inside the package, is not read.
 
-The result's `esm` flag is true under an `import` or `module` condition, for a `module` field or an
-`index.mjs`, and otherwise follows the package's `"type"`.
+The result's `esm` flag is true under an `import`, `module` or es-year condition, for a `module`
+field or an `index.mjs`, and otherwise follows the package's `"type"`.
 
 ### Exports sugar
 
@@ -99,16 +99,19 @@ The result's `esm` flag is true under an `import` or `module` condition, for a `
 
 Core reads a conditions object as Node does ([Node: conditional exports][node-conditions],
 `resolvePackageTarget` in [`resolve.js`][node-target]): it walks the keys in the order the package
-lists them and takes the first that is in the platform's set (`PLATFORM_CONDITIONS` in
-`src/lib/utils/package/exports-resolver.ts`):
+lists them and takes the first that is in the platform's set (`PLATFORM_CONDITIONS` and `ES_YEAR`
+in `src/lib/utils/package/exports-resolver.ts`):
 
-| Platform  | Conditions                               |
-| --------- | ---------------------------------------- |
-| `browser` | `browser`, `import`, `module`, `default` |
-| `node`    | `node`, `import`, `module`, `default`    |
+| Platform  | Conditions                                         |
+| --------- | -------------------------------------------------- |
+| `browser` | `browser`, `import`, `module`, `default`, es-years |
+| `node`    | `node`, `import`, `module`, `default`, es-years    |
 
+- An es-year is a key matching `/^es(20\d\d|next)$/`: `es2015`, `es2020`, `esnext`, not `es5` or
+  `esm`. rxjs 7 lists `es2015` before `default` (`dist/esm5`), so a browser entry takes `dist/esm`;
+  on `node` its `node` key comes first and gives `dist/cjs`.
 - A key outside the set is never taken: `types`, `require`, `react-native`, `worker`,
-  `development`, `production`, `module-sync`.
+  `development`, `production`, `module-sync`, `esm`, `es5`.
 - A condition whose value is a nested conditions object, or an array, is walked the same way. When
   it resolves nothing, the walk goes on with the next key. When it resolves to `null` or an
   invalid target, the entry point is not exported: `default: null` blocks it when no key before
@@ -188,6 +191,7 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
 | `{ "react-native": "./rn.js", "browser": "./b.js", "node": "./n.js" }` | `.`            | `b.js` / `n.js`      | same                 |
 | `{ "module-sync": "./s.mjs", "default": "./d.js" }`                    | `.`            | `d.js`               | `d.js` / `s.mjs`     |
 | `{ "module": "./m.mjs", "default": "./d.js" }`                         | `.`            | `m.mjs`              | `d.js`               |
+| `{ "es2015": "./e.js", "default": "./d.js" }`                          | `.`            | `e.js`               | `d.js`               |
 | `{ "require": "./c.cjs" }`                                             | `.`            | fallback             | not exported         |
 | `{ ".": "./m.js" }`                                                    | `./other`      | fallback             | not exported         |
 | `{ "types": "./t.d.ts" }`                                              | `.`            | fallback             | not exported         |
@@ -204,7 +208,8 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
   the same file the bundle will, so it keeps the imports that file really has.
 - The condition sets are the ones a bundler uses for an ES module import on that platform, so the
   shared bundle holds the file the app's own import of the package resolves to. A key the package
-  lists first is the one its author prefers, `default` included.
+  lists first is the one its author prefers, `default` included. The es-years are there because
+  Angular's build adds `es2015` and `es2020` for rxjs 7, whose `default` is an ES5 build.
 
 ## Rejected
 
@@ -237,9 +242,10 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
 
 Each line is a place where core deliberately does not do what Node does.
 
-- **Condition set.** Core's set is fixed per platform. It has `module`, which Node does not read,
-  and not `module-sync`, `require` or a custom condition, which Node or a bundler may activate. An
-  adapter cannot add conditions until one asks. Source: [community conditions][node-community].
+- **Condition set.** Core's set is fixed per platform. It has `module` and the es-years, which Node
+  does not read, and not `module-sync`, `require` or a custom condition, which Node or a bundler may
+  activate. An adapter cannot add conditions until one asks. Source:
+  [community conditions][node-community].
 - **`browser` field.** A browser entry reads a string `browser` field before `module` and `main`,
   as a bundler does for the browser; Node reads neither `browser` nor `module`.
 - **Unlisted subpath.** A subpath the `exports` map has no key for, a `types`-only object, or a
@@ -299,8 +305,8 @@ History: first matching key in listed order, no platform condition, `null` falli
 → core#264 Node's key order and target rules, a condition per platform; every package the scan
 follows looked up from the workspace root → core#265 looked up from its importer, a key of `shared`
 from the workspace root; an ESM condition first, then `default`, then the first other key, no
-`browser` field → 5.0 conditions in the package's order against a set per platform, a string
-`browser` field on a browser entry
+`browser` field → 5.0 conditions in the package's order against a set per platform with the
+es-years, a string `browser` field on a browser entry
 Related: [Shared packages](shared-packages.md), [Published imports](published-imports.md)
 
 [node-exports]: https://nodejs.org/api/packages.html#package-entry-points

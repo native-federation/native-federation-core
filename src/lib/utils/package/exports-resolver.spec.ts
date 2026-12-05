@@ -194,6 +194,27 @@ describe('D25: findOptimalExport takes the first listed condition of the platfor
       browser: 'm.mjs',
       node: 'm.mjs',
     },
+    {
+      // 4.x: the same
+      title: 'an es-year condition before default',
+      target: { es2020: './e.mjs', default: './d.js' },
+      browser: 'e.mjs',
+      node: 'e.mjs',
+    },
+    {
+      // 4.x: d.js, esnext not being an ESM key
+      title: 'esnext before default',
+      target: { esnext: './e.mjs', default: './d.js' },
+      browser: 'e.mjs',
+      node: 'e.mjs',
+    },
+    {
+      // 4.x: e.mjs, esm being an ESM key
+      title: 'es5 and esm before default',
+      target: { es5: './5.js', esm: './e.mjs', default: './d.js' },
+      browser: 'd.js',
+      node: 'd.js',
+    },
   ])('$title', ({ target, browser, node }) => {
     expect(asExported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
       path.join('/pkg', browser)
@@ -203,8 +224,9 @@ describe('D25: findOptimalExport takes the first listed condition of the platfor
     );
   });
 
-  it('marks a module or import result esm, and a platform or default result by the package', () => {
+  it('marks a module, import or es-year result esm, and a platform or default result by the package', () => {
     expect(findOptimalExport({ module: './m.js' }, info, 'browser')).toMatchObject({ esm: true });
+    expect(findOptimalExport({ es2015: './e.js' }, info, 'node')).toMatchObject({ esm: true });
     expect(findOptimalExport({ browser: './b.js' }, info, 'browser')).toMatchObject({
       esm: false,
     });

@@ -6,6 +6,13 @@ const PLATFORM_CONDITIONS = {
   browser: new Set(['browser', 'import', 'module', 'default']),
   node: new Set(['node', 'import', 'module', 'default']),
 };
+const ES_YEAR = /^es(20\d\d|next)$/;
+
+const accepts = (platform: 'browser' | 'node', condition: string): boolean =>
+  PLATFORM_CONDITIONS[platform].has(condition) || ES_YEAR.test(condition);
+
+const marksEsm = (condition: string): true | undefined =>
+  condition === 'import' || condition === 'module' || ES_YEAR.test(condition) || undefined;
 
 export const NOT_EXPORTED = 'not-exported';
 export type NotExported = typeof NOT_EXPORTED;
@@ -49,11 +56,9 @@ export function findOptimalExport(
     return NOT_EXPORTED;
   }
 
-  const conditions = PLATFORM_CONDITIONS[platform];
   for (const [condition, value] of Object.entries(target)) {
-    if (!conditions.has(condition)) continue;
-    const esm = isESM ?? (condition === 'import' || condition === 'module' || undefined);
-    const result = findOptimalExport(value, info, platform, esm);
+    if (!accepts(platform, condition)) continue;
+    const result = findOptimalExport(value, info, platform, isESM ?? marksEsm(condition));
     if (result !== undefined) return result;
   }
   return undefined;
