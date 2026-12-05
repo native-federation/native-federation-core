@@ -157,7 +157,8 @@ export async function normalizeFederationOptionsCore(
         navigator: await openNavigator('Pruning unused shared dependencies'),
       },
       workspaceRoot,
-      options.entryPoints
+      options.entryPoints ?? [],
+      [...config.externals, ...(adapter?.externals ?? [])]
     );
     config = removeUnusedDeps(getUsedDeps(config), config, {
       io: deps.io,

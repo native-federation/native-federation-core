@@ -1252,24 +1252,25 @@ describe('characterisation: externals', () => {
       ).shared
     ).sort();
 
-  it('shares a package only an external imports', async () => {
+  intended('D41', 'a package only an external imports is not shared', async () => {
     const shared = await sharedWith(['host-sdk'], {
       'src/main.ts': "import 'host-sdk';",
       ...installed('host-sdk', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
     });
-    expect(shared).toEqual(['only-sdk']);
+    expect(shared).toEqual([]);
   });
 
-  it('shares a package only a wildcard external imports', async () => {
+  intended('D41', 'a wildcard external stops the walk', async () => {
     const shared = await sharedWith(['@host/*'], {
       'src/main.ts': "import '@host/sdk';",
       ...installed('@host/sdk', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
     });
-    expect(shared).toEqual(['only-sdk']);
+    expect(shared).toEqual([]);
   });
 
-  // Not a rule: an overlap of shared and externals is unsupported, this is what it does today.
-  it('publishes a name both shared and external, and what it imports', async () => {
+  // Not a rule: an overlap of shared and externals is unsupported, this is what it does today. The
+  // name stays reached, so it is published; the walk no longer goes past it.
+  intended('D41', 'a name both shared and external stays published', async () => {
     const shared = await sharedWith(
       ['both'],
       {
@@ -1278,7 +1279,7 @@ describe('characterisation: externals', () => {
       },
       ['both', 'only-sdk']
     );
-    expect(shared).toEqual(['both', 'only-sdk']);
+    expect(shared).toEqual(['both']);
   });
 });
 

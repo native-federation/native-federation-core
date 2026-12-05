@@ -39,7 +39,8 @@ describe('workspace scan on a real disk', () => {
         }),
       },
       root,
-      entries
+      entries,
+      []
     )({ sharedMappings });
 
   // Installed (pkg-a) and missing (missing-pkg) packages both count.

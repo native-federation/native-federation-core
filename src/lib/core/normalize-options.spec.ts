@@ -1132,10 +1132,10 @@ describe('adapter externals', () => {
     );
   }
 
-  it('do not stop the walk', async () => {
+  it('D41: stop the walk', async () => {
     const { config } = await walkThroughDevClient();
 
-    expect(Object.keys(config.shared)).toEqual(['only-dev']);
+    expect(Object.keys(config.shared)).toEqual([]);
   });
 
   it('are not reported by the bare import check', async () => {
