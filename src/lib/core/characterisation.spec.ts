@@ -1148,4 +1148,49 @@ describe('characterisation: exports resolution', () => {
   snapshotRow('E9', 'default: null blocks the entry when no other condition matches', () =>
     resolving('p', { '.': { import: { node: './node.mjs' }, default: null } }, { 'node.mjs': '' })
   );
+
+  const entryOf = async (
+    manifest: Record<string, unknown>,
+    files: Record<string, string>,
+    platform: 'browser' | 'node' = 'browser'
+  ) => {
+    const { shared } = projected(
+      await characterise({
+        files: {
+          ...app({ p: '^1.0.0' }),
+          ...installed('p', '1.0.0', { main: 'main.js', ...manifest }, { 'main.js': '', ...files }),
+        },
+        config: exposing(() => share({ p: { ...AUTO, includeSecondaries: false, platform } })),
+        scan: mainImports('p'),
+      })
+    );
+    return shared['p']?.entry;
+  };
+
+  it('takes an ESM condition over default listed before it', async () => {
+    const exports = { '.': { default: './d.js', import: './e.mjs' } };
+    expect(await entryOf({ exports }, { 'd.js': '', 'e.mjs': '' })).toBe('node_modules/p/e.mjs');
+  });
+
+  it('takes default over the platform conditions listed before it, on either platform', async () => {
+    const exports = { '.': { node: './n.js', browser: './b.js', default: './d.js' } };
+    const files = { 'n.js': '', 'b.js': '', 'd.js': '' };
+    expect(await entryOf({ exports }, files)).toBe('node_modules/p/d.js');
+    expect(await entryOf({ exports }, files, 'node')).toBe('node_modules/p/d.js');
+  });
+
+  it('takes an unknown condition listed first over the browser condition', async () => {
+    const exports = { '.': { 'react-native': './rn.js', browser: './b.js' } };
+    expect(await entryOf({ exports }, { 'rn.js': '', 'b.js': '' })).toBe('node_modules/p/rn.js');
+  });
+
+  it('takes require when no other condition is listed', async () => {
+    const exports = { '.': { require: './c.cjs' } };
+    expect(await entryOf({ exports }, { 'c.cjs': '' })).toBe('node_modules/p/c.cjs');
+  });
+
+  it('never reads the browser field', async () => {
+    const manifest = { exports: undefined, browser: 'b.js', module: 'm.js' };
+    expect(await entryOf(manifest, { 'b.js': '', 'm.js': '' })).toBe('node_modules/p/m.js');
+  });
 });
