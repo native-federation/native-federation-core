@@ -247,7 +247,12 @@ Each line is a place where core deliberately does not do what Node does.
   activate. An adapter cannot add conditions until one asks. Source:
   [community conditions][node-community].
 - **`browser` field.** A browser entry reads a string `browser` field before `module` and `main`,
-  as a bundler does for the browser; Node reads neither `browser` nor `module`.
+  as a bundler does for the browser; Node reads neither `browser` nor `module`. That field often
+  names a UMD or CommonJS build, whose names core reads by evaluating it in Node at build time
+  (`synthesizeCjsNamedExportsEntry` in `src/lib/core/build/synthesize-cjs-exports.ts`). json5 and
+  big.js are shared from their UMD build instead of their `.mjs`. joi's browser build throws in
+  Node, so joi is shared with a default export only and `import { object } from 'joi'` fails. Pin
+  the file with `packageInfo` in `share()`.
 - **Unlisted subpath.** A subpath the `exports` map has no key for, a `types`-only object, or a
   conditions object that resolves nothing falls back to `module`, `main` or a conventional file;
   Node throws `ERR_PACKAGE_PATH_NOT_EXPORTED` ([spec][node-algo] `PACKAGE_EXPORTS_RESOLVE` step 4).
@@ -267,10 +272,11 @@ Each line is a place where core deliberately does not do what Node does.
   package, so the check has nothing to guard. Source: `invalidSegmentRegEx` in
   [`resolve.js`][node-target-string].
 - **Malformed `exports`.** An object that mixes `.` keys with condition keys is read as a subpath
-  map, and a numeric key as a condition name; Node throws `ERR_INVALID_PACKAGE_CONFIG` for both.
-  The bundler reports such a package itself. Source: [spec][node-algo] `PACKAGE_EXPORTS_RESOLVE`
-  step 1 and `isConditionalExportsMainSugar` in [`resolve.js`][node-sugar-impl] for mixed keys;
-  `isArrayIndex` in `resolvePackageTarget` ([`resolve.js`][node-target]) for a numeric key.
+  map, and a numeric key matches no condition, so the chain falls back; Node throws
+  `ERR_INVALID_PACKAGE_CONFIG` for both. The bundler reports such a package itself. Source:
+  [spec][node-algo] `PACKAGE_EXPORTS_RESOLVE` step 1 and `isConditionalExportsMainSugar` in
+  [`resolve.js`][node-sugar-impl] for mixed keys; `isArrayIndex` in `resolvePackageTarget`
+  ([`resolve.js`][node-target]) for a numeric key.
 - **Workspace-root fallback.** When the importer sees no install of a package that is not shared,
   the scan reads the one at the workspace root; Node looks only in the importer's own ancestors
   ([spec][node-algo] `PACKAGE_RESOLVE` step 10). A linked checkout outside the workspace can import
