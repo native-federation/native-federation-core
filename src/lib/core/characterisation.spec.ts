@@ -1120,6 +1120,39 @@ describe('characterisation: entry points scanned', () => {
     expect(Object.keys(mappings)).toEqual(['@org/ui']);
   });
 
+  // The ng-packagr layout: `index.d.ts` has no script beside it, so the walk follows the script its
+  // package.json exports. 4.x read the declaration file only, which kept `typed` and pruned
+  // `runtime-only`; without this, D39 would prune both.
+  intended('D39', 'a paths alias into a built library follows the script it exports', async () => {
+    const shared = await readsTo({
+      ...app(
+        { typed: '^1.0.0', 'runtime-only': '^1.0.0', unused: '^1.0.0' },
+        {
+          'tsconfig.json': JSON.stringify({
+            compilerOptions: { paths: { '@org/lib': ['dist/lib'] } },
+          }),
+          'src/main.ts': "import { x } from '@org/lib';\nexport const y = x;",
+          'dist/lib/package.json': JSON.stringify({
+            name: '@org/lib',
+            version: '1.0.0',
+            typings: './index.d.ts',
+            module: './fesm2022/org-lib.mjs',
+            exports: {
+              './package.json': { default: './package.json' },
+              '.': { types: './index.d.ts', default: './fesm2022/org-lib.mjs' },
+            },
+          }),
+          'dist/lib/index.d.ts': "import type { T } from 'typed';\nexport declare const x: T;",
+          'dist/lib/fesm2022/org-lib.mjs':
+            "import 'runtime-only';\nimport { t } from 'typed';\nexport const x = t;",
+        }
+      ),
+      ...installed('typed', '1.0.0'),
+      ...installed('runtime-only', '1.0.0'),
+    });
+    expect(shared.sort()).toEqual(['runtime-only', 'typed']);
+  });
+
   // Each of these imports runs, so none may be pruned as a type edge (D39).
   it('keeps a package imported with a type and a value binding', async () => {
     const shared = await readsTo({

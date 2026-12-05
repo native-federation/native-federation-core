@@ -107,7 +107,12 @@ export async function normalizeFederationOptionsCore(
   assertValidChunkNames(declared.chunkNames);
 
   const aliasSource = tsConfig ?? findAliasFileCore(deps.io, workspaceRoot);
-  const context: ProviderContext = { workspaceRoot, aliasSource, tsConfig };
+  const context: ProviderContext = {
+    workspaceRoot,
+    aliasSource,
+    tsConfig,
+    platform: declared.platform ?? 'browser',
+  };
   // Opened at its first use and at most once, so a build that needs none passes none.
   let navigator: Promise<ModuleNavigator> | undefined;
   const openNavigator = (why: string) =>

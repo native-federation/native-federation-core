@@ -55,6 +55,11 @@
   of a `.d.ts` mark nothing and are not followed, nor is an asset import (`'pkg/theme.css'`).
   Which import is a type import is syntax only: `import { type C, D }` is a value import, and so
   is `import { type B }` under `verbatimModuleSyntax` or `importsNotUsedAsValues: preserve`.
+- An import that resolves to a `.d.ts` is followed into the script it describes: the one beside
+  it, else the one its nearest package.json resolves for the entry point whose types name it
+  (`exports` with the config's `platform`, else `module`, else `main`). So a tsconfig `paths`
+  alias into a built library (`dist/lib` with `index.d.ts` and `fesm2022/*.mjs`) marks what the
+  library's script imports.
 - Which install of a package the import scan reads: see
   [Package resolution](package-resolution.md#which-install-the-unused-dependency-scan-reads).
 - `preload: true` on a shared package is published on its record as `preload`. Like any config
@@ -76,6 +81,8 @@
 - Fetching a package before it is used is speculative, so it is opt-in per package: the remote
   knows a package is heavy and always needed by what it exposes.
 - The compile drops a type import, so nothing reached only through one runs in the browser.
+- A declaration file only describes; the bundler resolves the same import to the script, so that
+  is what runs.
 - An adapter's `entryPoints` are the files it builds with core's externals besides the exposed
   modules (see [Build adapter](build-adapter.md), seed or check); a package only they import must
   be published too.
@@ -105,6 +112,10 @@
 - Pruning depends on the import scan. An entry point it misses but the output still imports is
   caught by the bare-import check, not served silently (see
   [Published imports](published-imports.md)). So is a runtime import a navigator labels a type.
+- An import that resolves to a `.d.ts` with no script beside it, and none its package.json names
+  for it, is not followed: a package only that script imports is not marked used and is bundled
+  into the importer, without a message. Set `features.ignoreUnusedDeps: false` to publish it
+  anyway.
 - A tsconfig `paths` alias that points a package name into `node_modules` reads as a workspace
   file when the install is hoisted, so the package is not marked used; with a linked install
   (pnpm) the resolved file lies outside the alias target and the package is marked used, as on
@@ -116,6 +127,7 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/assemble-federation-info.spec.ts`,
 `src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/share-utils.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
+`src/lib/typescript/navigator.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D4, D39)
 Issues: core#104, core#120, core#169, core#233, core#234
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
