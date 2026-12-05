@@ -494,11 +494,13 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(await run(['host-sdk'], ['host-sdk'])).toBe(1);
     });
 
-    // planSeparate strips foo's own subpaths from the externals it passes, so the bytes are the same.
-    it('keeps the entry when config.externals gains an entry this plan does not pass', async () => {
+    // The key reads config.externals whole, so a subpath of foo's own package, which planSeparate
+    // strips from what it passes, still misses once: a shared package with an external subpath is
+    // an unsupported overlap, and a miss only rebuilds.
+    it('misses once config.externals gains an entry this plan does not pass', async () => {
       const { run } = setup();
       expect(await run([])).toBe(1);
-      expect(await run([], ['foo/internal'])).toBe(0);
+      expect(await run([], ['foo/internal'])).toBe(1);
     });
   });
 

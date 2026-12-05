@@ -56,6 +56,9 @@
   Which import is a type import is syntax only: `import { type C, D }` is a value import, and so
   is `import { type B }` under `verbatimModuleSyntax`, or under `importsNotUsedAsValues`
   `preserve` or `error` on TypeScript 5.0–5.4.
+- The walk stops at an external (the config's `externals` and the adapter's, matched as
+  `matchesExternal` does): it does not read the external's package, so a package only an external
+  imports is not marked used (see [Externals](externals.md)).
 - An import that resolves to a `.d.ts` is followed into the script it describes: the one beside
   it, else the one its nearest package.json resolves for the entry point whose types name it
   (`exports` with the config's `platform`, else `module`, else `main`). So a tsconfig `paths`
@@ -107,6 +110,8 @@
 - Scanning the adapter's `entryPoints` only when nothing is exposed (4.x): in a remote that also
   exposes modules, a package only the app's own entry imports was pruned and bundled into it
   instead of shared.
+- Walking into externals (4.x): what only an external imports was shared, for code the host
+  provides.
 
 ## Limits
 
@@ -129,12 +134,12 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/share-utils.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D4, D39)
+`src/lib/core/characterisation.spec.ts` (D4, D39, D41)
 Issues: core#104, core#120, core#169, core#233, core#234
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
 an entry point set apart warns instead of splitting the record. Import scan: adapter `entryPoints`
 only without exposes, type imports counted → 5.0 exposes and `entryPoints` together, value imports
-only
+only → 5.0 the walk stops at externals
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)

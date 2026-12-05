@@ -705,8 +705,17 @@ describe('withNativeFederation', () => {
       denseChunking: true,
       denseExternals: true,
       integrityHashes: true,
-      strictImports: false,
+      strictImports: true,
     });
+  });
+
+  it.each([
+    [undefined, true],
+    [false, false],
+  ])('reads strictImports %s as %s', (strictImports, expected) => {
+    const result = withNativeFederation({ features: { strictImports } });
+
+    expect(result.features.strictImports).toBe(expected);
   });
 
   // The flags left the config type; a config that still sets them builds dense without a word,

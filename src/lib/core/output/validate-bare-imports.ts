@@ -63,8 +63,7 @@ export function validateBareImports(
 
   // see docs/architecture/published-imports.md
   const strict = config.features.strictImports;
-  const failsAnyway = (kind: FindingKind) => fullReport && kind !== 'unresolved';
-  const fails = (kind: FindingKind) => strict || failsAnyway(kind);
+  const fails = (kind: FindingKind) => fullReport && (strict || kind !== 'unresolved');
 
   const findings = toFindings(scan);
   const key = findings.flatMap(f => f.specifier ?? []).join('\n');
@@ -86,7 +85,7 @@ export function validateBareImports(
   const problems = (Object.keys(PROBLEM) as FindingKind[]).flatMap(kind => {
     if (!fails(kind)) return [];
     const count = findings.filter(f => f.kind === kind).length;
-    const tag = failsAnyway(kind) ? '' : ' (features.strictImports)';
+    const tag = kind === 'unresolved' ? ' (features.strictImports)' : '';
     return count > 0 ? [PROBLEM[kind](count) + tag] : [];
   });
   if (problems.length > 0) {

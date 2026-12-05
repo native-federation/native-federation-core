@@ -1234,6 +1234,55 @@ describe('characterisation: entry points scanned', () => {
   });
 });
 
+// `externals` name what something else provides at runtime. The host SDK is installed for the
+// build but is not a dependency of the app, so shareAll does not share it.
+describe('characterisation: externals', () => {
+  const sharedWith = async (externals: string[], files: Files, dependencies = ['only-sdk']) =>
+    Object.keys(
+      projected(
+        await characterise({
+          files: {
+            ...app(Object.fromEntries([...dependencies, 'unused'].map(d => [d, '^1.0.0'])), files),
+            ...installed('only-sdk', '1.0.0'),
+            ...installed('unused', '1.0.0'),
+          },
+          config: exposing(() => shareAll(AUTO), { sharedMappings: [], externals }),
+          read: true,
+        })
+      ).shared
+    ).sort();
+
+  intended('D41', 'a package only an external imports is not shared', async () => {
+    const shared = await sharedWith(['host-sdk'], {
+      'src/main.ts': "import 'host-sdk';",
+      ...installed('host-sdk', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
+    });
+    expect(shared).toEqual([]);
+  });
+
+  intended('D41', 'a wildcard external stops the walk', async () => {
+    const shared = await sharedWith(['@host/*'], {
+      'src/main.ts': "import '@host/sdk';",
+      ...installed('@host/sdk', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
+    });
+    expect(shared).toEqual([]);
+  });
+
+  // Not a rule: an overlap of shared and externals is unsupported, this is what it does today. The
+  // name stays reached, so it is published; the walk no longer goes past it.
+  intended('D41', 'a name both shared and external stays published', async () => {
+    const shared = await sharedWith(
+      ['both'],
+      {
+        'src/main.ts': "import 'both';",
+        ...installed('both', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
+      },
+      ['both', 'only-sdk']
+    );
+    expect(shared).toEqual(['both']);
+  });
+});
+
 // How an `exports` entry resolves today. Hand-written keys, so the resolver runs for each one.
 describe('characterisation: exports resolution', () => {
   const resolving = (key: string, exports: unknown, files: Record<string, string>): Row => ({

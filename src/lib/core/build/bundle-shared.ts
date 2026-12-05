@@ -123,7 +123,7 @@ export async function bundleSharedCore(
     contentSignals,
     resolvedVersions,
     deps.adapter.externalsCacheKey,
-    externals.filter(e => config.externals.includes(e)),
+    config.externals,
     buildOptions.chunks
   );
 

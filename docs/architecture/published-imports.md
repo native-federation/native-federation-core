@@ -12,16 +12,17 @@
   `externals`, and each relative import, resolved against its importer, against the files the
   build reported. Each finding is one of four kinds, and one rule decides whether it fails or
   warns:
-  - an unresolved bare import warns, and fails the build with `features.strictImports`;
+  - an unresolved bare import fails a full build with `features.strictImports`, which is on by
+    default, and warns with `strictImports: false`;
   - a chunk import (under the import prefix, `@nf-internal` by default) that no owner's chunk map
     lists fails a full build whatever `strictImports` says. Only the owner maps decide a chunk
     import: `externals`, however broad, never cover it;
   - a relative import (static, dynamic or a re-export) that names no published file, once a
     `?…` or `#…` suffix is stripped, fails a full build whatever `strictImports` says;
   - a script the check could not scan fails a full build whatever `strictImports` says.
-- A watch rebuild without `strictImports` only warns, for every kind, so the dev loop keeps
-  running. The first build of a watch session is a full build and fails like any other; so does
-  the next full build. A strict build, rebuild or not, fails on every finding.
+- A watch rebuild only warns, for every kind and whatever `strictImports` says, so the dev loop
+  keeps running. The first build of a watch session is a full build and fails like any other; so
+  does the next full build.
 - A watch rebuild whose specifiers are the same as the previous build's only notes how many there
   are. Unlisted chunks take part in that comparison like any other specifier; a file that could
   not be scanned has no specifier and is reported on every rebuild.
@@ -37,8 +38,11 @@
   import, so the build is the only place that can catch it, and a runtime "failed to resolve
   module specifier" becomes a build-time message.
 - An import map does not resolve file-shaped specifiers reliably, hence barrels only.
-- An ordinary unresolved import fails only with strict mode, which stays opt-in so existing
-  configs keep building: a lazy import on a path that is never taken never fails at runtime.
+- An unresolved import fails by default because it fails in the browser as soon as the code that
+  imports it runs. `strictImports: false` remains for an import that is resolved some other way,
+  or a lazy import on a path that is never taken.
+- A rebuild never fails: an import added during a watch session warns, and the restart or the next
+  full build reports it as an error. Failing would stop the dev loop on every half-written edit.
 - An unlisted chunk can never load: only core writes names under the import prefix, and the
   import map holds only the chunks an owner lists, so the miss is a build defect, not a config
   choice: the build adapter did not return the chunk, or a script no owner reaches imports it.
@@ -57,6 +61,10 @@
 - Reporting an unlisted chunk or an unscannable file like any unresolved import, failing only with
   `features.strictImports` (4.x): both mean the published maps are wrong, which no config can make
   right.
+- `strictImports` off by default (4.x): a config that forgot to share a package built fine and
+  failed in the browser.
+- A strict rebuild that fails (4.x): watch mode stopped on an import the next restart would report
+  anyway.
 
 ## Limits
 
@@ -64,10 +72,11 @@
   are not checked.
 
 Enforced by: `src/lib/core/output/validate-bare-imports.spec.ts`,
-`src/lib/config/validate-mappings.spec.ts`
+`src/lib/config/validate-mappings.spec.ts`, `src/lib/core/federation-builder-init.spec.ts`
 Issues: core#30, core#168, core#172, core#186, vitejs/vite#21036
 History: core#168 checked, warns; `features.strictImports` fails → 5.0 unlisted chunks and
-unscannable files fail every full build → 5.0 a dangling relative import fails every full build
+unscannable files fail every full build → 5.0 a dangling relative import fails every full build →
+5.0 `strictImports` on by default and for full builds only; every rebuild warns
 Related: [Externals](externals.md), [Shared packages](shared-packages.md),
 [Shared mappings](shared-mappings.md), [Output files](output-files.md),
 [Mapping imports](mapping-imports.md)

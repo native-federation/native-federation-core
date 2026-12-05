@@ -37,7 +37,8 @@ type UsedDependenciesConfig = {
 export function getUsedDependenciesFactoryCore(
   deps: UsedDependenciesDeps,
   workspaceRoot: string,
-  entryPoints: readonly string[] = []
+  entryPoints: readonly string[],
+  provided: readonly string[]
 ): (config: UsedDependenciesConfig) => UsedDependencies {
   return config => {
     const exposed = Object.values(config.exposes ?? {}).map(e => e.file);
@@ -62,7 +63,8 @@ export function getUsedDependenciesFactoryCore(
         workspaceRoot,
         deps,
         config.shared ?? {},
-        config.platform ?? 'browser'
+        config.platform ?? 'browser',
+        provided
       ),
       ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings),
     };
@@ -98,7 +100,8 @@ function addTransientDeps(
   workspaceRoot: string,
   deps: UsedDependenciesDeps,
   shared: Record<string, { platform: 'browser' | 'node' }>,
-  configPlatform: 'browser' | 'node'
+  configPlatform: 'browser' | 'node',
+  provided: readonly string[]
 ) {
   const packagesAndPeers = new Set<string>(packages);
   const scanned = new Set<string>();
@@ -107,6 +110,8 @@ function addTransientDeps(
   const packageScope: ResolveScope = { aliases: {} };
   while (stack.length > 0) {
     const { name, importer } = stack.pop()!;
+    // Something else provides an external, so what it imports is its own (D41).
+    if (provided.some(pattern => matchesExternal(name, pattern))) continue;
 
     // see docs/architecture/package-resolution.md#which-install-the-unused-dependency-scan-reads
     const sharedConfig = shared[name];
