@@ -178,15 +178,15 @@ function resolveUsedMappings(
     const inMapping = isSharedMapping(fullFileName, sharedMappings);
     if (inMapping) {
       const fileName = path.relative(workspaceRoot, fullFileName);
-      for (const { specifier } of edges) {
-        if (isBare(specifier) && !specifiersInMappings.has(specifier)) {
+      for (const { specifier, kind } of edges) {
+        if (kind !== 'type' && isBare(specifier) && !specifiersInMappings.has(specifier)) {
           specifiersInMappings.set(specifier, fileName);
         }
       }
     }
 
     for (const { specifier, file, kind } of edges) {
-      if (!file || kind === 'asset') continue;
+      if (!file || kind !== 'value') continue;
       const own = isBare(specifier) ? ownKey(specifier, file, selected, outranks) : null;
       const match = own ? { specifier, key: own } : matchMappingKey(file, sharedMappings);
       if (match) {

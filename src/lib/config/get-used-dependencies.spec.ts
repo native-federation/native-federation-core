@@ -16,6 +16,7 @@ import {
 } from './__test-helpers__/canned-navigator.js';
 import { typescriptInstances } from '../typescript/__test-helpers__/typescript-providers.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+import type { ImportEdge } from '../domain/core/providers.contract.js';
 import { TWO_KEY_ORDERS } from './__test-helpers__/two-keys.js';
 
 // sheriff's ProjectData, as the 4.x rows canned it.
@@ -669,6 +670,48 @@ describe('getUsedDependenciesFactoryCore', () => {
       expect(run(deps).mappingImports).toEqual(
         new Map([['@internal/kit/sub/config.json', 'libs/internal/src/kit/index.ts']])
       );
+    });
+
+    // The compile drops a type import, so neither row below ever reaches the browser (D39).
+    const typeEdge = (specifier: string, file: string): ImportEdge => ({
+      specifier,
+      file: path.join('/ws', file),
+      kind: 'type',
+    });
+
+    it('D39: does not report a type-only subpath import a mapping makes', () => {
+      const deps = kitFixture({});
+      deps.navigator = cannedNavigator(
+        deps.navigator,
+        new Map([
+          [
+            path.join('/ws', 'libs/internal/src/kit/index.ts'),
+            [
+              typeEdge(
+                '@internal/kit/sub/widget.component',
+                'libs/internal/src/kit/sub/widget.component.ts'
+              ),
+            ],
+          ],
+        ])
+      );
+
+      expect(run(deps).mappingImports).toEqual(new Map());
+    });
+
+    it('D39: does not keep a mapping reached only by a type edge', () => {
+      const deps = kitFixture({});
+      deps.navigator = cannedNavigator(
+        deps.navigator,
+        new Map([
+          [
+            path.join('/ws', 'src/main.ts'),
+            [typeEdge('@internal/kit', 'libs/internal/src/kit/index.ts')],
+          ],
+        ])
+      );
+
+      expect(run(deps).internal).toEqual({});
     });
 
     it('does not report imports from outside a mapping', () => {

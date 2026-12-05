@@ -138,20 +138,25 @@ describe('walkImports', () => {
     ]);
   });
 
-  it('follows type edges and never an asset edge', () => {
+  it('D39: follows value edges only, never a type or an asset edge', () => {
     const table = {
-      'main.ts': [edge('./types', 'types.ts', 'type'), edge('./data.json', 'data.json', 'asset')],
+      'main.ts': [
+        edge('./types', 'types.ts', 'type'),
+        edge('./data.json', 'data.json', 'asset'),
+        edge('./value', 'value.ts'),
+      ],
       'types.ts': [],
       'data.json': [],
+      'value.ts': [],
     };
-    expect(order(walk(table, ['main.ts']))).toEqual(['main.ts', 'types.ts']);
+    expect(order(walk(table, ['main.ts']))).toEqual(['main.ts', 'value.ts']);
   });
 
   it('skips a root that does not exist', () => {
     expect(order(walk({ 'main.ts': [] }, ['missing.ts', 'main.ts']))).toEqual(['main.ts']);
   });
 
-  it('counts a bare value or type edge without a file as a package, never an asset edge', () => {
+  it('D39: counts a bare value edge without a file as a package, never a type or asset edge', () => {
     const walked = walk(
       {
         'main.ts': [
@@ -163,6 +168,6 @@ describe('walkImports', () => {
       },
       ['main.ts']
     );
-    expect(packagesOf(walked)).toEqual(['pkg-value', 'pkg-type']);
+    expect(packagesOf(walked)).toEqual(['pkg-value']);
   });
 });

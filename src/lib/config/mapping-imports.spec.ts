@@ -870,6 +870,21 @@ describe('createMappingImportResolverCore — the unpublished-target warning', (
     expect(warn).not.toHaveBeenCalled();
   });
 
+  // The compile drops `export type`, so the barrel publishes nothing of the target (D39).
+  it('D39: warns about an unreadable target the barrel reaches only through export type', () => {
+    const io = createMemoryIo()
+      .setFile(f('libs/ui/src/index.ts'), `export type { Theme } from './theme';`)
+      .setFile(
+        f('libs/ui/src/theme.ts'),
+        `export * from '@angular/core'; export type Theme = string;`
+      );
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+
+    expect(resolve(f('libs/ui/src/theme'), APP)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0] as string).toContain(f('libs/ui/src/theme.ts'));
+  });
+
   it('stays silent on a self-import, which is not a decline about publication', () => {
     const resolve = createMappingImportResolverCore(MAPPINGS, hidden());
 

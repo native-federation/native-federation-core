@@ -905,30 +905,34 @@ describe('characterisation: entry points scanned', () => {
     ]);
   });
 
-  intended('D32', '/// <reference> directives mark packages used', async () => {
-    const projection = projected(
-      await characterise({
-        files: {
-          ...app(
-            { tx: '^1.0.0', py: '^1.0.0', unused: '^1.0.0' },
-            {
-              'src/main.ts':
-                '/// <reference types="tx" />\n/// <reference path="./types.d.ts" />\nexport const a = 1;',
-              'src/types.d.ts': "import type { P } from 'py';\nexport declare const p: P;",
-            }
-          ),
-          ...installed('tx', '1.0.0'),
-          ...installed('py', '1.0.0'),
-          ...installed('unused', '1.0.0'),
-        },
-        config: exposing(() => shareAll(AUTO)),
-        read: true,
-      })
-    );
+  intended(
+    'D39',
+    '/// <reference> directives and the type imports behind them mark nothing',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: {
+            ...app(
+              { tx: '^1.0.0', py: '^1.0.0', unused: '^1.0.0' },
+              {
+                'src/main.ts':
+                  '/// <reference types="tx" />\n/// <reference path="./types.d.ts" />\nexport const a = 1;',
+                'src/types.d.ts': "import type { P } from 'py';\nexport declare const p: P;",
+              }
+            ),
+            ...installed('tx', '1.0.0'),
+            ...installed('py', '1.0.0'),
+            ...installed('unused', '1.0.0'),
+          },
+          config: exposing(() => shareAll(AUTO)),
+          read: true,
+        })
+      );
 
-    // 4.x read neither directive, and pruned both.
-    expect(Object.keys(projection.shared).sort()).toEqual(['py', 'tx']);
-  });
+      // As on 4.x, which read neither directive.
+      expect(Object.keys(projection.shared)).toEqual([]);
+    }
+  );
 
   intended(
     'D32',
@@ -1082,7 +1086,7 @@ describe('characterisation: entry points scanned', () => {
     expect(shared).toEqual(['pkg']);
   });
 
-  it('keeps a package reached only by import type', async () => {
+  intended('D39', 'a package reached only by import type is pruned', async () => {
     const shared = await readsTo({
       ...app(
         { typed: '^1.0.0', unused: '^1.0.0' },
@@ -1090,10 +1094,10 @@ describe('characterisation: entry points scanned', () => {
       ),
       ...installed('typed', '1.0.0'),
     });
-    expect(shared).toEqual(['typed']);
+    expect(shared).toEqual([]);
   });
 
-  it('keeps a mapping reached only by import type', async () => {
+  intended('D39', 'a mapping reached only by import type is pruned', async () => {
     const { mappings } = projected(
       await characterise({
         files: app(
@@ -1113,11 +1117,10 @@ describe('characterisation: entry points scanned', () => {
         read: true,
       })
     );
-    expect(Object.keys(mappings).sort()).toEqual(['@org/kit', '@org/ui']);
+    expect(Object.keys(mappings)).toEqual(['@org/ui']);
   });
 
-  // The type edges a compile drops are pruned on their own; these imports run, so each package
-  // stays kept whatever happens to type edges.
+  // Each of these imports runs, so none may be pruned as a type edge (D39).
   it('keeps a package imported with a type and a value binding', async () => {
     const shared = await readsTo({
       ...app(

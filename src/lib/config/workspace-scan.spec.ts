@@ -43,7 +43,7 @@ describe('workspace scan on a real disk', () => {
     )({ sharedMappings });
 
   // Installed (pkg-a) and missing (missing-pkg) packages both count.
-  it('D32: collects packages from static, type-only and dynamic imports, and from require()', () => {
+  it('D32: collects packages from static and dynamic imports, and from require()', () => {
     expect([...scan('src/main.ts').external]).toEqual([
       'pkg-a',
       'missing-pkg',
@@ -53,11 +53,10 @@ describe('workspace scan on a real disk', () => {
     ]);
   });
 
-  it('keeps mappings reached by an alias, a type-only alias, and a specifier inside a mapping', () => {
+  // `@org/kit` is reached by `import type` alone, and `@org/kit/sub` only from its files.
+  it('D39: keeps a mapping reached by an alias, not one reached only by a type-only alias', () => {
     expect(scan('src/main.ts').internal).toEqual({
       '@org/ui': path.join(root, 'libs/ui/index.ts'),
-      '@org/kit': path.join(root, 'libs/kit/index.ts'),
-      '@org/kit/sub': path.join(root, 'libs/kit/sub/index.ts'),
     });
   });
 
@@ -70,14 +69,12 @@ describe('workspace scan on a real disk', () => {
     expect([...used.mappingImports!]).toEqual([
       ['@org/kit/theme.json', 'libs/ui/index.ts'],
       ['pkg-a/config.json', 'libs/ui/index.ts'],
-      ['@org/kit/sub', 'libs/kit/index.ts'],
     ]);
     expect([...used.external].filter(s => /\.(json|css)$/.test(s))).toEqual([]);
   });
 
   // The per-entry results are merged in entry order; a file both entries reach keeps the place
-  // the first entry gave it, so the first entry's mapping files are the first importers. `node` is
-  // src/other.ts's `/// <reference types>` directive.
+  // the first entry gave it. src/other.ts's `/// <reference types="node" />` marks nothing (D39).
   it('D32: merges two entries that share a file in entry order', () => {
     const both = scan('src/main.ts', 'src/other.ts');
     const otherFirst = scan('src/other.ts', 'src/main.ts');
@@ -88,11 +85,9 @@ describe('workspace scan on a real disk', () => {
       'cjs-pkg',
       'shared-pkg',
       'lazy-pkg',
-      'node',
       'other-pkg',
     ]);
     expect([...otherFirst.external]).toEqual([
-      'node',
       'other-pkg',
       'shared-pkg',
       'pkg-a',
@@ -101,6 +96,6 @@ describe('workspace scan on a real disk', () => {
       'lazy-pkg',
     ]);
     expect(both.mappingImports?.get('pkg-a/config.json')).toBe('libs/ui/index.ts');
-    expect(otherFirst.mappingImports?.get('pkg-a/config.json')).toBe('libs/kit/index.ts');
+    expect(otherFirst.mappingImports?.get('pkg-a/config.json')).toBe('libs/ui/index.ts');
   });
 });

@@ -53,8 +53,11 @@ describe('workspace-graph golden', () => {
 
   const key = (e: Edge) => `${e.specifier} -> ${e.file}`;
 
+  // sheriff followed `import type { Kit } from '@org/kit'`; the walk follows value edges only (D39).
+  const TYPE_ONLY = ['libs/kit/index.ts', 'libs/kit/sub/index.ts'];
+
   it.each(Object.keys(ENTRIES) as (keyof Golden)[])(
-    'walks the files in sheriff’s order: %s',
+    'walks the files in sheriff’s order, but those only a type edge reaches: %s',
     name => {
       const rel = relativeTo(root);
       const walked = walkImports(
@@ -63,7 +66,9 @@ describe('workspace-graph golden', () => {
         ENTRIES[name].map(entry => path.join(root, entry)),
         { aliases: navigator.aliases() }
       );
-      expect([...walked.keys()].map(rel)).toEqual(golden[name].files);
+      expect([...walked.keys()].map(rel)).toEqual(
+        golden[name].files.filter(file => !TYPE_ONLY.includes(file))
+      );
     }
   );
 
