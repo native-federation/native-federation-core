@@ -816,8 +816,48 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     );
     expect(path.basename(entryPoint.fileName)).toMatch(/^dayjs\..+\.js$/);
     const synthetic = mem.readText(entryPoint.fileName);
-    expect(synthetic).toContain('import _nfDefault from "/n/dayjs/dayjs.min.js";');
+    expect(synthetic).toContain('import _nfModule from "/n/dayjs/dayjs.min.js";');
     expect(synthetic).toContain('as isDayjs');
+  });
+
+  it('routes an __esModule CommonJS external of a node build through its namespace', async () => {
+    const mem = createMemoryIo()
+      .setFile(ROOT_PKG, '{}')
+      .setFile(
+        '/n/rxjs/dist/cjs/index.js',
+        'Object.defineProperty(exports, "__esModule", { value: true });'
+      );
+    const adapter = createFakeBuildAdapter({ io: mem });
+    const sharedBundles: Record<string, NormalizedExternalConfig> = {
+      rxjs: {
+        singleton: true,
+        strictVersion: false,
+        requiredVersion: '^7.0.0',
+        version: '7.8.2',
+        chunks: false,
+        platform: 'node',
+        build: 'default',
+        packageInfo: { entryPoint: '/n/rxjs/dist/cjs/index.js', version: '7.8.2', esm: false },
+      },
+    };
+
+    await bundleSharedCore(
+      {
+        io: mem,
+        repo: emptyRepo,
+        adapter,
+        evaluateModule: () => ({ __esModule: true, Observable: class {} }),
+      },
+      sharedBundles,
+      makeConfig(),
+      makeFedOptions(),
+      [],
+      { ...BUILD_OPTIONS, platform: 'node' }
+    );
+
+    const synthetic = mem.readText(adapter.calls.setup[0]!.options.entryPoints[0]!.fileName);
+    expect(synthetic).toContain('import * as _nfModule from "/n/rxjs/dist/cjs/index.js";');
+    expect(synthetic).toContain('_nf0 as Observable');
   });
 
   it('leaves an ESM external on its original entry and never evaluates it', async () => {

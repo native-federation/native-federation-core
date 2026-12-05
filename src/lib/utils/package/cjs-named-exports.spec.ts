@@ -26,8 +26,13 @@ describe('planCjsWrap', () => {
     expect(planCjsWrap(ns).wrap).toBe(false);
   });
 
-  it('does not wrap __esModule interop objects', () => {
-    expect(planCjsWrap({ __esModule: true, foo: 1 }).wrap).toBe(false);
+  // rxjs's dist/cjs: a CommonJS build compiled from ES modules.
+  it('wraps an __esModule object, marking it', () => {
+    expect(planCjsWrap({ __esModule: true, Observable: class {}, default: 1 })).toEqual({
+      wrap: true,
+      keys: ['Observable'],
+      esModule: true,
+    });
   });
 
   it('does not wrap primitives, null, or objects with no extra keys', () => {
@@ -40,15 +45,22 @@ describe('planCjsWrap', () => {
 describe('buildSyntheticCjsEntry', () => {
   it('re-exports default plus each name via an alias clause', () => {
     const out = buildSyntheticCjsEntry('/n/dayjs/dayjs.min.js', ['isDayjs', 'extend']);
-    expect(out).toContain(`import _nfDefault from "/n/dayjs/dayjs.min.js";`);
-    expect(out).toContain(`export default _nfDefault;`);
-    expect(out).toContain(`const _nf0 = _nfDefault["isDayjs"];`);
+    expect(out).toContain(`import _nfModule from "/n/dayjs/dayjs.min.js";`);
+    expect(out).toContain(`export default _nfModule;`);
+    expect(out).toContain(`const _nf0 = _nfModule["isDayjs"];`);
     expect(out).toContain(`export { _nf0 as isDayjs, _nf1 as extend };`);
+  });
+
+  it('reads the names of an __esModule module through its namespace', () => {
+    const out = buildSyntheticCjsEntry('/n/rxjs/dist/cjs/index.js', ['Observable'], true);
+    expect(out).toContain(`import * as _nfModule from "/n/rxjs/dist/cjs/index.js";`);
+    expect(out).toContain(`const _nf0 = _nfModule["Observable"];`);
+    expect(out).toContain(`export { _nf0 as Observable };`);
   });
 
   it('emits default-only when there are no names', () => {
     const out = buildSyntheticCjsEntry('/n/x/index.js', []);
-    expect(out).toContain('export default _nfDefault;');
+    expect(out).toContain('export default _nfModule;');
     expect(out).not.toContain('export {');
   });
 });

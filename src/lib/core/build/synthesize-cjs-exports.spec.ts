@@ -33,9 +33,30 @@ describe('synthesizeCjsNamedExportsEntry', () => {
 
     expect(out).toBe(path.join(CACHE, '.nf-cjs-entries', 'dayjs.abc123.js'));
     const written = io.readText(out!);
-    expect(written).toContain('import _nfDefault from "/n/dayjs/dayjs.min.js";');
+    expect(written).toContain('import _nfModule from "/n/dayjs/dayjs.min.js";');
     expect(written).toContain('as isDayjs');
     expect(written).toContain('as extend');
+  });
+
+  // rxjs on node: its `node` condition is a CommonJS build that sets __esModule.
+  it('wraps an __esModule CommonJS entry, reading names through its namespace', () => {
+    const io = createMemoryIo().setFile(
+      '/n/rxjs/dist/cjs/index.js',
+      '"use strict";\nObject.defineProperty(exports, "__esModule", { value: true });'
+    );
+    const mod = { __esModule: true, Observable: class {}, of: () => {} };
+
+    const out = synthesizeCjsNamedExportsEntry(
+      io,
+      () => mod,
+      pkg({ packageName: 'rxjs', entryPoint: '/n/rxjs/dist/cjs/index.js', esm: false }),
+      CACHE,
+      'rxjs.abc123.js'
+    );
+
+    const written = io.readText(out!);
+    expect(written).toContain('import * as _nfModule from "/n/rxjs/dist/cjs/index.js";');
+    expect(written).toContain('_nf0 as Observable, _nf1 as of');
   });
 
   it('skips an ESM package by metadata — never evaluates it (rxjs case)', () => {

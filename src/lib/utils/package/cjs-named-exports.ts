@@ -2,29 +2,32 @@
 export const isIdentifierName = (name: string): boolean =>
   /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
 
+export interface CjsWrapPlan {
+  wrap: boolean;
+  keys: string[];
+  esModule: boolean;
+}
+
 /**
  * Decides whether a `require()`d CommonJS value needs a synthetic named-export
  * wrapper, and which names to re-export. UMD/CJS packages (e.g. dayjs) assign
  * named exports dynamically, invisible to static lexers; enumerating the value
- * recovers them. ES-module namespaces and `__esModule` interop objects are
- * skipped — a bundler already exposes those statically.
+ * recovers them. ES-module namespaces are skipped.
  */
-export const planCjsWrap = (mod: unknown): { wrap: boolean; keys: string[] } => {
-  if (mod === null || (typeof mod !== 'object' && typeof mod !== 'function')) {
-    return { wrap: false, keys: [] };
-  }
-  if ((mod as Record<PropertyKey, unknown>)[Symbol.toStringTag] === 'Module') {
-    return { wrap: false, keys: [] };
-  }
-  if ((mod as Record<string, unknown>)['__esModule']) {
-    return { wrap: false, keys: [] };
-  }
+export const planCjsWrap = (mod: unknown): CjsWrapPlan => {
+  const none = { wrap: false, keys: [], esModule: false };
+  if (mod === null || (typeof mod !== 'object' && typeof mod !== 'function')) return none;
+  if ((mod as Record<PropertyKey, unknown>)[Symbol.toStringTag] === 'Module') return none;
 
   const keys = Object.keys(mod as object).filter(
     key => key !== 'default' && key !== '__esModule' && isIdentifierName(key)
   );
 
-  return { wrap: keys.length > 0, keys };
+  return {
+    wrap: keys.length > 0,
+    keys,
+    esModule: !!(mod as Record<string, unknown>)['__esModule'],
+  };
 };
 
 /**
@@ -32,12 +35,18 @@ export const planCjsWrap = (mod: unknown): { wrap: boolean; keys: string[] } => 
  * The `export { local as key }` clause lets reserved-word keys (`class`, `default`)
  * pass without escaping.
  */
-export const buildSyntheticCjsEntry = (importPath: string, keys: string[]): string => {
+export const buildSyntheticCjsEntry = (
+  importPath: string,
+  keys: string[],
+  esModule = false
+): string => {
   const spec = JSON.stringify(importPath);
-  const lines = [`import _nfDefault from ${spec};`, `export default _nfDefault;`];
+  // A default import of an `__esModule` module is its `default` property, not the module.
+  const binding = esModule ? '* as _nfModule' : '_nfModule';
+  const lines = [`import ${binding} from ${spec};`, `export default _nfModule;`];
 
   if (keys.length > 0) {
-    keys.forEach((key, i) => lines.push(`const _nf${i} = _nfDefault[${JSON.stringify(key)}];`));
+    keys.forEach((key, i) => lines.push(`const _nf${i} = _nfModule[${JSON.stringify(key)}];`));
     lines.push(`export { ${keys.map((key, i) => `_nf${i} as ${key}`).join(', ')} };`);
   }
 
