@@ -39,25 +39,35 @@ export function createNfWatcherCore(
   // A polled watch survives the inode replacement a native one misses (the reason
   // linkedDirs poll at all), so it can stand in for a native watch but never the
   // other way round.
-  const covers = (path: string, poll: boolean): boolean => {
-    for (const [dir, watch] of watchers) {
-      if ((watch.poll || !poll) && isUnderDir(path, dir)) return true;
+  const coversDir = (dir: string, poll: boolean): boolean => {
+    for (const [watched, watch] of watchers) {
+      if ((watch.poll || !poll) && isUnderDir(dir, watched)) return true;
     }
     return false;
   };
 
-  // A recursive watch reports every entry under it, so it supersedes the narrower
-  // watches it covers. Without this a file added before the directory containing it
-  // keeps its own watch and every save there reports twice.
+  // Recursive fs.watch loses a file after a rename-replace save, so only a polled watch
+  // may stand in for a tracked file's directory watch (docs/architecture/file-watcher.md).
+  const coveredByPolled = (file: string): boolean => {
+    for (const [dir, watch] of watchers) {
+      if (watch.poll && isUnderDir(file, dir)) return true;
+    }
+    return false;
+  };
+
+  // A wider watch supersedes the narrower ones it covers -- bounded by the same two
+  // rules: it must be at least as robust as what it replaces.
   const supersede = (dir: string, poll: boolean) => {
-    for (const map of [watchers, fileDirWatchers]) {
-      for (const [key, watch] of map) {
-        if (watch.poll && !poll) continue;
-        if (map === watchers && key === dir) continue;
-        if (!isUnderDir(key, dir)) continue;
-        watch.handle.close();
-        map.delete(key);
-      }
+    for (const [key, watch] of watchers) {
+      if (key === dir || (watch.poll && !poll) || !isUnderDir(key, dir)) continue;
+      watch.handle.close();
+      watchers.delete(key);
+    }
+    if (!poll) return;
+    for (const [key, watch] of fileDirWatchers) {
+      if (!isUnderDir(key, dir)) continue;
+      watch.handle.close();
+      fileDirWatchers.delete(key);
     }
   };
 
@@ -71,22 +81,14 @@ export function createNfWatcherCore(
 
   // Identity first, clock only for what identity cannot settle; a negative age
   // delivers. Why 2000 is the default: replayGraceMs in file-watcher.contract.ts.
-  const isReplay = (path: string, at: number): boolean => {
-    const current = identityOf(path);
+  const isReplay = (path: string, current: FileIdentity | null, at: number): boolean => {
     if (!current) {
       lastSeen.delete(path); // deleted or renamed away — a rebuild must see it
       return false;
     }
     const previous = lastSeen.get(path);
     lastSeen.set(path, current);
-    if (
-      !previous ||
-      previous.mtimeMs !== current.mtimeMs ||
-      previous.ctimeMs !== current.ctimeMs ||
-      previous.size !== current.size
-    ) {
-      return false;
-    }
+    if (!previous || !sameIdentity(previous, current)) return false;
     return at - current.mtimeMs >= replayGraceMs;
   };
 
@@ -101,8 +103,19 @@ export function createNfWatcherCore(
     );
   };
 
+  // A write emits several events per watch, and a tracked file under a recursive watch has two
+  // watches; Node dispatches them all in one event-loop turn. Within a turn, a report that finds
+  // the file as the last delivered one left it adds nothing.
+  const deliveredThisTurn = new Map<string, FileIdentity | null>();
   const deliver = (path: string, at: number) => {
-    if (dedupeReplays && isReplay(path, at)) return;
+    if (dedupeReplays) {
+      const identity = identityOf(path);
+      const last = deliveredThisTurn.get(path);
+      if (last !== undefined && sameIdentity(last, identity)) return;
+      if (isReplay(path, identity, at)) return;
+      if (!deliveredThisTurn.size) setImmediate(() => deliveredThisTurn.clear()).unref?.();
+      deliveredThisTurn.set(path, identity);
+    }
     // Record before notifying: a listener may read get() synchronously and must
     // see itself.
     dirtyPaths.add(path);
@@ -135,7 +148,7 @@ export function createNfWatcherCore(
       for (const p of list) {
         if (io.isDirectory(p)) {
           const dir = dirKey(p);
-          if (watchers.has(dir) || covers(dir, shouldPoll)) continue;
+          if (watchers.has(dir) || coversDir(dir, shouldPoll)) continue;
           try {
             watchers.set(dir, {
               handle: watch(p, { recursive: true, poll }, filename => {
@@ -160,8 +173,7 @@ export function createNfWatcherCore(
           if (identity) lastSeen.set(key, identity);
         }
 
-        // An explicitly watched directory already reports this file recursively.
-        if (covers(key, shouldPoll)) continue;
+        if (coveredByPolled(key)) continue;
         const dir = dirKey(dirname(p));
         if (fileDirWatchers.has(dir)) continue;
         try {
@@ -195,6 +207,7 @@ export function createNfWatcherCore(
       // warn again on the first failure.
       trackedFiles.clear();
       lastSeen.clear();
+      deliveredThisTurn.clear();
       watchFailures = 0;
     },
   };
@@ -206,6 +219,11 @@ interface FileIdentity {
   mtimeMs: number;
   ctimeMs?: number;
   size: number;
+}
+
+function sameIdentity(a: FileIdentity | null, b: FileIdentity | null): boolean {
+  if (!a || !b) return a === b;
+  return a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs && a.size === b.size;
 }
 
 interface DirWatch {

@@ -11,6 +11,8 @@
   build reported (see [Build adapter](build-adapter.md)), and the source folders of the mappings;
   the adapter's builder passes them to `syncNfFileWatcher`, which takes plain paths. Files are
   watched through their directory, so a save that replaces the file is still seen.
+- A tracked file keeps its own directory watch, even under a folder that is watched recursively.
+  Only a polled watch may stand in for it.
 - A mapping or exposed bundle that reports no `inputs` in a dev build warns, once per bundle per
   `init`: its saves would go unnoticed. `dev` stands in for watch mode, as core has no watch
   flag.
@@ -33,6 +35,13 @@
 - A bundler cache is no list of inputs: one that keeps its inputs somewhere other than its keys
   left the watch set empty, and the dev server served stale bundles until restart
   (angular-adapter#94). The adapter that built the bundle knows what it read.
+- A recursive watch does not cover the files under it. Node holds a watch per entry in recursive
+  mode, so a save that replaces a file silences that file for good while new files keep arriving
+  (measured on Node 24, Linux). A watch on the file's own folder keeps reporting it. The overlap
+  this leaves, two watches reporting one save, arrives in one event-loop turn, as do the several
+  events one write emits. A report in the same turn that finds the file as the last delivered one
+  left it is dropped, so a save reaches `onChange` once, also with `debounceMs: 0`. Turning
+  `dedupeReplays` off turns this off too.
 
 ## Rejected
 
@@ -42,7 +51,13 @@
 - Running an injected watcher and core's own side by side: it adds API and catches nothing core's
   own watcher misses.
 
+- Letting a recursive folder watch replace the watches of tracked files under it:
+  one rebuild worked, then the file went silent after the first replacing save.
+
 ## Limits
+
+- Watching a mapping's source folder recursively (`sharedMappingDirs`) has the same gap: its files
+  go quiet after their first replacing save. Pass the mapping files as inputs too, or poll.
 
 - Events the platform itself drops, for example under heavy churn, are not recovered.
 

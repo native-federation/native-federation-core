@@ -251,7 +251,12 @@ describe('createNfWatcherCore file watches', () => {
     expect([...watcher.get()]).toEqual([posix(a)]);
   });
 
-  it('does not add a second watch when a recursive directory already covers the file', () => {
+  // Verified against node 24 on Linux: fs.watch with recursive:true keeps a per-file
+  // inode watch of its own, so a rename-replace save inside a recursively watched dir
+  // silences that file permanently while a non-recursive watch on the same dir keeps
+  // reporting it. A recursive watch therefore never stands in for a tracked file's own
+  // directory watch, however wide it is.
+  it('still watches a tracked file through its own dir when a recursive dir covers it', () => {
     const io = createMemoryIo().setDir(dir).setFile(a, '');
     const spy = vi.spyOn(io, 'watch');
     const watcher = createNfWatcherCore(io, {}, clock);
@@ -259,32 +264,87 @@ describe('createNfWatcherCore file watches', () => {
     watcher.addPaths(dir);
     watcher.addPaths(a);
 
-    expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy).toHaveBeenCalledWith(
-      dir,
-      expect.objectContaining({ recursive: true }),
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy).toHaveBeenNthCalledWith(
+      2,
+      posix(dir),
+      expect.objectContaining({ recursive: false }),
       expect.any(Function)
     );
   });
 
+  // A polled watch is mtime-scanned rather than inode-bound, so it is the one kind that
+  // can take over from a file's own watch.
+  it('leaves a tracked file to a polled directory that covers it', () => {
+    const io = createMemoryIo().setDir(dir).setFile(a, '');
+    const spy = vi.spyOn(io, 'watch');
+    const watcher = createNfWatcherCore(io, {}, clock);
+
+    watcher.addPaths(dir, { poll: true });
+    watcher.addPaths(a);
+
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
   // syncNfFileWatcher adds the build's input files before its directories, and an
   // adapter watching both a mapping dir and its compiled inputs hits the same order.
-  // Both watches would then report the same save.
-  it('supersedes a file watch when the directory covering it is added afterwards', () => {
+  // The file's own watch has to survive that, for the rename-replace reason above.
+  it('keeps a file watch when a native directory covering it is added afterwards', () => {
     const io = createMemoryIo().setDir(dir).setFile(a, '').setMtime(a, AGED);
-    const spy = vi.spyOn(io, 'watch');
     const onChange = vi.fn();
     const watcher = createNfWatcherCore(io, { onChange }, clock);
 
     watcher.addPaths(a);
     watcher.addPaths(dir);
+    io.setMtime(a, NOW);
 
+    // Both watches are live and both report in the same turn (measured on Node 24,
+    // Linux); the second report finds the file unchanged and is dropped.
+    emitFile(io, a);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect([...watcher.get()]).toEqual([posix(a)]);
+  });
+
+  it('delivers a report in the same turn once the file has changed again', () => {
+    const io = createMemoryIo().setDir(dir).setFile(a, '').setMtime(a, AGED);
+    const onChange = vi.fn();
+    const watcher = createNfWatcherCore(io, { onChange }, clock);
+
+    watcher.addPaths(a);
     io.setMtime(a, NOW);
     emitFile(io, a);
+    io.setFile(a, 'x');
+    emitFile(io, a);
 
-    expect(spy).toHaveBeenCalledTimes(2); // the file's dir, then the recursive dir
-    expect(onChange).toHaveBeenCalledTimes(1); // ...but only one live handle
-    expect([...watcher.get()]).toEqual([posix(a)]);
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('delivers an unchanged file again in the next turn, inside the grace window', async () => {
+    const io = createMemoryIo().setDir(dir).setFile(a, '').setMtime(a, AGED);
+    const onChange = vi.fn();
+    const watcher = createNfWatcherCore(io, { onChange }, clock);
+
+    watcher.addPaths(a);
+    io.setMtime(a, NOW);
+    emitFile(io, a);
+    await new Promise(resolve => setImmediate(resolve));
+    emitFile(io, a);
+
+    // Two saves inside one mtime tick look the same; only the turn tells them apart.
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('supersedes a file watch when a polled directory covering it is added afterwards', () => {
+    const io = createMemoryIo().setDir(dir).setFile(a, '').setMtime(a, AGED);
+    const onChange = vi.fn();
+    const watcher = createNfWatcherCore(io, { onChange }, clock);
+
+    watcher.addPaths(a);
+    watcher.addPaths(dir, { poll: true });
+    io.setMtime(a, NOW);
+
+    emitFile(io, a); // the file's own watch was closed; only the polled dir reports
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 
   it('supersedes a narrower directory watch when a broader one is added', () => {
