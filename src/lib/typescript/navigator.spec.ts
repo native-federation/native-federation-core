@@ -75,6 +75,21 @@ describe('createTypescriptNavigator: imports', () => {
     ]);
   });
 
+  it('keeps type-only named imports and exports as values under importsNotUsedAsValues: preserve', () => {
+    // TS 5.0-5.4 emits `import 'x'` and `export {} from 'y'` for these.
+    const io = withCompilerOptions(
+      createMemoryIo().setFile(
+        f('a.ts'),
+        `import { type A } from 'x'; export { type B } from 'y';`
+      ),
+      { importsNotUsedAsValues: 'preserve' }
+    );
+    expect(kinds(edgesOf(io, 'a.ts', context({ tsConfig: TSCONFIG })))).toEqual([
+      'value x',
+      'value y',
+    ]);
+  });
+
   it('gives one edge per kind for a specifier imported as a type and as a value', () => {
     const io = createMemoryIo().setFile(
       f('a.ts'),

@@ -54,7 +54,7 @@
   `<jsxImportSource>/jsx-runtime`). A type import, a `/// <reference>` directive and every import
   of a `.d.ts` mark nothing and are not followed, nor is an asset import (`'pkg/theme.css'`).
   Which import is a type import is syntax only: `import { type C, D }` is a value import, and so
-  is `import { type B }` under `verbatimModuleSyntax`.
+  is `import { type B }` under `verbatimModuleSyntax` or `importsNotUsedAsValues: preserve`.
 - Which install of a package the import scan reads: see
   [Package resolution](package-resolution.md#which-install-the-unused-dependency-scan-reads).
 - `preload: true` on a shared package is published on its record as `preload`. Like any config

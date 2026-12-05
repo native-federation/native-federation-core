@@ -80,7 +80,8 @@ function namedTypesOnly(
   return !!elements && elements.length > 0 && elements.every(e => e.isTypeOnly);
 }
 
-// Under `verbatimModuleSyntax` an import is dropped only when written `import type`.
+// Under `verbatimModuleSyntax` or `importsNotUsedAsValues: preserve` an import is dropped only
+// when written `import type`.
 function edgeOf(
   node: ts.Node,
   verbatim: boolean
@@ -148,7 +149,9 @@ export function createTypescriptNavigator(
     ? readAliases(io, ctx.aliasSource, ctx.aliasSource === optionsFile ? resolution : undefined)
     : {};
   const injected = injectedImports(compilerOptions);
-  const verbatim = !!compilerOptions.verbatimModuleSyntax;
+  const verbatim =
+    !!compilerOptions.verbatimModuleSyntax ||
+    compilerOptions.importsNotUsedAsValues === ts.ImportsNotUsedAsValues.Preserve;
   // A bare specifier resolves as the compile resolves it (`baseUrl`, package.json `imports`), with
   // the scope's aliases for `paths`; BASE_OPTIONS keeps every file kind loadable.
   const bareOptions: ts.CompilerOptions = {
