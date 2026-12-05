@@ -88,7 +88,7 @@ export const INTENDED_DIFFS = {
     was: "a hand-written subpath key of a `dependencies` package (`'rxjs/operators'`, `share({ '@angular/common/http' })`) is shared as its own entry",
   },
   D25: {
-    was: "conditions: an ESM key, else `default`, else the first key that is neither `types` nor the other platform's condition; the `browser` field is never read (exports-resolver.ts findOptimalExport)",
+    was: "conditions: an ESM key, else `default`, else the first key that is neither `types` nor the other platform's condition (exports-resolver.ts findOptimalExport); the `browser` field is never read (entry-point-resolver.ts STRATEGIES)",
     rows: ['E7'],
   },
   D26: {

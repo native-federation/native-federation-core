@@ -2,6 +2,12 @@ import * as path from 'path';
 import { isESMExport } from './esm-detection.js';
 import type { ExportEntry, PackageInfo } from '../../domain/utils/package-json.contract.js';
 
+// see docs/architecture/package-resolution.md#conditions
+const PLATFORM_CONDITIONS = {
+  browser: new Set(['browser', 'import', 'module', 'default']),
+  node: new Set(['node', 'import', 'module', 'default']),
+};
+
 export const NOT_EXPORTED = 'not-exported';
 export type NotExported = typeof NOT_EXPORTED;
 
@@ -44,31 +50,13 @@ export function findOptimalExport(
     return NOT_EXPORTED;
   }
 
-  const exportTypes = Object.keys(target);
-
-  let esmExport: string | undefined;
-  if (typeof isESM === 'undefined') {
-    esmExport = exportTypes.find(e => isESMExport(e));
-    if (esmExport) {
-      const result = findOptimalExport(target[esmExport], info, platform, true);
-      if (result !== undefined) return result;
-    }
+  const conditions = PLATFORM_CONDITIONS[platform];
+  for (const [condition, value] of Object.entries(target)) {
+    if (!conditions.has(condition)) continue;
+    const result = findOptimalExport(value, info, platform, isESM ?? isESMExport(condition));
+    if (result !== undefined) return result;
   }
-
-  const otherPlatform = platform === 'browser' ? 'node' : 'browser';
-  const secondBestEntry =
-    'default' in target && target['default']
-      ? 'default'
-      : exportTypes.filter(e => e !== 'types' && e !== otherPlatform && e !== esmExport)[0];
-  const secondBestExport: ExportEntry = target[secondBestEntry!];
-
-  const result = findOptimalExport(
-    secondBestExport,
-    info,
-    platform,
-    isESM ?? isESMExport(secondBestEntry!)
-  );
-  return result === undefined && target['default'] === null ? NOT_EXPORTED : result;
+  return undefined;
 }
 
 function isValidTarget(target: string): boolean {

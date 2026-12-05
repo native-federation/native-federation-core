@@ -1130,16 +1130,18 @@ describe('characterisation: exports resolution', () => {
     resolving('p', { '.': ['../outside.js', './index.js'] }, {})
   );
 
-  snapshotRow('E7', 'a browser build skips the node condition', () =>
-    resolving(
-      'p',
-      { '.': { node: './node.js', browser: './browser.js' } },
-      {
-        'node.js': '',
-        'browser.js': '',
-      }
-    )
-  );
+  intended('D25', 'E7, a browser build skips the node condition', async () => {
+    const { shared } = projected(
+      await characterise(
+        resolving(
+          'p',
+          { '.': { node: './node.js', browser: './browser.js' } },
+          { 'node.js': '', 'browser.js': '' }
+        )
+      )
+    );
+    expect(shared['p']?.entry).toBe('node_modules/p/browser.js');
+  });
 
   snapshotRow('E8', 'an array skips an element whose matching condition is null', () =>
     resolving('p', { '.': [{ import: null }, './index.js'] }, {})
@@ -1167,30 +1169,36 @@ describe('characterisation: exports resolution', () => {
     return shared['p']?.entry;
   };
 
-  it('takes an ESM condition over default listed before it', async () => {
+  // Each row's 4.x entry is in its comment.
+  intended('D25', 'default listed before import wins', async () => {
+    // e.mjs
     const exports = { '.': { default: './d.js', import: './e.mjs' } };
-    expect(await entryOf({ exports }, { 'd.js': '', 'e.mjs': '' })).toBe('node_modules/p/e.mjs');
+    expect(await entryOf({ exports }, { 'd.js': '', 'e.mjs': '' })).toBe('node_modules/p/d.js');
   });
 
-  it('takes default over the platform conditions listed before it, on either platform', async () => {
+  intended('D25', 'each platform takes its own condition before default', async () => {
+    // d.js on both
     const exports = { '.': { node: './n.js', browser: './b.js', default: './d.js' } };
     const files = { 'n.js': '', 'b.js': '', 'd.js': '' };
-    expect(await entryOf({ exports }, files)).toBe('node_modules/p/d.js');
-    expect(await entryOf({ exports }, files, 'node')).toBe('node_modules/p/d.js');
+    expect(await entryOf({ exports }, files)).toBe('node_modules/p/b.js');
+    expect(await entryOf({ exports }, files, 'node')).toBe('node_modules/p/n.js');
   });
 
-  it('takes an unknown condition listed first over the browser condition', async () => {
+  intended('D25', 'a condition outside the platform set is never taken', async () => {
+    // rn.js
     const exports = { '.': { 'react-native': './rn.js', browser: './b.js' } };
-    expect(await entryOf({ exports }, { 'rn.js': '', 'b.js': '' })).toBe('node_modules/p/rn.js');
+    expect(await entryOf({ exports }, { 'rn.js': '', 'b.js': '' })).toBe('node_modules/p/b.js');
   });
 
-  it('takes require when no other condition is listed', async () => {
+  intended('D25', 'require alone matches nothing, so main is read', async () => {
+    // c.cjs
     const exports = { '.': { require: './c.cjs' } };
-    expect(await entryOf({ exports }, { 'c.cjs': '' })).toBe('node_modules/p/c.cjs');
+    expect(await entryOf({ exports }, { 'c.cjs': '' })).toBe('node_modules/p/main.js');
   });
 
-  it('never reads the browser field', async () => {
+  intended('D25', 'a browser entry reads the browser field before module', async () => {
+    // m.js
     const manifest = { exports: undefined, browser: 'b.js', module: 'm.js' };
-    expect(await entryOf(manifest, { 'b.js': '', 'm.js': '' })).toBe('node_modules/p/m.js');
+    expect(await entryOf(manifest, { 'b.js': '', 'm.js': '' })).toBe('node_modules/p/b.js');
   });
 });
