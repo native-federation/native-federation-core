@@ -22,7 +22,8 @@
 - The analysis resolves only through core's resolve, which resolves no package: a file with
   `export * from '<package>'` cannot list its exports, so a rewrite that needs them declines.
 - Whether the barrels reach a file, which tells an unpublished file from an unreadable one, is
-  core's own walk over the navigator's imports, not the analysis's.
+  core's own walk over the navigator's value imports, not the analysis's: a barrel's
+  `export type … from './x'` does not reach `x`.
 - When it cannot prove that, it declines, and the file stays inlined: duplication, never
   breakage. A decline is not an error; the resolver reports when the entry point does not carry
   the file, so the library author can export it.

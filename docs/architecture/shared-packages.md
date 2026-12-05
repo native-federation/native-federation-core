@@ -44,12 +44,17 @@
 - With `ignoreUnusedDeps` (the default), only the entry points the build reaches are published.
   A shared package nothing reaches is dropped; `keepAll` keeps every entry point of one that is
   still reached.
-- The import scan walks the navigator's imports from the entry points, and from each package it
+- The import scan starts from the exposed modules and every file in the adapter's `entryPoints`,
+  together; a starting file that does not exist throws, naming `entryPoints` when it comes from
+  there. With neither, the scan throws.
+- The import scan walks the navigator's value imports from those files, and from each package it
   reaches. A bare import resolves as the build's tsconfig resolves it (`baseUrl`, package.json
   `imports`), with the alias file's `paths`. One that resolves into an installed package, or not
-  at all, marks its package used, whether it is a value or a type import, a `/// <reference>`
-  directive, `require()` or one the compiler injects (`tslib`, `<jsxImportSource>/jsx-runtime`);
-  an asset import (`'pkg/theme.css'`) never does.
+  at all, marks its package used: a value import, `require()` or one the compiler injects (`tslib`,
+  `<jsxImportSource>/jsx-runtime`). A type import, a `/// <reference>` directive and every import
+  of a `.d.ts` mark nothing and are not followed, nor is an asset import (`'pkg/theme.css'`).
+  Which import is a type import is syntax only: `import { type C, D }` is a value import, and so
+  is `import { type B }` under `verbatimModuleSyntax`.
 - Which install of a package the import scan reads: see
   [Package resolution](package-resolution.md#which-install-the-unused-dependency-scan-reads).
 - `preload: true` on a shared package is published on its record as `preload`. Like any config
@@ -70,6 +75,10 @@
   bundles far larger than what the app uses.
 - Fetching a package before it is used is speculative, so it is opt-in per package: the remote
   knows a package is heavy and always needed by what it exposes.
+- The compile drops a type import, so nothing reached only through one runs in the browser.
+- An adapter's `entryPoints` are the files it builds with core's externals besides the exposed
+  modules (see [Build adapter](build-adapter.md), seed or check); a package only they import must
+  be published too.
 
 ## Rejected
 
@@ -85,21 +94,34 @@
   independent.
 - Preloading a package once any of its entry points sets `preload` (4.x): a second rule for one
   field, where the package config already says which entry point decides.
+- Counting type imports (4.x) and `/// <reference>` directives: a package or mapping reached only
+  through them is published and never loaded.
+- Scanning the adapter's `entryPoints` only when nothing is exposed (4.x): in a remote that also
+  exposes modules, a package only the app's own entry imports was pruned and bundled into it
+  instead of shared.
 
 ## Limits
 
 - Pruning depends on the import scan. An entry point it misses but the output still imports is
   caught by the bare-import check, not served silently (see
-  [Published imports](published-imports.md)).
+  [Published imports](published-imports.md)). So is a runtime import a navigator labels a type.
+- A tsconfig `paths` alias that points a package name into `node_modules` reads as a workspace
+  file when the install is hoisted, so the package is not marked used; with a linked install
+  (pnpm) the resolved file lies outside the alias target and the package is marked used, as on
+  4.x.
 
 Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/package-config.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/assemble-federation-info.spec.ts`,
-`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/share-utils.spec.ts`
+`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/share-utils.spec.ts`,
+`src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
+`src/lib/core/characterisation.spec.ts` (D4, D39)
 Issues: core#104, core#120, core#169, core#233, core#234
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
-an entry point set apart warns instead of splitting the record
+an entry point set apart warns instead of splitting the record. Import scan: adapter `entryPoints`
+only without exposes, type imports counted → 5.0 exposes and `entryPoints` together, value imports
+only
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)
