@@ -1,7 +1,8 @@
 // The workspace the workspace-graph golden was recorded on with sheriff, as path -> content. Specs
 // write it to a temporary folder and read it through the ./typescript navigator on the real disk.
 //
-// - src/main.ts and src/other.ts are the two entries; both reach src/shared.ts and libs/kit.
+// - src/main.ts and src/other.ts are the two entries; both reach src/shared.ts, and libs/kit by
+//   type only.
 // - libs/ui and libs/kit are mappings; libs/kit/sub is one too, which kit imports both relatively
 //   and by its specifier (the core#135 spelling).
 // - The .json/.css subpaths are asset edges; sheriff dropped them, and 4.x read them back from the

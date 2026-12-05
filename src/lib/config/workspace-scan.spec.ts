@@ -60,6 +60,18 @@ describe('workspace scan on a real disk', () => {
     });
   });
 
+  // core#135: libs/kit, walked as an entry point, imports libs/kit/sub both relatively and by its
+  // specifier; only the specifier import publishes the sub mapping.
+  it('marks a mapping another mapping imports by its specifier', () => {
+    const used = scan('src/main.ts', 'libs/kit/index.ts');
+
+    expect(used.internal).toEqual({
+      '@org/ui': path.join(root, 'libs/ui/index.ts'),
+      '@org/kit/sub': path.join(root, 'libs/kit/sub/index.ts'),
+    });
+    expect([...used.mappingImports!]).toContainEqual(['@org/kit/sub', 'libs/kit/index.ts']);
+  });
+
   // Asset edges: reported from files inside a mapping only, and never as packages (G4).
   it('reports .json and .css subpaths only from inside a mapping, never as external', () => {
     const used = scan('src/main.ts');
