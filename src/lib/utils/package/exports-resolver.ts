@@ -1,6 +1,18 @@
 import * as path from 'path';
-import { isESMExport } from './esm-detection.js';
 import type { ExportEntry, PackageInfo } from '../../domain/utils/package-json.contract.js';
+
+// see docs/architecture/package-resolution.md#conditions
+const PLATFORM_CONDITIONS = {
+  browser: new Set(['browser', 'import', 'module', 'default']),
+  node: new Set(['node', 'import', 'module', 'default']),
+};
+const ES_YEAR = /^es(20\d\d|next)$/;
+
+const accepts = (platform: 'browser' | 'node', condition: string): boolean =>
+  PLATFORM_CONDITIONS[platform].has(condition) || ES_YEAR.test(condition);
+
+const marksEsm = (condition: string): true | undefined =>
+  condition === 'import' || condition === 'module' || ES_YEAR.test(condition) || undefined;
 
 export const NOT_EXPORTED = 'not-exported';
 export type NotExported = typeof NOT_EXPORTED;
@@ -44,31 +56,12 @@ export function findOptimalExport(
     return NOT_EXPORTED;
   }
 
-  const exportTypes = Object.keys(target);
-
-  let esmExport: string | undefined;
-  if (typeof isESM === 'undefined') {
-    esmExport = exportTypes.find(e => isESMExport(e));
-    if (esmExport) {
-      const result = findOptimalExport(target[esmExport], info, platform, true);
-      if (result !== undefined) return result;
-    }
+  for (const [condition, value] of Object.entries(target)) {
+    if (!accepts(platform, condition)) continue;
+    const result = findOptimalExport(value, info, platform, isESM ?? marksEsm(condition));
+    if (result !== undefined) return result;
   }
-
-  const otherPlatform = platform === 'browser' ? 'node' : 'browser';
-  const secondBestEntry =
-    'default' in target && target['default']
-      ? 'default'
-      : exportTypes.filter(e => e !== 'types' && e !== otherPlatform && e !== esmExport)[0];
-  const secondBestExport: ExportEntry = target[secondBestEntry!];
-
-  const result = findOptimalExport(
-    secondBestExport,
-    info,
-    platform,
-    isESM ?? isESMExport(secondBestEntry!)
-  );
-  return result === undefined && target['default'] === null ? NOT_EXPORTED : result;
+  return undefined;
 }
 
 function isValidTarget(target: string): boolean {

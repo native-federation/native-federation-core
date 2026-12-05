@@ -1281,16 +1281,18 @@ describe('characterisation: exports resolution', () => {
     resolving('p', { '.': ['../outside.js', './index.js'] }, {})
   );
 
-  snapshotRow('E7', 'a browser build skips the node condition', () =>
-    resolving(
-      'p',
-      { '.': { node: './node.js', browser: './browser.js' } },
-      {
-        'node.js': '',
-        'browser.js': '',
-      }
-    )
-  );
+  intended('D25', 'E7, a browser build skips the node condition', async () => {
+    const { shared } = projected(
+      await characterise(
+        resolving(
+          'p',
+          { '.': { node: './node.js', browser: './browser.js' } },
+          { 'node.js': '', 'browser.js': '' }
+        )
+      )
+    );
+    expect(shared['p']?.entry).toBe('node_modules/p/browser.js');
+  });
 
   snapshotRow('E8', 'an array skips an element whose matching condition is null', () =>
     resolving('p', { '.': [{ import: null }, './index.js'] }, {})
@@ -1299,4 +1301,83 @@ describe('characterisation: exports resolution', () => {
   snapshotRow('E9', 'default: null blocks the entry when no other condition matches', () =>
     resolving('p', { '.': { import: { node: './node.mjs' }, default: null } }, { 'node.mjs': '' })
   );
+
+  const entryOf = async (
+    manifest: Record<string, unknown>,
+    files: Record<string, string>,
+    platform: 'browser' | 'node' = 'browser'
+  ) => {
+    const { shared } = projected(
+      await characterise({
+        files: {
+          ...app({ p: '^1.0.0' }),
+          ...installed('p', '1.0.0', { main: 'main.js', ...manifest }, { 'main.js': '', ...files }),
+        },
+        config: exposing(() => share({ p: { ...AUTO, includeSecondaries: false, platform } })),
+        scan: mainImports('p'),
+      })
+    );
+    return shared['p']?.entry;
+  };
+
+  // Each row's 4.x entry is in its comment.
+  intended('D25', 'default listed before import wins', async () => {
+    // e.mjs on both
+    const exports = { '.': { default: './d.js', import: './e.mjs' } };
+    const files = { 'd.js': '', 'e.mjs': '' };
+    expect(await entryOf({ exports }, files)).toBe('node_modules/p/d.js');
+    expect(await entryOf({ exports }, files, 'node')).toBe('node_modules/p/d.js');
+  });
+
+  intended('D25', 'each platform takes its own condition before default', async () => {
+    // d.js on both
+    const exports = { '.': { node: './n.js', browser: './b.js', default: './d.js' } };
+    const files = { 'n.js': '', 'b.js': '', 'd.js': '' };
+    expect(await entryOf({ exports }, files)).toBe('node_modules/p/b.js');
+    expect(await entryOf({ exports }, files, 'node')).toBe('node_modules/p/n.js');
+  });
+
+  intended('D25', 'a condition outside the platform set is never taken', async () => {
+    // rn.js on both
+    const exports = { '.': { 'react-native': './rn.js', browser: './b.js', node: './n.js' } };
+    const files = { 'rn.js': '', 'b.js': '', 'n.js': '' };
+    expect(await entryOf({ exports }, files)).toBe('node_modules/p/b.js');
+    expect(await entryOf({ exports }, files, 'node')).toBe('node_modules/p/n.js');
+  });
+
+  intended('D25', 'require alone matches nothing, so main is read', async () => {
+    // c.cjs
+    const exports = { '.': { require: './c.cjs' } };
+    expect(await entryOf({ exports }, { 'c.cjs': '' })).toBe('node_modules/p/main.js');
+  });
+
+  intended('D25', "rxjs 7.8.2's root takes es2015 on browser and node on node", async () => {
+    // dist/esm/index.js on both
+    const exports = {
+      '.': {
+        types: './dist/types/index.d.ts',
+        node: './dist/cjs/index.js',
+        require: './dist/cjs/index.js',
+        es2015: './dist/esm/index.js',
+        default: './dist/esm5/index.js',
+      },
+    };
+    const files = { 'dist/cjs/index.js': '', 'dist/esm/index.js': '', 'dist/esm5/index.js': '' };
+    expect(await entryOf({ exports }, files)).toBe('node_modules/p/dist/esm/index.js');
+    expect(await entryOf({ exports }, files, 'node')).toBe('node_modules/p/dist/cjs/index.js');
+  });
+
+  intended('D25', 'es5 and esm are not es-year conditions', async () => {
+    // e.mjs
+    const exports = { '.': { es5: './5.js', esm: './e.mjs', default: './d.js' } };
+    const files = { '5.js': '', 'e.mjs': '', 'd.js': '' };
+    expect(await entryOf({ exports }, files)).toBe('node_modules/p/d.js');
+    expect(await entryOf({ exports }, files, 'node')).toBe('node_modules/p/d.js');
+  });
+
+  intended('D25', 'a browser entry reads the browser field before module', async () => {
+    // m.js
+    const manifest = { exports: undefined, browser: 'b.js', module: 'm.js' };
+    expect(await entryOf(manifest, { 'b.js': '', 'm.js': '' })).toBe('node_modules/p/b.js');
+  });
 });

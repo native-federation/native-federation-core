@@ -112,6 +112,64 @@ describe('resolvePackageInfo', () => {
     );
   });
 
+  // INTENDED_DIFFS.D25: 4.x never read the browser field and took './m.mjs'.
+  it('D25: takes a string browser field before module and main on a browser entry', () => {
+    const repo = repoWith(
+      { version: '1.0.0', browser: './b.js', module: './m.mjs', main: './c.js' },
+      { 'pkg/b.js': '' }
+    );
+    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')).toMatchObject({
+      esm: false,
+      entryPoint: path.join(nm('pkg'), './b.js'),
+    });
+    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'node'))?.entryPoint).toBe(
+      path.join(nm('pkg'), './m.mjs')
+    );
+  });
+
+  it('resolves an extensionless browser field the way a bundler does', () => {
+    const repo = repoWith(
+      { version: '1.0.0', browser: './dist/lib.umd', module: './m.mjs' },
+      { 'pkg/dist/lib.umd.js': '' }
+    );
+    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
+      nm('pkg/dist/lib.umd.js')
+    );
+  });
+
+  it('skips a browser field whose file is missing', () => {
+    const repo = repoWith({ version: '1.0.0', browser: './dist/lib.umd', module: './m.mjs' });
+    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
+      path.join(nm('pkg'), './m.mjs')
+    );
+  });
+
+  it('skips an empty browser field', () => {
+    const repo = repoWith({ version: '1.0.0', browser: '', module: './m.mjs' });
+    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
+      path.join(nm('pkg'), './m.mjs')
+    );
+  });
+
+  it('takes exports over the browser field', () => {
+    const repo = repoWith({ version: '1.0.0', exports: './e.js', browser: './b.js' });
+    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
+      path.join(nm('pkg'), './e.js')
+    );
+  });
+
+  // An object browser field replaces files inside the package; core does not remap.
+  it('ignores a browser field that is an object', () => {
+    const repo = repoWith({
+      version: '1.0.0',
+      browser: { './c.js': './b.js' },
+      module: './m.mjs',
+    });
+    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
+      path.join(nm('pkg'), './m.mjs')
+    );
+  });
+
   it('falls back to the top-level module field', () => {
     const repo = repoWith({ version: '2.0.0', module: './dist/index.mjs' });
     const info = resolvePackageInfo(repo, 'pkg', WS, 'browser');
@@ -141,7 +199,6 @@ describe('resolvePackageInfo', () => {
     expect(info).toMatchObject({ entryPoint: nm('pkg/index.js') });
   });
 
-  // Secondary entry points without exports, strategies 3 to 8 of the chain.
   describe('for a secondary entry point', () => {
     const resolveSub = (files: Record<string, string>) =>
       resolvePackageInfo(repoWith({ version: '7.0.0' }, files), 'pkg/sub', WS, 'browser');
@@ -157,6 +214,15 @@ describe('resolvePackageInfo', () => {
         esm: true,
         entryPoint: path.join(nm('pkg/sub'), './s.mjs'),
       });
+    });
+
+    it("D25: takes the subpath's own browser field before its module", () => {
+      expect(
+        resolveSub({
+          'pkg/sub/package.json': '{"browser":"./b.js","module":"./s.mjs"}',
+          'pkg/sub/b.js': '',
+        })
+      ).toMatchObject({ esm: false, entryPoint: path.join(nm('pkg/sub'), './b.js') });
     });
 
     it("prefers index.mjs over the subpath's main", () => {

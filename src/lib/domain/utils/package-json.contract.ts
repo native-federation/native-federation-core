@@ -8,6 +8,7 @@ export interface PackageInfo {
 export interface PartialPackageJson {
   module: string;
   main: string;
+  browser?: string | Record<string, string | false>;
 }
 
 export type VersionMap = Record<string, string>;

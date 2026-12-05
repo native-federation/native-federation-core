@@ -49,7 +49,7 @@ describe('findOptimalExport', () => {
     expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './index.js'));
   });
 
-  it('prefers an ESM condition and marks the result esm', () => {
+  it('skips require and marks an import result esm', () => {
     const result = findOptimalExport({ require: './cjs.js', import: './esm.js' }, info, 'browser');
     expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './esm.js'));
     expect(asExported(result)?.esm).toBe(true);
@@ -60,8 +60,7 @@ describe('findOptimalExport', () => {
     expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './d.js'));
   });
 
-  // Before the platform narrowing the browser entry took './n.js', the first non-types key.
-  it("falls back to the first non-types key, skipping the other platform's", () => {
+  it("takes its own platform's condition, skipping types and the other platform's", () => {
     const target = { types: './t.d.ts', node: './n.js', browser: './b.js' };
     expect(asExported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
       path.join('/pkg', './b.js')
@@ -90,7 +89,6 @@ describe('findOptimalExport', () => {
     );
   });
 
-  // The ESM key is not tried a second time as the first other key; Node takes './b.js' too.
   it('moves past an ESM condition that resolves nothing to the next key', () => {
     const target = { import: { node: './n.mjs' }, browser: './b.js' };
     expect(findOptimalExport(target, info, 'browser')).toMatchObject({
@@ -107,43 +105,25 @@ describe('findOptimalExport', () => {
     expect(findOptimalExport({ browser: './b.js' }, info, 'node')).toBeUndefined();
   });
 
-  it('prefers default over a platform key listed before it', () => {
+  it("takes default after the other platform's condition", () => {
     const result = findOptimalExport({ node: './n.js', default: './d.js' }, info, 'browser');
     expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './d.js'));
   });
 
-  // Core has no set of active conditions: a custom key or `require` is taken when nothing
-  // better resolves, where Node takes the platform key or nothing.
-  it('takes an unknown condition listed first over a platform key', () => {
-    const target = { 'react-native': './rn.js', browser: './b.js', node: './n.js' };
-    expect(asExported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
-      path.join('/pkg', './rn.js')
-    );
-    expect(asExported(findOptimalExport(target, info, 'node'))?.entryPoint).toBe(
-      path.join('/pkg', './rn.js')
-    );
+  it('matches nothing when only require is listed', () => {
+    expect(findOptimalExport({ require: './c.cjs' }, info, 'browser')).toBeUndefined();
+    expect(findOptimalExport({ require: './c.cjs' }, info, 'node')).toBeUndefined();
   });
 
-  it('takes require when nothing else is listed, and marks the result not esm', () => {
-    const result = findOptimalExport({ require: './c.cjs' }, { ...info, esm: true }, 'browser');
-    expect(result).toMatchObject({ entryPoint: path.join('/pkg', './c.cjs'), esm: false });
-  });
-
-  // Node throws ERR_INVALID_PACKAGE_CONFIG on a numeric key; core reads it as a condition name.
-  it('reads a numeric key as a condition name', () => {
+  // Node throws ERR_INVALID_PACKAGE_CONFIG on a numeric key; core never matches it.
+  it('matches nothing under a numeric key', () => {
     const target = { 0: './zero.js' } as unknown as ExportEntry;
-    expect(asExported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
-      path.join('/pkg', './zero.js')
-    );
+    expect(findOptimalExport(target, info, 'browser')).toBeUndefined();
   });
 
-  it('takes the first non-types key when it names no platform', () => {
-    const result = findOptimalExport(
-      { types: './t.d.ts', worker: './w.js', node: './n.js' },
-      info,
-      'browser'
-    );
-    expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './w.js'));
+  it('matches nothing when only conditions outside the set are listed', () => {
+    const target = { types: './t.d.ts', worker: './w.js', node: './n.js' };
+    expect(findOptimalExport(target, info, 'browser')).toBeUndefined();
   });
 
   it('applies the same order inside a nested ESM condition', () => {
@@ -158,6 +138,81 @@ describe('findOptimalExport', () => {
   it('resolves the first element of an array target', () => {
     const result = findOptimalExport(['./first.js', './second.js'], info, 'browser');
     expect(asExported(result)?.entryPoint).toBe(path.join('/pkg', './first.js'));
+  });
+});
+
+// INTENDED_DIFFS.D25: 4.x took an ESM key wherever it was listed, then `default`, then the first
+// key that was not `types` or the other platform's. Each row's 4.x pick is in its comment; the
+// characterisation rows for D25 pin the rest.
+describe('D25: findOptimalExport takes the first listed condition of the platform set', () => {
+  it.each([
+    {
+      // 4.x: the same
+      title: 'development and production before default',
+      target: { development: './dev.js', production: './prod.js', default: './d.js' },
+      browser: 'd.js',
+      node: 'd.js',
+    },
+    {
+      // 4.x: s.mjs, module-sync being an ESM key
+      title: 'module-sync before default',
+      target: { 'module-sync': './s.mjs', default: './d.js' },
+      browser: 'd.js',
+      node: 'd.js',
+    },
+    {
+      // 4.x: i.mjs
+      title: 'a platform condition holding import, before import',
+      target: { browser: { import: './bi.mjs' }, node: { import: './ni.mjs' }, import: './i.mjs' },
+      browser: 'bi.mjs',
+      node: 'ni.mjs',
+    },
+    {
+      // 4.x: the same
+      title: 'module before import',
+      target: { module: './m.mjs', import: './i.mjs' },
+      browser: 'm.mjs',
+      node: 'm.mjs',
+    },
+    {
+      // 4.x: the same
+      title: 'an es-year condition before default',
+      target: { es2020: './e.mjs', default: './d.js' },
+      browser: 'e.mjs',
+      node: 'e.mjs',
+    },
+    {
+      // 4.x: d.js, esnext not being an ESM key
+      title: 'esnext before default',
+      target: { esnext: './e.mjs', default: './d.js' },
+      browser: 'e.mjs',
+      node: 'e.mjs',
+    },
+    {
+      // 4.x: e.mjs, esm being an ESM key
+      title: 'es5 and esm before default',
+      target: { es5: './5.js', esm: './e.mjs', default: './d.js' },
+      browser: 'd.js',
+      node: 'd.js',
+    },
+  ])('$title', ({ target, browser, node }) => {
+    expect(asExported(findOptimalExport(target, info, 'browser'))?.entryPoint).toBe(
+      path.join('/pkg', browser)
+    );
+    expect(asExported(findOptimalExport(target, info, 'node'))?.entryPoint).toBe(
+      path.join('/pkg', node)
+    );
+  });
+
+  it('marks a module, import or es-year result esm, and a platform or default result by the package', () => {
+    expect(findOptimalExport({ module: './m.js' }, info, 'browser')).toMatchObject({ esm: true });
+    expect(findOptimalExport({ es2015: './e.js' }, info, 'node')).toMatchObject({ esm: true });
+    expect(findOptimalExport({ browser: './b.js' }, info, 'browser')).toMatchObject({
+      esm: false,
+    });
+    expect(findOptimalExport({ browser: { import: './b.mjs' } }, info, 'browser')).toMatchObject({
+      esm: true,
+    });
   });
 });
 
@@ -249,7 +304,7 @@ describe('findOptimalExport with a null target', () => {
     expect(findOptimalExport(target, info, 'browser')).toBe(NOT_EXPORTED);
   });
 
-  // Here the other-platform filter, not the ESM key, leaves nothing before default: null.
+  // Here the platform set, not a nested condition, leaves nothing before default: null.
   it('is not exported on the platform whose key is missing before default: null', () => {
     expect(findOptimalExport({ browser: './b.js', default: null }, info, 'node')).toBe(
       NOT_EXPORTED

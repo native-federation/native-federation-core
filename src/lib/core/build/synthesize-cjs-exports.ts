@@ -7,6 +7,7 @@ import {
   planCjsWrap,
   buildSyntheticCjsEntry,
   isEsmInteropError,
+  type CjsWrapPlan,
 } from '../../utils/package/cjs-named-exports.js';
 
 /** Evaluates a module at build time (Node `require`) and returns its value, or throws. */
@@ -58,7 +59,7 @@ export function synthesizeCjsNamedExportsEntry(
   });
   if (!candidate) return null;
 
-  let plan: { wrap: boolean; keys: string[] };
+  let plan: CjsWrapPlan;
   try {
     plan = planCjsWrap(evaluateModule(entryPoint));
   } catch (err) {
@@ -81,6 +82,6 @@ export function synthesizeCjsNamedExportsEntry(
   // Name the synthetic entry after `outName` (version + entry + config hash) so two shared
   // packages whose names normalize to the same identifier can't clobber each other's entry.
   const syntheticPath = path.join(dir, outName);
-  io.writeText(syntheticPath, buildSyntheticCjsEntry(entryPoint, plan.keys));
+  io.writeText(syntheticPath, buildSyntheticCjsEntry(entryPoint, plan));
   return syntheticPath;
 }

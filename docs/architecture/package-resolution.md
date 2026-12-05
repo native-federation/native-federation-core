@@ -34,20 +34,24 @@ listed under [Differences from Node](#differences-from-node).
 `resolvePackageInfo` tries these in order (`STRATEGIES`), and the first that returns a file wins:
 
 1. The root `package.json` `exports`, as the rest of this page describes.
-2. The root `module`, for `.` only.
-3. `module` of the subpath's own `package.json` (`<package>/<subpath>/package.json`).
-4. `<subpath>/index.mjs`.
-5. `main` of the subpath's own `package.json`.
-6. `<subpath>/index.js`, then `<subpath>.js`, then `<subpath>.mjs`.
+2. On a browser entry, a string `browser` field of the subpath's own `package.json`
+   (`<package>/<subpath>/package.json`, the root's for `.`). The path as written, else with `.js`,
+   `.mjs` or `.cjs` appended; when none of those files exists, the chain moves on.
+3. The root `module`, for `.` only.
+4. `module` of the subpath's own `package.json`.
+5. `<subpath>/index.mjs`.
+6. `main` of the subpath's own `package.json`.
+7. `<subpath>/index.js`, then `<subpath>.js`, then `<subpath>.mjs`.
 
 A strategy that finds nothing hands over to the next one. "Not exported" (see
 [Not exported](#not-exported)) ends the chain: core never falls back to `module`, `main` or a
-conventional file for an entry point the package blocks. Steps 2 to 6 exist for packages without
-`exports`, or without a key for the subpath (see [Limits](#limits)).
+conventional file for an entry point the package blocks. Steps 2 to 7 exist for packages without
+`exports`, or without a key for the subpath (see [Limits](#limits)), and read the fields a bundler
+reads for the platform, `browser` before `module` before `main`. An object `browser` field, which
+replaces files inside the package, is not read.
 
-The result's `esm` flag comes from the condition when it names a format (`import` true, `require`
-false), is true for a `module` field or an `index.mjs`, and otherwise follows the package's
-`"type"`.
+The result's `esm` flag is true under an `import`, `module` or es-year condition, for a `module`
+field or an `index.mjs`, and otherwise follows the package's `"type"`.
 
 ### Exports sugar
 
@@ -88,34 +92,37 @@ false), is true for a `module` field or an `index.mjs`, and otherwise follows th
   [`resolve.js`][node-target]; [spec][node-algo] `PACKAGE_TARGET_RESOLVE`).
 - **`null`.** Not exported, at the subpath or under the condition that wins
   ([Node: subpath exports][node-subpath]).
-- **Conditions object.** See [Conditions](#conditions). When the walk resolves nothing and the
-  object has `default: null`, the entry point is not exported. Otherwise nothing resolved, and the
-  chain moves on to `module`.
+- **Conditions object.** See [Conditions](#conditions). When no condition matches, nothing
+  resolved, and the chain moves on to the `browser` field or `module`.
 - **Any other value** (a number, a boolean) is invalid and not exported. Node rejects it too.
 
 ### Conditions
 
-Core picks one key of a conditions object in its own order:
+Core reads a conditions object as Node does ([Node: conditional exports][node-conditions],
+`resolvePackageTarget` in [`resolve.js`][node-target]): it walks the keys in the order the package
+lists them and takes the first that is in the platform's set (`PLATFORM_CONDITIONS` and `ES_YEAR`
+in `src/lib/utils/package/exports-resolver.ts`):
 
-1. The first ESM key (`import`, `module-sync`, `module`, `esm`, `es20xx`; `isESMExport` in
-   `src/lib/utils/package/esm-detection.ts`). If no key under it matches, the walk goes on to
-   step 2.
-2. `default`, when it is set.
-3. Otherwise the first key that is not `types`, not the other platform's key, and not the ESM key
-   step 1 tried.
+| Platform  | Conditions                                         |
+| --------- | -------------------------------------------------- |
+| `browser` | `browser`, `import`, `module`, `default`, es-years |
+| `node`    | `node`, `import`, `module`, `default`, es-years    |
 
-Inside a key that names a format (an ESM key, or `require`, `cjs`, `commonjs`), step 1 is skipped.
-
-Node walks the keys in the order the package lists them and takes the first that is `default` or
-in its set of active conditions ([Node: conditional exports][node-conditions],
-`resolvePackageTarget` in [`resolve.js`][node-target]). A condition outside that set, such as
-`react-native` or `worker`, is never taken. See [Differences from Node](#differences-from-node) for where the two orders give
-different files.
+- An es-year is a key matching `/^es(20\d\d|next)$/`: `es2015`, `es2020`, `esnext`, not `es5` or
+  `esm`. rxjs 7 lists `es2015` before `default` (`dist/esm5`), so a browser entry takes `dist/esm`;
+  on `node` its `node` key comes first and gives `dist/cjs`.
+- A key outside the set is never taken: `types`, `require`, `react-native`, `worker`,
+  `development`, `production`, `module-sync`, `esm`, `es5`.
+- A condition whose value is a nested conditions object, or an array, is walked the same way. When
+  it resolves nothing, the walk goes on with the next key. When it resolves to `null` or an
+  invalid target, the entry point is not exported: `default: null` blocks it when no key before
+  it matched.
 
 ### Platform
 
-- The platform is `browser` or `node`. A browser entry never takes a `node` key, and a node entry
-  never takes a `browser` key ([Node: community conditions][node-community]).
+- The platform is `browser` or `node`, and picks the condition set
+  ([Node: community conditions][node-community]). Only a browser entry reads the `browser`
+  field.
 - A shared bundle resolves its packages with its own `platform` (`bundleSharedCore` passes
   `buildOptions.platform`).
 - The unused-dependency scan (`addTransientDeps` in `src/lib/config/get-used-dependencies.ts`)
@@ -180,9 +187,13 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
 | `{ "import": { "node": "./in.mjs", "browser": "./ib.mjs" } }`          | `.`            | `ib.mjs` / `in.mjs`  | same                 |
 | `{ "import": { "node": "./in.mjs" }, "browser": "./b.js" }`            | `.`            | `b.js` / `in.mjs`    | same                 |
 | `{ "browser": "./b.js", "default": null }`                             | `.`            | `b.js` / not exp.    | same                 |
-| `{ "default": "./d.js", "import": "./e.mjs" }`                         | `.`            | `e.mjs`              | `d.js`               |
-| `{ "node": "./n.js", "browser": "./b.js", "default": "./d.js" }`       | `.`            | `d.js`               | `b.js` / `n.js`      |
-| `{ "react-native": "./rn.js", "browser": "./b.js", "node": "./n.js" }` | `.`            | `rn.js`              | `b.js` / `n.js`      |
+| `{ "default": "./d.js", "import": "./e.mjs" }`                         | `.`            | `d.js`               | same                 |
+| `{ "node": "./n.js", "browser": "./b.js", "default": "./d.js" }`       | `.`            | `b.js` / `n.js`      | same                 |
+| `{ "react-native": "./rn.js", "browser": "./b.js", "node": "./n.js" }` | `.`            | `b.js` / `n.js`      | same                 |
+| `{ "module-sync": "./s.mjs", "default": "./d.js" }`                    | `.`            | `d.js`               | `d.js` / `s.mjs`     |
+| `{ "module": "./m.mjs", "default": "./d.js" }`                         | `.`            | `m.mjs`              | `d.js`               |
+| `{ "es2015": "./e.js", "default": "./d.js" }`                          | `.`            | `e.js`               | `d.js`               |
+| `{ "require": "./c.cjs" }`                                             | `.`            | fallback             | not exported         |
 | `{ ".": "./m.js" }`                                                    | `./other`      | fallback             | not exported         |
 | `{ "types": "./t.d.ts" }`                                              | `.`            | fallback             | not exported         |
 
@@ -196,6 +207,10 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
   What that copy imports is kept, and only that.
 - Each platform has its own shared bundle, so each reads its own platform's file. The scan reads
   the same file the bundle will, so it keeps the imports that file really has.
+- The condition sets are the ones a bundler uses for an ES module import on that platform, so the
+  shared bundle holds the file the app's own import of the package resolves to. A key the package
+  lists first is the one its author prefers, `default` included. The es-years are there because
+  Angular's build adds `es2015` and `es2020` for rxjs 7, whose `default` is an ES5 build.
 
 ## Rejected
 
@@ -206,6 +221,12 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
   package author kept private, and the app could not import it under that name either.
 - Taking any condition key without regard to the platform: a browser bundle could hold the `node`
   build, and the scan would read imports the browser file does not have.
+- An ESM key wherever it is listed, then `default`, then the first key that is not `types` or the
+  other platform's (4.x): `default` listed before `import`, `browser` nested under `import` next to
+  a `default`, or a `browser` key after `react-native` picked another file than the bundler, and a
+  package with only `require` or a custom condition had that file shared.
+- `development` or `production` in the set: one shared bundle serves both builds, and the set would
+  follow a mode core does not know.
 - Looking up every package from the workspace root only: under an isolated install a dependency of
   a dependency is not installed there, so its imports were never scanned, and a shared package
   only it imports was pruned while the bundle still imported it.
@@ -222,26 +243,24 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
 
 Each line is a place where core deliberately does not do what Node does.
 
-- **Condition order.** Core prefers an ESM key wherever it is listed, then `default`, then the
-  first other key; Node takes the first listed key in its active set. The shared bundle is served
-  as an ES module, and a package's ESM build needs no CommonJS interop
-  (`src/lib/utils/package/cjs-named-exports.ts`). Core has no set of active conditions, only a
-  platform (see the next line), so the rest of the order is kept as it was, and existing builds
-  keep their entry file. Pinned by "prefers default over a platform key listed before it" in
-  `exports-resolver.spec.ts`. Source: [conditional exports][node-conditions],
-  `resolvePackageTarget` in [`resolve.js`][node-target].
-- **Unknown conditions.** When no ESM key or `default` resolves, core takes the first key that is
-  not `types` or the other platform, also one outside Node's active set (`react-native`, `worker`,
-  or `require` for an import). The conditions follow from `platform` alone, and an adapter cannot
-  add its own, so core cannot tell an active custom condition from an inactive one. Source:
+- **Condition set.** Core's set is fixed per platform. It has `module` and the es-years, which Node
+  does not read, and not `module-sync`, `require` or a custom condition, which Node or a bundler may
+  activate. An adapter cannot add conditions until one asks. Source:
   [community conditions][node-community].
+- **`browser` field.** A browser entry reads a string `browser` field before `module` and `main`,
+  as a bundler does for the browser; Node reads neither `browser` nor `module`. That field often
+  names a UMD or CommonJS build, whose names core reads by evaluating it in Node at build time
+  (`synthesizeCjsNamedExportsEntry` in `src/lib/core/build/synthesize-cjs-exports.ts`). json5 and
+  big.js are shared from their UMD build instead of their `.mjs`. joi's browser build throws in
+  Node, so joi is shared with a default export only and `import { object } from 'joi'` fails. Pin
+  the file with `packageInfo` in `share()`.
 - **Unlisted subpath.** A subpath the `exports` map has no key for, a `types`-only object, or a
   conditions object that resolves nothing falls back to `module`, `main` or a conventional file;
   Node throws `ERR_PACKAGE_PATH_NOT_EXPORTED` ([spec][node-algo] `PACKAGE_EXPORTS_RESOLVE` step 4).
-  Steps 2 to 6 of the chain read packages without `exports` too, and blocking the fallback would
-  drop entry points that builds share today. Only the four cases under
-  [Target selection](#target-selection) block: a `null` target, an invalid target, an array where
-  no element resolves, and a conditions object with `default: null` that resolves nothing.
+  Steps 2 to 7 of the chain read packages without `exports` too, and blocking the fallback would
+  drop entry points that builds share today. Only the cases under
+  [Target selection](#target-selection) block: a `null` target or an invalid one, also under the
+  condition that wins, and an array where no element resolves.
 - **No existence check.** Core never checks that the target file exists. Node does not either while
   resolving `exports`; it fails later, in `finalizeResolution` ([`resolve.js`][node-finalize]).
   In core a missing file fails when the adapter bundles it.
@@ -254,10 +273,11 @@ Each line is a place where core deliberately does not do what Node does.
   package, so the check has nothing to guard. Source: `invalidSegmentRegEx` in
   [`resolve.js`][node-target-string].
 - **Malformed `exports`.** An object that mixes `.` keys with condition keys is read as a subpath
-  map, and a numeric key as a condition name; Node throws `ERR_INVALID_PACKAGE_CONFIG` for both.
-  The bundler reports such a package itself. Source: [spec][node-algo] `PACKAGE_EXPORTS_RESOLVE`
-  step 1 and `isConditionalExportsMainSugar` in [`resolve.js`][node-sugar-impl] for mixed keys;
-  `isArrayIndex` in `resolvePackageTarget` ([`resolve.js`][node-target]) for a numeric key.
+  map, and a numeric key matches no condition, so the chain falls back; Node throws
+  `ERR_INVALID_PACKAGE_CONFIG` for both. The bundler reports such a package itself. Source:
+  [spec][node-algo] `PACKAGE_EXPORTS_RESOLVE` step 1 and `isConditionalExportsMainSugar` in
+  [`resolve.js`][node-sugar-impl] for mixed keys; `isArrayIndex` in `resolvePackageTarget`
+  ([`resolve.js`][node-target]) for a numeric key.
 - **Workspace-root fallback.** When the importer sees no install of a package that is not shared,
   the scan reads the one at the workspace root; Node looks only in the importer's own ancestors
   ([spec][node-algo] `PACKAGE_RESOLVE` step 10). A linked checkout outside the workspace can import
@@ -286,12 +306,14 @@ Each line is a place where core deliberately does not do what Node does.
 Enforced by: `src/lib/utils/package/exports-resolver.spec.ts`,
 `src/lib/utils/package/entry-point-resolver.spec.ts`, `src/lib/utils/package/package-info.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/core/build/bundle-shared.spec.ts`,
-`src/lib/config/with-native-federation.spec.ts`
+`src/lib/config/with-native-federation.spec.ts`, `src/lib/core/characterisation.spec.ts` (D25)
 Issues: core#263, core#264
 History: first matching key in listed order, no platform condition, `null` falling back to `main`
 → core#264 Node's key order and target rules, a condition per platform; every package the scan
 follows looked up from the workspace root → core#265 looked up from its importer, a key of `shared`
-from the workspace root
+from the workspace root; an ESM condition first, then `default`, then the first other key, no
+`browser` field → 5.0 conditions in the package's order against a set per platform with the
+es-years, a string `browser` field on a browser entry
 Related: [Shared packages](shared-packages.md), [Published imports](published-imports.md)
 
 [node-exports]: https://nodejs.org/api/packages.html#package-entry-points
