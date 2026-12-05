@@ -40,7 +40,9 @@ const STRATEGIES: Strategy[] = [
     return findOptimalExport(entry, base(ctx, ctx.mainPkgPath, ctx.esm), ctx.platform) ?? null;
   },
   ctx =>
-    ctx.platform === 'browser' && typeof ctx.secondaryPkgJson?.browser === 'string'
+    ctx.platform === 'browser' &&
+    typeof ctx.secondaryPkgJson?.browser === 'string' &&
+    ctx.secondaryPkgJson.browser
       ? base(ctx, path.join(ctx.secondaryPkgPath, ctx.secondaryPkgJson.browser), ctx.esm)
       : null,
   ctx =>

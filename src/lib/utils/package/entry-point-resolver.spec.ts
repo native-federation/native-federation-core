@@ -129,6 +129,13 @@ describe('resolvePackageInfo', () => {
     );
   });
 
+  it('skips an empty browser field', () => {
+    const repo = repoWith({ version: '1.0.0', browser: '', module: './m.mjs' });
+    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
+      path.join(nm('pkg'), './m.mjs')
+    );
+  });
+
   it('takes exports over the browser field', () => {
     const repo = repoWith({ version: '1.0.0', exports: './e.js', browser: './b.js' });
     expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
