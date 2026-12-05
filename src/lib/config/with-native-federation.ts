@@ -68,7 +68,7 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
       denseChunking: true,
       denseExternals: true,
       integrityHashes: config.features?.integrityHashes ?? false,
-      strictImports: config.features?.strictImports ?? false,
+      strictImports: config.features?.strictImports ?? true,
     },
     ...(config.shareScope && { shareScope: config.shareScope }),
     ...(config.platform && { platform: config.platform }),
