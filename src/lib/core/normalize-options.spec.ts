@@ -37,6 +37,7 @@ import type {
 } from '../domain/core/providers.contract.js';
 import type { SharedInfo } from '../domain/core/federation-info.contract.js';
 import { addExternalsToCache } from './cache/federation-cache.js';
+import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import {
   getConfigContext,
   usePackageJson,
@@ -1095,6 +1096,46 @@ describe('adapter externals', () => {
 
     expect(config.externals).toEqual(['host-sdk', 'dev-client']);
     expect(getExternals(config)).toContain('dev-client');
+  });
+
+  // The exposed entry imports `dev-client`, whose package imports `only-dev`; only `only-dev` is
+  // shared.
+  async function walkThroughDevClient() {
+    const installed = (name: string, index: string) =>
+      io
+        .setFile(
+          path.join('/ws/node_modules', name, 'package.json'),
+          JSON.stringify({ name, version: '1.0.0', type: 'module', exports: { '.': './index.js' } })
+        )
+        .setFile(path.join('/ws/node_modules', name, 'index.js'), index);
+    const io = createMemoryIo().setFile(CONFIG_PATH, '').setFile(ENTRY, '');
+    installed('dev-client', "import 'only-dev';");
+    installed('only-dev', '');
+    const edges: Record<string, string> = {
+      [ENTRY]: 'dev-client',
+      [path.join('/ws/node_modules/dev-client/index.js')]: 'only-dev',
+    };
+    const navigator = async (ctx: ProviderContext): Promise<ModuleNavigator> => ({
+      ...(await typescriptFactories(io).navigator(ctx)),
+      imports: file =>
+        edges[file] ? [{ specifier: edges[file], file: null, kind: 'value' as const }] : [],
+    });
+    vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+    const config = makeConfig({
+      shared: { 'only-dev': {} as NormalizedExternalConfig },
+      features: { ...makeConfig().features, ignoreUnusedDeps: true },
+    });
+    return normalizeFederationOptionsCore(
+      { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
+      { ...baseOptions, cacheRoot, navigator },
+      adapter(['dev-client'])
+    );
+  }
+
+  it('do not stop the walk', async () => {
+    const { config } = await walkThroughDevClient();
+
+    expect(Object.keys(config.shared)).toEqual(['only-dev']);
   });
 
   it('are not reported by the bare import check', async () => {
