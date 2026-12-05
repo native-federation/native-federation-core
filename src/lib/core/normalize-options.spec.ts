@@ -1382,6 +1382,7 @@ describe('providers', () => {
       workspaceRoot: '/ws',
       aliasSource: path.join('/ws', 'tsconfig.json'),
       tsConfig: null,
+      platform: 'browser',
     });
   });
 
@@ -1395,7 +1396,16 @@ describe('providers', () => {
       workspaceRoot: '/ws',
       aliasSource: tsConfig,
       tsConfig,
+      platform: 'browser',
     });
+  });
+
+  it("hands the config's platform over", async () => {
+    const io = withAliases(createMemoryIo(), UI);
+    const providers = typescriptFactories(io);
+    const navigator = vi.fn(providers.navigator);
+    await normalizeWith(io, { platform: 'node' }, { ...providers, navigator });
+    expect(navigator).toHaveBeenCalledWith(expect.objectContaining({ platform: 'node' }));
   });
 
   it('keeps the factories out of the options and leaves the instances on the cache', async () => {

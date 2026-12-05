@@ -16,6 +16,7 @@ import {
 } from './__test-helpers__/canned-navigator.js';
 import { typescriptInstances } from '../typescript/__test-helpers__/typescript-providers.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+import type { ImportEdge } from '../domain/core/providers.contract.js';
 import { TWO_KEY_ORDERS } from './__test-helpers__/two-keys.js';
 
 // sheriff's ProjectData, as the 4.x rows canned it.
@@ -671,6 +672,48 @@ describe('getUsedDependenciesFactoryCore', () => {
       );
     });
 
+    // The compile drops a type import, so neither row below ever reaches the browser (D39).
+    const typeEdge = (specifier: string, file: string): ImportEdge => ({
+      specifier,
+      file: path.join('/ws', file),
+      kind: 'type',
+    });
+
+    it('D39: does not report a type-only subpath import a mapping makes', () => {
+      const deps = kitFixture({});
+      deps.navigator = cannedNavigator(
+        deps.navigator,
+        new Map([
+          [
+            path.join('/ws', 'libs/internal/src/kit/index.ts'),
+            [
+              typeEdge(
+                '@internal/kit/sub/widget.component',
+                'libs/internal/src/kit/sub/widget.component.ts'
+              ),
+            ],
+          ],
+        ])
+      );
+
+      expect(run(deps).mappingImports).toEqual(new Map());
+    });
+
+    it('D39: does not keep a mapping reached only by a type edge', () => {
+      const deps = kitFixture({});
+      deps.navigator = cannedNavigator(
+        deps.navigator,
+        new Map([
+          [
+            path.join('/ws', 'src/main.ts'),
+            [typeEdge('@internal/kit', 'libs/internal/src/kit/index.ts')],
+          ],
+        ])
+      );
+
+      expect(run(deps).internal).toEqual({});
+    });
+
     it('does not report imports from outside a mapping', () => {
       const used = run(kitFixture({ 'libs/internal/src/kit/kit.module.ts': ['./kit.module'] }));
 
@@ -868,14 +911,42 @@ describe('getUsedDependenciesFactoryCore', () => {
         exposes: { './Comp': { file: 'src/missing' } },
         sharedMappings: {},
       })
-    ).toThrow(/Entry point 'src\/missing' does not exist/);
+    ).toThrow(/Entry point 'src\/missing' \(exposes\) does not exist/);
   });
 
-  it('throws when neither exposes nor fallback entry points are available', () => {
+  it('throws when neither exposes nor adapter entry points are available', () => {
     const deps = makeDeps({} as ProjectData);
     expect(() => getUsedDependenciesFactoryCore(deps, '/ws')({ sharedMappings: {} })).toThrow(
-      /missing an entryPoint/
+      /expose a module in the federation config, or pass the adapter option `entryPoints`/
     );
+  });
+
+  it('walks the adapter entry points next to exposes', () => {
+    const deps = makeDeps({
+      'src/comp.ts': { imports: [], externalLibraries: ['a'], unresolvedImports: [] },
+      'src/other.ts': { imports: [], externalLibraries: ['b'], unresolvedImports: [] },
+    } as unknown as ProjectData);
+
+    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/other.ts'])({
+      exposes: { './Comp': { file: 'src/comp.ts' } },
+      sharedMappings: {},
+    });
+
+    expect([...used.external]).toEqual(['a', 'b']);
+  });
+
+  // An adapter that guesses its entry file must hear about a wrong guess, exposes or not.
+  it('names the adapter option when an entry point next to exposes does not exist', () => {
+    const deps = makeDeps({
+      'src/comp.ts': { imports: [], externalLibraries: [], unresolvedImports: [] },
+    } as unknown as ProjectData);
+
+    expect(() =>
+      getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+        exposes: { './Comp': { file: 'src/comp.ts' } },
+        sharedMappings: {},
+      })
+    ).toThrow("Entry point 'src/main.ts' (adapter option `entryPoints`) does not exist");
   });
 });
 

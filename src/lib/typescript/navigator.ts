@@ -10,6 +10,7 @@ import type {
 } from '../domain/core/providers.contract.js';
 import { BASE_OPTIONS, compilerHost, readOrUndefined } from './host.js';
 import { readAliases, readCompilerOptions } from './tsconfig.js';
+import { findOptimalExport, resolveExportsEntry } from '../utils/package/exports-resolver.js';
 
 // Loaded, not compiled: a query (`?raw`) is the bundler's, so it is dropped before the test.
 const ASSET =
@@ -68,6 +69,23 @@ function jsxImportSource(text: string): string | undefined {
   return undefined;
 }
 
+// Whether a `types` condition of an `exports` entry names the file.
+function typesNamed(entry: unknown, file: string, dir: string, underTypes = false): boolean {
+  if (typeof entry === 'string') return underTypes && path.join(dir, entry) === file;
+  if (!entry || typeof entry !== 'object') return false;
+  return Object.entries(entry).some(([key, value]) =>
+    typesNamed(value, file, dir, underTypes || key === 'types')
+  );
+}
+
+function nearestPackageJson(io: FileReaderPort, dir: string): string | undefined {
+  for (let current = dir; ; current = path.dirname(current)) {
+    const candidate = path.join(current, 'package.json');
+    if (io.isFile(candidate)) return candidate;
+    if (path.dirname(current) === current) return undefined;
+  }
+}
+
 const isTypeScript = (file: string) => /\.[mc]?tsx?$/.test(file) && !DECLARATION.test(file);
 
 const isJsx = (node: ts.Node) =>
@@ -80,7 +98,8 @@ function namedTypesOnly(
   return !!elements && elements.length > 0 && elements.every(e => e.isTypeOnly);
 }
 
-// Under `verbatimModuleSyntax` an import is dropped only when written `import type`.
+// Under `verbatimModuleSyntax`, or `importsNotUsedAsValues` `preserve` or `error` before
+// TypeScript 5.5 (later versions ignore it), an import is dropped only when written `import type`.
 function edgeOf(
   node: ts.Node,
   verbatim: boolean
@@ -148,7 +167,11 @@ export function createTypescriptNavigator(
     ? readAliases(io, ctx.aliasSource, ctx.aliasSource === optionsFile ? resolution : undefined)
     : {};
   const injected = injectedImports(compilerOptions);
-  const verbatim = !!compilerOptions.verbatimModuleSyntax;
+  const verbatim =
+    !!compilerOptions.verbatimModuleSyntax ||
+    (/^5\.[0-4]$/.test(ts.versionMajorMinor) &&
+      (compilerOptions.importsNotUsedAsValues ?? ts.ImportsNotUsedAsValues.Remove) !==
+        ts.ImportsNotUsedAsValues.Remove);
   // A bare specifier resolves as the compile resolves it (`baseUrl`, package.json `imports`), with
   // the scope's aliases for `paths`; BASE_OPTIONS keeps every file kind loadable.
   const bareOptions: ts.CompilerOptions = {
@@ -159,19 +182,60 @@ export function createTypescriptNavigator(
     noLib: true,
   };
   const host = compilerHost(io);
+  const platform = ctx.platform ?? 'browser';
+
+  // The script a package.json pairs with a declaration file, as a bundler resolves the subpath
+  // whose types name it: `exports` when present, else `module`, else `main`.
+  const packageScript = (declaration: string): string | undefined => {
+    const pkgJsonPath = nearestPackageJson(io, path.dirname(declaration));
+    const text = pkgJsonPath && readOrUndefined(io, pkgJsonPath);
+    if (!pkgJsonPath || !text) return undefined;
+    let pkg;
+    try {
+      pkg = JSON.parse(text);
+    } catch {
+      return undefined;
+    }
+    const dir = path.dirname(pkgJsonPath);
+    const types = pkg?.types ?? pkg?.typings;
+    const exports = pkg?.exports;
+    const subpaths =
+      exports && typeof exports === 'object' && Object.keys(exports).some(k => k.startsWith('.'))
+        ? exports
+        : { '.': exports };
+    const subpath =
+      typeof types === 'string' && path.join(dir, types) === declaration
+        ? '.'
+        : Object.keys(subpaths).find(
+            key => !key.includes('*') && typesNamed(subpaths[key], declaration, dir)
+          );
+    if (!subpath) return undefined;
+
+    let script: string | undefined;
+    if (exports !== undefined) {
+      const entry = resolveExportsEntry(exports, subpath);
+      const info = { entryPoint: dir, packageName: '', version: '', esm: true };
+      const found = entry === undefined ? undefined : findOptimalExport(entry, info, platform);
+      if (typeof found === 'object') script = found.entryPoint;
+    } else if (subpath === '.') {
+      const field = [pkg.module, pkg.main].find(value => typeof value === 'string' && value);
+      if (field) script = path.join(dir, field);
+    }
+    return script && !DECLARATION.test(script) && io.isFile(script) ? script : undefined;
+  };
 
   // A declaration file names a script it describes; the edge names the script, which is what runs.
   const scriptFor = (file: string): string => {
     const match = DECLARATION.exec(file);
     if (!match) return file;
     const script = file.slice(0, match.index) + `.${match[1]}js`;
-    return io.isFile(script) ? script : file;
+    return io.isFile(script) ? script : (packageScript(file) ?? file);
   };
 
   const resolve = (specifier: string, fromFile: string, scope: ResolveScope): string | null => {
     if (!isNonRelative(specifier)) {
       const resolved = ts.resolveModuleName(specifier, fromFile, BASE_OPTIONS, host).resolvedModule;
-      return resolved ? path.normalize(scriptFor(resolved.resolvedFileName)) : null;
+      return resolved ? path.normalize(scriptFor(path.normalize(resolved.resolvedFileName))) : null;
     }
     // No app tsconfig compiles an installed file, so its bare imports resolve as a package's.
     const base = isInstalled(fromFile) ? BASE_OPTIONS : bareOptions;

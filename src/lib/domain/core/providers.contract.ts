@@ -33,6 +33,8 @@ export interface ProviderContext {
    * injected imports).
    */
   tsConfig: string | null;
+  /** The config's `platform`: the conditions a package.json `exports` is read with, default `'browser'`. */
+  platform?: 'browser' | 'node';
 }
 
 // Members are properties, not methods, so implementers' parameters are checked strictly.
@@ -50,7 +52,8 @@ export interface ModuleNavigator {
    * Every specifier of the compiled file, in source order: `import()`, `require()`,
    * `import x = require()`, `/// <reference>` and assets included, and the imports the compiler
    * injects (`jsx-runtime`, `tslib`).
-   * An edge never names a `.d.ts` when a script sits beside it.
+   * An edge never names a `.d.ts` when a script sits beside it or its package.json exports one
+   * for it.
    */
   imports: (file: string, scope: ResolveScope) => readonly ImportEdge[];
 }

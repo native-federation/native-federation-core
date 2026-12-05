@@ -40,7 +40,8 @@
   scans only the files core built, and a declared package that only such a bundle imports would
   stay bare and be published nowhere. Core takes no such files yet, so starting files are the
   means; the input lands when an adapter asks, at the latest with declared externals. A bundle
-  built without core's externals is outside the rule.
+  built without core's externals is outside the rule. Every `entryPoints` file starts the walk,
+  next to the exposed modules; one that does not exist throws, naming the option.
 - `externalsCacheKey` is required: the adapter states what, besides core's own inputs, changes the
   bytes of a shared bundle (see [Shared cache](shared-cache.md)).
 - Core owns its cache. The adapter passes the folder as `cacheRoot` and never a cache object; core

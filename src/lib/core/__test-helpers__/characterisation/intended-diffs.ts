@@ -1,7 +1,7 @@
 // Planned changes to what core shares and publishes, each named by an id and today's behaviour
 // (`was`). The PR that makes a change updates the rows it touches and cites the id; any other change
 // to a characterisation snapshot is a bug. Prunes less is fine when cited, prunes more never is, but
-// for D33.
+// for D33 and D39.
 // Code sites are named by file and symbol, which survive line drift.
 export interface IntendedDiff {
   was: string;
@@ -21,7 +21,6 @@ export const INTENDED_DIFFS = {
   },
   D4: {
     was: 'adapter `entryPoints` scanned only without exposes (get-used-dependencies.ts getUsedDependenciesFactoryCore)',
-    rows: ['C9', 'C10'],
   },
   D5: {
     was: 'overrides bypass filter and skip (share-utils.ts shareAllCore)',
@@ -112,13 +111,16 @@ export const INTENDED_DIFFS = {
     was: "a barrel with `export * from '<package>'` is rewritten from the package's .d.ts (mapping-imports.ts createAnalysisSession)",
   },
   D32: {
-    was: "the workspace scan drops require(), `/// <reference types|path>` directives and the imports the compiler injects (tslib, <jsxImportSource>/jsx-runtime), and resolves through each entry's nearest tsconfig.json (sheriff)",
+    was: "the workspace scan drops require() and the imports the compiler injects (tslib, <jsxImportSource>/jsx-runtime), and resolves through each entry's nearest tsconfig.json (sheriff)",
   },
   D33: {
     was: "an asset specifier in a package file (`import 'pkg/x.css'`) marks a package shared with includeSecondaries: { keepAll: true } used (get-external-imports.ts getExternalImportsCore, remove-unused-deps.ts removeUnusedDeps)",
   },
   D37: {
     was: 'two alias keys on one target: the later key won and the earlier was never shared (mapped-paths.ts mapAliases)',
+  },
+  D39: {
+    was: 'type edges are followed and mark packages and mappings used (walk-imports.ts walkImports, packagesOf; get-used-dependencies.ts resolveUsedMappings)',
   },
   D40: {
     was: 'one specifier from two alias keys: the later key won, whatever TypeScript resolves (expand-mappings.ts expandOrDropWildcards, remove-unused-deps.ts keptMappings, get-used-dependencies.ts resolveUsedMappings)',

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
+import * as ts from 'typescript';
 import { createTypescriptNavigator } from './navigator.js';
 import { typescriptNavigator } from '../../typescript.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
@@ -74,6 +75,27 @@ describe('createTypescriptNavigator: imports', () => {
       'value named-types',
     ]);
   });
+
+  // TS 5.0-5.4 emits `import 'x'` and `export {} from 'y'` for these under `preserve` and
+  // `error`; 5.5 stopped honouring the option, so from there they are dropped as usual.
+  const keepsTypeOnly = /^5\.[0-4]$/.test(ts.versionMajorMinor);
+  it.each(['preserve', 'error'])(
+    'treats type-only named imports and exports by the TypeScript version under importsNotUsedAsValues: %s',
+    importsNotUsedAsValues => {
+      const io = withCompilerOptions(
+        createMemoryIo().setFile(
+          f('a.ts'),
+          `import { type A } from 'x'; export { type B } from 'y';`
+        ),
+        { importsNotUsedAsValues }
+      );
+      const kind = keepsTypeOnly ? 'value' : 'type';
+      expect(kinds(edgesOf(io, 'a.ts', context({ tsConfig: TSCONFIG })))).toEqual([
+        `${kind} x`,
+        `${kind} y`,
+      ]);
+    }
+  );
 
   it('gives one edge per kind for a specifier imported as a type and as a value', () => {
     const io = createMemoryIo().setFile(
@@ -315,6 +337,76 @@ describe('createTypescriptNavigator: resolve', () => {
     expect(navigator.resolve('./lib.js', f('a.ts'), NONE)).toBe(f('lib.js'));
     expect(navigator.resolve('./lib', f('a.ts'), NONE)).toBe(f('lib.js'));
     expect(navigator.resolve('./only-types', f('a.ts'), NONE)).toBe(f('only-types.d.ts'));
+  });
+
+  // The ng-packagr layout behind a tsconfig `paths` alias into dist: no script beside index.d.ts.
+  const builtLib = (pkg: object) =>
+    createMemoryIo()
+      .setFile(f('dist/lib/package.json'), JSON.stringify(pkg))
+      .setFile(f('dist/lib/index.d.ts'), "export * from './lib/x';")
+      .setFile(f('dist/lib/lib/x.d.ts'), '')
+      .setFile(f('dist/lib/sub/index.d.ts'), '')
+      .setFile(f('dist/lib/fesm2022/org-lib.mjs'), '')
+      .setFile(f('dist/lib/fesm2022/org-lib-sub.mjs'), '');
+  const distScope = {
+    aliases: { '@org/lib': [f('dist/lib')], '@org/lib/*': [f('dist/lib/*')] },
+  };
+
+  it('names the script the package.json exports for a declaration file without one beside it', () => {
+    const io = builtLib({
+      typings: './index.d.ts',
+      exports: {
+        './package.json': { default: './package.json' },
+        '.': { types: './index.d.ts', default: './fesm2022/org-lib.mjs' },
+        './sub': { types: './sub/index.d.ts', default: './fesm2022/org-lib-sub.mjs' },
+      },
+    });
+    const navigator = createTypescriptNavigator(io, context());
+    expect(navigator.resolve('@org/lib', f('src/a.ts'), distScope)).toBe(
+      f('dist/lib/fesm2022/org-lib.mjs')
+    );
+    expect(navigator.resolve('@org/lib/sub', f('src/a.ts'), distScope)).toBe(
+      f('dist/lib/fesm2022/org-lib-sub.mjs')
+    );
+    // No entry's types name it, so the declaration file stays.
+    expect(navigator.resolve('./lib/x', f('dist/lib/index.d.ts'), NONE)).toBe(
+      f('dist/lib/lib/x.d.ts')
+    );
+  });
+
+  it('names `module`, then `main`, for the declaration file `types` names when there is no exports', () => {
+    const withModule = builtLib({
+      types: './index.d.ts',
+      module: './fesm2022/org-lib.mjs',
+      main: './missing.js',
+    });
+    expect(
+      createTypescriptNavigator(withModule, context()).resolve('@org/lib', f('a.ts'), distScope)
+    ).toBe(f('dist/lib/fesm2022/org-lib.mjs'));
+    const withMain = builtLib({ types: './index.d.ts', main: './fesm2022/org-lib.mjs' });
+    expect(
+      createTypescriptNavigator(withMain, context()).resolve('@org/lib', f('a.ts'), distScope)
+    ).toBe(f('dist/lib/fesm2022/org-lib.mjs'));
+  });
+
+  it('reads the exports with the platform conditions', () => {
+    const io = builtLib({
+      exports: {
+        '.': {
+          types: './index.d.ts',
+          node: './fesm2022/org-lib-sub.mjs',
+          browser: './fesm2022/org-lib.mjs',
+        },
+      },
+    });
+    const resolveOn = (platform: 'browser' | 'node') =>
+      createTypescriptNavigator(io, context({ platform })).resolve(
+        '@org/lib',
+        f('a.ts'),
+        distScope
+      );
+    expect(resolveOn('browser')).toBe(f('dist/lib/fesm2022/org-lib.mjs'));
+    expect(resolveOn('node')).toBe(f('dist/lib/fesm2022/org-lib-sub.mjs'));
   });
 
   it.each([

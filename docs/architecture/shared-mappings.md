@@ -18,7 +18,10 @@
 - `sharedMappings` selects from those keys by pattern, optionally with per-mapping settings;
   leaving it out shares every key, and an empty list shares none.
 - A mapping is pruned like a shared package: one that nothing in the build reaches, directly or
-  through another mapping, is not published, unless the config keeps it.
+  through another mapping, is not published, unless the config keeps it. Only value imports reach
+  a mapping; one reached only by type imports is pruned
+  ([Shared packages](shared-packages.md)), and a type-only deep import inside a mapping does not
+  warn.
 - Each selected key is an entry of its own. Normalize resolves every entry's package once, after
   pruning and wildcard expansion, so an expanded entry resolves by its own name, and holds the
   mappings by package: one config per package, with its entries as specifier -> file
@@ -54,7 +57,7 @@ Enforced by: `src/lib/config/project-paths.spec.ts`, `src/lib/config/mapped-path
 `src/lib/config/declared-mappings.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/config/mapping-utils.spec.ts`, `src/lib/config/validate-mappings.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/expand-mappings.spec.ts`,
-`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/core/characterisation.spec.ts` (D40),
+`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/core/characterisation.spec.ts` (D39, D40),
 `src/lib/typescript/tsconfig.spec.ts`, `src/entry-points.spec.ts`
 Issues: core#102, core#135, core#149, core#163
 Related: [Workspace root](workspace-root.md), [Shared packages](shared-packages.md),

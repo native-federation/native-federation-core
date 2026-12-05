@@ -37,19 +37,20 @@ type UsedDependenciesConfig = {
 export function getUsedDependenciesFactoryCore(
   deps: UsedDependenciesDeps,
   workspaceRoot: string,
-  fallbackEntryPoints?: string[]
+  entryPoints: readonly string[] = []
 ): (config: UsedDependenciesConfig) => UsedDependencies {
   return config => {
-    let entryPoints: string[] | undefined = Object.values(config.exposes ?? {}).map(e => e.file);
-    if (entryPoints.length < 1) entryPoints = fallbackEntryPoints;
-
-    if (!entryPoints || entryPoints.length < 1)
+    const exposed = Object.values(config.exposes ?? {}).map(e => e.file);
+    if (exposed.length < 1 && entryPoints.length < 1)
       throw new Error(
-        '[removeUnusedDeps] native-federation is missing an entryPoint! You can set it using the Federation options or by setting an exposed module in the Federation config file.'
+        'No file to find the used shared packages from: expose a module in the federation config, or pass the adapter option `entryPoints`.'
       );
-    const entryFiles = entryPoints.map(entryPoint =>
-      resolveEntryPoint(deps.io, workspaceRoot, entryPoint)
-    );
+    const entryFiles = [
+      ...exposed.map(file => resolveEntryPoint(deps.io, workspaceRoot, file, 'exposes')),
+      ...entryPoints.map(file =>
+        resolveEntryPoint(deps.io, workspaceRoot, file, 'adapter option `entryPoints`')
+      ),
+    ];
 
     const workspace = walkImports(deps.io, deps.navigator, entryFiles, {
       aliases: deps.navigator.aliases(),
@@ -70,12 +71,17 @@ export function getUsedDependenciesFactoryCore(
 
 // The analysis needs an existing file, while the bundler also accepts an extensionless path or
 // a folder.
-function resolveEntryPoint(io: FileReaderPort, workspaceRoot: string, entryPoint: string): string {
+function resolveEntryPoint(
+  io: FileReaderPort,
+  workspaceRoot: string,
+  entryPoint: string,
+  origin: string
+): string {
   const absolute = path.resolve(workspaceRoot, entryPoint);
   const resolved = resolveModuleFile(io, absolute);
   if (!resolved) {
     throw new Error(
-      `[removeUnusedDeps] Entry point '${entryPoint}' does not exist: no file, no file with a ` +
+      `Entry point '${entryPoint}' (${origin}) does not exist: no file, no file with a ` +
         `module extension and no folder with an index file at ${absolute}.`
     );
   }
@@ -172,15 +178,15 @@ function resolveUsedMappings(
     const inMapping = isSharedMapping(fullFileName, sharedMappings);
     if (inMapping) {
       const fileName = path.relative(workspaceRoot, fullFileName);
-      for (const { specifier } of edges) {
-        if (isBare(specifier) && !specifiersInMappings.has(specifier)) {
+      for (const { specifier, kind } of edges) {
+        if (kind !== 'type' && isBare(specifier) && !specifiersInMappings.has(specifier)) {
           specifiersInMappings.set(specifier, fileName);
         }
       }
     }
 
     for (const { specifier, file, kind } of edges) {
-      if (!file || kind === 'asset') continue;
+      if (!file || kind !== 'value') continue;
       const own = isBare(specifier) ? ownKey(specifier, file, selected, outranks) : null;
       const match = own ? { specifier, key: own } : matchMappingKey(file, sharedMappings);
       if (match) {

@@ -851,7 +851,7 @@ describe('characterisation: entry points scanned', () => {
     options: { entryPoints: ['src/other.ts'] },
   }));
 
-  intended('D4', 'adapter entryPoints are not scanned next to exposes', async () => {
+  intended('D4', 'adapter entryPoints are scanned next to exposes', async () => {
     const projection = projected(
       await characterise({
         files,
@@ -861,7 +861,7 @@ describe('characterisation: entry points scanned', () => {
       })
     );
 
-    expect(Object.keys(projection.shared)).toEqual(['a']);
+    expect(Object.keys(projection.shared)).toEqual(['a', 'b']);
   });
 
   intended('D32', 'require() and the imports the compiler injects mark packages used', async () => {
@@ -905,30 +905,34 @@ describe('characterisation: entry points scanned', () => {
     ]);
   });
 
-  intended('D32', '/// <reference> directives mark packages used', async () => {
-    const projection = projected(
-      await characterise({
-        files: {
-          ...app(
-            { tx: '^1.0.0', py: '^1.0.0', unused: '^1.0.0' },
-            {
-              'src/main.ts':
-                '/// <reference types="tx" />\n/// <reference path="./types.d.ts" />\nexport const a = 1;',
-              'src/types.d.ts': "import type { P } from 'py';\nexport declare const p: P;",
-            }
-          ),
-          ...installed('tx', '1.0.0'),
-          ...installed('py', '1.0.0'),
-          ...installed('unused', '1.0.0'),
-        },
-        config: exposing(() => shareAll(AUTO)),
-        read: true,
-      })
-    );
+  intended(
+    'D39',
+    '/// <reference> directives and the type imports behind them mark nothing',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: {
+            ...app(
+              { tx: '^1.0.0', py: '^1.0.0', unused: '^1.0.0' },
+              {
+                'src/main.ts':
+                  '/// <reference types="tx" />\n/// <reference path="./types.d.ts" />\nexport const a = 1;',
+                'src/types.d.ts': "import type { P } from 'py';\nexport declare const p: P;",
+              }
+            ),
+            ...installed('tx', '1.0.0'),
+            ...installed('py', '1.0.0'),
+            ...installed('unused', '1.0.0'),
+          },
+          config: exposing(() => shareAll(AUTO)),
+          read: true,
+        })
+      );
 
-    // 4.x read neither directive, and pruned both.
-    expect(Object.keys(projection.shared).sort()).toEqual(['py', 'tx']);
-  });
+      // As on 4.x, which read neither directive.
+      expect(Object.keys(projection.shared)).toEqual([]);
+    }
+  );
 
   intended(
     'D32',
@@ -1080,6 +1084,153 @@ describe('characterisation: entry points scanned', () => {
       ...installed('pkg', '1.0.0'),
     });
     expect(shared).toEqual(['pkg']);
+  });
+
+  intended('D39', 'a package reached only by import type is pruned', async () => {
+    const shared = await readsTo({
+      ...app(
+        { typed: '^1.0.0', unused: '^1.0.0' },
+        { 'src/main.ts': "import type { T } from 'typed';\nexport type A = T;" }
+      ),
+      ...installed('typed', '1.0.0'),
+    });
+    expect(shared).toEqual([]);
+  });
+
+  // The row above stops at the first hop; this one fails if type edges are followed again.
+  intended('D39', 'a package behind a type-imported file is pruned', async () => {
+    const shared = await readsTo({
+      ...app(
+        { side: '^1.0.0', unused: '^1.0.0' },
+        {
+          'src/main.ts': "import type { T } from './types';\nexport type A = T;",
+          'src/types.ts': "import 'side';\nexport type T = 1;",
+        }
+      ),
+      ...installed('side', '1.0.0'),
+    });
+    expect(shared).toEqual([]);
+  });
+
+  intended('D39', 'a mapping reached only by import type is pruned', async () => {
+    const { mappings } = projected(
+      await characterise({
+        files: app(
+          {},
+          {
+            'tsconfig.json': JSON.stringify({
+              compilerOptions: {
+                paths: { '@org/ui': ['libs/ui/index.ts'], '@org/kit': ['libs/kit/index.ts'] },
+              },
+            }),
+            'src/main.ts': "import '@org/ui';\nimport type { Kit } from '@org/kit';",
+            'libs/ui/index.ts': 'export {};',
+            'libs/kit/index.ts': 'export type Kit = string;',
+          }
+        ),
+        config: exposing(() => ({})),
+        read: true,
+      })
+    );
+    expect(Object.keys(mappings)).toEqual(['@org/ui']);
+  });
+
+  // The ng-packagr layout: `index.d.ts` has no script beside it, so the walk follows the script its
+  // package.json exports. 4.x read the declaration file only, which kept `typed` and pruned
+  // `runtime-only`; without this, D39 would prune both.
+  intended('D39', 'a paths alias into a built library follows the script it exports', async () => {
+    const shared = await readsTo({
+      ...app(
+        { typed: '^1.0.0', 'runtime-only': '^1.0.0', unused: '^1.0.0' },
+        {
+          'tsconfig.json': JSON.stringify({
+            compilerOptions: { paths: { '@org/lib': ['dist/lib'] } },
+          }),
+          'src/main.ts': "import { x } from '@org/lib';\nexport const y = x;",
+          'dist/lib/package.json': JSON.stringify({
+            name: '@org/lib',
+            version: '1.0.0',
+            typings: './index.d.ts',
+            module: './fesm2022/org-lib.mjs',
+            exports: {
+              './package.json': { default: './package.json' },
+              '.': { types: './index.d.ts', default: './fesm2022/org-lib.mjs' },
+            },
+          }),
+          'dist/lib/index.d.ts': "import type { T } from 'typed';\nexport declare const x: T;",
+          'dist/lib/fesm2022/org-lib.mjs':
+            "import 'runtime-only';\nimport { t } from 'typed';\nexport const x = t;",
+        }
+      ),
+      ...installed('typed', '1.0.0'),
+      ...installed('runtime-only', '1.0.0'),
+    });
+    expect(shared.sort()).toEqual(['runtime-only', 'typed']);
+  });
+
+  // Each of these imports runs, so none may be pruned as a type edge (D39).
+  it('keeps a package imported with a type and a value binding', async () => {
+    const shared = await readsTo({
+      ...app(
+        { mixed: '^1.0.0', unused: '^1.0.0' },
+        { 'src/main.ts': "import { type C, D } from 'mixed';\nexport const d: C = D;" }
+      ),
+      ...installed('mixed', '1.0.0'),
+    });
+    expect(shared).toEqual(['mixed']);
+  });
+
+  it('keeps a package imported with type bindings only under verbatimModuleSyntax', async () => {
+    const shared = await readsTo({
+      ...app(
+        { verbatim: '^1.0.0', unused: '^1.0.0' },
+        {
+          'tsconfig.json': JSON.stringify({ compilerOptions: { verbatimModuleSyntax: true } }),
+          'src/main.ts': "import { type B } from 'verbatim';\nexport type A = B;",
+        }
+      ),
+      ...installed('verbatim', '1.0.0'),
+    });
+    expect(shared).toEqual(['verbatim']);
+  });
+
+  it('keeps a package one file imports as a type and another as a value', async () => {
+    const shared = await readsTo({
+      ...app(
+        { both: '^1.0.0', unused: '^1.0.0' },
+        {
+          'src/main.ts': "import type { T } from 'both';\nimport './other';\nexport type A = T;",
+          'src/other.ts': "import 'both';",
+        }
+      ),
+      ...installed('both', '1.0.0'),
+    });
+    expect(shared).toEqual(['both']);
+  });
+
+  it('publishes the same for two exposes in either order', async () => {
+    const twoExposes = async (exposes: Record<string, string>) =>
+      projected(
+        await characterise({
+          files: {
+            ...app(
+              { a: '^1.0.0', b: '^1.0.0', unused: '^1.0.0' },
+              { 'src/a.ts': "import 'a';", 'src/b.ts': "import 'b';\nimport './a';" }
+            ),
+            ...installed('a', '1.0.0'),
+            ...installed('b', '1.0.0'),
+            ...installed('unused', '1.0.0'),
+          },
+          config: exposing(() => shareAll(AUTO), { exposes }),
+          read: true,
+        })
+      );
+
+    const forward = await twoExposes({ './A': './src/a.ts', './B': './src/b.ts' });
+    const reversed = await twoExposes({ './B': './src/b.ts', './A': './src/a.ts' });
+
+    expect(Object.keys(forward.shared)).toEqual(['a', 'b']);
+    expect(reversed).toEqual(forward);
   });
 });
 

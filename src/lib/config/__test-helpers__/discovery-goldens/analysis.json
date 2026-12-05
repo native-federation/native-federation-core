@@ -615,7 +615,7 @@
         "complete": null,
         "imports": [],
         "partial": null,
-        "reaches": true
+        "reaches": false
       },
       "x.ts": {
         "complete": {
@@ -1547,7 +1547,7 @@
         "complete": {},
         "imports": [],
         "partial": {},
-        "reaches": true
+        "reaches": false
       },
       "index.ts": {
         "complete": {
