@@ -7,12 +7,7 @@ export interface CjsWrapPlan {
   esModule: boolean;
 }
 
-/**
- * Decides whether a `require()`d CommonJS value needs a synthetic named-export
- * wrapper, and which names to re-export. UMD/CJS packages (e.g. dayjs) assign
- * named exports dynamically, invisible to static lexers; enumerating the value
- * recovers them. ES-module namespaces are skipped.
- */
+// UMD/CJS packages (e.g. dayjs) assign named exports at runtime, invisible to static lexers.
 export const planCjsWrap = (mod: unknown): CjsWrapPlan => {
   const none = { wrap: false, keys: [], esModule: false };
   if (mod === null || (typeof mod !== 'object' && typeof mod !== 'function')) return none;
