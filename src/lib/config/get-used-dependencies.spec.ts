@@ -871,11 +871,39 @@ describe('getUsedDependenciesFactoryCore', () => {
     ).toThrow(/Entry point 'src\/missing' does not exist/);
   });
 
-  it('throws when neither exposes nor fallback entry points are available', () => {
+  it('throws when neither exposes nor adapter entry points are available', () => {
     const deps = makeDeps({} as ProjectData);
     expect(() => getUsedDependenciesFactoryCore(deps, '/ws')({ sharedMappings: {} })).toThrow(
-      /missing an entryPoint/
+      /expose a module in the federation config, or pass the adapter option `entryPoints`/
     );
+  });
+
+  it('walks the adapter entry points next to exposes', () => {
+    const deps = makeDeps({
+      'src/comp.ts': { imports: [], externalLibraries: ['a'], unresolvedImports: [] },
+      'src/other.ts': { imports: [], externalLibraries: ['b'], unresolvedImports: [] },
+    } as unknown as ProjectData);
+
+    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/other.ts'])({
+      exposes: { './Comp': { file: 'src/comp.ts' } },
+      sharedMappings: {},
+    });
+
+    expect([...used.external]).toEqual(['a', 'b']);
+  });
+
+  // An adapter that guesses its entry file must hear about a wrong guess, exposes or not.
+  it('names the adapter option when an entry point next to exposes does not exist', () => {
+    const deps = makeDeps({
+      'src/comp.ts': { imports: [], externalLibraries: [], unresolvedImports: [] },
+    } as unknown as ProjectData);
+
+    expect(() =>
+      getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+        exposes: { './Comp': { file: 'src/comp.ts' } },
+        sharedMappings: {},
+      })
+    ).toThrow("Entry point 'src/main.ts' (adapter option `entryPoints`) does not exist");
   });
 });
 

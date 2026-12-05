@@ -21,7 +21,6 @@ export const INTENDED_DIFFS = {
   },
   D4: {
     was: 'adapter `entryPoints` scanned only without exposes (get-used-dependencies.ts getUsedDependenciesFactoryCore)',
-    rows: ['C9', 'C10'],
   },
   D5: {
     was: 'overrides bypass filter and skip (share-utils.ts shareAllCore)',

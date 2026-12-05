@@ -851,7 +851,7 @@ describe('characterisation: entry points scanned', () => {
     options: { entryPoints: ['src/other.ts'] },
   }));
 
-  intended('D4', 'adapter entryPoints are not scanned next to exposes', async () => {
+  intended('D4', 'adapter entryPoints are scanned next to exposes', async () => {
     const projection = projected(
       await characterise({
         files,
@@ -861,7 +861,7 @@ describe('characterisation: entry points scanned', () => {
       })
     );
 
-    expect(Object.keys(projection.shared)).toEqual(['a']);
+    expect(Object.keys(projection.shared)).toEqual(['a', 'b']);
   });
 
   intended('D32', 'require() and the imports the compiler injects mark packages used', async () => {
