@@ -1081,6 +1081,106 @@ describe('characterisation: entry points scanned', () => {
     });
     expect(shared).toEqual(['pkg']);
   });
+
+  it('keeps a package reached only by import type', async () => {
+    const shared = await readsTo({
+      ...app(
+        { typed: '^1.0.0', unused: '^1.0.0' },
+        { 'src/main.ts': "import type { T } from 'typed';\nexport type A = T;" }
+      ),
+      ...installed('typed', '1.0.0'),
+    });
+    expect(shared).toEqual(['typed']);
+  });
+
+  it('keeps a mapping reached only by import type', async () => {
+    const { mappings } = projected(
+      await characterise({
+        files: app(
+          {},
+          {
+            'tsconfig.json': JSON.stringify({
+              compilerOptions: {
+                paths: { '@org/ui': ['libs/ui/index.ts'], '@org/kit': ['libs/kit/index.ts'] },
+              },
+            }),
+            'src/main.ts': "import '@org/ui';\nimport type { Kit } from '@org/kit';",
+            'libs/ui/index.ts': 'export {};',
+            'libs/kit/index.ts': 'export type Kit = string;',
+          }
+        ),
+        config: exposing(() => ({})),
+        read: true,
+      })
+    );
+    expect(Object.keys(mappings).sort()).toEqual(['@org/kit', '@org/ui']);
+  });
+
+  // The type edges a compile drops are pruned on their own; these imports run, so each package
+  // stays kept whatever happens to type edges.
+  it('keeps a package imported with a type and a value binding', async () => {
+    const shared = await readsTo({
+      ...app(
+        { mixed: '^1.0.0', unused: '^1.0.0' },
+        { 'src/main.ts': "import { type C, D } from 'mixed';\nexport const d: C = D;" }
+      ),
+      ...installed('mixed', '1.0.0'),
+    });
+    expect(shared).toEqual(['mixed']);
+  });
+
+  it('keeps a package imported with type bindings only under verbatimModuleSyntax', async () => {
+    const shared = await readsTo({
+      ...app(
+        { verbatim: '^1.0.0', unused: '^1.0.0' },
+        {
+          'tsconfig.json': JSON.stringify({ compilerOptions: { verbatimModuleSyntax: true } }),
+          'src/main.ts': "import { type B } from 'verbatim';\nexport type A = B;",
+        }
+      ),
+      ...installed('verbatim', '1.0.0'),
+    });
+    expect(shared).toEqual(['verbatim']);
+  });
+
+  it('keeps a package one file imports as a type and another as a value', async () => {
+    const shared = await readsTo({
+      ...app(
+        { both: '^1.0.0', unused: '^1.0.0' },
+        {
+          'src/main.ts': "import type { T } from 'both';\nimport './other';\nexport type A = T;",
+          'src/other.ts': "import 'both';",
+        }
+      ),
+      ...installed('both', '1.0.0'),
+    });
+    expect(shared).toEqual(['both']);
+  });
+
+  it('publishes the same for two exposes in either order', async () => {
+    const twoExposes = async (exposes: Record<string, string>) =>
+      projected(
+        await characterise({
+          files: {
+            ...app(
+              { a: '^1.0.0', b: '^1.0.0', unused: '^1.0.0' },
+              { 'src/a.ts': "import 'a';", 'src/b.ts': "import 'b';\nimport './a';" }
+            ),
+            ...installed('a', '1.0.0'),
+            ...installed('b', '1.0.0'),
+            ...installed('unused', '1.0.0'),
+          },
+          config: exposing(() => shareAll(AUTO), { exposes }),
+          read: true,
+        })
+      );
+
+    const forward = await twoExposes({ './A': './src/a.ts', './B': './src/b.ts' });
+    const reversed = await twoExposes({ './B': './src/b.ts', './A': './src/a.ts' });
+
+    expect(Object.keys(forward.shared)).toEqual(['a', 'b']);
+    expect(reversed).toEqual(forward);
+  });
 });
 
 // How an `exports` entry resolves today. Hand-written keys, so the resolver runs for each one.
