@@ -54,7 +54,8 @@
   `<jsxImportSource>/jsx-runtime`). A type import, a `/// <reference>` directive and every import
   of a `.d.ts` mark nothing and are not followed, nor is an asset import (`'pkg/theme.css'`).
   Which import is a type import is syntax only: `import { type C, D }` is a value import, and so
-  is `import { type B }` under `verbatimModuleSyntax` or `importsNotUsedAsValues: preserve`.
+  is `import { type B }` under `verbatimModuleSyntax`, or under `importsNotUsedAsValues`
+  `preserve` or `error` on TypeScript 5.0–5.4.
 - An import that resolves to a `.d.ts` is followed into the script it describes: the one beside
   it, else the one its nearest package.json resolves for the entry point whose types name it
   (`exports` with the config's `platform`, else `module`, else `main`). So a tsconfig `paths`

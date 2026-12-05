@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
+import * as ts from 'typescript';
 import { createTypescriptNavigator } from './navigator.js';
 import { typescriptNavigator } from '../../typescript.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
@@ -75,20 +76,26 @@ describe('createTypescriptNavigator: imports', () => {
     ]);
   });
 
-  it('keeps type-only named imports and exports as values under importsNotUsedAsValues: preserve', () => {
-    // TS 5.0-5.4 emits `import 'x'` and `export {} from 'y'` for these.
-    const io = withCompilerOptions(
-      createMemoryIo().setFile(
-        f('a.ts'),
-        `import { type A } from 'x'; export { type B } from 'y';`
-      ),
-      { importsNotUsedAsValues: 'preserve' }
-    );
-    expect(kinds(edgesOf(io, 'a.ts', context({ tsConfig: TSCONFIG })))).toEqual([
-      'value x',
-      'value y',
-    ]);
-  });
+  // TS 5.0-5.4 emits `import 'x'` and `export {} from 'y'` for these under `preserve` and
+  // `error`; 5.5 stopped honouring the option, so from there they are dropped as usual.
+  const keepsTypeOnly = /^5\.[0-4]$/.test(ts.versionMajorMinor);
+  it.each(['preserve', 'error'])(
+    'treats type-only named imports and exports by the TypeScript version under importsNotUsedAsValues: %s',
+    importsNotUsedAsValues => {
+      const io = withCompilerOptions(
+        createMemoryIo().setFile(
+          f('a.ts'),
+          `import { type A } from 'x'; export { type B } from 'y';`
+        ),
+        { importsNotUsedAsValues }
+      );
+      const kind = keepsTypeOnly ? 'value' : 'type';
+      expect(kinds(edgesOf(io, 'a.ts', context({ tsConfig: TSCONFIG })))).toEqual([
+        `${kind} x`,
+        `${kind} y`,
+      ]);
+    }
+  );
 
   it('gives one edge per kind for a specifier imported as a type and as a value', () => {
     const io = createMemoryIo().setFile(
