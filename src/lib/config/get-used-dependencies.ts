@@ -46,9 +46,9 @@ export function getUsedDependenciesFactoryCore(
         'Nothing to start the walk from: expose a module in the federation config, or pass the adapter option `entryPoints`.'
       );
     const entryFiles = [
-      ...exposed.map(file => resolveEntryPoint(deps.io, workspaceRoot, file)),
+      ...exposed.map(file => resolveEntryPoint(deps.io, workspaceRoot, file, 'exposes')),
       ...entryPoints.map(file =>
-        resolveEntryPoint(deps.io, workspaceRoot, file, ' (adapter option `entryPoints`)')
+        resolveEntryPoint(deps.io, workspaceRoot, file, 'adapter option `entryPoints`')
       ),
     ];
 
@@ -75,13 +75,13 @@ function resolveEntryPoint(
   io: FileReaderPort,
   workspaceRoot: string,
   entryPoint: string,
-  source = ''
+  origin: string
 ): string {
   const absolute = path.resolve(workspaceRoot, entryPoint);
   const resolved = resolveModuleFile(io, absolute);
   if (!resolved) {
     throw new Error(
-      `Entry point '${entryPoint}'${source} does not exist: no file, no file with a ` +
+      `Entry point '${entryPoint}' (${origin}) does not exist: no file, no file with a ` +
         `module extension and no folder with an index file at ${absolute}.`
     );
   }

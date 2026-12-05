@@ -911,7 +911,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         exposes: { './Comp': { file: 'src/missing' } },
         sharedMappings: {},
       })
-    ).toThrow(/Entry point 'src\/missing' does not exist/);
+    ).toThrow(/Entry point 'src\/missing' \(exposes\) does not exist/);
   });
 
   it('throws when neither exposes nor adapter entry points are available', () => {
