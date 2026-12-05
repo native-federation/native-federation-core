@@ -142,30 +142,10 @@ describe('findOptimalExport', () => {
 });
 
 // INTENDED_DIFFS.D25: 4.x took an ESM key wherever it was listed, then `default`, then the first
-// key that was not `types` or the other platform's. Each row's 4.x pick is in its comment.
+// key that was not `types` or the other platform's. Each row's 4.x pick is in its comment; the
+// characterisation rows for D25 pin the rest.
 describe('D25: findOptimalExport takes the first listed condition of the platform set', () => {
   it.each([
-    {
-      // 4.x: e.mjs
-      title: 'default listed before import',
-      target: { default: './d.js', import: './e.mjs' },
-      browser: 'd.js',
-      node: 'd.js',
-    },
-    {
-      // 4.x: d.js
-      title: 'both platform conditions before default',
-      target: { node: './n.js', browser: './b.js', default: './d.js' },
-      browser: 'b.js',
-      node: 'n.js',
-    },
-    {
-      // 4.x: rn.js
-      title: 'an unknown condition listed first',
-      target: { 'react-native': './rn.js', browser: './b.js', node: './n.js' },
-      browser: 'b.js',
-      node: 'n.js',
-    },
     {
       // 4.x: the same
       title: 'development and production before default',

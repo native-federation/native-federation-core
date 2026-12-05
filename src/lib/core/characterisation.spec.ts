@@ -1171,9 +1171,11 @@ describe('characterisation: exports resolution', () => {
 
   // Each row's 4.x entry is in its comment.
   intended('D25', 'default listed before import wins', async () => {
-    // e.mjs
+    // e.mjs on both
     const exports = { '.': { default: './d.js', import: './e.mjs' } };
-    expect(await entryOf({ exports }, { 'd.js': '', 'e.mjs': '' })).toBe('node_modules/p/d.js');
+    const files = { 'd.js': '', 'e.mjs': '' };
+    expect(await entryOf({ exports }, files)).toBe('node_modules/p/d.js');
+    expect(await entryOf({ exports }, files, 'node')).toBe('node_modules/p/d.js');
   });
 
   intended('D25', 'each platform takes its own condition before default', async () => {
@@ -1185,9 +1187,11 @@ describe('characterisation: exports resolution', () => {
   });
 
   intended('D25', 'a condition outside the platform set is never taken', async () => {
-    // rn.js
-    const exports = { '.': { 'react-native': './rn.js', browser: './b.js' } };
-    expect(await entryOf({ exports }, { 'rn.js': '', 'b.js': '' })).toBe('node_modules/p/b.js');
+    // rn.js on both
+    const exports = { '.': { 'react-native': './rn.js', browser: './b.js', node: './n.js' } };
+    const files = { 'rn.js': '', 'b.js': '', 'n.js': '' };
+    expect(await entryOf({ exports }, files)).toBe('node_modules/p/b.js');
+    expect(await entryOf({ exports }, files, 'node')).toBe('node_modules/p/n.js');
   });
 
   intended('D25', 'require alone matches nothing, so main is read', async () => {

@@ -184,7 +184,6 @@ describe('resolvePackageInfo', () => {
     expect(info).toMatchObject({ entryPoint: nm('pkg/index.js') });
   });
 
-  // Secondary entry points without exports, strategies 2 and 4 to 9 of the chain.
   describe('for a secondary entry point', () => {
     const resolveSub = (files: Record<string, string>) =>
       resolvePackageInfo(repoWith({ version: '7.0.0' }, files), 'pkg/sub', WS, 'browser');
