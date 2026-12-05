@@ -39,12 +39,13 @@ const STRATEGIES: Strategy[] = [
     if (entry === undefined) return null;
     return findOptimalExport(entry, base(ctx, ctx.mainPkgPath, ctx.esm), ctx.platform) ?? null;
   },
-  ctx =>
-    ctx.platform === 'browser' &&
-    typeof ctx.secondaryPkgJson?.browser === 'string' &&
-    ctx.secondaryPkgJson.browser
-      ? base(ctx, path.join(ctx.secondaryPkgPath, ctx.secondaryPkgJson.browser), ctx.esm)
-      : null,
+  ctx => {
+    const field = ctx.secondaryPkgJson?.browser;
+    if (ctx.platform !== 'browser' || typeof field !== 'string' || !field) return null;
+    const file = path.join(ctx.secondaryPkgPath, field);
+    const found = ['', '.js', '.mjs', '.cjs'].map(ext => file + ext).find(p => ctx.repo.exists(p));
+    return found ? base(ctx, found, ctx.esm) : null;
+  },
   ctx =>
     ctx.mainPkgJson['module'] && ctx.relSecondaryPath === '.'
       ? base(ctx, path.join(ctx.mainPkgPath, ctx.mainPkgJson['module']), true)

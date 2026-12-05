@@ -114,17 +114,32 @@ describe('resolvePackageInfo', () => {
 
   // INTENDED_DIFFS.D25: 4.x never read the browser field and took './m.mjs'.
   it('D25: takes a string browser field before module and main on a browser entry', () => {
-    const repo = repoWith({
-      version: '1.0.0',
-      browser: './b.js',
-      module: './m.mjs',
-      main: './c.js',
-    });
+    const repo = repoWith(
+      { version: '1.0.0', browser: './b.js', module: './m.mjs', main: './c.js' },
+      { 'pkg/b.js': '' }
+    );
     expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')).toMatchObject({
       esm: false,
       entryPoint: path.join(nm('pkg'), './b.js'),
     });
     expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'node'))?.entryPoint).toBe(
+      path.join(nm('pkg'), './m.mjs')
+    );
+  });
+
+  it('resolves an extensionless browser field the way a bundler does', () => {
+    const repo = repoWith(
+      { version: '1.0.0', browser: './dist/lib.umd', module: './m.mjs' },
+      { 'pkg/dist/lib.umd.js': '' }
+    );
+    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
+      nm('pkg/dist/lib.umd.js')
+    );
+  });
+
+  it('skips a browser field whose file is missing', () => {
+    const repo = repoWith({ version: '1.0.0', browser: './dist/lib.umd', module: './m.mjs' });
+    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
       path.join(nm('pkg'), './m.mjs')
     );
   });
@@ -203,7 +218,10 @@ describe('resolvePackageInfo', () => {
 
     it("D25: takes the subpath's own browser field before its module", () => {
       expect(
-        resolveSub({ 'pkg/sub/package.json': '{"browser":"./b.js","module":"./s.mjs"}' })
+        resolveSub({
+          'pkg/sub/package.json': '{"browser":"./b.js","module":"./s.mjs"}',
+          'pkg/sub/b.js': '',
+        })
       ).toMatchObject({ esm: false, entryPoint: path.join(nm('pkg/sub'), './b.js') });
     });
 

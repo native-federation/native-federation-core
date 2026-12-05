@@ -35,7 +35,8 @@ listed under [Differences from Node](#differences-from-node).
 
 1. The root `package.json` `exports`, as the rest of this page describes.
 2. On a browser entry, a string `browser` field of the subpath's own `package.json`
-   (`<package>/<subpath>/package.json`, the root's for `.`).
+   (`<package>/<subpath>/package.json`, the root's for `.`). The path as written, else with `.js`,
+   `.mjs` or `.cjs` appended; when none of those files exists, the chain moves on.
 3. The root `module`, for `.` only.
 4. `module` of the subpath's own `package.json`.
 5. `<subpath>/index.mjs`.
