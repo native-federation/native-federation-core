@@ -1,5 +1,4 @@
 import * as path from 'path';
-import { isESMExport } from './esm-detection.js';
 import type { ExportEntry, PackageInfo } from '../../domain/utils/package-json.contract.js';
 
 // see docs/architecture/package-resolution.md#conditions
@@ -53,7 +52,8 @@ export function findOptimalExport(
   const conditions = PLATFORM_CONDITIONS[platform];
   for (const [condition, value] of Object.entries(target)) {
     if (!conditions.has(condition)) continue;
-    const result = findOptimalExport(value, info, platform, isESM ?? isESMExport(condition));
+    const esm = isESM ?? (condition === 'import' || condition === 'module' || undefined);
+    const result = findOptimalExport(value, info, platform, esm);
     if (result !== undefined) return result;
   }
   return undefined;
