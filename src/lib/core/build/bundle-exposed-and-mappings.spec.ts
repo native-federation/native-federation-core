@@ -21,7 +21,6 @@ import type { NormalizedFederationOptions } from '../../domain/core/federation-o
 import type { ArtifactInfo } from '../../domain/core/federation-info.contract.js';
 import type {
   EntryPoint,
-  ExternalsCacheKey,
   MappingImportResolver,
   NFBuildAdapter,
   NFBuildAdapterOptions,
@@ -1898,13 +1897,10 @@ describe('per-bundle options types', () => {
     expectTypeOf<EntryPoint>().not.toHaveProperty('key');
   });
 
-  // Both optional so the deprecated name can stand in; setBuildAdapter requires one.
-  it('take the shared cache key under either name', () => {
-    expectTypeOf<NFBuildAdapter['sharedCacheKey']>().toEqualTypeOf<SharedCacheKey | undefined>();
-    expectTypeOf<NFBuildAdapter['externalsCacheKey']>().toEqualTypeOf<
-      ExternalsCacheKey | undefined
-    >();
-    expectTypeOf<ExternalsCacheKey>().toEqualTypeOf<SharedCacheKey>();
+  // The old name has no alias: an adapter that still sets it fails at registration.
+  it('require sharedCacheKey and drop externalsCacheKey', () => {
+    expectTypeOf<NFBuildAdapter['sharedCacheKey']>().toEqualTypeOf<SharedCacheKey>();
+    expectTypeOf<NFBuildAdapter>().not.toHaveProperty('externalsCacheKey');
   });
 
   it('keep NFBuildAdapterOptions as an alias', () => {

@@ -21,8 +21,6 @@ export type {
 } from './federation-options.contract.js';
 export type {
   EntryPoint,
-  /** @deprecated Renamed to `SharedCacheKey`. */
-  ExternalsCacheKey,
   MappingImportResolver,
   NFBundleOptions,
   /** @deprecated Renamed to `NFBundleOptions`. */

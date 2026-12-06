@@ -987,25 +987,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       expect(adapter.calls.setup).toHaveLength(1);
     });
-
-    // Without the read, the deprecated key would leave the checksum keyless and miss.
-    it('reads the deprecated externalsCacheKey when sharedCacheKey is absent', async () => {
-      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-      await cachedBuild(mem, '2.0.0', fooWith(), key(true));
-
-      const { sharedCacheKey: _, ...fake } = createFakeBuildAdapter({ io: mem });
-      const adapter = { ...fake, externalsCacheKey: key(true) };
-      await bundleSharedCore(
-        { io: mem, repo: repoAtVersion('2.0.0'), adapter },
-        fooWith(),
-        makeConfig(),
-        makeFedOptions(),
-        [],
-        BUILD_OPTIONS
-      );
-
-      expect(adapter.calls.setup).toHaveLength(0);
-    });
   });
 
   // A bundle cached without chunks would be replayed with no chunk list (core#216).

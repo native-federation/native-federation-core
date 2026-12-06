@@ -242,8 +242,8 @@ await fb.build(); // full build; later calls rebuild what changed
 - `setup` receives `NFBundleOptions` (`NFBuildAdapterOptions` is its deprecated alias): copies of
   the entry points sorted by `outName`, and no tsconfig, dev flag or cache. Take those, and your
   bundler cache, when the adapter is created.
-- `sharedCacheKey` is required (`externalsCacheKey` is its deprecated name); implement `cacheData`
-  only if you need data from a cached build.
+- `sharedCacheKey` is required (`setBuildAdapter` rejects an adapter that still sets the old
+  `externalsCacheKey`); implement `cacheData` only if you need data from a cached build.
 - Core passes `resolveMappingImport` to mapping and exposed bundles when anything is mapped: call
   it from your resolve hook and never reset it. A bundle core does not build takes
   `fb.createMappingImportResolver()` at the start of each of its runs

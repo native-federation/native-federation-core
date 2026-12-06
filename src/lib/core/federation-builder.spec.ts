@@ -97,23 +97,25 @@ describe('federationBuilder.init', () => {
     expectTypeOf(federationBuilder.init).returns.resolves.toEqualTypeOf<FederationBuilder>();
   });
 
-  // Both keys are optional so the deprecated name can stand in; setBuildAdapter enforces one.
   describe('cache key', () => {
     const { sharedCacheKey: _key, ...keyless } = adapter;
 
-    it('accepts an adapter with only sharedCacheKey', async () => {
+    it('accepts an adapter with sharedCacheKey', async () => {
       const { federationBuilder } = await import('./federation-builder.js');
       await expect(
         federationBuilder.init({ options: {} as NFAdapterOptions, adapter })
       ).resolves.toBe(federationBuilder);
     });
 
-    it('accepts an adapter with only the deprecated externalsCacheKey', async () => {
+    it('throws, naming the rename, when the adapter only sets externalsCacheKey', async () => {
       const { federationBuilder } = await import('./federation-builder.js');
-      const legacy = { ...keyless, externalsCacheKey: { adapter: 'fake' } };
+      const legacy = {
+        ...keyless,
+        externalsCacheKey: { adapter: 'fake' },
+      } as unknown as NFBuildAdapter;
       await expect(
         federationBuilder.init({ options: {} as NFAdapterOptions, adapter: legacy })
-      ).resolves.toBe(federationBuilder);
+      ).rejects.toThrow('which was renamed to sharedCacheKey');
     });
 
     it('throws, naming sharedCacheKey, when the adapter sets neither', async () => {
@@ -122,7 +124,10 @@ describe('federationBuilder.init', () => {
       vi.mocked(normalizeFederationOptions).mockClear();
 
       await expect(
-        federationBuilder.init({ options: {} as NFAdapterOptions, adapter: keyless })
+        federationBuilder.init({
+          options: {} as NFAdapterOptions,
+          adapter: keyless as unknown as NFBuildAdapter,
+        })
       ).rejects.toThrow('The build adapter must implement sharedCacheKey.');
       expect(normalizeFederationOptions).not.toHaveBeenCalled();
     });

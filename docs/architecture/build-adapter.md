@@ -48,11 +48,11 @@
   outside the rule. Every `entryPoints` file starts the walk, next to the exposed modules; one that
   does not exist throws, naming the option.
 - `sharedCacheKey` is required: the adapter states what, besides core's own inputs, changes the
-  bytes of a shared bundle (see [Shared cache](shared-cache.md)). The deprecated
-  `externalsCacheKey` still works in its place; core reads `sharedCacheKey`, else
-  `externalsCacheKey`. Both are optional members, so `NFBuildAdapter` stays an interface an
-  adapter type can extend; `setBuildAdapter`, which `init` calls first, throws, naming
-  `sharedCacheKey`, when neither is set.
+  bytes of a shared bundle (see [Shared cache](shared-cache.md)). `NFBuildAdapter` is an interface
+  an adapter type can extend. `setBuildAdapter` checks the key at runtime too, since a JS adapter
+  bypasses the types, and throws when it is missing; when the adapter still sets the old name
+  `externalsCacheKey`, the message names the rename, because such an adapter would also read the
+  removed `NFBundleOptions.external` and inline every shared package.
 - Core owns its cache. The adapter passes the folder as `cacheRoot` and never a cache object; core
   keeps its files under `<cacheRoot>/<name>` and may empty that folder. An adapter keeps its own
   compiler caches in a folder it names outside it (see [Shared cache](shared-cache.md)).
@@ -121,11 +121,10 @@
   `fromPackageJson` reads by default, so it competes with `projectPath` until it is removed.
 - Core checks the adapter's obligations only where it reads the output, not at compile time.
 - A plain-JS adapter that still reads a removed `NFBundleOptions` field (`hash` among them) gets
-  `undefined`; only the types catch it. One that still reads `external` gets `undefined` and
-  inlines every shared package, without an error.
-- The types do not require a cache key, since either name may carry it; only `setBuildAdapter`
-  catches an adapter that sets neither. A bundle built without a registered adapter keys by
-  core's inputs alone.
+  `undefined`; only the types catch it. One that still reads `external` would inline every
+  shared package without an error; `setBuildAdapter` stops it only because such an adapter also
+  sets `externalsCacheKey` instead of `sharedCacheKey`.
+- A bundle built without a registered adapter keys by core's inputs alone.
 - Core cannot tell whether `inputs` is complete: a file a plugin reads on the side and leaves out
   is not watched.
 - Until core takes an adapter's checked outputs, a bundle the adapter builds after `fb.build()`
