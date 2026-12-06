@@ -16,11 +16,7 @@ import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import * as path from 'path';
-import type {
-  ImportEdge,
-  ModuleNavigator,
-  ResolveScope,
-} from '../domain/core/providers.contract.js';
+import type { ModuleNavigator, ResolveScope } from '../domain/core/providers.contract.js';
 import { packagesOf, walkImports, type WalkedImports } from './discovery/walk-imports.js';
 import { isBare } from '../utils/bare-specifier.js';
 
@@ -57,8 +53,7 @@ export function getUsedDependenciesFactoryCore(
       ),
     ];
 
-    const navigator = stopAtExternals(deps.navigator, externals, config.sharedMappings);
-    const workspace = walkImports(deps.io, navigator, entryFiles, {
+    const workspace = walkImports(deps.io, stopAtExternals(deps.navigator, externals), entryFiles, {
       aliases: deps.navigator.aliases(),
     });
 
@@ -77,24 +72,20 @@ export function getUsedDependenciesFactoryCore(
 }
 
 // A `paths` alias can resolve an external into the workspace; its edge then loses the file, as an
-// installed one has none, so the walk stops there too. An edge to a selected mapping keeps it, so
-// the mapping stays published (see docs/architecture/externals.md#limits).
+// installed one has none, so the walk stops there too.
 function stopAtExternals(
   navigator: ModuleNavigator,
-  externals: readonly string[],
-  selected: ImportToPath
+  externals: readonly string[]
 ): ModuleNavigator {
   if (externals.length === 0) return navigator;
-  const outranks = keyPrecedence(Object.keys(selected));
-  const stops = ({ specifier, file }: ImportEdge) =>
-    !!file &&
-    isBare(specifier) &&
-    externals.some(pattern => matchesExternal(specifier, pattern)) &&
-    ownKey(specifier, file, selected, outranks) === null;
+  const isExternal = (specifier: string) =>
+    isBare(specifier) && externals.some(pattern => matchesExternal(specifier, pattern));
   return {
     ...navigator,
     imports: (file, scope) =>
-      navigator.imports(file, scope).map(edge => (stops(edge) ? { ...edge, file: null } : edge)),
+      navigator
+        .imports(file, scope)
+        .map(edge => (edge.file && isExternal(edge.specifier) ? { ...edge, file: null } : edge)),
   };
 }
 
