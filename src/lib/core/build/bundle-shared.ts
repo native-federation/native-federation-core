@@ -26,7 +26,7 @@ import {
 } from '../cache/cache-persistence.js';
 import {
   dependencyClosureCore,
-  externalImportsCore,
+  keptBareImportsCore,
   staleCacheReason,
 } from '../cache/cache-validity.js';
 import { linkedContentSignals } from './resolve-shared-dirs.js';
@@ -159,7 +159,7 @@ export async function bundleSharedCore(
       integrity = computeIntegrityMapCore(deps.io, cacheMetadata.files, bundleCache.dir);
     }
     return {
-      externals: cacheMetadata.externals,
+      externals: cacheMetadata.shared,
       integrity,
       outputFiles: toOutputFiles(cacheMetadata.files, buildOptions.platform),
       adapterData: deps.adapter.cacheData ? deepFreeze(cacheMetadata.adapterData) : undefined,
@@ -274,11 +274,11 @@ export async function bundleSharedCore(
 
   const metadata: CacheMetadata = {
     checksum,
-    externals: result,
+    shared: result,
     files: persistedFiles,
     integrity,
-    builtExternals: builtBareImports,
-    externalImports: externalImportsCore(
+    builtBareImports,
+    keptBareImports: keptBareImportsCore(
       deps.io,
       bundleCache.dir,
       persistedFiles,

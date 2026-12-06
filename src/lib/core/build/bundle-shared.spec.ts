@@ -422,9 +422,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
   });
 
-  // A cached bundle is built against one external list; serving it against another either leaves a
+  // A cached bundle is built against one bare import list; serving it against another either leaves a
   // bare import nothing resolves or keeps a private copy of what is now shared.
-  describe('cache entries built against other externals', () => {
+  describe('cache entries built against other bare imports', () => {
     const SEPARATE = { ...BUILD_OPTIONS, bundleName: 'browser-foo' };
     const sharedBundles: Record<string, NormalizedExternalConfig> = {
       foo: {
@@ -466,7 +466,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       return { mem, run };
     };
 
-    it('misses once a specifier the bundle imports is no longer external (pruned)', async () => {
+    it('misses once a specifier the bundle imports is no longer kept bare (pruned)', async () => {
       const { run } = setup();
       const importsBar = "import 'bar';\nexport {};";
       expect(await run(['bar'], [], importsBar)).toBe(1);
@@ -474,19 +474,19 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(await run([], [], importsBar)).toBe(1);
     });
 
-    it('keeps the entry when a removed external was never imported', async () => {
+    it('keeps the entry when a removed bare import was never imported', async () => {
       const { run } = setup();
       expect(await run(['bar'])).toBe(1);
       expect(await run([])).toBe(0);
     });
 
-    it('misses once a package the entries depend on becomes external', async () => {
+    it('misses once a package the entries depend on becomes a bare import', async () => {
       const { run } = setup();
       expect(await run([])).toBe(1);
       expect(await run(['bar/testing'])).toBe(1);
     });
 
-    it('keeps the entry when an unrelated package becomes external', async () => {
+    it('keeps the entry when an unrelated package becomes a bare import', async () => {
       const { run } = setup();
       expect(await run([])).toBe(1);
       expect(await run(['baz'])).toBe(0);
@@ -498,7 +498,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(await run(['host-sdk'], ['host-sdk'])).toBe(1);
     });
 
-    // planSeparate strips foo's own subpaths from the externals it passes, so the bytes are the same.
+    // planSeparate strips foo's own subpaths from the bare imports it passes, so the bytes are the same.
     it('keeps the entry when config.externals gains an entry this plan does not pass', async () => {
       const { run } = setup();
       expect(await run([])).toBe(1);

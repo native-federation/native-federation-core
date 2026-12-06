@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import type { CacheMetadata } from './cache-persistence.js';
-import { dependencyClosureCore, externalImportsCore, staleCacheReason } from './cache-validity.js';
+import { dependencyClosureCore, keptBareImportsCore, staleCacheReason } from './cache-validity.js';
 
-describe('externalImportsCore', () => {
+describe('keptBareImportsCore', () => {
   const mem = createMemoryIo()
     .setFile(
       '/b/entry.js',
@@ -18,22 +18,22 @@ describe('externalImportsCore', () => {
     )
     .setFile('/b/entry.js.map', '{}');
 
-  it('records only the bare imports the external list kept, including dynamic ones', () => {
+  it('records only the bare imports `bareImports` kept, including dynamic ones', () => {
     expect(
-      externalImportsCore(mem, '/b', ['entry.js', 'entry.js.map'], ['@scope/*', 'rxjs', 'lazy-lib'])
+      keptBareImportsCore(mem, '/b', ['entry.js', 'entry.js.map'], ['@scope/*', 'rxjs', 'lazy-lib'])
     ).toEqual(['@scope/ui/button', 'lazy-lib', 'rxjs']);
   });
 
   // A node bundle keeps built-ins bare without being told; they must not pin the entry.
   it('leaves out what the bundler kept on its own', () => {
-    expect(externalImportsCore(mem, '/b', ['entry.js'], ['rxjs'])).toEqual(['rxjs']);
+    expect(keptBareImportsCore(mem, '/b', ['entry.js'], ['rxjs'])).toEqual(['rxjs']);
   });
 
   // Skipping the file would drop its imports and let a stale cache entry through.
   // finalizeSharedOutputs parses every file first, so a bundle like this fails before it is cached.
   it('throws on a file the lexer cannot parse', () => {
     const io = createMemoryIo().setFile('/b/bad.js', 'import "rxjs"; )');
-    expect(() => externalImportsCore(io, '/b', ['bad.js'], ['rxjs'])).toThrow();
+    expect(() => keptBareImportsCore(io, '/b', ['bad.js'], ['rxjs'])).toThrow();
   });
 });
 
@@ -91,10 +91,10 @@ describe('dependencyClosureCore', () => {
 describe('staleCacheReason', () => {
   const meta = (fields: Partial<CacheMetadata>): CacheMetadata => ({
     checksum: 'x',
-    externals: [],
+    shared: [],
     files: [],
-    builtExternals: ['rxjs', '@angular/core'],
-    externalImports: ['rxjs/operators', '@angular/core'],
+    builtBareImports: ['rxjs', '@angular/core'],
+    keptBareImports: ['rxjs/operators', '@angular/core'],
     ...fields,
   });
   const none = () => new Set<string>();
@@ -111,7 +111,7 @@ describe('staleCacheReason', () => {
     expect(staleCacheReason(meta({}), ['rxjs', '@angular/*'], none)).toBeUndefined();
   });
 
-  it('rejects a new external only when the entries reach its package', () => {
+  it('rejects a new bare import only when the entries reach its package', () => {
     const reach = () => new Set(['@angular/common']);
     const current = ['rxjs', '@angular/core', '@angular/common/http'];
     expect(staleCacheReason(meta({}), current, reach)).toMatch(/'@angular\/common\/http'/);

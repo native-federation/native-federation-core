@@ -65,9 +65,9 @@ const featureState = (features: FeatureFlags): string =>
     .join(',');
 
 // Fields `buildResult` copies from the config straight into SharedInfo, so they ship in
-// remoteEntry.json. A cache hit replays the recorded externals verbatim, so a change to any of
-// them must miss — otherwise the runtime negotiates versions against stale metadata. `version` is
-// covered by the version segment of the key.
+// remoteEntry.json. A cache hit replays the recorded shared records verbatim, so a change to any
+// of them must miss — otherwise the runtime negotiates versions against stale metadata. `version`
+// is covered by the version segment of the key.
 const SHARED_INFO_FIELDS = [
   'requiredVersion',
   'singleton',
@@ -128,19 +128,19 @@ export const getChecksumCore = (
 ): string => {
   const depsState = Object.keys(shared)
     .sort()
-    .reduce((clean, external) => {
-      const installed = resolvedVersions[external];
-      const declared = shared[external]!.version;
+    .reduce((clean, name) => {
+      const installed = resolvedVersions[name];
+      const declared = shared[name]!.version;
 
       const version = installed ? `~${installed}` : declared ? `@${declared}` : '';
-      const signal = contentSignals[external] ? `#${contentSignals[external]}` : '';
+      const signal = contentSignals[name] ? `#${contentSignals[name]}` : '';
       return (
         clean +
         ':' +
-        external +
+        name +
         version +
-        sharedInfoState(shared[external]!) +
-        packageInfoState(shared[external]!) +
+        sharedInfoState(shared[name]!) +
+        packageInfoState(shared[name]!) +
         signal
       );
     }, 'deps');
@@ -160,12 +160,12 @@ export const getChecksumCore = (
 
 export type CacheMetadata = {
   checksum: string;
-  externals: SharedInfo[];
+  shared: SharedInfo[];
   integrity?: IntegrityMap;
   files: string[];
   // Checked on a hit against the current plan (cache-validity.ts).
-  builtExternals: string[];
-  externalImports: string[];
+  builtBareImports: string[];
+  keptBareImports: string[];
   adapterData?: unknown;
 };
 
@@ -218,7 +218,7 @@ export const cacheEntryCore = (
 
 const STAMP_FILE = '.nf-cache.json';
 // Bump when the on-disk layout changes within a minor.
-const CACHE_LAYOUT = 3;
+const CACHE_LAYOUT = 4;
 
 type CacheStamp = { layout: number; version: string };
 

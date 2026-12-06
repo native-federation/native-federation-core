@@ -415,7 +415,7 @@ describe('buildForFederation — published chunk closures', () => {
     const cache = path.join(workspaceRoot, '.cache');
     for (const file of fs.readdirSync(cache).filter(f => f.endsWith('.meta.json'))) {
       const meta = JSON.parse(fs.readFileSync(path.join(cache, file), 'utf-8'));
-      meta.externals = meta.externals.map((e: object) => ({ ...e, bundle: 'browser-shared' }));
+      meta.shared = meta.shared.map((e: object) => ({ ...e, bundle: 'browser-shared' }));
       meta.chunks = { 'browser-shared': ['chunk-STALE.js'] };
       fs.writeFileSync(path.join(cache, file), JSON.stringify(meta));
     }

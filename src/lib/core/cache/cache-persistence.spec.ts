@@ -25,10 +25,10 @@ const ext = (version?: string) => ({ version }) as NormalizedExternalConfig;
 
 const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   checksum: 'abc',
-  externals: [],
+  shared: [],
   files: [],
-  builtExternals: [],
-  externalImports: [],
+  builtBareImports: [],
+  keptBareImports: [],
   ...over,
 });
 
@@ -116,7 +116,8 @@ describe('getChecksumCore', () => {
   });
 
   // These six reach remoteEntry.json via buildResult, and a cache hit replays the recorded
-  // externals verbatim — so each has to invalidate or the runtime gets stale negotiation metadata.
+  // shared records verbatim — so each has to invalidate or the runtime gets stale negotiation
+  // metadata.
   describe.each([
     ['requiredVersion', { requiredVersion: '^2.0.0' }, { requiredVersion: '>=2.0.0' }],
     ['singleton', { singleton: true }, { singleton: false }],
@@ -569,7 +570,7 @@ describe('prepareCacheCore', () => {
     expect(files.sort()).toEqual(
       ['/cache/.nf-cache.json', '/cache/foo.ABC.js'].map(f => path.resolve(f).replace(/\\/g, '/'))
     );
-    expect(stamp(io)).toEqual({ layout: 3, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 4, version: '4.8.0' });
   });
 
   // A misdirected cachePath ('.' with project 'src') must not delete the folder it lands on.
@@ -580,7 +581,7 @@ describe('prepareCacheCore', () => {
 
     expect(io.isFile('/cache/main.ts')).toBe(true);
     expect(io.isFile('/cache/app/app.ts')).toBe(true);
-    expect(stamp(io)).toEqual({ layout: 3, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 4, version: '4.8.0' });
   });
 
   it('keeps the cache when only the patch version changed', () => {

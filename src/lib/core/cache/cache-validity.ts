@@ -9,18 +9,18 @@ import type { CacheMetadata } from './cache-persistence.js';
 
 const DEPENDENCY_FIELDS = ['dependencies', 'peerDependencies', 'optionalDependencies'];
 
-// Only what `external` kept bare: built-ins the bundler leaves alone on its own are not ours to check.
-export function externalImportsCore(
+// Only what `bareImports` kept bare: built-ins the bundler leaves alone on its own are not ours to check.
+export function keptBareImportsCore(
   io: FileReaderPort,
   dir: string,
   files: string[],
-  external: readonly string[]
+  bareImports: readonly string[]
 ): string[] {
   const found = new Set<string>();
   for (const file of files.filter(isScript)) {
     // No catch: finalizeSharedOutputs parsed these already; skipping one keeps a stale entry.
     for (const specifier of readBareImports(io, path.join(dir, file), file)) {
-      if (external.some(e => matchesExternal(specifier, e))) found.add(specifier);
+      if (bareImports.some(e => matchesExternal(specifier, e))) found.add(specifier);
     }
   }
   return [...found].sort();
@@ -54,10 +54,10 @@ export function dependencyClosureCore(
   return names;
 }
 
-// Core cannot see what the bundler inlined, so a new external the entries can reach is a miss.
+// Core cannot see what the bundler inlined, so a new bare import the entries can reach is a miss.
 export function staleCacheReason(
   metadata: CacheMetadata,
-  external: readonly string[],
+  bareImports: readonly string[],
   reachable: () => Set<string>,
   expectsAdapterData = false
 ): string | undefined {
@@ -65,11 +65,11 @@ export function staleCacheReason(
     return "it holds no data from the adapter's cacheData";
   }
 
-  const dropped = metadata.externalImports.find(s => !external.some(e => matchesExternal(s, e)));
-  if (dropped) return `it imports '${dropped}', which is no longer external`;
+  const dropped = metadata.keptBareImports.find(s => !bareImports.some(e => matchesExternal(s, e)));
+  if (dropped) return `it imports '${dropped}', which is no longer kept bare`;
 
-  const built = new Set(metadata.builtExternals);
-  const added = external.filter(e => !built.has(e));
+  const built = new Set(metadata.builtBareImports);
+  const added = bareImports.filter(e => !built.has(e));
   if (added.length === 0) return undefined;
 
   let packages: Set<string>;
@@ -79,5 +79,5 @@ export function staleCacheReason(
     return `its dependencies could not be read: ${(e as Error).message}`;
   }
   const inlined = added.find(e => packages.has(getPkgFolder(e)));
-  return inlined ? `'${inlined}' is now external and may be inlined in it` : undefined;
+  return inlined ? `'${inlined}' is now kept bare and may be inlined in it` : undefined;
 }
