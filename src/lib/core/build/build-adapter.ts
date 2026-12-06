@@ -9,7 +9,7 @@ export function setBuildAdapter(buildAdapter: NFBuildAdapter): void {
 }
 
 // A JS adapter bypasses the types; without the key it would build against a contract it predates.
-function assertSharedCacheKey(buildAdapter: NFBuildAdapter): void {
+export function assertSharedCacheKey(buildAdapter: NFBuildAdapter): void {
   if (buildAdapter.sharedCacheKey && typeof buildAdapter.sharedCacheKey === 'object') return;
   throw new Error(
     'externalsCacheKey' in buildAdapter

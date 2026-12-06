@@ -1,6 +1,6 @@
 import type { FederationInfo, OutputFile } from '../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
-import { getBuildAdapter, setBuildAdapter } from './build/build-adapter.js';
+import { assertSharedCacheKey, getBuildAdapter, setBuildAdapter } from './build/build-adapter.js';
 import { buildForFederation } from './build/build-for-federation.js';
 import type {
   NFAdapterOptions,
@@ -48,8 +48,10 @@ let fedInfo: FederationInfo;
 let builtCache: FederationCache | undefined;
 
 async function init(params: BuildHelperParams): Promise<FederationBuilder> {
-  setBuildAdapter(params.adapter);
+  assertSharedCacheKey(params.adapter);
+  // Registered only once normalize succeeds, so a failed init keeps the previous adapter and config.
   const normalized = await normalizeFederationOptions(params.options, params.adapter);
+  setBuildAdapter(params.adapter);
 
   options = normalized.options;
   config = normalized.config;

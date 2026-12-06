@@ -132,6 +132,21 @@ describe('federationBuilder.init', () => {
       expect(normalizeFederationOptions).not.toHaveBeenCalled();
     });
 
+    it('keeps the previously registered adapter when normalize fails', async () => {
+      const { federationBuilder } = await import('./federation-builder.js');
+      const { getBuildAdapter } = await import('./build/build-adapter.js');
+      const { normalizeFederationOptions } = await import('./normalize-options.js');
+      await federationBuilder.init({ options: {} as NFAdapterOptions, adapter });
+
+      const next = { ...adapter, sharedCacheKey: { adapter: 'next' } };
+      vi.mocked(normalizeFederationOptions).mockRejectedValueOnce(new Error('bad config'));
+      await expect(
+        federationBuilder.init({ options: {} as NFAdapterOptions, adapter: next })
+      ).rejects.toThrow('bad config');
+
+      expect(getBuildAdapter()).toBe(adapter);
+    });
+
     // An adapter type may extend it as an interface.
     it('lets an adapter type extend NFBuildAdapter as an interface', () => {
       interface ExtendedAdapter extends NFBuildAdapter {
