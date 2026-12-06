@@ -126,7 +126,7 @@ export const INTENDED_DIFFS = {
     was: 'one specifier from two alias keys: the later key won, whatever TypeScript resolves (expand-mappings.ts expandOrDropWildcards, remove-unused-deps.ts keptMappings, get-used-dependencies.ts resolveUsedMappings)',
   },
   D41: {
-    was: 'the walk descends into externals, so what only an external imports is shared (get-used-dependencies.ts addTransientDeps)',
+    was: 'the walk descends into externals, installed or aliased into the workspace, so what only an external imports is shared (get-used-dependencies.ts addTransientDeps, getUsedDependenciesFactoryCore)',
   },
 } satisfies Record<string, IntendedDiff>;
 

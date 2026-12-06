@@ -16,7 +16,8 @@
   for example with a function that calls `matchesExternal`.
 - `externals` in a federation config stay bare imports and are never published in
   `remoteEntry.json`, because the host or another loader provides them.
-- The walk stops at an external: it never reads an external's package, so a package that only an
+- The walk stops at an external: it never reads an external's package, nor its source when a
+  tsconfig `paths` alias resolves it into the workspace, so a package or mapping that only an
   external imports is not shared. The external itself counts as reached and stays bare.
 - A name that is both shared and external is unsupported. Today it is still published, since the
   walk reaches it, but the walk does not go past it, so what only it imports is pruned.

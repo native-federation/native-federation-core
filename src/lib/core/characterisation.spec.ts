@@ -1277,6 +1277,48 @@ describe('characterisation: externals', () => {
     expect(shared).toEqual([]);
   });
 
+  // `@org/shell-sdk` is a `paths` alias into the workspace, not an installed package; only its
+  // source imports `only-sdk` and the mapping `@org/auth`.
+  const aliasedSdk = async (externals: string[]) => {
+    const { shared, mappings } = projected(
+      await characterise({
+        files: {
+          ...app(
+            { 'only-sdk': '^1.0.0', unused: '^1.0.0' },
+            {
+              'tsconfig.json': JSON.stringify({
+                compilerOptions: {
+                  paths: {
+                    '@org/shell-sdk': ['libs/shell-sdk/src/index.ts'],
+                    '@org/auth': ['libs/auth/src/index.ts'],
+                  },
+                },
+              }),
+              'src/main.ts': "import '@org/shell-sdk';",
+            }
+          ),
+          'libs/shell-sdk/src/index.ts': "import 'only-sdk';\nimport '@org/auth';",
+          'libs/auth/package.json': JSON.stringify({ name: '@org/auth', version: '1.0.0' }),
+          'libs/auth/src/index.ts': 'export {};',
+          ...installed('only-sdk', '1.0.0'),
+          ...installed('unused', '1.0.0'),
+        },
+        config: exposing(() => shareAll(AUTO), { sharedMappings: ['@org/auth'], externals }),
+        read: true,
+      })
+    );
+    return { shared: Object.keys(shared).sort(), mappings: Object.keys(mappings) };
+  };
+
+  // The control for the next row: without the external, the walk enters the aliased lib.
+  it('what only an aliased workspace lib imports is shared', async () => {
+    expect(await aliasedSdk([])).toEqual({ shared: ['only-sdk'], mappings: ['@org/auth'] });
+  });
+
+  intended('D41', 'an external a paths alias maps into the workspace stops the walk', async () => {
+    expect(await aliasedSdk(['@org/shell-sdk'])).toEqual({ shared: [], mappings: [] });
+  });
+
   // Not a rule: an overlap of shared and externals is unsupported, this is what it does today. The
   // name stays reached, so it is published; the walk no longer goes past it.
   intended('D41', 'a name both shared and external stays published', async () => {

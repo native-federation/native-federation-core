@@ -53,7 +53,7 @@ export function getUsedDependenciesFactoryCore(
       ),
     ];
 
-    const workspace = walkImports(deps.io, deps.navigator, entryFiles, {
+    const workspace = walkImports(deps.io, stopAtExternals(deps.navigator, externals), entryFiles, {
       aliases: deps.navigator.aliases(),
     });
 
@@ -68,6 +68,24 @@ export function getUsedDependenciesFactoryCore(
       ),
       ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings),
     };
+  };
+}
+
+// A `paths` alias can resolve an external into the workspace; its edge then loses the file, as an
+// installed one has none, so the walk stops there too.
+function stopAtExternals(
+  navigator: ModuleNavigator,
+  externals: readonly string[]
+): ModuleNavigator {
+  if (externals.length === 0) return navigator;
+  const isExternal = (specifier: string) =>
+    isBare(specifier) && externals.some(pattern => matchesExternal(specifier, pattern));
+  return {
+    ...navigator,
+    imports: (file, scope) =>
+      navigator
+        .imports(file, scope)
+        .map(edge => (edge.file && isExternal(edge.specifier) ? { ...edge, file: null } : edge)),
   };
 }
 

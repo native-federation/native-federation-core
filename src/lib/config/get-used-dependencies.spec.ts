@@ -133,6 +133,39 @@ describe('getUsedDependenciesFactoryCore', () => {
     }
   );
 
+  // `@org/shell-sdk` is a `paths` alias into the workspace; only its source imports `only-sdk` and
+  // the mapping `@org/auth`. As an external it stays reached, and nothing behind it is.
+  it.each([
+    [[], ['only-sdk'], { '@org/auth': '/ws/libs/auth/index.ts' }],
+    [['@org/shell-sdk'], ['@org/shell-sdk'], {}],
+  ])(
+    'D41: walks into an aliased workspace lib only when no external matches it (externals: %j)',
+    (externals, external, internal) => {
+      const deps = makeDeps({
+        'src/main.ts': {
+          imports: ['libs/shell-sdk/index.ts'],
+          rawImports: { 'libs/shell-sdk/index.ts': ['@org/shell-sdk'] },
+        },
+        'libs/shell-sdk/index.ts': {
+          imports: ['libs/auth/index.ts'],
+          rawImports: { 'libs/auth/index.ts': ['@org/auth'] },
+          externalLibraries: ['only-sdk'],
+        },
+        'libs/auth/index.ts': {},
+      });
+
+      const used = getUsedDependenciesFactoryCore(
+        deps,
+        '/ws',
+        ['src/main.ts'],
+        externals
+      )({ sharedMappings: { '@org/auth': '/ws/libs/auth/index.ts' } });
+
+      expect([...used.external]).toEqual(external);
+      expect(used.internal).toEqual(internal);
+    }
+  );
+
   // Each shared package is scanned through the exports condition of its own platform; a
   // package that is not shared, such as a transitive dependency, through the config's platform,
   // browser when the config sets none.
