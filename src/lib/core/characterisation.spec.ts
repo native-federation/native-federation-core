@@ -1234,6 +1234,145 @@ describe('characterisation: entry points scanned', () => {
   });
 });
 
+// `externals` name what something else provides at runtime. The host SDK is installed for the
+// build but is not a dependency of the app, so shareAll does not share it.
+describe('characterisation: externals', () => {
+  const sharedWith = async (externals: string[], files: Files, dependencies = ['only-sdk']) =>
+    Object.keys(
+      projected(
+        await characterise({
+          files: {
+            ...app(Object.fromEntries([...dependencies, 'unused'].map(d => [d, '^1.0.0'])), files),
+            ...installed('only-sdk', '1.0.0'),
+            ...installed('unused', '1.0.0'),
+          },
+          config: exposing(() => shareAll(AUTO), { sharedMappings: [], externals }),
+          read: true,
+        })
+      ).shared
+    ).sort();
+
+  // The control for the D41 rows: without the external, the walk reaches `only-sdk`.
+  it('a package only an installed non-dependency imports is shared', async () => {
+    const shared = await sharedWith([], {
+      'src/main.ts': "import 'host-sdk';",
+      ...installed('host-sdk', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
+    });
+    expect(shared).toEqual(['only-sdk']);
+  });
+
+  intended('D41', 'a package only an external imports is not shared', async () => {
+    const shared = await sharedWith(['host-sdk'], {
+      'src/main.ts': "import 'host-sdk';",
+      ...installed('host-sdk', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
+    });
+    expect(shared).toEqual([]);
+  });
+
+  intended('D41', 'a wildcard external stops the walk', async () => {
+    const shared = await sharedWith(['@host/*'], {
+      'src/main.ts': "import '@host/sdk';",
+      ...installed('@host/sdk', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
+    });
+    expect(shared).toEqual([]);
+  });
+
+  // `@org/shell-sdk` is a `paths` alias into the workspace, not an installed package; only its
+  // source imports `only-sdk` and the mapping `@org/auth`.
+  const aliasedSdk = async (externals: string[]) => {
+    const { shared, mappings } = projected(
+      await characterise({
+        files: {
+          ...app(
+            { 'only-sdk': '^1.0.0', unused: '^1.0.0' },
+            {
+              'tsconfig.json': JSON.stringify({
+                compilerOptions: {
+                  paths: {
+                    '@org/shell-sdk': ['libs/shell-sdk/src/index.ts'],
+                    '@org/auth': ['libs/auth/src/index.ts'],
+                  },
+                },
+              }),
+              'src/main.ts': "import '@org/shell-sdk';",
+            }
+          ),
+          'libs/shell-sdk/src/index.ts': "import 'only-sdk';\nimport '@org/auth';",
+          'libs/auth/package.json': JSON.stringify({ name: '@org/auth', version: '1.0.0' }),
+          'libs/auth/src/index.ts': 'export {};',
+          ...installed('only-sdk', '1.0.0'),
+          ...installed('unused', '1.0.0'),
+        },
+        config: exposing(() => shareAll(AUTO), { sharedMappings: ['@org/auth'], externals }),
+        read: true,
+      })
+    );
+    return { shared: Object.keys(shared).sort(), mappings: Object.keys(mappings) };
+  };
+
+  // The control for the next row: without the external, the walk enters the aliased lib.
+  it('what only an aliased workspace lib imports is shared', async () => {
+    expect(await aliasedSdk([])).toEqual({ shared: ['only-sdk'], mappings: ['@org/auth'] });
+  });
+
+  intended('D41', 'an external a paths alias maps into the workspace stops the walk', async () => {
+    expect(await aliasedSdk(['@org/shell-sdk'])).toEqual({ shared: [], mappings: [] });
+  });
+
+  // Externals win: the declaration is dropped before the walk, so `both` is neither built nor
+  // published, and the walk does not reach `only-sdk` through it.
+  intended('D41', 'a shared package also external is not published, with a warning', async () => {
+    const { shared, warnings } = projected(
+      await characterise({
+        files: {
+          ...app({ both: '^1.0.0', 'only-sdk': '^1.0.0' }, { 'src/main.ts': "import 'both';" }),
+          ...installed('both', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
+          ...installed('only-sdk', '1.0.0'),
+        },
+        config: exposing(() => shareAll(AUTO), { sharedMappings: [], externals: ['both'] }),
+        read: true,
+      })
+    );
+    expect(Object.keys(shared)).toEqual([]);
+    expect(warnings).toContain(
+      "'both' is declared in shared but matches the external 'both'; externals win, so it is not built or published. Add it to `skip` to silence this."
+    );
+  });
+
+  intended('D41', 'a mapping a wildcard external also matches is not published', async () => {
+    const { shared, mappings, warnings } = projected(
+      await characterise({
+        files: {
+          ...app(
+            { 'only-sdk': '^1.0.0' },
+            {
+              'tsconfig.json': JSON.stringify({
+                compilerOptions: { paths: { '@org/auth': ['libs/auth/src/index.ts'] } },
+              }),
+              'src/main.ts': "import '@org/auth';",
+            }
+          ),
+          'libs/auth/package.json': JSON.stringify({ name: '@org/auth', version: '1.0.0' }),
+          'libs/auth/src/index.ts': "import 'only-sdk';",
+          ...installed('only-sdk', '1.0.0'),
+        },
+        config: exposing(() => shareAll(AUTO), {
+          sharedMappings: ['@org/auth'],
+          externals: ['@org/*'],
+        }),
+        read: true,
+      })
+    );
+    expect({ shared: Object.keys(shared), mappings: Object.keys(mappings) }).toEqual({
+      shared: [],
+      mappings: [],
+    });
+    expect(warnings).toContain(
+      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. Add it to `skip` to silence this."
+    );
+  });
+});
+
 // How an `exports` entry resolves today. Hand-written keys, so the resolver runs for each one.
 describe('characterisation: exports resolution', () => {
   const resolving = (key: string, exports: unknown, files: Record<string, string>): Row => ({

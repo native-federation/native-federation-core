@@ -37,6 +37,7 @@ import type {
 } from '../domain/core/providers.contract.js';
 import type { SharedInfo } from '../domain/core/federation-info.contract.js';
 import { addExternalsToCache } from './cache/federation-cache.js';
+import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import {
   getConfigContext,
   usePackageJson,
@@ -1096,6 +1097,124 @@ describe('adapter externals', () => {
     expect(config.externals).toEqual(['host-sdk', 'dev-client']);
     expect(getExternals(config)).toContain('dev-client');
   });
+
+  // The exposed entry imports `dev-client`, whose package imports `only-dev`; only `only-dev` is
+  // shared.
+  async function walkThroughDevClient(adapterExternals: string[]) {
+    const installed = (name: string, index: string) =>
+      io
+        .setFile(
+          path.join('/ws/node_modules', name, 'package.json'),
+          JSON.stringify({ name, version: '1.0.0', type: 'module', exports: { '.': './index.js' } })
+        )
+        .setFile(path.join('/ws/node_modules', name, 'index.js'), index);
+    const io = createMemoryIo().setFile(CONFIG_PATH, '').setFile(ENTRY, '');
+    installed('dev-client', "import 'only-dev';");
+    installed('only-dev', '');
+    const edges: Record<string, string> = {
+      [ENTRY]: 'dev-client',
+      [path.join('/ws/node_modules/dev-client/index.js')]: 'only-dev',
+    };
+    const navigator = async (ctx: ProviderContext): Promise<ModuleNavigator> => ({
+      ...(await typescriptFactories(io).navigator(ctx)),
+      imports: file => {
+        const specifier = edges[file];
+        return specifier ? [{ specifier, file: null, kind: 'value' as const }] : [];
+      },
+    });
+    vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+    const config = makeConfig({
+      shared: { 'only-dev': {} as NormalizedExternalConfig },
+      features: { ...makeConfig().features, ignoreUnusedDeps: true },
+    });
+    return normalizeFederationOptionsCore(
+      { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
+      { ...baseOptions, cacheRoot, navigator },
+      adapter(adapterExternals)
+    );
+  }
+
+  // The control for the D41 row: the same walk without the external reaches `only-dev`.
+  it('leave the walk alone when none is given', async () => {
+    const { config } = await walkThroughDevClient([]);
+
+    expect(Object.keys(config.shared)).toEqual(['only-dev']);
+  });
+
+  it('D41: stop the walk', async () => {
+    const { config } = await walkThroughDevClient(['dev-client']);
+
+    expect(Object.keys(config.shared)).toEqual([]);
+  });
+
+  // Externals win: the declaration is dropped before the walk, whether or not pruning runs.
+  it.each([false, true])(
+    'D41: drop a shared declaration they match (ignoreUnusedDeps: %s)',
+    async ignoreUnusedDeps => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      const io = createMemoryIo().setFile(CONFIG_PATH, '');
+      const { navigator } = scanning(io, { 'dev-client': null, kept: null });
+      const config = makeConfig({
+        shared: {
+          'dev-client': {} as NormalizedExternalConfig,
+          kept: {} as NormalizedExternalConfig,
+        },
+        features: { ...makeConfig().features, ignoreUnusedDeps },
+      });
+
+      const { config: result } = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
+        { ...baseOptions, cacheRoot, navigator },
+        adapter(['dev-client'])
+      );
+
+      expect(Object.keys(result.shared)).toEqual(['kept']);
+      expect(warn).toHaveBeenCalledWith(
+        "'dev-client' is declared in shared but matches the external 'dev-client'; externals win, so it is not built or published. Add it to `skip` to silence this."
+      );
+    }
+  );
+
+  // An exact external under a wildcard mapping is only known once the wildcard expands on disk.
+  it.each([false, true])(
+    'D41: drop a mapping a wildcard expands into (ignoreUnusedDeps: %s)',
+    async ignoreUnusedDeps => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      const io = withAliases(
+        createMemoryIo()
+          .setFile(CONFIG_PATH, '')
+          .setFile(path.join('/ws', 'libs/ui/button/index.ts'), '')
+          .setFile(path.join('/ws', 'libs/ui/card/index.ts'), ''),
+        { '@org/ui/*': 'libs/ui/*/index.ts' }
+      );
+      const { navigator } = scanning(io);
+      const config = makeConfig({
+        externals: ['@org/ui/button'],
+        sharedMappings: { patterns: null },
+        sharedMappingsConfig: {
+          '@org/ui/*': {
+            singleton: true,
+            strictVersion: true,
+            includeSecondaries: true,
+            resolveGlob: true,
+          },
+        },
+        features: { ...makeConfig().features, ignoreUnusedDeps },
+      });
+
+      const { config: result } = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
+        { ...baseOptions, cacheRoot, navigator }
+      );
+
+      expect(Object.keys(entryPoints(result))).toEqual(['@org/ui/card']);
+      expect(warn).toHaveBeenCalledWith(
+        "'@org/ui/button' is declared in sharedMappings but matches the external '@org/ui/button'; externals win, so it is not built or published. Add it to `skip` to silence this."
+      );
+    }
+  );
 
   it('are not reported by the bare import check', async () => {
     const { config } = await normalize(makeConfig(), ['dev-client']);

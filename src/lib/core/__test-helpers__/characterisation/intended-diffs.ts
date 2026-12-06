@@ -1,7 +1,7 @@
 // Planned changes to what core shares and publishes, each named by an id and today's behaviour
 // (`was`). The PR that makes a change updates the rows it touches and cites the id; any other change
 // to a characterisation snapshot is a bug. Prunes less is fine when cited, prunes more never is, but
-// for D33 and D39.
+// for D33, D39 and D41.
 // Code sites are named by file and symbol, which survive line drift.
 export interface IntendedDiff {
   was: string;
@@ -124,6 +124,9 @@ export const INTENDED_DIFFS = {
   },
   D40: {
     was: 'one specifier from two alias keys: the later key won, whatever TypeScript resolves (expand-mappings.ts expandOrDropWildcards, remove-unused-deps.ts keptMappings, get-used-dependencies.ts resolveUsedMappings)',
+  },
+  D41: {
+    was: 'the walk descends into externals, installed or aliased into the workspace, so what only an external imports is shared (get-used-dependencies.ts addTransientDeps, getUsedDependenciesFactoryCore); a name both declared in shared or sharedMappings and external is built and published (normalize-options.ts normalizeFederationOptionsCore)',
   },
 } satisfies Record<string, IntendedDiff>;
 

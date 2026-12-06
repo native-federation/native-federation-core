@@ -72,7 +72,7 @@ See [Public API](docs/architecture/public-api.md).
 ### Core responsibilities
 
 - Parse and normalize federation configuration from `federation.config.mjs`
-- Determine externals (dependencies that should not be bundled with main app)
+- Determine what the bundler leaves bare: dependencies (shared packages and mappings) and externals
 - Bundle shared dependencies separately for caching
 - Bundle exposed modules (remote entry points)
 - Handle shared mappings (monorepo-internal libraries)
@@ -102,7 +102,8 @@ See [Public API](docs/architecture/public-api.md).
 Each page in `docs/architecture/` describes how one part of core works today. A PR that changes a
 rule edits its page; a PR that replaces a design also appends to History and moves the old design
 to Rejected. Open the page before changing what it covers. This table mirrors
-[docs/README.md](docs/README.md).
+[docs/README.md](docs/README.md). Terms (external, dependency, the walk, published) are defined in
+the [Glossary](docs/glossary.md).
 
 | Page                                                                | Open when                                                                                |
 | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
@@ -165,7 +166,7 @@ export default withNativeFederation({
 
   features: {
     mappingVersion: true, // Use versions for shared mappings, is now opt-out
-    strictImports: false, // Fail the build, instead of warning, on a bare import remoteEntry.json does not declare
+    strictImports: true, // Default: a full build fails on a bare import remoteEntry.json does not declare; rebuilds warn
   },
 });
 ```
@@ -191,8 +192,12 @@ export default withNativeFederation({
   **`mappingsFromWorkspace().patch()`** emits first-match-wins entries.
 - **`preload`**: on a shared package, asks the runtime to fetch it, with the `initial` chunks its
   record lists, once the import map is in place, before anything imports it.
-- **`externals`**: specifiers left bare and never published; something else provides them. They
-  never cover a chunk import, however broad the wildcard.
+- **`externals`**: specifiers left bare and never published; something else provides them. The walk
+  stops at them, so what only an external imports is not shared. Externals win: a name also in
+  `shared` or `sharedMappings` is not built or published, and core warns. They never cover a
+  chunk import, however broad the wildcard.
+- **`features.strictImports`**: on by default; a full build fails on a bare import
+  `remoteEntry.json` does not declare. Rebuilds always warn.
 - **`chunkNames.importPrefix`**: one bare segment (letters, digits, `-`, `_`, `.`, `~`, an optional
   leading `@`). Normalize throws when a shared, mapped or external name equals it or sits under
   it, such as an external `@x/*` with prefix `@x`; a broad wildcard (`@*`, `*`) is fine.
@@ -387,6 +392,7 @@ This package covers the **build side** only; runtime loading of remotes is handl
 
 - Main README: `/README.md` - User-facing documentation or the documentation website: https://native-federation.com/llms.txt
 - Architecture topics: `/docs/README.md`
+- Glossary: `/docs/glossary.md`
 - Contributing guide: `/CONTRIBUTING.md` - Contribution guidelines
 - Examples: See README for links to example repositories
 - Angular blog: https://www.angulararchitects.io (articles on Module Federation)

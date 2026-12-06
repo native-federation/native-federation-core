@@ -54,8 +54,12 @@ export const getChecksum = (
 
 export type FeatureFlags = Partial<NormalizedFederationConfig['features']>;
 
+// Check-only flags never change what a shared bundle holds; see docs/architecture/shared-cache.md.
+const UNKEYED_FEATURES: ReadonlySet<string> = new Set(['strictImports']);
+
 const featureState = (features: FeatureFlags): string =>
   Object.entries(features)
+    .filter(([flag]) => !UNKEYED_FEATURES.has(flag))
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([flag, on]) => `${flag}=${on ? '1' : '0'}`)
     .join(',');

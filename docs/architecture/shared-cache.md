@@ -17,7 +17,8 @@
 - No switch turns the cache off. A wrong cache is fixed by deleting the cache folder.
 - The key covers everything that changes the bytes: the shared packages and their resolved
   versions, the core version, the relevant config and flags, and an identity the adapter declares
-  (`externalsCacheKey`, required). Chunk names that differ from the defaults (a custom import
+  (`externalsCacheKey`, required). Every feature flag joins it but a check-only one
+  (`strictImports`), which only decides whether a finished build throws. Chunk names that differ from the defaults (a custom import
   prefix) join it by name, next to that identity; the defaults add nothing, so existing keys stay
   valid.
 - A hit is also checked against the current plan, so a package that has since become external is

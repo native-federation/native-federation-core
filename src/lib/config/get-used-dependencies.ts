@@ -37,7 +37,8 @@ type UsedDependenciesConfig = {
 export function getUsedDependenciesFactoryCore(
   deps: UsedDependenciesDeps,
   workspaceRoot: string,
-  entryPoints: readonly string[] = []
+  entryPoints: readonly string[],
+  externals: readonly string[]
 ): (config: UsedDependenciesConfig) => UsedDependencies {
   return config => {
     const exposed = Object.values(config.exposes ?? {}).map(e => e.file);
@@ -52,7 +53,7 @@ export function getUsedDependenciesFactoryCore(
       ),
     ];
 
-    const workspace = walkImports(deps.io, deps.navigator, entryFiles, {
+    const workspace = walkImports(deps.io, stopAtExternals(deps.navigator, externals), entryFiles, {
       aliases: deps.navigator.aliases(),
     });
 
@@ -62,10 +63,29 @@ export function getUsedDependenciesFactoryCore(
         workspaceRoot,
         deps,
         config.shared ?? {},
-        config.platform ?? 'browser'
+        config.platform ?? 'browser',
+        externals
       ),
       ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings),
     };
+  };
+}
+
+// A `paths` alias can resolve an external into the workspace; its edge then loses the file, as an
+// installed one has none, so the walk stops there too.
+function stopAtExternals(
+  navigator: ModuleNavigator,
+  externals: readonly string[]
+): ModuleNavigator {
+  if (externals.length === 0) return navigator;
+  const isExternal = (specifier: string) =>
+    isBare(specifier) && externals.some(pattern => matchesExternal(specifier, pattern));
+  return {
+    ...navigator,
+    imports: (file, scope) =>
+      navigator
+        .imports(file, scope)
+        .map(edge => (edge.file && isExternal(edge.specifier) ? { ...edge, file: null } : edge)),
   };
 }
 
@@ -98,7 +118,8 @@ function addTransientDeps(
   workspaceRoot: string,
   deps: UsedDependenciesDeps,
   shared: Record<string, { platform: 'browser' | 'node' }>,
-  configPlatform: 'browser' | 'node'
+  configPlatform: 'browser' | 'node',
+  externals: readonly string[]
 ) {
   const packagesAndPeers = new Set<string>(packages);
   const scanned = new Set<string>();
@@ -107,6 +128,8 @@ function addTransientDeps(
   const packageScope: ResolveScope = { aliases: {} };
   while (stack.length > 0) {
     const { name, importer } = stack.pop()!;
+    // see docs/architecture/externals.md
+    if (externals.some(pattern => matchesExternal(name, pattern))) continue;
 
     // see docs/architecture/package-resolution.md#which-install-the-unused-dependency-scan-reads
     const sharedConfig = shared[name];

@@ -37,7 +37,7 @@ function writeConfig(config: Partial<DeclaredFederationConfig>) {
       denseChunking: true,
       denseExternals: true,
       integrityHashes: false,
-      strictImports: false,
+      strictImports: true,
     },
     ...config,
   };
@@ -126,6 +126,44 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     round = 1;
     await fb.build({ modifiedFiles: [path.join(workspaceRoot, 'src/home.ts')] });
     expect(fb.inputs).toEqual([path.join(workspaceRoot, 'src/home.1.ts')]);
+  });
+
+  // strictImports fails a full build only. Two inits: a full build that throws leaves no built
+  // cache, so the next fb.build() would be a full build again. The logger is the one the freshly
+  // imported builder logs through.
+  describe('an import remoteEntry.json does not publish', () => {
+    const unpublished = 'import "left-pad";\n';
+
+    it('fails the full build', async () => {
+      writeConfig({});
+      const { federationBuilder } = await import('./federation-builder.js');
+      const { logger } = await import('../utils/logger.js');
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+      const adapter = createFakeBuildAdapter({ io: nodeIo, contents: () => unpublished });
+
+      const fb = await federationBuilder.init({ options: options(), adapter });
+
+      await expect(fb.build()).rejects.toThrow(
+        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports; set it to false to only warn\)\. See the errors above\.$/
+      );
+      expect(error).toHaveBeenCalledWith(expect.stringContaining("'left-pad' will not resolve"));
+    });
+
+    it('only warns on a rebuild', async () => {
+      writeConfig({});
+      const { federationBuilder } = await import('./federation-builder.js');
+      const { logger } = await import('../utils/logger.js');
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      let contents = 'export {};\n';
+      const adapter = createFakeBuildAdapter({ io: nodeIo, contents: () => contents });
+
+      const fb = await federationBuilder.init({ options: options(), adapter });
+      await fb.build();
+      contents = unpublished;
+      await fb.build({ modifiedFiles: [path.join(workspaceRoot, 'src/home.ts')] });
+
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("'left-pad' will not resolve"));
+    });
   });
 });
 

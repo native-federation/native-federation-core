@@ -16,6 +16,9 @@
   change.
 - Changing `dev`, `outputPath`, `cacheRoot` or `buildNotificationsEndpoint` never changes the
   published selection. The other run facts and `NFBuildAdapter.externals` may.
+- The config's `externals` name what the host or another micro frontend provides to this app;
+  `NFBuildAdapter.externals` name what the adapter adds to every app it builds (a dev client, a
+  polyfill). Both are externals in one list (see [Externals](externals.md)).
 - `const fb = await federationBuilder.init({ options, adapter })` is the way to start core; `init`
   adds the adapter's `externals` to the config's externals and resolves to the builder, whose
   `config`, `options` and `externals` hold what was normalized. `fb.build()` runs a full build
@@ -39,7 +42,7 @@
   the walk (`entryPoints`) or hands its output files to core's bare-import check, because the check
   scans only the files core built, and a declared package that only such a bundle imports would
   stay bare and be published nowhere. Core takes no such files yet, so starting files are the
-  means; the input lands when an adapter asks, at the latest with declared externals. A bundle
+  means; the input lands when an adapter asks. A bundle
   built without core's externals is outside the rule. Every `entryPoints` file starts the walk,
   next to the exposed modules; one that does not exist throws, naming the option.
 - `externalsCacheKey` is required: the adapter states what, besides core's own inputs, changes the
@@ -116,8 +119,8 @@
 - Core cannot tell whether `inputs` is complete: a file a plugin reads on the side and leaves out
   is not watched.
 - Until core takes an adapter's checked outputs, a bundle the adapter builds after `fb.build()`
-  with core's externals is covered only when its entry is a starting file; until declared
-  externals land, a package only such a bundle imports is pruned and inlined instead.
+  with core's externals is covered only when its entry is a starting file; a package only such a
+  bundle imports is pruned and inlined instead.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/federation-builder.spec.ts`,

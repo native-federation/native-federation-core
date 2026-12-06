@@ -60,7 +60,9 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     const used = getUsedDependenciesFactoryCore(
       deps,
-      '/ws'
+      '/ws',
+      [],
+      []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
@@ -87,7 +89,9 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     const used = getUsedDependenciesFactoryCore(
       deps,
-      '/ws'
+      '/ws',
+      [],
+      []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
@@ -96,6 +100,104 @@ describe('getUsedDependenciesFactoryCore', () => {
     expect(used.external).toContain('pkg-a');
     expect(used.external).toContain('pkg-b');
   });
+
+  // The external itself stays reached: the bundler leaves it bare and the check skips it.
+  it.each([['pkg-a'], ['pkg-*'], ['@other/*', 'pkg-b'], ['pkg', 'pkg-b']])(
+    'D41: walks into pkg-a only when no external matches it (externals: %s)',
+    (external, ...reached) => {
+      const deps = makeDeps(
+        {
+          'src/comp.ts': { imports: [], externalLibraries: ['pkg-a'], unresolvedImports: [] },
+        } as unknown as ProjectData,
+        {
+          '/ws/node_modules/pkg-a/package.json': JSON.stringify({
+            name: 'pkg-a',
+            version: '1.0.0',
+            main: 'index.js',
+          }),
+          '/ws/node_modules/pkg-a/index.js': "import 'pkg-b';",
+        }
+      );
+
+      const used = getUsedDependenciesFactoryCore(
+        deps,
+        '/ws',
+        [],
+        [external]
+      )({
+        exposes: { './Comp': { file: 'src/comp.ts' } },
+        sharedMappings: {},
+      });
+
+      expect([...used.external]).toEqual(['pkg-a', ...reached]);
+    }
+  );
+
+  // `@org/shell-sdk` is a `paths` alias into the workspace; only its source imports `only-sdk` and
+  // the mapping `@org/auth`. As an external it stays reached, and nothing behind it is.
+  it.each([
+    [[], ['only-sdk'], { '@org/auth': '/ws/libs/auth/index.ts' }],
+    [['@org/shell-sdk'], ['@org/shell-sdk'], {}],
+  ])(
+    'D41: walks into an aliased workspace lib only when no external matches it (externals: %j)',
+    (externals, external, internal) => {
+      const deps = makeDeps({
+        'src/main.ts': {
+          imports: ['libs/shell-sdk/index.ts'],
+          rawImports: { 'libs/shell-sdk/index.ts': ['@org/shell-sdk'] },
+        },
+        'libs/shell-sdk/index.ts': {
+          imports: ['libs/auth/index.ts'],
+          rawImports: { 'libs/auth/index.ts': ['@org/auth'] },
+          externalLibraries: ['only-sdk'],
+        },
+        'libs/auth/index.ts': {},
+      });
+
+      const used = getUsedDependenciesFactoryCore(
+        deps,
+        '/ws',
+        ['src/main.ts'],
+        externals
+      )({ sharedMappings: { '@org/auth': '/ws/libs/auth/index.ts' } });
+
+      expect([...used.external]).toEqual(external);
+      expect(used.internal).toEqual(internal);
+    }
+  );
+
+  // A pattern such as `*` or `*.js` also matches a relative specifier, which is never an external:
+  // the walk still follows the edge to `src/local.ts`.
+  it.each([
+    [['*'], ['@org/auth', 'only-local'], {}],
+    [['*.js'], ['only-local'], { '@org/auth': '/ws/libs/auth/index.ts' }],
+  ])(
+    'follows a relative import an external pattern matches (externals: %j)',
+    (externals, external, internal) => {
+      const deps = makeDeps({
+        'src/main.ts': {
+          imports: ['src/local.ts'],
+          rawImports: { 'src/local.ts': ['./local.js'] },
+        },
+        'src/local.ts': {
+          imports: ['libs/auth/index.ts'],
+          rawImports: { 'libs/auth/index.ts': ['@org/auth'] },
+          externalLibraries: ['only-local'],
+        },
+        'libs/auth/index.ts': {},
+      });
+
+      const used = getUsedDependenciesFactoryCore(
+        deps,
+        '/ws',
+        ['src/main.ts'],
+        externals
+      )({ sharedMappings: { '@org/auth': '/ws/libs/auth/index.ts' } });
+
+      expect([...used.external]).toEqual(external);
+      expect(used.internal).toEqual(internal);
+    }
+  );
 
   // Each shared package is scanned through the exports condition of its own platform; a
   // package that is not shared, such as a transitive dependency, through the config's platform,
@@ -134,7 +236,9 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     const used = getUsedDependenciesFactoryCore(
       deps,
-      '/ws'
+      '/ws',
+      [],
+      []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
@@ -170,7 +274,9 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     const used = getUsedDependenciesFactoryCore(
       deps,
-      '/ws'
+      '/ws',
+      [],
+      []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
@@ -202,7 +308,9 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     const used = getUsedDependenciesFactoryCore(
       deps,
-      '/ws'
+      '/ws',
+      [],
+      []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
@@ -232,7 +340,9 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     const used = getUsedDependenciesFactoryCore(
       deps,
-      '/ws'
+      '/ws',
+      [],
+      []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
@@ -284,7 +394,12 @@ describe('getUsedDependenciesFactoryCore', () => {
         repo: createPackageJsonRepository(io),
         navigator: navigatorOver(io, '/ws', projectData),
       };
-      const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+      const used = getUsedDependenciesFactoryCore(
+        deps,
+        '/ws',
+        ['src/main.ts'],
+        []
+      )({
         sharedMappings: {},
         shared: Object.fromEntries(shared.map(name => [name, { platform: 'browser' as const }])),
       });
@@ -434,7 +549,9 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     const used = getUsedDependenciesFactoryCore(
       deps,
-      '/ws'
+      '/ws',
+      [],
+      []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: { '@org/ui/*': '/ws/libs/ui/*' },
@@ -457,7 +574,12 @@ describe('getUsedDependenciesFactoryCore', () => {
       },
     } as unknown as ProjectData);
 
-    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      ['src/main.ts'],
+      []
+    )({
       sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' },
     });
 
@@ -477,7 +599,12 @@ describe('getUsedDependenciesFactoryCore', () => {
   // Nothing names a key, so the path match decides: of two keys on one file, the later.
   it('marks the later key on a file a relative import reaches', () => {
     const deps = mainImporting({ 'libs/ui/index.ts': ['../libs/ui'] });
-    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      ['src/main.ts'],
+      []
+    )({
       sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' },
     });
     expect(used.internal).toEqual({ '@legacy/ui': '/ws/libs/ui/index.ts' });
@@ -486,7 +613,12 @@ describe('getUsedDependenciesFactoryCore', () => {
   // The import names '@org/ui', but resolved elsewhere: the file it reached is what is used.
   it('does not mark a key by name when its import resolved to another key', () => {
     const deps = mainImporting({ 'libs/legacy/index.ts': ['@org/ui'] });
-    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      ['src/main.ts'],
+      []
+    )({
       sharedMappings: {
         '@org/ui': '/ws/libs/ui/index.ts',
         '@legacy/ui': '/ws/libs/legacy/index.ts',
@@ -502,7 +634,12 @@ describe('getUsedDependenciesFactoryCore', () => {
       'libs/legacy/index.ts': ['@org/ui'],
       'libs/ui/index.ts': ['@org/ui'],
     });
-    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      ['src/main.ts'],
+      []
+    )({
       sharedMappings: {
         '@org/ui': '/ws/libs/ui/index.ts',
         '@legacy/ui': '/ws/libs/legacy/index.ts',
@@ -536,7 +673,12 @@ describe('getUsedDependenciesFactoryCore', () => {
           },
         } as unknown as ProjectData);
 
-        const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+        const used = getUsedDependenciesFactoryCore(
+          deps,
+          '/ws',
+          ['src/main.ts'],
+          []
+        )({
           sharedMappings: Object.fromEntries(
             Object.entries(keys).map(([key, target]) => [key, path.join('/ws', target)])
           ),
@@ -589,7 +731,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     }
 
     const run = (deps: UsedDependenciesDeps) =>
-      getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({ sharedMappings });
+      getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'], [])({ sharedMappings });
 
     it('keeps a mapping that only another mapping imports by specifier', () => {
       const used = run(
@@ -741,7 +883,12 @@ describe('getUsedDependenciesFactoryCore', () => {
         },
       } as unknown as ProjectData);
 
-      const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+      const used = getUsedDependenciesFactoryCore(
+        deps,
+        '/ws',
+        ['src/main.ts'],
+        []
+      )({
         sharedMappings: { '@org/feature': '/ws/libs/feature', '@org/ui': '/ws/libs/ui' },
       });
 
@@ -781,7 +928,9 @@ describe('getUsedDependenciesFactoryCore', () => {
 
       return getUsedDependenciesFactoryCore(
         deps,
-        workspaceRoot
+        workspaceRoot,
+        [],
+        []
       )({
         exposes: { './Comp': { file: 'src/comp.ts' } },
         sharedMappings,
@@ -835,7 +984,12 @@ describe('getUsedDependenciesFactoryCore', () => {
       'src/main.ts': { imports: [], externalLibraries: ['rxjs'], unresolvedImports: [] },
     } as unknown as ProjectData);
 
-    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      ['src/main.ts'],
+      []
+    )({
       sharedMappings: {},
     });
 
@@ -850,7 +1004,9 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     getUsedDependenciesFactoryCore(
       deps,
-      '/ws'
+      '/ws',
+      [],
+      []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
@@ -867,7 +1023,9 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     getUsedDependenciesFactoryCore(
       deps,
-      '/ws'
+      '/ws',
+      [],
+      []
     )({
       exposes: { './Comp': { file: '/ws/src/comp.ts' } },
       sharedMappings: {},
@@ -891,7 +1049,9 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     getUsedDependenciesFactoryCore(
       deps,
-      '/ws'
+      '/ws',
+      [],
+      []
     )({
       exposes: { './Comp': { file } },
       sharedMappings: {},
@@ -906,7 +1066,9 @@ describe('getUsedDependenciesFactoryCore', () => {
     expect(() =>
       getUsedDependenciesFactoryCore(
         deps,
-        '/ws'
+        '/ws',
+        [],
+        []
       )({
         exposes: { './Comp': { file: 'src/missing' } },
         sharedMappings: {},
@@ -916,9 +1078,9 @@ describe('getUsedDependenciesFactoryCore', () => {
 
   it('throws when neither exposes nor adapter entry points are available', () => {
     const deps = makeDeps({} as ProjectData);
-    expect(() => getUsedDependenciesFactoryCore(deps, '/ws')({ sharedMappings: {} })).toThrow(
-      /expose a module in the federation config, or pass the adapter option `entryPoints`/
-    );
+    expect(() =>
+      getUsedDependenciesFactoryCore(deps, '/ws', [], [])({ sharedMappings: {} })
+    ).toThrow(/expose a module in the federation config, or pass the adapter option `entryPoints`/);
   });
 
   it('walks the adapter entry points next to exposes', () => {
@@ -927,7 +1089,12 @@ describe('getUsedDependenciesFactoryCore', () => {
       'src/other.ts': { imports: [], externalLibraries: ['b'], unresolvedImports: [] },
     } as unknown as ProjectData);
 
-    const used = getUsedDependenciesFactoryCore(deps, '/ws', ['src/other.ts'])({
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      ['src/other.ts'],
+      []
+    )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
     });
@@ -942,7 +1109,12 @@ describe('getUsedDependenciesFactoryCore', () => {
     } as unknown as ProjectData);
 
     expect(() =>
-      getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'])({
+      getUsedDependenciesFactoryCore(
+        deps,
+        '/ws',
+        ['src/main.ts'],
+        []
+      )({
         exposes: { './Comp': { file: 'src/comp.ts' } },
         sharedMappings: {},
       })

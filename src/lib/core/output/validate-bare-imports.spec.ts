@@ -662,7 +662,7 @@ describe('validateBareImports', () => {
     return { config, fedOptions, fedInfo, files: browser('a.js') };
   }
 
-  it('warns by default', () => {
+  it('warns on a full build without strictImports', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const { config, fedOptions, fedInfo, files } = setup(false);
 
@@ -677,7 +677,7 @@ describe('validateBareImports', () => {
     const { config, fedOptions, fedInfo, files } = setup(true);
 
     expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-      /strictImports/
+      /\(features\.strictImports; set it to false to only warn\)\. See the errors above\.$/
     );
     expect(error).toHaveBeenCalledWith(expect.stringContaining('@angular/common/http'));
   });
@@ -749,15 +749,14 @@ describe('validateBareImports', () => {
     );
   });
 
-  // Without strictImports a rebuild only warns, so here strictImports is the reason it fails.
-  it('fails a strict rebuild on a file it could not scan and names strictImports', () => {
-    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+  // A rebuild never fails, so watch mode keeps running; the next full build does.
+  it('warns about a file it could not scan on a strict rebuild', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const { config, fedOptions, fedInfo, files } = setup(true);
     fs.writeFileSync(path.join(fedOptions.workspaceRoot, 'dist', 'a.js'), 'import "x"; )');
 
-    expect(() => validateBareImports(config, fedOptions, fedInfo, files, REBUILD)).toThrow(
-      /^1 file\(s\) could not be scanned \(features.strictImports\)\. /
-    );
+    expect(() => validateBareImports(config, fedOptions, fedInfo, files, REBUILD)).not.toThrow();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("Could not scan 'a.js'"));
   });
 
   // W10 for W11: an unscanned file has no specifier, so it is never suppressed as unchanged.
@@ -798,7 +797,7 @@ describe('validateBareImports', () => {
     expect(() =>
       validateBareImports(config, fedOptions, fedInfo, browser('a.js', 'b.js'), FULL)
     ).toThrow(
-      /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features.strictImports\) and 1 file\(s\) could not be scanned\. See the errors above\.$/
+      /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports; set it to false to only warn\) and 1 file\(s\) could not be scanned\. See the errors above\.$/
     );
   });
 
@@ -850,13 +849,13 @@ describe('validateBareImports', () => {
       );
     });
 
-    // Without strictImports a rebuild only warns, so here strictImports is the reason it fails.
-    it('fails a strict rebuild and names strictImports', () => {
-      vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    it('warns on a strict rebuild', () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const { config, fedOptions, fedInfo, files } = withUnlistedChunk(true);
 
-      expect(() => validateBareImports(config, fedOptions, fedInfo, files, REBUILD)).toThrow(
-        /^1 chunk\(s\) not listed in remoteEntry.json \(features.strictImports\)\. /
+      expect(() => validateBareImports(config, fedOptions, fedInfo, files, REBUILD)).not.toThrow();
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining("'@nf-internal/chunk-X' will not resolve (imported by 'a.js')")
       );
     });
 
@@ -869,7 +868,7 @@ describe('validateBareImports', () => {
       );
 
       expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features.strictImports\) and 1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
+        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports; set it to false to only warn\) and 1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
       );
     });
 
@@ -995,16 +994,21 @@ describe('validateBareImports', () => {
       expect(warn).toHaveBeenCalledTimes(2);
     });
 
-    // A strict build fails, so its errors must always be above the thrown message.
-    it('reports and fails every strict build', () => {
+    // strictImports applies to full builds only: a strict rebuild after a failed full build does
+    // not throw, so watch mode keeps running, and its finding is unchanged, so it is only noted.
+    it('fails a strict full build; a strict rebuild does not throw and notes the unchanged finding', () => {
       const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
       const { config, fedOptions, fedInfo, files } = setup(true);
 
-      expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow();
-      expect(() => validateBareImports(config, fedOptions, fedInfo, files, REBUILD)).toThrow(
+      expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
         /strictImports/
       );
-      expect(error).toHaveBeenCalledTimes(2);
+      expect(() => validateBareImports(config, fedOptions, fedInfo, files, REBUILD)).not.toThrow();
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(warn).not.toHaveBeenCalled();
+      expect(notice).toHaveBeenCalledWith('1 finding(s) unchanged since the last build.');
     });
 
     it('keeps the reported findings per federation cache', () => {
