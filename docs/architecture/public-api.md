@@ -43,6 +43,10 @@
 
 ## Limits
 
+- `ShareExternalsOptions`, `ShareAllExternalsOptions`, `ResolvedExternalConfig`,
+  `ResolvedSharedExternalsConfig`, `ExternalConfigInput` and the `externals` parameter of
+  `skip(externals)` and `override(externals)` keep their old names until sharing/04 removes or
+  rewrites them.
 - The orchestrator still imports `./internal/browser` under a `^4.8.0` range rather than `~`. The
   two helpers it takes there, `densifyExternals` and `toDenseSharedInfoFormat`, are gone from 5.0,
   where every record is dense.
