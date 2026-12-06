@@ -160,8 +160,6 @@ function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
-      denseChunking: true,
-      denseExternals: true,
       integrityHashes: false,
       strictImports: false,
     },

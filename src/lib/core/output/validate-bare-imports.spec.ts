@@ -56,8 +56,6 @@ function makeConfig(
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: true,
-      denseChunking: true,
-      denseExternals: true,
       integrityHashes: false,
       strictImports: false,
     },

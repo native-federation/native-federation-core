@@ -37,8 +37,6 @@ const makeConfig = (
   features: {
     mappingVersion: true,
     ignoreUnusedDeps: true,
-    denseChunking: true,
-    denseExternals: true,
     integrityHashes: false,
     strictImports: false,
   },

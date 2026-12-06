@@ -85,8 +85,6 @@ function makeConfig(overrides: Partial<DeclaredFederationConfig> = {}): Declared
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
-      denseChunking: true,
-      denseExternals: true,
       integrityHashes: false,
       strictImports: false,
     },

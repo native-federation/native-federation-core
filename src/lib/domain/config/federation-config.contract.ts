@@ -111,9 +111,6 @@ export interface NormalizedFederationConfig {
   features: {
     mappingVersion: boolean;
     ignoreUnusedDeps: boolean;
-    // Always true: remoteEntry.json is dense only. Kept for readers of the normalized config.
-    denseChunking: boolean;
-    denseExternals: boolean;
     integrityHashes: boolean;
     strictImports: boolean;
   };

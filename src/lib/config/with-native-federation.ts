@@ -65,8 +65,6 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
     features: {
       mappingVersion,
       ignoreUnusedDeps: config.features?.ignoreUnusedDeps ?? true,
-      denseChunking: true,
-      denseExternals: true,
       integrityHashes: config.features?.integrityHashes ?? false,
       strictImports: config.features?.strictImports ?? true,
     },

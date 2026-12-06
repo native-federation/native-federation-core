@@ -41,8 +41,6 @@ describe('withNativeFederation', () => {
       features: {
         mappingVersion: true,
         ignoreUnusedDeps: true,
-        denseChunking: true,
-        denseExternals: true,
         integrityHashes: false,
       },
     });
@@ -708,8 +706,6 @@ describe('withNativeFederation', () => {
     expect(result.features).toEqual({
       mappingVersion: false,
       ignoreUnusedDeps: true,
-      denseChunking: true,
-      denseExternals: true,
       integrityHashes: true,
       strictImports: true,
     });
@@ -724,13 +720,13 @@ describe('withNativeFederation', () => {
     expect(result.features.strictImports).toBe(expected);
   });
 
-  // The flags left the config type; a config that still sets them builds dense without a word,
+  // The flags left the config; a config that still sets them builds dense without a word,
   // preload included (flat chunking used to warn that it preloads no chunks).
   it.each([
     [{ denseChunking: false, denseExternals: false }],
     [{ denseChunking: true }],
     [{ denseExternals: false }],
-  ])('reads the removed dense flags as true for %j, silently', features => {
+  ])('drops the removed dense flags for %j, silently', features => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
 
@@ -739,7 +735,8 @@ describe('withNativeFederation', () => {
       features,
     } as FederationConfig);
 
-    expect(result.features).toMatchObject({ denseChunking: true, denseExternals: true });
+    expect(result.features).not.toHaveProperty('denseChunking');
+    expect(result.features).not.toHaveProperty('denseExternals');
     expect(warn).not.toHaveBeenCalled();
     expect(notice).not.toHaveBeenCalled();
   });

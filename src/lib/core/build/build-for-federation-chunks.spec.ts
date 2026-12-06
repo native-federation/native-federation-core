@@ -142,8 +142,6 @@ function makeConfig() {
       integrityHashes: false,
       // Fails the build on any bare import remoteEntry.json does not declare.
       strictImports: true,
-      denseChunking: true,
-      denseExternals: true,
     },
   };
   return config;

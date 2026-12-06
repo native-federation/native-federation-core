@@ -2,7 +2,6 @@
 
 export { AbortedError } from '../lib/utils/errors.js';
 
-export { densifyExternals, toDenseSharedInfoFormat } from '../lib/core/output/densify-externals.js';
 export {
   isInSkipList,
   prepareSkipList,

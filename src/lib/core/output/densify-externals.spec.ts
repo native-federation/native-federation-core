@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { densifyExternals, toDenseSharedInfoFormat } from './densify-externals.js';
+import { densifyExternals } from './densify-externals.js';
 import type { SharedInfo, DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
 import { alignPackageVersions } from './align-package-versions.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
@@ -223,83 +223,5 @@ describe('densifyExternals', () => {
     );
 
     expect(result.map(r => r.packageName)).toEqual(['tslib', 'rxjs', '@angular/common']);
-  });
-});
-
-describe('toDenseSharedInfoFormat', () => {
-  it('converts each flat entry to its own dense object keyed by its packageName', () => {
-    const result = toDenseSharedInfoFormat([flat('tslib', 'tslib.js'), flat('rxjs', 'rxjs.js')]);
-
-    expect(result).toEqual([
-      {
-        singleton: true,
-        strictVersion: true,
-        requiredVersion: '^1.0.0',
-        version: '1.2.3',
-        packageName: 'tslib',
-        entries: { tslib: 'tslib.js' },
-      },
-      {
-        singleton: true,
-        strictVersion: true,
-        requiredVersion: '^1.0.0',
-        version: '1.2.3',
-        packageName: 'rxjs',
-        entries: { rxjs: 'rxjs.js' },
-      },
-    ]);
-  });
-
-  it('does NOT group secondaries under a parent (unlike densifyExternals)', () => {
-    const result = toDenseSharedInfoFormat([
-      flat('@angular/common', 'common.js'),
-      flat('@angular/common/http', 'common-http.js'),
-    ]);
-
-    expect(result).toHaveLength(2);
-    expect(result[0]!.packageName).toBe('@angular/common');
-    expect(result[0]!.entries).toEqual({ '@angular/common': 'common.js' });
-    expect(result[1]!.packageName).toBe('@angular/common/http');
-    expect(result[1]!.entries).toEqual({ '@angular/common/http': 'common-http.js' });
-  });
-
-  it('strips outFileName off the produced dense object', () => {
-    const [dense] = toDenseSharedInfoFormat([flat('tslib', 'tslib.js')]);
-
-    expect('outFileName' in dense!).toBe(false);
-    expect('entries' in dense!).toBe(true);
-  });
-
-  it('passes already-dense entries through unchanged', () => {
-    const dense: DenseSharedInfo = {
-      singleton: true,
-      strictVersion: true,
-      requiredVersion: '^1.0.0',
-      packageName: 'rxjs',
-      entries: { rxjs: 'rxjs.js', 'rxjs/operators': 'rxjs-operators.js' },
-    };
-    const result = toDenseSharedInfoFormat([dense]);
-
-    expect(result).toHaveLength(1);
-    expect(result[0]).toBe(dense);
-  });
-
-  it('handles a mix of flat and already-dense entries, preserving order', () => {
-    const dense: DenseSharedInfo = {
-      singleton: true,
-      strictVersion: true,
-      requiredVersion: '^1.0.0',
-      packageName: 'rxjs',
-      entries: { rxjs: 'rxjs.js' },
-    };
-    const result = toDenseSharedInfoFormat([flat('tslib', 'tslib.js'), dense]);
-
-    expect(result).toHaveLength(2);
-    expect(result[0]!.entries).toEqual({ tslib: 'tslib.js' });
-    expect(result[1]).toBe(dense);
-  });
-
-  it('returns an empty array for empty input', () => {
-    expect(toDenseSharedInfoFormat([])).toEqual([]);
   });
 });

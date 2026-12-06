@@ -34,8 +34,6 @@ function writeConfig(config: Partial<DeclaredFederationConfig>) {
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
-      denseChunking: true,
-      denseExternals: true,
       integrityHashes: false,
       strictImports: true,
     },

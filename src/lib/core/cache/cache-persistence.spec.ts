@@ -76,8 +76,6 @@ describe('getChecksumCore', () => {
     const flags = {
       mappingVersion: false,
       ignoreUnusedDeps: false,
-      denseChunking: false,
-      denseExternals: false,
       integrityHashes: false,
     };
     const allOff = getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', flags);
@@ -406,8 +404,6 @@ describe('getChecksum parity with bundleShared', () => {
       features: {
         mappingVersion: true,
         ignoreUnusedDeps: true,
-        denseChunking: true,
-        denseExternals: false,
         integrityHashes: false,
         strictImports: false,
       },
