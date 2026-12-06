@@ -39,7 +39,9 @@
 
 ## Limits
 
-- The orchestrator still imports `./internal/browser` under a `^4.8.0` range rather than `~`.
+- The orchestrator still imports `./internal/browser` under a `^4.8.0` range rather than `~`. The
+  two helpers it takes there, `densifyExternals` and `toDenseSharedInfoFormat`, are gone from 5.0,
+  where every record is dense.
 
 Enforced by: `src/public-api.spec.ts`, `src/entry-points.spec.ts`
 Issues: core#157, core#163, core#226

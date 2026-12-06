@@ -32,8 +32,8 @@
 ## Why
 
 - The import map only has the exact keys `remoteEntry.json` declares, while a bundler keeps
-  every subpath of an external bare. A pruned or skipped entry point, or a deep import into a
-  mapping, therefore builds fine and fails in the browser.
+  every subpath of a name in `bareImports` bare. A pruned or skipped entry point, or a deep import
+  into a mapping, therefore builds fine and fails in the browser.
 - The runtime builds the import map from `remoteEntry.json` alone, never from what the files
   import, so the build is the only place that can catch it, and a runtime "failed to resolve
   module specifier" becomes a build-time message.

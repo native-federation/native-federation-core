@@ -61,7 +61,7 @@ write into `dist/` with `rootDir: src`, so JS and types land side by side.
 - `.` - Main build API: `federationBuilder`, `buildForFederation`, etc.
 - `./config` - Configuration utilities: `withNativeFederation`, `shareAll`, `share`
 - `./domain` - Type definitions and contracts (browser-safe)
-- `./internal` - Adapter-facing helpers (`matchesExternal`, the file watcher, `toDiskCase`); not
+- `./internal` - Adapter-facing helpers (`matchesName`, the file watcher, `toDiskCase`); not
   for app configs, may change between minors
 - `./internal/browser` - The browser-safe subset of `./internal`
 - `./typescript` - The TypeScript providers adapters pass as `navigator` and `analysis`; the only
@@ -234,7 +234,7 @@ await fb.build(); // full build; later calls rebuild what changed
   and its `inputs` (absolute, per bundle, may be empty): an `NFBundleResult`.
 - Report each output's `kind` and, on an entry, its `entry`: a dynamically imported module is a
   `'chunk'`, a source map or a worker an `'asset'`. Core names chunks and production entries.
-- Read `external` the way `matchesExternal` does; widen bundler externals that match exactly.
+- Read `bareImports` the way `matchesName` does; widen bundler externals that match exactly.
 - Imports the adapter adds itself go in `NFBuildAdapter.externals`; `init` adds them to the config's
   externals (pass the adapter to `normalizeFederationOptions` if you normalize yourself).
 - A config helper that reads a `projectPath` resolves it with `inferProjectPath` (`./internal`),
@@ -242,14 +242,15 @@ await fb.build(); // full build; later calls rebuild what changed
 - `setup` receives `NFBundleOptions` (`NFBuildAdapterOptions` is its deprecated alias): copies of
   the entry points sorted by `outName`, and no tsconfig, dev flag or cache. Take those, and your
   bundler cache, when the adapter is created.
-- `externalsCacheKey` is required; implement `cacheData` only if you need data from a cached build.
+- `sharedCacheKey` is required (`externalsCacheKey` is its deprecated name); implement `cacheData`
+  only if you need data from a cached build.
 - Core passes `resolveMappingImport` to mapping and exposed bundles when anything is mapped: call
   it from your resolve hook and never reset it. A bundle core does not build takes
   `fb.createMappingImportResolver()` at the start of each of its runs
   ([Mapping imports](docs/architecture/mapping-imports.md)).
 - Core owns its cache: pass the folder as `cacheRoot` (not the workspace root or above it) and
   keep your own caches outside `<cacheRoot>/<name>`.
-- Follow the seed-or-check rule for every bundle you build yourself with core's externals
+- Follow the seed-or-check rule for every bundle you build yourself with core's `bareImports`
   ([Build adapter](docs/architecture/build-adapter.md)).
 
 ## Watch mode
