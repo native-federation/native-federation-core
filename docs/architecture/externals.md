@@ -19,6 +19,9 @@
 - The walk stops at an external: it never reads an external's package, nor its source when a
   tsconfig `paths` alias resolves it into the workspace, so a package or mapping that only an
   external imports is not shared. The external itself counts as reached and stays bare.
+- Externals win: a name both declared in `shared` or `sharedMappings` and matched by an external
+  is not walked, built or published. Normalize drops the declaration before the walk, and again
+  after wildcard mappings expand, and warns once per name.
 - Imports an adapter adds itself (a dev client, a polyfill) are declared on the adapter and merged
   into the same list, so users do not repeat them.
 - Externals never cover a chunk import (one under the config's `chunkNames.importPrefix`): only
@@ -46,16 +49,18 @@
   imports, for code the host provides.
 - A check that externals stayed bare in the output: it re-checks adapter behaviour the contract
   already specifies.
+- Publishing a name that is both declared and external: core would build and publish what the
+  config says something else provides, and a wildcard external would hide some of a declaration's
+  entry points but not others.
 
 ## Limits
 
 - A broad external hides everything under it, including a shared package's entry points, so
   adapter externals should be exact or scoped.
-- A name that is both shared and external is unsupported. Today it is still published, since the
-  walk reaches it, but the walk does not go past it, so what only it imports is pruned.
 
 Enforced by: `src/lib/utils/path-patterns.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
-`src/lib/config/get-used-dependencies.spec.ts`, `src/lib/core/characterisation.spec.ts`
+`src/lib/config/drop-external-declarations.spec.ts`, `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/core/characterisation.spec.ts`
 Issues: core#183, core#185, core#186
-History: the walk descends into externals → 5.0 the walk stops at externals (D41)
+History: the walk descends into externals → 5.0 the walk stops at externals (D41). A name both
+declared and external is published → 5.0 externals win, the declaration is dropped with a warning
 Related: [Build adapter](build-adapter.md), [Published imports](published-imports.md)

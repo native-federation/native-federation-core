@@ -58,7 +58,8 @@
   `preserve` or `error` on TypeScript 5.0–5.4.
 - The walk stops at an external (the config's `externals` and the adapter's, matched as
   `matchesExternal` does): it does not read the external's package, so a package only an external
-  imports is not marked used (see [Externals](externals.md)).
+  imports is not marked used. A shared key an external matches is dropped before the walk, with a
+  warning: externals win (see [Externals](externals.md)).
 - An import that resolves to a `.d.ts` is followed into the script it describes: the one beside
   it, else the one its nearest package.json resolves for the entry point whose types name it
   (`exports` with the config's `platform`, else `module`, else `main`). So a tsconfig `paths`
@@ -140,6 +141,7 @@ History: one record per entry point, dense records opt-in with `features.denseEx
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
 an entry point set apart warns instead of splitting the record. Import scan: adapter `entryPoints`
 only without exposes, type imports counted → 5.0 exposes and `entryPoints` together, value imports
-only → 5.0 the walk stops at externals
+only → 5.0 the walk stops at externals; a shared key an external matches is dropped with a
+warning
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)
