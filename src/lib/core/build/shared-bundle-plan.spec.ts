@@ -162,7 +162,7 @@ describe('planSharedBundles', () => {
     expect(Object.keys(separateServer)).toEqual(['d']);
   });
 
-  // `chunks` is a setting of the bundle; an external that leaves it out has no vote (core#216).
+  // `chunks` is a setting of the bundle; a package that leaves it out has no vote (core#216).
   describe('chunks', () => {
     afterEach(() => vi.restoreAllMocks());
 
@@ -178,13 +178,13 @@ describe('planSharedBundles', () => {
       ]);
     });
 
-    it('gives a separate external its own chunks', () => {
+    it('gives a separate package its own chunks', () => {
       const cfg = config({ '@org/a': ext({ build: 'separate', chunks: false }) }, true);
 
       expect(chunksOf(cfg)).toEqual([['browser-org_a', false]]);
     });
 
-    it('falls back to the global chunks when no external in the bundle sets it', () => {
+    it('falls back to the global chunks when no package in the bundle sets it', () => {
       const cfg = config({ '@org/ui': ext({ build: 'package' }) }, true);
 
       expect(chunksOf(cfg)).toEqual([['browser-org_ui', true]]);

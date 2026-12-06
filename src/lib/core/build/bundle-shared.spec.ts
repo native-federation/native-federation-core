@@ -128,7 +128,7 @@ function makeFedOptions(
     federationConfig: 'federation.config.js',
     tsConfig: 'tsconfig.json',
     dev: false,
-    federationCache: { externals: [], cachePath: '/cache' },
+    federationCache: { shared: [], cachePath: '/cache' },
     entryPoints: [],
     ...overrides,
   };
@@ -160,14 +160,14 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       BUILD_OPTIONS
     );
 
-    expect(result.externals).toHaveLength(1);
-    expect(result.externals[0]).toMatchObject({
+    expect(result.shared).toHaveLength(1);
+    expect(result.shared[0]).toMatchObject({
       packageName: 'foo',
       version: '1.0.0',
       singleton: true,
       requiredVersion: '^1.0.0',
     });
-    expect(result.externals[0]!.outFileName).toMatch(/^foo\..{10}\.js$/);
+    expect(result.shared[0]!.outFileName).toMatch(/^foo\..{10}\.js$/);
     expect(adapter.calls.setup).toHaveLength(1);
     expect(adapter.calls.setup[0]!.options.kind).toBe('shared');
     expect(adapter.calls.dispose).toHaveLength(1);
@@ -204,7 +204,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     const entryPoints = adapter.calls.setup[0]!.options.entryPoints;
     expect(entryPoints.map(ep => ep.fileName)).toEqual(['alpha/index.js', 'zeta/index.js']);
     for (const ep of entryPoints) expect(Object.keys(ep)).toEqual(['fileName', 'outName']);
-    expect(entryPoints.map(ep => ep.outName)).not.toContain(result.externals[0]!.outFileName);
+    expect(entryPoints.map(ep => ep.outName)).not.toContain(result.shared[0]!.outFileName);
   });
 
   // A shared package never imports into a workspace lib, so it gets no mapping resolver.
@@ -266,7 +266,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       );
 
     const fresh = await run(createFakeBuildAdapter({ io: mem }));
-    const outFile = path.join('/out/dist', fresh.externals[0]!.outFileName);
+    const outFile = path.join('/out/dist', fresh.shared[0]!.outFileName);
     expect(mem.isFile(outFile)).toBe(true);
 
     mem.remove(outFile);
@@ -506,7 +506,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
   });
 
-  it('carries a configured pool through to the shared external', async () => {
+  it('carries a configured pool through to the shared record', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
     const sharedBundles: Record<string, NormalizedExternalConfig> = {
@@ -532,13 +532,13 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       BUILD_OPTIONS
     );
 
-    expect(result.externals[0]).toMatchObject({
+    expect(result.shared[0]).toMatchObject({
       packageName: 'foo',
       pool: 'critical',
     });
   });
 
-  it('carries preload through to the shared external', async () => {
+  it('carries preload through to the shared record', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
     const sharedBundles: Record<string, NormalizedExternalConfig> = {
@@ -564,10 +564,10 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       BUILD_OPTIONS
     );
 
-    expect(result.externals[0]).toMatchObject({ packageName: 'foo', preload: true });
+    expect(result.shared[0]).toMatchObject({ packageName: 'foo', preload: true });
   });
 
-  it('omits pool from the shared external when it is not configured', async () => {
+  it('omits pool from the shared record when it is not configured', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
     const sharedBundles: Record<string, NormalizedExternalConfig> = {
@@ -592,8 +592,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       BUILD_OPTIONS
     );
 
-    expect(result.externals[0]).not.toHaveProperty('pool');
-    expect(result.externals[0]).not.toHaveProperty('preload');
+    expect(result.shared[0]).not.toHaveProperty('pool');
+    expect(result.shared[0]).not.toHaveProperty('preload');
   });
 
   // Node built-ins are added only where pruning is off, since then every secondary of a package is
@@ -678,8 +678,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       BUILD_OPTIONS
     );
 
-    expect(result.externals).toHaveLength(1);
-    expect(result.externals[0]).toMatchObject({ packageName: 'foo', version: '2.0.0' });
+    expect(result.shared).toHaveLength(1);
+    expect(result.shared[0]).toMatchObject({ packageName: 'foo', version: '2.0.0' });
   });
 
   it.each(['browser', 'node'] as const)(
@@ -769,7 +769,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         [],
         BUILD_OPTIONS
       );
-      return result.externals[0]!.outFileName;
+      return result.shared[0]!.outFileName;
     };
 
     const a = await build('export const x = 1;\n');
@@ -780,7 +780,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(a).not.toBe(b); // changes when content changes
   });
 
-  it('routes a CommonJS external through a synthetic named-exports entry', async () => {
+  it('routes a CommonJS package through a synthetic named-exports entry', async () => {
     const mem = createMemoryIo()
       .setFile(ROOT_PKG, '{}')
       .setFile('/n/dayjs/dayjs.min.js', '!function(t,e){module.exports=e()}(this,function(){})');
@@ -824,7 +824,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(synthetic).toContain('as isDayjs');
   });
 
-  it('routes an __esModule CommonJS external of a node build through its namespace', async () => {
+  it('routes an __esModule CommonJS package of a node build through its namespace', async () => {
     const mem = createMemoryIo()
       .setFile(ROOT_PKG, '{}')
       .setFile(
@@ -864,7 +864,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(synthetic).toContain('_nf0 as Observable');
   });
 
-  it('leaves an ESM external on its original entry and never evaluates it', async () => {
+  it('leaves an ESM package on its original entry and never evaluates it', async () => {
     const mem = createMemoryIo()
       .setFile(ROOT_PKG, '{}')
       .setFile('/n/rxjs/dist/esm/index.js', `export { Observable } from './internal/Observable';`);
@@ -948,14 +948,14 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   ];
 
   describe.each(CONFIG_STYLES)('installed-version invalidation — %s', (_label, sharedBundles) => {
-    it('re-uses the cached externals when the installed version is unchanged', async () => {
+    it('re-uses the cached shared bundle when the installed version is unchanged', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
       await cachedBuild(mem, '2.0.0', sharedBundles);
       const { adapter, result } = await cachedBuild(mem, '2.0.0', sharedBundles);
 
       expect(adapter.calls.setup).toHaveLength(0);
-      expect(result.externals[0]).toMatchObject({ packageName: 'foo', version: '2.0.0' });
+      expect(result.shared[0]).toMatchObject({ packageName: 'foo', version: '2.0.0' });
     });
 
     it('rebuilds when the installed version changed under an unchanged config', async () => {
@@ -965,7 +965,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const { adapter, result } = await cachedBuild(mem, '2.0.1', sharedBundles);
 
       expect(adapter.calls.setup).toHaveLength(1);
-      expect(result.externals[0]).toMatchObject({ packageName: 'foo', version: '2.0.1' });
+      expect(result.shared[0]).toMatchObject({ packageName: 'foo', version: '2.0.1' });
     });
   });
 
@@ -975,7 +975,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       options: { sourcemap },
     });
 
-    it('re-uses the cached externals when the adapter key is unchanged', async () => {
+    it('re-uses the cached shared bundle when the adapter key is unchanged', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
       await cachedBuild(mem, '2.0.0', fooWith(), key(true));
@@ -1022,7 +1022,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       return adapter;
     };
 
-    it('re-uses the cached externals when the prefix is unchanged', async () => {
+    it('re-uses the cached shared bundle when the prefix is unchanged', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
       await prefixedBuild(mem, '@acme-chunks');
@@ -1165,7 +1165,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         .setFile('/dev/foo/index.mjs', 'v1')
         .setMtime('/dev/foo/index.mjs', 100);
 
-    it('re-uses the cached externals when the linked source is untouched', async () => {
+    it('re-uses the cached shared bundle when the linked source is untouched', async () => {
       const mem = linked();
 
       await build(mem, '/ws/node_modules/foo');
@@ -1263,9 +1263,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const fresh = await cachedBuild(mem, '2.3.4', viaShare);
       const hit = await cachedBuild(mem, '2.3.4', viaShare);
 
-      expect(fresh.result.externals[0]).toMatchObject({ packageName: 'foo', version: '2.3.4' });
+      expect(fresh.result.shared[0]).toMatchObject({ packageName: 'foo', version: '2.3.4' });
       expect(hit.adapter.calls.setup).toHaveLength(0);
-      expect(hit.result.externals).toEqual(fresh.result.externals);
+      expect(hit.result.shared).toEqual(fresh.result.shared);
     });
 
     it('rebuilds when the installed version moves', async () => {
@@ -1275,7 +1275,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const { adapter, result } = await cachedBuild(mem, '2.3.5', configured({}));
 
       expect(adapter.calls.setup).toHaveLength(1);
-      expect(result.externals[0]).toMatchObject({ version: '2.3.5' });
+      expect(result.shared[0]).toMatchObject({ version: '2.3.5' });
     });
 
     // A production build renames entries after their content; a dev build keeps the version-based
@@ -1295,7 +1295,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const before = await devBuild('2.3.4');
       const after = await devBuild('2.3.5');
 
-      expect(after.externals[0]!.outFileName).not.toBe(before.externals[0]!.outFileName);
+      expect(after.shared[0]!.outFileName).not.toBe(before.shared[0]!.outFileName);
     });
 
     it('keeps a pinned packageInfo.version and ignores the installed one', async () => {
@@ -1305,7 +1305,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const { adapter, result } = await cachedBuild(mem, '2.3.5', configured({ version: '1.9.0' }));
 
       expect(adapter.calls.setup).toHaveLength(0);
-      expect(result.externals[0]).toMatchObject({ version: '1.9.0' });
+      expect(result.shared[0]).toMatchObject({ version: '1.9.0' });
     });
 
     it('falls back to the declared version and warns when the package is not installed', async () => {
@@ -1314,7 +1314,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       const result = await buildWith(mem, notInstalled, configured({}));
 
-      expect(result.externals[0]).toMatchObject({ version: '2.0.0' });
+      expect(result.shared[0]).toMatchObject({ version: '2.0.0' });
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('records 2.0.0'));
     });
 
@@ -1324,7 +1324,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       const result = await buildWith(mem, notInstalled, configured({}, { version: undefined }));
 
-      expect(result.externals[0]!.version).toBeUndefined();
+      expect(result.shared[0]!.version).toBeUndefined();
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('records no version'));
     });
   });
@@ -1398,7 +1398,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(mem.isFile(path.join('/ws/dist', `${chunk}.map`))).toBe(true);
       expect(mem.isFile('/ws/dist/chunk-AAAAAAAA.js')).toBe(false);
 
-      const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
+      const entry = mem.readText(path.join('/ws/dist', result.shared[0]!.outFileName));
       expect(entry).toContain(toChunkImport(chunk!));
       expect(entry).not.toContain('AAAAAAAA');
     });
@@ -1411,7 +1411,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       });
 
       const [chunk] = chunksOf(result);
-      const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
+      const entry = mem.readText(path.join('/ws/dist', result.shared[0]!.outFileName));
       expect(entry).toContain(toChunkImport(chunk!, '@acme-chunks'));
       expect(entry).not.toContain('@nf-internal');
     });
@@ -1424,7 +1424,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       });
 
       const [chunk] = chunksOf(result);
-      const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
+      const entry = mem.readText(path.join('/ws/dist', result.shared[0]!.outFileName));
       expect(entry).toContain(`import(\`${toChunkImport(chunk!)}\`)`);
       expect(entry).toContain("import'./foo.css'");
       expect(entry).not.toContain('AAAAAAAA');
@@ -1439,7 +1439,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(chunk).toMatch(/^chunk-[A-Z2-7]{8}\.js$/);
       expect(chunk).not.toBe('chunk-AAAAAAAA.js');
       expect(mem.isFile(path.join('/ws/dist', chunk!))).toBe(true);
-      expect(result.externals.some(e => e.packageName.startsWith('@nf-internal/'))).toBe(false);
+      expect(result.shared.some(e => e.packageName.startsWith('@nf-internal/'))).toBe(false);
     });
 
     // A worker is loaded by URL, not imported: the adapter reports it as an asset, and core never
@@ -1476,7 +1476,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const files = result.outputFiles.map(f => f.fileName);
       expect(files).toContain('chunk-WORKER01.js');
       expect(mem.readText('/ws/dist/chunk-WORKER01.js')).toBe(workerText);
-      const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
+      const entry = mem.readText(path.join('/ws/dist', result.shared[0]!.outFileName));
       expect(entry).toContain("new URL('./chunk-WORKER01.js'");
     });
 
@@ -1488,8 +1488,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const result = await chunkedBuild(mem, 'export const a = 1;\n', { chunks: false });
 
       const [chunk] = chunksOf(result);
-      expect(result.externals[0]).not.toHaveProperty('bundle');
-      const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
+      expect(result.shared[0]).not.toHaveProperty('bundle');
+      const entry = mem.readText(path.join('/ws/dist', result.shared[0]!.outFileName));
       expect(entry).toContain(toChunkImport(chunk!));
     });
 
@@ -1521,8 +1521,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { ...BUILD_OPTIONS, chunks: true }
       );
 
-      const [a, b] = result.externals.map(e => e.outFileName);
-      expect(result.externals.map(e => e.packageName)).toEqual(['foo', 'bar']);
+      const [a, b] = result.shared.map(e => e.outFileName);
+      expect(result.shared.map(e => e.packageName)).toEqual(['foo', 'bar']);
       expect(chunksOf(result)).toEqual([]);
       expect(mem.readText(path.join('/ws/dist', a!))).toBe(`export * from './${b}';\n`);
     });
@@ -1561,7 +1561,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { ...BUILD_OPTIONS, chunks: true }
       );
 
-      const [a, b] = result.externals.map(e => e.outFileName);
+      const [a, b] = result.shared.map(e => e.outFileName);
       expect([a, b]).toEqual([
         expect.stringMatching(/^foo\.[\w-]{10}\.js$/),
         expect.stringMatching(/^bar\.[\w-]{10}\.js$/),
@@ -1582,7 +1582,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       const [chunk] = chunksOf(result);
       expect(result.outputFiles.map(f => f.fileName).sort()).toEqual(
-        [result.externals[0]!.outFileName, chunk!, `${chunk}.map`].sort()
+        [result.shared[0]!.outFileName, chunk!, `${chunk}.map`].sort()
       );
       expect(result.outputFiles.every(f => f.platform === 'node')).toBe(true);
       for (const { fileName } of result.outputFiles) {
@@ -1746,8 +1746,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           { ...BUILD_OPTIONS, chunks: true }
         );
 
-        expect(result.externals).toHaveLength(1);
-        const { outFileName } = result.externals[0]!;
+        expect(result.shared).toHaveLength(1);
+        const { outFileName } = result.shared[0]!;
         // Core names a production entry after the package and its content, whatever the adapter wrote.
         expect(outFileName).toMatch(dev ? /^foo-abc123\.js$/ : /^foo\.[\w-]{10}\.js$/);
         expect(chunksOf(result)).toEqual([]);
@@ -1779,7 +1779,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       expect(result.outputFiles.map(f => f.fileName)).toContain('foo.css');
       expect(mem.readText('/ws/dist/foo.css')).toBe('.foo{}');
-      expect(result.externals.map(e => e.outFileName)).not.toContain('foo.css');
+      expect(result.shared.map(e => e.outFileName)).not.toContain('foo.css');
       expect(Object.keys(result.integrity!)).not.toContain('foo.css');
     });
 
@@ -1840,7 +1840,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       const result = await mappedBuild(mem);
 
-      const outFileName = result.externals[0]!.outFileName;
+      const outFileName = result.shared[0]!.outFileName;
       expect(mem.isFile(path.join('/ws/dist', `${outFileName}.map`))).toBe(true);
       expect(mem.readText(path.join('/ws/dist', outFileName))).toContain(
         `//# sourceMappingURL=${outFileName}.map`
@@ -1857,7 +1857,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       const result = await mappedBuild(mem);
 
-      const outFileName = result.externals[0]!.outFileName;
+      const outFileName = result.shared[0]!.outFileName;
       const persisted: { files: string[] } = JSON.parse(
         mem.readText(path.join('/cache', 'shared.meta.json'))
       );
@@ -1877,7 +1877,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         map: false,
       });
 
-      expect(mapped.externals[0]!.outFileName).toBe(plain.externals[0]!.outFileName);
+      expect(mapped.shared[0]!.outFileName).toBe(plain.shared[0]!.outFileName);
     });
   });
 
@@ -1943,7 +1943,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     const [a, b] = await Promise.all([bundle('a'), bundle('b')]);
 
     const chunkOf = (result: typeof a) =>
-      result.outputFiles.map(f => f.fileName).find(f => f !== result.externals[0]!.outFileName)!;
+      result.outputFiles.map(f => f.fileName).find(f => f !== result.shared[0]!.outFileName)!;
     expect(chunkOf(a)).toBe(chunkOf(b));
     expect(mem.isFile(path.join('/cache', 'browser-a', chunkOf(a)))).toBe(true);
     expect(mem.isFile(path.join('/cache', 'browser-b', chunkOf(b)))).toBe(true);

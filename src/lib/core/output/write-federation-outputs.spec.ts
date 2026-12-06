@@ -13,11 +13,11 @@ const { writeImportMapCore } = await import('./write-import-map.js');
 const flat = (packageName: string, outFileName: string): SharedInfo =>
   ({ packageName, outFileName }) as SharedInfo;
 
-const fedOptions = (externals: SharedInfo[]): NormalizedFederationOptions =>
+const fedOptions = (shared: SharedInfo[]): NormalizedFederationOptions =>
   ({
     workspaceRoot: '/ws',
     outputPath: 'dist',
-    federationCache: { externals, cachePath: '/cache' },
+    federationCache: { shared, cachePath: '/cache' },
   }) as NormalizedFederationOptions;
 
 describe('writeFederationOutputs', () => {
@@ -33,11 +33,8 @@ describe('writeFederationOutputs', () => {
   // The dense shape has no import-map representation — @angular/core and its secondaries collapse
   // into one entry there — so the import map has to come from the flat lists, not from `shared`.
   it('builds the import map from the flat cache, not from the assembled shared array', () => {
-    const externals = [
-      flat('@angular/core', 'core.js'),
-      flat('@angular/core/rxjs-interop', 'ri.js'),
-    ];
-    const options = fedOptions(externals);
+    const shared = [flat('@angular/core', 'core.js'), flat('@angular/core/rxjs-interop', 'ri.js')];
+    const options = fedOptions(shared);
     const federationInfo: DenseFederationInfo = {
       name: 'shell',
       shared: [{ packageName: '@angular/core', entries: { '@angular/core': 'core.js' } }],
@@ -48,7 +45,7 @@ describe('writeFederationOutputs', () => {
 
     expect(writeImportMapCore).toHaveBeenCalledWith(
       expect.anything(),
-      { externals, chunks: [] },
+      { externals: shared, chunks: [] },
       options,
       undefined,
       '@nf-internal'
@@ -57,10 +54,10 @@ describe('writeFederationOutputs', () => {
 
   // core#248: an exposed bundle importing a shared mapping must resolve it through the static
   // importmap.json, not only through the runtime's map built from remoteEntry.json.
-  it('includes shared mappings next to the cached externals', () => {
-    const external = flat('@angular/core', 'core.js');
+  it('includes shared mappings next to the cached shared records', () => {
+    const record = flat('@angular/core', 'core.js');
     const mapping = flat('@internal/logging', '_internal_logging-3DJSPYNN.js');
-    const options = fedOptions([external]);
+    const options = fedOptions([record]);
 
     writeFederationOutputs(
       { name: 'mfe1', shared: [], exposes: [] },
@@ -73,7 +70,7 @@ describe('writeFederationOutputs', () => {
 
     expect(writeImportMapCore).toHaveBeenCalledWith(
       expect.anything(),
-      { externals: [external, mapping], chunks: [] },
+      { externals: [record, mapping], chunks: [] },
       options,
       undefined,
       '@nf-internal'

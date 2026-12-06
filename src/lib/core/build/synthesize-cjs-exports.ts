@@ -36,7 +36,7 @@ function nearestPackageType(io: IoPort, fromDir: string): 'module' | 'commonjs' 
 }
 
 /**
- * For a CommonJS shared external, `require()`s it, enumerates its runtime named
+ * For a CommonJS shared package, `require()`s it, enumerates its runtime named
  * exports, and writes a synthetic ESM entry re-exporting them.
  *
  * Returns the synthetic entry path, or `null` to keep the original entry (not a CJS

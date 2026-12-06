@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addExternalsToCache,
+  addSharedToCache,
   collectInputs,
   collectOutputFiles,
   createFederationCache,
   recordArtifactFiles,
-  withStagedExternals,
+  withStagedShared,
 } from './federation-cache.js';
 import type { OutputFile, SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type { FederationCache } from '../../domain/core/federation-cache.contract.js';
@@ -13,17 +13,17 @@ import type { FederationCache } from '../../domain/core/federation-cache.contrac
 const browser = (...fileNames: string[]): OutputFile[] =>
   fileNames.map(fileName => ({ fileName, platform: 'browser' }));
 
-describe('addExternalsToCache', () => {
+describe('addSharedToCache', () => {
   it('keeps the written files of each bundle under its name', () => {
     const cache = createFederationCache('/cache');
 
-    addExternalsToCache(cache, 'browser-shared', { externals: [], outputFiles: browser('a.js') });
-    addExternalsToCache(cache, 'node-lib', {
-      externals: [],
+    addSharedToCache(cache, 'browser-shared', { shared: [], outputFiles: browser('a.js') });
+    addSharedToCache(cache, 'node-lib', {
+      shared: [],
       outputFiles: [{ fileName: 'n.js', platform: 'node' }],
     });
 
-    expect(cache.externalFiles).toEqual({
+    expect(cache.sharedFiles).toEqual({
       'browser-shared': browser('a.js'),
       'node-lib': [{ fileName: 'n.js', platform: 'node' }],
     });
@@ -34,22 +34,22 @@ describe('addExternalsToCache', () => {
   it('replaces the files of a bundle that runs again', () => {
     const cache = createFederationCache('/cache');
 
-    addExternalsToCache(cache, 'browser-shared', { externals: [], outputFiles: browser('a.js') });
-    addExternalsToCache(cache, 'browser-shared', { externals: [], outputFiles: browser('b.js') });
+    addSharedToCache(cache, 'browser-shared', { shared: [], outputFiles: browser('a.js') });
+    addSharedToCache(cache, 'browser-shared', { shared: [], outputFiles: browser('b.js') });
 
-    expect(cache.externalFiles).toEqual({ 'browser-shared': browser('b.js') });
+    expect(cache.sharedFiles).toEqual({ 'browser-shared': browser('b.js') });
   });
 
   it('merges integrity across bundles', () => {
     const cache = createFederationCache('/cache');
 
-    addExternalsToCache(cache, 'x', {
-      externals: [],
+    addSharedToCache(cache, 'x', {
+      shared: [],
       integrity: { 'a.js': 'h1' },
       outputFiles: [],
     });
-    addExternalsToCache(cache, 'y', {
-      externals: [],
+    addSharedToCache(cache, 'y', {
+      shared: [],
       integrity: { 'b.js': 'h2' },
       outputFiles: [],
     });
@@ -63,7 +63,7 @@ describe('collectOutputFiles', () => {
   // both copies land on the same path in the flat output folder.
   it('lists a file that several bundles wrote once, as browser if any of them targets the browser', () => {
     const cache = createFederationCache('/cache');
-    cache.externalFiles = {
+    cache.sharedFiles = {
       'node-a': [
         { fileName: 'a.js', platform: 'node' },
         { fileName: 'chunk-SAME.js', platform: 'node' },
@@ -83,19 +83,19 @@ describe('collectOutputFiles', () => {
 
   // Derived on every read: after a rebuild that fails between the shared bundles and the
   // mapping/exposed bundle, it pairs the newest shared files with the last artifact files.
-  it('reflects external files replaced after the artifact files were recorded', () => {
+  it('reflects shared files replaced after the artifact files were recorded', () => {
     const cache = createFederationCache('/cache');
-    cache.externalFiles = { shared: browser('a.old.js') };
+    cache.sharedFiles = { shared: browser('a.old.js') };
     recordArtifactFiles(cache, { mappings: [], exposes: [], outputFiles: browser('Comp.js') });
 
-    cache.externalFiles = { shared: browser('a.new.js') };
+    cache.sharedFiles = { shared: browser('a.new.js') };
 
     expect(collectOutputFiles(cache)).toEqual(browser('a.new.js', 'Comp.js'));
   });
 
   it('accepts artifact info from before outputFiles existed', () => {
     const cache = createFederationCache('/cache');
-    cache.externalFiles = { shared: browser('a.js') };
+    cache.sharedFiles = { shared: browser('a.js') };
     recordArtifactFiles(cache, { mappings: [], exposes: [] });
 
     expect(collectOutputFiles(cache)).toEqual(browser('a.js'));
@@ -122,48 +122,48 @@ describe('collectInputs', () => {
 
 // A run that throws halfway (an abort in watch mode) must not leave the cache holding only the
 // bundles that finished: remoteEntry.json would lose the others until a full rebuild.
-describe('withStagedExternals', () => {
-  const external = (packageName: string) =>
+describe('withStagedShared', () => {
+  const record = (packageName: string) =>
     ({ packageName, outFileName: `${packageName}.js` }) as SharedInfo;
   const seeded = () => {
     const cache = createFederationCache('/cache');
-    addExternalsToCache(cache, 'browser-shared', {
-      externals: [external('old')],
+    addSharedToCache(cache, 'browser-shared', {
+      shared: [record('old')],
       outputFiles: browser('old.js'),
     });
     return cache;
   };
 
-  it('replaces the externals once the run completes', async () => {
+  it('replaces the shared records once the run completes', async () => {
     const cache = seeded();
 
-    await withStagedExternals(cache, async staged => {
-      addExternalsToCache(staged, 'browser-shared', {
-        externals: [external('new')],
+    await withStagedShared(cache, async staged => {
+      addSharedToCache(staged, 'browser-shared', {
+        shared: [record('new')],
         outputFiles: browser('new.js'),
       });
     });
 
-    expect(cache.externals).toEqual([external('new')]);
-    expect(cache.externalFiles).toEqual({ 'browser-shared': browser('new.js') });
+    expect(cache.shared).toEqual([record('new')]);
+    expect(cache.sharedFiles).toEqual({ 'browser-shared': browser('new.js') });
     expect(cache.sharedRunIncomplete).toBe(false);
   });
 
-  it('keeps the last complete externals and marks the run incomplete when it throws', async () => {
+  it('keeps the last complete shared records and marks the run incomplete when it throws', async () => {
     const cache = seeded();
 
     await expect(
-      withStagedExternals(cache, async staged => {
-        addExternalsToCache(staged, 'browser-shared', {
-          externals: [external('new')],
+      withStagedShared(cache, async staged => {
+        addSharedToCache(staged, 'browser-shared', {
+          shared: [record('new')],
           outputFiles: browser('new.js'),
         });
         throw new Error('aborted');
       })
     ).rejects.toThrow('aborted');
 
-    expect(cache.externals).toEqual([external('old')]);
-    expect(cache.externalFiles).toEqual({ 'browser-shared': browser('old.js') });
+    expect(cache.shared).toEqual([record('old')]);
+    expect(cache.sharedFiles).toEqual({ 'browser-shared': browser('old.js') });
     expect(cache.sharedRunIncomplete).toBe(true);
   });
 
@@ -171,14 +171,14 @@ describe('withStagedExternals', () => {
   it('keeps the adapter data of every bundle in a run', async () => {
     const cache = createFederationCache('/cache');
 
-    await withStagedExternals(cache, async staged => {
-      addExternalsToCache(staged, 'browser-shared', {
-        externals: [],
+    await withStagedShared(cache, async staged => {
+      addSharedToCache(staged, 'browser-shared', {
+        shared: [],
         outputFiles: [],
         adapterData: ['a'],
       });
-      addExternalsToCache(staged, 'lodash', { externals: [], outputFiles: [], adapterData: ['b'] });
-      addExternalsToCache(staged, 'no-data', { externals: [], outputFiles: [] });
+      addSharedToCache(staged, 'lodash', { shared: [], outputFiles: [], adapterData: ['b'] });
+      addSharedToCache(staged, 'no-data', { shared: [], outputFiles: [] });
     });
 
     expect(cache.adapterData).toEqual({ 'browser-shared': ['a'], lodash: ['b'] });
@@ -188,16 +188,16 @@ describe('withStagedExternals', () => {
   // bundles that are not the ones being served.
   it('keeps the last complete adapter data when a run throws', async () => {
     const cache = createFederationCache('/cache');
-    addExternalsToCache(cache, 'browser-shared', {
-      externals: [],
+    addSharedToCache(cache, 'browser-shared', {
+      shared: [],
       outputFiles: [],
       adapterData: ['old'],
     });
 
     await expect(
-      withStagedExternals(cache, async staged => {
-        addExternalsToCache(staged, 'browser-shared', {
-          externals: [],
+      withStagedShared(cache, async staged => {
+        addSharedToCache(staged, 'browser-shared', {
+          shared: [],
           outputFiles: [],
           adapterData: ['new'],
         });
@@ -210,40 +210,40 @@ describe('withStagedExternals', () => {
 
   // The staged copy starts from the cache, so any field it does not reset explicitly would carry
   // the previous run's files and hashes into the new set.
-  it('starts a run from empty integrity, externalFiles and adapterData', async () => {
+  it('starts a run from empty integrity, sharedFiles and adapterData', async () => {
     const cache = seeded();
-    addExternalsToCache(cache, 'node-lib', {
-      externals: [],
+    addSharedToCache(cache, 'node-lib', {
+      shared: [],
       integrity: { 'c-OLD.js': 'sha384-OLD' },
       outputFiles: browser('c-OLD.js'),
       adapterData: ['old'],
     });
 
-    await withStagedExternals(cache, async staged => {
-      addExternalsToCache(staged, 'browser-shared', {
-        externals: [external('new')],
+    await withStagedShared(cache, async staged => {
+      addSharedToCache(staged, 'browser-shared', {
+        shared: [record('new')],
         integrity: { 'c-NEW.js': 'sha384-NEW' },
         outputFiles: browser('new.js', 'c-NEW.js'),
       });
     });
 
     expect(cache.integrity).toEqual({ 'c-NEW.js': 'sha384-NEW' });
-    expect(cache.externalFiles).toEqual({ 'browser-shared': browser('new.js', 'c-NEW.js') });
+    expect(cache.sharedFiles).toEqual({ 'browser-shared': browser('new.js', 'c-NEW.js') });
     expect(cache.adapterData).toBeUndefined();
   });
 
   it('does not add a retried run to the previous one', async () => {
     const cache = seeded();
     const run = async (staged: FederationCache) => {
-      addExternalsToCache(staged, 'browser-shared', {
-        externals: [external('new')],
+      addSharedToCache(staged, 'browser-shared', {
+        shared: [record('new')],
         outputFiles: [],
       });
     };
 
-    await withStagedExternals(cache, run);
-    await withStagedExternals(cache, run);
+    await withStagedShared(cache, run);
+    await withStagedShared(cache, run);
 
-    expect(cache.externals).toEqual([external('new')]);
+    expect(cache.shared).toEqual([record('new')]);
   });
 });

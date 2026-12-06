@@ -21,7 +21,7 @@ export async function rebuildForFederation(
   modifiedFiles: string[],
   signal?: AbortSignal
 ): Promise<FederationInfo> {
-  await rebuildAffectedExternals(config, fedOptions, bareImports, modifiedFiles, signal);
+  await rebuildAffectedShared(config, fedOptions, bareImports, modifiedFiles, signal);
 
   logger.info(`Re-bundling all internal libraries and exposed modules..'`);
   const start = process.hrtime();
@@ -44,9 +44,9 @@ export async function rebuildForFederation(
 /**
  * When a modified file belongs to a shared package (e.g. npm-linked dev dep),
  * re-bundle the affected bundle(s); unchanged bundles hit their cache, so
- * `federationCache.externals` regenerates cheaply. No package touched → no-op.
+ * `federationCache.shared` regenerates cheaply. No package touched → no-op.
  */
-export async function rebuildAffectedExternals(
+export async function rebuildAffectedShared(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],

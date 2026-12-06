@@ -423,7 +423,7 @@ describe('getChecksum parity with bundleShared', () => {
         outputPath: 'dist',
         federationConfig: 'federation.config.js',
         dev: false,
-        federationCache: { externals: [], cachePath: '/cache' },
+        federationCache: { shared: [], cachePath: '/cache' },
         entryPoints: [],
       },
       bareImports,

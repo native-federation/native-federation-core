@@ -36,7 +36,7 @@ import type {
   ProviderContext,
 } from '../domain/core/providers.contract.js';
 import type { SharedInfo } from '../domain/core/federation-info.contract.js';
-import { addExternalsToCache } from './cache/federation-cache.js';
+import { addSharedToCache } from './cache/federation-cache.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import {
   getConfigContext,
@@ -331,15 +331,15 @@ describe('normalizeFederationOptionsCore', () => {
         );
 
       const first = await normalize();
-      addExternalsToCache(first.options.federationCache, 'browser-shared', {
-        externals: [{ packageName: 'a', outFileName: 'a.js' } as SharedInfo],
+      addSharedToCache(first.options.federationCache, 'browser-shared', {
+        shared: [{ packageName: 'a', outFileName: 'a.js' } as SharedInfo],
         outputFiles: [{ fileName: 'a.js', platform: 'browser' }],
       });
       const second = await normalize();
 
       expect(second.options.federationCache).not.toBe(first.options.federationCache);
       expect(second.options.federationCache).toEqual({
-        externals: [],
+        shared: [],
         cachePath: path.join('/cache', 'my_app'),
       });
     });

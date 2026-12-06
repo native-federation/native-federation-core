@@ -455,7 +455,7 @@ describe('findUnresolvedImportsCore', () => {
       io,
       OUT,
       [...node('chunk-N.js'), ...browser('chunk-B.js')],
-      // A node external elsewhere in the build no longer lets every browser chunk through.
+      // A node shared package elsewhere in the build no longer lets every browser chunk through.
       makeConfig({ shared: { 'node-lib': ext({ platform: 'node' }) } }),
       info()
     );

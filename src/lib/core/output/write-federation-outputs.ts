@@ -5,7 +5,7 @@ import { writeFederationInfo } from './write-federation-info.js';
 import { writeImportMapCore } from './write-import-map.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 
-// The import map takes the flat externals, not `federationInfo.shared`: a dense group has no
+// The import map takes the flat shared records, not `federationInfo.shared`: a dense group has no
 // import-map representation, every specifier needs its own entry.
 export function writeFederationOutputs(
   federationInfo: DenseFederationInfo,
@@ -17,7 +17,7 @@ export function writeFederationOutputs(
   writeImportMapCore(
     nodeIo,
     {
-      externals: [...fedOptions.federationCache.externals, ...artifactInfo.mappings],
+      externals: [...fedOptions.federationCache.shared, ...artifactInfo.mappings],
       chunks: chunkFiles(federationInfo),
     },
     fedOptions,

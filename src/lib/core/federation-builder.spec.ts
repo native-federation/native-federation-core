@@ -14,7 +14,7 @@ vi.mock('./normalize-options.js', () => ({
 }));
 vi.mock('./build/build-for-federation.js', () => ({
   buildForFederation: vi.fn(async (_config, fedOptions) => {
-    fedOptions.federationCache.externalFiles = {
+    fedOptions.federationCache.sharedFiles = {
       'browser-shared': [{ fileName: 'react.js', platform: 'browser' }],
     };
     fedOptions.federationCache.artifactFiles = [{ fileName: 'Component.js', platform: 'browser' }];

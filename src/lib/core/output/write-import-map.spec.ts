@@ -15,7 +15,7 @@ const readMap = (io: ReturnType<typeof createMemoryIo>) =>
   JSON.parse(io.readText('/ws/dist/importmap.json'));
 
 describe('writeImportMapCore', () => {
-  it('maps each external package name to its output file', () => {
+  it('maps each shared package name to its output file', () => {
     const io = createMemoryIo();
     writeImportMapCore(
       io,

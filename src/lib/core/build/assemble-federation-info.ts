@@ -24,7 +24,7 @@ export function assembleFederationInfo(
   // default must carry it already or it splits from a sibling that set the same scope explicitly.
   const shared = applyShareScope(
     [
-      ...alignPackageVersions(federationCache.externals, inferPackageFromSecondary),
+      ...alignPackageVersions(federationCache.shared, inferPackageFromSecondary),
       ...alignPackageVersions(artifactInfo.mappings, name => mappingPackages.get(name)!),
     ],
     config.shareScope
@@ -48,11 +48,11 @@ export function assembleFederationInfo(
 }
 
 /**
- * Copies rather than mutating: cached externals outlive a single build, and shared mappings are
+ * Copies rather than mutating: cached shared records outlive a single build, and shared mappings are
  * described anew on every rebuild, so an in-place default would apply to one group and not the
  * other.
  */
-function applyShareScope(externals: SharedInfo[], shareScope: string | undefined): SharedInfo[] {
-  if (!shareScope) return externals;
-  return externals.map(external => (external.shareScope ? external : { ...external, shareScope }));
+function applyShareScope(shared: SharedInfo[], shareScope: string | undefined): SharedInfo[] {
+  if (!shareScope) return shared;
+  return shared.map(record => (record.shareScope ? record : { ...record, shareScope }));
 }

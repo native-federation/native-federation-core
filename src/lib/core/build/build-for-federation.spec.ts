@@ -25,7 +25,7 @@ vi.mock('./bundle-exposed-and-mappings.js', () => ({
 vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.fn() }));
 vi.mock('../output/validate-output-files.js', () => ({ validateOutputFiles: vi.fn() }));
 
-// A full build replaces the cached externals with what its plans bundled, so each test seeds
+// A full build replaces the cached shared records with what its plans bundled, so each test seeds
 // `bundled` (one plan per entry; a name starting with 'separate-' is a separate plan) instead of
 // the cache.
 let bundled: Record<string, SharedBundleResult | (() => Promise<SharedBundleResult>)> = {};
@@ -35,7 +35,7 @@ vi.mock('./shared-bundle-plan.js', () => ({
       kind: bundleName.startsWith('separate-') ? 'separate' : 'shared',
       bundleName,
       entries: {},
-      externals: [],
+      bareImports: [],
       platform: 'browser',
       chunks: false,
       keys: [],
@@ -100,24 +100,24 @@ function makeConfig(): NormalizedFederationConfig {
 }
 
 function makeFedOptions(
-  externals: SharedInfo[],
+  shared: SharedInfo[],
   overrides: Partial<NormalizedFederationOptions> = {}
 ): NormalizedFederationOptions {
-  bundled = externals.length > 0 ? { 'browser-shared': { externals, outputFiles: [] } } : {};
+  bundled = shared.length > 0 ? { 'browser-shared': { shared, outputFiles: [] } } : {};
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
     federationConfig: 'federation.config.js',
     entryPoints: [],
     federationCache: {
-      externals: [],
+      shared: [],
       cachePath: '/cache',
     },
     ...overrides,
   };
 }
 
-const seededExternals = (): SharedInfo[] => [
+const seededShared = (): SharedInfo[] => [
   flat('@angular/common', 'common.js'),
   flat('@angular/common/http', 'common-http.js'),
   flat('tslib', 'tslib.js'),
@@ -129,7 +129,7 @@ describe('buildForFederation — dense shared records', () => {
   });
 
   it('densifies shared', async () => {
-    const info = await buildForFederation(makeConfig(), makeFedOptions(seededExternals()), []);
+    const info = await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);
 
     // @angular/common + secondary collapse into one dense object; tslib into another.
     expect(info.shared).toHaveLength(2);
@@ -144,12 +144,12 @@ describe('buildForFederation — dense shared records', () => {
   });
 
   it('feeds the import map the flat cache', async () => {
-    await buildForFederation(makeConfig(), makeFedOptions(seededExternals()), []);
+    await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);
     const arg = vi.mocked(writeImportMapCore).mock.calls[0]![1];
 
     // The import map is built from the flat federationCache, never from the dense
     // federationInfo.shared.
-    expect(arg.externals).toEqual(seededExternals());
+    expect(arg.externals).toEqual(seededShared());
     expect(arg.externals.every(s => 'outFileName' in s && !('entries' in s))).toBe(true);
   });
 });
@@ -162,7 +162,7 @@ describe('buildForFederation — build notification endpoint', () => {
   async function buildWith(overrides: Partial<NormalizedFederationOptions>) {
     const info = await buildForFederation(
       makeConfig(),
-      makeFedOptions(seededExternals(), overrides),
+      makeFedOptions(seededShared(), overrides),
       []
     );
     return info.buildNotificationsEndpoint;
@@ -196,7 +196,7 @@ describe('buildForFederation — output files (core#177)', () => {
   });
 
   it('hands validateBareImports every written file and records the same list', async () => {
-    const external: OutputFile[] = [
+    const sharedFiles: OutputFile[] = [
       { fileName: 'tslib.js', platform: 'browser' },
       { fileName: 'node-lib.js', platform: 'node' },
     ];
@@ -212,8 +212,8 @@ describe('buildForFederation — output files (core#177)', () => {
     const config = makeConfig();
     const fedOptions = makeFedOptions([]);
     bundled = {
-      'browser-shared': { externals: [], outputFiles: [external[0]!] },
-      'node-lib': { externals: [], outputFiles: [external[1]!] },
+      'browser-shared': { shared: [], outputFiles: [sharedFiles[0]!] },
+      'node-lib': { shared: [], outputFiles: [sharedFiles[1]!] },
     };
 
     const info = await buildForFederation(config, fedOptions, []);
@@ -222,10 +222,10 @@ describe('buildForFederation — output files (core#177)', () => {
       config,
       fedOptions,
       info,
-      [...external, ...artifacts],
+      [...sharedFiles, ...artifacts],
       { fullReport: true }
     );
-    expect(collectOutputFiles(fedOptions.federationCache)).toEqual([...external, ...artifacts]);
+    expect(collectOutputFiles(fedOptions.federationCache)).toEqual([...sharedFiles, ...artifacts]);
   });
 
   // The validator runs unmocked here: a strict failure has to escape the build before
@@ -269,7 +269,7 @@ describe('buildForFederation — output files (core#177)', () => {
     const fedOptions = makeFedOptions([], { workspaceRoot });
     bundled = {
       'browser-shared': {
-        externals: [flat('rxjs', 'rxjs.js')],
+        shared: [flat('rxjs', 'rxjs.js')],
         outputFiles: [{ fileName: 'rxjs.js', platform: 'browser' }],
       },
     };
@@ -284,13 +284,13 @@ describe('buildForFederation — output files (core#177)', () => {
 describe('buildForFederation — an aborted build', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('keeps the externals of the last complete build', async () => {
+  it('keeps the shared records of the last complete build', async () => {
     const fedOptions = makeFedOptions([flat('react', 'react.js')]);
     await buildForFederation(makeConfig(), fedOptions, []);
 
     bundled = {
-      'browser-shared': { externals: [flat('vue', 'vue.js')], outputFiles: [] },
-      'node-lib': { externals: [flat('fs-extra', 'fs-extra.js')], outputFiles: [] },
+      'browser-shared': { shared: [flat('vue', 'vue.js')], outputFiles: [] },
+      'node-lib': { shared: [flat('fs-extra', 'fs-extra.js')], outputFiles: [] },
     };
     const controller = new AbortController();
     controller.abort();
@@ -298,7 +298,7 @@ describe('buildForFederation — an aborted build', () => {
       buildForFederation(makeConfig(), fedOptions, [], controller.signal)
     ).rejects.toThrow(/After browser-shared bundle/);
 
-    expect(fedOptions.federationCache.externals).toEqual([flat('react', 'react.js')]);
+    expect(fedOptions.federationCache.shared).toEqual([flat('react', 'react.js')]);
   });
 
   // An incomplete run makes the next rebuild re-run every plan, so a separate bundle that is still
@@ -313,7 +313,7 @@ describe('buildForFederation — an aborted build', () => {
       'separate-slow': async () => {
         await new Promise(resolve => setTimeout(resolve, 20));
         slowFinished = true;
-        return { externals: [flat('slow', 'slow.js')], outputFiles: [] };
+        return { shared: [flat('slow', 'slow.js')], outputFiles: [] };
       },
     };
 
@@ -321,7 +321,7 @@ describe('buildForFederation — an aborted build', () => {
 
     expect(slowFinished).toBe(true);
     expect(fedOptions.federationCache.sharedRunIncomplete).toBe(true);
-    expect(fedOptions.federationCache.externals).toEqual([]);
+    expect(fedOptions.federationCache.shared).toEqual([]);
   });
 
   it('clears the incomplete mark once a run completes', async () => {
@@ -329,10 +329,10 @@ describe('buildForFederation — an aborted build', () => {
     bundled = { 'separate-fails': async () => Promise.reject(new Error('bundle failed')) };
     await expect(buildForFederation(makeConfig(), fedOptions, [])).rejects.toThrow();
 
-    bundled = { 'browser-shared': { externals: [flat('react', 'react.js')], outputFiles: [] } };
+    bundled = { 'browser-shared': { shared: [flat('react', 'react.js')], outputFiles: [] } };
     await buildForFederation(makeConfig(), fedOptions, []);
 
     expect(fedOptions.federationCache.sharedRunIncomplete).toBe(false);
-    expect(fedOptions.federationCache.externals).toEqual([flat('react', 'react.js')]);
+    expect(fedOptions.federationCache.shared).toEqual([flat('react', 'react.js')]);
   });
 });

@@ -177,7 +177,7 @@ function makeFedOptions(
     federationConfig: 'federation.config.js',
     tsConfig: 'tsconfig.json',
     dev: true,
-    federationCache: { externals: [], cachePath: '/cache', ...typescriptInstances(nodeIo) },
+    federationCache: { shared: [], cachePath: '/cache', ...typescriptInstances(nodeIo) },
     entryPoints: [],
     ...overrides,
   };
