@@ -12,6 +12,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import * as ts from 'typescript';
 import {
   characterise as characteriseAt,
   projected,
@@ -1025,6 +1026,28 @@ describe('characterisation: entry points scanned', () => {
     });
     expect(shared).toEqual(['pkg']);
   });
+
+  // `${configDir}` expands to an absolute target (TypeScript 5.5+). Joined to the paths base
+  // instead of resolved, it lost the edge, so `pkg` was pruned and inlined without a warning.
+  it.skipIf(/^5\.[0-4]$/.test(ts.versionMajorMinor))(
+    'follows a bare import through an alias with an absolute target',
+    async () => {
+      const shared = await readsTo({
+        ...app(
+          { pkg: '^1.0.0', unused: '^1.0.0' },
+          {
+            'tsconfig.json': JSON.stringify({
+              compilerOptions: { paths: { '@app/*': ['${configDir}/src/app/*'] } },
+            }),
+            'src/main.ts': "import '@app/x';",
+            'src/app/x.ts': "import 'pkg';",
+          }
+        ),
+        ...installed('pkg', '1.0.0'),
+      });
+      expect(shared).toEqual(['pkg']);
+    }
+  );
 
   // The row above passes a tsConfig; an adapter that passes none resolves through the alias file.
   it('follows a bare import the baseUrl of the alias file resolves, without a tsConfig', async () => {

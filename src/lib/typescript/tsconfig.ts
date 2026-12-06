@@ -58,7 +58,7 @@ export function readAliases(
     // compile to report. Neither is a mapping target.
     aliases[key] = targets
       .filter((t: unknown) => typeof t === 'string' && t)
-      .map(t => path.normalize(path.join(base, t)));
+      .map(t => path.resolve(base, t));
   }
   return aliases;
 }
