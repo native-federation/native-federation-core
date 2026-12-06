@@ -19,10 +19,7 @@ import { logger } from '../../utils/logger.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import type { IoPort } from '../../domain/utils/io-port.contract.js';
-import type {
-  ExternalsCacheKey,
-  NFBuildAdapter,
-} from '../../domain/core/build-adapter.contract.js';
+import type { SharedCacheKey, NFBuildAdapter } from '../../domain/core/build-adapter.contract.js';
 import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
@@ -743,7 +740,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       let outdir = '';
       let outName = '';
       return {
-        externalsCacheKey: { adapter: 'fake' },
+        sharedCacheKey: { adapter: 'fake' },
         async setup(_name, opts) {
           outdir = opts.outdir;
           outName = opts.entryPoints[0]!.outName;
@@ -923,10 +920,10 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     mem: ReturnType<typeof createMemoryIo>,
     version: string,
     sharedBundles: Record<string, NormalizedDependencyConfig> = fooWith(),
-    externalsCacheKey: ExternalsCacheKey = { adapter: 'fake' },
+    sharedCacheKey: SharedCacheKey = { adapter: 'fake' },
     buildOptions = BUILD_OPTIONS
   ) => {
-    const adapter = { ...createFakeBuildAdapter({ io: mem }), externalsCacheKey };
+    const adapter = { ...createFakeBuildAdapter({ io: mem }), sharedCacheKey };
     const result = await bundleSharedCore(
       { io: mem, repo: repoAtVersion(version), adapter },
       sharedBundles,
@@ -970,7 +967,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   });
 
   describe('adapter cache key invalidation', () => {
-    const key = (sourcemap: boolean): ExternalsCacheKey => ({
+    const key = (sourcemap: boolean): SharedCacheKey => ({
       adapter: 'fake@1.0.0',
       options: { sourcemap },
     });
@@ -991,6 +988,25 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const { adapter } = await cachedBuild(mem, '2.0.0', fooWith(), key(false));
 
       expect(adapter.calls.setup).toHaveLength(1);
+    });
+
+    // Without the read, the deprecated key would leave the checksum keyless and miss.
+    it('reads the deprecated externalsCacheKey when sharedCacheKey is absent', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+      await cachedBuild(mem, '2.0.0', fooWith(), key(true));
+
+      const { sharedCacheKey: _, ...fake } = createFakeBuildAdapter({ io: mem });
+      const adapter = { ...fake, externalsCacheKey: key(true) };
+      await bundleSharedCore(
+        { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+        fooWith(),
+        makeConfig(),
+        makeFedOptions(),
+        [],
+        BUILD_OPTIONS
+      );
+
+      expect(adapter.calls.setup).toHaveLength(0);
     });
   });
 
@@ -1895,7 +1911,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       let outdir = '';
       let outName = '';
       return {
-        externalsCacheKey: { adapter: 'fake' },
+        sharedCacheKey: { adapter: 'fake' },
         async setup(_name, opts) {
           outdir = opts.outdir;
           outName = opts.entryPoints[0]!.outName;

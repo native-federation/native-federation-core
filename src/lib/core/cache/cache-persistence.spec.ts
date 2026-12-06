@@ -382,7 +382,7 @@ describe('getChecksum parity with bundleShared', () => {
       )
       .setFile('/ws/node_modules/foo/index.js', 'export {};');
     const adapterKey = { adapter: 'fake', options: { target: 'es2022' } };
-    const adapter = { ...createFakeBuildAdapter({ io: mem }), externalsCacheKey: adapterKey };
+    const adapter = { ...createFakeBuildAdapter({ io: mem }), sharedCacheKey: adapterKey };
     const shared: Record<string, NormalizedDependencyConfig> = {
       foo: {
         singleton: true,

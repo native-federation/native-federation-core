@@ -7,15 +7,31 @@ export interface NFBuildAdapterContext<TBundlerContext = unknown> {
   isMappingOrExposed: boolean;
 }
 
-export interface ExternalsCacheKey {
+export interface SharedCacheKey {
   adapter: string;
   options?: Record<string, string | number | boolean>;
 }
 
-export interface NFBuildAdapter {
-  // Read before setup(), so it must be known when the adapter is created (core#152).
-  readonly externalsCacheKey: ExternalsCacheKey;
+/** @deprecated Renamed to `SharedCacheKey`. */
+export type ExternalsCacheKey = SharedCacheKey;
 
+// Read before setup(), so it must be known when the adapter is created (core#152). Core reads
+// `sharedCacheKey`, else `externalsCacheKey`.
+type SharedCacheKeyMember =
+  | {
+      readonly sharedCacheKey: SharedCacheKey;
+      /** @deprecated Renamed to `sharedCacheKey`. */
+      readonly externalsCacheKey?: SharedCacheKey;
+    }
+  | {
+      readonly sharedCacheKey?: SharedCacheKey;
+      /** @deprecated Renamed to `sharedCacheKey`. */
+      readonly externalsCacheKey: SharedCacheKey;
+    };
+
+export type NFBuildAdapter = NFBuildAdapterMembers & SharedCacheKeyMember;
+
+interface NFBuildAdapterMembers {
   // Imports the adapter injects itself (a dev client, a polyfill). Core adds these to the config's
   // externals in `init`, or when the adapter is passed to normalizeFederationOptions. Keep entries
   // exact or scoped.

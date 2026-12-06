@@ -7,13 +7,13 @@ import type {
 } from '../../../domain/core/build-adapter.contract.js';
 import { isScript } from '../../../utils/script-file.js';
 
-export interface FakeBuildAdapter extends NFBuildAdapter {
+export type FakeBuildAdapter = NFBuildAdapter & {
   readonly calls: {
     setup: Array<{ name: string; options: NFBundleOptions }>;
     build: Array<{ name: string; modifiedFiles?: string[] }>;
     dispose: Array<string | undefined>;
   };
-}
+};
 
 // A result without `kind` is reported the way a real adapter classifies its outputs: one with
 // `entry`, or named after an entry point's outName, is that entry; any other script is a chunk,
@@ -55,7 +55,7 @@ export function createFakeBuildAdapter(
   };
 
   return {
-    externalsCacheKey: { adapter: 'fake' },
+    sharedCacheKey: { adapter: 'fake' },
     calls,
     async setup(name, opts) {
       calls.setup.push({ name, options: opts });

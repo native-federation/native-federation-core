@@ -2,7 +2,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { ExternalsCacheKey } from '../../domain/core/build-adapter.contract.js';
+import type { SharedCacheKey } from '../../domain/core/build-adapter.contract.js';
 import type { IntegrityMap, SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type {
   FileReaderPort,
@@ -34,7 +34,7 @@ export const getChecksum = (
   features: FeatureFlags = {},
   contentSignals: Record<string, string> = {},
   resolvedVersions: Record<string, string> = {},
-  adapterKey?: ExternalsCacheKey,
+  adapterKey?: SharedCacheKey,
   externals: readonly string[] = [],
   chunks?: boolean
 ): string =>
@@ -92,7 +92,7 @@ const externalsState = (externals: readonly string[]): string =>
   externals.length === 0 ? '' : `:externals=${JSON.stringify([...new Set(externals)].sort())}`;
 
 // JSON-encoded so `1`, `'1'` and `true` stay distinct and a value cannot forge a delimiter.
-const adapterState = (key: ExternalsCacheKey | undefined): string => {
+const adapterState = (key: SharedCacheKey | undefined): string => {
   if (!key) return '';
   const options = Object.entries(key.options ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
   return `:adapter=${JSON.stringify([key.adapter, options])}`;
@@ -121,7 +121,7 @@ export const getChecksumCore = (
   // outright. An omitted map falls back to the declared range for every key, reproducing the
   // pre-installed-version checksum byte for byte.
   resolvedVersions: Record<string, string> = {},
-  adapterKey?: ExternalsCacheKey,
+  adapterKey?: SharedCacheKey,
   externals: readonly string[] = [],
   // The bundle's `chunks`: it decides which files a cached bundle holds (core#216).
   chunks?: boolean

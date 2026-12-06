@@ -26,6 +26,7 @@ import type {
   NFBuildAdapter,
   NFBuildAdapterOptions,
   NFBundleOptions,
+  SharedCacheKey,
 } from '../../domain/core/build-adapter.contract.js';
 import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
@@ -1900,8 +1901,13 @@ describe('per-bundle options types', () => {
   });
 
   // A type change only: a plain-JS adapter without one still builds, keyed by core alone.
-  it('require the adapter to declare its externals cache key', () => {
-    expectTypeOf<NFBuildAdapter['externalsCacheKey']>().toEqualTypeOf<ExternalsCacheKey>();
+  // externalsCacheKey stays as a deprecated alternative until contract/05.
+  it('require the adapter to declare its shared cache key under either name', () => {
+    type Members = Omit<NFBuildAdapter, 'sharedCacheKey' | 'externalsCacheKey'>;
+    expectTypeOf<Members>().not.toExtend<NFBuildAdapter>();
+    expectTypeOf<Members & { sharedCacheKey: SharedCacheKey }>().toExtend<NFBuildAdapter>();
+    expectTypeOf<Members & { externalsCacheKey: SharedCacheKey }>().toExtend<NFBuildAdapter>();
+    expectTypeOf<ExternalsCacheKey>().toEqualTypeOf<SharedCacheKey>();
   });
 
   it('keep NFBuildAdapterOptions as an alias', () => {
