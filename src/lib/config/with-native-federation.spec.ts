@@ -12,9 +12,9 @@ import { withNativeFederation } from './with-native-federation.js';
 import { logger } from '../utils/logger.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 import type {
-  ExternalConfig,
-  NormalizedExternalConfig,
-} from '../domain/config/external-config.contract.js';
+  DependencyConfig,
+  NormalizedDependencyConfig,
+} from '../domain/config/dependency-config.contract.js';
 
 describe('withNativeFederation', () => {
   beforeEach(() => {
@@ -41,8 +41,6 @@ describe('withNativeFederation', () => {
       features: {
         mappingVersion: true,
         ignoreUnusedDeps: true,
-        denseChunking: true,
-        denseExternals: true,
         integrityHashes: false,
       },
     });
@@ -254,7 +252,7 @@ describe('withNativeFederation', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
       const result = withNativeFederation({
-        shared: { rxjs: { build: 'default', chunks: false } as unknown as ExternalConfig },
+        shared: { rxjs: { build: 'default', chunks: false } as unknown as DependencyConfig },
       });
 
       expect(warn).toHaveBeenCalledOnce();
@@ -331,7 +329,13 @@ describe('withNativeFederation', () => {
       strictVersion,
       version,
       pool,
-    }: NormalizedExternalConfig) => ({ requiredVersion, singleton, strictVersion, version, pool });
+    }: NormalizedDependencyConfig) => ({
+      requiredVersion,
+      singleton,
+      strictVersion,
+      version,
+      pool,
+    });
 
     it("gives every entry point the main entry's config, wherever it is listed", () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
@@ -702,8 +706,6 @@ describe('withNativeFederation', () => {
     expect(result.features).toEqual({
       mappingVersion: false,
       ignoreUnusedDeps: true,
-      denseChunking: true,
-      denseExternals: true,
       integrityHashes: true,
       strictImports: true,
     });
@@ -718,13 +720,13 @@ describe('withNativeFederation', () => {
     expect(result.features.strictImports).toBe(expected);
   });
 
-  // The flags left the config type; a config that still sets them builds dense without a word,
+  // The flags left the config; a config that still sets them builds dense without a word,
   // preload included (flat chunking used to warn that it preloads no chunks).
   it.each([
     [{ denseChunking: false, denseExternals: false }],
     [{ denseChunking: true }],
     [{ denseExternals: false }],
-  ])('reads the removed dense flags as true for %j, silently', features => {
+  ])('drops the removed dense flags for %j, silently', features => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
 
@@ -733,7 +735,8 @@ describe('withNativeFederation', () => {
       features,
     } as FederationConfig);
 
-    expect(result.features).toMatchObject({ denseChunking: true, denseExternals: true });
+    expect(result.features).not.toHaveProperty('denseChunking');
+    expect(result.features).not.toHaveProperty('denseExternals');
     expect(warn).not.toHaveBeenCalled();
     expect(notice).not.toHaveBeenCalled();
   });

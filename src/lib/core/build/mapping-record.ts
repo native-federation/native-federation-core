@@ -7,7 +7,7 @@ import type {
   ResolvedMappingPackage,
 } from '../../domain/config/federation-config.contract.js';
 import { type NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
-import type { AutoRequiredOptions } from '../../domain/config/external-config.contract.js';
+import type { AutoRequiredOptions } from '../../domain/config/dependency-config.contract.js';
 import { logger } from '../../utils/logger.js';
 import { applyAutoRequiredOptions } from '../../config/version-lookup.js';
 

@@ -12,7 +12,7 @@ it.each([
   ['.', './index.js', 'federationBuilder'],
   ['./config', './config.js', 'withNativeFederation'],
   ['./domain', './domain.js', 'CHUNK_PREFIX'],
-  ['./internal', './internal.js', 'matchesExternal'],
+  ['./internal', './internal.js', 'matchesName'],
   ['./internal/browser', './internal/browser.js', 'AbortedError'],
   ['./typescript', './typescript.js', 'typescriptNavigator'],
 ])('loads %s without TypeScript', async (_, file, name) => {

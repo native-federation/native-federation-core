@@ -1,5 +1,5 @@
 import * as path from 'path';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import {
@@ -9,7 +9,7 @@ import {
 } from '../../utils/package/package-info.js';
 
 export function resolveSharedVersions(
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   folder: string,
   repo: PackageJsonRepository
 ): Record<string, string> {
@@ -21,7 +21,7 @@ export function resolveSharedVersions(
 }
 
 export function sharedPackageInfos(
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   folder: string,
   repo: PackageJsonRepository,
   platform: 'browser' | 'node',
@@ -46,7 +46,7 @@ export function sharedPackageInfos(
 
 export function buildResult(
   packageInfos: PackageInfo[],
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   outFileNames: string[]
 ) {
   return packageInfos.map(pi => {

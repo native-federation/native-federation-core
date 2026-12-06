@@ -34,8 +34,6 @@ function writeConfig(config: Partial<DeclaredFederationConfig>) {
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
-      denseChunking: true,
-      denseExternals: true,
       integrityHashes: false,
       strictImports: true,
     },
@@ -102,7 +100,7 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
 
     // The adapter's externals reach the config once, next to the user's.
     expect(fb.config.externals).toEqual(['host-sdk', 'dev-client']);
-    expect(fb.externals).toEqual(expect.arrayContaining(['host-sdk', 'dev-client']));
+    expect(fb.bareImports).toEqual(expect.arrayContaining(['host-sdk', 'dev-client']));
 
     // The cache root is resolved against the workspace and scoped by the config's name.
     expect(fb.options.federationCache.cachePath).toBe(path.join(workspaceRoot, '.cache', 'mfe1'));

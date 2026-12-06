@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { alignToPackages, packageSources } from './package-config.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
-import type { ExternalConfig } from '../domain/config/external-config.contract.js';
+import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 
 describe('packageSources', () => {
   it('picks the main entry wherever it is listed', () => {
@@ -29,7 +29,7 @@ describe('packageSources', () => {
 
 describe('alignToPackages', () => {
   it('reports each field an entry point sets apart, once per package', () => {
-    const { configs, ignored } = alignToPackages<ExternalConfig>(
+    const { configs, ignored } = alignToPackages<DependencyConfig>(
       {
         rxjs: { singleton: true },
         'rxjs/operators': { singleton: false, pool: 'a' },
@@ -47,7 +47,7 @@ describe('alignToPackages', () => {
   });
 
   it('takes every package field from the source and keeps the rest', () => {
-    const { configs } = alignToPackages<ExternalConfig>(
+    const { configs } = alignToPackages<DependencyConfig>(
       {
         rxjs: { singleton: true, build: 'package', chunks: false },
         'rxjs/operators': {
@@ -72,7 +72,7 @@ describe('alignToPackages', () => {
 
   // An own value the source leaves unset would otherwise pair with the source's build.
   it('drops a package field the source leaves unset, and reports it', () => {
-    const { configs, ignored } = alignToPackages<ExternalConfig>(
+    const { configs, ignored } = alignToPackages<DependencyConfig>(
       { rxjs: {}, 'rxjs/operators': { pool: 'x', preload: true } },
       inferPackageFromSecondary
     );
@@ -82,7 +82,7 @@ describe('alignToPackages', () => {
   });
 
   it('lets an entry point that leaves a field unset inherit it without a report', () => {
-    const { configs, ignored } = alignToPackages<ExternalConfig>(
+    const { configs, ignored } = alignToPackages<DependencyConfig>(
       { rxjs: { build: 'package', chunks: false }, 'rxjs/operators': {} },
       inferPackageFromSecondary
     );

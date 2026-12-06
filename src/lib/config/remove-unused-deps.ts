@@ -56,7 +56,7 @@ export function removeUnusedDeps(
   };
 }
 
-// An external covers its subpaths (matchesExternal), so the import stays bare, but the import map
+// An external covers its subpaths (matchesName), so the import stays bare, but the import map
 // only has a key for the mapping itself, so the import fails at runtime.
 function warnOnUnresolvableSubpaths(
   specifiers: ReadonlyMap<string, string> | undefined,

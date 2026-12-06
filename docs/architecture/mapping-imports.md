@@ -34,7 +34,7 @@
 ## Why
 
 - Mappings point at library source, so a compiler can emit a deep relative import into a mapping
-  instead of its bare name. A relative import bypasses `external`, so the bundler inlines that
+  instead of its bare name. A relative import bypasses `bareImports`, so the bundler inlines that
   file while the import map also serves the mapping: it is evaluated twice, and anything that
   relies on one instance breaks.
 - Every adapter needs the same answer, so core owns the rule.

@@ -9,7 +9,7 @@ import {
 import { typescriptFactories } from '../typescript/__test-helpers__/typescript-providers.js';
 import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
 import { setBuildAdapter } from './build/build-adapter.js';
-import { getExternals } from './build/get-externals.js';
+import { getBareImports } from './build/get-bare-imports.js';
 import { findUnresolvedImportsCore } from './output/validate-bare-imports.js';
 import type {
   NFBuildAdapter,
@@ -23,7 +23,7 @@ import type {
   FederationConfig,
   NormalizedFederationConfig,
 } from '../domain/config/federation-config.contract.js';
-import type { NormalizedExternalConfig } from '../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../domain/config/dependency-config.contract.js';
 import type {
   FederationOptions,
   NFAdapterOptions,
@@ -36,7 +36,7 @@ import type {
   ProviderContext,
 } from '../domain/core/providers.contract.js';
 import type { SharedInfo } from '../domain/core/federation-info.contract.js';
-import { addExternalsToCache } from './cache/federation-cache.js';
+import { addSharedToCache } from './cache/federation-cache.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import {
   getConfigContext,
@@ -85,8 +85,6 @@ function makeConfig(overrides: Partial<DeclaredFederationConfig> = {}): Declared
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
-      denseChunking: true,
-      denseExternals: true,
       integrityHashes: false,
       strictImports: false,
     },
@@ -331,15 +329,15 @@ describe('normalizeFederationOptionsCore', () => {
         );
 
       const first = await normalize();
-      addExternalsToCache(first.options.federationCache, 'browser-shared', {
-        externals: [{ packageName: 'a', outFileName: 'a.js' } as SharedInfo],
+      addSharedToCache(first.options.federationCache, 'browser-shared', {
+        shared: [{ packageName: 'a', outFileName: 'a.js' } as SharedInfo],
         outputFiles: [{ fileName: 'a.js', platform: 'browser' }],
       });
       const second = await normalize();
 
       expect(second.options.federationCache).not.toBe(first.options.federationCache);
       expect(second.options.federationCache).toEqual({
-        externals: [],
+        shared: [],
         cachePath: path.join('/cache', 'my_app'),
       });
     });
@@ -463,7 +461,7 @@ describe('normalizeFederationOptionsCore', () => {
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const config = makeConfig({
       // Only the keys matter to the prune.
-      shared: { keep: {} as NormalizedExternalConfig, drop: {} as NormalizedExternalConfig },
+      shared: { keep: {} as NormalizedDependencyConfig, drop: {} as NormalizedDependencyConfig },
       sharedMappings: { patterns: null },
       features: { ...makeConfig().features, ignoreUnusedDeps: true },
     });
@@ -1070,14 +1068,20 @@ describe('alias lookup', () => {
 // normalizes itself passes its adapter as the second argument.
 describe('adapter externals', () => {
   const adapter = (externals: string[]) =>
-    ({ externals, setup: vi.fn(), build: vi.fn(), dispose: vi.fn() }) as unknown as NFBuildAdapter;
+    ({
+      sharedCacheKey: { adapter: 'fake' },
+      externals,
+      setup: vi.fn(),
+      build: vi.fn(),
+      dispose: vi.fn(),
+    }) as unknown as NFBuildAdapter;
   const tempDirs: string[] = [];
 
   afterEach(() => {
     useWorkspace('');
     usePackageJson(undefined);
     vi.restoreAllMocks();
-    setBuildAdapter(null as unknown as NFBuildAdapter);
+    setBuildAdapter(adapter([]));
     for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -1090,12 +1094,12 @@ describe('adapter externals', () => {
     );
   }
 
-  // getExternals is the one list every bundle's `external` and the bare import check start from.
-  it('reach getExternals, and so every bundle and the bare import check', async () => {
+  // getBareImports is the one list every bundle's `bareImports` and the bare import check start from.
+  it('reach getBareImports, and so every bundle and the bare import check', async () => {
     const { config } = await normalize(makeConfig({ externals: ['host-sdk'] }), ['dev-client']);
 
     expect(config.externals).toEqual(['host-sdk', 'dev-client']);
-    expect(getExternals(config)).toContain('dev-client');
+    expect(getBareImports(config)).toContain('dev-client');
   });
 
   // The exposed entry imports `dev-client`, whose package imports `only-dev`; only `only-dev` is
@@ -1124,7 +1128,7 @@ describe('adapter externals', () => {
     });
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const config = makeConfig({
-      shared: { 'only-dev': {} as NormalizedExternalConfig },
+      shared: { 'only-dev': {} as NormalizedDependencyConfig },
       features: { ...makeConfig().features, ignoreUnusedDeps: true },
     });
     return normalizeFederationOptionsCore(
@@ -1157,8 +1161,8 @@ describe('adapter externals', () => {
       const { navigator } = scanning(io, { 'dev-client': null, kept: null });
       const config = makeConfig({
         shared: {
-          'dev-client': {} as NormalizedExternalConfig,
-          kept: {} as NormalizedExternalConfig,
+          'dev-client': {} as NormalizedDependencyConfig,
+          kept: {} as NormalizedDependencyConfig,
         },
         features: { ...makeConfig().features, ignoreUnusedDeps },
       });
@@ -1322,7 +1326,7 @@ describe('chunk import prefix', () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const { navigator } = scanning(io);
     const config = makeConfig({
-      shared: { rxjs: {} as NormalizedExternalConfig },
+      shared: { rxjs: {} as NormalizedDependencyConfig },
       chunkNames: { ...makeConfig().chunkNames, ...chunkNames },
       features: { ...makeConfig().features, ignoreUnusedDeps: true },
     });

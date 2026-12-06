@@ -1,4 +1,4 @@
-import type { NormalizedExternalConfig } from '../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../domain/config/dependency-config.contract.js';
 import { toPosix } from './path-patterns.js';
 
 export function normalize(path: string, trailingSlash?: boolean): string {
@@ -36,7 +36,7 @@ export function inferPackageFromSecondary(secondary: string): string {
 // collide with a package's, and a share scope adds a segment.
 export function sharedBundleOf(
   key: string,
-  cfg: Pick<NormalizedExternalConfig, 'platform' | 'build' | 'pool' | 'shareScope'>
+  cfg: Pick<NormalizedDependencyConfig, 'platform' | 'build' | 'pool' | 'shareScope'>
 ): { bundleName: string; ownPackage?: string } {
   if (cfg.build === 'default') return { bundleName: `${cfg.platform}-shared` };
   if (cfg.build === 'pool') {

@@ -18,17 +18,17 @@ import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { prepareSkipList } from '../../config/default-skip-list.js';
 import { logger } from '../../utils/logger.js';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 
-const ext = (version?: string) => ({ version }) as NormalizedExternalConfig;
+const ext = (version?: string) => ({ version }) as NormalizedDependencyConfig;
 
 const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   checksum: 'abc',
-  externals: [],
+  shared: [],
   files: [],
-  builtExternals: [],
-  externalImports: [],
+  builtBareImports: [],
+  keptBareImports: [],
   ...over,
 });
 
@@ -76,8 +76,6 @@ describe('getChecksumCore', () => {
     const flags = {
       mappingVersion: false,
       ignoreUnusedDeps: false,
-      denseChunking: false,
-      denseExternals: false,
       integrityHashes: false,
     };
     const allOff = getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', flags);
@@ -116,7 +114,8 @@ describe('getChecksumCore', () => {
   });
 
   // These six reach remoteEntry.json via buildResult, and a cache hit replays the recorded
-  // externals verbatim — so each has to invalidate or the runtime gets stale negotiation metadata.
+  // shared records verbatim — so each has to invalidate or the runtime gets stale negotiation
+  // metadata.
   describe.each([
     ['requiredVersion', { requiredVersion: '^2.0.0' }, { requiredVersion: '>=2.0.0' }],
     ['singleton', { singleton: true }, { singleton: false }],
@@ -126,14 +125,14 @@ describe('getChecksumCore', () => {
     ['preload', { preload: true as const }, {}],
   ])('shared-info field %s', (_field, left, right) => {
     it('changes the checksum when it changes', () => {
-      const at = (over: Partial<NormalizedExternalConfig>) =>
+      const at = (over: Partial<NormalizedDependencyConfig>) =>
         getChecksumCore(io, { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
 
       expect(at(left)).not.toBe(at(right));
     });
 
     it('is stable when it does not', () => {
-      const at = (over: Partial<NormalizedExternalConfig>) =>
+      const at = (over: Partial<NormalizedDependencyConfig>) =>
         getChecksumCore(io, { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
 
       expect(at(left)).toBe(at(left));
@@ -381,8 +380,8 @@ describe('getChecksum parity with bundleShared', () => {
       )
       .setFile('/ws/node_modules/foo/index.js', 'export {};');
     const adapterKey = { adapter: 'fake', options: { target: 'es2022' } };
-    const adapter = { ...createFakeBuildAdapter({ io: mem }), externalsCacheKey: adapterKey };
-    const shared: Record<string, NormalizedExternalConfig> = {
+    const adapter = { ...createFakeBuildAdapter({ io: mem }), sharedCacheKey: adapterKey };
+    const shared: Record<string, NormalizedDependencyConfig> = {
       foo: {
         singleton: true,
         strictVersion: true,
@@ -405,13 +404,11 @@ describe('getChecksum parity with bundleShared', () => {
       features: {
         mappingVersion: true,
         ignoreUnusedDeps: true,
-        denseChunking: true,
-        denseExternals: false,
         integrityHashes: false,
         strictImports: false,
       },
     };
-    const externals = ['foo', 'rxjs', 'host-sdk'];
+    const bareImports = ['foo', 'rxjs', 'host-sdk'];
 
     await bundleSharedCore(
       { io: mem, repo: createPackageJsonRepository(mem), adapter },
@@ -422,10 +419,10 @@ describe('getChecksum parity with bundleShared', () => {
         outputPath: 'dist',
         federationConfig: 'federation.config.js',
         dev: false,
-        federationCache: { externals: [], cachePath: '/cache' },
+        federationCache: { shared: [], cachePath: '/cache' },
         entryPoints: [],
       },
-      externals,
+      bareImports,
       { platform: 'browser', bundleName: 'browser-shared', chunks: true }
     );
 
@@ -569,7 +566,7 @@ describe('prepareCacheCore', () => {
     expect(files.sort()).toEqual(
       ['/cache/.nf-cache.json', '/cache/foo.ABC.js'].map(f => path.resolve(f).replace(/\\/g, '/'))
     );
-    expect(stamp(io)).toEqual({ layout: 3, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 4, version: '4.8.0' });
   });
 
   // A misdirected cachePath ('.' with project 'src') must not delete the folder it lands on.
@@ -580,7 +577,7 @@ describe('prepareCacheCore', () => {
 
     expect(io.isFile('/cache/main.ts')).toBe(true);
     expect(io.isFile('/cache/app/app.ts')).toBe(true);
-    expect(stamp(io)).toEqual({ layout: 3, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 4, version: '4.8.0' });
   });
 
   it('keeps the cache when only the patch version changed', () => {

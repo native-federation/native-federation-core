@@ -11,7 +11,7 @@ import { type UsedDependencies } from '../domain/utils/used-dependencies.contrac
 import { type ExposeEntry } from '../domain/config/federation-config.contract.js';
 import { isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
 import { keyPrecedence, mappingCollector } from './mapping-utils.js';
-import { matchesExternal } from '../utils/path-patterns.js';
+import { matchesName } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
 import { resolveModuleFile } from '../utils/module-file.js';
@@ -79,7 +79,7 @@ function stopAtExternals(
 ): ModuleNavigator {
   if (externals.length === 0) return navigator;
   const isExternal = (specifier: string) =>
-    isBare(specifier) && externals.some(pattern => matchesExternal(specifier, pattern));
+    isBare(specifier) && externals.some(pattern => matchesName(specifier, pattern));
   return {
     ...navigator,
     imports: (file, scope) =>
@@ -129,7 +129,7 @@ function addTransientDeps(
   while (stack.length > 0) {
     const { name, importer } = stack.pop()!;
     // see docs/architecture/externals.md
-    if (externals.some(pattern => matchesExternal(name, pattern))) continue;
+    if (externals.some(pattern => matchesName(name, pattern))) continue;
 
     // see docs/architecture/package-resolution.md#which-install-the-unused-dependency-scan-reads
     const sharedConfig = shared[name];
@@ -240,7 +240,7 @@ function ownKey(
 ): string | null {
   let best: string | undefined;
   for (const key of Object.keys(selected)) {
-    if (!(key.includes('*') ? matchesExternal(specifier, key) : specifier === key)) continue;
+    if (!(key.includes('*') ? matchesName(specifier, key) : specifier === key)) continue;
     if (best === undefined || outranks(key, best)) best = key;
   }
   if (best === undefined) return null;

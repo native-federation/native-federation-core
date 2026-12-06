@@ -57,7 +57,7 @@
   is `import { type B }` under `verbatimModuleSyntax`, or under `importsNotUsedAsValues`
   `preserve` or `error` on TypeScript 5.0–5.4.
 - The walk stops at an external (the config's `externals` and the adapter's, matched as
-  `matchesExternal` does): it does not read the external's package, so a package only an external
+  `matchesName` does): it does not read the external's package, so a package only an external
   imports is not marked used. A shared key an external matches is dropped before the walk, with a
   warning: externals win (see [Externals](externals.md)).
 - An import that resolves to a `.d.ts` is followed into the script it describes: the one beside
@@ -88,7 +88,7 @@
 - The compile drops a type import, so nothing reached only through one runs in the browser.
 - A declaration file only describes; the bundler resolves the same import to the script, so that
   is what runs.
-- An adapter's `entryPoints` are the files it builds with core's externals besides the exposed
+- An adapter's `entryPoints` are the files it builds with core's `bareImports` besides the exposed
   modules (see [Build adapter](build-adapter.md), seed or check); a package only they import must
   be published too.
 

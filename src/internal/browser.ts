@@ -2,7 +2,6 @@
 
 export { AbortedError } from '../lib/utils/errors.js';
 
-export { densifyExternals, toDenseSharedInfoFormat } from '../lib/core/output/densify-externals.js';
 export {
   isInSkipList,
   prepareSkipList,
@@ -10,9 +9,9 @@ export {
 
 export type { PathToImport } from '../lib/domain/utils/mapped-path.contract.js';
 export type {
-  NormalizedExternalConfig,
-  NormalizedSharedExternalsConfig,
-} from '../lib/domain/config/external-config.contract.js';
+  NormalizedDependencyConfig,
+  NormalizedSharedDependenciesConfig,
+} from '../lib/domain/config/dependency-config.contract.js';
 export type {
   DeclaredFederationConfig,
   NormalizedFederationConfig,

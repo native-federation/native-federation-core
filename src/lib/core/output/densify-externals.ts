@@ -7,14 +7,10 @@ import { inferPackageFromSecondary } from '../../utils/normalize.js';
 
 export type DenseFederationInfo = Omit<FederationInfo, 'shared'> & { shared: DenseSharedInfo[] };
 
-function isDense(entry: SharedInfo | DenseSharedInfo): entry is DenseSharedInfo {
-  return 'entries' in entry;
-}
-
-// One record per package; a build aligns config and versions first, so differing metadata splits
-// only flat v4 entries the runtime normalizes through ./internal/browser.
+// One record per package; a build aligns config and versions first, so a package's entries never
+// differ in metadata.
 export function densifyExternals(
-  shared: Array<SharedInfo | DenseSharedInfo>,
+  shared: SharedInfo[],
   // The package of each mapping import; any other name is grouped under its npm package.
   mappingPackages: ReadonlyMap<string, string>
 ): DenseSharedInfo[] {
@@ -22,11 +18,6 @@ export function densifyExternals(
   const groupIndex = new Map<string, number>();
 
   for (const entry of shared) {
-    if (isDense(entry)) {
-      result.push(entry);
-      continue;
-    }
-
     const { outFileName, packageName, dev, ...meta } = entry;
     const parent = mappingPackages.get(packageName) ?? inferPackageFromSecondary(packageName);
     // Denylist, so a field added to SharedInfo later splits groups instead of being dropped.
@@ -50,17 +41,4 @@ export function densifyExternals(
   }
 
   return result;
-}
-
-export function toDenseSharedInfoFormat(
-  shared: Array<SharedInfo | DenseSharedInfo>
-): DenseSharedInfo[] {
-  return shared.map(external => {
-    if ('entries' in external) return external;
-    const { outFileName, ...baseSharedInfoProps } = external;
-    return {
-      ...baseSharedInfoProps,
-      entries: { [external.packageName]: outFileName },
-    };
-  });
 }

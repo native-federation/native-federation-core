@@ -4,7 +4,19 @@ import { logger } from '../../utils/logger.js';
 let _buildAdapter: NFBuildAdapter | null = null;
 
 export function setBuildAdapter(buildAdapter: NFBuildAdapter): void {
+  assertSharedCacheKey(buildAdapter);
   _buildAdapter = buildAdapter;
+}
+
+// A JS adapter bypasses the types; without the key it would build against a contract it predates.
+export function assertSharedCacheKey(buildAdapter: NFBuildAdapter): void {
+  if (buildAdapter.sharedCacheKey && typeof buildAdapter.sharedCacheKey === 'object') return;
+  throw new Error(
+    'externalsCacheKey' in buildAdapter
+      ? 'The build adapter implements externalsCacheKey, which was renamed to sharedCacheKey: ' +
+          'update the adapter to a version built for this core.'
+      : 'The build adapter must implement sharedCacheKey.'
+  );
 }
 
 export function getBuildAdapter(): NFBuildAdapter {

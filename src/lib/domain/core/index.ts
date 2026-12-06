@@ -21,7 +21,6 @@ export type {
 } from './federation-options.contract.js';
 export type {
   EntryPoint,
-  ExternalsCacheKey,
   MappingImportResolver,
   NFBundleOptions,
   /** @deprecated Renamed to `NFBundleOptions`. */
@@ -34,6 +33,7 @@ export type {
   /** @deprecated Core never reads it; it moves to the adapters in v5. */
   NFBuildAdapterContext,
   NFBundleKind,
+  SharedCacheKey,
 } from './build-adapter.contract.js';
 export { CHUNK_PREFIX, toChunkImport, type ChunkNames } from './chunk.js';
 export type { FederationCache } from './federation-cache.contract.js';

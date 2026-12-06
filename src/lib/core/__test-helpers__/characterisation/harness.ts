@@ -9,7 +9,7 @@ import * as path from 'path';
 import { vi } from 'vitest';
 import { normalizeFederationOptionsCore } from '../../normalize-options.js';
 import { withNativeFederation } from '../../../config/with-native-federation.js';
-import { getExternals } from '../../build/get-externals.js';
+import { getBareImports } from '../../build/get-bare-imports.js';
 import { planSharedBundles } from '../../build/shared-bundle-plan.js';
 import { planMappingBundles } from '../../build/mapping-bundle-plan.js';
 import {
@@ -66,6 +66,8 @@ interface RecordProjection {
 export interface Projection {
   shared: Record<string, RecordProjection & { entry: string }>;
   mappings: Record<string, RecordProjection & { path: string }>;
+  // `externals` holds each bundle's bareImports: the key keeps its old name, so the snapshot
+  // stays as it was recorded.
   bundles: Record<string, { platform?: string; chunks: boolean; externals?: string[] }>;
   warnings: string[];
 }
@@ -138,12 +140,12 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   }
   const { config, options } = normalized;
 
-  const externals = getExternals(config);
+  const bareImports = getBareImports(config);
   const folder = options.packageJson ? path.dirname(options.packageJson) : options.workspaceRoot;
   const projection: Projection = { shared: {}, mappings: {}, bundles: {}, warnings };
   const records: SharedInfo[] = [];
 
-  for (const plan of planSharedBundles(config, externals)) {
+  for (const plan of planSharedBundles(config, bareImports)) {
     const versions = resolveSharedVersions(plan.entries, folder, repo);
     const infos = sharedPackageInfos(plan.entries, folder, repo, plan.platform, versions);
     buildResult(infos, plan.entries, []).forEach((record, i) => {
@@ -159,7 +161,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
       externals: sharedBundleExternals(
         plan.platform,
         config.features.ignoreUnusedDeps,
-        plan.externals
+        plan.bareImports
       ).sort(),
     };
   }

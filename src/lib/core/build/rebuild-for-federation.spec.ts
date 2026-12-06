@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type {
   DenseSharedInfo,
@@ -27,9 +27,9 @@ vi.mock('./resolve-shared-dirs.js', () => ({
 }));
 vi.mock('./build-for-federation.js', () => ({
   executeSharedBundlePlans: vi.fn(async (_plans, _config, fedOptions) => {
-    // Like the real one, it replaces the cached externals rather than adding to them.
-    fedOptions.federationCache.externals = [{ packageName: 'a', outFileName: 'a.fresh.js' }];
-    fedOptions.federationCache.externalFiles = {
+    // Like the real one, it replaces the cached shared records rather than adding to them.
+    fedOptions.federationCache.shared = [{ packageName: 'a', outFileName: 'a.fresh.js' }];
+    fedOptions.federationCache.sharedFiles = {
       'browser-shared': [{ fileName: 'a.fresh.js', platform: 'browser' }],
     };
   }),
@@ -56,7 +56,7 @@ function config(overrides: { shareScope?: string } = {}): NormalizedFederationCo
     name: 'app',
     chunks: false,
     shared: {
-      a: { platform: 'browser', build: 'default', chunks: false } as NormalizedExternalConfig,
+      a: { platform: 'browser', build: 'default', chunks: false } as NormalizedDependencyConfig,
     },
     sharedMappings: {},
     sharedMappingsConfig: {},
@@ -67,7 +67,7 @@ function config(overrides: { shareScope?: string } = {}): NormalizedFederationCo
 }
 
 function fedOptions(
-  externals: SharedInfo[],
+  shared: SharedInfo[],
   overrides: Partial<NormalizedFederationOptions> = {}
 ): NormalizedFederationOptions {
   return {
@@ -76,15 +76,15 @@ function fedOptions(
     dev: true,
     federationConfig: 'federation.config.js',
     entryPoints: [],
-    federationCache: { externals, cachePath: '/cache' },
+    federationCache: { shared, cachePath: '/cache' },
     ...overrides,
   } as NormalizedFederationOptions;
 }
 
-describe('rebuildForFederation — affected-external re-bundling', () => {
+describe('rebuildForFederation — affected shared re-bundling', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('re-bundles and replaces externals when a modified file hits a shared package', async () => {
+  it('re-bundles and replaces the shared records when a modified file hits a shared package', async () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set(['a']));
     const stale: SharedInfo[] = [{ packageName: 'a', outFileName: 'a.stale.js' } as SharedInfo];
 
@@ -99,7 +99,7 @@ describe('rebuildForFederation — affected-external re-bundling', () => {
     expect(info.shared).toEqual([{ packageName: 'a', entries: { a: 'a.fresh.js' } }]);
   });
 
-  it('reuses cached externals when no modified file hits a shared package', async () => {
+  it('reuses the cached shared records when no modified file hits a shared package', async () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set());
     const cached: SharedInfo[] = [{ packageName: 'a', outFileName: 'a.cached.js' } as SharedInfo];
 
@@ -148,10 +148,10 @@ describe('rebuildForFederation — output files (core#177)', () => {
     expect(collectOutputFiles(options.federationCache)).toEqual(browser('Comp.js', 'chunk-NEW.js'));
   });
 
-  it('carries the external files over when no shared package was hit', async () => {
+  it('carries the shared files over when no shared package was hit', async () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set());
     const options = fedOptions([]);
-    options.federationCache.externalFiles = { 'browser-shared': browser('a.cached.js') };
+    options.federationCache.sharedFiles = { 'browser-shared': browser('a.cached.js') };
     artifactsWrite('Comp.js');
 
     await rebuildForFederation(config(), options, ['a'], ['/ws/src/comp.ts']);
@@ -164,10 +164,10 @@ describe('rebuildForFederation — output files (core#177)', () => {
     expect(vi.mocked(validateBareImports).mock.calls[0]![4]).toEqual({ fullReport: false });
   });
 
-  it('refreshes the external files when a shared package is re-bundled', async () => {
+  it('refreshes the shared files when a shared package is re-bundled', async () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set(['a']));
     const options = fedOptions([]);
-    options.federationCache.externalFiles = {
+    options.federationCache.sharedFiles = {
       'browser-shared': browser('a.stale.js'),
       'browser-gone': browser('gone.js'),
     };
@@ -224,8 +224,8 @@ describe('rebuildForFederation — shareScope default', () => {
   beforeEach(() => vi.clearAllMocks());
 
   // The mock re-describes mappings per call, like the real one, so a default that only reached the
-  // (long-lived) cached externals would leave this one bare.
-  it('applies the configured scope to cached externals and freshly described mappings', async () => {
+  // (long-lived) cached shared records would leave this one bare.
+  it('applies the configured scope to cached shared records and freshly described mappings', async () => {
     mappingsPerCall(() => [{ packageName: '@my/lib', outFileName: 'my-lib.js' } as SharedInfo]);
     const cached: SharedInfo[] = [{ packageName: 'a', outFileName: 'a.cached.js' } as SharedInfo];
 
@@ -242,7 +242,7 @@ describe('rebuildForFederation — shareScope default', () => {
     ]);
   });
 
-  it('keeps an explicit per-external scope', async () => {
+  it('keeps an explicit per-package scope', async () => {
     mappingsPerCall(() => []);
     const cached: SharedInfo[] = [
       { packageName: 'a', outFileName: 'a.cached.js', shareScope: 'own-scope' } as SharedInfo,
@@ -334,7 +334,7 @@ describe('rebuildForFederation — exposed chunk closures', () => {
     const options = fedOptions([{ packageName: 'a', outFileName: 'a.js' } as SharedInfo], {
       workspaceRoot,
     });
-    options.federationCache.externalFiles = {
+    options.federationCache.sharedFiles = {
       'browser-shared': [
         { fileName: 'a.js', platform: 'browser' },
         { fileName: 'chunk-A.js', platform: 'browser' },

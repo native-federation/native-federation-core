@@ -21,13 +21,15 @@
   polyfill). Both are externals in one list (see [Externals](externals.md)).
 - `const fb = await federationBuilder.init({ options, adapter })` is the way to start core; `init`
   adds the adapter's `externals` to the config's externals and resolves to the builder, whose
-  `config`, `options` and `externals` hold what was normalized. `fb.build()` runs a full build
-  first after every `init`, and rebuilds what changed after that.
+  `config` and `options` hold what was normalized and `bareImports` the names the bundler leaves
+  bare (each bundle's `NFBundleOptions.bareImports` adjusts it; see the
+  [glossary](../glossary.md)). `fb.build()` runs a full build first after every `init`, and
+  rebuilds what changed after that.
 - Core plans the bundles (what is shared, mapped and exposed) and post-processes what comes out:
   import rewriting, content naming, integrity, `remoteEntry.json`. An `NFBuildAdapter` does the
   bundling.
 - `setup` receives what one bundle needs, `NFBundleOptions`: its `kind`, copies of its entry
-  points (`fileName` and `outName`, sorted by `outName`), `external`, the mapping resolver,
+  points (`fileName` and `outName`, sorted by `outName`), `bareImports`, the mapping resolver,
   `outdir`, `chunks` and `platform`. Compile context (the tsconfig, dev mode) and the
   bundler's own caches belong to the adapter, which takes them when it is created.
 - The adapter passes the providers in `NFAdapterOptions`: `navigator` and `analysis`, the factories
@@ -38,15 +40,19 @@
   only calls it from its resolve hook (see [Mapping imports](mapping-imports.md)). Core rebuilds a
   bundle's context only through `build`: a context the bundler rebuilds on its own (its own watch
   mode) keeps answering from the run it was last built in.
-- Seed or check: every bundle an adapter builds with core's externals is either a starting file of
-  the walk (`entryPoints`) or hands its output files to core's bare-import check, because the check
-  scans only the files core built, and a declared package that only such a bundle imports would
-  stay bare and be published nowhere. Core takes no such files yet, so starting files are the
-  means; the input lands when an adapter asks. A bundle
-  built without core's externals is outside the rule. Every `entryPoints` file starts the walk,
-  next to the exposed modules; one that does not exist throws, naming the option.
-- `externalsCacheKey` is required: the adapter states what, besides core's own inputs, changes the
-  bytes of a shared bundle (see [Shared cache](shared-cache.md)).
+- Seed or check: every bundle an adapter builds with core's `bareImports` is either a starting file
+  of the walk (`entryPoints`) or hands its output files to core's bare-import check, because the
+  check scans only the files core built, and a declared package that only such a bundle imports
+  would stay bare and be published nowhere. Core takes no such files yet, so starting files are the
+  means; the input lands when an adapter asks. A bundle built without core's `bareImports` is
+  outside the rule. Every `entryPoints` file starts the walk, next to the exposed modules; one that
+  does not exist throws, naming the option.
+- `sharedCacheKey` is required: the adapter states what, besides core's own inputs, changes the
+  bytes of a shared bundle (see [Shared cache](shared-cache.md)). `NFBuildAdapter` is an interface
+  an adapter type can extend. `setBuildAdapter` checks the key at runtime too, since a JS adapter
+  bypasses the types, and throws when it is missing; when the adapter still sets the old name
+  `externalsCacheKey`, the message names the rename, because such an adapter would also read the
+  removed `NFBundleOptions.external` and inline every shared package.
 - Core owns its cache. The adapter passes the folder as `cacheRoot` and never a cache object; core
   keeps its files under `<cacheRoot>/<name>` and may empty that folder. An adapter keeps its own
   compiler caches in a folder it names outside it (see [Shared cache](shared-cache.md)).
@@ -115,11 +121,14 @@
   `fromPackageJson` reads by default, so it competes with `projectPath` until it is removed.
 - Core checks the adapter's obligations only where it reads the output, not at compile time.
 - A plain-JS adapter that still reads a removed `NFBundleOptions` field (`hash` among them) gets
-  `undefined`, and one without `externalsCacheKey` still builds; only the types catch either.
+  `undefined`; only the types catch it. One that still reads `external` would inline every
+  shared package without an error; `setBuildAdapter` stops it only because such an adapter also
+  sets `externalsCacheKey` instead of `sharedCacheKey`.
+- A bundle built without a registered adapter keys by core's inputs alone.
 - Core cannot tell whether `inputs` is complete: a file a plugin reads on the side and leaves out
   is not watched.
 - Until core takes an adapter's checked outputs, a bundle the adapter builds after `fb.build()`
-  with core's externals is covered only when its entry is a starting file; a package only such a
+  with core's `bareImports` is covered only when its entry is a starting file; a package only such a
   bundle imports is pruned and inlined instead.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,

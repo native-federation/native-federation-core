@@ -3,7 +3,7 @@ import {
   captureWildcard,
   isUnderAnyDir,
   isUnderDir,
-  matchesExternal,
+  matchesName,
   matchesWildcard,
   parseWildcard,
   substituteWildcard,
@@ -106,8 +106,8 @@ describe('matchesWildcard', () => {
   });
 });
 
-describe('matchesExternal', () => {
-  // Core's rule: what each pattern must keep external, whatever the bundler.
+describe('matchesName', () => {
+  // Core's rule: what each pattern must keep bare, whatever the bundler.
   const table: [string, Record<string, boolean>][] = [
     [
       'host-sdk',
@@ -139,16 +139,16 @@ describe('matchesExternal', () => {
 
   it.each(table)('reads %s the way the table says', (pattern, expected) => {
     for (const [specifier, kept] of Object.entries(expected)) {
-      expect([specifier, matchesExternal(specifier, pattern)]).toEqual([specifier, kept]);
+      expect([specifier, matchesName(specifier, pattern)]).toEqual([specifier, kept]);
     }
   });
 });
 
 // Core's rule has one wildcard: everything after the first '*' is literal text.
-describe('matchesExternal with more than one wildcard', () => {
+describe('matchesName with more than one wildcard', () => {
   it('treats the second * as literal text', () => {
-    expect(matchesExternal('a-b*c', 'a*b*c')).toBe(true);
-    expect(matchesExternal('abxc', 'a*b*c')).toBe(false);
+    expect(matchesName('a-b*c', 'a*b*c')).toBe(true);
+    expect(matchesName('abxc', 'a*b*c')).toBe(false);
   });
 });
 

@@ -7,7 +7,7 @@ import { logger } from '../utils/logger.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { useWorkspace } from './configuration-context.js';
-import type { ShareAllExternalsOptions } from '../domain/config/external-config.contract.js';
+import type { ShareAllExternalsOptions } from '../domain/config/dependency-config.contract.js';
 
 describe('shareCore (end-to-end via injected repository)', () => {
   const PROJECT = path.resolve('/ws/app');

@@ -3,16 +3,16 @@ import type { ArtifactInfo, OutputFile } from '../../domain/core/federation-info
 import type { SharedBundleResult } from '../build/bundle-shared.js';
 
 export function createFederationCache(cachePath: string): FederationCache {
-  return { externals: [], cachePath };
+  return { shared: [], cachePath };
 }
 
-export function addExternalsToCache(
+export function addSharedToCache(
   cache: FederationCache,
   bundleName: string,
-  { externals, integrity, outputFiles, adapterData }: SharedBundleResult
+  { shared, integrity, outputFiles, adapterData }: SharedBundleResult
 ) {
-  cache.externals.push(...externals);
-  cache.externalFiles = { ...cache.externalFiles, [bundleName]: outputFiles };
+  cache.shared.push(...shared);
+  cache.sharedFiles = { ...cache.sharedFiles, [bundleName]: outputFiles };
   if (adapterData !== undefined) {
     cache.adapterData = { ...cache.adapterData, [bundleName]: adapterData };
   }
@@ -22,36 +22,33 @@ export function addExternalsToCache(
   }
 }
 
-type ExternalsState = Pick<
-  FederationCache,
-  'externals' | 'integrity' | 'externalFiles' | 'adapterData'
->;
+type SharedState = Pick<FederationCache, 'shared' | 'integrity' | 'sharedFiles' | 'adapterData'>;
 
-const pickExternals = ({ externals, integrity, externalFiles, adapterData }: ExternalsState) => ({
-  externals,
+const pickShared = ({ shared, integrity, sharedFiles, adapterData }: SharedState) => ({
+  shared,
   integrity,
-  externalFiles,
+  sharedFiles,
   adapterData,
 });
 
-const emptyExternals = (): ExternalsState => ({
-  externals: [],
+const emptyShared = (): SharedState => ({
+  shared: [],
   integrity: undefined,
-  externalFiles: undefined,
+  sharedFiles: undefined,
   adapterData: undefined,
 });
 
 // The bundles add to a staged copy, written back in one assignment only once all of them ran, so a
-// failed or aborted run leaves the last complete externals in place. Until then the run is marked
+// failed or aborted run leaves the last complete shared records in place. Until then the run is marked
 // incomplete: one that cleared a bundle's disk cache and then failed must not be skipped next time.
-export async function withStagedExternals(
+export async function withStagedShared(
   cache: FederationCache,
   run: (staged: FederationCache) => Promise<void>
 ): Promise<void> {
   cache.sharedRunIncomplete = true;
-  const staged: FederationCache = { ...cache, ...emptyExternals() };
+  const staged: FederationCache = { ...cache, ...emptyShared() };
   await run(staged);
-  Object.assign(cache, pickExternals(staged));
+  Object.assign(cache, pickShared(staged));
   cache.sharedRunIncomplete = false;
 }
 
@@ -63,7 +60,7 @@ export function recordArtifactFiles(cache: FederationCache, artifactInfo: Artifa
 export function collectOutputFiles(cache: FederationCache): OutputFile[] {
   const byName = new Map<string, OutputFile>();
   for (const file of [
-    ...Object.values(cache.externalFiles ?? {}).flat(),
+    ...Object.values(cache.sharedFiles ?? {}).flat(),
     ...(cache.artifactFiles ?? []),
   ]) {
     // Bundles write flat into one folder, so two that emit the same content-named chunk share one

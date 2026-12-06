@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type {
   DenseSharedInfo,
@@ -107,7 +107,7 @@ function bundlerAdapter() {
   return adapter;
 }
 
-const shared = (entryPoint: string, overrides: Partial<NormalizedExternalConfig> = {}) => ({
+const shared = (entryPoint: string, overrides: Partial<NormalizedDependencyConfig> = {}) => ({
   singleton: true,
   strictVersion: true,
   requiredVersion: '^1.0.0',
@@ -142,8 +142,6 @@ function makeConfig() {
       integrityHashes: false,
       // Fails the build on any bare import remoteEntry.json does not declare.
       strictImports: true,
-      denseChunking: true,
-      denseExternals: true,
     },
   };
   return config;
@@ -162,7 +160,7 @@ function makeFedOptions(): NormalizedFederationOptions {
   };
 }
 
-const EXTERNALS = ['chart-lib', 'chart-lib/extras', 'tslib', 'tiny-lib'];
+const BARE_IMPORTS = ['chart-lib', 'chart-lib/extras', 'tslib', 'tiny-lib'];
 
 const readPublished = () =>
   JSON.parse(fs.readFileSync(path.join(dist, 'remoteEntry.json'), 'utf-8')) as FederationInfo;
@@ -170,7 +168,7 @@ const readPublished = () =>
 async function build(fedOptions = makeFedOptions(), config = makeConfig()) {
   const adapter = bundlerAdapter();
   setBuildAdapter(adapter);
-  const returned = await buildForFederation(config, fedOptions, EXTERNALS);
+  const returned = await buildForFederation(config, fedOptions, BARE_IMPORTS);
   return { returned, published: readPublished(), adapter };
 }
 
@@ -296,7 +294,7 @@ describe('buildForFederation — published chunk closures', () => {
     const adapter = bundlerAdapter();
     setBuildAdapter(adapter);
 
-    await buildForFederation(config, makeFedOptions(), EXTERNALS);
+    await buildForFederation(config, makeFedOptions(), BARE_IMPORTS);
     const published = readPublished();
 
     expect(new Set(adapter.calls.setup.map(s => s.name)).size).toBe(4);
@@ -415,7 +413,7 @@ describe('buildForFederation — published chunk closures', () => {
     const cache = path.join(workspaceRoot, '.cache');
     for (const file of fs.readdirSync(cache).filter(f => f.endsWith('.meta.json'))) {
       const meta = JSON.parse(fs.readFileSync(path.join(cache, file), 'utf-8'));
-      meta.externals = meta.externals.map((e: object) => ({ ...e, bundle: 'browser-shared' }));
+      meta.shared = meta.shared.map((e: object) => ({ ...e, bundle: 'browser-shared' }));
       meta.chunks = { 'browser-shared': ['chunk-STALE.js'] };
       fs.writeFileSync(path.join(cache, file), JSON.stringify(meta));
     }
@@ -436,13 +434,13 @@ describe('buildForFederation — published chunk closures', () => {
     const fedOptions = makeFedOptions();
     const fresh = await build(fedOptions);
 
-    await rebuildForFederation(makeConfig(), fedOptions, EXTERNALS, [sourceOf('src/home.ts')]);
+    await rebuildForFederation(makeConfig(), fedOptions, BARE_IMPORTS, [sourceOf('src/home.ts')]);
 
     expect(readPublished()).toEqual(fresh.published);
   });
 
   // dev, outputPath, the cache and the notifications endpoint are run facts that never change
-  // what is published: same keys, versions and flags, same bundle per entry point, same externals
+  // what is published: same keys, versions and flags, same bundle per entry point, same bare imports
   // per bundle. File names (hashed entries and chunks), the dev fields of records and the endpoint
   // itself may differ, so the projection leaves them out.
   //
@@ -463,7 +461,7 @@ describe('buildForFederation — published chunk closures', () => {
         .map(({ name, options }) => ({
           name,
           entryPoints: options.entryPoints.map(e => e.fileName).sort(),
-          external: [...options.external].sort(),
+          bareImports: [...options.bareImports].sort(),
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
     });
@@ -481,7 +479,7 @@ describe('buildForFederation — published chunk closures', () => {
       fs.mkdirSync(out, { recursive: true });
       const adapter = bundlerAdapter();
       setBuildAdapter(adapter);
-      await buildForFederation(makeConfig(), fedOptions, EXTERNALS);
+      await buildForFederation(makeConfig(), fedOptions, BARE_IMPORTS);
       const published = JSON.parse(
         fs.readFileSync(path.join(out, 'remoteEntry.json'), 'utf-8')
       ) as FederationInfo;
@@ -525,7 +523,7 @@ describe('buildForFederation — published chunk closures', () => {
     };
     setBuildAdapter(adapter);
 
-    const error = await buildForFederation(makeConfig(), makeFedOptions(), EXTERNALS).catch(
+    const error = await buildForFederation(makeConfig(), makeFedOptions(), BARE_IMPORTS).catch(
       (e: Error) => e
     );
 

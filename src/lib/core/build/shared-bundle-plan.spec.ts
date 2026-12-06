@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { planSharedBundles, splitShared } from './shared-bundle-plan.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import { logger } from '../../utils/logger.js';
 
-function ext(overrides: Partial<NormalizedExternalConfig> = {}): NormalizedExternalConfig {
+function ext(overrides: Partial<NormalizedDependencyConfig> = {}): NormalizedDependencyConfig {
   return {
     singleton: true,
     strictVersion: true,
@@ -12,11 +12,11 @@ function ext(overrides: Partial<NormalizedExternalConfig> = {}): NormalizedExter
     platform: 'browser',
     build: 'default',
     ...overrides,
-  } as NormalizedExternalConfig;
+  } as NormalizedDependencyConfig;
 }
 
 function config(
-  shared: Record<string, NormalizedExternalConfig>,
+  shared: Record<string, NormalizedDependencyConfig>,
   chunks = false
 ): NormalizedFederationConfig {
   return { chunks, shared } as NormalizedFederationConfig;
@@ -40,7 +40,7 @@ describe('planSharedBundles', () => {
     expect(plans.every(p => p.kind === 'shared')).toBe(true);
   });
 
-  it('gives each separate package its own bundle and trims its own externals', () => {
+  it('gives each separate package its own bundle and trims its own bare imports', () => {
     const plans = planSharedBundles(
       config({
         '@scope/lib': ext({ platform: 'browser', build: 'separate' }),
@@ -51,31 +51,31 @@ describe('planSharedBundles', () => {
     expect(plans).toHaveLength(1);
     expect(plans[0]!.bundleName).toBe('browser-scope_lib');
     expect(plans[0]!.kind).toBe('separate');
-    expect(plans[0]!.externals).toEqual(['other']);
+    expect(plans[0]!.bareImports).toEqual(['other']);
   });
 
-  it('keeps a package that only shares a name prefix external', () => {
+  it('keeps a package that only shares a name prefix bare', () => {
     const plans = planSharedBundles(
       config({ react: ext({ platform: 'browser', build: 'package' }) }),
       ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client']
     );
 
-    expect(plans[0]!.externals).toEqual(['react-dom', 'react-dom/client']);
+    expect(plans[0]!.bareImports).toEqual(['react-dom', 'react-dom/client']);
   });
 
-  // A wildcard external is not this package's own entry point, so it stays, like 'react-dom'.
-  it('keeps a wildcard external that only starts with the package name', () => {
+  // A wildcard is not this package's own entry point, so it stays, like 'react-dom'.
+  it('keeps a wildcard that only starts with the package name', () => {
     const plans = planSharedBundles(
       config({ react: ext({ platform: 'browser', build: 'package' }) }),
       ['react', 'react*']
     );
 
-    expect(plans[0]!.externals).toEqual(['react*']);
+    expect(plans[0]!.bareImports).toEqual(['react*']);
   });
 
   // core#249: unshared deps that pool members both import are split out once, not inlined per member.
   describe("build: 'pool'", () => {
-    const pooled = (pool: string, overrides: Partial<NormalizedExternalConfig> = {}) =>
+    const pooled = (pool: string, overrides: Partial<NormalizedDependencyConfig> = {}) =>
       ext({ build: 'pool', pool, ...overrides });
 
     it('builds the members of one pool in one bundle per platform', () => {
@@ -103,14 +103,14 @@ describe('planSharedBundles', () => {
 
     // Like the combined bundle: members stay bare to each other and to their own subpaths, so a
     // member imported from elsewhere is still served through the import map.
-    it('keeps the full externals list', () => {
-      const externals = ['libA', 'libA/sub', 'libB', 'other'];
+    it('keeps the full bare import list', () => {
+      const bareImports = ['libA', 'libA/sub', 'libB', 'other'];
       const plans = planSharedBundles(
         config({ libA: pooled('p1'), 'libA/sub': pooled('p1'), libB: pooled('p1') }),
-        externals
+        bareImports
       );
 
-      expect(plans[0]!.externals).toEqual(externals);
+      expect(plans[0]!.bareImports).toEqual(bareImports);
     });
 
     it('does not collide with a package whose name starts with pool-', () => {
@@ -162,7 +162,7 @@ describe('planSharedBundles', () => {
     expect(Object.keys(separateServer)).toEqual(['d']);
   });
 
-  // `chunks` is a setting of the bundle; an external that leaves it out has no vote (core#216).
+  // `chunks` is a setting of the bundle; a package that leaves it out has no vote (core#216).
   describe('chunks', () => {
     afterEach(() => vi.restoreAllMocks());
 
@@ -178,13 +178,13 @@ describe('planSharedBundles', () => {
       ]);
     });
 
-    it('gives a separate external its own chunks', () => {
+    it('gives a separate package its own chunks', () => {
       const cfg = config({ '@org/a': ext({ build: 'separate', chunks: false }) }, true);
 
       expect(chunksOf(cfg)).toEqual([['browser-org_a', false]]);
     });
 
-    it('falls back to the global chunks when no external in the bundle sets it', () => {
+    it('falls back to the global chunks when no package in the bundle sets it', () => {
       const cfg = config({ '@org/ui': ext({ build: 'package' }) }, true);
 
       expect(chunksOf(cfg)).toEqual([['browser-org_ui', true]]);

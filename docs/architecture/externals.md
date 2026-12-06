@@ -8,12 +8,12 @@
   runtime. The externals are the config's `externals` plus the adapter's. Shared packages and
   mappings are not externals but dependencies: core resolves, builds and publishes them. The
   bundler leaves both bare (see the [Glossary](../glossary.md)).
-- Core defines how an import matches an external and exports the rule as `matchesExternal`
-  (from `./internal`): a name also covers its subpaths, a single `*` is a wildcard, and the
-  specifier is matched as written, never as a resolved path.
+- Core defines how an import matches a name in `bareImports` (an external or a dependency) and
+  exports the rule as `matchesName` (from `./internal`): a name also covers its subpaths, a single
+  `*` is a wildcard, and the specifier is matched as written, never as a resolved path.
 - Every bundle core plans and every check in core use this rule, and adapters apply it to every
-  `external` they receive. An adapter for a bundler that matches externals exactly widens them,
-  for example with a function that calls `matchesExternal`.
+  `bareImports` they receive. An adapter for a bundler that matches exactly widens them, for
+  example with a function that calls `matchesName`.
 - `externals` in a federation config stay bare imports and are never published in
   `remoteEntry.json`, because the host or another loader provides them.
 - The walk stops at an external: it never reads an external's package, nor its source when a
@@ -34,9 +34,9 @@
 
 ## Why
 
-- Core and the bundler both decide what is external: the bundler to leave an import bare, core to
+- Core and the bundler both decide what stays bare: the bundler to leave an import bare, core to
   check that the import map will resolve it and to tell user externals from shared packages.
-  Bundlers match externals differently, and when the two disagree, an import is left bare that
+  Bundlers match these names differently, and when the two disagree, an import is left bare that
   nothing resolves at runtime, or inlined where it should have been shared.
 - What an external imports is resolved by whoever provides it. Walking into it would resolve it
   anyway and share packages for code this build never bundles.

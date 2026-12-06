@@ -5,7 +5,7 @@ import type { NormalizedFederationOptions } from '../../domain/core/federation-o
 import { logger } from '../../utils/logger.js';
 import { AbortedError } from '../../utils/errors.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import { addExternalsToCache, withStagedExternals } from '../cache/federation-cache.js';
+import { addSharedToCache, withStagedShared } from '../cache/federation-cache.js';
 import { finalizeFederationBuild } from './finalize-federation-build.js';
 import { planSharedBundles, type SharedBundlePlan } from './shared-bundle-plan.js';
 import { prepareCache } from '../cache/cache-persistence.js';
@@ -13,7 +13,7 @@ import { prepareCache } from '../cache/cache-persistence.js';
 export async function buildForFederation(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  externals: string[],
+  bareImports: string[],
   signal?: AbortSignal
 ): Promise<FederationInfo> {
   // 1. Setup
@@ -22,8 +22,13 @@ export async function buildForFederation(
   // Before any plan: the separate plans build in parallel.
   prepareCache(fedOptions.federationCache.cachePath);
 
-  // 2. Externals
-  await executeSharedBundlePlans(planSharedBundles(config, externals), config, fedOptions, signal);
+  // 2. Shared packages
+  await executeSharedBundlePlans(
+    planSharedBundles(config, bareImports),
+    config,
+    fedOptions,
+    signal
+  );
 
   // 2. Shared mappings and exposed modules
   const start = process.hrtime();
@@ -31,7 +36,7 @@ export async function buildForFederation(
   const artifactInfo = await bundleExposedAndMappings(
     config,
     fedOptions,
-    externals,
+    bareImports,
     undefined,
     signal
   );
@@ -44,7 +49,7 @@ export async function buildForFederation(
 }
 
 /**
- * Bundles shared/separate externals per plan and populates the federation cache.
+ * Bundles shared/separate packages per plan and populates the federation cache.
  * Shared bundles run sequentially (with signal checks); separate bundles run in
  * parallel. Shared by the initial build and the watch rebuild.
  */
@@ -55,21 +60,21 @@ export async function executeSharedBundlePlans(
   signal?: AbortSignal
 ): Promise<void> {
   const runPlan = (plan: SharedBundlePlan) =>
-    bundleShared(plan.entries, config, fedOptions, plan.externals, {
+    bundleShared(plan.entries, config, fedOptions, plan.bareImports, {
       platform: plan.platform,
       bundleName: plan.bundleName,
       chunks: plan.chunks,
     });
 
-  await withStagedExternals(fedOptions.federationCache, async staged => {
+  await withStagedShared(fedOptions.federationCache, async staged => {
     for (const plan of plans.filter(p => p.kind === 'shared')) {
-      logger.info(`Bundling external npm packages with bundle type '${plan.bundleName}'`);
+      logger.info(`Bundling shared packages with bundle type '${plan.bundleName}'`);
       const start = process.hrtime();
 
       const info = await runPlan(plan);
 
-      logger.measure(start, `Step 2.1) Bundling '${plan.bundleName}' externals`);
-      addExternalsToCache(staged, plan.bundleName, info);
+      logger.measure(start, `Step 2.1) Bundling '${plan.bundleName}' shared packages`);
+      addSharedToCache(staged, plan.bundleName, info);
 
       if (signal?.aborted)
         throw new AbortedError(`[executeSharedBundlePlans] After ${plan.bundleName} bundle`);
@@ -81,9 +86,9 @@ export async function executeSharedBundlePlans(
       const results = await allOrFirstFailure(
         separatePlans.map(async plan => ({ plan, info: await runPlan(plan) }))
       );
-      logger.measure(start, 'Step 2.2) Bundling all separate external packages');
+      logger.measure(start, 'Step 2.2) Bundling all separate shared packages');
       for (const { plan, info } of results) {
-        addExternalsToCache(staged, plan.bundleName, info);
+        addSharedToCache(staged, plan.bundleName, info);
       }
 
       if (signal?.aborted)

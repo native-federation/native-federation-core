@@ -26,7 +26,7 @@ import {
 } from '../cache/cache-persistence.js';
 import {
   dependencyClosureCore,
-  externalImportsCore,
+  keptBareImportsCore,
   staleCacheReason,
 } from '../cache/cache-validity.js';
 import { linkedContentSignals } from './resolve-shared-dirs.js';
@@ -35,7 +35,7 @@ import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js'
 import { readBundleOutputs } from './read-bundle-outputs.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { fileURLToPath } from 'url';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type {
   EntryPoint,
   NFBuildAdapter,
@@ -47,17 +47,17 @@ import { createRequire } from 'module';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 
 export interface SharedBundleResult {
-  externals: SharedInfo[];
+  shared: SharedInfo[];
   integrity?: IntegrityMap;
   outputFiles: OutputFile[];
   adapterData?: unknown;
 }
 
 export async function bundleShared(
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  externals: string[],
+  bareImports: string[],
   buildOptions: { platform: 'browser' | 'node'; bundleName: string; chunks: boolean }
 ): Promise<SharedBundleResult> {
   const requireFromWorkspace = createRequire(path.join(fedOptions.workspaceRoot, 'index.js'));
@@ -71,7 +71,7 @@ export async function bundleShared(
     sharedBundles,
     config,
     fedOptions,
-    externals,
+    bareImports,
     buildOptions
   );
 }
@@ -82,18 +82,18 @@ interface BundleSharedDeps {
   adapter: NFBuildAdapter;
   /**
    * Loads a module by absolute path at build time (Node `require`) and returns its
-   * runtime exports, from which a CJS external's named exports are then enumerated.
-   * Omitted → no named-export synthesis; externals stay default-only.
+   * runtime exports, from which a CJS package's named exports are then enumerated.
+   * Omitted → no named-export synthesis; CJS packages stay default-only.
    */
   evaluateModule?: ModuleEvaluator;
 }
 
 export async function bundleSharedCore(
   deps: BundleSharedDeps,
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  externals: string[],
+  bareImports: string[],
   buildOptions: { platform: 'browser' | 'node'; bundleName: string; chunks: boolean }
 ): Promise<SharedBundleResult> {
   const builderPackageJson = readBuilderPackageJson(deps.io, fileURLToPath(import.meta.url));
@@ -122,8 +122,8 @@ export async function bundleSharedCore(
     config.features,
     contentSignals,
     resolvedVersions,
-    deps.adapter.externalsCacheKey,
-    externals.filter(e => config.externals.includes(e)),
+    deps.adapter.sharedCacheKey,
+    bareImports.filter(e => config.externals.includes(e)),
     buildOptions.chunks
   );
 
@@ -134,10 +134,10 @@ export async function bundleSharedCore(
     fedOptions.dev
   );
 
-  const external = sharedBundleExternals(
+  const builtBareImports = sharedBundleExternals(
     buildOptions.platform,
     config.features.ignoreUnusedDeps,
-    externals
+    bareImports
   );
 
   const cacheMetadata = bundleCache.getMetadata(checksum);
@@ -145,21 +145,23 @@ export async function bundleSharedCore(
     cacheMetadata &&
     staleCacheReason(
       cacheMetadata,
-      external,
+      builtBareImports,
       () => dependencyClosureCore(deps.io, Object.keys(sharedBundles), folder, deps.repo),
       !!deps.adapter.cacheData
     );
   if (stale) {
-    logger.info(`Cached ${buildOptions.bundleName} externals are stale (${stale}), rebuilding.`);
+    logger.info(`Cached ${buildOptions.bundleName} shared bundle is stale (${stale}), rebuilding.`);
   } else if (cacheMetadata) {
-    logger.info(`Checksum of ${buildOptions.bundleName} matched, re-using cached externals.`);
+    logger.info(
+      `Checksum of ${buildOptions.bundleName} matched, re-using the cached shared bundle.`
+    );
     bundleCache.copyFiles(resolveOutputPath(fedOptions), cacheMetadata);
     let integrity = cacheMetadata.integrity;
     if (config.features.integrityHashes && !integrity) {
       integrity = computeIntegrityMapCore(deps.io, cacheMetadata.files, bundleCache.dir);
     }
     return {
-      externals: cacheMetadata.externals,
+      shared: cacheMetadata.shared,
       integrity,
       outputFiles: toOutputFiles(cacheMetadata.files, buildOptions.platform),
       adapterData: deps.adapter.cacheData ? deepFreeze(cacheMetadata.adapterData) : undefined,
@@ -189,7 +191,7 @@ export async function bundleSharedCore(
       contentSignals[pi.packageName] ?? ''
     );
 
-    // Re-emit named exports of CommonJS externals as static exports. ESM externals are left untouched.
+    // Re-emit named exports of CommonJS packages as static exports. ESM packages are left untouched.
     const synthetic = deps.evaluateModule
       ? synthesizeCjsNamedExportsEntry(deps.io, deps.evaluateModule, pi, bundleCache.dir, outName)
       : null;
@@ -211,7 +213,7 @@ export async function bundleSharedCore(
     deps.adapter.setup(buildOptions.bundleName, {
       kind: 'shared',
       entryPoints: adapterEntryPoints(entryPoints),
-      external,
+      bareImports: builtBareImports,
       outdir: bundleCache.dir,
       chunks: buildOptions.chunks,
       platform: buildOptions.platform,
@@ -274,18 +276,23 @@ export async function bundleSharedCore(
 
   const metadata: CacheMetadata = {
     checksum,
-    externals: result,
+    shared: result,
     files: persistedFiles,
     integrity,
-    builtExternals: external,
-    externalImports: externalImportsCore(deps.io, bundleCache.dir, persistedFiles, external),
+    builtBareImports,
+    keptBareImports: keptBareImportsCore(
+      deps.io,
+      bundleCache.dir,
+      persistedFiles,
+      builtBareImports
+    ),
     adapterData,
   };
   bundleCache.persist(metadata);
   bundleCache.copyFiles(resolveOutputPath(fedOptions), metadata);
 
   return {
-    externals: result,
+    shared: result,
     integrity,
     outputFiles: toOutputFiles(persistedFiles, buildOptions.platform),
     adapterData,
@@ -293,7 +300,7 @@ export async function bundleSharedCore(
 }
 
 function warnUnversionedPackageInfos(
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   resolvedVersions: Record<string, string>
 ): void {
   for (const [key, cfg] of Object.entries(sharedBundles)) {
@@ -307,7 +314,7 @@ function warnUnversionedPackageInfos(
 
 function reportSharedBundleFailure(
   e: unknown,
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   ignoreUnusedDeps: boolean
 ): void {
   logger.error('Error bundling shared npm package');
@@ -363,7 +370,7 @@ function deepFreeze<T>(value: T): T {
 // Their secondaries are published whether or not anything imports them, so one that imports an
 // uninstalled optional peer fails the bundle (core#195).
 function packagesKeepingAllSecondaries(
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   ignoreUnusedDeps: boolean
 ): string[] {
   const roots = Object.entries(sharedBundles)

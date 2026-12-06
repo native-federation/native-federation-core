@@ -17,11 +17,11 @@ import { sharedPackageJsonRepository } from '../../utils/package/package-info.js
 export async function rebuildForFederation(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  externals: string[],
+  bareImports: string[],
   modifiedFiles: string[],
   signal?: AbortSignal
 ): Promise<FederationInfo> {
-  await rebuildAffectedExternals(config, fedOptions, externals, modifiedFiles, signal);
+  await rebuildAffectedShared(config, fedOptions, bareImports, modifiedFiles, signal);
 
   logger.info(`Re-bundling all internal libraries and exposed modules..'`);
   const start = process.hrtime();
@@ -29,7 +29,7 @@ export async function rebuildForFederation(
   const artifactInfo = await bundleExposedAndMappings(
     config,
     fedOptions,
-    externals,
+    bareImports,
     modifiedFiles,
     signal
   );
@@ -44,12 +44,12 @@ export async function rebuildForFederation(
 /**
  * When a modified file belongs to a shared package (e.g. npm-linked dev dep),
  * re-bundle the affected bundle(s); unchanged bundles hit their cache, so
- * `federationCache.externals` regenerates cheaply. No package touched → no-op.
+ * `federationCache.shared` regenerates cheaply. No package touched → no-op.
  */
-export async function rebuildAffectedExternals(
+export async function rebuildAffectedShared(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  externals: string[],
+  bareImports: string[],
   modifiedFiles: string[],
   signal?: AbortSignal,
   io: IoPort = nodeIo,
@@ -60,7 +60,7 @@ export async function rebuildAffectedExternals(
   const incomplete = federationCache.sharedRunIncomplete === true;
   if (modifiedFiles.length === 0 && !incomplete) return;
 
-  const plans = planSharedBundles(config, externals);
+  const plans = planSharedBundles(config, bareImports);
   if (plans.length === 0) return;
 
   const dirs = resolveSharedPackageDirs(config, fedOptions, io, repo);

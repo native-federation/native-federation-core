@@ -297,8 +297,8 @@ describe('linkedContentSignals', () => {
     expect(readDir.mock.calls.filter(([dir]) => dir === '/dev/lib')).toHaveLength(1);
   });
 
-  // bundle-shared marks only shared keys external, so a dep installed inside the linked
-  // checkout is compiled into the external and has to move the signal — an `npm install`
+  // bundle-shared keeps only shared keys bare, so a dep installed inside the linked
+  // checkout is compiled into the shared bundle and has to move the signal — an `npm install`
   // in the checkout changes the emitted bundle while the shared version stays put.
   it('includes a real nested node_modules in the signal', () => {
     const io = createMemoryIo()

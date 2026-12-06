@@ -4,10 +4,9 @@
 
 ## Rules
 
-- Each shared bundle is cached on disk per project (the code calls this the externals cache), in a
-  folder of its own, and copied into the output directory on a hit. The project folder is named
-  after the config's `name`, which must be set, contain a letter or digit, and be unique per
-  workspace.
+- Each shared bundle is cached on disk per project, in a folder of its own, and copied into the
+  output directory on a hit. The project folder is named after the config's `name`, which must be
+  set, contain a letter or digit, and be unique per workspace.
 - Core creates and owns the cache. The adapter passes only the root folder, `cacheRoot`, resolved
   against `workspaceRoot`; core keeps its files under `<cacheRoot>/<name>` and may empty that
   folder when the core version changes. Normalize therefore throws on a `cacheRoot` that is the
@@ -17,12 +16,12 @@
 - No switch turns the cache off. A wrong cache is fixed by deleting the cache folder.
 - The key covers everything that changes the bytes: the shared packages and their resolved
   versions, the core version, the relevant config and flags, and an identity the adapter declares
-  (`externalsCacheKey`, required). Every feature flag joins it but a check-only one
-  (`strictImports`), which only decides whether a finished build throws. Chunk names that differ from the defaults (a custom import
-  prefix) join it by name, next to that identity; the defaults add nothing, so existing keys stay
-  valid.
-- A hit is also checked against the current plan, so a package that has since become external is
-  not left inlined in a cached bundle. When in doubt, the cache misses.
+  (`sharedCacheKey`, which `setBuildAdapter` requires).
+  Every feature flag joins it but a check-only one (`strictImports`), which only decides whether
+  a finished build throws. Chunk names that differ from the defaults (a custom import prefix) join
+  it by name, next to that identity; the defaults add nothing, so existing keys stay valid.
+- A hit is also checked against the current plan, so a package the bundle now keeps bare (its
+  `bareImports`) is not left inlined in a cached bundle. When in doubt, the cache misses.
 - npm-linked packages are also keyed on their content.
 - A bundle holding several packages (the combined bundle, a `build: 'pool'` bundle) is one cache
   entry: a change to any of its packages, or to which packages it holds, misses it for all of
@@ -72,7 +71,7 @@
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/cache/federation-cache.spec.ts`,
-`src/lib/core/build/rebuild-affected-externals.spec.ts`,
+`src/lib/core/build/rebuild-affected-shared.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/core/cache/cache-persistence.spec.ts`
 Issues: core#103, core#113, core#152, core#154, core#179, core#190

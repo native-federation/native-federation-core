@@ -25,9 +25,9 @@ const config = {
   features: {},
 } as unknown as NormalizedFederationConfig;
 
-function fedOptions(externals: SharedInfo[]): NormalizedFederationOptions {
+function fedOptions(shared: SharedInfo[]): NormalizedFederationOptions {
   const federationCache = createFederationCache('/cache');
-  federationCache.externals.push(...externals);
+  federationCache.shared.push(...shared);
   return { federationCache, dev: false } as unknown as NormalizedFederationOptions;
 }
 

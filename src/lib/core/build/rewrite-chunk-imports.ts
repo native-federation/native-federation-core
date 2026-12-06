@@ -24,7 +24,7 @@ export function collectChunkImportEdits(
   const edits: SpecifierEdit[] = [];
 
   for (const imp of imports) {
-    // A wildcard external also keeps relative imports such as `./styles.css`.
+    // A wildcard in `bareImports` also keeps relative imports such as `./styles.css`.
     if (!imp.n?.startsWith('./') || !chunkFiles.has(imp.n.slice(2))) continue;
 
     // A dynamic import's span includes its quotes or backticks.

@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dropExternalDeclarations } from './drop-external-declarations.js';
 import { logger } from '../utils/logger.js';
-import type { NormalizedExternalConfig } from '../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../domain/config/dependency-config.contract.js';
 
 const shared = (...names: string[]) =>
-  Object.fromEntries(names.map(name => [name, {} as NormalizedExternalConfig]));
+  Object.fromEntries(names.map(name => [name, {} as NormalizedDependencyConfig]));
 
 describe('dropExternalDeclarations', () => {
   afterEach(() => vi.restoreAllMocks());

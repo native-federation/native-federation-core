@@ -1,12 +1,7 @@
 import * as path from 'path';
 import type { ResolvedMappingPackages } from '../domain/config/federation-config.contract.js';
 import { declaredPackageOf, mappingEntries } from './mapping-utils.js';
-import {
-  matchesExternal,
-  matchesWildcard,
-  parseWildcard,
-  toPosix,
-} from '../utils/path-patterns.js';
+import { matchesName, matchesWildcard, parseWildcard, toPosix } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { formatList } from '../utils/format-list.js';
@@ -22,7 +17,7 @@ const IMPORTABLE_EXTENSIONS = new Set(['mjs', 'js', 'mts', 'ts', 'jsx', 'tsx', '
 const MAX_LISTED = 5;
 
 /**
- * A mapped path is advertised under its import specifier and marked external, so the specifier
+ * A mapped path is advertised under its import specifier and kept bare, so the specifier
  * has to be one a browser import map can resolve. Only barrel-shaped specifiers are: a dot in
  * the last segment breaks resolution, see https://github.com/vitejs/vite/issues/21036.
  */
@@ -189,7 +184,7 @@ export function warnUnmatchedMappingPatterns(
 // empty literal ('*') would reach anything and so proves nothing.
 function keyReaches(key: string, prefix: string): boolean {
   const { prefix: literal, hasWildcard } = parseWildcard(key);
-  if (!hasWildcard) return matchesExternal(key, prefix);
+  if (!hasWildcard) return matchesName(key, prefix);
   return (
     literal.length > 0 && (literal.startsWith(prefix + '/') || (prefix + '/').startsWith(literal))
   );

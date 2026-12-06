@@ -1,8 +1,8 @@
 import type {
-  ExternalConfig,
+  DependencyConfig,
   ResolvedSharedExternalsConfig,
   ShareExternalsOptions,
-} from './external-config.contract.js';
+} from './dependency-config.contract.js';
 import type { MappingConfigInput, SharedMappingEntry } from './federation-config.contract.js';
 import type { SkipList } from './skip-list.contract.js';
 
@@ -11,14 +11,14 @@ export interface ConfigBuilder<T> {
   get(): T;
 }
 
-export interface PackageJsonExternalsBuilder extends ConfigBuilder<ResolvedSharedExternalsConfig> {
+export interface PackageJsonDependenciesBuilder extends ConfigBuilder<ResolvedSharedExternalsConfig> {
   /** @deprecated Not needed: pass the builder itself; extra keys go in `.override()`. */
   get(): ResolvedSharedExternalsConfig;
-  only(patterns: string[]): PackageJsonExternalsBuilder;
-  filter(patterns: string[]): PackageJsonExternalsBuilder;
-  skip(externals: SkipList): PackageJsonExternalsBuilder;
-  override(externals: ShareExternalsOptions): PackageJsonExternalsBuilder;
-  patch(patterns: string[], cfg: Partial<ExternalConfig>): PackageJsonExternalsBuilder;
+  only(patterns: string[]): PackageJsonDependenciesBuilder;
+  filter(patterns: string[]): PackageJsonDependenciesBuilder;
+  skip(externals: SkipList): PackageJsonDependenciesBuilder;
+  override(externals: ShareExternalsOptions): PackageJsonDependenciesBuilder;
+  patch(patterns: string[], cfg: Partial<DependencyConfig>): PackageJsonDependenciesBuilder;
 }
 
 export interface WorkspaceMappingsBuilder extends ConfigBuilder<SharedMappingEntry[]> {

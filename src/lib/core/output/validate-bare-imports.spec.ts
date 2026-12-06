@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { DenseSharedInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { prepareSkipList } from '../../config/default-skip-list.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
@@ -29,7 +29,7 @@ function shared(packageName: string, outFileName: string): DenseSharedInfo {
   };
 }
 
-function ext(overrides: Partial<NormalizedExternalConfig> = {}): NormalizedExternalConfig {
+function ext(overrides: Partial<NormalizedDependencyConfig> = {}): NormalizedDependencyConfig {
   return {
     singleton: true,
     strictVersion: true,
@@ -38,7 +38,7 @@ function ext(overrides: Partial<NormalizedExternalConfig> = {}): NormalizedExter
     platform: 'browser',
     build: 'default',
     ...overrides,
-  } as NormalizedExternalConfig;
+  } as NormalizedDependencyConfig;
 }
 
 function makeConfig(
@@ -56,8 +56,6 @@ function makeConfig(
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: true,
-      denseChunking: true,
-      denseExternals: true,
       integrityHashes: false,
       strictImports: false,
     },
@@ -138,7 +136,7 @@ describe('findUnresolvedImportsCore', () => {
     );
   });
 
-  // core#168 case 2: a skipped secondary stays external because its root is shared.
+  // core#168 case 2: a skipped secondary stays bare because its root is shared.
   it('names the skip list when a skipped secondary is still imported', () => {
     const io = createMemoryIo().setFile(
       out('_angular_platform_browser.js'),
@@ -260,9 +258,9 @@ describe('findUnresolvedImportsCore', () => {
   });
 
   // A documented limitation (AGENTS.md, "Unresolvable bare imports"): only ESM imports are read.
-  // A bundler's require shim keeps a CommonJS require of an external as a call the lexer never
+  // A bundler's require shim keeps a CommonJS require of a bare import as a call the lexer never
   // sees, so this pins it: reporting it has to be a deliberate change.
-  it('does not report a CommonJS require of an external', () => {
+  it('does not report a CommonJS require of a bare import', () => {
     const bundle =
       'var e=__require("@angular/common/testing");import"@angular/common";export{e as a};';
     const io = createMemoryIo().setFile(out('main.js'), bundle);
@@ -455,7 +453,7 @@ describe('findUnresolvedImportsCore', () => {
       io,
       OUT,
       [...node('chunk-N.js'), ...browser('chunk-B.js')],
-      // A node external elsewhere in the build no longer lets every browser chunk through.
+      // A node shared package elsewhere in the build no longer lets every browser chunk through.
       makeConfig({ shared: { 'node-lib': ext({ platform: 'node' }) } }),
       info()
     );

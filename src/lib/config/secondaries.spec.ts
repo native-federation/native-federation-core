@@ -3,10 +3,10 @@ import * as path from 'path';
 import { getSecondaries } from './secondaries.js';
 import { prepareSkipList } from './default-skip-list.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import type { ExternalConfig } from '../domain/config/external-config.contract.js';
+import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 
 const EMPTY_SKIP = prepareSkipList([]);
-const shareObject: ExternalConfig = { singleton: true, requiredVersion: '^1.0.0' };
+const shareObject: DependencyConfig = { singleton: true, requiredVersion: '^1.0.0' };
 
 describe('getSecondaries', () => {
   const LIB = path.resolve('/root/node_modules/mylib');

@@ -1,8 +1,8 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { ExternalsCacheKey } from '../../domain/core/build-adapter.contract.js';
+import type { SharedCacheKey } from '../../domain/core/build-adapter.contract.js';
 import type { IntegrityMap, SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type {
   FileReaderPort,
@@ -28,13 +28,13 @@ const getBundleDir = (cachePath: string, title: string, dev?: boolean) =>
   path.join(cachePath, getCacheKey(title, dev));
 
 export const getChecksum = (
-  shared: Record<string, NormalizedExternalConfig>,
+  shared: Record<string, NormalizedDependencyConfig>,
   dev: '1' | '0',
   builderVersion = '',
   features: FeatureFlags = {},
   contentSignals: Record<string, string> = {},
   resolvedVersions: Record<string, string> = {},
-  adapterKey?: ExternalsCacheKey,
+  adapterKey?: SharedCacheKey,
   externals: readonly string[] = [],
   chunks?: boolean
 ): string =>
@@ -65,9 +65,9 @@ const featureState = (features: FeatureFlags): string =>
     .join(',');
 
 // Fields `buildResult` copies from the config straight into SharedInfo, so they ship in
-// remoteEntry.json. A cache hit replays the recorded externals verbatim, so a change to any of
-// them must miss — otherwise the runtime negotiates versions against stale metadata. `version` is
-// covered by the version segment of the key.
+// remoteEntry.json. A cache hit replays the recorded shared records verbatim, so a change to any
+// of them must miss — otherwise the runtime negotiates versions against stale metadata. `version`
+// is covered by the version segment of the key.
 const SHARED_INFO_FIELDS = [
   'requiredVersion',
   'singleton',
@@ -78,11 +78,11 @@ const SHARED_INFO_FIELDS = [
 ] as const;
 
 // A configured packageInfo replaces resolution, so where it points decides the bytes.
-const packageInfoState = ({ packageInfo }: NormalizedExternalConfig): string =>
+const packageInfoState = ({ packageInfo }: NormalizedDependencyConfig): string =>
   packageInfo ? `^${JSON.stringify([packageInfo.entryPoint, packageInfo.esm])}` : '';
 
 // JSON-encoded so a value containing a delimiter cannot forge one; fixed field order, so no sort.
-const sharedInfoState = (config: NormalizedExternalConfig): string => {
+const sharedInfoState = (config: NormalizedDependencyConfig): string => {
   const values = SHARED_INFO_FIELDS.map(field => config[field] ?? null);
   return values.every(value => value === null) ? '' : `!${JSON.stringify(values)}`;
 };
@@ -92,7 +92,7 @@ const externalsState = (externals: readonly string[]): string =>
   externals.length === 0 ? '' : `:externals=${JSON.stringify([...new Set(externals)].sort())}`;
 
 // JSON-encoded so `1`, `'1'` and `true` stay distinct and a value cannot forge a delimiter.
-const adapterState = (key: ExternalsCacheKey | undefined): string => {
+const adapterState = (key: SharedCacheKey | undefined): string => {
   if (!key) return '';
   const options = Object.entries(key.options ?? {}).sort(([a], [b]) => (a < b ? -1 : 1));
   return `:adapter=${JSON.stringify([key.adapter, options])}`;
@@ -110,7 +110,7 @@ const chunkNamesState = (names: ChunkNames): string => {
 
 export const getChecksumCore = (
   hash: HashPort,
-  shared: Record<string, NormalizedExternalConfig>,
+  shared: Record<string, NormalizedDependencyConfig>,
   chunkNames: ChunkNames,
   dev: '1' | '0',
   builderVersion = '',
@@ -121,26 +121,26 @@ export const getChecksumCore = (
   // outright. An omitted map falls back to the declared range for every key, reproducing the
   // pre-installed-version checksum byte for byte.
   resolvedVersions: Record<string, string> = {},
-  adapterKey?: ExternalsCacheKey,
+  adapterKey?: SharedCacheKey,
   externals: readonly string[] = [],
   // The bundle's `chunks`: it decides which files a cached bundle holds (core#216).
   chunks?: boolean
 ): string => {
   const depsState = Object.keys(shared)
     .sort()
-    .reduce((clean, external) => {
-      const installed = resolvedVersions[external];
-      const declared = shared[external]!.version;
+    .reduce((clean, name) => {
+      const installed = resolvedVersions[name];
+      const declared = shared[name]!.version;
 
       const version = installed ? `~${installed}` : declared ? `@${declared}` : '';
-      const signal = contentSignals[external] ? `#${contentSignals[external]}` : '';
+      const signal = contentSignals[name] ? `#${contentSignals[name]}` : '';
       return (
         clean +
         ':' +
-        external +
+        name +
         version +
-        sharedInfoState(shared[external]!) +
-        packageInfoState(shared[external]!) +
+        sharedInfoState(shared[name]!) +
+        packageInfoState(shared[name]!) +
         signal
       );
     }, 'deps');
@@ -160,12 +160,12 @@ export const getChecksumCore = (
 
 export type CacheMetadata = {
   checksum: string;
-  externals: SharedInfo[];
+  shared: SharedInfo[];
   integrity?: IntegrityMap;
   files: string[];
   // Checked on a hit against the current plan (cache-validity.ts).
-  builtExternals: string[];
-  externalImports: string[];
+  builtBareImports: string[];
+  keptBareImports: string[];
   adapterData?: unknown;
 };
 
@@ -218,7 +218,7 @@ export const cacheEntryCore = (
 
 const STAMP_FILE = '.nf-cache.json';
 // Bump when the on-disk layout changes within a minor.
-const CACHE_LAYOUT = 3;
+const CACHE_LAYOUT = 4;
 
 type CacheStamp = { layout: number; version: string };
 

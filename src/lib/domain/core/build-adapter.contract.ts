@@ -7,14 +7,14 @@ export interface NFBuildAdapterContext<TBundlerContext = unknown> {
   isMappingOrExposed: boolean;
 }
 
-export interface ExternalsCacheKey {
+export interface SharedCacheKey {
   adapter: string;
   options?: Record<string, string | number | boolean>;
 }
 
 export interface NFBuildAdapter {
   // Read before setup(), so it must be known when the adapter is created (core#152).
-  readonly externalsCacheKey: ExternalsCacheKey;
+  readonly sharedCacheKey: SharedCacheKey;
 
   // Imports the adapter injects itself (a dev client, a polyfill). Core adds these to the config's
   // externals in `init`, or when the adapter is passed to normalizeFederationOptions. Keep entries
@@ -64,8 +64,8 @@ export interface NFBundleOptions {
   kind: NFBundleKind;
   // Sorted by outName: the order decides how shared code is split into chunks.
   entryPoints: EntryPoint[];
-  // Read as matchesExternal does, relative imports too; a match stays as written, never resolved.
-  external: readonly string[];
+  // Read as matchesName does, relative imports too; a match stays as written, never resolved.
+  bareImports: readonly string[];
   // Mapping and exposed bundles, when the config maps anything. Keep the function for the life of
   // the context: core starts its session anew at the start of every run.
   resolveMappingImport?: MappingImportResolver;

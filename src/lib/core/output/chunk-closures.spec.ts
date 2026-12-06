@@ -318,9 +318,10 @@ describe('addChunkClosuresCore', () => {
     expect(result.shared[0]).toBe(plain);
   });
 
-  // Cached externals outlive a build; writing into them would leak one build's chunks into the next.
+  // Cached shared records outlive a build; writing into them would leak one build's chunks into
+  // the next.
   it('does not mutate its input', () => {
-    const external = shared('@angular/core', { '@angular/core': 'core.js' }, { preload: true });
+    const record = shared('@angular/core', { '@angular/core': 'core.js' }, { preload: true });
     const expose = exposed('./Home', 'home.js');
     run(
       {
@@ -328,9 +329,9 @@ describe('addChunkClosuresCore', () => {
         'home.js': `import './chunk-C.js';`,
         'chunk-C.js': '',
       },
-      { shared: [external], exposes: [expose] }
+      { shared: [record], exposes: [expose] }
     );
-    expect(external).not.toHaveProperty('chunks');
+    expect(record).not.toHaveProperty('chunks');
     expect(expose).not.toHaveProperty('chunks');
   });
 });

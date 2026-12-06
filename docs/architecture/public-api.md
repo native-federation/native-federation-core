@@ -20,6 +20,10 @@
   updating the snapshot on purpose.
 - On `.`, `./config` and `./domain`, removals go through a deprecation and land in a major
   version. A type that appears in a stable signature is stable, whatever entry point exports it.
+- No name the 5.0 dependency vocabulary renamed (`external` → dependency, bare import, shared)
+  keeps an alias: an old name fails to compile. The adapter's cache key, which a JS adapter
+  bypasses the types for, fails loudly at registration: `setBuildAdapter` rejects an adapter that
+  sets `externalsCacheKey` instead of `sharedCacheKey`.
 - Provider contracts are split by direction, and the rule binds from 5.0.0; prereleases may still
   break them. From 5.0.0, what a provider implements or returns (`ModuleNavigator`, `ModuleAnalysis`,
   `AnalysisSession`, `ImportEdge`, `AliasMap`, `BindingId`) is frozen within the major: no new
@@ -39,7 +43,13 @@
 
 ## Limits
 
-- The orchestrator still imports `./internal/browser` under a `^4.8.0` range rather than `~`.
+- `ShareExternalsOptions`, `ShareAllExternalsOptions`, `ResolvedExternalConfig`,
+  `ResolvedSharedExternalsConfig`, `ExternalConfigInput` and the `externals` parameter of
+  `skip(externals)` and `override(externals)` keep their old names until sharing/04 removes or
+  rewrites them.
+- The orchestrator still imports `./internal/browser` under a `^4.8.0` range rather than `~`. The
+  two helpers it takes there, `densifyExternals` and `toDenseSharedInfoFormat`, are gone from 5.0,
+  where every record is dense.
 
 Enforced by: `src/public-api.spec.ts`, `src/entry-points.spec.ts`
 Issues: core#157, core#163, core#226

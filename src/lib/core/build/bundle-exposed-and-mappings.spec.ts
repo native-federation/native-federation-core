@@ -21,11 +21,11 @@ import type { NormalizedFederationOptions } from '../../domain/core/federation-o
 import type { ArtifactInfo } from '../../domain/core/federation-info.contract.js';
 import type {
   EntryPoint,
-  ExternalsCacheKey,
   MappingImportResolver,
   NFBuildAdapter,
   NFBuildAdapterOptions,
   NFBundleOptions,
+  SharedCacheKey,
 } from '../../domain/core/build-adapter.contract.js';
 import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
@@ -159,8 +159,6 @@ function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig
     features: {
       mappingVersion: false,
       ignoreUnusedDeps: false,
-      denseChunking: true,
-      denseExternals: true,
       integrityHashes: false,
       strictImports: false,
     },
@@ -177,7 +175,7 @@ function makeFedOptions(
     federationConfig: 'federation.config.js',
     tsConfig: 'tsconfig.json',
     dev: true,
-    federationCache: { externals: [], cachePath: '/cache', ...typescriptInstances(nodeIo) },
+    federationCache: { shared: [], cachePath: '/cache', ...typescriptInstances(nodeIo) },
     entryPoints: [],
     ...overrides,
   };
@@ -1861,14 +1859,14 @@ describe('per-bundle options types', () => {
     expectTypeOf<keyof NFBundleOptions>().toEqualTypeOf<
       | 'kind'
       | 'entryPoints'
-      | 'external'
+      | 'bareImports'
       | 'resolveMappingImport'
       | 'outdir'
       | 'chunks'
       | 'platform'
     >();
     expectTypeOf<keyof EntryPoint>().toEqualTypeOf<'fileName' | 'outName'>();
-    expectTypeOf<NFBundleOptions['external']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<NFBundleOptions['bareImports']>().toEqualTypeOf<readonly string[]>();
     expectTypeOf<NFBundleOptions['platform']>().toEqualTypeOf<'browser' | 'node' | undefined>();
     expectTypeOf<Parameters<NFBuildAdapter['setup']>[1]>().toEqualTypeOf<NFBundleOptions>();
   });
@@ -1899,9 +1897,10 @@ describe('per-bundle options types', () => {
     expectTypeOf<EntryPoint>().not.toHaveProperty('key');
   });
 
-  // A type change only: a plain-JS adapter without one still builds, keyed by core alone.
-  it('require the adapter to declare its externals cache key', () => {
-    expectTypeOf<NFBuildAdapter['externalsCacheKey']>().toEqualTypeOf<ExternalsCacheKey>();
+  // The old name has no alias: an adapter that still sets it fails at registration.
+  it('require sharedCacheKey and drop externalsCacheKey', () => {
+    expectTypeOf<NFBuildAdapter['sharedCacheKey']>().toEqualTypeOf<SharedCacheKey>();
+    expectTypeOf<NFBuildAdapter>().not.toHaveProperty('externalsCacheKey');
   });
 
   it('keep NFBuildAdapterOptions as an alias', () => {
@@ -1909,7 +1908,7 @@ describe('per-bundle options types', () => {
     const options: NFBundleOptions = {
       kind: 'shared',
       entryPoints: [],
-      external: [],
+      bareImports: [],
       outdir: '/out',
       // @ts-expect-error The mapping resolver replaces the mapped paths.
       mappedPaths: {},

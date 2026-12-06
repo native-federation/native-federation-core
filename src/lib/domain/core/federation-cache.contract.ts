@@ -8,10 +8,10 @@ export type ResettableMappingResolver = MappingImportResolver & { reset(): void 
 
 // Core's build state across the runs of one init; core creates it in normalize.
 export type FederationCache = {
-  externals: SharedInfo[];
+  shared: SharedInfo[];
   integrity?: IntegrityMap;
   // Keyed by bundle name, so re-running a bundle replaces its files instead of adding them again.
-  externalFiles?: Record<string, OutputFile[]>;
+  sharedFiles?: Record<string, OutputFile[]>;
   // What the adapter's cacheData returned per shared bundle, from the build or its cache entry.
   adapterData?: Record<string, unknown>;
   // Replaced on every build, never merged.

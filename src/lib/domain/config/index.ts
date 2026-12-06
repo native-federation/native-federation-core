@@ -1,15 +1,15 @@
 export type {
-  ExternalConfig,
+  DependencyConfig,
   IncludeSecondariesOptions,
   ResolvedExternalConfig,
   ResolvedSharedExternalsConfig,
-  SharedExternalsConfig,
+  SharedDependenciesConfig,
   ShareAllExternalsOptions,
   ShareExternalsOptions,
-} from './external-config.contract.js';
+} from './dependency-config.contract.js';
 export type {
   ConfigBuilder,
-  PackageJsonExternalsBuilder,
+  PackageJsonDependenciesBuilder,
   WorkspaceMappingsBuilder,
 } from './config-builders.contract.js';
 export type {

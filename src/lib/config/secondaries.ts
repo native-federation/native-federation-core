@@ -5,18 +5,18 @@ import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.
 import { resolvePackageJsonExportsWildcardCore } from '../utils/package/resolve-wildcard-keys.js';
 import { logger } from '../utils/logger.js';
 import type {
-  ExternalConfig,
+  DependencyConfig,
   IncludeSecondariesOptions,
-  SharedExternalsConfig,
-} from '../domain/config/external-config.contract.js';
+  SharedDependenciesConfig,
+} from '../domain/config/dependency-config.contract.js';
 import type { KeyValuePair } from '../domain/utils/keyvaluepair.contract.js';
 
 function _findSecondaries(
   io: FileReaderPort,
   libPath: string,
   excludes: string[],
-  shareObject: ExternalConfig,
-  acc: SharedExternalsConfig,
+  shareObject: DependencyConfig,
+  acc: SharedDependenciesConfig,
   preparedSkipList: PreparedSkipList
 ): void {
   const files = io.readDir(libPath);
@@ -50,10 +50,10 @@ function findSecondaries(
   io: FileReaderPort,
   libPath: string,
   excludes: string[],
-  shareObject: ExternalConfig,
+  shareObject: DependencyConfig,
   preparedSkipList: PreparedSkipList
-): SharedExternalsConfig {
-  const acc = {} as SharedExternalsConfig;
+): SharedDependenciesConfig {
+  const acc = {} as SharedDependenciesConfig;
   _findSecondaries(io, libPath, excludes, shareObject, acc, preparedSkipList);
   return acc;
 }
@@ -63,9 +63,9 @@ export function getSecondaries(
   includeSecondaries: IncludeSecondariesOptions,
   libPath: string,
   key: string,
-  shareObject: ExternalConfig,
+  shareObject: DependencyConfig,
   preparedSkipList: PreparedSkipList
-): SharedExternalsConfig | null {
+): SharedDependenciesConfig | null {
   let exclude: string[] = [];
 
   let resolveGlob = false;
@@ -108,10 +108,10 @@ function readConfiguredSecondaries(
   parent: string,
   libPath: string,
   exclude: string[],
-  shareObject: ExternalConfig,
+  shareObject: DependencyConfig,
   preparedSkipList: PreparedSkipList,
   resolveGlob: boolean
-): SharedExternalsConfig | null {
+): SharedDependenciesConfig | null {
   const libPackageJson = path.join(libPath, 'package.json');
 
   if (!io.exists(libPackageJson)) {
@@ -137,7 +137,7 @@ function readConfiguredSecondaries(
       (exports[key]?.['default'] || exports[key]?.['import'] || typeof exports[key] === 'string')
   );
 
-  const result = {} as SharedExternalsConfig;
+  const result = {} as SharedDependenciesConfig;
   const discoveredFiles = new Set<string>();
 
   for (const key of keys) {
@@ -272,8 +272,8 @@ function getDefaultEntry(exports: Record<string, Record<string, string>>, key: s
 }
 
 export function addSecondaries(
-  secondaries: Record<string, ExternalConfig>,
-  result: Record<string, ExternalConfig>
+  secondaries: Record<string, DependencyConfig>,
+  result: Record<string, DependencyConfig>
 ) {
   for (const key in secondaries) {
     result[key] = secondaries[key]!;

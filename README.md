@@ -80,7 +80,7 @@ const fb = await federationBuilder.init({
 });
 
 // Run your bundler, leaving shared, mapped and external names bare
-await esbuild.build({ /* ... */ external: fb.externals });
+await esbuild.build({ /* ... */ external: fb.bareImports });
 
 // Bundle shared + exposed modules and write remoteEntry.json
 await fb.build();
