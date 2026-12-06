@@ -1320,17 +1320,53 @@ describe('characterisation: externals', () => {
   });
 
   // Not a rule: an overlap of shared and externals is unsupported, this is what it does today. The
-  // name stays reached, so it is published; the walk no longer goes past it.
-  intended('D41', 'a name both shared and external stays published', async () => {
-    const shared = await sharedWith(
-      ['both'],
-      {
-        'src/main.ts': "import 'both';",
-        ...installed('both', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
-      },
-      ['both', 'only-sdk']
+  // name stays reached, so it is published; the walk does not go past it.
+  intended(
+    'D41',
+    'a shared package also external stays published; what only it imports is not',
+    async () => {
+      const shared = await sharedWith(
+        ['both'],
+        {
+          'src/main.ts': "import 'both';",
+          ...installed('both', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
+        },
+        ['both', 'only-sdk']
+      );
+      expect(shared).toEqual(['both']);
+    }
+  );
+
+  // The same overlap for a mapping: core bundles the mapping itself, so the walk goes on into it
+  // and `only-sdk`, which only the mapping imports, stays shared.
+  intended('D41', 'a mapping a wildcard external also matches stays published', async () => {
+    const { shared, mappings } = projected(
+      await characterise({
+        files: {
+          ...app(
+            { 'only-sdk': '^1.0.0' },
+            {
+              'tsconfig.json': JSON.stringify({
+                compilerOptions: { paths: { '@org/auth': ['libs/auth/src/index.ts'] } },
+              }),
+              'src/main.ts': "import '@org/auth';",
+            }
+          ),
+          'libs/auth/package.json': JSON.stringify({ name: '@org/auth', version: '1.0.0' }),
+          'libs/auth/src/index.ts': "import 'only-sdk';",
+          ...installed('only-sdk', '1.0.0'),
+        },
+        config: exposing(() => shareAll(AUTO), {
+          sharedMappings: ['@org/auth'],
+          externals: ['@org/*'],
+        }),
+        read: true,
+      })
     );
-    expect(shared).toEqual(['both']);
+    expect({ shared: Object.keys(shared), mappings: Object.keys(mappings) }).toEqual({
+      shared: ['only-sdk'],
+      mappings: ['@org/auth'],
+    });
   });
 });
 

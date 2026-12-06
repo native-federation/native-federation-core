@@ -193,8 +193,8 @@ export default withNativeFederation({
 - **`preload`**: on a shared package, asks the runtime to fetch it, with the `initial` chunks its
   record lists, once the import map is in place, before anything imports it.
 - **`externals`**: specifiers left bare and never published; something else provides them. The walk
-  stops at them, so what only an external imports is not shared; a name both shared and external
-  is unsupported. They never cover a chunk import, however broad the wildcard.
+  stops at them, so what only an external imports is not shared; a name both shared (or mapped)
+  and external is unsupported. They never cover a chunk import, however broad the wildcard.
 - **`features.strictImports`**: on by default; a full build fails on a bare import
   `remoteEntry.json` does not declare. Rebuilds always warn.
 - **`chunkNames.importPrefix`**: one bare segment (letters, digits, `-`, `_`, `.`, `~`, an optional

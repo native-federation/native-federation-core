@@ -166,6 +166,34 @@ describe('getUsedDependenciesFactoryCore', () => {
     }
   );
 
+  // `@org/auth` is a selected mapping that the external `@org/*` also matches. The edge keeps its
+  // file, so the mapping stays used and the walk goes on into it: `only-auth`, which only the
+  // mapping imports, is reached, while `@org/sdk`, another external it imports, still stops.
+  it('D41: keeps a selected mapping an external also matches, and walks into it', () => {
+    const deps = makeDeps({
+      'src/main.ts': {
+        imports: ['libs/auth/index.ts'],
+        rawImports: { 'libs/auth/index.ts': ['@org/auth'] },
+      },
+      'libs/auth/index.ts': {
+        imports: ['libs/sdk/index.ts'],
+        rawImports: { 'libs/sdk/index.ts': ['@org/sdk'] },
+        externalLibraries: ['only-auth'],
+      },
+      'libs/sdk/index.ts': { externalLibraries: ['only-sdk'] },
+    });
+
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      ['src/main.ts'],
+      ['@org/*']
+    )({ sharedMappings: { '@org/auth': '/ws/libs/auth/index.ts' } });
+
+    expect([...used.external].sort()).toEqual(['@org/sdk', 'only-auth']);
+    expect(used.internal).toEqual({ '@org/auth': '/ws/libs/auth/index.ts' });
+  });
+
   // Each shared package is scanned through the exports condition of its own platform; a
   // package that is not shared, such as a transitive dependency, through the config's platform,
   // browser when the config sets none.

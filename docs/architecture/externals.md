@@ -51,8 +51,10 @@
 
 - A broad external hides everything under it, including a shared package's entry points, so
   adapter externals should be exact or scoped.
-- A name that is both shared and external is unsupported. Today it is still published, since the
-  walk reaches it, but the walk does not go past it, so what only it imports is pruned.
+- A name that is both shared or mapped and external is unsupported. Today it is still published,
+  since the walk reaches it. Past a shared package the walk does not go, so what only it imports is
+  pruned; into a selected mapping it does, as core bundles the mapping, so what only the mapping
+  imports stays shared.
 
 Enforced by: `src/lib/utils/path-patterns.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/core/characterisation.spec.ts`
