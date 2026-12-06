@@ -1252,6 +1252,15 @@ describe('characterisation: externals', () => {
       ).shared
     ).sort();
 
+  // The control for the D41 rows: without the external, the walk reaches `only-sdk`.
+  it('a package only an installed non-dependency imports is shared', async () => {
+    const shared = await sharedWith([], {
+      'src/main.ts': "import 'host-sdk';",
+      ...installed('host-sdk', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
+    });
+    expect(shared).toEqual(['only-sdk']);
+  });
+
   intended('D41', 'a package only an external imports is not shared', async () => {
     const shared = await sharedWith(['host-sdk'], {
       'src/main.ts': "import 'host-sdk';",

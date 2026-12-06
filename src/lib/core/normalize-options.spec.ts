@@ -1100,7 +1100,7 @@ describe('adapter externals', () => {
 
   // The exposed entry imports `dev-client`, whose package imports `only-dev`; only `only-dev` is
   // shared.
-  async function walkThroughDevClient() {
+  async function walkThroughDevClient(adapterExternals: string[]) {
     const installed = (name: string, index: string) =>
       io
         .setFile(
@@ -1128,12 +1128,19 @@ describe('adapter externals', () => {
     return normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
       { ...baseOptions, cacheRoot, navigator },
-      adapter(['dev-client'])
+      adapter(adapterExternals)
     );
   }
 
+  // The control for the D41 row: the same walk without the external reaches `only-dev`.
+  it('leave the walk alone when none is given', async () => {
+    const { config } = await walkThroughDevClient([]);
+
+    expect(Object.keys(config.shared)).toEqual(['only-dev']);
+  });
+
   it('D41: stop the walk', async () => {
-    const { config } = await walkThroughDevClient();
+    const { config } = await walkThroughDevClient(['dev-client']);
 
     expect(Object.keys(config.shared)).toEqual([]);
   });
