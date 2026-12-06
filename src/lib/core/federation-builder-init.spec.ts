@@ -128,9 +128,9 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     expect(fb.inputs).toEqual([path.join(workspaceRoot, 'src/home.1.ts')]);
   });
 
-  // strictImports, on by default, fails a full build only. Two inits: a full build that throws
-  // leaves no built cache, so the next fb.build() would be a full build again. The logger is the
-  // one the freshly imported builder logs through.
+  // strictImports fails a full build only. Two inits: a full build that throws leaves no built
+  // cache, so the next fb.build() would be a full build again. The logger is the one the freshly
+  // imported builder logs through.
   describe('an import remoteEntry.json does not publish', () => {
     const unpublished = 'import "left-pad";\n';
 
@@ -144,7 +144,7 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
       const fb = await federationBuilder.init({ options: options(), adapter });
 
       await expect(fb.build()).rejects.toThrow(
-        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features.strictImports\)\./
+        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports is on by default/
       );
       expect(error).toHaveBeenCalledWith(expect.stringContaining("'left-pad' will not resolve"));
     });

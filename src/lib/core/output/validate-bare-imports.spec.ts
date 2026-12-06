@@ -797,7 +797,7 @@ describe('validateBareImports', () => {
     expect(() =>
       validateBareImports(config, fedOptions, fedInfo, browser('a.js', 'b.js'), FULL)
     ).toThrow(
-      /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features.strictImports\) and 1 file\(s\) could not be scanned\. See the errors above\.$/
+      /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports is on by default; set it to false to only warn\) and 1 file\(s\) could not be scanned\. See the errors above\.$/
     );
   });
 
@@ -868,7 +868,7 @@ describe('validateBareImports', () => {
       );
 
       expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features.strictImports\) and 1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
+        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports is on by default; set it to false to only warn\) and 1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
       );
     });
 
@@ -994,10 +994,11 @@ describe('validateBareImports', () => {
       expect(warn).toHaveBeenCalledTimes(2);
     });
 
-    // strictImports applies to full builds only: a strict rebuild after a failed full build
-    // warns, so watch mode keeps running.
-    it('fails a strict full build and warns on a strict rebuild', () => {
+    // strictImports applies to full builds only: a strict rebuild after a failed full build does
+    // not throw, so watch mode keeps running, and its finding is unchanged, so it is only noted.
+    it('fails a strict full build; a strict rebuild does not throw and notes the unchanged finding', () => {
       const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
       const { config, fedOptions, fedInfo, files } = setup(true);
 
@@ -1006,6 +1007,7 @@ describe('validateBareImports', () => {
       );
       expect(() => validateBareImports(config, fedOptions, fedInfo, files, REBUILD)).not.toThrow();
       expect(error).toHaveBeenCalledTimes(1);
+      expect(warn).not.toHaveBeenCalled();
       expect(notice).toHaveBeenCalledWith('1 finding(s) unchanged since the last build.');
     });
 

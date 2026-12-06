@@ -85,7 +85,10 @@ export function validateBareImports(
   const problems = (Object.keys(PROBLEM) as FindingKind[]).flatMap(kind => {
     if (!fails(kind)) return [];
     const count = findings.filter(f => f.kind === kind).length;
-    const tag = kind === 'unresolved' ? ' (features.strictImports)' : '';
+    const tag =
+      kind === 'unresolved'
+        ? ' (features.strictImports is on by default; set it to false to only warn)'
+        : '';
     return count > 0 ? [PROBLEM[kind](count) + tag] : [];
   });
   if (problems.length > 0) {
