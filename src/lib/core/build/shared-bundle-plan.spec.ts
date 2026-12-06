@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { planSharedBundles, splitShared } from './shared-bundle-plan.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import { logger } from '../../utils/logger.js';
 
-function ext(overrides: Partial<NormalizedExternalConfig> = {}): NormalizedExternalConfig {
+function ext(overrides: Partial<NormalizedDependencyConfig> = {}): NormalizedDependencyConfig {
   return {
     singleton: true,
     strictVersion: true,
@@ -12,11 +12,11 @@ function ext(overrides: Partial<NormalizedExternalConfig> = {}): NormalizedExter
     platform: 'browser',
     build: 'default',
     ...overrides,
-  } as NormalizedExternalConfig;
+  } as NormalizedDependencyConfig;
 }
 
 function config(
-  shared: Record<string, NormalizedExternalConfig>,
+  shared: Record<string, NormalizedDependencyConfig>,
   chunks = false
 ): NormalizedFederationConfig {
   return { chunks, shared } as NormalizedFederationConfig;
@@ -75,7 +75,7 @@ describe('planSharedBundles', () => {
 
   // core#249: unshared deps that pool members both import are split out once, not inlined per member.
   describe("build: 'pool'", () => {
-    const pooled = (pool: string, overrides: Partial<NormalizedExternalConfig> = {}) =>
+    const pooled = (pool: string, overrides: Partial<NormalizedDependencyConfig> = {}) =>
       ext({ build: 'pool', pool, ...overrides });
 
     it('builds the members of one pool in one bundle per platform', () => {

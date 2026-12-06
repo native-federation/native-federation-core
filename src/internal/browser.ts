@@ -10,9 +10,9 @@ export {
 
 export type { PathToImport } from '../lib/domain/utils/mapped-path.contract.js';
 export type {
-  NormalizedExternalConfig,
-  NormalizedSharedExternalsConfig,
-} from '../lib/domain/config/external-config.contract.js';
+  NormalizedDependencyConfig,
+  NormalizedSharedDependenciesConfig,
+} from '../lib/domain/config/dependency-config.contract.js';
 export type {
   DeclaredFederationConfig,
   NormalizedFederationConfig,

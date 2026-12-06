@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { DenseSharedInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { prepareSkipList } from '../../config/default-skip-list.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
@@ -29,7 +29,7 @@ function shared(packageName: string, outFileName: string): DenseSharedInfo {
   };
 }
 
-function ext(overrides: Partial<NormalizedExternalConfig> = {}): NormalizedExternalConfig {
+function ext(overrides: Partial<NormalizedDependencyConfig> = {}): NormalizedDependencyConfig {
   return {
     singleton: true,
     strictVersion: true,
@@ -38,7 +38,7 @@ function ext(overrides: Partial<NormalizedExternalConfig> = {}): NormalizedExter
     platform: 'browser',
     build: 'default',
     ...overrides,
-  } as NormalizedExternalConfig;
+  } as NormalizedDependencyConfig;
 }
 
 function makeConfig(

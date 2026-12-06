@@ -1,6 +1,6 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { ExternalsCacheKey } from '../../domain/core/build-adapter.contract.js';
 import type { IntegrityMap, SharedInfo } from '../../domain/core/federation-info.contract.js';
@@ -28,7 +28,7 @@ const getBundleDir = (cachePath: string, title: string, dev?: boolean) =>
   path.join(cachePath, getCacheKey(title, dev));
 
 export const getChecksum = (
-  shared: Record<string, NormalizedExternalConfig>,
+  shared: Record<string, NormalizedDependencyConfig>,
   dev: '1' | '0',
   builderVersion = '',
   features: FeatureFlags = {},
@@ -78,11 +78,11 @@ const SHARED_INFO_FIELDS = [
 ] as const;
 
 // A configured packageInfo replaces resolution, so where it points decides the bytes.
-const packageInfoState = ({ packageInfo }: NormalizedExternalConfig): string =>
+const packageInfoState = ({ packageInfo }: NormalizedDependencyConfig): string =>
   packageInfo ? `^${JSON.stringify([packageInfo.entryPoint, packageInfo.esm])}` : '';
 
 // JSON-encoded so a value containing a delimiter cannot forge one; fixed field order, so no sort.
-const sharedInfoState = (config: NormalizedExternalConfig): string => {
+const sharedInfoState = (config: NormalizedDependencyConfig): string => {
   const values = SHARED_INFO_FIELDS.map(field => config[field] ?? null);
   return values.every(value => value === null) ? '' : `!${JSON.stringify(values)}`;
 };
@@ -110,7 +110,7 @@ const chunkNamesState = (names: ChunkNames): string => {
 
 export const getChecksumCore = (
   hash: HashPort,
-  shared: Record<string, NormalizedExternalConfig>,
+  shared: Record<string, NormalizedDependencyConfig>,
   chunkNames: ChunkNames,
   dev: '1' | '0',
   builderVersion = '',

@@ -1,29 +1,29 @@
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import { sharedBundleOf } from '../../utils/normalize.js';
 
 export interface SharedBundlePlan {
   bundleName: string;
   platform: 'browser' | 'node';
   chunks: boolean;
-  entries: Record<string, NormalizedExternalConfig>;
+  entries: Record<string, NormalizedDependencyConfig>;
   bareImports: string[];
   keys: string[];
   kind: 'shared' | 'separate';
 }
 
 type SplitSharedResult = {
-  sharedServer: Record<string, NormalizedExternalConfig>;
-  sharedBrowser: Record<string, NormalizedExternalConfig>;
-  separateBrowser: Record<string, NormalizedExternalConfig>;
-  separateServer: Record<string, NormalizedExternalConfig>;
+  sharedServer: Record<string, NormalizedDependencyConfig>;
+  sharedBrowser: Record<string, NormalizedDependencyConfig>;
+  separateBrowser: Record<string, NormalizedDependencyConfig>;
+  separateServer: Record<string, NormalizedDependencyConfig>;
 };
 
-export function splitShared(shared: Record<string, NormalizedExternalConfig>): SplitSharedResult {
-  const sharedServer: Record<string, NormalizedExternalConfig> = {};
-  const sharedBrowser: Record<string, NormalizedExternalConfig> = {};
-  const separateBrowser: Record<string, NormalizedExternalConfig> = {};
-  const separateServer: Record<string, NormalizedExternalConfig> = {};
+export function splitShared(shared: Record<string, NormalizedDependencyConfig>): SplitSharedResult {
+  const sharedServer: Record<string, NormalizedDependencyConfig> = {};
+  const sharedBrowser: Record<string, NormalizedDependencyConfig> = {};
+  const separateBrowser: Record<string, NormalizedDependencyConfig> = {};
+  const separateServer: Record<string, NormalizedDependencyConfig> = {};
 
   for (const key in shared) {
     const obj = shared[key];
@@ -40,13 +40,13 @@ export function splitShared(shared: Record<string, NormalizedExternalConfig>): S
 }
 
 interface SeparateGroup {
-  entries: Record<string, NormalizedExternalConfig>;
+  entries: Record<string, NormalizedDependencyConfig>;
   chunks?: boolean;
   ownPackage?: string;
 }
 
 function planSeparate(
-  separate: Record<string, NormalizedExternalConfig>,
+  separate: Record<string, NormalizedDependencyConfig>,
   platform: 'browser' | 'node',
   bareImports: string[],
   globalChunks: boolean

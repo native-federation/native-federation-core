@@ -16,10 +16,10 @@ import {
 import { type PreparedSkipList } from '../domain/config/skip-list.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import type {
-  NormalizedExternalConfig,
-  NormalizedSharedExternalsConfig,
-  SharedExternalsConfig,
-} from '../domain/config/external-config.contract.js';
+  NormalizedDependencyConfig,
+  NormalizedSharedDependenciesConfig,
+  SharedDependenciesConfig,
+} from '../domain/config/dependency-config.contract.js';
 import { logger } from '../utils/logger.js';
 import { alignToPackages, warnIgnoredPackageConfig } from './package-config.js';
 import {
@@ -101,16 +101,16 @@ function normalizeShared(
   config: FederationConfig,
   skip: PreparedSkipList,
   chunks: boolean
-): NormalizedSharedExternalsConfig {
+): NormalizedSharedDependenciesConfig {
   const shared =
-    fromBuilder<SharedExternalsConfig>(config.shared) ??
-    fromBuilder<NormalizedSharedExternalsConfig>(
+    fromBuilder<SharedDependenciesConfig>(config.shared) ??
+    fromBuilder<NormalizedSharedDependenciesConfig>(
       fromPackageJson({
         singleton: true,
         strictVersion: true,
         requiredVersion: 'auto',
         platform: 'browser',
-      }) as ConfigBuilder<NormalizedSharedExternalsConfig>
+      }) as ConfigBuilder<NormalizedSharedDependenciesConfig>
     )!;
 
   const kept = Object.fromEntries(
@@ -123,7 +123,7 @@ function normalizeShared(
 
   const ignoredChunks: string[] = [];
 
-  const result = Object.keys(configs).reduce<NormalizedSharedExternalsConfig>((acc, key) => {
+  const result = Object.keys(configs).reduce<NormalizedSharedDependenciesConfig>((acc, key) => {
     const sharedConfig = configs[key]!;
     const build = sharedConfig.build ?? 'default';
     if (build === 'pool' && !normalizePackageName(sharedConfig.pool ?? '')) {
@@ -143,7 +143,7 @@ function normalizeShared(
       ignoredChunks.push(key);
     }
 
-    const normalizedConfig: NormalizedExternalConfig = {
+    const normalizedConfig: NormalizedDependencyConfig = {
       requiredVersion: sharedConfig.requiredVersion ?? 'auto',
       singleton: sharedConfig.singleton ?? false,
       strictVersion: sharedConfig.strictVersion ?? false,
@@ -153,7 +153,7 @@ function normalizeShared(
         typeof sharedConfig.includeSecondaries === 'object'
           ? !!sharedConfig.includeSecondaries.keepAll
           : sharedConfig.includeSecondaries,
-      packageInfo: sharedConfig.packageInfo as NormalizedExternalConfig['packageInfo'],
+      packageInfo: sharedConfig.packageInfo as NormalizedDependencyConfig['packageInfo'],
       platform: sharedConfig.platform ?? config.platform ?? 'browser',
       build,
       ...(sharedConfig.shareScope && { shareScope: sharedConfig.shareScope }),
@@ -188,7 +188,7 @@ const listed = (packages: string[]) => packages.map(p => `'${p}'`).join(', ');
 
 // Checked here rather than in the planner, which runs again on every watch rebuild. A package's
 // entry points share one chunks setting, so only packages of one pool can disagree.
-function warnChunksConflicts(shared: NormalizedSharedExternalsConfig): void {
+function warnChunksConflicts(shared: NormalizedSharedDependenciesConfig): void {
   const bundles = new Map<string, Record<string, Set<string>>>();
   for (const [key, cfg] of Object.entries(shared)) {
     if (cfg.chunks === undefined) continue;

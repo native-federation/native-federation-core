@@ -18,10 +18,10 @@ import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { prepareSkipList } from '../../config/default-skip-list.js';
 import { logger } from '../../utils/logger.js';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 
-const ext = (version?: string) => ({ version }) as NormalizedExternalConfig;
+const ext = (version?: string) => ({ version }) as NormalizedDependencyConfig;
 
 const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   checksum: 'abc',
@@ -127,14 +127,14 @@ describe('getChecksumCore', () => {
     ['preload', { preload: true as const }, {}],
   ])('shared-info field %s', (_field, left, right) => {
     it('changes the checksum when it changes', () => {
-      const at = (over: Partial<NormalizedExternalConfig>) =>
+      const at = (over: Partial<NormalizedDependencyConfig>) =>
         getChecksumCore(io, { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
 
       expect(at(left)).not.toBe(at(right));
     });
 
     it('is stable when it does not', () => {
-      const at = (over: Partial<NormalizedExternalConfig>) =>
+      const at = (over: Partial<NormalizedDependencyConfig>) =>
         getChecksumCore(io, { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
 
       expect(at(left)).toBe(at(left));
@@ -383,7 +383,7 @@ describe('getChecksum parity with bundleShared', () => {
       .setFile('/ws/node_modules/foo/index.js', 'export {};');
     const adapterKey = { adapter: 'fake', options: { target: 'es2022' } };
     const adapter = { ...createFakeBuildAdapter({ io: mem }), externalsCacheKey: adapterKey };
-    const shared: Record<string, NormalizedExternalConfig> = {
+    const shared: Record<string, NormalizedDependencyConfig> = {
       foo: {
         singleton: true,
         strictVersion: true,

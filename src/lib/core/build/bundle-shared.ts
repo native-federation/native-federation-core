@@ -35,7 +35,7 @@ import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js'
 import { readBundleOutputs } from './read-bundle-outputs.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { fileURLToPath } from 'url';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type {
   EntryPoint,
   NFBuildAdapter,
@@ -54,7 +54,7 @@ export interface SharedBundleResult {
 }
 
 export async function bundleShared(
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
@@ -90,7 +90,7 @@ interface BundleSharedDeps {
 
 export async function bundleSharedCore(
   deps: BundleSharedDeps,
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
@@ -300,7 +300,7 @@ export async function bundleSharedCore(
 }
 
 function warnUnversionedPackageInfos(
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   resolvedVersions: Record<string, string>
 ): void {
   for (const [key, cfg] of Object.entries(sharedBundles)) {
@@ -314,7 +314,7 @@ function warnUnversionedPackageInfos(
 
 function reportSharedBundleFailure(
   e: unknown,
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   ignoreUnusedDeps: boolean
 ): void {
   logger.error('Error bundling shared npm package');
@@ -370,7 +370,7 @@ function deepFreeze<T>(value: T): T {
 // Their secondaries are published whether or not anything imports them, so one that imports an
 // uninstalled optional peer fails the bundle (core#195).
 function packagesKeepingAllSecondaries(
-  sharedBundles: Record<string, NormalizedExternalConfig>,
+  sharedBundles: Record<string, NormalizedDependencyConfig>,
   ignoreUnusedDeps: boolean
 ): string[] {
   const roots = Object.entries(sharedBundles)

@@ -10,16 +10,16 @@ import type { PackageJsonRepository } from '../domain/utils/package-json.contrac
 import { logger } from '../utils/logger.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
-import type { PackageJsonExternalsBuilder } from '../domain/config/config-builders.contract.js';
+import type { PackageJsonDependenciesBuilder } from '../domain/config/config-builders.contract.js';
 import type {
   AutoRequiredOptions,
-  ExternalConfig,
+  DependencyConfig,
   IncludeSecondariesOptions,
   ResolvedSharedExternalsConfig,
   ShareAllExternalsOptions,
-  SharedExternalsConfig,
+  SharedDependenciesConfig,
   ShareExternalsOptions,
-} from '../domain/config/external-config.contract.js';
+} from '../domain/config/dependency-config.contract.js';
 import { findPackageJson, inferProjectPathCore } from './project-paths.js';
 import { isInferVersion, lookupVersion, publishedRequiredVersion } from './version-lookup.js';
 import { addSecondaries, getSecondaries } from './secondaries.js';
@@ -34,7 +34,7 @@ export const fromPackageJson = (
     build: 'package',
   },
   projectPath?: string
-): PackageJsonExternalsBuilder => {
+): PackageJsonDependenciesBuilder => {
   const skipList: SkipList = [...DEFAULT_SKIP_LIST];
   const selection: string[] = [];
   let overrides: ShareExternalsOptions = {};
@@ -45,7 +45,7 @@ export const fromPackageJson = (
     return builder;
   };
 
-  const builder: PackageJsonExternalsBuilder = {
+  const builder: PackageJsonDependenciesBuilder = {
     only: select,
     filter: select,
     skip(externals: SkipList) {
@@ -56,7 +56,7 @@ export const fromPackageJson = (
       overrides = { ...overrides, ...externals };
       return builder;
     },
-    patch(patterns: string[], cfg: Partial<ExternalConfig>) {
+    patch(patterns: string[], cfg: Partial<DependencyConfig>) {
       patches.push({ patterns, cfg });
       return builder;
     },
@@ -156,11 +156,11 @@ export function shareAllCore(
 
 interface SharedPatch {
   patterns: string[];
-  cfg: Partial<ExternalConfig>;
+  cfg: Partial<DependencyConfig>;
 }
 
 /**
- * Merges patches onto the shared externals in call order. Patterns are matched against the
+ * Merges patches onto the shared packages in call order. Patterns are matched against the
  * package.json dependency names, before secondaries are expanded, so a patch reaches a secondary
  * only through its package. A pattern that matches nothing is ignored with a warning.
  */
@@ -222,12 +222,12 @@ export function shareCore(
 
   const shareObjects = { ...configuredShareObjects };
 
-  const result: SharedExternalsConfig = {};
+  const result: SharedDependenciesConfig = {};
 
   for (const key in shareObjects) {
     let includeSecondaries: IncludeSecondariesOptions = false;
     const { requiredVersion: requiredVersionCfg, ...rest } = shareObjects[key]!;
-    const shareObject: ExternalConfig = {
+    const shareObject: DependencyConfig = {
       ...rest,
       ...(typeof requiredVersionCfg === 'string' && {
         requiredVersion: requiredVersionCfg,

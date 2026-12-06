@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
@@ -31,7 +31,7 @@ function config(): NormalizedFederationConfig {
     name: 'app',
     chunks: false,
     shared: {
-      a: { platform: 'browser', build: 'default', chunks: false } as NormalizedExternalConfig,
+      a: { platform: 'browser', build: 'default', chunks: false } as NormalizedDependencyConfig,
     },
     features: {},
   } as unknown as NormalizedFederationConfig;
@@ -101,7 +101,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
 
   // A pool bundle builds every member at once, so a change to one member invalidates all of them.
   it('clears the whole pool bundle when one member changes', async () => {
-    const pooled = { platform: 'browser', build: 'pool', pool: 'p1' } as NormalizedExternalConfig;
+    const pooled = { platform: 'browser', build: 'pool', pool: 'p1' } as NormalizedDependencyConfig;
     const cfg = { ...config(), shared: { a: pooled, b: pooled } };
     const io = linkedIo();
     const entry = cacheEntryCore(io, '/cache', 'browser-pool-p1', true);

@@ -3,9 +3,9 @@ import type { ImportToPath } from '../utils/mapped-path.contract.js';
 import type {
   AutoRequiredOptions,
   ExternalConfigInput,
-  NormalizedSharedExternalsConfig,
-  SharedExternalsConfig,
-} from './external-config.contract.js';
+  NormalizedSharedDependenciesConfig,
+  SharedDependenciesConfig,
+} from './dependency-config.contract.js';
 import type { ConfigBuilder } from './config-builders.contract.js';
 import type { ChunkNames } from '../core/chunk.js';
 
@@ -35,14 +35,14 @@ export interface SharedMappingSelection {
 }
 
 /**
- * Only the subset of `ExternalConfig` a mapping can act on — `build` picks a bundle of its own,
+ * Only the subset of `DependencyConfig` a mapping can act on — `build` picks a bundle of its own,
  * `chunks` applies to the bundle the mapping is built in (absent: the global `chunks`), and
  * `platform`/`packageInfo` have nothing to select. `requiredVersion` and `version` stay optional
  * because their defaults are read from the mapped lib's package.json at build time, which is also
  * why an `AutoRequiredOptions` reaches this far unresolved.
  *
  * `includeSecondaries` collapses to a boolean meaning "exempt from `ignoreUnusedDeps`
- * pruning" — stronger than on a shared external, where it only exempts the secondaries.
+ * pruning" — stronger than on a shared package, where it only exempts the secondaries.
  * `resolveGlob` is lifted out of it because a mapping has no secondaries to apply it to.
  */
 export interface NormalizedMappingConfig {
@@ -78,7 +78,7 @@ export type ResolvedMappingPackages = Record<string, ResolvedMappingPackage>;
 export interface FederationConfig {
   name?: string;
   exposes?: Record<string, string | ExposeEntry>;
-  shared?: SharedExternalsConfig | ConfigBuilder<SharedExternalsConfig>;
+  shared?: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig>;
   platform?: 'browser' | 'node';
   sharedMappings?: Array<SharedMappingEntry> | ConfigBuilder<Array<SharedMappingEntry>>;
   chunks?: boolean;
@@ -99,7 +99,7 @@ export interface FederationConfig {
 export interface NormalizedFederationConfig {
   name: string;
   exposes: Record<string, ExposeEntry>;
-  shared: NormalizedSharedExternalsConfig;
+  shared: NormalizedSharedDependenciesConfig;
   sharedMappings: ResolvedMappingPackages;
   skip: PreparedSkipList;
   chunks: boolean;

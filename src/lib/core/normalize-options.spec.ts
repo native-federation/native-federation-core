@@ -23,7 +23,7 @@ import type {
   FederationConfig,
   NormalizedFederationConfig,
 } from '../domain/config/federation-config.contract.js';
-import type { NormalizedExternalConfig } from '../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../domain/config/dependency-config.contract.js';
 import type {
   FederationOptions,
   NFAdapterOptions,
@@ -463,7 +463,7 @@ describe('normalizeFederationOptionsCore', () => {
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const config = makeConfig({
       // Only the keys matter to the prune.
-      shared: { keep: {} as NormalizedExternalConfig, drop: {} as NormalizedExternalConfig },
+      shared: { keep: {} as NormalizedDependencyConfig, drop: {} as NormalizedDependencyConfig },
       sharedMappings: { patterns: null },
       features: { ...makeConfig().features, ignoreUnusedDeps: true },
     });
@@ -1124,7 +1124,7 @@ describe('adapter externals', () => {
     });
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const config = makeConfig({
-      shared: { 'only-dev': {} as NormalizedExternalConfig },
+      shared: { 'only-dev': {} as NormalizedDependencyConfig },
       features: { ...makeConfig().features, ignoreUnusedDeps: true },
     });
     return normalizeFederationOptionsCore(
@@ -1157,8 +1157,8 @@ describe('adapter externals', () => {
       const { navigator } = scanning(io, { 'dev-client': null, kept: null });
       const config = makeConfig({
         shared: {
-          'dev-client': {} as NormalizedExternalConfig,
-          kept: {} as NormalizedExternalConfig,
+          'dev-client': {} as NormalizedDependencyConfig,
+          kept: {} as NormalizedDependencyConfig,
         },
         features: { ...makeConfig().features, ignoreUnusedDeps },
       });
@@ -1322,7 +1322,7 @@ describe('chunk import prefix', () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const { navigator } = scanning(io);
     const config = makeConfig({
-      shared: { rxjs: {} as NormalizedExternalConfig },
+      shared: { rxjs: {} as NormalizedDependencyConfig },
       chunkNames: { ...makeConfig().chunkNames, ...chunkNames },
       features: { ...makeConfig().features, ignoreUnusedDeps: true },
     });

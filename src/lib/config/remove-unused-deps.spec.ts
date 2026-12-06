@@ -5,11 +5,13 @@ import { logger } from '../utils/logger.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { prepareSkipList } from './default-skip-list.js';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
-import type { NormalizedExternalConfig } from '../domain/config/external-config.contract.js';
+import type { NormalizedDependencyConfig } from '../domain/config/dependency-config.contract.js';
 import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
 import { TWO_KEY_ORDERS, TWO_KEYS } from './__test-helpers__/two-keys.js';
 
-const external = (overrides: Partial<NormalizedExternalConfig> = {}): NormalizedExternalConfig => ({
+const external = (
+  overrides: Partial<NormalizedDependencyConfig> = {}
+): NormalizedDependencyConfig => ({
   singleton: false,
   strictVersion: false,
   requiredVersion: 'auto',

@@ -12,9 +12,9 @@ import { withNativeFederation } from './with-native-federation.js';
 import { logger } from '../utils/logger.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 import type {
-  ExternalConfig,
-  NormalizedExternalConfig,
-} from '../domain/config/external-config.contract.js';
+  DependencyConfig,
+  NormalizedDependencyConfig,
+} from '../domain/config/dependency-config.contract.js';
 
 describe('withNativeFederation', () => {
   beforeEach(() => {
@@ -254,7 +254,7 @@ describe('withNativeFederation', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
       const result = withNativeFederation({
-        shared: { rxjs: { build: 'default', chunks: false } as unknown as ExternalConfig },
+        shared: { rxjs: { build: 'default', chunks: false } as unknown as DependencyConfig },
       });
 
       expect(warn).toHaveBeenCalledOnce();
@@ -331,7 +331,13 @@ describe('withNativeFederation', () => {
       strictVersion,
       version,
       pool,
-    }: NormalizedExternalConfig) => ({ requiredVersion, singleton, strictVersion, version, pool });
+    }: NormalizedDependencyConfig) => ({
+      requiredVersion,
+      singleton,
+      strictVersion,
+      version,
+      pool,
+    });
 
     it("gives every entry point the main entry's config, wherever it is listed", () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);

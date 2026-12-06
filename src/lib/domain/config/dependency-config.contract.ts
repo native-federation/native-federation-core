@@ -12,7 +12,7 @@ export interface AutoRequiredOptions {
   range?: 'exact' | '^' | '~' | 'minor' | 'patch';
 }
 
-export interface ExternalConfig {
+export interface DependencyConfig {
   singleton?: boolean;
   strictVersion?: boolean;
   requiredVersion?: string;
@@ -31,7 +31,7 @@ export interface ExternalConfig {
   };
 }
 
-export interface NormalizedExternalConfig {
+export interface NormalizedDependencyConfig {
   singleton: boolean;
   strictVersion: boolean;
   requiredVersion: string;
@@ -40,7 +40,7 @@ export interface NormalizedExternalConfig {
   shareScope?: string;
   pool?: string;
   preload?: true;
-  // Set only when the user set it on an external with a bundle of its own.
+  // Set only when the user set it on a dependency with a bundle of its own.
   chunks?: boolean;
   platform: 'browser' | 'node';
   build: 'default' | 'separate' | 'package' | 'pool';
@@ -51,11 +51,11 @@ export interface NormalizedExternalConfig {
   };
 }
 
-export type SharedExternalsConfig = Record<string, ExternalConfig>;
+export type SharedDependenciesConfig = Record<string, DependencyConfig>;
 
-export type NormalizedSharedExternalsConfig = Record<string, NormalizedExternalConfig>;
+export type NormalizedSharedDependenciesConfig = Record<string, NormalizedDependencyConfig>;
 
-export type ExternalConfigInput = Omit<ExternalConfig, 'requiredVersion'> & {
+export type ExternalConfigInput = Omit<DependencyConfig, 'requiredVersion'> & {
   requiredVersion?: string | AutoRequiredOptions;
 };
 
@@ -63,7 +63,7 @@ export type ShareAllExternalsOptions = ExternalConfigInput;
 
 export type ShareExternalsOptions = Record<string, ExternalConfigInput>;
 
-export type ResolvedExternalConfig = Omit<ExternalConfig, 'includeSecondaries'> & {
+export type ResolvedExternalConfig = Omit<DependencyConfig, 'includeSecondaries'> & {
   includeSecondaries?: boolean;
 };
 
