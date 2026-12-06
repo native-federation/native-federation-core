@@ -1117,8 +1117,10 @@ describe('adapter externals', () => {
     };
     const navigator = async (ctx: ProviderContext): Promise<ModuleNavigator> => ({
       ...(await typescriptFactories(io).navigator(ctx)),
-      imports: file =>
-        edges[file] ? [{ specifier: edges[file], file: null, kind: 'value' as const }] : [],
+      imports: file => {
+        const specifier = edges[file];
+        return specifier ? [{ specifier, file: null, kind: 'value' as const }] : [];
+      },
     });
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const config = makeConfig({
