@@ -61,8 +61,8 @@
 - Reporting an unlisted chunk or an unscannable file like any unresolved import, failing only with
   `features.strictImports` (4.x): both mean the published maps are wrong, which no config can make
   right.
-- `strictImports` off by default (4.x): a config that forgot to share a package built fine and
-  failed in the browser.
+- `strictImports` off by default (4.x): an entry point the bundler left bare but nothing publishes,
+  such as an unpublished subpath of a shared package, built fine and failed in the browser.
 - A strict rebuild that fails (4.x): watch mode stopped on an import the next restart would report
   anyway.
 

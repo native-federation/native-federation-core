@@ -19,14 +19,15 @@
 - The walk stops at an external: it never reads an external's package, nor its source when a
   tsconfig `paths` alias resolves it into the workspace, so a package or mapping that only an
   external imports is not shared. The external itself counts as reached and stays bare.
-- A name that is both shared and external is unsupported. Today it is still published, since the
-  walk reaches it, but the walk does not go past it, so what only it imports is pruned.
 - Imports an adapter adds itself (a dev client, a polyfill) are declared on the adapter and merged
   into the same list, so users do not repeat them.
 - Externals never cover a chunk import (one under the config's `chunkNames.importPrefix`): only
   the owner maps decide those, so a broad wildcard such as `@*` cannot hide an unlisted chunk (see
   [Chunks](chunks.md)).
 - An adapter's own bundles follow the seed-or-check rule in [Build adapter](build-adapter.md).
+- Keeping externals bare is the adapter's job: core sets the list and the rule and does not check
+  the output.
+- Externals apply to script imports only; a CSS `@import` or `url()` is the adapter's to handle.
 
 ## Why
 
@@ -43,11 +44,15 @@
   list with one rule cannot drift.
 - Walking into externals like any other reached package (4.x): it shared what only an external
   imports, for code the host provides.
+- A check that externals stayed bare in the output: it re-checks adapter behaviour the contract
+  already specifies.
 
 ## Limits
 
 - A broad external hides everything under it, including a shared package's entry points, so
   adapter externals should be exact or scoped.
+- A name that is both shared and external is unsupported. Today it is still published, since the
+  walk reaches it, but the walk does not go past it, so what only it imports is pruned.
 
 Enforced by: `src/lib/utils/path-patterns.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/core/characterisation.spec.ts`
