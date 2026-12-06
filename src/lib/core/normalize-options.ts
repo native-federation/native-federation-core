@@ -144,6 +144,8 @@ export async function normalizeFederationOptionsCore(
     federationCache,
   };
 
+  // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
+  const externals = [...new Set([...config.externals, ...(adapter?.externals ?? [])])];
   const nothingShared =
     Object.keys(config.shared).length === 0 && Object.keys(config.sharedMappings).length === 0;
 
@@ -158,7 +160,7 @@ export async function normalizeFederationOptionsCore(
       },
       workspaceRoot,
       options.entryPoints ?? [],
-      [...config.externals, ...(adapter?.externals ?? [])]
+      externals
     );
     config = removeUnusedDeps(getUsedDeps(config), config, {
       io: deps.io,
@@ -204,8 +206,6 @@ export async function normalizeFederationOptionsCore(
   // the adapter's externals merge, so a collision names where the name came from.
   assertNoImportPrefixCollision(resolved, adapter?.externals ?? []);
   if (!adapter?.externals?.length) return { config: resolved, options: normalizedOptions };
-  // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
-  const externals = [...new Set([...resolved.externals, ...adapter.externals])];
   return { config: { ...resolved, externals }, options: normalizedOptions };
 }
 
