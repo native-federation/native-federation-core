@@ -1171,7 +1171,7 @@ describe('adapter externals', () => {
 
       expect(Object.keys(result.shared)).toEqual(['kept']);
       expect(warn).toHaveBeenCalledWith(
-        "'dev-client' is declared in shared but matches the external 'dev-client'; externals win, so it is not built or published."
+        "'dev-client' is declared in shared but matches the external 'dev-client'; externals win, so it is not built or published. Add it to `skip` to silence this."
       );
     }
   );
@@ -1211,7 +1211,7 @@ describe('adapter externals', () => {
 
       expect(Object.keys(entryPoints(result))).toEqual(['@org/ui/card']);
       expect(warn).toHaveBeenCalledWith(
-        "'@org/ui/button' is declared in sharedMappings but matches the external '@org/ui/button'; externals win, so it is not built or published."
+        "'@org/ui/button' is declared in sharedMappings but matches the external '@org/ui/button'; externals win, so it is not built or published. Add it to `skip` to silence this."
       );
     }
   );

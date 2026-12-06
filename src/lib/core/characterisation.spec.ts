@@ -1335,7 +1335,7 @@ describe('characterisation: externals', () => {
     );
     expect(Object.keys(shared)).toEqual([]);
     expect(warnings).toContain(
-      "'both' is declared in shared but matches the external 'both'; externals win, so it is not built or published."
+      "'both' is declared in shared but matches the external 'both'; externals win, so it is not built or published. Add it to `skip` to silence this."
     );
   });
 
@@ -1368,7 +1368,7 @@ describe('characterisation: externals', () => {
       mappings: [],
     });
     expect(warnings).toContain(
-      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published."
+      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. Add it to `skip` to silence this."
     );
   });
 });

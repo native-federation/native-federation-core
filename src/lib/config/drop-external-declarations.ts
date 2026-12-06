@@ -19,7 +19,7 @@ export function dropExternalDeclarations(
           warned.add(name);
           logger.warn(
             `'${name}' is declared in ${field} but matches the external '${external}'; externals ` +
-              'win, so it is not built or published.'
+              'win, so it is not built or published. Add it to `skip` to silence this.'
           );
         }
         return false;

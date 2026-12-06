@@ -21,7 +21,7 @@
   external imports is not shared. The external itself counts as reached and stays bare.
 - Externals win: a name both declared in `shared` or `sharedMappings` and matched by an external
   is not walked, built or published. Normalize drops the declaration before the walk, and again
-  after wildcard mappings expand, and warns once per name.
+  after wildcard mappings expand, and warns once per name; `skip` on the name silences it.
 - Imports an adapter adds itself (a dev client, a polyfill) are declared on the adapter and merged
   into the same list, so users do not repeat them.
 - Externals never cover a chunk import (one under the config's `chunkNames.importPrefix`): only
@@ -57,6 +57,9 @@
 
 - A broad external hides everything under it, including a shared package's entry points, so
   adapter externals should be exact or scoped.
+- A reached external subpath still counts as reaching its package. With `keepAll` on `@org/ds`,
+  an import of only the external `@org/ds/runtime` keeps every entry point of `@org/ds`
+  published, although nothing imports them.
 
 Enforced by: `src/lib/utils/path-patterns.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/config/drop-external-declarations.spec.ts`, `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/core/characterisation.spec.ts`

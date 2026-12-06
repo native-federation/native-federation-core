@@ -19,7 +19,7 @@ describe('dropExternalDeclarations', () => {
 
     expect(Object.keys(result.shared)).toEqual(['rxjs-extra', 'tslib']);
     expect(warn).toHaveBeenCalledWith(
-      "'rxjs/operators' is declared in shared but matches the external 'rxjs'; externals win, so it is not built or published."
+      "'rxjs/operators' is declared in shared but matches the external 'rxjs'; externals win, so it is not built or published. Add it to `skip` to silence this."
     );
     expect(warn).toHaveBeenCalledTimes(2);
   });
@@ -38,7 +38,7 @@ describe('dropExternalDeclarations', () => {
 
     expect(result.sharedMappings).toEqual({ '@other/ui': '/ws/libs/other/index.ts' });
     expect(warn).toHaveBeenCalledWith(
-      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published."
+      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. Add it to `skip` to silence this."
     );
   });
 

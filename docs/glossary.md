@@ -4,9 +4,8 @@
 
 - **External**: a name core does not resolve, because the host or another micro frontend provides
   it at runtime: the config's `externals` plus the adapter's `NFBuildAdapter.externals`. The
-  bundler leaves it bare, core never builds or publishes it, and the walk stops at it. A name
-  also declared in `shared` or `sharedMappings` stays an external: core drops the declaration and
-  warns. See [Externals](architecture/externals.md).
+  bundler leaves it bare, core never builds or publishes it, and the walk stops at it. See
+  [Externals](architecture/externals.md).
 - **Dependency**: a name core resolves, builds and publishes. Either a shared package or a shared
   mapping. The bundler leaves it bare too, since the import map resolves it.
   - **Shared package**: an installed package under `shared`, built in a shared bundle. See
