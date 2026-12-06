@@ -102,7 +102,7 @@ describe('getUsedDependenciesFactoryCore', () => {
   });
 
   // The external itself stays reached: the bundler leaves it bare and the check skips it.
-  it.each([['pkg-a'], ['pkg-*'], ['@other/*', 'pkg-b']])(
+  it.each([['pkg-a'], ['pkg-*'], ['@other/*', 'pkg-b'], ['pkg', 'pkg-b']])(
     'D41: walks into pkg-a only when no external matches it (externals: %s)',
     (external, ...reached) => {
       const deps = makeDeps(
@@ -150,6 +150,39 @@ describe('getUsedDependenciesFactoryCore', () => {
           imports: ['libs/auth/index.ts'],
           rawImports: { 'libs/auth/index.ts': ['@org/auth'] },
           externalLibraries: ['only-sdk'],
+        },
+        'libs/auth/index.ts': {},
+      });
+
+      const used = getUsedDependenciesFactoryCore(
+        deps,
+        '/ws',
+        ['src/main.ts'],
+        externals
+      )({ sharedMappings: { '@org/auth': '/ws/libs/auth/index.ts' } });
+
+      expect([...used.external]).toEqual(external);
+      expect(used.internal).toEqual(internal);
+    }
+  );
+
+  // A pattern such as `*` or `*.js` also matches a relative specifier, which is never an external:
+  // the walk still follows the edge to `src/local.ts`.
+  it.each([
+    [['*'], ['@org/auth', 'only-local'], {}],
+    [['*.js'], ['only-local'], { '@org/auth': '/ws/libs/auth/index.ts' }],
+  ])(
+    'follows a relative import an external pattern matches (externals: %j)',
+    (externals, external, internal) => {
+      const deps = makeDeps({
+        'src/main.ts': {
+          imports: ['src/local.ts'],
+          rawImports: { 'src/local.ts': ['./local.js'] },
+        },
+        'src/local.ts': {
+          imports: ['libs/auth/index.ts'],
+          rawImports: { 'libs/auth/index.ts': ['@org/auth'] },
+          externalLibraries: ['only-local'],
         },
         'libs/auth/index.ts': {},
       });
