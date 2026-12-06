@@ -1319,18 +1319,57 @@ describe('characterisation: externals', () => {
     expect(await aliasedSdk(['@org/shell-sdk'])).toEqual({ shared: [], mappings: [] });
   });
 
-  // Not a rule: an overlap of shared and externals is unsupported, this is what it does today. The
-  // name stays reached, so it is published; the walk no longer goes past it.
-  intended('D41', 'a name both shared and external stays published', async () => {
-    const shared = await sharedWith(
-      ['both'],
-      {
-        'src/main.ts': "import 'both';",
-        ...installed('both', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
-      },
-      ['both', 'only-sdk']
+  // Externals win: the declaration is dropped before the walk, so `both` is neither built nor
+  // published, and the walk does not reach `only-sdk` through it.
+  intended('D41', 'a shared package also external is not published, with a warning', async () => {
+    const { shared, warnings } = projected(
+      await characterise({
+        files: {
+          ...app({ both: '^1.0.0', 'only-sdk': '^1.0.0' }, { 'src/main.ts': "import 'both';" }),
+          ...installed('both', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
+          ...installed('only-sdk', '1.0.0'),
+        },
+        config: exposing(() => shareAll(AUTO), { sharedMappings: [], externals: ['both'] }),
+        read: true,
+      })
     );
-    expect(shared).toEqual(['both']);
+    expect(Object.keys(shared)).toEqual([]);
+    expect(warnings).toContain(
+      "'both' is declared in shared but matches the external 'both'; externals win, so it is not built or published."
+    );
+  });
+
+  intended('D41', 'a mapping a wildcard external also matches is not published', async () => {
+    const { shared, mappings, warnings } = projected(
+      await characterise({
+        files: {
+          ...app(
+            { 'only-sdk': '^1.0.0' },
+            {
+              'tsconfig.json': JSON.stringify({
+                compilerOptions: { paths: { '@org/auth': ['libs/auth/src/index.ts'] } },
+              }),
+              'src/main.ts': "import '@org/auth';",
+            }
+          ),
+          'libs/auth/package.json': JSON.stringify({ name: '@org/auth', version: '1.0.0' }),
+          'libs/auth/src/index.ts': "import 'only-sdk';",
+          ...installed('only-sdk', '1.0.0'),
+        },
+        config: exposing(() => shareAll(AUTO), {
+          sharedMappings: ['@org/auth'],
+          externals: ['@org/*'],
+        }),
+        read: true,
+      })
+    );
+    expect({ shared: Object.keys(shared), mappings: Object.keys(mappings) }).toEqual({
+      shared: [],
+      mappings: [],
+    });
+    expect(warnings).toContain(
+      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published."
+    );
   });
 });
 

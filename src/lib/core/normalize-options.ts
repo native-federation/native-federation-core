@@ -36,6 +36,7 @@ import { resolveSharedMappingsCore } from '../config/mapped-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
 import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
+import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
 
@@ -146,6 +147,8 @@ export async function normalizeFederationOptionsCore(
 
   // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
   const externals = [...new Set([...config.externals, ...(adapter?.externals ?? [])])];
+  const withoutExternals = dropExternalDeclarations(externals);
+  config = withoutExternals(config);
   const nothingShared =
     Object.keys(config.shared).length === 0 && Object.keys(config.sharedMappings).length === 0;
 
@@ -176,6 +179,8 @@ export async function normalizeFederationOptionsCore(
       workspaceRoot,
     });
   }
+  // Expansion can name a mapping an external matches.
+  config = withoutExternals(config);
 
   if (Object.keys(config.sharedMappings).length > 0) {
     federationCache.analysis = await requireProvider(

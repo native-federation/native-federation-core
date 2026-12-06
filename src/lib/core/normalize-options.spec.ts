@@ -1145,6 +1145,75 @@ describe('adapter externals', () => {
     expect(Object.keys(config.shared)).toEqual([]);
   });
 
+  // Externals win: the declaration is dropped before the walk, whether or not pruning runs.
+  it.each([false, true])(
+    'D41: drop a shared declaration they match (ignoreUnusedDeps: %s)',
+    async ignoreUnusedDeps => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      const io = createMemoryIo().setFile(CONFIG_PATH, '');
+      const { navigator } = scanning(io, { 'dev-client': null, kept: null });
+      const config = makeConfig({
+        shared: {
+          'dev-client': {} as NormalizedExternalConfig,
+          kept: {} as NormalizedExternalConfig,
+        },
+        features: { ...makeConfig().features, ignoreUnusedDeps },
+      });
+
+      const { config: result } = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
+        { ...baseOptions, cacheRoot, navigator },
+        adapter(['dev-client'])
+      );
+
+      expect(Object.keys(result.shared)).toEqual(['kept']);
+      expect(warn).toHaveBeenCalledWith(
+        "'dev-client' is declared in shared but matches the external 'dev-client'; externals win, so it is not built or published."
+      );
+    }
+  );
+
+  // An exact external under a wildcard mapping is only known once the wildcard expands on disk.
+  it.each([false, true])(
+    'D41: drop a mapping a wildcard expands into (ignoreUnusedDeps: %s)',
+    async ignoreUnusedDeps => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      const io = withAliases(
+        createMemoryIo()
+          .setFile(CONFIG_PATH, '')
+          .setFile(path.join('/ws', 'libs/ui/button/index.ts'), '')
+          .setFile(path.join('/ws', 'libs/ui/card/index.ts'), ''),
+        { '@org/ui/*': 'libs/ui/*/index.ts' }
+      );
+      const { navigator } = scanning(io);
+      const config = makeConfig({
+        externals: ['@org/ui/button'],
+        sharedMappings: { patterns: null },
+        sharedMappingsConfig: {
+          '@org/ui/*': {
+            singleton: true,
+            strictVersion: true,
+            includeSecondaries: true,
+            resolveGlob: true,
+          },
+        },
+        features: { ...makeConfig().features, ignoreUnusedDeps },
+      });
+
+      const { config: result } = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
+        { ...baseOptions, cacheRoot, navigator }
+      );
+
+      expect(Object.keys(entryPoints(result))).toEqual(['@org/ui/card']);
+      expect(warn).toHaveBeenCalledWith(
+        "'@org/ui/button' is declared in sharedMappings but matches the external '@org/ui/button'; externals win, so it is not built or published."
+      );
+    }
+  );
+
   it('are not reported by the bare import check', async () => {
     const { config } = await normalize(makeConfig(), ['dev-client']);
     const io = createMemoryIo().setFile('/ws/dist/a.js', 'import "dev-client";');
