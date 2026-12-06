@@ -677,7 +677,7 @@ describe('validateBareImports', () => {
     const { config, fedOptions, fedInfo, files } = setup(true);
 
     expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-      /strictImports/
+      /\(features\.strictImports; set it to false to only warn\)\. See the errors above\.$/
     );
     expect(error).toHaveBeenCalledWith(expect.stringContaining('@angular/common/http'));
   });
@@ -797,7 +797,7 @@ describe('validateBareImports', () => {
     expect(() =>
       validateBareImports(config, fedOptions, fedInfo, browser('a.js', 'b.js'), FULL)
     ).toThrow(
-      /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports is on by default; set it to false to only warn\) and 1 file\(s\) could not be scanned\. See the errors above\.$/
+      /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports; set it to false to only warn\) and 1 file\(s\) could not be scanned\. See the errors above\.$/
     );
   });
 
@@ -868,7 +868,7 @@ describe('validateBareImports', () => {
       );
 
       expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports is on by default; set it to false to only warn\) and 1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
+        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports; set it to false to only warn\) and 1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
       );
     });
 

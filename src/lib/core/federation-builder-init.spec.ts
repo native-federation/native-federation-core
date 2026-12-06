@@ -144,7 +144,7 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
       const fb = await federationBuilder.init({ options: options(), adapter });
 
       await expect(fb.build()).rejects.toThrow(
-        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports is on by default/
+        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports; set it to false to only warn\)\. See the errors above\.$/
       );
       expect(error).toHaveBeenCalledWith(expect.stringContaining("'left-pad' will not resolve"));
     });
