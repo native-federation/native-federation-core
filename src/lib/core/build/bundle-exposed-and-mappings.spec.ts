@@ -1898,12 +1898,13 @@ describe('per-bundle options types', () => {
     expectTypeOf<EntryPoint>().not.toHaveProperty('key');
   });
 
-  // Both optional so the deprecated name can stand in; federationBuilder.init requires one.
+  // Both optional so the deprecated name can stand in; setBuildAdapter requires one.
   it('take the shared cache key under either name', () => {
     expectTypeOf<NFBuildAdapter['sharedCacheKey']>().toEqualTypeOf<SharedCacheKey | undefined>();
     expectTypeOf<NFBuildAdapter['externalsCacheKey']>().toEqualTypeOf<
       ExternalsCacheKey | undefined
     >();
+    expectTypeOf<ExternalsCacheKey>().toEqualTypeOf<SharedCacheKey>();
   });
 
   it('keep NFBuildAdapterOptions as an alias', () => {

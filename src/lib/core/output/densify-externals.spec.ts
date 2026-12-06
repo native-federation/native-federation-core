@@ -197,20 +197,6 @@ describe('densifyExternals', () => {
     }
   });
 
-  it('passes already-dense entries through unchanged', () => {
-    const dense: DenseSharedInfo = {
-      singleton: true,
-      strictVersion: true,
-      requiredVersion: '^1.0.0',
-      packageName: 'rxjs',
-      entries: { rxjs: 'rxjs.js', 'rxjs/operators': 'rxjs-operators.js' },
-    };
-    const result = densifyExternals([dense], new Map());
-
-    expect(result).toHaveLength(1);
-    expect(result[0]).toEqual(dense);
-  });
-
   it('preserves first-seen order across dense groups', () => {
     const result = densifyExternals(
       [

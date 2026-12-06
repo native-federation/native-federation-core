@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type {
-  ExternalsCacheKey,
-  NFBuildAdapter,
-  SharedCacheKey,
-} from '../domain/core/build-adapter.contract.js';
+import type { NFBuildAdapter, SharedCacheKey } from '../domain/core/build-adapter.contract.js';
 import type { NFAdapterOptions } from '../domain/core/federation-options.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import type { FederationBuilder } from './federation-builder.js';
@@ -81,7 +77,7 @@ describe('federationBuilder.init', () => {
     expect(normalizeFederationOptions).toHaveBeenLastCalledWith(options, withExternals);
   });
 
-  it('resolves to the builder, with config, options and externals set', async () => {
+  it('resolves to the builder, with config, options and bareImports set', async () => {
     const { federationBuilder } = await import('./federation-builder.js');
     const { normalizeFederationOptions } = await import('./normalize-options.js');
 
@@ -101,7 +97,7 @@ describe('federationBuilder.init', () => {
     expectTypeOf(federationBuilder.init).returns.resolves.toEqualTypeOf<FederationBuilder>();
   });
 
-  // Both keys are optional members so the deprecated name can stand in; init enforces one.
+  // Both keys are optional so the deprecated name can stand in; setBuildAdapter enforces one.
   describe('cache key', () => {
     const { sharedCacheKey: _key, ...keyless } = adapter;
 
@@ -131,20 +127,19 @@ describe('federationBuilder.init', () => {
       expect(normalizeFederationOptions).not.toHaveBeenCalled();
     });
 
-    // The Angular adapter declares its type this way.
+    // An adapter type may extend it as an interface.
     it('lets an adapter type extend NFBuildAdapter as an interface', () => {
       interface ExtendedAdapter extends NFBuildAdapter {
         readonly sharedCacheKey: SharedCacheKey;
         readonly extra: string;
       }
       expectTypeOf<ExtendedAdapter>().toExtend<NFBuildAdapter>();
-      expectTypeOf<ExternalsCacheKey>().toEqualTypeOf<SharedCacheKey>();
     });
   });
 });
 
 // A second init normalizes into a fresh FederationCache. Rebuilding on it publishes no shared
-// externals (nothing is marked modified, so the shared bundles never run) and skips setup(), so a
+// packages (nothing is marked modified, so the shared bundles never run) and skips setup(), so a
 // fresh adapter fails and the same adapter rebuilds its old context.
 describe('federationBuilder after a second init', () => {
   beforeEach(() => {

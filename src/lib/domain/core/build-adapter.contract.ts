@@ -17,7 +17,7 @@ export type ExternalsCacheKey = SharedCacheKey;
 
 export interface NFBuildAdapter {
   // Read before setup(), so it must be known when the adapter is created (core#152). Optional only
-  // so the deprecated name can stand in: `init` throws when neither is set.
+  // so the deprecated name can stand in: `setBuildAdapter` throws when neither is set.
   readonly sharedCacheKey?: SharedCacheKey;
   /** @deprecated Renamed to `sharedCacheKey`. */
   readonly externalsCacheKey?: SharedCacheKey;

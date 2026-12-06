@@ -54,7 +54,8 @@ export function dependencyClosureCore(
   return names;
 }
 
-// Core cannot see what the bundler inlined, so a new bare import the entries can reach is a miss.
+// Core cannot see what the bundler inlined, so a name newly in `bareImports` that the entries can
+// reach is a miss.
 export function staleCacheReason(
   metadata: CacheMetadata,
   bareImports: readonly string[],

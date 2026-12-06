@@ -21,9 +21,10 @@
   polyfill). Both are externals in one list (see [Externals](externals.md)).
 - `const fb = await federationBuilder.init({ options, adapter })` is the way to start core; `init`
   adds the adapter's `externals` to the config's externals and resolves to the builder, whose
-  `config` and `options` hold what was normalized and `bareImports` the names every bundle leaves
-  bare. `fb.build()` runs a full build
-  first after every `init`, and rebuilds what changed after that.
+  `config` and `options` hold what was normalized and `bareImports` the names the bundler leaves
+  bare (each bundle's `NFBundleOptions.bareImports` adjusts it; see the
+  [glossary](../glossary.md)). `fb.build()` runs a full build first after every `init`, and
+  rebuilds what changed after that.
 - Core plans the bundles (what is shared, mapped and exposed) and post-processes what comes out:
   import rewriting, content naming, integrity, `remoteEntry.json`. An `NFBuildAdapter` does the
   bundling.
@@ -50,7 +51,8 @@
   bytes of a shared bundle (see [Shared cache](shared-cache.md)). The deprecated
   `externalsCacheKey` still works in its place; core reads `sharedCacheKey`, else
   `externalsCacheKey`. Both are optional members, so `NFBuildAdapter` stays an interface an
-  adapter type can extend; `init` throws, naming `sharedCacheKey`, when neither is set.
+  adapter type can extend; `setBuildAdapter`, which `init` calls first, throws, naming
+  `sharedCacheKey`, when neither is set.
 - Core owns its cache. The adapter passes the folder as `cacheRoot` and never a cache object; core
   keeps its files under `<cacheRoot>/<name>` and may empty that folder. An adapter keeps its own
   compiler caches in a folder it names outside it (see [Shared cache](shared-cache.md)).
@@ -121,8 +123,9 @@
 - A plain-JS adapter that still reads a removed `NFBundleOptions` field (`hash` among them) gets
   `undefined`; only the types catch it. One that still reads `external` gets `undefined` and
   inlines every shared package, without an error.
-- The types do not require a cache key, since either name may carry it; only `init` catches an
-  adapter that sets neither. A bundle built without `init` keys by core's inputs alone.
+- The types do not require a cache key, since either name may carry it; only `setBuildAdapter`
+  catches an adapter that sets neither. A bundle built without a registered adapter keys by
+  core's inputs alone.
 - Core cannot tell whether `inputs` is complete: a file a plugin reads on the side and leaves out
   is not watched.
 - Until core takes an adapter's checked outputs, a bundle the adapter builds after `fb.build()`

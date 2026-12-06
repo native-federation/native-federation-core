@@ -4,6 +4,12 @@ import { logger } from '../../utils/logger.js';
 let _buildAdapter: NFBuildAdapter | null = null;
 
 export function setBuildAdapter(buildAdapter: NFBuildAdapter): void {
+  if (!buildAdapter.sharedCacheKey && !buildAdapter.externalsCacheKey) {
+    throw new Error(
+      'The build adapter must implement sharedCacheKey. Update the adapter to a version built ' +
+        'for this core.'
+    );
+  }
   _buildAdapter = buildAdapter;
 }
 

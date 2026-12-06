@@ -1068,14 +1068,20 @@ describe('alias lookup', () => {
 // normalizes itself passes its adapter as the second argument.
 describe('adapter externals', () => {
   const adapter = (externals: string[]) =>
-    ({ externals, setup: vi.fn(), build: vi.fn(), dispose: vi.fn() }) as unknown as NFBuildAdapter;
+    ({
+      sharedCacheKey: { adapter: 'fake' },
+      externals,
+      setup: vi.fn(),
+      build: vi.fn(),
+      dispose: vi.fn(),
+    }) as unknown as NFBuildAdapter;
   const tempDirs: string[] = [];
 
   afterEach(() => {
     useWorkspace('');
     usePackageJson(undefined);
     vi.restoreAllMocks();
-    setBuildAdapter(null as unknown as NFBuildAdapter);
+    setBuildAdapter(adapter([]));
     for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
 

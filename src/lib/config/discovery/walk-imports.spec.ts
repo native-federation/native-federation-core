@@ -39,11 +39,11 @@ describe('the package scan', () => {
     const io = createMemoryIo().setFile(
       f('entry.ts'),
       `const load = () => import('@angular/animations/browser');
-       const tpl = () => import(\`lazy-external\`);`
+       const tpl = () => import(\`lazy-dep\`);`
     );
     expect(reachedImportsCore(io, f('entry.ts')).sort()).toEqual([
       '@angular/animations/browser',
-      'lazy-external',
+      'lazy-dep',
     ]);
   });
 
