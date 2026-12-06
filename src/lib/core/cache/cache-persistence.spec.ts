@@ -10,6 +10,7 @@ import {
   getFilename,
   prepareCacheCore,
   type CacheMetadata,
+  type FeatureFlags,
 } from './cache-persistence.js';
 import { bundleSharedCore } from '../build/bundle-shared.js';
 import { createFakeBuildAdapter } from '../build/__test-helpers__/fake-build-adapter.js';
@@ -86,6 +87,23 @@ describe('getChecksumCore', () => {
         getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', { ...flags, [flag]: true })
       ).not.toBe(allOff);
     }
+  });
+
+  // strictImports only decides whether the output check throws, after the shared bundles are built.
+  it('leaves the checksum unchanged when strictImports toggles, while a bundle flag still keys', () => {
+    const base = { react: ext('18') };
+    const at = (flags: FeatureFlags) =>
+      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', flags);
+
+    expect(at({ ignoreUnusedDeps: true, strictImports: true })).toBe(
+      at({ ignoreUnusedDeps: true, strictImports: false })
+    );
+    expect(at({ ignoreUnusedDeps: true })).toBe(
+      at({ ignoreUnusedDeps: true, strictImports: true })
+    );
+    expect(at({ ignoreUnusedDeps: false, strictImports: true })).not.toBe(
+      at({ ignoreUnusedDeps: true, strictImports: true })
+    );
   });
 
   // A flag present-and-false must not hash like a flag absent: adding a flag to the contract has
