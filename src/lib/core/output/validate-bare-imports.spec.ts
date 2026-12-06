@@ -138,7 +138,7 @@ describe('findUnresolvedImportsCore', () => {
     );
   });
 
-  // core#168 case 2: a skipped secondary stays external because its root is shared.
+  // core#168 case 2: a skipped secondary stays bare because its root is shared.
   it('names the skip list when a skipped secondary is still imported', () => {
     const io = createMemoryIo().setFile(
       out('_angular_platform_browser.js'),
@@ -260,9 +260,9 @@ describe('findUnresolvedImportsCore', () => {
   });
 
   // A documented limitation (AGENTS.md, "Unresolvable bare imports"): only ESM imports are read.
-  // A bundler's require shim keeps a CommonJS require of an external as a call the lexer never
+  // A bundler's require shim keeps a CommonJS require of a bare import as a call the lexer never
   // sees, so this pins it: reporting it has to be a deliberate change.
-  it('does not report a CommonJS require of an external', () => {
+  it('does not report a CommonJS require of a bare import', () => {
     const bundle =
       'var e=__require("@angular/common/testing");import"@angular/common";export{e as a};';
     const io = createMemoryIo().setFile(out('main.js'), bundle);

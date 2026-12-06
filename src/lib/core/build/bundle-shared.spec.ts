@@ -448,14 +448,18 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         .setFile('/ws/node_modules/baz/package.json', '{"version":"1.0.0"}');
       const repo = createPackageJsonRepository(mem);
       const fedOptions = makeFedOptions();
-      const run = (planExternals: string[], userExternals: string[] = [], body = 'export {};') => {
+      const run = (
+        planBareImports: string[],
+        userExternals: string[] = [],
+        body = 'export {};'
+      ) => {
         const adapter = createFakeBuildAdapter({ io: mem, contents: () => body });
         return bundleSharedCore(
           { io: mem, repo, adapter },
           sharedBundles,
           { ...makeConfig(), externals: userExternals },
           fedOptions,
-          planExternals,
+          planBareImports,
           SEPARATE
         ).then(() => adapter.calls.setup.length);
       };
@@ -638,10 +642,10 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       { ...BUILD_OPTIONS, platform }
     );
 
-    const external = adapter.calls.setup[0]!.options.external;
-    expect(external).toContain('rxjs');
+    const bareImports = adapter.calls.setup[0]!.options.bareImports;
+    expect(bareImports).toContain('rxjs');
     for (const builtIn of ['fs', 'node:fs', 'path', 'node:path']) {
-      expect(external.includes(builtIn)).toBe(builtIns);
+      expect(bareImports.includes(builtIn)).toBe(builtIns);
     }
   });
 

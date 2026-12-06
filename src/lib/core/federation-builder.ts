@@ -6,7 +6,7 @@ import type {
   NFAdapterOptions,
   NormalizedFederationOptions,
 } from '../domain/core/federation-options.contract.js';
-import { getExternals } from './build/get-externals.js';
+import { getBareImports } from './build/get-bare-imports.js';
 import { normalizeFederationOptions } from './normalize-options.js';
 import type {
   MappingImportResolver,
@@ -36,12 +36,12 @@ export interface FederationBuilder {
   // What the mapping and exposed bundles' latest builds read: feed it to the watcher.
   readonly inputs: string[];
   readonly adapterData: Record<string, unknown> | undefined;
-  readonly externals: string[];
+  readonly bareImports: string[];
   readonly config: NormalizedFederationConfig;
   readonly options: NormalizedFederationOptions;
 }
 
-let externals: string[] = [];
+let bareImports: string[] = [];
 let config: NormalizedFederationConfig;
 let options: NormalizedFederationOptions;
 let fedInfo: FederationInfo;
@@ -55,20 +55,20 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
   options = normalized.options;
   config = normalized.config;
 
-  externals = getExternals(config);
+  bareImports = getBareImports(config);
   return federationBuilder;
 }
 
 const build: FederationBuilder['build'] = async (opts = {}) => {
   if (builtCache !== options.federationCache) {
     const cache = options.federationCache;
-    fedInfo = await buildForFederation(config, options, externals, opts.signal);
+    fedInfo = await buildForFederation(config, options, bareImports, opts.signal);
     builtCache = cache;
   } else {
     fedInfo = await rebuildForFederation(
       config,
       options,
-      externals,
+      bareImports,
       opts.modifiedFiles ?? [],
       opts.signal
     );
@@ -101,8 +101,8 @@ export const federationBuilder: FederationBuilder = {
   get adapterData(): Record<string, unknown> | undefined {
     return options?.federationCache.adapterData;
   },
-  get externals(): string[] {
-    return externals;
+  get bareImports(): string[] {
+    return bareImports;
   },
   get config(): NormalizedFederationConfig {
     return config;

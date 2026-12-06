@@ -17,11 +17,11 @@ import { sharedPackageJsonRepository } from '../../utils/package/package-info.js
 export async function rebuildForFederation(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  externals: string[],
+  bareImports: string[],
   modifiedFiles: string[],
   signal?: AbortSignal
 ): Promise<FederationInfo> {
-  await rebuildAffectedExternals(config, fedOptions, externals, modifiedFiles, signal);
+  await rebuildAffectedExternals(config, fedOptions, bareImports, modifiedFiles, signal);
 
   logger.info(`Re-bundling all internal libraries and exposed modules..'`);
   const start = process.hrtime();
@@ -29,7 +29,7 @@ export async function rebuildForFederation(
   const artifactInfo = await bundleExposedAndMappings(
     config,
     fedOptions,
-    externals,
+    bareImports,
     modifiedFiles,
     signal
   );
@@ -49,7 +49,7 @@ export async function rebuildForFederation(
 export async function rebuildAffectedExternals(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  externals: string[],
+  bareImports: string[],
   modifiedFiles: string[],
   signal?: AbortSignal,
   io: IoPort = nodeIo,
@@ -60,7 +60,7 @@ export async function rebuildAffectedExternals(
   const incomplete = federationCache.sharedRunIncomplete === true;
   if (modifiedFiles.length === 0 && !incomplete) return;
 
-  const plans = planSharedBundles(config, externals);
+  const plans = planSharedBundles(config, bareImports);
   if (plans.length === 0) return;
 
   const dirs = resolveSharedPackageDirs(config, fedOptions, io, repo);

@@ -82,7 +82,7 @@ describe('federationBuilder.init', () => {
     const normalized = await vi.mocked(normalizeFederationOptions).mock.results.at(-1)!.value;
     expect(fb.config).toBe(normalized.config);
     expect(fb.options).toBe(normalized.options);
-    expect(fb.externals).toEqual([]);
+    expect(fb.bareImports).toEqual([]);
   });
 
   // Enforced by `pnpm typecheck`: init's return type must emit in the declarations.

@@ -1861,14 +1861,14 @@ describe('per-bundle options types', () => {
     expectTypeOf<keyof NFBundleOptions>().toEqualTypeOf<
       | 'kind'
       | 'entryPoints'
-      | 'external'
+      | 'bareImports'
       | 'resolveMappingImport'
       | 'outdir'
       | 'chunks'
       | 'platform'
     >();
     expectTypeOf<keyof EntryPoint>().toEqualTypeOf<'fileName' | 'outName'>();
-    expectTypeOf<NFBundleOptions['external']>().toEqualTypeOf<readonly string[]>();
+    expectTypeOf<NFBundleOptions['bareImports']>().toEqualTypeOf<readonly string[]>();
     expectTypeOf<NFBundleOptions['platform']>().toEqualTypeOf<'browser' | 'node' | undefined>();
     expectTypeOf<Parameters<NFBuildAdapter['setup']>[1]>().toEqualTypeOf<NFBundleOptions>();
   });
@@ -1909,7 +1909,7 @@ describe('per-bundle options types', () => {
     const options: NFBundleOptions = {
       kind: 'shared',
       entryPoints: [],
-      external: [],
+      bareImports: [],
       outdir: '/out',
       // @ts-expect-error The mapping resolver replaces the mapped paths.
       mappedPaths: {},

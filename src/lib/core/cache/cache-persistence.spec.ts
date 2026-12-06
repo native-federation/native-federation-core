@@ -411,7 +411,7 @@ describe('getChecksum parity with bundleShared', () => {
         strictImports: false,
       },
     };
-    const externals = ['foo', 'rxjs', 'host-sdk'];
+    const bareImports = ['foo', 'rxjs', 'host-sdk'];
 
     await bundleSharedCore(
       { io: mem, repo: createPackageJsonRepository(mem), adapter },
@@ -425,7 +425,7 @@ describe('getChecksum parity with bundleShared', () => {
         federationCache: { externals: [], cachePath: '/cache' },
         entryPoints: [],
       },
-      externals,
+      bareImports,
       { platform: 'browser', bundleName: 'browser-shared', chunks: true }
     );
 

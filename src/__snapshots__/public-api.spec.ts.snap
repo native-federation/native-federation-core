@@ -64,7 +64,7 @@ exports[`public API > exports exactly the snapshotted names from each entry poin
     "buildForFederation: value",
     "bundleExposedAndMappings: value",
     "federationBuilder: value",
-    "getExternals: value",
+    "getBareImports: value",
     "normalizeFederationOptions: value",
     "rebuildForFederation: value",
     "setBuildAdapter: value",

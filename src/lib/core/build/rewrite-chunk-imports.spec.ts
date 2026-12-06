@@ -46,7 +46,7 @@ describe('rewriteChunkImportsCore', () => {
     expect(rewrite(source)).toBe(source);
   });
 
-  // A wildcard external (`*.css`, `*/local.js`) keeps these; no import map maps them.
+  // A wildcard in `bareImports` (`*.css`, `*/local.js`) keeps these; no import map maps them.
   it.each([
     ['a non-script import', `import './styles.css';`],
     ['a script the adapter did not report', `import './local.js';`],
@@ -55,7 +55,7 @@ describe('rewriteChunkImportsCore', () => {
     expect(rewrite(source)).toBe(source);
   });
 
-  it('leaves bare/external specifiers untouched', () => {
+  it('leaves bare specifiers untouched', () => {
     const out = rewrite(`import 'react';`);
     expect(out).toContain("'react'");
     expect(out).not.toContain('@nf-internal');

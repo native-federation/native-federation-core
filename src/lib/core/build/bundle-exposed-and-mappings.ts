@@ -43,7 +43,7 @@ type KeyedEntryPoint = EntryPoint & { key: string };
 export async function bundleExposedAndMappings(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  externals: string[],
+  bareImports: string[],
   modifiedFiles?: string[],
   signal?: AbortSignal
 ): Promise<ArtifactInfo> {
@@ -51,7 +51,7 @@ export async function bundleExposedAndMappings(
     { adapter: getBuildAdapter(), io: nodeIo },
     config,
     fedOptions,
-    externals,
+    bareImports,
     modifiedFiles,
     signal
   );
@@ -61,7 +61,7 @@ export async function bundleExposedAndMappingsCore(
   deps: { adapter: NFBuildAdapter; io?: IoPort },
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  externals: string[],
+  bareImports: string[],
   modifiedFiles?: string[],
   signal?: AbortSignal
 ): Promise<ArtifactInfo> {
@@ -113,7 +113,7 @@ export async function bundleExposedAndMappingsCore(
         await deps.adapter.setup(bundleName, {
           kind,
           entryPoints: adapterEntryPoints(entryPoints),
-          external: externals,
+          bareImports,
           resolveMappingImport,
           outdir: resolveOutputPath(fedOptions),
           chunks,

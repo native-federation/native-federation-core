@@ -13,7 +13,7 @@ import { prepareCache } from '../cache/cache-persistence.js';
 export async function buildForFederation(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  externals: string[],
+  bareImports: string[],
   signal?: AbortSignal
 ): Promise<FederationInfo> {
   // 1. Setup
@@ -23,7 +23,12 @@ export async function buildForFederation(
   prepareCache(fedOptions.federationCache.cachePath);
 
   // 2. Externals
-  await executeSharedBundlePlans(planSharedBundles(config, externals), config, fedOptions, signal);
+  await executeSharedBundlePlans(
+    planSharedBundles(config, bareImports),
+    config,
+    fedOptions,
+    signal
+  );
 
   // 2. Shared mappings and exposed modules
   const start = process.hrtime();
@@ -31,7 +36,7 @@ export async function buildForFederation(
   const artifactInfo = await bundleExposedAndMappings(
     config,
     fedOptions,
-    externals,
+    bareImports,
     undefined,
     signal
   );
@@ -55,7 +60,7 @@ export async function executeSharedBundlePlans(
   signal?: AbortSignal
 ): Promise<void> {
   const runPlan = (plan: SharedBundlePlan) =>
-    bundleShared(plan.entries, config, fedOptions, plan.externals, {
+    bundleShared(plan.entries, config, fedOptions, plan.bareImports, {
       platform: plan.platform,
       bundleName: plan.bundleName,
       chunks: plan.chunks,

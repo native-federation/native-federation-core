@@ -22,7 +22,7 @@ const IMPORTABLE_EXTENSIONS = new Set(['mjs', 'js', 'mts', 'ts', 'jsx', 'tsx', '
 const MAX_LISTED = 5;
 
 /**
- * A mapped path is advertised under its import specifier and marked external, so the specifier
+ * A mapped path is advertised under its import specifier and kept bare, so the specifier
  * has to be one a browser import map can resolve. Only barrel-shaped specifiers are: a dot in
  * the last segment breaks resolution, see https://github.com/vitejs/vite/issues/21036.
  */

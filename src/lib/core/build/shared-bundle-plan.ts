@@ -7,7 +7,7 @@ export interface SharedBundlePlan {
   platform: 'browser' | 'node';
   chunks: boolean;
   entries: Record<string, NormalizedExternalConfig>;
-  externals: string[];
+  bareImports: string[];
   keys: string[];
   kind: 'shared' | 'separate';
 }
@@ -48,7 +48,7 @@ interface SeparateGroup {
 function planSeparate(
   separate: Record<string, NormalizedExternalConfig>,
   platform: 'browser' | 'node',
-  externals: string[],
+  bareImports: string[],
   globalChunks: boolean
 ): SharedBundlePlan[] {
   const grouped: Record<string, SeparateGroup> = {};
@@ -68,10 +68,10 @@ function planSeparate(
     entries,
     // The package and its own subpaths are what this bundle builds; 'react-dom' is not 'react's.
     // A pool keeps them all, like the combined bundle.
-    externals:
+    bareImports:
       ownPackage === undefined
-        ? externals
-        : externals.filter(e => e !== ownPackage && !e.startsWith(ownPackage + '/')),
+        ? bareImports
+        : bareImports.filter(e => e !== ownPackage && !e.startsWith(ownPackage + '/')),
     keys: Object.keys(entries),
     kind: 'separate',
   }));
@@ -81,7 +81,7 @@ function planSeparate(
  *  build and the watch rebuild so both target the same cache entries. */
 export function planSharedBundles(
   config: NormalizedFederationConfig,
-  externals: string[]
+  bareImports: string[]
 ): SharedBundlePlan[] {
   const { sharedBrowser, sharedServer, separateBrowser, separateServer } = splitShared(
     config.shared
@@ -95,7 +95,7 @@ export function planSharedBundles(
       platform: 'browser',
       chunks: config.chunks,
       entries: sharedBrowser,
-      externals,
+      bareImports,
       keys: Object.keys(sharedBrowser),
       kind: 'shared',
     });
@@ -106,14 +106,14 @@ export function planSharedBundles(
       platform: 'node',
       chunks: config.chunks,
       entries: sharedServer,
-      externals,
+      bareImports,
       keys: Object.keys(sharedServer),
       kind: 'shared',
     });
   }
 
-  plans.push(...planSeparate(separateBrowser, 'browser', externals, config.chunks));
-  plans.push(...planSeparate(separateServer, 'node', externals, config.chunks));
+  plans.push(...planSeparate(separateBrowser, 'browser', bareImports, config.chunks));
+  plans.push(...planSeparate(separateServer, 'node', bareImports, config.chunks));
 
   return plans;
 }

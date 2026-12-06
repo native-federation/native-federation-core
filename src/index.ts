@@ -6,7 +6,7 @@ export {
   /** @deprecated A step of `buildForFederation`/`rebuildForFederation`; removed from the API in v5. */
   bundleExposedAndMappings,
 } from './lib/core/build/bundle-exposed-and-mappings.js';
-export { getExternals } from './lib/core/build/get-externals.js';
+export { getBareImports } from './lib/core/build/get-bare-imports.js';
 export { normalizeFederationOptions } from './lib/core/normalize-options.js';
 export {
   /** @deprecated `buildForFederation` writes remoteEntry.json; removed from the API in v5. */

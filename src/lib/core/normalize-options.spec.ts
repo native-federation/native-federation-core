@@ -9,7 +9,7 @@ import {
 import { typescriptFactories } from '../typescript/__test-helpers__/typescript-providers.js';
 import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
 import { setBuildAdapter } from './build/build-adapter.js';
-import { getExternals } from './build/get-externals.js';
+import { getBareImports } from './build/get-bare-imports.js';
 import { findUnresolvedImportsCore } from './output/validate-bare-imports.js';
 import type {
   NFBuildAdapter,
@@ -1090,12 +1090,12 @@ describe('adapter externals', () => {
     );
   }
 
-  // getExternals is the one list every bundle's `external` and the bare import check start from.
-  it('reach getExternals, and so every bundle and the bare import check', async () => {
+  // getBareImports is the one list every bundle's `bareImports` and the bare import check start from.
+  it('reach getBareImports, and so every bundle and the bare import check', async () => {
     const { config } = await normalize(makeConfig({ externals: ['host-sdk'] }), ['dev-client']);
 
     expect(config.externals).toEqual(['host-sdk', 'dev-client']);
-    expect(getExternals(config)).toContain('dev-client');
+    expect(getBareImports(config)).toContain('dev-client');
   });
 
   // The exposed entry imports `dev-client`, whose package imports `only-dev`; only `only-dev` is

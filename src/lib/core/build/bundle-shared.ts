@@ -57,7 +57,7 @@ export async function bundleShared(
   sharedBundles: Record<string, NormalizedExternalConfig>,
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  externals: string[],
+  bareImports: string[],
   buildOptions: { platform: 'browser' | 'node'; bundleName: string; chunks: boolean }
 ): Promise<SharedBundleResult> {
   const requireFromWorkspace = createRequire(path.join(fedOptions.workspaceRoot, 'index.js'));
@@ -71,7 +71,7 @@ export async function bundleShared(
     sharedBundles,
     config,
     fedOptions,
-    externals,
+    bareImports,
     buildOptions
   );
 }
@@ -93,7 +93,7 @@ export async function bundleSharedCore(
   sharedBundles: Record<string, NormalizedExternalConfig>,
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  externals: string[],
+  bareImports: string[],
   buildOptions: { platform: 'browser' | 'node'; bundleName: string; chunks: boolean }
 ): Promise<SharedBundleResult> {
   const builderPackageJson = readBuilderPackageJson(deps.io, fileURLToPath(import.meta.url));
@@ -123,7 +123,7 @@ export async function bundleSharedCore(
     contentSignals,
     resolvedVersions,
     deps.adapter.externalsCacheKey,
-    externals.filter(e => config.externals.includes(e)),
+    bareImports.filter(e => config.externals.includes(e)),
     buildOptions.chunks
   );
 
@@ -134,10 +134,10 @@ export async function bundleSharedCore(
     fedOptions.dev
   );
 
-  const external = sharedBundleExternals(
+  const builtBareImports = sharedBundleExternals(
     buildOptions.platform,
     config.features.ignoreUnusedDeps,
-    externals
+    bareImports
   );
 
   const cacheMetadata = bundleCache.getMetadata(checksum);
@@ -145,7 +145,7 @@ export async function bundleSharedCore(
     cacheMetadata &&
     staleCacheReason(
       cacheMetadata,
-      external,
+      builtBareImports,
       () => dependencyClosureCore(deps.io, Object.keys(sharedBundles), folder, deps.repo),
       !!deps.adapter.cacheData
     );
@@ -211,7 +211,7 @@ export async function bundleSharedCore(
     deps.adapter.setup(buildOptions.bundleName, {
       kind: 'shared',
       entryPoints: adapterEntryPoints(entryPoints),
-      external,
+      bareImports: builtBareImports,
       outdir: bundleCache.dir,
       chunks: buildOptions.chunks,
       platform: buildOptions.platform,
@@ -277,8 +277,13 @@ export async function bundleSharedCore(
     externals: result,
     files: persistedFiles,
     integrity,
-    builtExternals: external,
-    externalImports: externalImportsCore(deps.io, bundleCache.dir, persistedFiles, external),
+    builtExternals: builtBareImports,
+    externalImports: externalImportsCore(
+      deps.io,
+      bundleCache.dir,
+      persistedFiles,
+      builtBareImports
+    ),
     adapterData,
   };
   bundleCache.persist(metadata);

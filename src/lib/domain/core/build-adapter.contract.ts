@@ -65,7 +65,7 @@ export interface NFBundleOptions {
   // Sorted by outName: the order decides how shared code is split into chunks.
   entryPoints: EntryPoint[];
   // Read as matchesExternal does, relative imports too; a match stays as written, never resolved.
-  external: readonly string[];
+  bareImports: readonly string[];
   // Mapping and exposed bundles, when the config maps anything. Keep the function for the life of
   // the context: core starts its session anew at the start of every run.
   resolveMappingImport?: MappingImportResolver;

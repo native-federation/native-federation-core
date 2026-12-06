@@ -125,7 +125,7 @@ function toFindings({ unresolved, dangling, unparsable }: BareImportScan): Findi
 }
 
 // The import map only has exact keys, so a subpath of a shared package resolves only when it is
-// declared itself — whatever the bundler was told to keep external.
+// declared itself — whatever the bundler was told to keep bare.
 export function findUnresolvedImportsCore(
   io: FileReaderPort,
   outputDir: string,

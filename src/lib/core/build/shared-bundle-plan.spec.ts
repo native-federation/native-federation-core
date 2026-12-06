@@ -40,7 +40,7 @@ describe('planSharedBundles', () => {
     expect(plans.every(p => p.kind === 'shared')).toBe(true);
   });
 
-  it('gives each separate package its own bundle and trims its own externals', () => {
+  it('gives each separate package its own bundle and trims its own bare imports', () => {
     const plans = planSharedBundles(
       config({
         '@scope/lib': ext({ platform: 'browser', build: 'separate' }),
@@ -51,26 +51,26 @@ describe('planSharedBundles', () => {
     expect(plans).toHaveLength(1);
     expect(plans[0]!.bundleName).toBe('browser-scope_lib');
     expect(plans[0]!.kind).toBe('separate');
-    expect(plans[0]!.externals).toEqual(['other']);
+    expect(plans[0]!.bareImports).toEqual(['other']);
   });
 
-  it('keeps a package that only shares a name prefix external', () => {
+  it('keeps a package that only shares a name prefix bare', () => {
     const plans = planSharedBundles(
       config({ react: ext({ platform: 'browser', build: 'package' }) }),
       ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client']
     );
 
-    expect(plans[0]!.externals).toEqual(['react-dom', 'react-dom/client']);
+    expect(plans[0]!.bareImports).toEqual(['react-dom', 'react-dom/client']);
   });
 
-  // A wildcard external is not this package's own entry point, so it stays, like 'react-dom'.
-  it('keeps a wildcard external that only starts with the package name', () => {
+  // A wildcard is not this package's own entry point, so it stays, like 'react-dom'.
+  it('keeps a wildcard that only starts with the package name', () => {
     const plans = planSharedBundles(
       config({ react: ext({ platform: 'browser', build: 'package' }) }),
       ['react', 'react*']
     );
 
-    expect(plans[0]!.externals).toEqual(['react*']);
+    expect(plans[0]!.bareImports).toEqual(['react*']);
   });
 
   // core#249: unshared deps that pool members both import are split out once, not inlined per member.
@@ -103,14 +103,14 @@ describe('planSharedBundles', () => {
 
     // Like the combined bundle: members stay bare to each other and to their own subpaths, so a
     // member imported from elsewhere is still served through the import map.
-    it('keeps the full externals list', () => {
-      const externals = ['libA', 'libA/sub', 'libB', 'other'];
+    it('keeps the full bare import list', () => {
+      const bareImports = ['libA', 'libA/sub', 'libB', 'other'];
       const plans = planSharedBundles(
         config({ libA: pooled('p1'), 'libA/sub': pooled('p1'), libB: pooled('p1') }),
-        externals
+        bareImports
       );
 
-      expect(plans[0]!.externals).toEqual(externals);
+      expect(plans[0]!.bareImports).toEqual(bareImports);
     });
 
     it('does not collide with a package whose name starts with pool-', () => {
