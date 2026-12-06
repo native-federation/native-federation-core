@@ -48,6 +48,12 @@ let fedInfo: FederationInfo;
 let builtCache: FederationCache | undefined;
 
 async function init(params: BuildHelperParams): Promise<FederationBuilder> {
+  if (!params.adapter.sharedCacheKey && !params.adapter.externalsCacheKey) {
+    throw new Error(
+      'The build adapter must implement sharedCacheKey. Update the adapter to a version built ' +
+        'for this core.'
+    );
+  }
   const normalized = await normalizeFederationOptions(params.options, params.adapter);
 
   setBuildAdapter(params.adapter);
