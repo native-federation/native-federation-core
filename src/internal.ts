@@ -32,4 +32,4 @@ export { linkedSharedDirs, sharedMappingDirs } from './lib/core/build/resolve-sh
 // must not hand-roll the prefix check with path.sep.
 export { isUnderDir, isUnderAnyDir } from './lib/utils/path-patterns.js';
 // For an adapter whose bundler does not read `bareImports` the way core does.
-export { matchesExternal } from './lib/utils/path-patterns.js';
+export { matchesName } from './lib/utils/path-patterns.js';

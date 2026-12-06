@@ -11,7 +11,7 @@ import { isInSkipList } from '../../config/default-skip-list.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { readImports } from '../../utils/bare-specifier.js';
-import { matchesExternal } from '../../utils/path-patterns.js';
+import { matchesName } from '../../utils/path-patterns.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 import { formatList } from '../../utils/format-list.js';
@@ -165,7 +165,7 @@ export function findUnresolvedImportsCore(
       if (declared.has(specifier)) continue;
       // Only the owner maps decide a chunk import; see docs/architecture/published-imports.md.
       const userImport = !isChunkImport(specifier);
-      if (userImport && config.externals.some(e => matchesExternal(specifier, e))) continue;
+      if (userImport && config.externals.some(e => matchesName(specifier, e))) continue;
       if (userImport && file.platform === 'node' && isBuiltin(specifier)) continue;
 
       const importers = importersBySpecifier.get(specifier) ?? [];

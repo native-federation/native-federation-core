@@ -1,5 +1,5 @@
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
-import { matchesExternal } from '../utils/path-patterns.js';
+import { matchesName } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
 
 type Declarations = Pick<UnresolvedFederationConfig, 'shared' | 'sharedMappings'>;
@@ -13,7 +13,7 @@ export function dropExternalDeclarations(
   const keep = <V>(declared: Record<string, V>, field: string): Record<string, V> =>
     Object.fromEntries(
       Object.entries(declared).filter(([name]) => {
-        const external = externals.find(pattern => matchesExternal(name, pattern));
+        const external = externals.find(pattern => matchesName(name, pattern));
         if (external === undefined) return true;
         if (!warned.has(name)) {
           warned.add(name);

@@ -26,17 +26,17 @@ export function parseWildcard(pattern: string): WildcardPattern {
   return { prefix: pattern.slice(0, i), suffix: pattern.slice(i + 1), hasWildcard: true };
 }
 
-// Exact unless the pattern has a '*', and without matchesExternal's overlap guard: mapping keys
-// and `skip` are matched this way, not the way a bundler reads `external`.
+// Exact unless the pattern has a '*', and without matchesName's overlap guard: mapping keys
+// and `skip` are matched this way, not the way a bundler reads `bareImports`.
 export function matchesWildcard(value: string, pattern: string): boolean {
   const { prefix, suffix, hasWildcard } = parseWildcard(pattern);
   if (!hasWildcard) return value === pattern;
   return value.startsWith(prefix) && value.endsWith(suffix);
 }
 
-// Core's reading of an external, on the unresolved specifier: a name also covers its subpaths, and
-// the one '*' matches only where prefix and suffix do not overlap.
-export function matchesExternal(specifier: string, pattern: string): boolean {
+// Core's reading of a name in `bareImports` or `externals`, on the unresolved specifier: a name
+// also covers its subpaths, and the one '*' matches only where prefix and suffix do not overlap.
+export function matchesName(specifier: string, pattern: string): boolean {
   const { prefix, suffix, hasWildcard } = parseWildcard(pattern);
   if (!hasWildcard) return specifier === pattern || specifier.startsWith(pattern + '/');
   return (

@@ -11,7 +11,7 @@ import type {
 import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import { isInSkipList } from './default-skip-list.js';
-import { matchesExternal, matchesWildcard } from '../utils/path-patterns.js';
+import { matchesName, matchesWildcard } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
 
 const ALL = '*';
@@ -190,7 +190,7 @@ export function declaredPackageOf(
 ): string | undefined {
   let best: string | undefined;
   for (const prefix of prefixes) {
-    if (!matchesExternal(importName, prefix)) continue;
+    if (!matchesName(importName, prefix)) continue;
     if (best === undefined || prefix.length > best.length) best = prefix;
   }
   return best;
