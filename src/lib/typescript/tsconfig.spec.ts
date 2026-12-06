@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
+import * as ts from 'typescript';
 import { createTypescriptNavigator } from './navigator.js';
 import { mapAliases } from '../config/mapped-paths.js';
 import { declareSharedMappings } from '../config/declared-mappings.js';
@@ -163,6 +164,43 @@ describe('the navigator reads the alias file', () => {
         '@a': path.join(ROOT, 'a/index.ts'),
       });
     });
+
+    // Joined instead of resolved, an absolute target doubled the root (`/ws/ws/src/*`), so the
+    // walk lost the edge and pruned a shared package reached only behind the alias.
+    it('keeps an absolute target as it is', () => {
+      const io = writeTsConfig({ '@app/*': [path.join(ROOT, 'src/*')] });
+      const navigator = createTypescriptNavigator(io, {
+        workspaceRoot: ROOT,
+        aliasSource: TSCONFIG,
+        tsConfig: null,
+      });
+      expect(navigator.aliases()).toEqual({ '@app/*': [path.join(ROOT, 'src/*')] });
+    });
+
+    // TypeScript 5.5 expands `${configDir}` to an absolute path while parsing; older versions
+    // read it as a relative folder name.
+    it.skipIf(/^5\.[0-4]$/.test(ts.versionMajorMinor))(
+      'resolves a ${configDir} target to the folder of the tsconfig that uses it',
+      () => {
+        const io = createMemoryIo()
+          .setFile(
+            path.join(ROOT, 'tsconfig.base.json'),
+            JSON.stringify({ compilerOptions: { paths: { '@app/*': ['${configDir}/src/*'] } } })
+          )
+          .setFile(
+            path.join(ROOT, 'apps/shell/tsconfig.json'),
+            JSON.stringify({ extends: '../../tsconfig.base.json' })
+          );
+        const navigator = createTypescriptNavigator(io, {
+          workspaceRoot: ROOT,
+          aliasSource: path.join(ROOT, 'apps/shell/tsconfig.json'),
+          tsConfig: null,
+        });
+        expect(navigator.aliases()).toEqual({
+          '@app/*': [path.join(ROOT, 'apps/shell/src/*')],
+        });
+      }
+    );
 
     // TS 6 reports a deprecated baseUrl as an error; that is the compile's to raise, not ours.
     it('does not throw on option diagnostics', () => {
