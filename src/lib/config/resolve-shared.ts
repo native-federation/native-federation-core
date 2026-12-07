@@ -71,17 +71,21 @@ export function resolveSharedConfig(
   }
   assertSharedShape(shared);
 
-  const {
-    record: roots,
-    packageJsonOf,
-    configs,
-  } = readPackages(deps, shared.packages ?? {}, workspaceRoot);
+  const { record, packageJsonOf, configs } = readPackages(
+    deps,
+    shared.packages ?? {},
+    workspaceRoot
+  );
   const policies = secondariesOf(configs);
-  const record = withSecondaries(deps, roots, policies, packageJsonOf, declared.platform);
-  const packages = Object.keys(record).filter(key => !isInSkipList(key, declared.skip));
+  // A skipped package is neither listed nor checked: it may not be installed.
+  const roots = Object.fromEntries(
+    Object.entries(record).filter(([name]) => !isInSkipList(name, declared.skip))
+  );
+  const entries = withSecondaries(deps, roots, policies, packageJsonOf, declared.platform);
+  const packages = Object.keys(entries).filter(key => !isInSkipList(key, declared.skip));
   const custom = customEntries(shared.custom ?? {}, packages, workspaceRoot);
   const normalized = normalizeShared(
-    { ...record, ...custom },
+    { ...entries, ...custom },
     declared.skip,
     declared.chunks,
     declared.platform

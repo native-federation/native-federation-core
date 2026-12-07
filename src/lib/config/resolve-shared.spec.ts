@@ -261,6 +261,16 @@ describe('normalizing shared', () => {
     expect(Object.keys(result)).toEqual(['react']);
   });
 
+  // foo is not installed, so its include would throw if the skip came after the listing.
+  it('neither lists nor checks the secondaries of a skipped package', () => {
+    const result = resolved({
+      shared: { react: {}, foo: { secondaries: { include: ['x'] } } },
+      skip: ['foo'],
+    });
+
+    expect(Object.keys(result)).toEqual(['react']);
+  });
+
   // An external without build is built in browser-shared/node-shared, which takes the global
   // chunks, so its own value can only be reported, never applied (core#216).
   describe('chunks on a shared external', () => {
