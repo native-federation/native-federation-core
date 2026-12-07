@@ -10,14 +10,6 @@ import { toChunkImport } from '../../domain/core/chunk.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 
-/**
- *
- *
- * @param io
- * @param sharedInfo
- * @param fedOption
- * @param fileIntegrity
- */
 export function writeImportMapCore(
   io: FileWriterPort,
   sharedInfo: { externals: SharedInfo[]; chunks?: ChunkInfo },
@@ -26,8 +18,15 @@ export function writeImportMapCore(
 ) {
   const imports = sharedInfo.externals.reduce(
     (acc, cur) => {
-      // relative resolution allows for sharing an importmap while preserving redirects
-      const relativeOutFileName = cur.outFileName.startsWith('./') ? cur.outFileName : `./${cur.outFileName}`;
+      /**
+       * relative resolution allows for sharing an importmap while preserving redirects
+       * when the browser loads an importmap from a path like /remotes/shared-libraries/importmap.json
+       * if the file path is ./abc.js it will go to /remotes/shared-libraries/abc.js
+       * while otherwise it will go to my-remote/abc.js (which could be an older version of the library.
+       */
+      const relativeOutFileName = cur.outFileName.startsWith('./')
+        ? cur.outFileName
+        : `./${cur.outFileName}`;
       return {
         ...acc,
         [cur.packageName]: relativeOutFileName,
