@@ -119,7 +119,8 @@
   package without `exports`, D21); an `include`d one is published unreached; with
   `prune: false` every listed entry point of a reached package is published. A package nothing
   reaches is dropped. Each entry point published unreached is a starting point of the walk, so
-  what it imports is shared too.
+  what it imports is shared too; it does not count as reached itself, so an `include` never makes
+  `prune: false` publish the rest of a package nothing else reaches.
 - A reached entry point that is not published is recorded on `FederationCache.unpublished`,
   outside every hash, with the first file or package folder that imports it and one reason:
   `excluded` (a `secondaries.exclude` forbids it), `unexported` (the package's `exports` does not

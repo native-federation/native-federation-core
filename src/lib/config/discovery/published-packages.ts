@@ -17,7 +17,7 @@ import { isInSkipList } from '../default-skip-list.js';
 import { logger } from '../../utils/logger.js';
 
 // The package half of what the walk reached: each bare specifier, with the first file or package
-// folder (workspace-relative) that imports it.
+// folder (workspace-relative) that imports it. An entry published unreached is not in `reached`.
 export interface Discovery {
   reached: ReadonlySet<string>;
   importers: ReadonlyMap<string, string>;
@@ -107,7 +107,7 @@ export function publishedPackages(
   const kept = new Map<string, NormalizedDependencyConfig>();
   for (const [key, cfg] of Object.entries(shared)) {
     if (cfg.packageInfo) {
-      if (reached.has(key)) kept.set(key, cfg);
+      if (reached.has(key) || cfg.prune === false) kept.set(key, cfg);
       continue;
     }
     const pkg = inferPackageFromSecondary(key);

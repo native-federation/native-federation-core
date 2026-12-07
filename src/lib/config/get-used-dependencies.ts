@@ -57,11 +57,13 @@ export function getUsedDependenciesFactoryCore(
     const shared = config.shared ?? {};
     const secondaries = config.sharedSecondaries ?? {};
     const importers = importersOf(workspace, workspaceRoot);
-    // An entry published unreached is a seed too, so what it imports is reached.
+    // An entry published unreached is walked too, so what it imports is reached; it is not
+    // reached itself, or `prune: false` would publish its whole package.
     const seeds = alwaysPublished(shared, secondaries);
     return {
       external: addTransientDeps(
-        new Set([...packagesOf(workspace), ...seeds]),
+        packagesOf(workspace),
+        seeds,
         { workspaceRoot, shared, secondaries, importers },
         deps,
         config.platform ?? 'browser',
@@ -130,6 +132,7 @@ interface SharedPackage {
 interface PendingPackage {
   name: string;
   importer?: string;
+  seed?: true;
 }
 
 // The first workspace file that imports each bare specifier.
@@ -153,7 +156,8 @@ interface WalkScope {
 }
 
 function addTransientDeps(
-  packages: Set<string>,
+  packages: Iterable<string>,
+  seeds: readonly string[],
   { workspaceRoot, shared, secondaries, importers }: WalkScope,
   deps: UsedDependenciesDeps,
   configPlatform: 'browser' | 'node',
@@ -162,17 +166,22 @@ function addTransientDeps(
   const packagesAndPeers = new Set<string>(packages);
   const scanned = new Set<string>();
   const seeded = new Set<string>();
-  const stack: PendingPackage[] = [...packages].map(name => ({ name }));
+  const stack: PendingPackage[] = [
+    ...[...packagesAndPeers].map(name => ({ name })),
+    ...seeds
+      .filter(name => !packagesAndPeers.has(name))
+      .map(name => ({ name, seed: true as const })),
+  ];
 
   const packageScope: ResolveScope = { aliases: {} };
   while (stack.length > 0) {
-    const { name, importer } = stack.pop()!;
+    const { name, importer, seed } = stack.pop()!;
     // see docs/architecture/externals.md
     if (externals.some(pattern => matchesName(name, pattern))) continue;
 
     // With `prune: false` a reached package publishes every listed entry, so each is walked.
     const packageName = inferPackageFromSecondary(name);
-    if (secondaries[packageName]?.prune === false && !seeded.has(packageName)) {
+    if (!seed && secondaries[packageName]?.prune === false && !seeded.has(packageName)) {
       seeded.add(packageName);
       for (const key of Object.keys(shared)) {
         if (key !== name && inferPackageFromSecondary(key) === packageName) {

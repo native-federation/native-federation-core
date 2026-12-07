@@ -171,6 +171,51 @@ describe('getUsedDependenciesFactoryCore', () => {
     expect([...used.external].sort()).toEqual(reached);
   });
 
+  // An included entry is walked, but is not reached itself: else `prune: false` would count its
+  // package as reached and publish every listed entry of a package the app never imports.
+  it.each([
+    [[], ['pkg-c']],
+    [['pkg-a'], ['pkg-a', 'pkg-b', 'pkg-c']],
+  ])(
+    'walks an included entry without reaching its package (app imports %j)',
+    (imported, reached) => {
+      const deps = makeDeps(
+        {
+          'src/comp.ts': { imports: [], externalLibraries: imported, unresolvedImports: [] },
+        } as unknown as ProjectData,
+        {
+          '/ws/node_modules/pkg-a/package.json': JSON.stringify({
+            name: 'pkg-a',
+            version: '1.0.0',
+            exports: { '.': './index.js', './extra': './extra.js', './ajax': './ajax.js' },
+          }),
+          '/ws/node_modules/pkg-a/index.js': '',
+          '/ws/node_modules/pkg-a/extra.js': "import 'pkg-b';",
+          '/ws/node_modules/pkg-a/ajax.js': "import 'pkg-c';",
+        }
+      );
+      const packageJson = '/ws/node_modules/pkg-a/package.json';
+
+      const used = getUsedDependenciesFactoryCore(
+        deps,
+        '/ws',
+        [],
+        []
+      )({
+        exposes: { './Comp': { file: 'src/comp.ts' } },
+        sharedMappings: {},
+        shared: {
+          'pkg-a': { platform: 'browser', packageJson },
+          'pkg-a/extra': { platform: 'browser', packageJson },
+          'pkg-a/ajax': { platform: 'browser', packageJson },
+        },
+        sharedSecondaries: { 'pkg-a': { prune: false, include: ['ajax'], exclude: [] } },
+      });
+
+      expect([...used.external].sort()).toEqual(reached);
+    }
+  );
+
   // The external itself stays reached: the bundler leaves it bare and the check skips it.
   it.each([['pkg-a'], ['pkg-*'], ['@other/*', 'pkg-b'], ['pkg', 'pkg-b']])(
     'D41: walks into pkg-a only when no external matches it (externals: %s)',

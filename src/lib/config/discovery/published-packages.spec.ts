@@ -292,6 +292,26 @@ describe('publishedPackages', () => {
     expect(Object.keys(shared)).toEqual(['p/sub']);
   });
 
+  // rxjs with `{ prune: false, include: ['ajax'] }` and no rxjs import: only ajax is published.
+  it('publishes only the included entry of a prune: false package nothing reaches', () => {
+    const { shared } = publish(
+      [],
+      { p: entry('p'), 'p/ajax': entry('p'), 'p/operators': entry('p') },
+      { p: policy({ prune: false, include: ['ajax'] }) }
+    );
+
+    expect(shared).toEqual({ 'p/ajax': { ...entry('p'), prune: false } });
+  });
+
+  it('keeps a custom prune: false entry nothing reaches', () => {
+    const custom = entry('x', {
+      packageInfo: { entryPoint: '/ws/x.js', version: '1.0.0', esm: true },
+      prune: false,
+    });
+
+    expect(publish([], { x: custom }, {}).shared).toEqual({ x: custom });
+  });
+
   it('adds no entry point the top-level skip names', () => {
     const io = install(createMemoryIo(), 'p', { '.': './index.js', './a': './a.js' });
 
