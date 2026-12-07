@@ -18,7 +18,7 @@ import { fromPackageJson } from './from-package-json.js';
 import { readDependencySources } from './dependency-sources.js';
 import { folderOf, shareAllCore, type DependencyLookup, type SharedPatch } from './share-utils.js';
 import { findPackageJson } from './project-paths.js';
-import { MIGRATION_GUIDE } from './migration-guide.js';
+import { removedInV5 } from './migration-guide.js';
 import { alignToPackages, warnIgnoredPackageConfig } from './package-config.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { logger } from '../utils/logger.js';
@@ -62,10 +62,13 @@ const SHARED_KEYS = new Set(['packages', 'custom']);
 function assertSharedShape(shared: SharedDependenciesConfig): void {
   const unknown = Object.keys(shared).filter(key => !SHARED_KEYS.has(key));
   if (unknown.length > 0) {
+    const removed = removedInV5(
+      "A package map directly in 'shared'",
+      'shared: fromPackageJson(cfg), or move the map into shared.packages',
+      'shared'
+    );
     throw new Error(
-      `'shared' takes only 'packages' and 'custom', and has ${listed(unknown)}. A package map ` +
-        `directly in 'shared' was removed in v5. Use shared: fromPackageJson(cfg), or move the ` +
-        `map into shared.packages. See ${MIGRATION_GUIDE}#shared.`
+      `'shared' takes only 'packages' and 'custom', and has ${listed(unknown)}. ${removed.message}`
     );
   }
 

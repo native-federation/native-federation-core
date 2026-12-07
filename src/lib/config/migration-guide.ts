@@ -1,4 +1,4 @@
-// Placeholder until the v5 migration guide has a home; every removed form links an anchor in it.
+// Every removed form links an anchor in the v5 migration guide.
 export const MIGRATION_GUIDE = 'https://native-federation.com/docs/v5/migration';
 
 export function removedInV5(removed: string, replacement: string, anchor: string): Error {
