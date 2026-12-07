@@ -11,7 +11,7 @@ import type { ChunkNames } from '../core/chunk.js';
 
 export type ExposeEntry = { file: string; element?: string };
 
-export type MappingConfigInput = Omit<DependencyConfig, 'build' | 'platform'> & {
+export type MappingConfigInput = Omit<DependencyConfig, 'build' | 'platform' | 'packageJson'> & {
   build?: 'separate' | 'package';
 };
 
@@ -32,7 +32,7 @@ export interface SharedMappingSelection {
 /**
  * Only the subset of `DependencyConfig` a mapping can act on — `build` picks a bundle of its own,
  * `chunks` applies to the bundle the mapping is built in (absent: the global `chunks`), and
- * `platform`/`packageInfo` have nothing to select. `requiredVersion` and `version` stay optional
+ * `platform`/`packageInfo`/`packageJson` have nothing to select. `requiredVersion` and `version` stay optional
  * because their defaults are read from the mapped lib's package.json at build time, which is also
  * why an `AutoRequiredOptions` reaches this far unresolved.
  *
