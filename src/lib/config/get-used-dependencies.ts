@@ -211,7 +211,7 @@ interface OpenedEntry {
   directory: string;
 }
 
-// A custom entry, or a globbed secondary, names its file instead of a package to resolve.
+// A custom entry names its file instead of a package to resolve.
 function configuredFile(entryPoint: string, deps: UsedDependenciesDeps): OpenedEntry | null {
   if (!deps.io.exists(entryPoint)) return null;
   return { entryPoint, directory: path.dirname(deps.io.realpath(entryPoint)) };

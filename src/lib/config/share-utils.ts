@@ -1,19 +1,15 @@
 import * as path from 'path';
-import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
 import { getPkgFolder } from '../utils/io/package-json-repository.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { logger } from '../utils/logger.js';
-import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
 import type {
   AutoRequiredOptions,
   DependencyConfig,
-  IncludeSecondariesOptions,
   SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
 import type { DependencySource } from './dependency-sources.js';
 import { flooredTilde, isInferVersion, publishedRequiredVersion } from './version-lookup.js';
 import semver from 'semver';
-import { addSecondaries, getSecondaries } from './secondaries.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import type { SelectedPackages } from './select-packages.js';
 import type { PlacedPackages } from './placed-packages.js';
@@ -47,113 +43,64 @@ export function packageJsonResolver(
   };
 }
 
-// The versions of what the calls selected, then each package's secondaries.
+// The versions of what the calls selected.
 export function sharePackages(
-  io: FileReaderPort & GlobPort,
   selected: SelectedPackages,
   lookup: DependencyLookup & { packageJsonOf: PackageJsonOf },
-  skip: PreparedSkipList,
   repo: PackageJsonRepository
 ): Record<string, SharedEntryConfig> {
-  return shareCore(io, Object.fromEntries(selected), lookup, skip, repo);
+  const warned = new Set<string>();
+  return Object.fromEntries(
+    [...selected].map(([key, cfg]) => [key, withVersions(key, cfg, lookup, repo, warned)])
+  );
 }
 
-function shareCore(
-  io: FileReaderPort & GlobPort,
-  configuredShareObjects: Record<string, DependencyConfig>,
+function withVersions(
+  key: string,
+  { requiredVersion: requiredVersionCfg, ...rest }: DependencyConfig,
   lookup: DependencyLookup & { packageJsonOf: PackageJsonOf },
-  preparedSkipList: PreparedSkipList,
-  repo: PackageJsonRepository
-): Record<string, SharedEntryConfig> {
-  const shareObjects = { ...configuredShareObjects };
+  repo: PackageJsonRepository,
+  warned: Set<string>
+): SharedEntryConfig {
+  const shareObject: DependencyConfig = {
+    ...rest,
+    ...(typeof requiredVersionCfg === 'string' && {
+      requiredVersion: requiredVersionCfg,
+    }),
+  };
 
-  const result: Record<string, SharedEntryConfig> = {};
-  const warned = new Set<string>();
+  if (
+    requiredVersionCfg === 'auto' ||
+    (isInferVersion() && typeof requiredVersionCfg === 'undefined') ||
+    typeof requiredVersionCfg === 'object' ||
+    (requiredVersionCfg?.length ?? 1) < 1
+  ) {
+    const isAutoObject = typeof requiredVersionCfg === 'object';
+    const range = isAutoObject ? requiredVersionCfg.range : undefined;
 
-  for (const key in shareObjects) {
-    let includeSecondaries: IncludeSecondariesOptions = false;
-    const { requiredVersion: requiredVersionCfg, ...rest } = shareObjects[key]!;
-    const shareObject: DependencyConfig = {
-      ...rest,
-      ...(typeof requiredVersionCfg === 'string' && {
-        requiredVersion: requiredVersionCfg,
-      }),
-    };
+    const explicitVersion = isAutoObject
+      ? (requiredVersionCfg.version ?? shareObject.version)
+      : undefined;
+    const resolvedVersion =
+      explicitVersion && explicitVersion !== 'auto' ? explicitVersion : undefined;
 
-    if (
-      requiredVersionCfg === 'auto' ||
-      (isInferVersion() && typeof requiredVersionCfg === 'undefined') ||
-      typeof requiredVersionCfg === 'object' ||
-      (requiredVersionCfg?.length ?? 1) < 1
-    ) {
-      const isAutoObject = typeof requiredVersionCfg === 'object';
-      const range = isAutoObject ? requiredVersionCfg.range : undefined;
+    // raw already carries the explicit version, if any — no need to pass it again below.
+    const raw =
+      resolvedVersion ??
+      lookup.sources.get(getPkgFolder(key))?.range ??
+      placedVersion(key, shareObject.version, range, lookup, repo, warned);
 
-      const explicitVersion = isAutoObject
-        ? (requiredVersionCfg.version ?? shareObject.version)
-        : undefined;
-      const resolvedVersion =
-        explicitVersion && explicitVersion !== 'auto' ? explicitVersion : undefined;
+    shareObject.requiredVersion = publishedRequiredVersion(
+      raw,
+      lookup.packageJsonOf(key),
+      repo,
+      range ? { range } : undefined
+    );
 
-      // raw already carries the explicit version, if any — no need to pass it again below.
-      const raw =
-        resolvedVersion ??
-        lookup.sources.get(getPkgFolder(key))?.range ??
-        placedVersion(key, shareObject.version, range, lookup, repo, warned);
-
-      shareObject.requiredVersion = publishedRequiredVersion(
-        raw,
-        lookup.packageJsonOf(key),
-        repo,
-        range ? { range } : undefined
-      );
-
-      // The declared range's floor, not the installed version: only a fallback where none is installed.
-      shareObject.version = raw.replace(/^\D*/, '');
-    }
-
-    if (typeof shareObject.includeSecondaries === 'undefined') {
-      shareObject.includeSecondaries = true;
-    }
-
-    if (shareObject.includeSecondaries) {
-      includeSecondaries = shareObject.includeSecondaries;
-      delete shareObject.includeSecondaries;
-      if (typeof includeSecondaries === 'object' && includeSecondaries.keepAll) {
-        shareObject.includeSecondaries = true;
-      }
-    }
-
-    result[key] = shareObject;
-
-    // Only a package root has exports of its own; a sub-path would get the root's appended to it.
-    if (includeSecondaries && key === inferPackageFromSecondary(key)) {
-      const libPackageJson = lookup.packageJsonOf(key);
-
-      if (!libPackageJson) {
-        logger.warn(
-          `Could not find ${key} in any node_modules above ${folderOf(lookup, key)}; its secondary entry points are not shared. Install it, or set includeSecondaries: false for it.`
-        );
-        continue;
-      }
-
-      const libPath = path.dirname(libPackageJson);
-
-      const secondaries = getSecondaries(
-        io,
-        includeSecondaries,
-        libPath,
-        key,
-        shareObject,
-        preparedSkipList
-      );
-      if (secondaries) {
-        addSecondaries(secondaries, result);
-      }
-    }
+    // The declared range's floor, not the installed version: only a fallback where none is installed.
+    shareObject.version = raw.replace(/^\D*/, '');
   }
-
-  return result;
+  return shareObject;
 }
 
 // Normalize checked the names, so only a placed package is missing from every source. With a

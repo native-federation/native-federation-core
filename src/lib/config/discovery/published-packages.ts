@@ -104,10 +104,10 @@ export function publishedPackages(
   const unpublished: Record<string, Unpublished> = {};
   const importerOf = (specifier: string) => importers.get(specifier) ?? '';
 
-  const kept = new Set<string>();
+  const kept = new Map<string, NormalizedDependencyConfig>();
   for (const [key, cfg] of Object.entries(shared)) {
     if (cfg.packageInfo) {
-      if (reached.has(key)) kept.add(key);
+      if (reached.has(key)) kept.set(key, cfg);
       continue;
     }
     const pkg = inferPackageFromSecondary(key);
@@ -120,7 +120,8 @@ export function publishedPackages(
       unpublished[key] = { reason: 'unresolved', importer: importerOf(key) };
       continue;
     }
-    kept.add(key);
+    // The bundle-failure notice names what was published unreached.
+    kept.set(key, entry ? cfg : { ...cfg, prune: false });
   }
 
   const added = new Map<string, [string, NormalizedDependencyConfig][]>();
@@ -159,14 +160,14 @@ export function publishedPackages(
 // An added entry point follows the last listed entry of its package, as a listed one would.
 function inListedOrder(
   shared: NormalizedSharedDependenciesConfig,
-  kept: ReadonlySet<string>,
+  kept: ReadonlyMap<string, NormalizedDependencyConfig>,
   added: ReadonlyMap<string, [string, NormalizedDependencyConfig][]>
 ): NormalizedSharedDependenciesConfig {
   const keys = Object.keys(shared);
   const last = new Map(keys.map(key => [inferPackageFromSecondary(key), key]));
   return Object.fromEntries(
     keys.flatMap(key => [
-      ...(kept.has(key) ? [[key, shared[key]!] as const] : []),
+      ...(kept.has(key) ? [[key, kept.get(key)!] as const] : []),
       ...(last.get(inferPackageFromSecondary(key)) === key
         ? (added.get(inferPackageFromSecondary(key)) ?? [])
         : []),

@@ -38,7 +38,6 @@ describe('a custom entry', () => {
       strictVersion: true,
       requiredVersion: '~1.4.0',
       version: '1.4.2',
-      includeSecondaries: undefined,
       packageInfo: {
         entryPoint: path.join(WS, 'vendor/my-lib/index.js'),
         version: '1.4.2',

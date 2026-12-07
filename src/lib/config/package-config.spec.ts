@@ -55,7 +55,7 @@ describe('alignToPackages', () => {
           build: 'pool',
           pool: 'x',
           platform: 'node',
-          includeSecondaries: true,
+          secondaries: { prune: false },
         },
       },
       inferPackageFromSecondary
@@ -66,7 +66,7 @@ describe('alignToPackages', () => {
       build: 'package',
       chunks: false,
       platform: 'node',
-      includeSecondaries: true,
+      secondaries: { prune: false },
     });
   });
 

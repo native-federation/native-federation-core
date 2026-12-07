@@ -345,7 +345,7 @@ function warnUnversionedPackageInfos(
   for (const [key, cfg] of Object.entries(sharedBundles)) {
     if (!cfg.packageInfo || resolvedVersions[key]) continue;
     logger.warn(
-      `Shared '${key}' is an entry point core found by glob, and its package has no version: ` +
+      `Shared '${key}' names its file, and its package has no version: ` +
         `remoteEntry.json records ${cfg.version ?? 'no version'}. Set version on the package.`
     );
   }
@@ -365,12 +365,13 @@ function reportSharedBundleFailure(
     'Usually a shared Node.js package; Native Federation builds for the browser. ' +
       "Move it to devDependencies or add it to 'skip'."
   );
-  const keepingAll = packagesKeepingAllSecondaries(sharedBundles, ignoreUnusedDeps);
-  if (keepingAll.length > 0) {
+  const unreached = packagesPublishedUnreached(sharedBundles, ignoreUnusedDeps);
+  if (unreached.length > 0) {
     logger.notice(
-      `All entry points of ${keepingAll.join(', ')} are published, used or not ` +
-        "(keepAll or 'ignoreUnusedDeps: false'). One of them may import an uninstalled " +
-        "package, e.g. an optional peer. Add it to 'skip'."
+      `Entry points of ${unreached.join(', ')} are published though nothing imports them ` +
+        "(secondaries.prune: false or include, or 'ignoreUnusedDeps: false'). One of them may " +
+        'import an uninstalled package, e.g. an optional peer: leave it out with ' +
+        'secondaries.exclude.'
     );
   }
   logger.notice('Run in verbose mode for the full error. More details: https://bit.ly/nf-issue');
@@ -406,15 +407,15 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-// Their secondaries are published whether or not anything imports them, so one that imports an
+// One of their secondaries is published though nothing imports it, so one that imports an
 // uninstalled optional peer fails the bundle (core#195).
-function packagesKeepingAllSecondaries(
+function packagesPublishedUnreached(
   sharedBundles: Record<string, NormalizedDependencyConfig>,
   ignoreUnusedDeps: boolean
 ): string[] {
   const roots = Object.entries(sharedBundles)
-    .filter(([key]) => key !== inferPackageFromSecondary(key))
-    .filter(([, cfg]) => cfg.includeSecondaries || !ignoreUnusedDeps)
+    .filter(([key, cfg]) => key !== inferPackageFromSecondary(key) && !cfg.packageInfo)
+    .filter(([, cfg]) => cfg.prune === false || !ignoreUnusedDeps)
     .map(([key]) => `'${inferPackageFromSecondary(key)}'`);
   return [...new Set(roots)];
 }

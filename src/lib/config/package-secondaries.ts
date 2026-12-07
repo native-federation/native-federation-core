@@ -1,0 +1,173 @@
+import * as path from 'path';
+import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
+import type { ExportEntry, PackageJsonRepository } from '../domain/utils/package-json.contract.js';
+import type {
+  NormalizedSecondaries,
+  SecondariesConfig,
+} from '../domain/config/dependency-config.contract.js';
+import { findOptimalExport, NOT_EXPORTED } from '../utils/package/exports-resolver.js';
+import { resolveInstalledPackageInfo } from '../utils/package/entry-point-resolver.js';
+import { resolvePackageJsonExportsWildcardCore } from '../utils/package/resolve-wildcard-keys.js';
+import { matchesWildcard, toPosix } from '../utils/path-patterns.js';
+import { logger } from '../utils/logger.js';
+
+// Paths are written without './'; './' and '' are the main entry.
+const toSubpath = (entry: string): string => entry.replace(/^\.\//, '') || '.';
+
+const SECONDARIES_FIELDS = new Set(['prune', 'glob', 'include', 'exclude']);
+
+export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' &&
+  value !== null &&
+  [Object.prototype, null].includes(Object.getPrototypeOf(value));
+
+const isPathList = (value: unknown): boolean =>
+  value === undefined || (Array.isArray(value) && value.every(item => typeof item === 'string'));
+
+const isSecondariesConfig = (value: unknown): value is SecondariesConfig =>
+  isPlainObject(value) &&
+  Object.keys(value).every(key => SECONDARIES_FIELDS.has(key)) &&
+  isPathList(value['include']) &&
+  isPathList(value['exclude']);
+
+export function normalizeSecondaries(
+  name: string,
+  secondaries: SecondariesConfig | undefined
+): NormalizedSecondaries & { glob: boolean } {
+  if (secondaries !== undefined && !isSecondariesConfig(secondaries)) {
+    throw new Error(
+      `Shared package '${name}' sets secondaries: ${JSON.stringify(secondaries)}; it takes ` +
+        `{ prune, glob, include, exclude }, with include and exclude as arrays of paths.`
+    );
+  }
+  return {
+    prune: secondaries?.prune ?? true,
+    glob: secondaries?.glob ?? false,
+    include: (secondaries?.include ?? []).map(toSubpath),
+    exclude: (secondaries?.exclude ?? []).map(toSubpath),
+  };
+}
+
+interface PackageExports {
+  // Explicit subpath keys that name a script, without './'.
+  explicit: string[];
+  // Wildcard keys, without './', each with the target its platform resolves.
+  wildcards: { key: string; target: string }[];
+}
+
+interface ListContext {
+  io: FileReaderPort & GlobPort;
+  repo: PackageJsonRepository;
+  platform: 'browser' | 'node';
+}
+
+// see docs/architecture/shared-packages.md
+export function listSecondaries(
+  name: string,
+  packageJson: string,
+  policy: NormalizedSecondaries & { glob: boolean },
+  ctx: ListContext
+): string[] {
+  const exports = readExports(ctx.repo.readJson(packageJson)['exports'], ctx.platform);
+  const libPath = path.dirname(packageJson);
+  const listed = new Set(['.', ...exports.explicit]);
+  if (policy.glob) {
+    for (const wildcard of exports.wildcards) {
+      expand(wildcard, libPath, ctx.io).forEach(subpath => listed.add(subpath));
+    }
+  }
+  for (const pattern of policy.include) {
+    if (!pattern.includes('*')) {
+      if (!listed.has(pattern)) assertResolves(name, pattern, packageJson, ctx);
+      listed.add(pattern);
+      continue;
+    }
+    const literal = pattern.slice(0, pattern.indexOf('*'));
+    const matches = [
+      ...listed,
+      ...exports.wildcards
+        .filter(({ key }) => literal.startsWith(key.slice(0, key.indexOf('*'))))
+        .flatMap(wildcard => expand(wildcard, libPath, ctx.io)),
+    ].filter(subpath => matchesWildcard(subpath, pattern));
+    if (matches.length === 0) {
+      logger.verbose(`secondaries.include of '${name}' has '${pattern}', which matches nothing.`);
+    }
+    matches.forEach(subpath => listed.add(subpath));
+  }
+  return [...listed].filter(
+    subpath => !policy.exclude.some(pattern => matchesWildcard(subpath, pattern))
+  );
+}
+
+function readExports(exports: unknown, platform: 'browser' | 'node'): PackageExports {
+  const result: PackageExports = { explicit: [], wildcards: [] };
+  if (!exports || typeof exports !== 'object' || Array.isArray(exports)) return result;
+  const map = exports as Record<string, ExportEntry>;
+  for (const key of Object.keys(map)) {
+    if (key === '.' || key === './package.json' || !key.startsWith('./')) continue;
+    if (key.includes('*')) {
+      const target = resolvedTarget(map[key], platform);
+      if (target) result.wildcards.push({ key: key.slice(2), target });
+    } else if (isScriptFile(defaultEntry(map[key]))) {
+      result.explicit.push(key.slice(2));
+    }
+  }
+  return result;
+}
+
+// The target the platform's conditions pick, relative to the package folder.
+function resolvedTarget(entry: ExportEntry, platform: 'browser' | 'node'): string | null {
+  const info = findOptimalExport(
+    entry,
+    { entryPoint: '', packageName: '', version: '', esm: false },
+    platform
+  );
+  return info && info !== NOT_EXPORTED ? toPosix(info.entryPoint) : null;
+}
+
+// Sorted, since entry order decides the chunk bytes; scripts only.
+function expand(
+  { key, target }: PackageExports['wildcards'][number],
+  libPath: string,
+  io: GlobPort
+): string[] {
+  return resolvePackageJsonExportsWildcardCore(io, key, target, libPath)
+    .filter(({ value }) => isScriptFile(value))
+    .map(({ key: subpath }) => subpath);
+}
+
+// An exact path is checked the way Node resolves the import: one lookup, no listing.
+function assertResolves(
+  name: string,
+  subpath: string,
+  packageJson: string,
+  { io, repo, platform }: ListContext
+): void {
+  const specifier = subpath === '.' ? name : `${name}/${subpath}`;
+  const info = resolveInstalledPackageInfo(repo, specifier, packageJson, platform);
+  if (info && info !== NOT_EXPORTED && io.exists(info.entryPoint)) return;
+  throw new Error(
+    `secondaries.include of '${name}' names '${subpath}', which does not resolve in ` +
+      `${packageJson}. Name an entry point the package exports.`
+  );
+}
+
+const isScriptFile = (file: string | undefined): boolean => !!file && /\.(m|c)?js$/.test(file);
+
+// The 4.x reading of an explicit key: a string, else default, import, then require.
+function defaultEntry(entry: ExportEntry): string | undefined {
+  if (typeof entry === 'string') return entry;
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
+  const conditions = entry as Record<string, ExportEntry>;
+  if (!conditions['default'] && !conditions['import']) return undefined;
+  for (const condition of ['default', 'import', 'require']) {
+    const value = conditions[condition];
+    if (typeof value === 'string') return value;
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const nested = value as Record<string, ExportEntry>;
+      const inner = nested[condition] ?? nested['default'];
+      if (typeof inner === 'string') return inner;
+    }
+  }
+  return undefined;
+}

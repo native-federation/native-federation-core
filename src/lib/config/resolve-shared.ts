@@ -24,6 +24,7 @@ import {
 } from './share-utils.js';
 import {
   assertDeclared,
+  assertWholePackages,
   placesOrDeclares,
   PACKAGE_DEFAULTS,
   withPackageDefaults,
@@ -36,7 +37,7 @@ import { customEntries } from './custom-dependencies.js';
 import { assertNotPlacedMany, placedPackages } from './placed-packages.js';
 import { alignToPackages, warnIgnoredPackageConfig } from './package-config.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
-import { subpathOf } from './discovery/published-packages.js';
+import { listSecondaries, normalizeSecondaries } from './package-secondaries.js';
 import { logger } from '../utils/logger.js';
 import {
   inferPackageFromSecondary,
@@ -70,11 +71,13 @@ export function resolveSharedConfig(
   }
   assertSharedShape(shared);
 
-  const { record, packageJsonOf, configs } = readPackages(
-    deps,
-    shared.packages ?? {},
-    workspaceRoot
-  );
+  const {
+    record: roots,
+    packageJsonOf,
+    configs,
+  } = readPackages(deps, shared.packages ?? {}, workspaceRoot);
+  const policies = secondariesOf(configs);
+  const record = withSecondaries(deps, roots, policies, packageJsonOf, declared.platform);
   const packages = Object.keys(record).filter(key => !isInSkipList(key, declared.skip));
   const custom = customEntries(shared.custom ?? {}, packages, workspaceRoot);
   const normalized = normalizeShared(
@@ -93,29 +96,51 @@ export function resolveSharedConfig(
   return {
     shared: withPackageJsons(normalized, packageJsonOf, new Set(Object.keys(custom))),
     secondaries: Object.fromEntries(
-      Object.entries(secondariesOf(configs)).filter(([name]) => packageNames.has(name))
+      Object.entries(policies)
+        .filter(([name]) => packageNames.has(name))
+        .map(([name, { glob: _glob, ...policy }]) => [name, policy])
     ),
   };
 }
 
-// The 4.x `includeSecondaries` until `secondaries` replaces it.
-function secondariesOf(
-  configs: Iterable<[string, DependencyConfig]>
-): Record<string, NormalizedSecondaries> {
+type Policies = Record<string, ReturnType<typeof normalizeSecondaries>>;
+
+const secondariesOf = (configs: Iterable<[string, DependencyConfig]>): Policies =>
+  Object.fromEntries(
+    [...configs].map(([key, cfg]) => [key, normalizeSecondaries(key, cfg.secondaries)])
+  );
+
+// Each package's main entry and the secondaries its policy lists, all with the package's config.
+function withSecondaries(
+  { io, repo }: ResolveSharedDeps,
+  roots: Record<string, SharedEntryConfig>,
+  policies: Policies,
+  packageJsonOf: PackageJsonOf,
+  platform: 'browser' | 'node' | undefined
+): Record<string, SharedEntryConfig> {
   return Object.fromEntries(
-    [...configs]
-      .filter(([key]) => key === inferPackageFromSecondary(key))
-      .map(([key, { includeSecondaries }]) => {
-        const options = typeof includeSecondaries === 'object' ? includeSecondaries : {};
-        return [
-          key,
-          {
-            prune: !options.keepAll,
-            include: [],
-            exclude: [options.skip ?? []].flat().map(subpathOf),
-          },
-        ];
-      })
+    Object.entries(roots).flatMap(([name, cfg]) => {
+      const packageJson = packageJsonOf(name);
+      const policy = policies[name]!;
+      if (!packageJson) assertNothingIncluded(name, policy.include);
+      const listed = packageJson
+        ? listSecondaries(name, packageJson, policy, {
+            io,
+            repo,
+            platform: cfg.platform ?? platform ?? 'browser',
+          })
+        : ['.'];
+      return listed.map(subpath => [subpath === '.' ? name : `${name}/${subpath}`, cfg]);
+    })
+  );
+}
+
+// An include is an explicit request, so it cannot wait for the walk to reach the package.
+function assertNothingIncluded(name: string, include: readonly string[]): void {
+  if (include.length === 0) return;
+  throw new Error(
+    `secondaries.include of '${name}' names ${listed(include)}, which does not resolve: the ` +
+      `package is not installed. Install it, or remove the include.`
   );
 }
 
@@ -157,7 +182,9 @@ function readPackages(
   configs: Iterable<[string, DependencyConfig]>;
 } {
   assertNoPackageInfo(configsOf(packages));
+  assertNoIncludeSecondaries(configsOf(packages));
   if (!isRecorded(packages)) {
+    assertWholePackages(Object.keys(packages), 'shared.packages');
     const sources = readDependencySources(repo, [{ folder: workspaceRoot }]);
     const declared = declaredBy(sources, [workspaceRoot]);
     const record = withDefaults(io, packages, declared);
@@ -190,15 +217,8 @@ function readPackages(
     placed: placedPackages(io, selected, workspaceRoot),
   };
   const packageJsonOf = packageJsonResolver(lookup, repo);
-  const skipped = packages.ops.flatMap(op => (op.kind === 'skip' ? op.names : []));
   return {
-    record: sharePackages(
-      io,
-      selected,
-      { ...lookup, packageJsonOf },
-      { strings: new Set(skipped) },
-      repo
-    ),
+    record: sharePackages(selected, { ...lookup, packageJsonOf }, repo),
     packageJsonOf,
     configs: selected,
   };
@@ -222,6 +242,15 @@ function assertNoPackageInfo(configs: object[]): void {
       'package-info'
     );
   }
+}
+
+function assertNoIncludeSecondaries(configs: object[]): void {
+  if (!configs.some(cfg => Object.hasOwn(cfg, 'includeSecondaries'))) return;
+  throw removedInV5(
+    'includeSecondaries',
+    'secondaries: { prune, glob, include, exclude }',
+    'secondaries'
+  );
 }
 
 const declaredBy = (
@@ -312,10 +341,6 @@ function normalizeShared(
       strictVersion: sharedConfig.strictVersion ?? PACKAGE_DEFAULTS.strictVersion,
       version: sharedConfig.version,
       ...(ownChunks !== undefined && { chunks: ownChunks }),
-      includeSecondaries:
-        typeof sharedConfig.includeSecondaries === 'object'
-          ? !!sharedConfig.includeSecondaries.keepAll
-          : sharedConfig.includeSecondaries,
       packageInfo: sharedConfig.packageInfo as NormalizedDependencyConfig['packageInfo'],
       ...(sharedConfig.prune === false && { prune: false as const }),
       platform: sharedConfig.platform ?? platform ?? 'browser',

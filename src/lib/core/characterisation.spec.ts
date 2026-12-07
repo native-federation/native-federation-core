@@ -27,6 +27,7 @@ import {
 import { densifyExternals } from './output/densify-externals.js';
 import { fromPackageJson } from '../config/from-package-json.js';
 import { mappingsFromWorkspace } from '../config/mapping-utils.js';
+import { inferPackageFromSecondary } from '../utils/normalize.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 
 const workspaces: string[] = [];
@@ -146,7 +147,7 @@ describe('characterisation: testing rows R1-R10', () => {
         { 'sub.js': 'export {};' }
       ),
     },
-    config: exposing(() => fromPackageJson({ ...AUTO, includeSecondaries: { keepAll: true } })),
+    config: exposing(() => fromPackageJson({ ...AUTO, secondaries: { prune: false } })),
     scan: mainImports('a'),
   }));
 
@@ -179,7 +180,7 @@ describe('characterisation: testing rows R1-R10', () => {
     config: exposing(() =>
       fromPackageJson(AUTO)
         .only(['p', 'q'])
-        .override({ p: { ...AUTO }, q: { ...AUTO, includeSecondaries: { keepAll: true } } })
+        .override({ p: { ...AUTO }, q: { ...AUTO, secondaries: { prune: false } } })
     ),
     scan: mainImports('p/sub', 'q/sub'),
   }));
@@ -286,6 +287,70 @@ describe('characterisation: testing rows R1-R10', () => {
   });
 });
 
+describe('characterisation: secondaries', () => {
+  // The shape of @angular/common: explicit entry points and a wildcard for the locales.
+  const common = (secondaries: Record<string, unknown>, ...imports: string[]): Row => ({
+    files: {
+      ...app({ common: '^1.0.0', peer: '^1.0.0' }),
+      ...installed('peer', '1.0.0'),
+      ...installed(
+        'common',
+        '1.0.0',
+        {
+          exports: {
+            '.': './index.js',
+            './http': './http.js',
+            './testing': './testing.js',
+            './locales/*': './locales/*.js',
+          },
+        },
+        {
+          'http.js': 'export {};',
+          // Imports an optional peer, as a testing entry point might.
+          'testing.js': "import 'peer';",
+          'locales/de.js': 'export {};',
+        }
+      ),
+    },
+    config: exposing(() => fromPackageJson(AUTO).patch(['common'], { secondaries })),
+    scan: mainImports('common', ...imports),
+  });
+  const sharedKeys = async (row: Row) => Object.keys(projected(await characterise(row)).shared);
+
+  it('prune: false publishes every explicit export of a reached package, not its locales', async () => {
+    expect(await sharedKeys(common({ prune: false }))).toEqual([
+      'common',
+      'common/http',
+      'common/testing',
+      'peer',
+    ]);
+  });
+
+  it('prune: false with glob publishes the locales too', async () => {
+    expect(await sharedKeys(common({ prune: false, glob: true }))).toEqual([
+      'common',
+      'common/http',
+      'common/testing',
+      'common/locales/de',
+      'peer',
+    ]);
+  });
+
+  it('prune: false with an exclude leaves the entry and what only it imports out', async () => {
+    expect(await sharedKeys(common({ prune: false, exclude: ['testing'] }))).toEqual([
+      'common',
+      'common/http',
+    ]);
+  });
+
+  it('glob with the default prune publishes only what is reached', async () => {
+    expect(await sharedKeys(common({ glob: true }, 'common/locales/de'))).toEqual([
+      'common',
+      'common/locales/de',
+    ]);
+  });
+});
+
 describe('characterisation: package scan', () => {
   // Without keepAll, 4.x pruned ui too: an entry point counts only when it is imported itself.
   intended('D33', 'an asset import in a package file marks no keepAll package used', async () => {
@@ -301,7 +366,7 @@ describe('characterisation: package scan', () => {
             { 'theme.css': '' }
           ),
         },
-        config: exposing(() => fromPackageJson({ ...AUTO, includeSecondaries: { keepAll: true } })),
+        config: exposing(() => fromPackageJson({ ...AUTO, secondaries: { prune: false } })),
         scan: mainImports('a'),
       })
     );
@@ -647,7 +712,8 @@ describe('characterisation: config forms', () => {
     expect(projection.bundles['browser-shared']?.externals).toEqual(['w', 'w/a']);
   });
 
-  intended('D7', 'the secondaries of a package without exports are found by crawling', async () => {
+  // 4.x crawled the folders: 'legacy/internal/deep' and 'legacy/sub' were published too.
+  intended('D7', 'a package without exports publishes no crawled secondaries', async () => {
     const projection = projected(
       await characterise({
         files: {
@@ -664,16 +730,12 @@ describe('characterisation: config forms', () => {
             }
           ),
         },
-        config: exposing(() => fromPackageJson({ ...AUTO, includeSecondaries: { keepAll: true } })),
+        config: exposing(() => fromPackageJson({ ...AUTO, secondaries: { prune: false } })),
         scan: mainImports('legacy'),
       })
     );
 
-    expect(Object.keys(projection.shared).sort()).toEqual([
-      'legacy',
-      'legacy/internal/deep',
-      'legacy/sub',
-    ]);
+    expect(Object.keys(projection.shared)).toEqual(['legacy']);
   });
 
   // C4: the names 4.x skipped by default. The canned scan gives src/main.ts a value edge to
@@ -877,7 +939,27 @@ describe('characterisation: config forms', () => {
     });
   });
 
-  intended('D24', 'a hand-written subpath key is shared as its own entry', async () => {
+  // 4.x shared 'rxjs/operators' as its own entry.
+  intended('D24', 'a subpath key throws, naming secondaries.include', async () => {
+    const outcome = await characterise({
+      files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+      config: exposing(() =>
+        fromPackageJson(AUTO)
+          .only(['rxjs'])
+          .override({ rxjs: { ...AUTO }, 'rxjs/operators': { ...AUTO } })
+      ),
+      scan: mainImports('rxjs', 'rxjs/operators'),
+    });
+
+    expect(outcome).toMatchObject({
+      throws: expect.stringContaining(
+        "Use secondaries: { include: ['operators'] } on 'rxjs'. See " +
+          'https://native-federation.com/docs/v5/migration#secondaries.'
+      ),
+    });
+  });
+
+  it('secondaries.include publishes an entry point nothing imports', async () => {
     const projection = projected(
       await characterise({
         files: {
@@ -890,14 +972,9 @@ describe('characterisation: config forms', () => {
           ),
         },
         config: exposing(() =>
-          fromPackageJson(AUTO)
-            .only(['rxjs', 'rxjs/operators'])
-            .override({
-              rxjs: { ...AUTO, includeSecondaries: false },
-              'rxjs/operators': { ...AUTO, includeSecondaries: false },
-            })
+          fromPackageJson(AUTO).patch(['rxjs'], { secondaries: { include: ['operators'] } })
         ),
-        scan: mainImports('rxjs', 'rxjs/operators'),
+        scan: mainImports('rxjs'),
       })
     );
 
@@ -907,65 +984,33 @@ describe('characterisation: config forms', () => {
     });
   });
 
-  intended(
-    'D21',
-    'a reached secondary is published, whatever includeSecondaries says',
-    async () => {
-      const projection = projected(
-        await characterise({
-          files: {
-            ...app({ p: '^1.0.0' }),
-            ...installed(
-              'p',
-              '1.0.0',
-              { exports: { '.': './index.js', './sub': './sub.js' } },
-              { 'sub.js': 'export {};' }
-            ),
-          },
-          config: exposing(() => fromPackageJson(AUTO).patch(['p'], { includeSecondaries: false })),
-          scan: mainImports('p', 'p/sub'),
-        })
-      );
+  // A subpath key throws (D24), so entries of one package can no longer set different metadata;
+  // a reached secondary takes its package's config.
+  intended('D28', 'entries of one package publish one record with the package config', async () => {
+    const outcome = await characterise({
+      files: {
+        ...app({ p: '^1.0.0' }),
+        ...installed(
+          'p',
+          '1.0.0',
+          { exports: { '.': './index.js', './sub': './sub.js' } },
+          { 'sub.js': 'export {};' }
+        ),
+      },
+      config: exposing(() => ({
+        packages: { p: { singleton: true, strictVersion: true, requiredVersion: '^1.0.0' } },
+      })),
+      scan: mainImports('p', 'p/sub'),
+    });
+    if ('throws' in outcome) throw new Error(outcome.throws);
 
-      // 4.x: 'p/sub' was not shared, so its importer bundled it.
-      expect(Object.keys(projection.shared)).toEqual(['p', 'p/sub']);
-      expect(projection.bundles['browser-shared']?.externals).toEqual(['p', 'p/sub']);
-    }
-  );
-
-  intended(
-    'D28',
-    "entries of one package with different metadata publish one record with the main entry's config",
-    async () => {
-      const outcome = await characterise({
-        files: {
-          ...app({ p: '^1.0.0' }),
-          ...installed(
-            'p',
-            '1.0.0',
-            { exports: { '.': './index.js', './sub': './sub.js' } },
-            { 'sub.js': 'export {};' }
-          ),
-        },
-        config: exposing(() => ({
-          packages: {
-            p: { singleton: true, strictVersion: true, requiredVersion: '^1.0.0' },
-            'p/sub': { singleton: false, strictVersion: false, requiredVersion: '^1.0.0' },
-          },
-        })),
-        scan: mainImports('p', 'p/sub'),
-      });
-      if ('throws' in outcome) throw new Error(outcome.throws);
-
-      const dense = densifyExternals(outcome.records, new Map());
-      expect(
-        dense.map(record => [record.packageName, record.singleton, record.strictVersion])
-      ).toEqual([['p', true, true]]);
-      expect(outcome.projection.warnings).toEqual([
-        "Entry points of shared package 'p' set different singleton, strictVersion. A package is shared with one config, taken from its main entry; the other entry points' values are ignored. Set them once, on 'p'.",
-      ]);
-    }
-  );
+    const dense = densifyExternals(outcome.records, new Map());
+    expect(
+      dense.map(record => [record.packageName, record.singleton, record.strictVersion])
+    ).toEqual([['p', true, true]]);
+    expect(Object.keys(dense[0]!.entries)).toEqual(['p', 'p/sub']);
+    expect(outcome.projection.warnings).toEqual([]);
+  });
 
   const preloadedPool = (): Row => ({
     files: {
@@ -1076,7 +1121,7 @@ describe('characterisation: selection calls', () => {
     expect(outcome.warnings).toEqual([]);
   });
 
-  intended('D6', 'a second .patch of includeSecondaries replaces the first', async () => {
+  intended('D6', 'a second .patch of secondaries merges into the first', async () => {
     const outcome = projected(
       await characterise({
         files: {
@@ -1090,15 +1135,15 @@ describe('characterisation: selection calls', () => {
         },
         config: exposing(() =>
           fromPackageJson(AUTO)
-            .patch(['p'], { includeSecondaries: { skip: 'p/a' } })
-            .patch(['p'], { includeSecondaries: { skip: 'p/b' } })
+            .patch(['p'], { secondaries: { exclude: ['a'] } })
+            .patch(['p'], { secondaries: { exclude: ['b'] } })
         ),
         scan: mainImports('p', 'p/a', 'p/b'),
       })
     );
 
-    // 4.x: the second skip list replaces the first, so 'p/a' is published again.
-    expect(Object.keys(outcome.shared).sort()).toEqual(['p', 'p/a']);
+    // 4.x: the second skip list replaced the first, so 'p/a' was published again.
+    expect(Object.keys(outcome.shared).sort()).toEqual(['p']);
   });
 
   it('an .override after a .patch of the same name replaces the patched value', async () => {
@@ -1262,14 +1307,12 @@ describe('characterisation: placed packages', () => {
     expect(projection.warnings).toEqual([]);
   });
 
-  // 4.x shared only 'a': includeSecondaries: false kept 'lib/sub' out.
+  // 4.x shared only 'a' with includeSecondaries: false, which kept 'lib/sub' out.
   intended(
     'D21',
     'a reached secondary that is no key of its own opens at the placed package.json',
     async () => {
-      const projection = projected(
-        await characterise(placed({ version: '2.3.4', includeSecondaries: false }, 'lib/sub'))
-      );
+      const projection = projected(await characterise(placed({ version: '2.3.4' }, 'lib/sub')));
 
       expect(Object.keys(projection.shared).sort()).toEqual(['a', 'lib/sub']);
       expect(projection.shared['lib/sub']).toMatchObject({ entry: 'vendor/lib/sub.js' });
@@ -1338,7 +1381,7 @@ describe('characterisation: entry points scanned', () => {
           ...installed('tslib', '2.0.0'),
           ...installed('unused', '1.0.0'),
         },
-        config: exposing(() => fromPackageJson({ ...AUTO, includeSecondaries: true }), {
+        config: exposing(() => fromPackageJson(AUTO), {
           exposes: { './Main': './src/main.tsx' },
         }),
         read: true,
@@ -1852,11 +1895,7 @@ describe('characterisation: exports resolution', () => {
       ...app({ p: '^1.0.0' }),
       ...installed('p', '1.0.0', { exports, main: 'main.js' }, { 'main.js': '', ...files }),
     },
-    config: exposing(() =>
-      fromPackageJson(AUTO)
-        .only([key])
-        .override({ [key]: { ...AUTO, includeSecondaries: false } })
-    ),
+    config: exposing(() => fromPackageJson(AUTO).only([inferPackageFromSecondary(key)])),
     scan: mainImports(key),
   });
 
@@ -1931,7 +1970,7 @@ describe('characterisation: exports resolution', () => {
         config: exposing(() =>
           fromPackageJson(AUTO)
             .only(['p'])
-            .override({ p: { ...AUTO, includeSecondaries: false, platform } })
+            .override({ p: { ...AUTO, platform } })
         ),
         scan: mainImports('p'),
       })

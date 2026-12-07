@@ -1,9 +1,9 @@
 import * as path from 'path';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
-import { inferPackageFromSecondary } from '../utils/normalize.js';
 
-// Package name -> the absolute package.json a `packageJson` field points it at.
+// Package name -> the absolute package.json a `packageJson` field points it at; every key names a
+// whole package.
 export type PlacedPackages = ReadonlyMap<string, string>;
 
 export function placedPackages(
@@ -21,15 +21,7 @@ export function placedPackages(
           `is not a file.`
       );
     }
-    const name = inferPackageFromSecondary(key);
-    const earlier = placed.get(name);
-    if (earlier !== undefined && earlier !== packageJson) {
-      throw new Error(
-        `Shared package '${name}' is placed at ${earlier} and, through '${key}', at ` +
-          `${packageJson}. A package has one package.json: place its keys at the same file.`
-      );
-    }
-    placed.set(name, packageJson);
+    placed.set(key, packageJson);
   }
   return placed;
 }
