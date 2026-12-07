@@ -898,6 +898,28 @@ describe('characterisation: config forms', () => {
     });
   });
 
+  intended('D21', 'includeSecondaries: false keeps an imported secondary out', async () => {
+    const projection = projected(
+      await characterise({
+        files: {
+          ...app({ p: '^1.0.0' }),
+          ...installed(
+            'p',
+            '1.0.0',
+            { exports: { '.': './index.js', './sub': './sub.js' } },
+            { 'sub.js': 'export {};' }
+          ),
+        },
+        config: exposing(() => fromPackageJson(AUTO).patch(['p'], { includeSecondaries: false })),
+        scan: mainImports('p', 'p/sub'),
+      })
+    );
+
+    // 4.x: 'p/sub' is not shared, so its importer bundles it.
+    expect(Object.keys(projection.shared)).toEqual(['p']);
+    expect(projection.bundles['browser-shared']?.externals).toEqual(['p']);
+  });
+
   intended(
     'D28',
     "entries of one package with different metadata publish one record with the main entry's config",
@@ -1039,6 +1061,31 @@ describe('characterisation: selection calls', () => {
 
     expect(outcome.shared['a']).toMatchObject({ singleton: false, strictVersion: false });
     expect(outcome.warnings).toEqual([]);
+  });
+
+  intended('D6', 'a second .patch of includeSecondaries replaces the first', async () => {
+    const outcome = projected(
+      await characterise({
+        files: {
+          ...app({ p: '^1.0.0' }),
+          ...installed(
+            'p',
+            '1.0.0',
+            { exports: { '.': './index.js', './a': './a.js', './b': './b.js' } },
+            { 'a.js': 'export {};', 'b.js': 'export {};' }
+          ),
+        },
+        config: exposing(() =>
+          fromPackageJson(AUTO)
+            .patch(['p'], { includeSecondaries: { skip: 'p/a' } })
+            .patch(['p'], { includeSecondaries: { skip: 'p/b' } })
+        ),
+        scan: mainImports('p', 'p/a', 'p/b'),
+      })
+    );
+
+    // 4.x: the second skip list replaces the first, so 'p/a' is published again.
+    expect(Object.keys(outcome.shared).sort()).toEqual(['p', 'p/a']);
   });
 
   it('an .override after a .patch of the same name replaces the patched value', async () => {
