@@ -20,25 +20,27 @@ export function assembleFederationInfo(
   const mappingPackages = new Map(
     mappingEntries(config.sharedMappings).map(e => [e.specifier, e.packageName])
   );
-  const packageOf = new Map([
-    ...Object.entries(sharedEntries(config.shared)).map(
-      ([key, e]) => [key, e.packageName] as const
-    ),
-    ...mappingPackages,
-  ]);
+  const packageOf = lookup(
+    new Map([
+      ...Object.entries(sharedEntries(config.shared)).map(
+        ([key, e]) => [key, e.packageName] as const
+      ),
+      ...mappingPackages,
+    ])
+  );
   // Scope before densify: shareScope is part of the grouping signature, so an entry inheriting the
   // default must carry it already or it splits from a sibling that set the same scope explicitly.
   const shared = applyShareScope(
     [
-      ...alignPackageVersions(federationCache.shared, name => packageOf.get(name)!),
-      ...alignPackageVersions(artifactInfo.mappings, name => mappingPackages.get(name)!),
+      ...alignPackageVersions(federationCache.shared, packageOf),
+      ...alignPackageVersions(artifactInfo.mappings, lookup(mappingPackages)),
     ],
     config.shareScope
   );
 
   const federationInfo: DenseFederationInfo = {
     name: config.name,
-    shared: densifyExternals(shared, name => packageOf.get(name)!),
+    shared: densifyExternals(shared, packageOf),
     exposes: artifactInfo.exposes,
     buildNotificationsEndpoint: fedOptions.dev ? fedOptions.buildNotificationsEndpoint : undefined,
   };
@@ -52,6 +54,20 @@ export function assembleFederationInfo(
 
   return federationInfo;
 }
+
+// A built entry point the config does not list would otherwise group under `undefined`.
+const lookup =
+  (packages: ReadonlyMap<string, string>) =>
+  (specifier: string): string => {
+    const packageName = packages.get(specifier);
+    if (packageName === undefined) {
+      throw new Error(
+        `'${specifier}' was built, but no shared package or mapping in the normalized config ` +
+          'lists it, so remoteEntry.json cannot group it under its package.'
+      );
+    }
+    return packageName;
+  };
 
 /**
  * Copies rather than mutating: cached shared records outlive a single build, and shared mappings are

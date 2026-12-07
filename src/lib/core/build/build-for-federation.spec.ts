@@ -85,7 +85,14 @@ function makeConfig(): NormalizedFederationConfig {
   return {
     name: 'app',
     exposes: {},
-    shared: clustered({ '@angular/common': {}, '@angular/common/http': {}, tslib: {} }),
+    // remoteEntry.json groups each built entry point under the package the config lists it in.
+    shared: clustered({
+      '@angular/common': {},
+      '@angular/common/http': {},
+      tslib: {},
+      rxjs: {},
+      react: {},
+    }),
     sharedMappings: {},
     skip: prepareSkipList([]),
     chunks: false,

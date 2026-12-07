@@ -33,6 +33,17 @@ function fedOptions(shared: SharedInfo[]): NormalizedFederationOptions {
   return { federationCache, dev: false } as unknown as NormalizedFederationOptions;
 }
 
+// The federation cache holds what was built; the normalized config must list each of it.
+it('throws naming a built entry point no package of the config lists', () => {
+  const run = () =>
+    assembleFederationInfo(config, fedOptions([flat('rxjs'), flat('rxjs/ajax')]), {
+      mappings: [],
+      exposes: [],
+    });
+
+  expect(run).toThrow("'rxjs/ajax' was built, but no shared package or mapping");
+});
+
 describe('assembleFederationInfo — one config per package', () => {
   afterEach(() => vi.restoreAllMocks());
 
