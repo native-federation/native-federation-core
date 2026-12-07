@@ -69,11 +69,11 @@
   reach (see [Chunks](chunks.md)), whichever shared bundles they are built in.
 - Config is per package, like an npm package, not per entry point. A shared package is one key,
   and every entry point listed or reached under it takes its config, `platform` included: a
-  subpath key with a config of its own throws (D24). The alignment step that took `requiredVersion`,
-  `singleton`, `strictVersion`, `version`, `build`, `pool`, `chunks`, `shareScope` and `preload`
-  from the main entry, else from the first listed entry point, with one warning per package for an
-  entry point set apart, still runs once in normalize, before anything picks a bundle; no input
-  form reaches its warning any more.
+  subpath key with a config of its own throws (D24). Normalize holds `shared` by package, as it
+  holds mappings: one record per package with its config and `packageJson`, its entry points under
+  `entryPoints` with what may differ per entry point (`platform`, a custom entry's file,
+  `prune: false`). Custom keys under one npm package name share one record, with the config of the
+  main entry, else of the first one listed; the others' package fields are ignored silently.
 - Only a `.package()` declaration groups mappings into one package; every other mapping is a
   package of its own (see [Mapping packages](mapping-packages.md)).
 - The version each entry point reads from its own `package.json` is a fact about the record, not
@@ -201,6 +201,9 @@
 - Splitting entry points with different config into records that share a `packageName` (4.x dense
   records): the runtime serves the package as one unit, so the split records only looked
   independent.
+- A normalized config per entry point, aligned to its package's afterwards with a warning: every
+  reader inferred the package from the specifier, and once subpath keys throw (D24) only two
+  custom keys under one package name could still differ.
 - Preloading a package once any of its entry points sets `preload` (4.x): a second rule for one
   field, where the package config already says which entry point decides.
 - Counting type imports (4.x) and `/// <reference>` directives: a package or mapping reached only
@@ -241,7 +244,8 @@
 
 Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/from-package-json.spec.ts`, `src/lib/config/resolve-shared.spec.ts`,
-`src/lib/config/package-config.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
+`src/lib/config/package-config.spec.ts`, `src/lib/config/shared-entries.spec.ts`,
+`src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/assemble-federation-info.spec.ts`,
 `src/lib/config/package-secondaries.spec.ts`,
@@ -276,6 +280,8 @@ no package around it, walked when reached; `packageJson` places a package outsid
 without `exports`, wildcard exports listed only with `resolveGlob`, a subpath key with its own
 config, and `false` bundling a reached secondary into its importer (D6, D7, D21, D24) → 5.0
 `secondaries: { prune, glob, include, exclude }`, merged deeply by `.patch`; a reached entry
-point is published or recorded as unpublished with its reason
+point is published or recorded as unpublished with its reason. Normalized `shared`: a config per
+entry point, aligned to its package's with a warning → 5.0 one record per package, its entry points
+under `entryPoints`
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)
