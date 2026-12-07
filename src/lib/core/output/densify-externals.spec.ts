@@ -23,7 +23,10 @@ function flat(
 // The build path for shared externals: config is aligned per package when it is read, the version
 // here, then grouping.
 function densify(shared: SharedInfo[]): DenseSharedInfo[] {
-  return densifyExternals(alignPackageVersions(shared, inferPackageFromSecondary), new Map());
+  return densifyExternals(
+    alignPackageVersions(shared, inferPackageFromSecondary),
+    inferPackageFromSecondary
+  );
 }
 
 describe('densifyExternals', () => {
@@ -34,7 +37,7 @@ describe('densifyExternals', () => {
         flat('@angular/common/http', 'common-http.js'),
         flat('@angular/common/locales', 'common-locales.js'),
       ],
-      new Map()
+      inferPackageFromSecondary
     );
 
     expect(result).toHaveLength(1);
@@ -48,7 +51,7 @@ describe('densifyExternals', () => {
   });
 
   it('produces a single-key entries map for a single-entry package', () => {
-    const result = densifyExternals([flat('tslib', 'tslib.js')], new Map());
+    const result = densifyExternals([flat('tslib', 'tslib.js')], inferPackageFromSecondary);
 
     expect(result).toHaveLength(1);
     const dense = result[0] as DenseSharedInfo;
@@ -59,7 +62,7 @@ describe('densifyExternals', () => {
   it('densifies shared mapping entries', () => {
     const result = densifyExternals(
       [flat('@myorg/utils', 'utils.js'), flat('@myorg/utils/testing', 'utils-testing.js')],
-      new Map()
+      inferPackageFromSecondary
     );
 
     expect(result).toHaveLength(1);
@@ -101,7 +104,7 @@ describe('densifyExternals', () => {
     const aligned = alignPackageVersions(shared, inferPackageFromSecondary);
 
     expect(aligned).toEqual(shared);
-    expect(densifyExternals(aligned, new Map())).toHaveLength(1);
+    expect(densifyExternals(aligned, inferPackageFromSecondary)).toHaveLength(1);
   });
 
   // Guards the denylist: a field the densifier does not know about must not be silently merged.
@@ -111,7 +114,7 @@ describe('densifyExternals', () => {
         flat('rxjs', 'rxjs.js', { future: 1 } as Partial<SharedInfo>),
         flat('rxjs/operators', 'rxjs-operators.js', { future: 2 } as Partial<SharedInfo>),
       ],
-      new Map()
+      inferPackageFromSecondary
     );
 
     expect(result).toHaveLength(2);
@@ -125,7 +128,7 @@ describe('densifyExternals', () => {
       shareScope: 's',
     };
 
-    expect(densifyExternals([a, b], new Map())).toHaveLength(1);
+    expect(densifyExternals([a, b], inferPackageFromSecondary)).toHaveLength(1);
   });
 
   it('keeps the first dev hint when merging, without letting it split the group', () => {
@@ -136,7 +139,7 @@ describe('densifyExternals', () => {
           dev: { entryPoint: 'rxjs/operators/index.js' },
         }),
       ],
-      new Map()
+      inferPackageFromSecondary
     );
 
     expect(result).toHaveLength(1);
@@ -151,26 +154,18 @@ describe('densifyExternals', () => {
         flat('@shared/components/collapse', 'collapse.js'),
         flat('@shared/components/table/row', 'table-row.js'),
       ],
-      new Map([
-        ['@shared/components/table', '@shared/components/table'],
-        ['@shared/components/collapse', '@shared/components/collapse'],
-        ['@shared/components/table/row', '@shared/components/table'],
-      ])
+      name =>
+        new Map([
+          ['@shared/components/table', '@shared/components/table'],
+          ['@shared/components/collapse', '@shared/components/collapse'],
+          ['@shared/components/table/row', '@shared/components/table'],
+        ]).get(name)!
     ) as DenseSharedInfo[];
 
     expect(result.map(d => [d.packageName, Object.keys(d.entries)])).toEqual([
       ['@shared/components/table', ['@shared/components/table', '@shared/components/table/row']],
       ['@shared/components/collapse', ['@shared/components/collapse']],
     ]);
-  });
-
-  it('groups a name the mapping packages do not list under its npm package', () => {
-    const result = densifyExternals(
-      [flat('@angular/common', 'common.js'), flat('@angular/common/http', 'http.js')],
-      new Map([['@shared/table', '@shared/table']])
-    ) as DenseSharedInfo[];
-
-    expect(result.map(d => d.packageName)).toEqual(['@angular/common']);
   });
 
   // Without a main entry, the first listed entry point configures the package.
@@ -188,7 +183,7 @@ describe('densifyExternals', () => {
   it('emits only dense objects, never an outFileName', () => {
     const result = densifyExternals(
       [flat('tslib', 'tslib.js'), flat('rxjs', 'rxjs.js')],
-      new Map()
+      inferPackageFromSecondary
     );
 
     for (const entry of result) {
@@ -205,7 +200,7 @@ describe('densifyExternals', () => {
         flat('@angular/common', 'common.js'),
         flat('@angular/common/http', 'common-http.js'),
       ],
-      new Map()
+      inferPackageFromSecondary
     );
 
     expect(result.map(r => r.packageName)).toEqual(['tslib', 'rxjs', '@angular/common']);

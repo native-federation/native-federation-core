@@ -38,7 +38,7 @@ export function assembleFederationInfo(
 
   const federationInfo: DenseFederationInfo = {
     name: config.name,
-    shared: densifyExternals(shared, packageOf),
+    shared: densifyExternals(shared, name => packageOf.get(name)!),
     exposes: artifactInfo.exposes,
     buildNotificationsEndpoint: fedOptions.dev ? fedOptions.buildNotificationsEndpoint : undefined,
   };

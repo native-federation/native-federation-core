@@ -1023,7 +1023,7 @@ describe('characterisation: config forms', () => {
     });
     if ('throws' in outcome) throw new Error(outcome.throws);
 
-    const dense = densifyExternals(outcome.records, new Map());
+    const dense = densifyExternals(outcome.records, name => outcome.packageOf.get(name)!);
     expect(
       dense.map(record => [record.packageName, record.singleton, record.strictVersion])
     ).toEqual([['p', true, true]]);
@@ -1083,7 +1083,7 @@ describe('characterisation: config forms', () => {
     });
     if ('throws' in outcome) throw new Error(outcome.throws);
 
-    const dense = densifyExternals(outcome.records, outcome.packageOf);
+    const dense = densifyExternals(outcome.records, name => outcome.packageOf.get(name)!);
     expect(dense.map(record => [record.packageName, record.version, record.singleton])).toEqual([
       ['config/env', '1.0.0', true],
       ['config/flags', '2.0.0', false],
