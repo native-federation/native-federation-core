@@ -52,18 +52,25 @@ const SHARED_INFO_FIELDS = [
   'preload',
 ] as const;
 
-// A configured packageInfo replaces resolution, so where it points decides the bytes.
-const packageInfoState = ({ packageInfo }: NormalizedDependencyConfig): string =>
-  packageInfo ? `^${JSON.stringify([packageInfo.entryPoint, packageInfo.esm])}` : '';
+// Every path that feeds a hash: one workspace at two roots gets one key and one set of names.
+export const toWorkspaceRelative = (workspaceRoot: string, file: string): string =>
+  path.relative(workspaceRoot, file).replace(/\\/g, '/');
 
-// Workspace-relative, so one workspace at two paths gets one key, and a repointed package misses.
+// A configured packageInfo replaces resolution, so where it points decides the bytes.
+const packageInfoState = (
+  { packageInfo }: NormalizedDependencyConfig,
+  workspaceRoot: string
+): string =>
+  packageInfo
+    ? `^${JSON.stringify([toWorkspaceRelative(workspaceRoot, packageInfo.entryPoint), packageInfo.esm])}`
+    : '';
+
+// A repointed package misses.
 const packageJsonState = (
   { packageJson }: NormalizedDependencyConfig,
   workspaceRoot: string
 ): string =>
-  packageJson
-    ? `>${JSON.stringify(path.relative(workspaceRoot, packageJson).replace(/\\/g, '/'))}`
-    : '';
+  packageJson ? `>${JSON.stringify(toWorkspaceRelative(workspaceRoot, packageJson))}` : '';
 
 // JSON-encoded so a value containing a delimiter cannot forge one; fixed field order, so no sort.
 const sharedInfoState = (config: NormalizedDependencyConfig): string => {
@@ -125,7 +132,7 @@ export const getChecksumCore = (
         name +
         version +
         sharedInfoState(shared[name]!) +
-        packageInfoState(shared[name]!) +
+        packageInfoState(shared[name]!, workspaceRoot) +
         packageJsonState(shared[name]!, workspaceRoot) +
         signal
       );

@@ -18,6 +18,7 @@ import { createPackageJsonRepository } from '../../utils/io/package-json-reposit
 import { prepareSkipList } from '../../config/default-skip-list.js';
 import { resolveSharedConfig } from '../../config/resolve-shared.js';
 import { withNativeFederation } from '../../config/with-native-federation.js';
+import { fromPackageJson } from '../../config/from-package-json.js';
 import { logger } from '../../utils/logger.js';
 import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
@@ -517,32 +518,47 @@ describe('getChecksumCore parity with bundleShared', () => {
   });
 });
 
-// The recorded packageJson is absolute; the key and the names must not be.
+// The normalized config holds absolute paths (packageJson, a custom entryPoint); the key and the
+// names must not. The input goes through normalize, so every path it records is covered.
 describe('a workspace at two roots', () => {
   const BUILDER_PKG = path.join(
     path.dirname(fileURLToPath(import.meta.url)),
     '../../../../package.json'
   );
 
-  async function build(root: string, installedAt = 'node_modules/foo') {
-    const packageJson = path.join(root, installedAt, 'package.json');
-    const mem = createMemoryIo()
-      .setFile(BUILDER_PKG, JSON.stringify({ version: '9.9.9' }))
-      .setFile(
-        packageJson,
-        JSON.stringify({ name: 'foo', version: '2.3.4', type: 'module', exports: './index.js' })
-      )
-      .setFile(path.join(root, installedAt, 'index.js'), 'export {};');
-    const shared: Record<string, NormalizedDependencyConfig> = {
-      foo: {
-        singleton: true,
-        strictVersion: true,
-        requiredVersion: '^2.0.0',
-        platform: 'browser',
-        build: 'default',
-        packageJson,
-      },
-    };
+  async function build(root: string, { barAt = 'vendor/bar', dev = false } = {}) {
+    const json = (file: string, content: unknown) =>
+      mem.setFile(path.join(root, file), JSON.stringify(content));
+    const mem = createMemoryIo().setFile(BUILDER_PKG, JSON.stringify({ version: '9.9.9' }));
+    json('package.json', { dependencies: { foo: '^2.0.0' } });
+    json('node_modules/foo/package.json', {
+      name: 'foo',
+      version: '2.3.4',
+      type: 'module',
+      exports: './index.js',
+    });
+    mem.setFile(path.join(root, 'node_modules/foo/index.js'), 'export {};');
+    json(`${barAt}/package.json`, {
+      name: 'bar',
+      version: '1.0.0',
+      type: 'module',
+      exports: './index.js',
+    });
+    mem.setFile(path.join(root, barAt, 'index.js'), 'export {};');
+    mem.setFile(path.join(root, 'vendor/legacy.js'), 'export {};');
+
+    const repo = createPackageJsonRepository(mem);
+    const shared = resolveSharedConfig(
+      { io: mem, repo },
+      withNativeFederation({
+        shared: fromPackageJson({ singleton: true, strictVersion: true, requiredVersion: 'auto' })
+          .override({ bar: { packageJson: `${barAt}/package.json`, requiredVersion: '^1.0.0' } })
+          .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } }),
+      }),
+      root
+    );
+    expect(Object.keys(shared).sort()).toEqual(['bar', 'foo', 'legacy']);
+
     const config: NormalizedFederationConfig = {
       name: 'app',
       exposes: {},
@@ -561,38 +577,36 @@ describe('a workspace at two roots', () => {
     };
     const cachePath = path.join(root, 'cache');
     const result = await bundleSharedCore(
-      {
-        io: mem,
-        repo: createPackageJsonRepository(mem),
-        adapter: createFakeBuildAdapter({ io: mem }),
-      },
+      { io: mem, repo, adapter: createFakeBuildAdapter({ io: mem }) },
       shared,
       config,
       {
         workspaceRoot: root,
         outputPath: 'dist',
         federationConfig: 'federation.config.js',
-        dev: false,
+        dev,
         federationCache: { shared: [], cachePath },
         entryPoints: [],
       },
-      ['foo'],
+      Object.keys(shared),
       { platform: 'browser', bundleName: 'browser-shared', chunks: true }
     );
     const checksum = JSON.parse(
-      mem.readText(path.join(cachePath, 'browser-shared.meta.json'))
+      mem.readText(path.join(cachePath, `browser-shared${dev ? '-dev' : ''}.meta.json`))
     ).checksum;
     return { checksum, files: result.shared.map(info => info.outFileName) };
   }
 
-  it('gets one checksum and one set of output names', async () => {
-    expect(await build(path.resolve('/ws-a'))).toEqual(await build(path.resolve('/ws-b')));
+  it.each([false, true])('gets one checksum and one set of output names (dev: %s)', async dev => {
+    expect(await build(path.resolve('/ws-a'), { dev })).toEqual(
+      await build(path.resolve('/ws-b'), { dev })
+    );
   });
 
   it('misses the cache when a package is read from another package.json', async () => {
-    const hoisted = await build(path.resolve('/ws'));
-    const nested = await build(path.resolve('/ws'), 'apps/shell/node_modules/foo');
-    expect(nested.checksum).not.toBe(hoisted.checksum);
+    const placed = await build(path.resolve('/ws'));
+    const moved = await build(path.resolve('/ws'), { barAt: 'vendor/bar-fork' });
+    expect(moved.checksum).not.toBe(placed.checksum);
   });
 });
 

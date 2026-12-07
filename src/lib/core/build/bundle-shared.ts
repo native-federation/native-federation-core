@@ -22,6 +22,7 @@ import {
   getChecksumCore,
   parseBuilderVersion,
   readBuilderPackageJson,
+  toWorkspaceRelative,
   type CacheMetadata,
 } from '../cache/cache-persistence.js';
 import {
@@ -169,7 +170,7 @@ export async function bundleSharedCore(
     resolvedVersions
   );
 
-  const configState = `BUNDLER_CHUNKS;${builderVersion};${JSON.stringify(withoutPackageJsons(config))}`;
+  const configState = `BUNDLER_CHUNKS;${builderVersion};${JSON.stringify(hashedConfig(config, fedOptions.workspaceRoot))}`;
 
   const entryPoints: EntryPoint[] = packageInfos.map(pi => {
     const encName = pi.packageName.replace(/[^A-Za-z0-9]/g, '_');
@@ -290,11 +291,25 @@ export async function bundleSharedCore(
   };
 }
 
-// Each name already hashes the entry point the package.json resolved to; the absolute packageJson
-// adds nothing but the machine's path. The checksum keys it workspace-relative.
-function withoutPackageJsons(config: NormalizedFederationConfig): NormalizedFederationConfig {
+// Paths go in workspace-relative, so one workspace at two roots gets one set of names. packageJson
+// stays out: each name already hashes the entry point it resolved to, and the checksum keys it.
+function hashedConfig(
+  config: NormalizedFederationConfig,
+  workspaceRoot: string
+): NormalizedFederationConfig {
   const shared = Object.fromEntries(
-    Object.entries(config.shared).map(([key, { packageJson: _packageJson, ...cfg }]) => [key, cfg])
+    Object.entries(config.shared).map(([key, { packageJson: _packageJson, ...cfg }]) => [
+      key,
+      cfg.packageInfo
+        ? {
+            ...cfg,
+            packageInfo: {
+              ...cfg.packageInfo,
+              entryPoint: toWorkspaceRelative(workspaceRoot, cfg.packageInfo.entryPoint),
+            },
+          }
+        : cfg,
+    ])
   );
   return { ...config, shared };
 }
@@ -424,7 +439,7 @@ function createOutName(
   const hashBase =
     pi.version +
     '_' +
-    pi.entryPoint +
+    toWorkspaceRelative(fedOptions.workspaceRoot, pi.entryPoint) +
     '_' +
     configState +
     (contentSignal ? '_' + contentSignal : '');
