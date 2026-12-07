@@ -45,27 +45,20 @@ export function selectPackages(
   declared: DeclaredDependencies
 ): SelectedPackages {
   const cfg = withPackageDefaults(base);
-  const selected: SelectedPackages = new Map();
-  for (const name of declared.names) {
-    if (!matchesAny(name, RUNTIME_PACKAGES)) selected.set(name, cfg);
-  }
-  // A placed package brings its own package.json, so any call may name it.
-  const known = { ...declared, names: new Set([...declared.names, ...placedNames(ops)]) };
-  for (const op of ops) {
-    assertNamesDeclared(op, known);
-    apply(selected, op);
-  }
+  const initial: SelectedPackages = new Map(
+    [...declared.names].filter(name => !matchesAny(name, RUNTIME_PACKAGES)).map(name => [name, cfg])
+  );
+  const selected = ops.reduce(apply, initial);
+  // A package placed in the result brings its own package.json, so any call may name it.
+  const known = { ...declared, names: new Set([...declared.names, ...placedIn(selected)]) };
+  for (const op of ops) assertNamesDeclared(op, known);
   return selected;
 }
 
-const placedNames = (ops: readonly PackagesOp[]) =>
-  ops.flatMap(op =>
-    op.kind === 'override'
-      ? Object.entries(op.packages)
-          .filter(([, cfg]) => cfg.packageJson !== undefined)
-          .map(([key]) => inferPackageFromSecondary(key))
-      : []
-  );
+const placedIn = (selected: SelectedPackages) =>
+  [...selected]
+    .filter(([, cfg]) => cfg.packageJson !== undefined)
+    .map(([key]) => inferPackageFromSecondary(key));
 
 // Checked against the source, not the current set: a name an earlier call removed is no typo.
 function assertNamesDeclared(op: PackagesOp, declared: DeclaredDependencies): void {
@@ -79,9 +72,9 @@ function assertNamesDeclared(op: PackagesOp, declared: DeclaredDependencies): vo
       );
     case 'override':
       return assertDeclared(
-        Object.keys(op.packages).filter(
-          name => !declared.names.has(inferPackageFromSecondary(name))
-        ),
+        Object.entries(op.packages)
+          .filter(([name, cfg]) => !placesOrDeclares(name, cfg, declared.names))
+          .map(([name]) => name),
         '.override()',
         declared
       );
@@ -114,32 +107,29 @@ export function assertDeclared(
 const matchesAny = (name: string, patterns: readonly string[]) =>
   patterns.some(pattern => matchesName(name, pattern));
 
-function apply(selected: SelectedPackages, op: PackagesOp): void {
+function apply(selected: SelectedPackages, op: PackagesOp): SelectedPackages {
   switch (op.kind) {
     case 'only':
-      for (const name of [...selected.keys()]) {
-        if (!matchesAny(name, op.names)) selected.delete(name);
-      }
-      return;
+      return new Map([...selected].filter(([name]) => matchesAny(name, op.names)));
     case 'skip':
-      for (const name of [...selected.keys()]) {
-        if (matchesAny(name, op.names)) selected.delete(name);
-      }
-      return;
+      return new Map([...selected].filter(([name]) => !matchesAny(name, op.names)));
     case 'patch':
-      for (const [name, entry] of selected) {
-        if (matchesAny(name, op.names)) {
-          selected.set(name, { ...entry, ...definedFields(op.cfg) });
-        }
-      }
-      return;
-    case 'override':
+      return new Map(
+        [...selected].map(([name, entry]) => [
+          name,
+          matchesAny(name, op.names) ? { ...entry, ...definedFields(op.cfg) } : entry,
+        ])
+      );
+    case 'override': {
       // Moved to the end, where 4.x listed every override.
-      for (const [name, cfg] of Object.entries(op.packages)) {
-        selected.delete(name);
-        selected.set(name, withPackageDefaults(cfg));
-      }
-      return;
+      const keys = Object.keys(op.packages);
+      return new Map([
+        ...[...selected].filter(([name]) => !keys.includes(name)),
+        ...Object.entries(op.packages).map(
+          ([name, cfg]) => [name, withPackageDefaults(cfg)] as const
+        ),
+      ]);
+    }
     default:
       throw new Error(
         `shared.packages records a call this core does not know, ` +

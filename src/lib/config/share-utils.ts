@@ -99,7 +99,7 @@ function shareCore(
       const raw =
         resolvedVersion ??
         lookup.sources.get(getPkgFolder(key))?.range ??
-        placedVersion(key, shareObject.version, range, lookup.packageJsonOf(key)!, repo, warned);
+        placedVersion(key, shareObject.version, range, lookup, repo, warned);
 
       shareObject.requiredVersion = publishedRequiredVersion(
         raw,
@@ -162,11 +162,18 @@ function placedVersion(
   key: string,
   version: string | undefined,
   range: AutoRequiredOptions['range'],
-  packageJson: string,
+  lookup: DependencyLookup & { packageJsonOf: PackageJsonOf },
   repo: PackageJsonRepository,
   warned: Set<string>
 ): string {
   if (version && version !== 'auto') return version;
+  const packageJson = lookup.packageJsonOf(key);
+  if (!packageJson) {
+    throw new Error(
+      `Shared package '${key}' is in no dependencies list and not installed above ` +
+        `${folderOf(lookup, key)}. Install it, or place it with packageJson.`
+    );
+  }
   const own = semver.valid(repo.readJson(packageJson)['version']);
   if (!own) {
     throw new Error(

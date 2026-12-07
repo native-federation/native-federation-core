@@ -144,6 +144,52 @@ describe('a package placed with packageJson', () => {
     expect(result['lib']!.requiredVersion).toBe(requiredVersion);
   });
 
+  // The calls reduce to one result, and placement is read from it, not from the calls.
+  describe('and then overridden again', () => {
+    const placed = { packageJson: 'vendor/lib/package.json' };
+
+    it('is unplaced by a later .override, so an undeclared name fails the name check', () => {
+      expect(() =>
+        resolve(
+          fromPackageJson()
+            .override({ lib: placed })
+            .override({ lib: { singleton: false } })
+        )
+      ).toThrow(".override() names 'lib', which the dependencies of");
+    });
+
+    it('is shared from node_modules when declared and installed', () => {
+      const io = workspace({ lib: '^2.0.0' }).setFile(
+        path.join(WS, 'node_modules/lib/package.json'),
+        JSON.stringify({ version: '2.0.0' })
+      );
+
+      const result = resolve(
+        fromPackageJson()
+          .override({ lib: placed })
+          .override({ lib: { singleton: false } }),
+        io
+      );
+
+      expect(result['lib']).toMatchObject({
+        singleton: false,
+        packageJson: path.join(WS, 'node_modules/lib/package.json'),
+      });
+    });
+
+    it('keeps the placement the later .override sets', () => {
+      vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      const result = resolve(
+        fromPackageJson()
+          .override({ lib: { singleton: false } })
+          .override({ lib: placed })
+      );
+
+      expect(result['lib']).toMatchObject({ packageJson: PLACED });
+    });
+  });
+
   it('throws when its package.json is not a file, naming the path', () => {
     expect(() =>
       resolve(fromPackageJson().override({ lib: { packageJson: 'vendor/gone/package.json' } }))
