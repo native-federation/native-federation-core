@@ -8,8 +8,7 @@ import {
 } from './resolve-shared-dirs.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
-import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 describe('affectedSharedKeys', () => {
@@ -44,125 +43,109 @@ describe('affectedSharedKeys', () => {
 });
 
 describe('resolveSharedPackageDirs', () => {
-  function repoReturning(map: Record<string, string | null>): PackageJsonRepository {
-    return {
-      findDepPackageJson: (name: string) => map[name] ?? null,
-      getPackageJsonFiles: () => [],
-      readJson: () => ({}),
-      exists: () => true,
-    };
-  }
-
   const config = {
-    shared: { '@scope/lib': {}, missing: {} },
+    shared: {
+      '@scope/lib': { packageJson: '/ws/node_modules/@scope/lib/package.json' },
+      missing: {},
+    },
   } as unknown as NormalizedFederationConfig;
-  const fedOptions = { workspaceRoot: '/ws' } as NormalizedFederationOptions;
 
   it('maps each key to its realpath, following symlinks', () => {
     const io = createMemoryIo().setSymlink('/ws/node_modules/@scope/lib', '/dev/lib');
-    const repo = repoReturning({ '@scope/lib': '/ws/node_modules/@scope/lib/package.json' });
 
-    const dirs = resolveSharedPackageDirs(config, fedOptions, io, repo);
+    const dirs = resolveSharedPackageDirs(config, io);
     expect(dirs.get('@scope/lib')).toBe('/dev/lib');
   });
 
-  it('skips keys whose package.json cannot be resolved', () => {
-    const io = createMemoryIo();
-    const repo = repoReturning({ '@scope/lib': '/ws/node_modules/@scope/lib/package.json' });
-
-    const dirs = resolveSharedPackageDirs(config, fedOptions, io, repo);
+  it('skips keys without a recorded package.json', () => {
+    const dirs = resolveSharedPackageDirs(config, createMemoryIo());
     expect(dirs.has('missing')).toBe(false);
   });
 });
 
 describe('linkedSharedDirsCore', () => {
   // No option gates the result: whether to watch linked deps is the adapter's decision.
-  const sharing = (shared: Record<string, unknown>) =>
-    ({ shared }) as unknown as NormalizedFederationConfig;
-  const opts = { workspaceRoot: '/ws' } as NormalizedFederationOptions;
+  // Each key with the package.json normalize recorded for it.
+  const sharing = (packageJsons: Record<string, string>) =>
+    ({
+      shared: Object.fromEntries(
+        Object.entries(packageJsons).map(([key, packageJson]) => [key, { packageJson }])
+      ),
+    }) as unknown as NormalizedFederationConfig;
 
-  function repoReturning(map: Record<string, string | null>): PackageJsonRepository {
-    return {
-      findDepPackageJson: (name: string) => map[name] ?? null,
-      getPackageJsonFiles: () => [],
-      readJson: () => ({}),
-      exists: () => true,
-    };
-  }
-
-  it('returns realpath dirs of symlinked packages only, deduped', () => {
-    const cfg = sharing({ '@scope/lib': {}, '@scope/lib/sub': {}, tslib: {} });
-
+  it('returns realpath dirs of packages outside node_modules, deduped', () => {
     const io = createMemoryIo()
       .setSymlink('/ws/node_modules/@scope/lib', '/dev/lib')
       .setSymlink('/ws/node_modules/@scope/lib/sub', '/dev/lib');
-    const repo = repoReturning({
+    const cfg = sharing({
       '@scope/lib': '/ws/node_modules/@scope/lib/package.json',
       // secondary resolves to the same main package dir (symlinked)
       '@scope/lib/sub': '/ws/node_modules/@scope/lib/package.json',
       tslib: '/ws/node_modules/tslib/package.json',
     });
 
-    expect(linkedSharedDirsCore(cfg, opts, io, repo)).toEqual(['/dev/lib']);
+    expect(linkedSharedDirsCore(cfg, io)).toEqual(['/dev/lib']);
   });
 
   // pnpm's default (isolated) nodeLinker symlinks *every* dependency into the virtual
   // store, so a bare lstat test classifies the whole graph as npm-linked. angular-adapter#130.
   it('does not treat a package-manager symlink into node_modules as linked', () => {
-    const cfg = sharing({ rxjs: {}, '@scope/lib': {} });
-
     const io = createMemoryIo()
       .setSymlink('/ws/node_modules/rxjs', '/ws/node_modules/.pnpm/rxjs@7.8.1/node_modules/rxjs')
       .setSymlink('/ws/node_modules/@scope/lib', '/dev/lib/dist');
-    const repo = repoReturning({
+    const cfg = sharing({
       rxjs: '/ws/node_modules/rxjs/package.json',
       '@scope/lib': '/ws/node_modules/@scope/lib/package.json',
     });
 
-    expect(linkedSharedDirsCore(cfg, opts, io, repo)).toEqual(['/dev/lib/dist']);
+    expect(linkedSharedDirsCore(cfg, io)).toEqual(['/dev/lib/dist']);
   });
 
   // The virtual store can sit above the Angular workspace root in a monorepo, so the
   // rule matches a node_modules segment anywhere rather than under workspaceRoot.
   it('rejects a store that sits above the workspace root', () => {
-    const cfg = sharing({ rxjs: {} });
-
     const io = createMemoryIo().setSymlink(
       '/repo/apps/host/node_modules/rxjs',
       '/repo/node_modules/.pnpm/rxjs@7.8.1/node_modules/rxjs'
     );
-    const repo = repoReturning({ rxjs: '/repo/apps/host/node_modules/rxjs/package.json' });
+    const cfg = sharing({ rxjs: '/repo/apps/host/node_modules/rxjs/package.json' });
 
-    expect(linkedSharedDirsCore(cfg, opts, io, repo)).toEqual([]);
+    expect(linkedSharedDirsCore(cfg, io)).toEqual([]);
   });
 
   // Substring matching would read this checkout as an installed package and silently
   // switch the feature off for it.
   it('treats a checkout whose path merely contains the text node_modules as linked', () => {
-    const cfg = sharing({ 'my-lib': {} });
-
     const io = createMemoryIo().setSymlink(
       '/ws/node_modules/my-lib',
       '/dev/node_modules_backup/my-lib/dist'
     );
-    const repo = repoReturning({ 'my-lib': '/ws/node_modules/my-lib/package.json' });
+    const cfg = sharing({ 'my-lib': '/ws/node_modules/my-lib/package.json' });
 
-    expect(linkedSharedDirsCore(cfg, opts, io, repo)).toEqual([
-      '/dev/node_modules_backup/my-lib/dist',
-    ]);
+    expect(linkedSharedDirsCore(cfg, io)).toEqual(['/dev/node_modules_backup/my-lib/dist']);
   });
 
   // `npm link` installs two hops; realpath collapses both to the checkout, which carries
   // no node_modules segment, so the feature survives the narrowed test.
   it('follows a two-hop npm-link chain to the dev checkout', () => {
-    const cfg = sharing({ 'my-lib': {} });
-
     const io = createMemoryIo()
       .setSymlink('/ws/node_modules/my-lib', '/usr/lib/node_modules/my-lib')
       .setSymlink('/usr/lib/node_modules/my-lib', '/dev/mylib-checkout/dist');
-    const repo = repoReturning({ 'my-lib': '/ws/node_modules/my-lib/package.json' });
+    const cfg = sharing({ 'my-lib': '/ws/node_modules/my-lib/package.json' });
 
-    expect(linkedSharedDirsCore(cfg, opts, io, repo)).toEqual(['/dev/mylib-checkout/dist']);
+    expect(linkedSharedDirsCore(cfg, io)).toEqual(['/dev/mylib-checkout/dist']);
+  });
+
+  // R17: a package placed with packageJson is no symlink, and still outside node_modules.
+  it('lists a placed package that is no symlink, and gives it a content signal', () => {
+    const io = createMemoryIo().setFile('/ws/vendor/lib/index.js', 'export {};');
+    const cfg = sharing({
+      lib: '/ws/vendor/lib/package.json',
+      tslib: '/ws/node_modules/tslib/package.json',
+    });
+
+    expect(linkedSharedDirsCore(cfg, io)).toEqual(['/ws/vendor/lib']);
+    expect(Object.keys(linkedContentSignals(cfg.shared, io))).toEqual(['lib']);
   });
 });
 
@@ -206,19 +189,15 @@ describe('sharedMappingDirs', () => {
 });
 
 describe('linkedContentSignals', () => {
-  function repoReturning(map: Record<string, string | null>): PackageJsonRepository {
-    return {
-      findDepPackageJson: (name: string) => map[name] ?? null,
-      getPackageJsonFiles: () => [],
-      readJson: () => ({}),
-      exists: () => true,
-    };
-  }
-
-  const repo = repoReturning({
+  const PACKAGE_JSONS: Record<string, string> = {
     '@scope/lib': '/ws/node_modules/@scope/lib/package.json',
+    '@scope/lib/sub': '/ws/node_modules/@scope/lib/package.json',
     tslib: '/ws/node_modules/tslib/package.json',
-  });
+  };
+  const sharing = (...keys: string[]) =>
+    Object.fromEntries(
+      keys.map(key => [key, { packageJson: PACKAGE_JSONS[key] }])
+    ) as unknown as Record<string, NormalizedDependencyConfig>;
 
   it('emits a max-mtime signal for symlinked packages only', () => {
     const io = createMemoryIo()
@@ -230,7 +209,7 @@ describe('linkedContentSignals', () => {
       // tslib is a real (non-symlink) dir → no signal.
       .setFile('/ws/node_modules/tslib/index.js', 'T');
 
-    const signals = linkedContentSignals(['@scope/lib', 'tslib'], '/ws', io, repo);
+    const signals = linkedContentSignals(sharing('@scope/lib', 'tslib'), io);
 
     expect(signals['@scope/lib']).toBe('300');
     expect(signals).not.toHaveProperty('tslib');
@@ -239,13 +218,11 @@ describe('linkedContentSignals', () => {
   it('tracks the newest mtime so an edit changes the signal', () => {
     const build = (mtime: number) =>
       linkedContentSignals(
-        ['@scope/lib'],
-        '/ws',
+        sharing('@scope/lib'),
         createMemoryIo()
           .setSymlink('/ws/node_modules/@scope/lib', '/dev/lib')
           .setFile('/dev/lib/a.js', 'A')
-          .setMtime('/dev/lib/a.js', mtime),
-        repo
+          .setMtime('/dev/lib/a.js', mtime)
       )['@scope/lib'];
 
     expect(build(100)).toBe('100');
@@ -265,7 +242,7 @@ describe('linkedContentSignals', () => {
       .setFile('/other/b-real.js', 'BR')
       .setMtime('/other/b-real.js', 500);
 
-    const signals = linkedContentSignals(['@scope/lib'], '/ws', io, repo);
+    const signals = linkedContentSignals(sharing('@scope/lib'), io);
 
     expect(signals['@scope/lib']).toBe('500');
   });
@@ -276,7 +253,7 @@ describe('linkedContentSignals', () => {
       .setFile('/ws/node_modules/.pnpm/tslib@2.6.2/node_modules/tslib/index.js', 'T')
       .setMtime('/ws/node_modules/.pnpm/tslib@2.6.2/node_modules/tslib/index.js', 900);
 
-    expect(linkedContentSignals(['tslib'], '/ws', io, repo)).toEqual({});
+    expect(linkedContentSignals(sharing('tslib'), io)).toEqual({});
   });
 
   it('walks each unique package dir once, however many keys resolve to it', () => {
@@ -285,13 +262,9 @@ describe('linkedContentSignals', () => {
       .setSymlink('/ws/node_modules/@scope/lib/sub', '/dev/lib')
       .setFile('/dev/lib/a.js', 'A')
       .setMtime('/dev/lib/a.js', 100);
-    const multiEntry = repoReturning({
-      '@scope/lib': '/ws/node_modules/@scope/lib/package.json',
-      '@scope/lib/sub': '/ws/node_modules/@scope/lib/package.json',
-    });
     const readDir = vi.spyOn(io, 'readDir');
 
-    const signals = linkedContentSignals(['@scope/lib', '@scope/lib/sub'], '/ws', io, multiEntry);
+    const signals = linkedContentSignals(sharing('@scope/lib', '@scope/lib/sub'), io);
 
     expect(signals).toEqual({ '@scope/lib': '100', '@scope/lib/sub': '100' });
     expect(readDir.mock.calls.filter(([dir]) => dir === '/dev/lib')).toHaveLength(1);
@@ -308,7 +281,7 @@ describe('linkedContentSignals', () => {
       .setFile('/dev/lib/node_modules/dep/index.js', 'D')
       .setMtime('/dev/lib/node_modules/dep/index.js', 900);
 
-    expect(linkedContentSignals(['@scope/lib'], '/ws', io, repo)['@scope/lib']).toBe('900');
+    expect(linkedContentSignals(sharing('@scope/lib'), io)['@scope/lib']).toBe('900');
   });
 
   // The escape the walk actually has to guard: io.isDirectory follows links, so descending
@@ -325,7 +298,7 @@ describe('linkedContentSignals', () => {
       .setFile('/other/pkg/index.js', 'D')
       .setMtime('/other/pkg/index.js', 900);
 
-    expect(linkedContentSignals(['@scope/lib'], '/ws', io, repo)['@scope/lib']).toBe('100');
+    expect(linkedContentSignals(sharing('@scope/lib'), io)['@scope/lib']).toBe('100');
   });
 
   // Same guard, and the case that would otherwise not terminate: descending `self` reads
@@ -339,7 +312,7 @@ describe('linkedContentSignals', () => {
       .setSymlink('/dev/lib/self', '/dev/lib');
     const readDir = vi.spyOn(io, 'readDir');
 
-    expect(linkedContentSignals(['@scope/lib'], '/ws', io, repo)['@scope/lib']).toBe('100');
+    expect(linkedContentSignals(sharing('@scope/lib'), io)['@scope/lib']).toBe('100');
     expect(readDir).toHaveBeenCalledTimes(1);
   });
 });

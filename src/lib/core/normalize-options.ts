@@ -24,19 +24,21 @@ import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
 import { getUsedDependenciesFactoryCore } from '../config/get-used-dependencies.js';
-import { sharedPackageJsonRepository } from '../utils/package/package-info.js';
+import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
-import { loadWithConfigContext } from '../config/configuration-context.js';
 import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-names.js';
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
 import { resolveSharedMappingsCore } from '../config/mapped-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
 import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.contract.js';
+import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
+import { resolveSharedConfig } from '../config/resolve-shared.js';
+import type { NormalizedSharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
 
@@ -64,32 +66,65 @@ export async function normalizeFederationOptions(
 }
 
 export async function normalizeFederationOptionsCore(
-  deps: NormalizeFederationDeps,
+  given: NormalizeFederationDeps,
   options: NFAdapterOptions,
   adapter?: Pick<NFBuildAdapter, 'externals'>
 ): Promise<{
   config: NormalizedFederationConfig;
   options: NormalizedFederationOptions;
 }> {
-  const workspaceRoot = toDiskCaseCore(deps.io, path.resolve(options.workspaceRoot));
-  const packageJson =
-    options.packageJson &&
-    toDiskCaseCore(deps.io, path.resolve(workspaceRoot, options.packageJson));
+  // A fresh repository per normalize: its package.json cache would hide an edit in watch mode.
+  const deps: NormalizeDeps = {
+    ...given,
+    repo: given.repo ?? createPackageJsonRepository(given.io),
+  };
+  const paths = resolveRunPaths(deps.io, options);
+  const { declared, cacheFolder } = await loadDeclaredConfig(deps, paths);
+  const providers = createProviderOpener(deps.io, options, paths, declared);
+  const shared = selectShared(deps, declared, paths);
+  const selected = await selectMappings(deps.io, declared, shared, providers);
+  const normalizedOptions = createNormalizedOptions(deps.io, options, paths, selected, cacheFolder);
+
+  // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
+  const externals = [...new Set([...selected.externals, ...(adapter?.externals ?? [])])];
+  const config = await pruneToReached(deps, options, paths, selected, externals, providers);
+  await attachProviders(options, providers, normalizedOptions.federationCache, config);
+
+  const resolved = finishMappings(config, paths.workspaceRoot);
+  // After expansion, which can turn a broad key such as `@*` into a name under the prefix; before
+  // the adapter's externals merge, so a collision names where the name came from.
+  assertNoImportPrefixCollision(resolved, adapter?.externals ?? []);
+  if (!adapter?.externals?.length) return { config: resolved, options: normalizedOptions };
+  return { config: { ...resolved, externals }, options: normalizedOptions };
+}
+
+type NormalizeDeps = Required<NormalizeFederationDeps>;
+
+interface RunPaths {
+  workspaceRoot: string;
+  tsConfig: string | null;
+  fullConfigPath: string;
+}
+
+function resolveRunPaths(io: FileReaderPort, options: NFAdapterOptions): RunPaths {
+  const workspaceRoot = toDiskCaseCore(io, path.resolve(options.workspaceRoot));
   const tsConfig = options.tsConfig
-    ? resolveTsConfigCore(deps.io, workspaceRoot, options.tsConfig)
+    ? resolveTsConfigCore(io, workspaceRoot, options.tsConfig)
     : null;
 
   const fullConfigPath = path.join(workspaceRoot, options.federationConfig);
 
-  if (!deps.io.exists(fullConfigPath)) {
+  if (!io.exists(fullConfigPath)) {
     throw new Error('Expected ' + fullConfigPath);
   }
+  return { workspaceRoot, tsConfig, fullConfigPath };
+}
 
-  const declared = await loadWithConfigContext(
-    { workspaceRoot, packageJson },
-    () => deps.loadConfig(fullConfigPath),
-    deps.io
-  );
+async function loadDeclaredConfig(
+  deps: NormalizeFederationDeps,
+  { fullConfigPath }: RunPaths
+): Promise<{ declared: DeclaredFederationConfig; cacheFolder: string }> {
+  const declared = await deps.loadConfig(fullConfigPath);
   if (!declared) {
     throw new Error(
       `${fullConfigPath} has no default export; export the withNativeFederation() result as default`
@@ -106,49 +141,95 @@ export async function normalizeFederationOptionsCore(
     );
   }
   assertValidChunkNames(declared.chunkNames);
+  return { declared, cacheFolder };
+}
 
-  const aliasSource = tsConfig ?? findAliasFileCore(deps.io, workspaceRoot);
+interface ProviderOpener {
+  context: ProviderContext;
+  openNavigator(why: string): Promise<ModuleNavigator>;
+  openedNavigator(): Promise<ModuleNavigator> | undefined;
+}
+
+function createProviderOpener(
+  io: FileReaderPort,
+  options: NFAdapterOptions,
+  { workspaceRoot, tsConfig }: RunPaths,
+  declared: DeclaredFederationConfig
+): ProviderOpener {
   const context: ProviderContext = {
     workspaceRoot,
-    aliasSource,
+    aliasSource: tsConfig ?? findAliasFileCore(io, workspaceRoot),
     tsConfig,
     platform: declared.platform ?? 'browser',
   };
   // Opened at its first use and at most once, so a build that needs none passes none.
   let navigator: Promise<ModuleNavigator> | undefined;
-  const openNavigator = (why: string) =>
-    (navigator ??= requireProvider(options, 'navigator', why)(context));
+  return {
+    context,
+    openNavigator: why => (navigator ??= requireProvider(options, 'navigator', why)(context)),
+    openedNavigator: () => navigator,
+  };
+}
 
+function selectShared(
+  deps: NormalizeDeps,
+  declared: DeclaredFederationConfig,
+  { workspaceRoot }: RunPaths
+): NormalizedSharedDependenciesConfig {
+  return resolveSharedConfig(deps, declared, workspaceRoot);
+}
+
+async function selectMappings(
+  io: FileReaderPort & GlobPort,
+  declared: DeclaredFederationConfig,
+  shared: NormalizedSharedDependenciesConfig,
+  { context: { aliasSource }, openNavigator }: ProviderOpener
+): Promise<UnresolvedFederationConfig> {
   const aliases =
     aliasSource && declared.sharedMappings.patterns?.length !== 0
       ? (await openNavigator(`Reading the tsconfig paths of ${aliasSource}`)).aliases()
       : {};
   // A new object: the loaded config is the config module's cached default export.
-  const { $version: _version, ...fields } = declared;
-  let config: UnresolvedFederationConfig = {
+  const { $version: _version, shared: _declared, ...fields } = declared;
+  return {
     ...fields,
-    sharedMappings: resolveSharedMappingsCore(deps.io, declared, aliases, aliasSource),
+    shared,
+    sharedMappings: resolveSharedMappingsCore(io, declared, aliases, aliasSource),
   };
+}
 
+function createNormalizedOptions(
+  io: FileReaderPort,
+  options: NFAdapterOptions,
+  { workspaceRoot, tsConfig }: RunPaths,
+  config: UnresolvedFederationConfig,
+  cacheFolder: string
+): NormalizedFederationOptions {
   const { cacheRoot, navigator: _navigator, analysis: _analysis, ...rest } = options;
   // A new cache per call, so the first build after an init is a full one.
   const federationCache = createFederationCache(
-    path.join(resolveCacheRoot(deps.io, workspaceRoot, cacheRoot), cacheFolder)
+    path.join(resolveCacheRoot(io, workspaceRoot, cacheRoot), cacheFolder)
   );
 
-  const normalizedOptions: NormalizedFederationOptions = {
+  return {
     ...rest,
     workspaceRoot,
-    ...(packageJson && { packageJson }),
     ...(tsConfig && { tsConfig }),
     entryPoints: options.entryPoints ?? Object.values(config.exposes ?? {}).map(e => e.file),
     federationCache,
   };
+}
 
-  // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
-  const externals = [...new Set([...config.externals, ...(adapter?.externals ?? [])])];
+async function pruneToReached(
+  deps: NormalizeDeps,
+  options: NFAdapterOptions,
+  { workspaceRoot }: RunPaths,
+  selected: UnresolvedFederationConfig,
+  externals: string[],
+  { openNavigator }: ProviderOpener
+): Promise<UnresolvedFederationConfig> {
   const withoutExternals = dropExternalDeclarations(externals);
-  config = withoutExternals(config);
+  let config = withoutExternals(selected);
   const nothingShared =
     Object.keys(config.shared).length === 0 && Object.keys(config.sharedMappings).length === 0;
 
@@ -158,7 +239,7 @@ export async function normalizeFederationOptionsCore(
     const getUsedDeps = getUsedDependenciesFactoryCore(
       {
         io: deps.io,
-        repo: deps.repo ?? sharedPackageJsonRepository,
+        repo: deps.repo,
         navigator: await openNavigator('Pruning unused shared dependencies'),
       },
       workspaceRoot,
@@ -180,8 +261,15 @@ export async function normalizeFederationOptionsCore(
     });
   }
   // Expansion can name a mapping an external matches.
-  config = withoutExternals(config);
+  return withoutExternals(config);
+}
 
+async function attachProviders(
+  options: NFAdapterOptions,
+  { context, openedNavigator }: ProviderOpener,
+  federationCache: FederationCache,
+  config: UnresolvedFederationConfig
+): Promise<void> {
   if (Object.keys(config.sharedMappings).length > 0) {
     federationCache.analysis = await requireProvider(
       options,
@@ -189,8 +277,14 @@ export async function normalizeFederationOptionsCore(
       'Publishing a shared mapping'
     )(context);
   }
+  const navigator = openedNavigator();
   if (navigator) federationCache.navigator = await navigator;
+}
 
+function finishMappings(
+  config: UnresolvedFederationConfig,
+  workspaceRoot: string
+): NormalizedFederationConfig {
   // Whatever survived either branch is what remoteEntry.json will advertise.
   const specifiers = Object.keys(config.sharedMappings);
   assertBarrelMappings(specifiers);
@@ -207,11 +301,7 @@ export async function normalizeFederationOptionsCore(
     sharedMappings: resolveMappingPackages(config.sharedMappings, config),
   };
   warnSharedEntryPoints(resolved.sharedMappings, workspaceRoot);
-  // After expansion, which can turn a broad key such as `@*` into a name under the prefix; before
-  // the adapter's externals merge, so a collision names where the name came from.
-  assertNoImportPrefixCollision(resolved, adapter?.externals ?? []);
-  if (!adapter?.externals?.length) return { config: resolved, options: normalizedOptions };
-  return { config: { ...resolved, externals }, options: normalizedOptions };
+  return resolved;
 }
 
 // Core deletes `<cacheRoot>/<name>` when its version changes; at or above the workspace root that

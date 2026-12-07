@@ -15,7 +15,7 @@ export interface AutoRequiredOptions {
 export interface DependencyConfig {
   singleton?: boolean;
   strictVersion?: boolean;
-  requiredVersion?: string;
+  requiredVersion?: string | AutoRequiredOptions;
   version?: string;
   includeSecondaries?: IncludeSecondariesOptions;
   platform?: 'browser' | 'node';
@@ -24,12 +24,28 @@ export interface DependencyConfig {
   chunks?: boolean;
   shareScope?: string;
   preload?: boolean;
-  packageInfo?: {
-    entryPoint: string;
-    version?: string;
-    esm?: boolean;
-  };
+  // Places the package outside node_modules; resolved from the workspace root. Only in
+  // `.override` and a hand-written key, since it names one package.
+  packageJson?: string;
 }
+
+// A file with no package around it, published under its key; it is never looked up in node_modules.
+export interface CustomDependencyConfig extends Omit<
+  DependencyConfig,
+  'requiredVersion' | 'version' | 'includeSecondaries' | 'packageJson'
+> {
+  entryPoint: string;
+  version: string;
+  esm?: boolean;
+  // false: published even when nothing imports it.
+  prune?: boolean;
+}
+
+// A shared key's config before normalize: a custom entry or a globbed secondary names its file.
+export type SharedEntryConfig = DependencyConfig & {
+  packageInfo?: { entryPoint: string; version?: string; esm?: boolean };
+  prune?: false;
+};
 
 export interface NormalizedDependencyConfig {
   singleton: boolean;
@@ -44,27 +60,37 @@ export interface NormalizedDependencyConfig {
   chunks?: boolean;
   platform: 'browser' | 'node';
   build: 'default' | 'separate' | 'package' | 'pool';
+  // The package's own package.json, absolute; absent when it is not installed.
+  packageJson?: string;
+  // The file a custom entry or a globbed secondary bundles, instead of resolving its key.
   packageInfo?: {
     entryPoint: string;
     version: string;
     esm: boolean;
   };
+  // A custom entry published whether or not anything reaches it.
+  prune?: false;
 }
 
-export type SharedDependenciesConfig = Record<string, DependencyConfig>;
+// What `fromPackageJson()` records; normalize reads the package.json files.
+export interface RecordedPackages {
+  base: DependencyConfig;
+  ops: PackagesOp[];
+  projectPaths: string[];
+}
+
+export type PackagesOp =
+  | { kind: 'only'; names: string[] }
+  | { kind: 'skip'; names: string[] }
+  | { kind: 'patch'; names: string[]; cfg: Partial<DependencyConfig> }
+  | { kind: 'override'; packages: Record<string, DependencyConfig> };
+
+// A recorded chain or a hand-written map; a map value is never an array, so `ops` tells them apart.
+export type PackagesConfig = RecordedPackages | Record<string, DependencyConfig>;
+
+export interface SharedDependenciesConfig {
+  packages?: PackagesConfig;
+  custom?: Record<string, CustomDependencyConfig>;
+}
 
 export type NormalizedSharedDependenciesConfig = Record<string, NormalizedDependencyConfig>;
-
-export type ExternalConfigInput = Omit<DependencyConfig, 'requiredVersion'> & {
-  requiredVersion?: string | AutoRequiredOptions;
-};
-
-export type ShareAllExternalsOptions = ExternalConfigInput;
-
-export type ShareExternalsOptions = Record<string, ExternalConfigInput>;
-
-export type ResolvedExternalConfig = Omit<DependencyConfig, 'includeSecondaries'> & {
-  includeSecondaries?: boolean;
-};
-
-export type ResolvedSharedExternalsConfig = Record<string, ResolvedExternalConfig>;

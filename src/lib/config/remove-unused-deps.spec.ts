@@ -30,7 +30,7 @@ const makeConfig = (
   shared,
   sharedMappings: {},
   sharedMappingsConfig: {},
-  skip: { strings: new Set(), functions: [], regexps: [] },
+  skip: { strings: new Set() },
   chunks: true,
   externals: [],
   chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },

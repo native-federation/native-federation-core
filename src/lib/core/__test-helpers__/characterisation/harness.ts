@@ -3,8 +3,8 @@
 //      transitive lookup run;
 //   2. planSharedBundles / planMappingBundles on the normalized config;
 //   3. the record helpers bundleShared and bundleExposedAndMappings use.
-// The config helpers read through nodeIo, so the caller writes `row.files` to a real folder,
-// `root`, and the memory io mirrors it at the same absolute paths.
+// `root` is an empty real folder, since the alias file lookup also reads cwd; the files live only
+// in the memory io.
 import * as path from 'path';
 import { vi } from 'vitest';
 import { normalizeFederationOptionsCore } from '../../normalize-options.js';
@@ -141,13 +141,12 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   const { config, options } = normalized;
 
   const bareImports = getBareImports(config);
-  const folder = options.packageJson ? path.dirname(options.packageJson) : options.workspaceRoot;
   const projection: Projection = { shared: {}, mappings: {}, bundles: {}, warnings };
   const records: SharedInfo[] = [];
 
   for (const plan of planSharedBundles(config, bareImports)) {
-    const versions = resolveSharedVersions(plan.entries, folder, repo);
-    const infos = sharedPackageInfos(plan.entries, folder, repo, plan.platform, versions);
+    const versions = resolveSharedVersions(plan.entries, repo);
+    const infos = sharedPackageInfos(plan.entries, repo, plan.platform, versions);
     buildResult(infos, plan.entries, []).forEach((record, i) => {
       records.push(record);
       projection.shared[record.packageName] = {

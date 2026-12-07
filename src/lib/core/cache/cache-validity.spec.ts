@@ -54,8 +54,7 @@ describe('dependencyClosureCore', () => {
 
     const closure = dependencyClosureCore(
       mem,
-      ['foo/sub'],
-      '/ws',
+      { 'foo/sub': { packageJson: '/ws/node_modules/foo/package.json' } },
       createPackageJsonRepository(mem)
     );
 
@@ -75,15 +74,30 @@ describe('dependencyClosureCore', () => {
       .setSymlink(`${store}/foo@1.0.0/node_modules/bar`, `${store}/bar@1.0.0/node_modules/bar`)
       .setSymlink(`${store}/bar@1.0.0/node_modules/deep`, `${store}/deep@1.0.0/node_modules/deep`);
 
-    const closure = dependencyClosureCore(mem, ['foo'], '/ws', createPackageJsonRepository(mem));
+    const closure = dependencyClosureCore(
+      mem,
+      { foo: { packageJson: '/ws/node_modules/foo/package.json' } },
+      createPackageJsonRepository(mem)
+    );
 
     expect([...closure].sort()).toEqual(['bar', 'deep', 'foo']);
+  });
+
+  it('names a root without a package.json, and reads nothing for it', () => {
+    const mem = createMemoryIo();
+    expect([...dependencyClosureCore(mem, { foo: {} }, createPackageJsonRepository(mem))]).toEqual([
+      'foo',
+    ]);
   });
 
   it('throws on a package.json it cannot parse, for the caller to treat as stale', () => {
     const mem = createMemoryIo().setFile('/ws/node_modules/foo/package.json', '{ truncated');
     expect(() =>
-      dependencyClosureCore(mem, ['foo'], '/ws', createPackageJsonRepository(mem))
+      dependencyClosureCore(
+        mem,
+        { foo: { packageJson: '/ws/node_modules/foo/package.json' } },
+        createPackageJsonRepository(mem)
+      )
     ).toThrow();
   });
 });

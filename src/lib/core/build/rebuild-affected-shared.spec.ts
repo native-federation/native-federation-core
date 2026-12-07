@@ -4,7 +4,6 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
-import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 
 // Only the bundling leaf is mocked (it is nodeIo-bound and not port-injected);
 // resolveSharedPackageDirs / affectedSharedKeys / cacheEntryCore all run for real
@@ -26,12 +25,19 @@ const { planSharedBundles } = await import('./shared-bundle-plan.js');
 const { executeSharedBundlePlans } = await import('./build-for-federation.js');
 const { cacheEntryCore } = await import('../cache/cache-persistence.js');
 
+const A_PACKAGE_JSON = '/ws/node_modules/a/package.json';
+
 function config(): NormalizedFederationConfig {
   return {
     name: 'app',
     chunks: false,
     shared: {
-      a: { platform: 'browser', build: 'default', chunks: false } as NormalizedDependencyConfig,
+      a: {
+        platform: 'browser',
+        build: 'default',
+        chunks: false,
+        packageJson: A_PACKAGE_JSON,
+      } as NormalizedDependencyConfig,
     },
     features: {},
   } as unknown as NormalizedFederationConfig;
@@ -46,15 +52,6 @@ function fedOptions(shared: SharedInfo[]): NormalizedFederationOptions {
   } as NormalizedFederationOptions;
 }
 
-function repo(): PackageJsonRepository {
-  return {
-    findDepPackageJson: (name: string) => (name === 'a' ? '/ws/node_modules/a/package.json' : null),
-    getPackageJsonFiles: () => [],
-    readJson: () => ({}),
-    exists: () => true,
-  };
-}
-
 // Symlinked (npm-linked) shared package `a` → dev checkout at /dev/a.
 const linkedIo = () => createMemoryIo().setSymlink('/ws/node_modules/a', '/dev/a').setDir('/cache');
 
@@ -64,15 +61,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
   it('re-bundles when a modified file resolves under a symlinked shared package', async () => {
     const fed = fedOptions([{ packageName: 'a', outFileName: 'a.stale.js' } as SharedInfo]);
 
-    await rebuildAffectedShared(
-      config(),
-      fed,
-      ['a'],
-      ['/dev/a/src/x.ts'],
-      undefined,
-      linkedIo(),
-      repo()
-    );
+    await rebuildAffectedShared(config(), fed, ['a'], ['/dev/a/src/x.ts'], undefined, linkedIo());
 
     expect(executeSharedBundlePlans).toHaveBeenCalledOnce();
     expect(fed.federationCache.shared).toEqual([{ packageName: 'a', outFileName: 'a.fresh.js' }]);
@@ -83,15 +72,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
     const fed = fedOptions(cached);
     fed.federationCache.adapterData = { 'browser-shared': ['a'] };
 
-    await rebuildAffectedShared(
-      config(),
-      fed,
-      ['a'],
-      ['/unrelated/x.ts'],
-      undefined,
-      linkedIo(),
-      repo()
-    );
+    await rebuildAffectedShared(config(), fed, ['a'], ['/unrelated/x.ts'], undefined, linkedIo());
 
     expect(executeSharedBundlePlans).not.toHaveBeenCalled();
     expect(fed.federationCache.shared).toEqual(cached);
@@ -102,7 +83,10 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
   // A pool bundle builds every member at once, so a change to one member invalidates all of them.
   it('clears the whole pool bundle when one member changes', async () => {
     const pooled = { platform: 'browser', build: 'pool', pool: 'p1' } as NormalizedDependencyConfig;
-    const cfg = { ...config(), shared: { a: pooled, b: pooled } };
+    const cfg = {
+      ...config(),
+      shared: { a: { ...pooled, packageJson: A_PACKAGE_JSON }, b: pooled },
+    };
     const io = linkedIo();
     const entry = cacheEntryCore(io, '/cache', 'browser-pool-p1', true);
     io.setFile(`${entry.dir}/b.js`, 'cached');
@@ -113,8 +97,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
       ['a', 'b'],
       ['/dev/a/src/x.ts'],
       undefined,
-      io,
-      repo()
+      io
     );
 
     expect(io.exists(`${entry.dir}/b.js`)).toBe(false);
@@ -126,7 +109,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
     const cached: SharedInfo[] = [{ packageName: 'a', outFileName: 'a.cached.js' } as SharedInfo];
     const fed = fedOptions(cached);
 
-    await rebuildAffectedShared(config(), fed, ['a'], [], undefined, linkedIo(), repo());
+    await rebuildAffectedShared(config(), fed, ['a'], [], undefined, linkedIo());
 
     expect(executeSharedBundlePlans).not.toHaveBeenCalled();
     expect(fed.federationCache.shared).toEqual(cached);
@@ -140,7 +123,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
       throw new Error('aborted');
     }).catch(() => undefined);
 
-    await rebuildAffectedShared(config(), fed, ['a'], [], undefined, linkedIo(), repo());
+    await rebuildAffectedShared(config(), fed, ['a'], [], undefined, linkedIo());
 
     expect(executeSharedBundlePlans).toHaveBeenCalledOnce();
     expect(vi.mocked(executeSharedBundlePlans).mock.calls[0]![0]).toEqual(
@@ -156,7 +139,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
     }).catch(() => undefined);
     fed.federationCache = { ...fed.federationCache };
 
-    await rebuildAffectedShared(config(), fed, ['a'], [], undefined, linkedIo(), repo());
+    await rebuildAffectedShared(config(), fed, ['a'], [], undefined, linkedIo());
 
     expect(executeSharedBundlePlans).toHaveBeenCalledOnce();
     expect(vi.mocked(executeSharedBundlePlans).mock.calls[0]![0]).toEqual(

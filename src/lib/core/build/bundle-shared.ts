@@ -22,6 +22,7 @@ import {
   getChecksumCore,
   parseBuilderVersion,
   readBuilderPackageJson,
+  toWorkspaceRelative,
   type CacheMetadata,
 } from '../cache/cache-persistence.js';
 import {
@@ -99,22 +100,14 @@ export async function bundleSharedCore(
   const builderPackageJson = readBuilderPackageJson(deps.io, fileURLToPath(import.meta.url));
   const builderVersion = parseBuilderVersion(builderPackageJson);
 
-  const folder = fedOptions.packageJson
-    ? path.dirname(fedOptions.packageJson)
-    : fedOptions.workspaceRoot;
+  const contentSignals = linkedContentSignals(sharedBundles, deps.io);
 
-  const contentSignals = linkedContentSignals(
-    Object.keys(sharedBundles),
-    folder,
-    deps.io,
-    deps.repo
-  );
-
-  const resolvedVersions = resolveSharedVersions(sharedBundles, folder, deps.repo);
+  const resolvedVersions = resolveSharedVersions(sharedBundles, deps.repo);
   warnUnversionedPackageInfos(sharedBundles, resolvedVersions);
 
   const checksum = getChecksumCore(
     deps.io,
+    fedOptions.workspaceRoot,
     sharedBundles,
     config.chunkNames,
     fedOptions.dev ? '1' : '0',
@@ -146,7 +139,7 @@ export async function bundleSharedCore(
     staleCacheReason(
       cacheMetadata,
       builtBareImports,
-      () => dependencyClosureCore(deps.io, Object.keys(sharedBundles), folder, deps.repo),
+      () => dependencyClosureCore(deps.io, sharedBundles, deps.repo),
       !!deps.adapter.cacheData
     );
   if (stale) {
@@ -172,13 +165,12 @@ export async function bundleSharedCore(
 
   const packageInfos = sharedPackageInfos(
     sharedBundles,
-    folder,
     deps.repo,
     buildOptions.platform,
     resolvedVersions
   );
 
-  const configState = `BUNDLER_CHUNKS;${builderVersion};${JSON.stringify(config)}`;
+  const configState = `BUNDLER_CHUNKS;${builderVersion};${JSON.stringify(hashedConfig(config, fedOptions.workspaceRoot))}`;
 
   const entryPoints: EntryPoint[] = packageInfos.map(pi => {
     const encName = pi.packageName.replace(/[^A-Za-z0-9]/g, '_');
@@ -299,6 +291,53 @@ export async function bundleSharedCore(
   };
 }
 
+// Paths go in workspace-relative, so one workspace at two roots gets one set of names. packageJson
+// stays out: each name already hashes the entry point it resolved to, and the checksum keys it.
+function hashedConfig(
+  config: NormalizedFederationConfig,
+  workspaceRoot: string
+): NormalizedFederationConfig {
+  const shared = Object.fromEntries(
+    Object.entries(config.shared).map(([key, { packageJson: _packageJson, ...cfg }]) => [
+      key,
+      cfg.packageInfo
+        ? {
+            ...cfg,
+            packageInfo: {
+              ...cfg.packageInfo,
+              entryPoint: toWorkspaceRelative(workspaceRoot, cfg.packageInfo.entryPoint),
+            },
+          }
+        : cfg,
+    ])
+  );
+  const sharedMappings = Object.fromEntries(
+    Object.entries(config.sharedMappings).map(([name, pkg]) => [
+      name,
+      {
+        ...pkg,
+        entryPoints: Object.fromEntries(
+          Object.entries(pkg.entryPoints).map(([specifier, file]) => [
+            specifier,
+            toWorkspaceRelative(workspaceRoot, file),
+          ])
+        ),
+      },
+    ])
+  );
+  // An exposed file may be given relative to the workspace root, so resolve before relativizing.
+  const exposes = Object.fromEntries(
+    Object.entries(config.exposes).map(([key, entry]) => [
+      key,
+      {
+        ...entry,
+        file: toWorkspaceRelative(workspaceRoot, path.resolve(workspaceRoot, entry.file)),
+      },
+    ])
+  );
+  return { ...config, shared, sharedMappings, exposes };
+}
+
 function warnUnversionedPackageInfos(
   sharedBundles: Record<string, NormalizedDependencyConfig>,
   resolvedVersions: Record<string, string>
@@ -306,8 +345,8 @@ function warnUnversionedPackageInfos(
   for (const [key, cfg] of Object.entries(sharedBundles)) {
     if (!cfg.packageInfo || resolvedVersions[key]) continue;
     logger.warn(
-      `Shared '${key}' has a packageInfo without a version and its package is not installed: ` +
-        `remoteEntry.json records ${cfg.version ?? 'no version'}. Set packageInfo.version.`
+      `Shared '${key}' is an entry point core found by glob, and its package has no version: ` +
+        `remoteEntry.json records ${cfg.version ?? 'no version'}. Set version on the package.`
     );
   }
 }
@@ -424,7 +463,7 @@ function createOutName(
   const hashBase =
     pi.version +
     '_' +
-    pi.entryPoint +
+    toWorkspaceRelative(fedOptions.workspaceRoot, pi.entryPoint) +
     '_' +
     configState +
     (contentSignal ? '_' + contentSignal : '');

@@ -14,19 +14,19 @@ export const INTENDED_DIFFS = {
     rows: ['C4'],
   },
   D2: {
-    was: 'a raw literal defaults singleton/strictVersion to false (with-native-federation.ts normalizeShared)',
+    was: 'a raw literal (a hand-written key, an `.override` or a base cfg) defaults singleton/strictVersion to false (with-native-federation.ts normalizeShared)',
   },
   D3: {
-    was: 'missing `shared` shares every dependency (with-native-federation.ts normalizeShared, fromPackageJson fallback); missing `sharedMappings` every mapping',
+    was: 'missing `shared` shares every dependency, and one that selects nothing is silent (with-native-federation.ts normalizeShared, fromPackageJson fallback); missing `sharedMappings` every mapping',
   },
   D4: {
     was: 'adapter `entryPoints` scanned only without exposes (get-used-dependencies.ts getUsedDependenciesFactoryCore)',
   },
   D5: {
-    was: 'overrides bypass filter and skip (share-utils.ts shareAllCore)',
+    was: 'an override is shared whatever a later `.skip` or `.only` says (share-utils.ts shareAllCore); a `.skip` before it never removed it, and still does not',
   },
   D6: {
-    was: 'patches merge shallow; a patch on an overridden key is ignored (share-utils.ts applyPatches)',
+    was: 'a patch on an overridden key is ignored, whatever the call order (share-utils.ts applyPatches; a2 applies calls in order); patches merge shallow (the deep merge of `secondaries` is (b)\'s)',
   },
   D7: {
     was: 'secondaries of a package without `exports` crawled by readDir (secondaries.ts _findSecondaries)',
@@ -50,8 +50,8 @@ export const INTENDED_DIFFS = {
     was: "`build` default `'default'` (one shared bundle)",
   },
   D13: {
-    was: '`DEFAULT_SKIP_LIST`, a top-level `skip` and RegExp/function skip entries each drop matching keys (default-skip-list.ts, with-native-federation.ts)',
-    rows: ['R6', 'C4'],
+    was: '`DEFAULT_SKIP_LIST` and RegExp/function skip entries each drop matching keys (default-skip-list.ts)',
+    rows: ['C4'],
   },
   D14: {
     was: 'mapping config: first matching pattern wins (mapping-utils.ts resolveMappingConfig); npm-style name is the package',
@@ -127,6 +127,24 @@ export const INTENDED_DIFFS = {
   },
   D41: {
     was: 'the walk descends into externals, installed or aliased into the workspace, so what only an external imports is shared (get-used-dependencies.ts addTransientDeps, getUsedDependenciesFactoryCore); a name both declared in shared or sharedMappings and external is built and published (normalize-options.ts normalizeFederationOptionsCore)',
+  },
+  D42: {
+    was: "the shared config messages say 'Shared external(s)' (with-native-federation.ts normalizeShared, warnIgnoredChunks)",
+    rows: ['R10'],
+  },
+  D43: {
+    was: "a declared package's version and entry were read from the adapter's `packageJson` folder, while the walk opened the install the workspace root sees (bundle-shared.ts, get-used-dependencies.ts findInstalledPackage); each package now has one package.json, resolved in normalize",
+    rows: ['M6'],
+  },
+  D44: {
+    was: 'two `.only` calls union (share-utils.ts shareAllCore, the `filter` list)',
+  },
+  D45: {
+    was: 'a `.patch` name that matches no dependency warns and an unknown `.only` name is silent (share-utils.ts applyPatches, shareAllCore)',
+  },
+  D46: {
+    was: 'a top-level `skip` drops matching shared keys and mappings (resolve-shared.ts normalizeShared, mapping-utils.ts withoutSkippedMappings)',
+    rows: ['R6'],
   },
 } satisfies Record<string, IntendedDiff>;
 

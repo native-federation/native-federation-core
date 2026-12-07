@@ -7,9 +7,11 @@ import { logger } from '../utils/logger.js';
 import type {
   DependencyConfig,
   IncludeSecondariesOptions,
-  SharedDependenciesConfig,
+  SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
 import type { KeyValuePair } from '../domain/utils/keyvaluepair.contract.js';
+
+type SharedDependenciesConfig = Record<string, SharedEntryConfig>;
 
 function _findSecondaries(
   io: FileReaderPort,
@@ -272,8 +274,8 @@ function getDefaultEntry(exports: Record<string, Record<string, string>>, key: s
 }
 
 export function addSecondaries(
-  secondaries: Record<string, DependencyConfig>,
-  result: Record<string, DependencyConfig>
+  secondaries: Record<string, SharedEntryConfig>,
+  result: Record<string, SharedEntryConfig>
 ) {
   for (const key in secondaries) {
     result[key] = secondaries[key]!;

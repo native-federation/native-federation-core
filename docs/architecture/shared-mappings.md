@@ -59,11 +59,13 @@ Enforced by: `src/lib/config/project-paths.spec.ts`, `src/lib/config/mapped-path
 `src/lib/config/declared-mappings.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/config/mapping-utils.spec.ts`, `src/lib/config/validate-mappings.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/expand-mappings.spec.ts`,
-`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/core/characterisation.spec.ts` (D39, D40, D41),
+`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/core/characterisation.spec.ts` (D37, D39, D40, D41),
 `src/lib/typescript/tsconfig.spec.ts`, `src/entry-points.spec.ts`
 Issues: core#102, core#135, core#149, core#163
-History: a mapping an external also matches is published → 5.0 externals win, the mapping is
-dropped with a warning
+History: two keys on one target, the later key wins and the earlier is never shared → 5.0 both
+are published, with a warning when they sit in different packages (D37). One specifier from two
+keys, the later key wins → 5.0 the file TypeScript resolves it to (D40). A mapping an external
+also matches is published → 5.0 externals win, the mapping is dropped with a warning
 Related: [Workspace root](workspace-root.md), [Shared packages](shared-packages.md),
 [Published imports](published-imports.md), [Mapping packages](mapping-packages.md),
 [Mapping imports](mapping-imports.md), [TypeScript dependency](typescript-dependency.md)

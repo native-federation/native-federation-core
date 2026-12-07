@@ -27,31 +27,6 @@ export const getFilename = (title: string, dev?: boolean) =>
 const getBundleDir = (cachePath: string, title: string, dev?: boolean) =>
   path.join(cachePath, getCacheKey(title, dev));
 
-export const getChecksum = (
-  shared: Record<string, NormalizedDependencyConfig>,
-  dev: '1' | '0',
-  builderVersion = '',
-  features: FeatureFlags = {},
-  contentSignals: Record<string, string> = {},
-  resolvedVersions: Record<string, string> = {},
-  adapterKey?: SharedCacheKey,
-  externals: readonly string[] = [],
-  chunks?: boolean
-): string =>
-  getChecksumCore(
-    nodeIo,
-    shared,
-    DEFAULT_CHUNK_NAMES,
-    dev,
-    builderVersion,
-    features,
-    contentSignals,
-    resolvedVersions,
-    adapterKey,
-    externals,
-    chunks
-  );
-
 export type FeatureFlags = Partial<NormalizedFederationConfig['features']>;
 
 // Check-only flags never change what a shared bundle holds; see docs/architecture/shared-cache.md.
@@ -77,9 +52,25 @@ const SHARED_INFO_FIELDS = [
   'preload',
 ] as const;
 
+// Every path that feeds a hash: one workspace at two roots gets one key and one set of names.
+export const toWorkspaceRelative = (workspaceRoot: string, file: string): string =>
+  path.relative(workspaceRoot, file).replace(/\\/g, '/');
+
 // A configured packageInfo replaces resolution, so where it points decides the bytes.
-const packageInfoState = ({ packageInfo }: NormalizedDependencyConfig): string =>
-  packageInfo ? `^${JSON.stringify([packageInfo.entryPoint, packageInfo.esm])}` : '';
+const packageInfoState = (
+  { packageInfo }: NormalizedDependencyConfig,
+  workspaceRoot: string
+): string =>
+  packageInfo
+    ? `^${JSON.stringify([toWorkspaceRelative(workspaceRoot, packageInfo.entryPoint), packageInfo.esm])}`
+    : '';
+
+// A repointed package misses.
+const packageJsonState = (
+  { packageJson }: NormalizedDependencyConfig,
+  workspaceRoot: string
+): string =>
+  packageJson ? `>${JSON.stringify(toWorkspaceRelative(workspaceRoot, packageJson))}` : '';
 
 // JSON-encoded so a value containing a delimiter cannot forge one; fixed field order, so no sort.
 const sharedInfoState = (config: NormalizedDependencyConfig): string => {
@@ -110,6 +101,7 @@ const chunkNamesState = (names: ChunkNames): string => {
 
 export const getChecksumCore = (
   hash: HashPort,
+  workspaceRoot: string,
   shared: Record<string, NormalizedDependencyConfig>,
   chunkNames: ChunkNames,
   dev: '1' | '0',
@@ -140,7 +132,8 @@ export const getChecksumCore = (
         name +
         version +
         sharedInfoState(shared[name]!) +
-        packageInfoState(shared[name]!) +
+        packageInfoState(shared[name]!, workspaceRoot) +
+        packageJsonState(shared[name]!, workspaceRoot) +
         signal
       );
     }, 'deps');

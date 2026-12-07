@@ -5,7 +5,6 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import {
   cacheEntryCore,
-  getChecksum,
   getChecksumCore,
   getFilename,
   prepareCacheCore,
@@ -17,6 +16,9 @@ import { createFakeBuildAdapter } from '../build/__test-helpers__/fake-build-ada
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { prepareSkipList } from '../../config/default-skip-list.js';
+import { resolveSharedConfig } from '../../config/resolve-shared.js';
+import { withNativeFederation } from '../../config/with-native-federation.js';
+import { fromPackageJson } from '../../config/from-package-json.js';
 import { logger } from '../../utils/logger.js';
 import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
@@ -46,28 +48,40 @@ describe('getChecksumCore', () => {
   const io = createMemoryIo();
 
   it('is deterministic and independent of key insertion order', () => {
-    const a = getChecksumCore(io, { react: ext('18'), rxjs: ext('7') }, DEFAULT_CHUNK_NAMES, '0');
-    const b = getChecksumCore(io, { rxjs: ext('7'), react: ext('18') }, DEFAULT_CHUNK_NAMES, '0');
+    const a = getChecksumCore(
+      io,
+      '/ws',
+      { react: ext('18'), rxjs: ext('7') },
+      DEFAULT_CHUNK_NAMES,
+      '0'
+    );
+    const b = getChecksumCore(
+      io,
+      '/ws',
+      { rxjs: ext('7'), react: ext('18') },
+      DEFAULT_CHUNK_NAMES,
+      '0'
+    );
     expect(a).toBe(b);
   });
 
   it('changes when the dev flag changes', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0')).not.toBe(
-      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '1')
+    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0')).not.toBe(
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '1')
     );
   });
 
   it('changes when a version changes', () => {
-    expect(getChecksumCore(io, { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0')).not.toBe(
-      getChecksumCore(io, { react: ext('19') }, DEFAULT_CHUNK_NAMES, '0')
+    expect(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0')).not.toBe(
+      getChecksumCore(io, '/ws', { react: ext('19') }, DEFAULT_CHUNK_NAMES, '0')
     );
   });
 
   it('changes when the builder version changes', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0')).not.toBe(
-      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.1')
+    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0')).not.toBe(
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.1')
     );
   });
 
@@ -78,11 +92,14 @@ describe('getChecksumCore', () => {
       ignoreUnusedDeps: false,
       integrityHashes: false,
     };
-    const allOff = getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', flags);
+    const allOff = getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', flags);
 
     for (const flag of Object.keys(flags) as Array<keyof typeof flags>) {
       expect(
-        getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', { ...flags, [flag]: true })
+        getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
+          ...flags,
+          [flag]: true,
+        })
       ).not.toBe(allOff);
     }
   });
@@ -91,7 +108,7 @@ describe('getChecksumCore', () => {
   it('leaves the checksum unchanged when strictImports toggles, while a bundle flag still keys', () => {
     const base = { react: ext('18') };
     const at = (flags: FeatureFlags) =>
-      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', flags);
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', flags);
 
     expect(at({ ignoreUnusedDeps: true, strictImports: true })).toBe(
       at({ ignoreUnusedDeps: true, strictImports: false })
@@ -109,8 +126,10 @@ describe('getChecksumCore', () => {
   it('distinguishes an explicitly disabled flag from an absent one', () => {
     const base = { react: ext('18') };
     expect(
-      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', { integrityHashes: false })
-    ).not.toBe(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {}));
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
+        integrityHashes: false,
+      })
+    ).not.toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {}));
   });
 
   // These six reach remoteEntry.json via buildResult, and a cache hit replays the recorded
@@ -126,14 +145,14 @@ describe('getChecksumCore', () => {
   ])('shared-info field %s', (_field, left, right) => {
     it('changes the checksum when it changes', () => {
       const at = (over: Partial<NormalizedDependencyConfig>) =>
-        getChecksumCore(io, { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
+        getChecksumCore(io, '/ws', { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
 
       expect(at(left)).not.toBe(at(right));
     });
 
     it('is stable when it does not', () => {
       const at = (over: Partial<NormalizedDependencyConfig>) =>
-        getChecksumCore(io, { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
+        getChecksumCore(io, '/ws', { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
 
       expect(at(left)).toBe(at(left));
     });
@@ -143,19 +162,25 @@ describe('getChecksumCore', () => {
   // not collide the way a plain falsy check would make them.
   it('distinguishes an explicitly false shared-info field from an absent one', () => {
     expect(
-      getChecksumCore(io, { react: { ...ext('18'), singleton: false } }, DEFAULT_CHUNK_NAMES, '0')
-    ).not.toBe(getChecksumCore(io, { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0'));
+      getChecksumCore(
+        io,
+        '/ws',
+        { react: { ...ext('18'), singleton: false } },
+        DEFAULT_CHUNK_NAMES,
+        '0'
+      )
+    ).not.toBe(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0'));
   });
 
   it('is independent of feature-flag key insertion order', () => {
     const base = { react: ext('18') };
     expect(
-      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
         integrityHashes: true,
         mappingVersion: false,
       })
     ).toBe(
-      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
         mappingVersion: false,
         integrityHashes: true,
       })
@@ -168,7 +193,7 @@ describe('getChecksumCore', () => {
       .update('deps:react@18:dev=0:builder=2.0.0:features=integrityHashes=1,mappingVersion=0')
       .digest('hex');
     expect(
-      getChecksumCore(io, { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {
+      getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {
         mappingVersion: false,
         integrityHashes: true,
       })
@@ -178,22 +203,22 @@ describe('getChecksumCore', () => {
   // Registry-dep regression guard: an empty content-signal map must not perturb the hash.
   it('is byte-identical whether contentSignals is omitted or empty', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {}, {})).toBe(
-      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0')
+    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {}, {})).toBe(
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0')
     );
   });
 
   it('changes when a content signal is added for a (linked) package', () => {
     const base = { '@scope/lib': ext('1.0.0') };
     expect(
-      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '', {}, { '@scope/lib': '111' })
-    ).not.toBe(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0'));
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '', {}, { '@scope/lib': '111' })
+    ).not.toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0'));
   });
 
   it('is byte-identical whether resolvedVersions is omitted or empty', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {}, {}, {})).toBe(
-      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0')
+    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {}, {}, {})).toBe(
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0')
     );
   });
 
@@ -202,18 +227,19 @@ describe('getChecksumCore', () => {
   it('changes when the installed version changes and the declared one does not', () => {
     const base = { react: ext() };
     expect(
-      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '', {}, {}, { react: '18.0.0' })
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '', {}, {}, { react: '18.0.0' })
     ).not.toBe(
-      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '', {}, {}, { react: '18.0.8' })
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '', {}, {}, { react: '18.0.8' })
     );
   });
 
   // One slot, but a distinct sigil per source: a key that goes from unresolvable-with-a-declared
   // range to actually installed at that same string must still invalidate.
   it('distinguishes a declared version from the same string as an installed one', () => {
-    expect(getChecksumCore(io, { react: ext('18.0.0') }, DEFAULT_CHUNK_NAMES, '0')).not.toBe(
+    expect(getChecksumCore(io, '/ws', { react: ext('18.0.0') }, DEFAULT_CHUNK_NAMES, '0')).not.toBe(
       getChecksumCore(
         io,
+        '/ws',
         { react: ext() },
         DEFAULT_CHUNK_NAMES,
         '0',
@@ -231,22 +257,42 @@ describe('getChecksumCore', () => {
     const withEntry = (entryPoint: string) => ({
       react: { ...ext('18'), packageInfo: { entryPoint, version: '18.0.0', esm: true } },
     });
-    expect(getChecksumCore(io, withEntry('locales/nl.js'), DEFAULT_CHUNK_NAMES, '0')).not.toBe(
-      getChecksumCore(io, withEntry('locales/nl.mjs'), DEFAULT_CHUNK_NAMES, '0')
-    );
-    expect(getChecksumCore(io, withEntry('locales/nl.js'), DEFAULT_CHUNK_NAMES, '0')).not.toBe(
-      getChecksumCore(io, { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0')
+    expect(
+      getChecksumCore(io, '/ws', withEntry('locales/nl.js'), DEFAULT_CHUNK_NAMES, '0')
+    ).not.toBe(getChecksumCore(io, '/ws', withEntry('locales/nl.mjs'), DEFAULT_CHUNK_NAMES, '0'));
+    expect(
+      getChecksumCore(io, '/ws', withEntry('locales/nl.js'), DEFAULT_CHUNK_NAMES, '0')
+    ).not.toBe(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0'));
+  });
+
+  // packageInfoState is unchanged: a custom entry reaches it as the packageInfo normalize builds.
+  it('changes with the esm flag of a custom entry', () => {
+    const custom = (esm: boolean) => {
+      const memory = createMemoryIo().setFile('/ws/package.json', '{}');
+      return resolveSharedConfig(
+        { io: memory, repo: createPackageJsonRepository(memory) },
+        withNativeFederation({
+          shared: {
+            custom: { 'my-lib': { entryPoint: 'vendor/my-lib.js', version: '1.0.0', esm } },
+          },
+        }),
+        '/ws'
+      );
+    };
+
+    expect(getChecksumCore(io, '/ws', custom(true), DEFAULT_CHUNK_NAMES, '0')).not.toBe(
+      getChecksumCore(io, '/ws', custom(false), DEFAULT_CHUNK_NAMES, '0')
     );
   });
 
   describe('adapter key', () => {
     const base = { react: ext('18') };
-    const withKey = (key?: Parameters<typeof getChecksumCore>[8]) =>
-      getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {}, {}, {}, key);
+    const withKey = (key?: Parameters<typeof getChecksumCore>[9]) =>
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {}, {}, {}, key);
 
     // Adapters that do not declare a key must keep hitting caches written before it existed.
     it('is byte-identical to the pre-adapter-key checksum when omitted', () => {
-      expect(withKey()).toBe(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0'));
+      expect(withKey()).toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0'));
     });
 
     it('changes when the adapter identity changes', () => {
@@ -286,6 +332,7 @@ describe('getChecksumCore', () => {
     const withExternals = (externals?: string[]) =>
       getChecksumCore(
         io,
+        '/ws',
         base,
         DEFAULT_CHUNK_NAMES,
         '0',
@@ -298,7 +345,9 @@ describe('getChecksumCore', () => {
       );
 
     it('is byte-identical to the checksum before externals were hashed when there are none', () => {
-      expect(withExternals([])).toBe(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0'));
+      expect(withExternals([])).toBe(
+        getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0')
+      );
     });
 
     it('changes when an external is added', () => {
@@ -317,6 +366,7 @@ describe('getChecksumCore', () => {
     const withChunks = (chunks?: boolean) =>
       getChecksumCore(
         io,
+        '/ws',
         base,
         DEFAULT_CHUNK_NAMES,
         '0',
@@ -330,7 +380,9 @@ describe('getChecksumCore', () => {
       );
 
     it('is byte-identical to the checksum before chunks was hashed when omitted', () => {
-      expect(withChunks()).toBe(getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '2.0.0'));
+      expect(withChunks()).toBe(
+        getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0')
+      );
     });
 
     it('changes when chunks flips', () => {
@@ -345,10 +397,29 @@ describe('getChecksumCore', () => {
 
   it('changes when a content signal changes but is stable when it does not', () => {
     const base = { '@scope/lib': ext('1.0.0') };
-    const a = getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '', {}, { '@scope/lib': '111' });
-    const b = getChecksumCore(io, base, DEFAULT_CHUNK_NAMES, '0', '', {}, { '@scope/lib': '222' });
+    const a = getChecksumCore(
+      io,
+      '/ws',
+      base,
+      DEFAULT_CHUNK_NAMES,
+      '0',
+      '',
+      {},
+      { '@scope/lib': '111' }
+    );
+    const b = getChecksumCore(
+      io,
+      '/ws',
+      base,
+      DEFAULT_CHUNK_NAMES,
+      '0',
+      '',
+      {},
+      { '@scope/lib': '222' }
+    );
     const aAgain = getChecksumCore(
       io,
+      '/ws',
       base,
       DEFAULT_CHUNK_NAMES,
       '0',
@@ -361,9 +432,9 @@ describe('getChecksumCore', () => {
   });
 });
 
-// The exported positional getChecksum must keep producing the key bundleShared stores, so a tool
-// that computes it up front finds the entry a build wrote.
-describe('getChecksum parity with bundleShared', () => {
+// getChecksumCore must keep producing the key bundleShared stores, so the key can be computed up
+// front (a re-added public helper would wrap it).
+describe('getChecksumCore parity with bundleShared', () => {
   // bundleShared reads the builder version from the nearest package.json above its own file.
   const BUILDER_PKG = path.join(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -390,6 +461,7 @@ describe('getChecksum parity with bundleShared', () => {
         platform: 'browser',
         build: 'default',
         pool: 'core',
+        packageJson: '/ws/node_modules/foo/package.json',
       },
     };
     const config: NormalizedFederationConfig = {
@@ -428,8 +500,11 @@ describe('getChecksum parity with bundleShared', () => {
 
     const stored = JSON.parse(mem.readText('/cache/browser-shared.meta.json')).checksum;
     expect(
-      getChecksum(
+      getChecksumCore(
+        mem,
+        '/ws',
         shared,
+        config.chunkNames,
         '0',
         '9.9.9',
         config.features,
@@ -440,6 +515,104 @@ describe('getChecksum parity with bundleShared', () => {
         true
       )
     ).toBe(stored);
+  });
+});
+
+// The normalized config holds absolute paths (packageJson, a custom entryPoint, a mapping's alias
+// target, an absolute exposed file); the key and the names must not. The input goes through normalize, so every path it records is covered.
+describe('a workspace at two roots', () => {
+  const BUILDER_PKG = path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../../../../package.json'
+  );
+
+  async function build(root: string, { barAt = 'vendor/bar', dev = false } = {}) {
+    const json = (file: string, content: unknown) =>
+      mem.setFile(path.join(root, file), JSON.stringify(content));
+    const mem = createMemoryIo().setFile(BUILDER_PKG, JSON.stringify({ version: '9.9.9' }));
+    json('package.json', { dependencies: { foo: '^2.0.0' } });
+    json('node_modules/foo/package.json', {
+      name: 'foo',
+      version: '2.3.4',
+      type: 'module',
+      exports: './index.js',
+    });
+    mem.setFile(path.join(root, 'node_modules/foo/index.js'), 'export {};');
+    json(`${barAt}/package.json`, {
+      name: 'bar',
+      version: '1.0.0',
+      type: 'module',
+      exports: './index.js',
+    });
+    mem.setFile(path.join(root, barAt, 'index.js'), 'export {};');
+    mem.setFile(path.join(root, 'vendor/legacy.js'), 'export {};');
+
+    const repo = createPackageJsonRepository(mem);
+    const shared = resolveSharedConfig(
+      { io: mem, repo },
+      withNativeFederation({
+        shared: fromPackageJson({ singleton: true, strictVersion: true, requiredVersion: 'auto' })
+          .override({ bar: { packageJson: `${barAt}/package.json`, requiredVersion: '^1.0.0' } })
+          .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } }),
+      }),
+      root
+    );
+    expect(Object.keys(shared).sort()).toEqual(['bar', 'foo', 'legacy']);
+
+    const config: NormalizedFederationConfig = {
+      name: 'app',
+      exposes: { './Cmp': { file: path.join(root, 'src/cmp.ts') } },
+      shared,
+      sharedMappings: {
+        '@ws/ui': {
+          singleton: true,
+          strictVersion: true,
+          entryPoints: { '@ws/ui': path.join(root, 'libs/ui/index.ts') },
+        },
+      },
+      skip: prepareSkipList([]),
+      chunks: true,
+      externals: [],
+      chunkNames: DEFAULT_CHUNK_NAMES,
+      features: {
+        mappingVersion: true,
+        ignoreUnusedDeps: true,
+        integrityHashes: false,
+        strictImports: false,
+      },
+    };
+    const cachePath = path.join(root, 'cache');
+    const result = await bundleSharedCore(
+      { io: mem, repo, adapter: createFakeBuildAdapter({ io: mem }) },
+      shared,
+      config,
+      {
+        workspaceRoot: root,
+        outputPath: 'dist',
+        federationConfig: 'federation.config.js',
+        dev,
+        federationCache: { shared: [], cachePath },
+        entryPoints: [],
+      },
+      Object.keys(shared),
+      { platform: 'browser', bundleName: 'browser-shared', chunks: true }
+    );
+    const checksum = JSON.parse(
+      mem.readText(path.join(cachePath, `browser-shared${dev ? '-dev' : ''}.meta.json`))
+    ).checksum;
+    return { checksum, files: result.shared.map(info => info.outFileName) };
+  }
+
+  it.each([false, true])('gets one checksum and one set of output names (dev: %s)', async dev => {
+    expect(await build(path.resolve('/ws-a'), { dev })).toEqual(
+      await build(path.resolve('/ws-b'), { dev })
+    );
+  });
+
+  it('misses the cache when a package is read from another package.json', async () => {
+    const placed = await build(path.resolve('/ws'));
+    const moved = await build(path.resolve('/ws'), { barAt: 'vendor/bar-fork' });
+    expect(moved.checksum).not.toBe(placed.checksum);
   });
 });
 

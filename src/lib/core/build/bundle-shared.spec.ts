@@ -13,8 +13,7 @@ import {
   createFakeBuildAdapter,
   type FakeBuildAdapter,
 } from './__test-helpers__/fake-build-adapter.js';
-import { DEFAULT_SKIP_LIST, prepareSkipList } from '../../config/default-skip-list.js';
-import { shareCore } from '../../config/share-utils.js';
+import { prepareSkipList } from '../../config/default-skip-list.js';
 import { logger } from '../../utils/logger.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
@@ -431,6 +430,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         platform: 'browser',
         build: 'separate',
         packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
+        packageJson: '/ws/node_modules/foo/package.json',
       },
     };
 
@@ -661,6 +661,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         chunks: false,
         platform: 'browser',
         build: 'default',
+        packageJson: '/ws/node_modules/foo/package.json',
       },
     };
 
@@ -700,6 +701,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           // Disagrees with the bundle on purpose: the bundle's platform decides.
           platform: platform === 'node' ? 'browser' : 'node',
           build: 'default',
+          packageJson: '/ws/node_modules/foo/package.json',
         },
       };
 
@@ -903,6 +905,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       chunks: false,
       platform: 'browser',
       build: 'default',
+      packageJson: '/ws/node_modules/foo/package.json',
       ...extra,
     },
   });
@@ -1039,7 +1042,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     // added later moves no key that sets only the prefix.
     it('keys a custom prefix, and the default not at all', () => {
       const key = (chunkNames: ChunkNames) =>
-        getChecksumCore(createMemoryIo(), fooWith(), chunkNames, '0', '', {}, {}, {});
+        getChecksumCore(createMemoryIo(), '/ws', fooWith(), chunkNames, '0', '', {}, {}, {});
 
       expect(key({ importPrefix: '@nf-internal', filePrefix: 'chunk-' })).toBe(
         key(DEFAULT_CHUNK_NAMES)
@@ -1057,6 +1060,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const key = (chunkNames: Partial<ChunkNames>) =>
         getChecksumCore(
           createMemoryIo(),
+          '/ws',
           fooWith(),
           { ...DEFAULT_CHUNK_NAMES, ...chunkNames },
           '0',
@@ -1215,11 +1219,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         ...extra,
       });
 
-    const notInstalled: PackageJsonRepository = {
-      ...repoAtVersion(''),
-      findDepPackageJson: () => null,
-    };
-
     const buildWith = (
       mem: ReturnType<typeof createMemoryIo>,
       repo: PackageJsonRepository,
@@ -1238,21 +1237,10 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     // without a version, so share() sets no version of its own.
     it('records the installed version for a packageInfo without one, on a build and on a hit', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}').setFile('/ws/package.json', '{}');
-      const shared = shareCore(
-        mem,
-        {
-          foo: {
-            requiredVersion: '^2.0.0',
-            includeSecondaries: false,
-            packageInfo: { entryPoint: 'foo/locale.js', esm: true },
-          },
-        },
-        '/ws',
-        DEFAULT_SKIP_LIST,
-        repoAtVersion('2.3.4')
-      )['foo']!;
       const viaShare = fooWith({
-        packageInfo: shared.packageInfo as NonNullable<NormalizedDependencyConfig['packageInfo']>,
+        packageInfo: { entryPoint: 'foo/locale.js', esm: true } as NonNullable<
+          NormalizedDependencyConfig['packageInfo']
+        >,
       });
 
       const fresh = await cachedBuild(mem, '2.3.4', viaShare);
@@ -1307,7 +1295,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      const result = await buildWith(mem, notInstalled, configured({}));
+      const result = await buildWith(mem, emptyRepo, configured({}, { packageJson: undefined }));
 
       expect(result.shared[0]).toMatchObject({ version: '2.0.0' });
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('records 2.0.0'));
@@ -1317,7 +1305,11 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      const result = await buildWith(mem, notInstalled, configured({}, { version: undefined }));
+      const result = await buildWith(
+        mem,
+        emptyRepo,
+        configured({}, { version: undefined, packageJson: undefined })
+      );
 
       expect(result.shared[0]!.version).toBeUndefined();
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('records no version'));

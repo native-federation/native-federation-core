@@ -15,8 +15,6 @@ export interface NFAdapterOptions {
   cacheRoot?: string;
   /** Pass it only while build notifications are on; core publishes it on dev builds. */
   buildNotificationsEndpoint?: string;
-  /** @deprecated Pass the folder as `projectPath` to `fromPackageJson`. */
-  packageJson?: string;
   /**
    * Called at most once per normalize, only when needed: when the tsconfig paths are read or
    * unused shared dependencies are pruned.

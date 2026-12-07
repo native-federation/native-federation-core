@@ -5,12 +5,14 @@
 ## Rules
 
 - What a build writes and reads is resolved against `workspaceRoot`: the output path (which may
-  also be absolute), exposed entry points, the `packageJson` option, the `package.json` a config's
-  `share()` calls read, the tsconfig used for shared mappings, and the scan for unused
-  dependencies.
-- A relative `projectPath` given to `fromPackageJson()`, `share()` or `shareAll()` is resolved
-  against `workspaceRoot`, or the working directory when none is set. It becomes absolute either
-  way, so the dependency lookups that start there walk its real parent folders.
+  also be absolute), exposed entry points, the `package.json` files `shared` reads, the tsconfig
+  used for shared mappings, and the scan for unused dependencies.
+- Core reads nothing while a config evaluates: `fromPackageJson()` records its `projectPath`
+  values as data, and normalize resolves each against `workspaceRoot` when the build starts. They
+  become absolute, so the dependency lookups that start there walk their real parent folders.
+  Without one, the `package.json` at `workspaceRoot` is read.
+- A config-time helper that must read a file anchors to the config file (`import.meta.dirname`, or
+  Node resolution from `import.meta.url`), never to the working directory or hidden state.
 - A relative `workspaceRoot` is resolved against the working directory once, during normalization.
 - The output does not depend on the directory the build starts in: all of it lands in one
   directory, so `remoteEntry.json` always sits next to the files it names.
@@ -37,13 +39,18 @@
 
 ## Limits
 
-- The config context (workspace root, `package.json`) is process-global, because a config file
-  reads it while it evaluates. v5 can pass it explicitly instead.
 - The alias file search still reads the working directory when nothing next to the `package.json`
   nearest `workspaceRoot` qualifies.
 
-Enforced by: `src/lib/config/configuration-context.spec.ts`,
-`src/lib/config/project-paths.spec.ts`, `src/lib/config/share-utils.spec.ts`,
-`src/lib/core/normalize-options.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
+Enforced by: `src/lib/config/project-paths.spec.ts`, `src/lib/config/resolve-shared.spec.ts`,
+`src/lib/config/with-native-federation.spec.ts`, `src/lib/core/normalize-options.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
 Issues: core#112, core#149, core#156, core#161, core#251
+History: two alias-file lookup orders, the working directory first; a relative `tsConfig` also
+tried against the working directory, a missing one warning and falling back; no `package.json`
+above either base throws → 5.0 one lookup order, nearest `workspaceRoot` first, no aliases
+without either; `tsConfig` against `workspaceRoot` only, a missing one fails the build (D20);
+a process-global config context (workspace root, `packageJson`) that `share()`, `shareAll()` and
+`inferProjectPath` read while a config evaluated, queued so parallel loads did not see each other's
+→ 5.0 normalize reads every `projectPath` when the build starts; the context, `inferProjectPath`
+and the `packageJson` run option are gone
 Related: [Shared mappings](shared-mappings.md)

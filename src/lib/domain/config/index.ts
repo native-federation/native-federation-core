@@ -1,11 +1,10 @@
 export type {
+  AutoRequiredOptions,
+  CustomDependencyConfig,
   DependencyConfig,
   IncludeSecondariesOptions,
-  ResolvedExternalConfig,
-  ResolvedSharedExternalsConfig,
+  PackagesConfig,
   SharedDependenciesConfig,
-  ShareAllExternalsOptions,
-  ShareExternalsOptions,
 } from './dependency-config.contract.js';
 export type {
   ConfigBuilder,
@@ -18,4 +17,4 @@ export type {
   SharedMappingEntry,
   SharedMappingPackageEntry,
 } from './federation-config.contract.js';
-export type { PreparedSkipList, SkipFn, SkipList, SkipListEntry } from './skip-list.contract.js';
+export type { PreparedSkipList, SkipList } from './skip-list.contract.js';

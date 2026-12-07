@@ -1,228 +1,74 @@
 import * as path from 'path';
-import { DEFAULT_SKIP_LIST, isInSkipList, prepareSkipList } from './default-skip-list.js';
-import { type SkipList } from '../domain/config/skip-list.contract.js';
-import {
-  sharedPackageJsonRepository,
-  findDepPackageJson,
-  getVersionMaps,
-} from '../utils/package/package-info.js';
+import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
+import { getPkgFolder } from '../utils/io/package-json-repository.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { logger } from '../utils/logger.js';
-import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
-import type { PackageJsonDependenciesBuilder } from '../domain/config/config-builders.contract.js';
 import type {
   AutoRequiredOptions,
   DependencyConfig,
   IncludeSecondariesOptions,
-  ResolvedSharedExternalsConfig,
-  ShareAllExternalsOptions,
-  SharedDependenciesConfig,
-  ShareExternalsOptions,
+  SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
-import { findPackageJson, inferProjectPathCore } from './project-paths.js';
-import { isInferVersion, lookupVersion, publishedRequiredVersion } from './version-lookup.js';
+import type { DependencySource } from './dependency-sources.js';
+import { flooredTilde, isInferVersion, publishedRequiredVersion } from './version-lookup.js';
+import semver from 'semver';
 import { addSecondaries, getSecondaries } from './secondaries.js';
-import { matchesWildcard } from '../utils/path-patterns.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
+import type { SelectedPackages } from './select-packages.js';
+import type { PlacedPackages } from './placed-packages.js';
 
-export const fromPackageJson = (
-  baseCfg: ShareAllExternalsOptions = {
-    singleton: true,
-    strictVersion: true,
-    requiredVersion: 'auto',
-    build: 'package',
-  },
-  projectPath?: string
-): PackageJsonDependenciesBuilder => {
-  const skipList: SkipList = [...DEFAULT_SKIP_LIST];
-  const selection: string[] = [];
-  let overrides: ShareExternalsOptions = {};
-  const patches: SharedPatch[] = [];
+// Where a package is looked up: the folder of the package.json that declares it, else `fallback`;
+// a placed package at its own package.json.
+export interface DependencyLookup {
+  sources: ReadonlyMap<string, DependencySource>;
+  fallback: string;
+  placed: PlacedPackages;
+}
 
-  const select = (patterns: string[]) => {
-    selection.push(...patterns);
-    return builder;
-  };
+// Each package's own package.json, resolved once and read by every later step.
+export type PackageJsonOf = (name: string) => string | null;
 
-  const builder: PackageJsonDependenciesBuilder = {
-    only: select,
-    filter: select,
-    skip(externals: SkipList) {
-      skipList.push(...externals);
-      return builder;
-    },
-    override(externals: ShareExternalsOptions) {
-      overrides = { ...overrides, ...externals };
-      return builder;
-    },
-    patch(patterns: string[], cfg: Partial<DependencyConfig>) {
-      patches.push({ patterns, cfg });
-      return builder;
-    },
-    get() {
-      return shareAllCore(nodeIo, baseCfg, {
-        skipList,
-        projectPath,
-        overrides,
-        patches,
-        ...(selection.length > 0 && { filter: [...selection] }),
-      });
-    },
-  };
-
-  return builder;
+const folderOf = ({ sources, fallback }: DependencyLookup, key: string): string => {
+  const source = sources.get(getPkgFolder(key));
+  return source ? path.dirname(source.packageJson) : fallback;
 };
 
-export function shareAll(
-  config: ShareAllExternalsOptions,
-  opts: {
-    skipList?: SkipList;
-    projectPath?: string;
-    overrides?: ShareExternalsOptions;
-  } = {}
-): ResolvedSharedExternalsConfig {
-  return shareAllCore(nodeIo, config, opts);
-}
-
-export function shareAllCore(
-  io: FileReaderPort & GlobPort,
-  config: ShareAllExternalsOptions,
-  opts: {
-    skipList?: SkipList;
-    projectPath?: string;
-    overrides?: ShareExternalsOptions;
-    patches?: SharedPatch[];
-    filter?: string[];
-  } = {},
-  repo: PackageJsonRepository = sharedPackageJsonRepository
-): ResolvedSharedExternalsConfig {
-  const projectPath = inferProjectPathCore(io, opts.projectPath);
-
-  const versionMaps = getVersionMaps(projectPath, projectPath, repo);
-  const sharedExternals: ShareExternalsOptions = {};
-  const skipList = opts.skipList ?? DEFAULT_SKIP_LIST;
-
-  for (const versions of versionMaps) {
-    for (const key in versions) {
-      if (isInSkipList(key, prepareSkipList(skipList))) {
-        continue;
-      }
-      if (opts.filter && !opts.filter.some(f => matchesWildcard(key, f))) {
-        continue;
-      }
-      if (opts.overrides && Object.hasOwn(opts.overrides, key)) {
-        continue;
-      }
-
-      const requiredVersionCfg = (config.requiredVersion ?? undefined) as
-        | string
-        | AutoRequiredOptions
-        | undefined;
-      const isAutoObject = typeof requiredVersionCfg === 'object';
-      const inferVersion = !requiredVersionCfg || requiredVersionCfg === 'auto' || isAutoObject;
-
-      let requiredVersion: string;
-      if (inferVersion) {
-        requiredVersion = publishedRequiredVersion(
-          versions[key]!,
-          key,
-          projectPath,
-          repo,
-          isAutoObject
-            ? {
-                range: requiredVersionCfg.range,
-                version: requiredVersionCfg.version ?? config.version,
-              }
-            : undefined
-        );
-      } else {
-        requiredVersion = requiredVersionCfg as string;
-      }
-
-      if (!sharedExternals[key]) {
-        sharedExternals[key] = { ...config, requiredVersion };
-      }
-    }
-  }
-
-  const finalExternalList = applyPatches(sharedExternals, opts.patches, opts.overrides);
-
-  return {
-    ...shareCore(io, finalExternalList, opts.projectPath, skipList, repo),
-    ...(!opts.overrides ? {} : shareCore(io, opts.overrides, opts.projectPath, skipList, repo)),
+export function packageJsonResolver(
+  lookup: DependencyLookup,
+  repo: PackageJsonRepository
+): PackageJsonOf {
+  const byPackage = new Map<string, string | null>(lookup.placed);
+  return name => {
+    const pkg = getPkgFolder(name);
+    if (!byPackage.has(pkg))
+      byPackage.set(pkg, repo.findDepPackageJson(pkg, folderOf(lookup, pkg)));
+    return byPackage.get(pkg)!;
   };
 }
 
-interface SharedPatch {
-  patterns: string[];
-  cfg: Partial<DependencyConfig>;
-}
-
-/**
- * Merges patches onto the shared packages in call order. Patterns are matched against the
- * package.json dependency names, before secondaries are expanded, so a patch reaches a secondary
- * only through its package. A pattern that matches nothing is ignored with a warning.
- */
-function applyPatches(
-  sharedExternals: ShareExternalsOptions,
-  patches: SharedPatch[] | undefined,
-  overrides: ShareExternalsOptions | undefined
-): ShareExternalsOptions {
-  if (!patches) {
-    return sharedExternals;
-  }
-
-  const result = { ...sharedExternals };
-
-  for (const { patterns, cfg } of patches) {
-    for (const pattern of patterns) {
-      const matches = Object.keys(result).filter(key => matchesWildcard(key, pattern));
-
-      if (matches.length === 0) {
-        const shadowedByOverride =
-          !!overrides &&
-          Object.keys(overrides).some(o => o === pattern || matchesWildcard(o, pattern));
-        logger.warn(
-          shadowedByOverride
-            ? `Ignoring patch for '${pattern}': it is already configured via 'overrides' ('patch' and 'overrides' are mutually exclusive per external).`
-            : `Ignoring patch for '${pattern}': it matches no shared package (unknown dependency, skipped, not selected by only(), or a secondary entry point).`
-        );
-        continue;
-      }
-
-      for (const key of matches) {
-        result[key] = { ...result[key], ...cfg };
-      }
-    }
-  }
-
-  return result;
-}
-
-export function share(
-  configuredShareObjects: ShareExternalsOptions,
-  projectPath = '',
-  skipList = DEFAULT_SKIP_LIST
-): ResolvedSharedExternalsConfig {
-  return shareCore(nodeIo, configuredShareObjects, projectPath, skipList);
-}
-
-export function shareCore(
+// The versions of what the calls selected, then each package's secondaries.
+export function sharePackages(
   io: FileReaderPort & GlobPort,
-  configuredShareObjects: ShareExternalsOptions,
-  projectPath = '',
-  skipList = DEFAULT_SKIP_LIST,
-  repo: PackageJsonRepository = sharedPackageJsonRepository
-): ResolvedSharedExternalsConfig {
-  projectPath = inferProjectPathCore(io, projectPath);
-  const packagePath = findPackageJson(io, projectPath);
+  selected: SelectedPackages,
+  lookup: DependencyLookup & { packageJsonOf: PackageJsonOf },
+  skip: PreparedSkipList,
+  repo: PackageJsonRepository
+): Record<string, SharedEntryConfig> {
+  return shareCore(io, Object.fromEntries(selected), lookup, skip, repo);
+}
 
-  const preparedSkipList = prepareSkipList(skipList);
-
+function shareCore(
+  io: FileReaderPort & GlobPort,
+  configuredShareObjects: Record<string, DependencyConfig>,
+  lookup: DependencyLookup & { packageJsonOf: PackageJsonOf },
+  preparedSkipList: PreparedSkipList,
+  repo: PackageJsonRepository
+): Record<string, SharedEntryConfig> {
   const shareObjects = { ...configuredShareObjects };
 
-  const result: SharedDependenciesConfig = {};
+  const result: Record<string, SharedEntryConfig> = {};
+  const warned = new Set<string>();
 
   for (const key in shareObjects) {
     let includeSecondaries: IncludeSecondariesOptions = false;
@@ -241,22 +87,25 @@ export function shareCore(
       (requiredVersionCfg?.length ?? 1) < 1
     ) {
       const isAutoObject = typeof requiredVersionCfg === 'object';
+      const range = isAutoObject ? requiredVersionCfg.range : undefined;
 
       const explicitVersion = isAutoObject
-        ? requiredVersionCfg.version ?? shareObject.version
+        ? (requiredVersionCfg.version ?? shareObject.version)
         : undefined;
       const resolvedVersion =
         explicitVersion && explicitVersion !== 'auto' ? explicitVersion : undefined;
 
       // raw already carries the explicit version, if any — no need to pass it again below.
-      const raw = resolvedVersion ?? lookupVersion(key, projectPath, repo);
+      const raw =
+        resolvedVersion ??
+        lookup.sources.get(getPkgFolder(key))?.range ??
+        placedVersion(key, shareObject.version, range, lookup, repo, warned);
 
       shareObject.requiredVersion = publishedRequiredVersion(
         raw,
-        key,
-        projectPath,
+        lookup.packageJsonOf(key),
         repo,
-        isAutoObject && requiredVersionCfg.range ? { range: requiredVersionCfg.range } : undefined
+        range ? { range } : undefined
       );
 
       // The declared range's floor, not the installed version: only a fallback where none is installed.
@@ -279,11 +128,11 @@ export function shareCore(
 
     // Only a package root has exports of its own; a sub-path would get the root's appended to it.
     if (includeSecondaries && key === inferPackageFromSecondary(key)) {
-      const libPackageJson = findDepPackageJson(key, path.dirname(packagePath), repo);
+      const libPackageJson = lookup.packageJsonOf(key);
 
       if (!libPackageJson) {
         logger.warn(
-          `Could not find ${key} in any node_modules above ${path.dirname(packagePath)}; its secondary entry points are not shared. Install it, or set includeSecondaries: false for it.`
+          `Could not find ${key} in any node_modules above ${folderOf(lookup, key)}; its secondary entry points are not shared. Install it, or set includeSecondaries: false for it.`
         );
         continue;
       }
@@ -304,5 +153,43 @@ export function shareCore(
     }
   }
 
-  return result as ResolvedSharedExternalsConfig;
+  return result;
+}
+
+// Normalize checked the names, so only a placed package is missing from every source. With a
+// range it takes the version as it is, as a protocol value does; without one, the floored `~`.
+function placedVersion(
+  key: string,
+  version: string | undefined,
+  range: AutoRequiredOptions['range'],
+  lookup: DependencyLookup & { packageJsonOf: PackageJsonOf },
+  repo: PackageJsonRepository,
+  warned: Set<string>
+): string {
+  if (version && version !== 'auto') return version;
+  const packageJson = lookup.packageJsonOf(key);
+  if (!packageJson) {
+    throw new Error(
+      `Shared package '${key}' is in no dependencies list and not installed above ` +
+        `${folderOf(lookup, key)}. Install it, or place it with packageJson.`
+    );
+  }
+  const own = semver.valid(repo.readJson(packageJson)['version']);
+  if (!own) {
+    throw new Error(
+      `Shared package '${key}' is placed at ${packageJson}, which has no version, and no ` +
+        `dependencies list declares it. Set its version.`
+    );
+  }
+  if (range) return own;
+  const name = inferPackageFromSecondary(key);
+  if (!warned.has(name)) {
+    warned.add(name);
+    logger.warn(
+      `Shared package '${name}' is placed with packageJson and no dependencies list declares ` +
+        `it, so its required version is taken from its own version. Set requiredVersion to ` +
+        `choose the range.`
+    );
+  }
+  return flooredTilde(own);
 }

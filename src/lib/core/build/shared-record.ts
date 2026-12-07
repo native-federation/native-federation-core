@@ -10,10 +10,9 @@ import {
 
 export function resolveSharedVersions(
   sharedBundles: Record<string, NormalizedDependencyConfig>,
-  folder: string,
   repo: PackageJsonRepository
 ): Record<string, string> {
-  const resolvedVersions = installedVersions(Object.keys(sharedBundles), folder, repo);
+  const resolvedVersions = installedVersions(sharedBundles, repo);
   for (const [key, cfg] of Object.entries(sharedBundles)) {
     if (cfg.packageInfo?.version) resolvedVersions[key] = cfg.packageInfo.version;
   }
@@ -22,14 +21,15 @@ export function resolveSharedVersions(
 
 export function sharedPackageInfos(
   sharedBundles: Record<string, NormalizedDependencyConfig>,
-  folder: string,
   repo: PackageJsonRepository,
   platform: 'browser' | 'node',
   resolvedVersions: Record<string, string>
 ): PackageInfo[] {
   const inferredPackageInfos = Object.keys(sharedBundles)
     .filter(packageName => !sharedBundles[packageName]?.packageInfo)
-    .map(packageName => getPackageInfo(packageName, folder, repo, platform))
+    .map(packageName =>
+      getPackageInfo(packageName, sharedBundles[packageName]!.packageJson, repo, platform)
+    )
     .filter(pi => !!pi) as PackageInfo[];
 
   const configuredPackageInfos = Object.keys(sharedBundles)

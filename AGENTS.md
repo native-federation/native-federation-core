@@ -59,7 +59,7 @@ write into `dist/` with `rootDir: src`, so JS and types land side by side.
 ### Package exports (via `package.json` exports)
 
 - `.` - Main build API: `federationBuilder`, `buildForFederation`, etc.
-- `./config` - Configuration utilities: `withNativeFederation`, `shareAll`, `share`
+- `./config` - Configuration utilities: `withNativeFederation`, `fromPackageJson`, `mappingsFromWorkspace`
 - `./domain` - Type definitions and contracts (browser-safe)
 - `./internal` - Adapter-facing helpers (`matchesName`, the file watcher, `toDiskCase`); not
   for app configs, may change between minors
@@ -90,7 +90,8 @@ See [Public API](docs/architecture/public-api.md).
 - `src/lib/core/cache/` - Shared cache (on disk) and federation cache (in memory)
 - `src/lib/core/output/` - `remoteEntry.json` assembly, output checks
 - `src/lib/config/with-native-federation.ts` - Configuration normalization
-- `src/lib/config/share-utils.ts` - `shareAll()`, `share()` helpers
+- `src/lib/config/from-package-json.ts` - the `fromPackageJson()` builder
+- `src/lib/config/resolve-shared.ts` - Reads `shared` in normalize
 - `src/lib/config/remove-unused-deps.ts` - Prunes unused shared dependencies
 - `src/lib/utils/package/` - Resolves a shared entry point to the file it bundles
 - `src/lib/domain/core/providers.contract.ts` - The navigator and analysis contracts
@@ -133,7 +134,7 @@ the [Glossary](docs/glossary.md).
 ### `federation.config.mjs` Structure
 
 ```javascript
-import { withNativeFederation, shareAll } from '@softarc/native-federation/config';
+import { withNativeFederation, fromPackageJson } from '@softarc/native-federation/config';
 
 export default withNativeFederation({
   name: 'mfe1', // Application name
@@ -143,16 +144,8 @@ export default withNativeFederation({
     './Component': './src/Component.ts',
   },
 
-  shared: {
-    // Shared dependencies
-    ...shareAll({
-      // Share all package.json deps
-      singleton: true, // Only one version loaded
-      strictVersion: true, // Fail on version mismatch
-      requiredVersion: 'auto', // Read from package.json
-      includeSecondaries: false, // Include secondary entry points
-    }),
-  },
+  // Share the package.json dependencies; read when the build starts
+  shared: fromPackageJson({ singleton: true, strictVersion: true }),
 
   skip: ['some-lib'], // Skip sharing certain libs
 
@@ -175,9 +168,9 @@ export default withNativeFederation({
 
 - **`requiredVersion: 'auto'`**: reads the version from the nearest `package.json`.
 - **`singleton`** / **`strictVersion`**: one instance of a dependency / throw on a version mismatch.
-- Config is per package: every field but `platform`, `includeSecondaries` and `packageInfo` comes
-  from a shared package's main entry, else its first listed entry point; an entry point set apart
-  warns and takes the package's values. Only `.package()` groups mappings
+- Config is per package: every field but `platform` and `includeSecondaries` comes from a shared
+  package's main entry, else its first listed entry point; an entry point set apart warns and
+  takes the package's values. Only `.package()` groups mappings
   ([Shared packages](docs/architecture/shared-packages.md)).
 - **`includeSecondaries`**: `true`, `false` or `{ skip, resolveGlob, keepAll }`. On a shared package
   `keepAll` keeps every secondary of a package something reaches; on a `sharedMappings` entry
@@ -186,10 +179,17 @@ export default withNativeFederation({
   `chunks` only applies together with a `build`; `build: 'pool'` builds the packages of one `pool`
   label in one bundle, so unshared code they share is split out once. A mapping gets its own
   bundle with `build: 'separate'` or `'package'`.
-- **`.only(patterns)`** narrows either builder's selection; `.filter()` is the same method, and
-  calls of both union.
-- **`fromPackageJson(...).patch()`** merges field by field in call order;
-  **`mappingsFromWorkspace().patch()`** emits first-match-wins entries.
+- **`fromPackageJson(...)`** calls apply in the order written: `.only(names)` narrows, `.skip`
+  removes, `.patch` merges field by field, `.override` starts the package over and adds it. The
+  runtime packages are an implicit first `.skip`. A name in `.only`, `.patch` or `.override` that
+  matches no dependency of the source package.json files throws (`.skip` never). `.filter()`
+  throws, naming `.only`.
+- **`mappingsFromWorkspace()`**: `.only(patterns)` narrows, and `.filter()` is the same method;
+  calls of both union. `.patch()` emits first-match-wins entries.
+- **`custom`**: `fromPackageJson().custom({ name: { entryPoint, version } })` shares one file with
+  no package around it (`packageInfo` throws); `prune: false` publishes it unreached.
+- **`packageJson`**: on an `.override` or a hand-written key, places that package outside
+  `node_modules` by its package.json; in `.patch()` or the base cfg it throws.
 - **`preload`**: on a shared package, asks the runtime to fetch it, with the `initial` chunks its
   record lists, once the import map is in place, before anything imports it.
 - **`externals`**: specifiers left bare and never published; something else provides them. The walk
@@ -237,8 +237,8 @@ await fb.build(); // full build; later calls rebuild what changed
 - Read `bareImports` the way `matchesName` does; widen bundler externals that match exactly.
 - Imports the adapter adds itself go in `NFBuildAdapter.externals`; `init` adds them to the config's
   externals (pass the adapter to `normalizeFederationOptions` if you normalize yourself).
-- A config helper that reads a `projectPath` resolves it with `inferProjectPath` (`./internal`),
-  while the config evaluates, so it reads the same folder as `fromPackageJson()`.
+- Core reads nothing while a config evaluates; a config-time helper that must read a file anchors
+  to the config file (`import.meta.dirname`), never cwd.
 - `setup` receives `NFBundleOptions` (`NFBuildAdapterOptions` is its deprecated alias): copies of
   the entry points sorted by `outName`, and no tsconfig, dev flag or cache. Take those, and your
   bundler cache, when the adapter is created.

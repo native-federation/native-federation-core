@@ -1,24 +1,26 @@
 import type {
+  CustomDependencyConfig,
   DependencyConfig,
-  ResolvedSharedExternalsConfig,
-  ShareExternalsOptions,
+  SharedDependenciesConfig,
 } from './dependency-config.contract.js';
 import type { MappingConfigInput, SharedMappingEntry } from './federation-config.contract.js';
-import type { SkipList } from './skip-list.contract.js';
 
 // `withNativeFederation` accepts a builder wherever it accepts the value `get()` returns.
 export interface ConfigBuilder<T> {
   get(): T;
 }
 
-export interface PackageJsonDependenciesBuilder extends ConfigBuilder<ResolvedSharedExternalsConfig> {
-  /** @deprecated Not needed: pass the builder itself; extra keys go in `.override()`. */
-  get(): ResolvedSharedExternalsConfig;
-  only(patterns: string[]): PackageJsonDependenciesBuilder;
-  filter(patterns: string[]): PackageJsonDependenciesBuilder;
-  skip(externals: SkipList): PackageJsonDependenciesBuilder;
-  override(externals: ShareExternalsOptions): PackageJsonDependenciesBuilder;
-  patch(patterns: string[], cfg: Partial<DependencyConfig>): PackageJsonDependenciesBuilder;
+// Records its calls and reads nothing; normalize reads the package.json files when the build starts.
+export interface PackageJsonDependenciesBuilder extends ConfigBuilder<SharedDependenciesConfig> {
+  only(names: string[]): PackageJsonDependenciesBuilder;
+  skip(names: string[]): PackageJsonDependenciesBuilder;
+  override(packages: Record<string, DependencyConfig>): PackageJsonDependenciesBuilder;
+  patch(
+    names: string[],
+    cfg: Partial<Omit<DependencyConfig, 'packageJson'>>
+  ): PackageJsonDependenciesBuilder;
+  // Merges into the entries of earlier calls; the later call wins per name.
+  custom(entries: Record<string, CustomDependencyConfig>): PackageJsonDependenciesBuilder;
 }
 
 export interface WorkspaceMappingsBuilder extends ConfigBuilder<SharedMappingEntry[]> {

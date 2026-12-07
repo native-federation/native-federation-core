@@ -29,18 +29,19 @@ export function keptBareImportsCore(
 // Every package the entries declare a dependency on, directly or transitively.
 export function dependencyClosureCore(
   io: FileReaderPort,
-  roots: string[],
-  folder: string,
+  roots: Record<string, { packageJson?: string }>,
   repo: PackageJsonRepository
 ): Set<string> {
   const names = new Set<string>();
   const visited = new Set<string>();
-  const queue = roots.map(name => ({ name: getPkgFolder(name), from: folder }));
+  const queue: Array<{ name: string; from?: string; packageJson?: string }> = Object.entries(
+    roots
+  ).map(([name, { packageJson }]) => ({ name: getPkgFolder(name), packageJson }));
 
   while (queue.length > 0) {
-    const { name, from } = queue.pop()!;
+    const { name, from, packageJson } = queue.pop()!;
     names.add(name);
-    const pkgJsonPath = repo.findDepPackageJson(name, from);
+    const pkgJsonPath = packageJson ?? (from ? repo.findDepPackageJson(name, from) : null);
     if (!pkgJsonPath || visited.has(pkgJsonPath)) continue;
     visited.add(pkgJsonPath);
 

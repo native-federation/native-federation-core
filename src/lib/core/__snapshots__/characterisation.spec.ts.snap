@@ -101,32 +101,6 @@ exports[`characterisation: config forms > C3: a wildcard export 1`] = `
 }
 `;
 
-exports[`characterisation: config forms > C4: every DEFAULT_SKIP_LIST entry 1`] = `
-{
-  "bundles": {
-    "browser-shared": {
-      "chunks": true,
-      "externals": [
-        "tslib",
-      ],
-      "platform": "browser",
-    },
-  },
-  "mappings": {},
-  "shared": {
-    "tslib": {
-      "bundle": "browser-shared",
-      "entry": "node_modules/tslib/index.js",
-      "requiredVersion": "^1.0.0",
-      "singleton": true,
-      "strictVersion": true,
-      "version": "1.0.0",
-    },
-  },
-  "warnings": [],
-}
-`;
-
 exports[`characterisation: config forms > C5: two installed copies of one package record the hoisted one 1`] = `
 {
   "bundles": {
@@ -293,6 +267,45 @@ exports[`characterisation: config forms > C8: fromPackageJson defaults give ever
       "version": "1.0.0",
     },
   },
+}
+`;
+
+exports[`characterisation: config forms > C11: two packages of one pool disagreeing on chunks: the first listed wins 1`] = `
+{
+  "bundles": {
+    "browser-pool-p": {
+      "chunks": true,
+      "externals": [
+        "a",
+        "b",
+      ],
+      "platform": "browser",
+    },
+  },
+  "mappings": {},
+  "shared": {
+    "a": {
+      "bundle": "browser-pool-p",
+      "entry": "node_modules/a/index.js",
+      "pool": "p",
+      "requiredVersion": "^1.0.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.0.0",
+    },
+    "b": {
+      "bundle": "browser-pool-p",
+      "entry": "node_modules/b/index.js",
+      "pool": "p",
+      "requiredVersion": "^1.0.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.0.0",
+    },
+  },
+  "warnings": [
+    "Shared packages 'a' (chunks: true) and 'b' (chunks: false) are built in one bundle, 'browser-pool-p', which can only take one chunks setting, so the first one listed in shared wins. Set the same value on all of them.",
+  ],
 }
 `;
 
@@ -789,41 +802,6 @@ exports[`characterisation: testing rows R1-R10 > R5: a root reached only through
 }
 `;
 
-exports[`characterisation: testing rows R1-R10 > R6: top-level skip drops a discovered secondary that is imported 1`] = `
-{
-  "bundles": {
-    "browser-shared": {
-      "chunks": true,
-      "externals": [
-        "lib",
-        "lib/public",
-      ],
-      "platform": "browser",
-    },
-  },
-  "mappings": {},
-  "shared": {
-    "lib": {
-      "bundle": "browser-shared",
-      "entry": "node_modules/lib/index.js",
-      "requiredVersion": "^1.0.0",
-      "singleton": true,
-      "strictVersion": true,
-      "version": "1.0.0",
-    },
-    "lib/public": {
-      "bundle": "browser-shared",
-      "entry": "node_modules/lib/public.js",
-      "requiredVersion": "^1.0.0",
-      "singleton": true,
-      "strictVersion": true,
-      "version": "1.0.0",
-    },
-  },
-  "warnings": [],
-}
-`;
-
 exports[`characterisation: testing rows R1-R10 > R9: a cycle and a self-reference in the package graph terminate 1`] = `
 {
   "bundles": {
@@ -856,33 +834,5 @@ exports[`characterisation: testing rows R1-R10 > R9: a cycle and a self-referenc
     },
   },
   "warnings": [],
-}
-`;
-
-exports[`characterisation: testing rows R1-R10 > R10: a chunks warning fires for a package that is pruned later 1`] = `
-{
-  "bundles": {
-    "browser-shared": {
-      "chunks": true,
-      "externals": [
-        "a",
-      ],
-      "platform": "browser",
-    },
-  },
-  "mappings": {},
-  "shared": {
-    "a": {
-      "bundle": "browser-shared",
-      "entry": "node_modules/a/index.js",
-      "requiredVersion": "^1.0.0",
-      "singleton": true,
-      "strictVersion": true,
-      "version": "1.0.0",
-    },
-  },
-  "warnings": [
-    "Shared externals 'unused' set chunks: false, but in the shared bundle they are built with the global chunks: true. Remove chunks, or give the external a bundle of its own with build: 'separate', 'package' or 'pool'.",
-  ],
 }
 `;
