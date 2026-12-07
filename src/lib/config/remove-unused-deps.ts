@@ -11,26 +11,14 @@ import {
   isWildcardMapping,
   type MappingExpansionContext,
 } from './expand-mappings.js';
-import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { logger } from '../utils/logger.js';
 
-export function removeUnusedDeps(
+// The mapping half of the 4.x prune; the package half is publishedPackages.
+export function pruneMappings(
   usedDependencies: UsedDependencies,
   config: UnresolvedFederationConfig,
   ctx: MappingExpansionContext
 ): UnresolvedFederationConfig {
-  // share-utils copies 'keepAll' onto every secondary it finds, so it is read per family: an
-  // unreached secondary of a reached package survives, a family nothing reaches does not.
-  const usedPackages = new Set([...usedDependencies.external].map(inferPackageFromSecondary));
-
-  const filteredDependencies = Object.entries(config.shared)
-    .filter(([shared, meta]) =>
-      meta.includeSecondaries
-        ? usedPackages.has(inferPackageFromSecondary(shared))
-        : usedDependencies.external.has(shared)
-    )
-    .reduce((acc, [shared, meta]) => ({ ...acc, [shared]: meta }), {});
-
   const merged = keptMappings(config, ctx);
   for (const [specifier, file] of Object.entries(usedDependencies.internal)) {
     merged.add(specifier, file, usedDependencies.internalKeys.get(specifier)!);
@@ -49,11 +37,7 @@ export function removeUnusedDeps(
     );
   }
 
-  return {
-    ...config,
-    shared: filteredDependencies,
-    sharedMappings,
-  };
+  return { ...config, sharedMappings };
 }
 
 // An external covers its subpaths (matchesName), so the import stays bare, but the import map

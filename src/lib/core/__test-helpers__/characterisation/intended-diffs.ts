@@ -75,7 +75,8 @@ export const INTENDED_DIFFS = {
     was: 'two alias-file lookup orders, cwd first (project-paths.ts findMappingsTsConfigCore, findRootTsConfigCore; core#156); a relative `tsConfig` is also tried against cwd; a missing `tsConfig` warns and falls back; no `package.json` above either base throws',
   },
   D21: {
-    was: '`includeSecondaries: false` keeps secondaries out of `shared`; an imported one is bundled into its importer',
+    was: '`includeSecondaries: false` keeps secondaries out of `shared`, and so does a wildcard export without `resolveGlob` (secondaries.ts readConfiguredSecondaries); an imported one is bundled into its importer',
+    rows: ['C3'],
   },
   D22: {
     was: 'a non-npm mapping name warns, whatever `strictImports` says',
@@ -145,6 +146,13 @@ export const INTENDED_DIFFS = {
   D46: {
     was: 'a top-level `skip` drops matching shared keys and mappings (resolve-shared.ts normalizeShared, mapping-utils.ts withoutSkippedMappings)',
     rows: ['R6'],
+  },
+  D47: {
+    was: 'custom keys under one npm name were grouped under it: one dense record when their metadata matched, else records sharing its `packageName` (densify-externals.ts densifyExternals); a custom key is now a package of its own',
+  },
+  D48: {
+    was: "bareImports listed each published entry point, so a package whose main entry was not published (unreached, or `exclude: ['.']`) had no name there and the bundler inlined its main entry; a package `exclude` emptied had no record and no name (get-bare-imports.ts getBareImports, resolve-shared.ts normalizeShared)",
+    rows: ['R1', 'R5', 'E2', 'E3', 'E4', 'E5'],
   },
 } satisfies Record<string, IntendedDiff>;
 

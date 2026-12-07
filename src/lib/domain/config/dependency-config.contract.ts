@@ -1,6 +1,3 @@
-export type IncludeSecondariesOptions =
-  { skip?: string | string[]; resolveGlob?: boolean; keepAll?: boolean } | boolean;
-
 export interface AutoRequiredOptions {
   version?: 'auto' | string;
   /** Controls how the resolved package.json version is emitted.
@@ -17,7 +14,8 @@ export interface DependencyConfig {
   strictVersion?: boolean;
   requiredVersion?: string | AutoRequiredOptions;
   version?: string;
-  includeSecondaries?: IncludeSecondariesOptions;
+  // Which entry points besides the main one are published; see SecondariesConfig.
+  secondaries?: SecondariesConfig;
   platform?: 'browser' | 'node';
   build?: 'separate' | 'package' | 'pool';
   pool?: string;
@@ -29,10 +27,22 @@ export interface DependencyConfig {
   packageJson?: string;
 }
 
+// Paths are relative to the package, '.' is the main entry, and `*` matches any characters.
+export interface SecondariesConfig {
+  // false: publish every explicit `exports` entry of a package something reaches. Default true.
+  prune?: boolean;
+  // List the files under each wildcard export as entry points. Default false.
+  glob?: boolean;
+  // Published even when nothing reaches them.
+  include?: string[];
+  // Never published; wins over everything else.
+  exclude?: string[];
+}
+
 // A file with no package around it, published under its key; it is never looked up in node_modules.
 export interface CustomDependencyConfig extends Omit<
   DependencyConfig,
-  'requiredVersion' | 'version' | 'includeSecondaries' | 'packageJson'
+  'requiredVersion' | 'version' | 'secondaries' | 'packageJson'
 > {
   entryPoint: string;
   version: string;
@@ -41,35 +51,65 @@ export interface CustomDependencyConfig extends Omit<
   prune?: boolean;
 }
 
-// A shared key's config before normalize: a custom entry or a globbed secondary names its file.
+// A shared key's config before normalize: a custom entry names its file.
 export type SharedEntryConfig = DependencyConfig & {
-  packageInfo?: { entryPoint: string; version?: string; esm?: boolean };
+  packageInfo?: { entryPoint: string; version: string; esm?: boolean };
   prune?: false;
 };
 
+// A shared package's secondaries as normalize resolved them: paths relative to the package,
+// without './', '.' for the main entry.
+export interface NormalizedSecondaries {
+  prune: boolean;
+  include: string[];
+  exclude: string[];
+}
+
+// A shared package's config, once for all its entry points.
 export interface NormalizedDependencyConfig {
   singleton: boolean;
   strictVersion: boolean;
   requiredVersion: string;
   version?: string;
-  includeSecondaries?: boolean;
   shareScope?: string;
   pool?: string;
   preload?: true;
   // Set only when the user set it on a dependency with a bundle of its own.
   chunks?: boolean;
-  platform: 'browser' | 'node';
   build: 'default' | 'separate' | 'package' | 'pool';
-  // The package's own package.json, absolute; absent when it is not installed.
+}
+
+interface NormalizedEntryPoint {
+  // Published whether or not anything reaches it: a custom entry with `prune: false`; after the
+  // prune, also an entry point its package's secondaries publish unreached.
+  prune?: false;
+}
+
+interface NormalizedSharedFields extends NormalizedDependencyConfig {
+  platform: 'browser' | 'node';
+  // The package's own package.json, absolute; absent when it is not installed, and on a custom
+  // entry.
   packageJson?: string;
-  // The file a custom entry or a globbed secondary bundles, instead of resolving its key.
+  // The file a custom entry bundles, instead of resolving its key.
   packageInfo?: {
     entryPoint: string;
     version: string;
     esm: boolean;
   };
-  // A custom entry published whether or not anything reaches it.
-  prune?: false;
+}
+
+export interface NormalizedSharedPackage extends NormalizedSharedFields {
+  // Read by the prune; a custom entry has the default.
+  secondaries: NormalizedSecondaries;
+  // Specifier -> what differs per entry point, in the order normalize produced them. Empty when
+  // `exclude` leaves out every entry point, or when the prune publishes none of a reached package.
+  entryPoints: Record<string, NormalizedEntryPoint>;
+}
+
+// One entry point with its package's config: the flat view readers that ask per specifier take
+// (`sharedEntries`).
+export interface SharedEntry extends NormalizedSharedFields, NormalizedEntryPoint {
+  packageName: string;
 }
 
 // What `fromPackageJson()` records; normalize reads the package.json files.
@@ -93,4 +133,6 @@ export interface SharedDependenciesConfig {
   custom?: Record<string, CustomDependencyConfig>;
 }
 
-export type NormalizedSharedDependenciesConfig = Record<string, NormalizedDependencyConfig>;
+// Package name -> package, in the order of each package's first entry point. A custom entry is a
+// package of its own, named by its key.
+export type NormalizedSharedDependenciesConfig = Record<string, NormalizedSharedPackage>;

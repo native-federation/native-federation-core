@@ -3,9 +3,12 @@ import type {
   PackagesOp,
   RecordedPackages,
 } from '../domain/config/dependency-config.contract.js';
-import { matchesName } from '../utils/path-patterns.js';
+import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { quotedList } from '../utils/format-list.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
+import { removedInV5 } from './migration-guide.js';
+import { subpathOf } from './discovery/published-packages.js';
+import { isPlainObject } from './package-secondaries.js';
 
 // They load before the import map, so sharing one breaks the page; an `.override` may still add one.
 export const RUNTIME_PACKAGES = [
@@ -49,6 +52,10 @@ export function selectPackages(
     [...declared.names].filter(name => !matchesAny(name, RUNTIME_PACKAGES)).map(name => [name, cfg])
   );
   const selected = ops.reduce(apply, initial);
+  for (const op of ops) {
+    const names = op.kind === 'override' ? Object.keys(op.packages) : op.names;
+    assertWholePackages(names, `.${op.kind}()`, op.kind === 'skip' ? 'exclude' : 'include');
+  }
   // A package placed in the result brings its own package.json, so any call may name it.
   const known = { ...declared, names: new Set([...declared.names, ...placedIn(selected)]) };
   for (const op of ops) assertNamesDeclared(op, known);
@@ -59,6 +66,21 @@ const placedIn = (selected: SelectedPackages) =>
   [...selected]
     .filter(([, cfg]) => cfg.packageJson !== undefined)
     .map(([key]) => inferPackageFromSecondary(key));
+
+// A call and a key name whole packages; their entry points are each package's secondaries.
+export function assertWholePackages(
+  names: readonly string[],
+  where: string,
+  field: 'include' | 'exclude' = 'include'
+): void {
+  const name = names.map(toPosix).find(name => name !== inferPackageFromSecondary(name));
+  if (name === undefined) return;
+  throw removedInV5(
+    `A subpath in ${where} ('${name}')`,
+    `secondaries: { ${field}: ['${subpathOf(name)}'] } on '${inferPackageFromSecondary(name)}'`,
+    'secondaries'
+  );
+}
 
 // Checked against the source, not the current set: a name an earlier call removed is no typo.
 function assertNamesDeclared(op: PackagesOp, declared: DeclaredDependencies): void {
@@ -83,9 +105,7 @@ function assertNamesDeclared(op: PackagesOp, declared: DeclaredDependencies): vo
   }
 }
 
-// A subpath name matches through its package.
 const coversDeclared = (pattern: string, names: ReadonlySet<string>) =>
-  names.has(inferPackageFromSecondary(pattern)) ||
   [...names].some(name => matchesName(name, pattern));
 
 // A package placed with `packageJson` brings its own package.json, so it needs no declaration.
@@ -104,6 +124,28 @@ export function assertDeclared(
   );
 }
 
+// Only `secondaries` merges deeply: `prune` and `glob` replace, `include` and `exclude` union.
+function patched(entry: DependencyConfig, cfg: Partial<DependencyConfig>): DependencyConfig {
+  const result = { ...entry, ...definedFields(cfg) };
+  // Anything else replaces, so the check on the final value sees what was written.
+  if (!isPlainObject(entry.secondaries) || !isPlainObject(cfg.secondaries)) return result;
+  const union = (field: 'include' | 'exclude') => {
+    const [before, after] = [entry.secondaries?.[field], cfg.secondaries?.[field]];
+    return Array.isArray(before) && Array.isArray(after)
+      ? [...new Set([...before, ...after])]
+      : (after ?? before);
+  };
+  return {
+    ...result,
+    secondaries: {
+      ...entry.secondaries,
+      ...definedFields(cfg.secondaries),
+      include: union('include'),
+      exclude: union('exclude'),
+    },
+  };
+}
+
 const matchesAny = (name: string, patterns: readonly string[]) =>
   patterns.some(pattern => matchesName(name, pattern));
 
@@ -117,7 +159,7 @@ function apply(selected: SelectedPackages, op: PackagesOp): SelectedPackages {
       return new Map(
         [...selected].map(([name, entry]) => [
           name,
-          matchesAny(name, op.names) ? { ...entry, ...definedFields(op.cfg) } : entry,
+          matchesAny(name, op.names) ? patched(entry, op.cfg) : entry,
         ])
       );
     case 'override': {

@@ -1,4 +1,4 @@
-import type { NormalizedDependencyConfig } from '../domain/config/dependency-config.contract.js';
+import type { SharedEntry } from '../domain/config/dependency-config.contract.js';
 import { toPosix } from './path-patterns.js';
 
 export function normalize(path: string, trailingSlash?: boolean): string {
@@ -36,7 +36,7 @@ export function inferPackageFromSecondary(secondary: string): string {
 // collide with a package's, and a share scope adds a segment.
 export function sharedBundleOf(
   key: string,
-  cfg: Pick<NormalizedDependencyConfig, 'platform' | 'build' | 'pool' | 'shareScope'>
+  cfg: Pick<SharedEntry, 'platform' | 'build' | 'pool' | 'shareScope' | 'packageName'>
 ): { bundleName: string; ownPackage?: string } {
   if (cfg.build === 'default') return { bundleName: `${cfg.platform}-shared` };
   if (cfg.build === 'pool') {
@@ -44,6 +44,6 @@ export function sharedBundleOf(
     const names = segments.map(s => normalizePackageName(s ?? ''));
     return { bundleName: [cfg.platform, 'pool', ...names].join('-') };
   }
-  const ownPackage = cfg.build === 'separate' ? key : inferPackageFromSecondary(key);
+  const ownPackage = cfg.build === 'separate' ? key : cfg.packageName;
   return { bundleName: `${cfg.platform}-${normalizePackageName(ownPackage)}`, ownPackage };
 }

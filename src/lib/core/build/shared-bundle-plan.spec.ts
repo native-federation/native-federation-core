@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { planSharedBundles, splitShared } from './shared-bundle-plan.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import { sharedEntries } from '../../config/shared-entries.js';
 import { logger } from '../../utils/logger.js';
+import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
 
-function ext(overrides: Partial<NormalizedDependencyConfig> = {}): NormalizedDependencyConfig {
+function ext(overrides: Partial<FlatEntry> = {}): FlatEntry {
   return {
     singleton: true,
     strictVersion: true,
@@ -12,14 +13,11 @@ function ext(overrides: Partial<NormalizedDependencyConfig> = {}): NormalizedDep
     platform: 'browser',
     build: 'default',
     ...overrides,
-  } as NormalizedDependencyConfig;
+  } as FlatEntry;
 }
 
-function config(
-  shared: Record<string, NormalizedDependencyConfig>,
-  chunks = false
-): NormalizedFederationConfig {
-  return { chunks, shared } as NormalizedFederationConfig;
+function config(shared: Record<string, FlatEntry>, chunks = false): NormalizedFederationConfig {
+  return { chunks, shared: clustered(shared) } as NormalizedFederationConfig;
 }
 
 describe('planSharedBundles', () => {
@@ -73,9 +71,25 @@ describe('planSharedBundles', () => {
     expect(plans[0]!.bareImports).toEqual(['react*']);
   });
 
+  // A custom key is a package of its own, so it is never planned as part of a package 'config'.
+  it("names a build: 'package' bundle after the entry's package, not its npm prefix", () => {
+    const plans = planSharedBundles(
+      config({
+        'config/env': ext({ packageName: 'config/env', build: 'package' }),
+        'config/flags': ext({ packageName: 'config/flags', build: 'package' }),
+      }),
+      ['config/env', 'config/flags']
+    );
+
+    expect(plans.map(p => [p.bundleName, p.keys])).toEqual([
+      ['browser-config_env', ['config/env']],
+      ['browser-config_flags', ['config/flags']],
+    ]);
+  });
+
   // core#249: unshared deps that pool members both import are split out once, not inlined per member.
   describe("build: 'pool'", () => {
-    const pooled = (pool: string, overrides: Partial<NormalizedDependencyConfig> = {}) =>
+    const pooled = (pool: string, overrides: Partial<FlatEntry> = {}) =>
       ext({ build: 'pool', pool, ...overrides });
 
     it('builds the members of one pool in one bundle per platform', () => {
@@ -150,12 +164,16 @@ describe('planSharedBundles', () => {
   });
 
   it('splitShared routes by platform and build type', () => {
-    const { sharedBrowser, sharedServer, separateBrowser, separateServer } = splitShared({
-      a: ext({ platform: 'browser', build: 'default' }),
-      b: ext({ platform: 'node', build: 'default' }),
-      c: ext({ platform: 'browser', build: 'separate' }),
-      d: ext({ platform: 'node', build: 'separate' }),
-    });
+    const { sharedBrowser, sharedServer, separateBrowser, separateServer } = splitShared(
+      sharedEntries(
+        clustered({
+          a: ext({ platform: 'browser', build: 'default' }),
+          b: ext({ platform: 'node', build: 'default' }),
+          c: ext({ platform: 'browser', build: 'separate' }),
+          d: ext({ platform: 'node', build: 'separate' }),
+        })
+      )
+    );
     expect(Object.keys(sharedBrowser)).toEqual(['a']);
     expect(Object.keys(sharedServer)).toEqual(['b']);
     expect(Object.keys(separateBrowser)).toEqual(['c']);

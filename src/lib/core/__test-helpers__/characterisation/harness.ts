@@ -12,11 +12,7 @@ import { withNativeFederation } from '../../../config/with-native-federation.js'
 import { getBareImports } from '../../build/get-bare-imports.js';
 import { planSharedBundles } from '../../build/shared-bundle-plan.js';
 import { planMappingBundles } from '../../build/mapping-bundle-plan.js';
-import {
-  buildResult,
-  resolveSharedVersions,
-  sharedPackageInfos,
-} from '../../build/shared-record.js';
+import { buildResult, sharedPackageInfos } from '../../build/shared-record.js';
 import { sharedBundleExternals } from '../../build/default-external-list.js';
 import { mappingRecord } from '../../build/mapping-record.js';
 import { createMemoryIo } from '../../../utils/io/__test-helpers__/memory-io.js';
@@ -31,6 +27,8 @@ import { logger } from '../../../utils/logger.js';
 import type { FederationConfig } from '../../../domain/config/federation-config.contract.js';
 import type { NFAdapterOptions } from '../../../domain/core/federation-options.contract.js';
 import type { SharedInfo } from '../../../domain/core/federation-info.contract.js';
+import type { Unpublished } from '../../../domain/core/federation-cache.contract.js';
+import { sharedEntries } from '../../../config/shared-entries.js';
 
 export type Files = Record<string, string>;
 
@@ -72,8 +70,17 @@ export interface Projection {
   warnings: string[];
 }
 
-export type Outcome =
-  { projection: Projection; records: SharedInfo[] } | { throws: string; warnings: string[] };
+// Beside the projection, so rows can assert them without moving a snapshot.
+export interface Built {
+  projection: Projection;
+  records: SharedInfo[];
+  // Shared specifier -> its package, as the normalized config holds it.
+  packageOf: ReadonlyMap<string, string>;
+  bareImports: string[];
+  unpublished: Readonly<Record<string, Unpublished>>;
+}
+
+export type Outcome = Built | { throws: string; warnings: string[] };
 
 export async function characterise(row: Row, root: string): Promise<Outcome> {
   const io = createMemoryIo();
@@ -145,8 +152,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   const records: SharedInfo[] = [];
 
   for (const plan of planSharedBundles(config, bareImports)) {
-    const versions = resolveSharedVersions(plan.entries, repo);
-    const infos = sharedPackageInfos(plan.entries, repo, plan.platform, versions);
+    const infos = sharedPackageInfos(plan.entries, repo, plan.platform);
     buildResult(infos, plan.entries, []).forEach((record, i) => {
       records.push(record);
       projection.shared[record.packageName] = {
@@ -176,7 +182,15 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
     projection.bundles[plan.bundleName] = { chunks: plan.chunks };
   }
 
-  return { projection, records };
+  return {
+    projection,
+    records,
+    packageOf: new Map(
+      Object.entries(sharedEntries(config.shared)).map(([key, e]) => [key, e.packageName])
+    ),
+    bareImports,
+    unpublished: options.federationCache.unpublished ?? {},
+  };
 }
 
 function projectRecord(

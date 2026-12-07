@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { DenseSharedInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { prepareSkipList } from '../../config/default-skip-list.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
@@ -14,6 +14,7 @@ import { findUnresolvedImportsCore, validateBareImports } from './validate-bare-
 import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
+import type { Unpublished } from '../../domain/core/federation-cache.contract.js';
 
 const OUT = path.resolve('/ws/dist');
 const out = (file: string) => path.join(OUT, file);
@@ -29,7 +30,7 @@ function shared(packageName: string, outFileName: string): DenseSharedInfo {
   };
 }
 
-function ext(overrides: Partial<NormalizedDependencyConfig> = {}): NormalizedDependencyConfig {
+function ext(overrides: Partial<FlatEntry> = {}): FlatEntry {
   return {
     singleton: true,
     strictVersion: true,
@@ -38,16 +39,20 @@ function ext(overrides: Partial<NormalizedDependencyConfig> = {}): NormalizedDep
     platform: 'browser',
     build: 'default',
     ...overrides,
-  } as NormalizedDependencyConfig;
+  } as FlatEntry;
 }
 
-function makeConfig(
-  overrides: Partial<NormalizedFederationConfig> = {}
-): NormalizedFederationConfig {
+// `shared` is given per specifier.
+function makeConfig({
+  shared = {},
+  ...overrides
+}: Omit<Partial<NormalizedFederationConfig>, 'shared'> & {
+  shared?: Record<string, FlatEntry>;
+} = {}): NormalizedFederationConfig {
   return {
     name: 'host',
     exposes: {},
-    shared: {},
+    shared: clustered(shared),
     sharedMappings: {},
     skip: prepareSkipList([]),
     chunks: true,
@@ -132,8 +137,46 @@ describe('findUnresolvedImportsCore', () => {
       importers: ['_angular_platform_browser_animations_async.js'],
     });
     expect(result[0]!.reason).toContain(
-      "includeSecondaries: { keepAll: true } on '@angular/animations'"
+      "Add 'browser' to secondaries.include of '@angular/animations'"
     );
+  });
+
+  describe('an entry point the walk reached but did not publish', () => {
+    const reasonFor = (unpublished: Unpublished) => {
+      const io = createMemoryIo().setFile(out('main.js'), `import "p/a";`);
+      const config = makeConfig({ shared: { p: ext() } });
+      const scan = findUnresolvedImportsCore(
+        io,
+        OUT,
+        browser('main.js'),
+        config,
+        info(),
+        CHUNK_PREFIX,
+        {
+          'p/a': unpublished,
+        }
+      );
+      return scan.unresolved[0]!.reason;
+    };
+
+    it('names the exclude that leaves it out, and the importer', () => {
+      expect(reasonFor({ reason: 'excluded', importer: 'src/main.ts' })).toBe(
+        "'p' is shared, but its secondaries.exclude leaves out 'a'. 'src/main.ts' imports it. " +
+          'Remove it from exclude, or stop importing it.'
+      );
+    });
+
+    it('names the exports that do not export it', () => {
+      expect(reasonFor({ reason: 'unexported', importer: 'src/main.ts' })).toContain(
+        "its package.json exports do not export 'a'"
+      );
+    });
+
+    it('says no file resolves it', () => {
+      expect(reasonFor({ reason: 'unresolved', importer: 'src/main.ts' })).toContain(
+        "no file resolves 'p/a'"
+      );
+    });
   });
 
   // core#168 case 2: a skipped secondary stays bare because its root is shared.
@@ -485,7 +528,25 @@ describe('findUnresolvedImportsCore', () => {
       info()
     );
 
-    expect(unresolved!.reason).toContain("'buffer' is shared, but not this entry point");
+    expect(unresolved!.reason).toContain(
+      "'buffer' is shared, but the import scan did not reach this entry point"
+    );
+  });
+
+  // `shared` and `unpublished` are plain objects: a name on Object.prototype is not shared.
+  it.each(['constructor', 'toString'])("does not read '%s' as shared or unpublished", name => {
+    const io = createMemoryIo().setFile(out('chunk-B.js'), `import "${name}";`);
+
+    const [unresolved] = unresolvedImports(
+      io,
+      OUT,
+      browser('chunk-B.js'),
+      makeConfig({ shared: { rxjs: ext() } }),
+      info()
+    );
+
+    expect(unresolved!.specifier).toBe(name);
+    expect(unresolved!.reason).not.toContain('is shared');
   });
 
   it('offers the npm polyfill reading only for an exact unprefixed built-in name', () => {

@@ -11,8 +11,14 @@ import type { ChunkNames } from '../core/chunk.js';
 
 export type ExposeEntry = { file: string; element?: string };
 
-export type MappingConfigInput = Omit<DependencyConfig, 'build' | 'platform' | 'packageJson'> & {
+// Mappings still take the 4.x `includeSecondaries`.
+export type MappingConfigInput = Omit<
+  DependencyConfig,
+  'build' | 'platform' | 'packageJson' | 'secondaries'
+> & {
   build?: 'separate' | 'package';
+  includeSecondaries?:
+    boolean | { skip?: string | string[]; resolveGlob?: boolean; keepAll?: boolean };
 };
 
 // Declares a package by prefix, see `mappingsFromWorkspace().package()`. It selects nothing.
@@ -36,8 +42,7 @@ export interface SharedMappingSelection {
  * because their defaults are read from the mapped lib's package.json at build time, which is also
  * why an `AutoRequiredOptions` reaches this far unresolved.
  *
- * `includeSecondaries` collapses to a boolean meaning "exempt from `ignoreUnusedDeps`
- * pruning" — stronger than on a shared package, where it only exempts the secondaries.
+ * `includeSecondaries` collapses to a boolean meaning "exempt from `ignoreUnusedDeps` pruning".
  * `resolveGlob` is lifted out of it because a mapping has no secondaries to apply it to.
  */
 export interface NormalizedMappingConfig {

@@ -145,7 +145,7 @@ through another package is kept. `findInstalledPackage` picks the install it rea
 - A specifier that is a key of `shared` is opened at the `package.json` normalize recorded for it,
   whoever imports it, with the key's platform. That is the copy `bundleSharedCore` builds and every
   importer loads at runtime; a key that recorded none is not scanned. A secondary entry point that
-  is not itself a key, such as `rxjs/operators` with `includeSecondaries: false`, opens at its
+  is not itself a key, such as a reached `rxjs/internal/x` under a wildcard export, opens at its
   package's recorded `package.json` with the package's platform, so a secondary of a package placed
   with `packageJson` resolves in its folder.
 - Any other specifier, imported by another package, is looked up from the importer's

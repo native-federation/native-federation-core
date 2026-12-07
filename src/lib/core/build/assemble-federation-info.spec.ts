@@ -5,6 +5,7 @@ import { logger } from '../../utils/logger.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
+import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 
 function flat(packageName: string, overrides: Partial<SharedInfo> = {}): SharedInfo {
   return {
@@ -21,6 +22,7 @@ function flat(packageName: string, overrides: Partial<SharedInfo> = {}): SharedI
 // Only the fields assembleFederationInfo reads.
 const config = {
   name: 'mfe1',
+  shared: clustered({ rxjs: {}, 'rxjs/operators': {} }),
   sharedMappings: {},
   features: {},
 } as unknown as NormalizedFederationConfig;
@@ -30,6 +32,17 @@ function fedOptions(shared: SharedInfo[]): NormalizedFederationOptions {
   federationCache.shared.push(...shared);
   return { federationCache, dev: false } as unknown as NormalizedFederationOptions;
 }
+
+// The federation cache holds what was built; the normalized config must list each of it.
+it('throws naming a built entry point no package of the config lists', () => {
+  const run = () =>
+    assembleFederationInfo(config, fedOptions([flat('rxjs'), flat('rxjs/ajax')]), {
+      mappings: [],
+      exposes: [],
+    });
+
+  expect(run).toThrow("'rxjs/ajax' was built, but no shared package or mapping");
+});
 
 describe('assembleFederationInfo — one config per package', () => {
   afterEach(() => vi.restoreAllMocks());

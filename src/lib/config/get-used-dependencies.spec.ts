@@ -3,6 +3,7 @@ import {
   getUsedDependenciesFactoryCore,
   type UsedDependenciesDeps,
 } from './get-used-dependencies.js';
+import { clustered } from './__test-helpers__/shared-packages.js';
 import { isSharedMapping, matchMapping } from './match-mapping.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
@@ -99,6 +100,198 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     expect(used.external).toContain('pkg-a');
     expect(used.external).toContain('pkg-b');
+  });
+
+  it('records the first file or package folder that imports each package', () => {
+    const deps = makeDeps(
+      {
+        'src/comp.ts': { imports: [], externalLibraries: ['pkg-a'], unresolvedImports: [] },
+      } as unknown as ProjectData,
+      {
+        '/ws/node_modules/pkg-a/package.json': JSON.stringify({
+          name: 'pkg-a',
+          version: '1.0.0',
+          main: 'index.js',
+        }),
+        '/ws/node_modules/pkg-a/index.js': "import 'pkg-b';",
+      }
+    );
+
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      [],
+      []
+    )({
+      exposes: { './Comp': { file: 'src/comp.ts' } },
+      sharedMappings: {},
+    });
+
+    expect(Object.fromEntries(used.importers ?? [])).toEqual({
+      'pkg-a': 'src/comp.ts',
+      'pkg-b': 'node_modules/pkg-a',
+    });
+  });
+
+  // Every listed entry of a reached prune: false package is published, so its imports are reached.
+  it.each([
+    [true, ['pkg-a']],
+    [false, ['pkg-a', 'pkg-b']],
+  ])('walks the unreached entries of a reached package when prune is %s', (prune, reached) => {
+    const deps = makeDeps(
+      {
+        'src/comp.ts': { imports: [], externalLibraries: ['pkg-a'], unresolvedImports: [] },
+      } as unknown as ProjectData,
+      {
+        '/ws/node_modules/pkg-a/package.json': JSON.stringify({
+          name: 'pkg-a',
+          version: '1.0.0',
+          exports: { '.': './index.js', './extra': './extra.js' },
+        }),
+        '/ws/node_modules/pkg-a/index.js': '',
+        '/ws/node_modules/pkg-a/extra.js': "import 'pkg-b';",
+      }
+    );
+    const packageJson = '/ws/node_modules/pkg-a/package.json';
+
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      [],
+      []
+    )({
+      exposes: { './Comp': { file: 'src/comp.ts' } },
+      sharedMappings: {},
+      shared: clustered({
+        'pkg-a': {
+          platform: 'browser',
+          packageJson,
+          secondaries: { prune, include: [], exclude: [] },
+        },
+        'pkg-a/extra': { platform: 'browser', packageJson },
+      }),
+    });
+
+    expect([...used.external].sort()).toEqual(reached);
+  });
+
+  // An included entry is walked, but is not reached itself: else `prune: false` would count its
+  // package as reached and publish every listed entry of a package the app never imports.
+  it.each([
+    [[], ['pkg-c']],
+    [['pkg-a'], ['pkg-a', 'pkg-b', 'pkg-c']],
+  ])(
+    'walks an included entry without reaching its package (app imports %j)',
+    (imported, reached) => {
+      const deps = makeDeps(
+        {
+          'src/comp.ts': { imports: [], externalLibraries: imported, unresolvedImports: [] },
+        } as unknown as ProjectData,
+        {
+          '/ws/node_modules/pkg-a/package.json': JSON.stringify({
+            name: 'pkg-a',
+            version: '1.0.0',
+            exports: { '.': './index.js', './extra': './extra.js', './ajax': './ajax.js' },
+          }),
+          '/ws/node_modules/pkg-a/index.js': '',
+          '/ws/node_modules/pkg-a/extra.js': "import 'pkg-b';",
+          '/ws/node_modules/pkg-a/ajax.js': "import 'pkg-c';",
+        }
+      );
+      const packageJson = '/ws/node_modules/pkg-a/package.json';
+
+      const used = getUsedDependenciesFactoryCore(
+        deps,
+        '/ws',
+        [],
+        []
+      )({
+        exposes: { './Comp': { file: 'src/comp.ts' } },
+        sharedMappings: {},
+        shared: clustered({
+          'pkg-a': {
+            platform: 'browser',
+            packageJson,
+            secondaries: { prune: false, include: ['ajax'], exclude: [] },
+          },
+          'pkg-a/extra': { platform: 'browser', packageJson },
+          'pkg-a/ajax': { platform: 'browser', packageJson },
+        }),
+      });
+
+      expect([...used.external].sort()).toEqual(reached);
+    }
+  );
+
+  // exclude: ['.'] leaves the record no main entry, yet an unlisted subpath still opens at the
+  // package.json normalize recorded: Node resolution from src/ never finds this folder.
+  it('opens an unlisted subpath at its package record when the main entry is excluded', () => {
+    const deps = makeDeps(
+      {
+        'src/comp.ts': {
+          imports: [],
+          externalLibraries: ['vendor-ui/button'],
+          unresolvedImports: [],
+        },
+      } as unknown as ProjectData,
+      {
+        '/ws/vendor/node_modules/vendor-ui/package.json': JSON.stringify({
+          name: 'vendor-ui',
+          version: '1.0.0',
+          exports: { '.': './index.js', './*': './*.js' },
+        }),
+        '/ws/vendor/node_modules/vendor-ui/index.js': '',
+        '/ws/vendor/node_modules/vendor-ui/button.js': "import 'pkg-b';",
+      }
+    );
+
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      [],
+      []
+    )({
+      exposes: { './Comp': { file: 'src/comp.ts' } },
+      sharedMappings: {},
+      shared: {
+        'vendor-ui': {
+          singleton: true,
+          strictVersion: true,
+          requiredVersion: '^1.0.0',
+          build: 'default',
+          platform: 'browser',
+          packageJson: '/ws/vendor/node_modules/vendor-ui/package.json',
+          secondaries: { prune: true, include: [], exclude: ['.'] },
+          entryPoints: {},
+        },
+      },
+    });
+
+    expect([...used.external].sort()).toEqual(['pkg-b', 'vendor-ui/button']);
+  });
+
+  // `shared` is a plain object: a bare import named like an Object.prototype member is no package.
+  it('walks past a bare import named constructor or toString', () => {
+    const deps = makeDeps({
+      'src/comp.ts': {
+        imports: [],
+        externalLibraries: ['constructor', 'toString'],
+        unresolvedImports: [],
+      },
+    } as unknown as ProjectData);
+
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      [],
+      []
+    )({
+      exposes: { './Comp': { file: 'src/comp.ts' } },
+      sharedMappings: {},
+      shared: clustered({ rxjs: { platform: 'browser' } }),
+    });
+
+    expect([...used.external].sort()).toEqual(['constructor', 'toString']);
   });
 
   // The external itself stays reached: the bundler leaves it bare and the check skips it.
@@ -242,7 +435,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
-      shared,
+      shared: clustered(shared),
       ...(platform && { platform }),
     });
 
@@ -280,7 +473,9 @@ describe('getUsedDependenciesFactoryCore', () => {
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
-      shared: { srv: { platform: 'node', packageJson: '/ws/node_modules/srv/package.json' } },
+      shared: clustered({
+        srv: { platform: 'node', packageJson: '/ws/node_modules/srv/package.json' },
+      }),
       platform: 'node',
     });
 
@@ -314,7 +509,9 @@ describe('getUsedDependenciesFactoryCore', () => {
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
-      shared: { pkg: { platform: 'node', packageJson: '/ws/node_modules/pkg/package.json' } },
+      shared: clustered({
+        pkg: { platform: 'node', packageJson: '/ws/node_modules/pkg/package.json' },
+      }),
     });
 
     expect(used.external).toContain('node-only');
@@ -402,11 +599,16 @@ describe('getUsedDependenciesFactoryCore', () => {
         []
       )({
         sharedMappings: {},
-        shared: Object.fromEntries(
-          shared.map(name => [
-            name,
-            { platform: 'browser' as const, packageJson: `/ws/node_modules/${name}/package.json` },
-          ])
+        shared: clustered(
+          Object.fromEntries(
+            shared.map(name => [
+              name,
+              {
+                platform: 'browser' as const,
+                packageJson: `/ws/node_modules/${name}/package.json`,
+              },
+            ])
+          )
         ),
       });
       return [...used.external].sort();

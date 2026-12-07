@@ -36,7 +36,7 @@ import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js'
 import { readBundleOutputs } from './read-bundle-outputs.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { fileURLToPath } from 'url';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
 import type {
   EntryPoint,
   NFBuildAdapter,
@@ -45,7 +45,6 @@ import type {
 import { adapterEntryPoints, getBuildAdapter } from './build-adapter.js';
 import { synthesizeCjsNamedExportsEntry, type ModuleEvaluator } from './synthesize-cjs-exports.js';
 import { createRequire } from 'module';
-import { inferPackageFromSecondary } from '../../utils/normalize.js';
 
 export interface SharedBundleResult {
   shared: SharedInfo[];
@@ -55,7 +54,7 @@ export interface SharedBundleResult {
 }
 
 export async function bundleShared(
-  sharedBundles: Record<string, NormalizedDependencyConfig>,
+  sharedBundles: Record<string, SharedEntry>,
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
@@ -91,7 +90,7 @@ interface BundleSharedDeps {
 
 export async function bundleSharedCore(
   deps: BundleSharedDeps,
-  sharedBundles: Record<string, NormalizedDependencyConfig>,
+  sharedBundles: Record<string, SharedEntry>,
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
@@ -103,7 +102,6 @@ export async function bundleSharedCore(
   const contentSignals = linkedContentSignals(sharedBundles, deps.io);
 
   const resolvedVersions = resolveSharedVersions(sharedBundles, deps.repo);
-  warnUnversionedPackageInfos(sharedBundles, resolvedVersions);
 
   const checksum = getChecksumCore(
     deps.io,
@@ -163,12 +161,7 @@ export async function bundleSharedCore(
 
   bundleCache.clear();
 
-  const packageInfos = sharedPackageInfos(
-    sharedBundles,
-    deps.repo,
-    buildOptions.platform,
-    resolvedVersions
-  );
+  const packageInfos = sharedPackageInfos(sharedBundles, deps.repo, buildOptions.platform);
 
   const configState = `BUNDLER_CHUNKS;${builderVersion};${JSON.stringify(hashedConfig(config, fedOptions.workspaceRoot))}`;
 
@@ -292,24 +285,24 @@ export async function bundleSharedCore(
 }
 
 // Paths go in workspace-relative, so one workspace at two roots gets one set of names. packageJson
-// stays out: each name already hashes the entry point it resolved to, and the checksum keys it.
-function hashedConfig(
-  config: NormalizedFederationConfig,
-  workspaceRoot: string
-): NormalizedFederationConfig {
+// stays out: each name already hashes the entry point it resolved to, and the checksum keys it;
+// so do the secondaries, whose outcome is the entry points.
+function hashedConfig(config: NormalizedFederationConfig, workspaceRoot: string): object {
   const shared = Object.fromEntries(
-    Object.entries(config.shared).map(([key, { packageJson: _packageJson, ...cfg }]) => [
-      key,
-      cfg.packageInfo
-        ? {
-            ...cfg,
-            packageInfo: {
-              ...cfg.packageInfo,
-              entryPoint: toWorkspaceRelative(workspaceRoot, cfg.packageInfo.entryPoint),
-            },
-          }
-        : cfg,
-    ])
+    Object.entries(config.shared).map(
+      ([name, { packageJson: _packageJson, secondaries: _secondaries, ...pkg }]) => [
+        name,
+        pkg.packageInfo
+          ? {
+              ...pkg,
+              packageInfo: {
+                ...pkg.packageInfo,
+                entryPoint: toWorkspaceRelative(workspaceRoot, pkg.packageInfo.entryPoint),
+              },
+            }
+          : pkg,
+      ]
+    )
   );
   const sharedMappings = Object.fromEntries(
     Object.entries(config.sharedMappings).map(([name, pkg]) => [
@@ -338,22 +331,9 @@ function hashedConfig(
   return { ...config, shared, sharedMappings, exposes };
 }
 
-function warnUnversionedPackageInfos(
-  sharedBundles: Record<string, NormalizedDependencyConfig>,
-  resolvedVersions: Record<string, string>
-): void {
-  for (const [key, cfg] of Object.entries(sharedBundles)) {
-    if (!cfg.packageInfo || resolvedVersions[key]) continue;
-    logger.warn(
-      `Shared '${key}' is an entry point core found by glob, and its package has no version: ` +
-        `remoteEntry.json records ${cfg.version ?? 'no version'}. Set version on the package.`
-    );
-  }
-}
-
 function reportSharedBundleFailure(
   e: unknown,
-  sharedBundles: Record<string, NormalizedDependencyConfig>,
+  sharedBundles: Record<string, SharedEntry>,
   ignoreUnusedDeps: boolean
 ): void {
   logger.error('Error bundling shared npm package');
@@ -365,12 +345,13 @@ function reportSharedBundleFailure(
     'Usually a shared Node.js package; Native Federation builds for the browser. ' +
       "Move it to devDependencies or add it to 'skip'."
   );
-  const keepingAll = packagesKeepingAllSecondaries(sharedBundles, ignoreUnusedDeps);
-  if (keepingAll.length > 0) {
+  const unreached = packagesPublishedUnreached(sharedBundles, ignoreUnusedDeps);
+  if (unreached.length > 0) {
     logger.notice(
-      `All entry points of ${keepingAll.join(', ')} are published, used or not ` +
-        "(keepAll or 'ignoreUnusedDeps: false'). One of them may import an uninstalled " +
-        "package, e.g. an optional peer. Add it to 'skip'."
+      `Entry points of ${unreached.join(', ')} are published though nothing imports them ` +
+        "(secondaries.prune: false or include, or 'ignoreUnusedDeps: false'). One of them may " +
+        'import an uninstalled package, e.g. an optional peer: leave it out with ' +
+        'secondaries.exclude.'
     );
   }
   logger.notice('Run in verbose mode for the full error. More details: https://bit.ly/nf-issue');
@@ -406,16 +387,16 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-// Their secondaries are published whether or not anything imports them, so one that imports an
+// One of their entry points is published though nothing imports it, so one that imports an
 // uninstalled optional peer fails the bundle (core#195).
-function packagesKeepingAllSecondaries(
-  sharedBundles: Record<string, NormalizedDependencyConfig>,
+function packagesPublishedUnreached(
+  sharedBundles: Record<string, SharedEntry>,
   ignoreUnusedDeps: boolean
 ): string[] {
   const roots = Object.entries(sharedBundles)
-    .filter(([key]) => key !== inferPackageFromSecondary(key))
-    .filter(([, cfg]) => cfg.includeSecondaries || !ignoreUnusedDeps)
-    .map(([key]) => `'${inferPackageFromSecondary(key)}'`);
+    .filter(([, cfg]) => !cfg.packageInfo)
+    .filter(([key, cfg]) => cfg.prune === false || (!ignoreUnusedDeps && key !== cfg.packageName))
+    .map(([, cfg]) => `'${cfg.packageName}'`);
   return [...new Set(roots)];
 }
 

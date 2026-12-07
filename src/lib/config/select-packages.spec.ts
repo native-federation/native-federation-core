@@ -6,6 +6,8 @@ import { resolveSharedConfig } from './resolve-shared.js';
 import { withNativeFederation } from './with-native-federation.js';
 import { fromPackageJson } from './from-package-json.js';
 import { logger } from '../utils/logger.js';
+import { flattened } from './__test-helpers__/shared-packages.js';
+import { MIGRATION_GUIDE } from './migration-guide.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import type { DependencyConfig, PackagesOp } from '../domain/config/dependency-config.contract.js';
@@ -16,7 +18,7 @@ afterEach(() => vi.restoreAllMocks());
 
 const WS = path.resolve('/ws');
 const AUTO = { singleton: true, strictVersion: true, requiredVersion: 'auto' } as const;
-const NO_SECONDARIES = { ...AUTO, includeSecondaries: false } as const;
+const NO_SECONDARIES = { ...AUTO } as const;
 
 // The recorded calls over a list of declared names, as normalize replays them.
 const select = (ops: PackagesOp[], declared = ['a', 'b', 'c'], base: DependencyConfig = {}) =>
@@ -46,10 +48,12 @@ const resolve = (
   shared: PackageJsonDependenciesBuilder,
   config: Omit<FederationConfig, 'shared'> = {}
 ) =>
-  resolveSharedConfig(
-    { io, repo: createPackageJsonRepository(io) },
-    withNativeFederation({ ...config, shared }),
-    WS
+  flattened(
+    resolveSharedConfig(
+      { io, repo: createPackageJsonRepository(io) },
+      withNativeFederation({ ...config, shared }),
+      WS
+    )
   );
 
 describe('the calls, in the order written', () => {
@@ -153,11 +157,11 @@ describe('the name check', () => {
 
   it.each<[string, PackagesOp]>([
     ['.only()', { kind: 'only', names: ['a', 'ghost'] }],
-    ['.patch()', { kind: 'patch', names: ['ghost/*'], cfg: {} }],
+    ['.patch()', { kind: 'patch', names: ['ghost-*'], cfg: {} }],
     ['.override()', { kind: 'override', packages: { ghost: {} } }],
   ])('throws for a name %s gives that matches no dependency', (where, op) => {
     expect(run(op)).toThrow(
-      `${where} names '${where === '.patch()' ? 'ghost/*' : 'ghost'}', which the dependencies ` +
+      `${where} names '${where === '.patch()' ? 'ghost-*' : 'ghost'}', which the dependencies ` +
         'of /ws/package.json do not declare. Add it to those dependencies, or fix the name.'
     );
   });
@@ -173,8 +177,6 @@ describe('the name check', () => {
   });
 
   it.each<[string, PackagesOp]>([
-    ['a subpath through its package', { kind: 'only', names: ['p/sub'] }],
-    ['a subpath .override key', { kind: 'override', packages: { 'p/sub': {} } }],
     ['a bare scope', { kind: 'only', names: ['@angular'] }],
     ['a wildcard', { kind: 'patch', names: ['@angular/*'], cfg: {} }],
     ['a runtime package', { kind: 'override', packages: { 'es-module-shims': {} } }],
@@ -182,10 +184,17 @@ describe('the name check', () => {
     expect(run(op)).not.toThrow();
   });
 
-  // .only and .skip name whole packages: the check reads 'p/sub' through 'p', but the match does
-  // not, so 'p' is dropped. (b) makes a subpath here throw, naming secondaries.include/exclude.
-  it('selects nothing for a subpath in .only', () => {
-    expect(names([{ kind: 'only', names: ['p/sub'] }], ['a', 'p'])).toEqual([]);
+  // A call names whole packages; an entry point is chosen with the package's secondaries.
+  it.each<[string, PackagesOp, string]>([
+    ['.only', { kind: 'only', names: ['p/sub'] }, 'include'],
+    ['.skip', { kind: 'skip', names: ['p/sub'] }, 'exclude'],
+    ['.patch', { kind: 'patch', names: ['p/sub/*'], cfg: {} }, 'include'],
+  ])('throws for a subpath in %s, naming secondaries', (call, op, field) => {
+    expect(run(op)).toThrow(
+      `A subpath in ${call}() ('${(op as { names: string[] }).names[0]}') was removed in v5. Use ` +
+        `secondaries: { ${field}: ['${field === 'include' && call === '.patch' ? 'sub/*' : 'sub'}'] } on 'p'. See ` +
+        `${MIGRATION_GUIDE}#secondaries.`
+    );
   });
 
   it('accepts a name an earlier call removed', () => {
@@ -212,7 +221,7 @@ describe('the name check', () => {
     const run = () =>
       resolveSharedConfig(
         { io, repo: createPackageJsonRepository(io) },
-        withNativeFederation({ shared: { packages: { a: {}, 'a/sub': {}, ghost: {} } } }),
+        withNativeFederation({ shared: { packages: { a: {}, ghost: {} } } }),
         WS
       );
 
@@ -277,7 +286,7 @@ describe('the defaults table', () => {
 
   // One resolution for every entry, so an .override that repeats the base gives the same config.
   it('resolves a selected package as it resolves the same .override', () => {
-    const base = { ...AUTO, includeSecondaries: false };
+    const base = { ...AUTO };
 
     expect(resolve(io(), fromPackageJson(base))['a']).toEqual(
       resolve(io(), fromPackageJson(base).override({ a: base }))['a']
@@ -313,10 +322,10 @@ describe('versions and secondaries of what the calls select', () => {
 
     const result = resolve(
       io,
-      fromPackageJson({ singleton: true, includeSecondaries: false })
+      fromPackageJson({ singleton: true })
         .skip(['skipme'])
         .override({
-          overridden: { singleton: false, requiredVersion: '~3.1.0', includeSecondaries: false },
+          overridden: { singleton: false, requiredVersion: '~3.1.0' },
         })
     );
 
@@ -328,10 +337,7 @@ describe('versions and secondaries of what the calls select', () => {
   it('narrows the declared packages to those .only names', () => {
     const io = workspace({ '@org/a': '^1.0.0', '@org/b': '^1.0.0', rxjs: '^7.0.0', other: '1' });
 
-    const result = resolve(
-      io,
-      fromPackageJson({ singleton: true, includeSecondaries: false }).only(['@org/*', 'rxjs'])
-    );
+    const result = resolve(io, fromPackageJson({ singleton: true }).only(['@org/*', 'rxjs']));
 
     expect(Object.keys(result).sort()).toEqual(['@org/a', '@org/b', 'rxjs']);
   });
@@ -341,7 +347,7 @@ describe('versions and secondaries of what the calls select', () => {
 
     const result = resolve(
       io,
-      fromPackageJson({ singleton: true, includeSecondaries: false })
+      fromPackageJson({ singleton: true })
         .only(['mylib'])
         .override({ overridden: { singleton: false, requiredVersion: '~3.1.0' } })
     );
@@ -355,9 +361,7 @@ describe('versions and secondaries of what the calls select', () => {
 
     const result = resolve(
       io,
-      fromPackageJson({ singleton: true, includeSecondaries: false })
-        .only(['mylib'])
-        .patch(['other'], { singleton: false })
+      fromPackageJson({ singleton: true }).only(['mylib']).patch(['other'], { singleton: false })
     );
 
     expect(Object.keys(result)).toEqual(['mylib']);
@@ -368,7 +372,7 @@ describe('versions and secondaries of what the calls select', () => {
 
     const result = resolve(
       io,
-      fromPackageJson({ singleton: true, includeSecondaries: false }).patch(['mylib'], {
+      fromPackageJson({ singleton: true }).patch(['mylib'], {
         singleton: false,
         strictVersion: true,
       })
@@ -386,7 +390,7 @@ describe('versions and secondaries of what the calls select', () => {
 
     const result = resolve(
       io,
-      fromPackageJson({ singleton: true, includeSecondaries: false }).patch(['@angular/*'], {
+      fromPackageJson({ singleton: true }).patch(['@angular/*'], {
         pool: 'ng-core',
       })
     );
@@ -401,7 +405,7 @@ describe('versions and secondaries of what the calls select', () => {
 
     const result = resolve(
       io,
-      fromPackageJson({ singleton: true, includeSecondaries: false })
+      fromPackageJson({ singleton: true })
         .patch(['@angular/*'], { pool: 'ng-core', strictVersion: true })
         .patch(['@angular/core'], { strictVersion: false })
     );
@@ -416,9 +420,9 @@ describe('versions and secondaries of what the calls select', () => {
 
     const result = resolve(
       io,
-      fromPackageJson({ singleton: true, includeSecondaries: false })
+      fromPackageJson({ singleton: true })
         .override({
-          overridden: { singleton: false, requiredVersion: '~3.1.0', includeSecondaries: false },
+          overridden: { singleton: false, requiredVersion: '~3.1.0' },
         })
         .patch(['overridden'], { strictVersion: true })
     );
@@ -435,13 +439,13 @@ describe('versions and secondaries of what the calls select', () => {
     const reactDeps = () =>
       workspace({ react: '^19.0.0', 'react-dom': '^19.0.0', 'react-router': '^7.0.0' });
     const reactOverride = {
-      react: { singleton: false, requiredVersion: '~19.1.0', includeSecondaries: false },
+      react: { singleton: false, requiredVersion: '~19.1.0' },
     };
 
     it('keeps packages whose name starts with the override key', () => {
       const result = resolve(
         reactDeps(),
-        fromPackageJson({ singleton: true, includeSecondaries: false }).override(reactOverride)
+        fromPackageJson({ singleton: true }).override(reactOverride)
       );
 
       expect(Object.keys(result).sort()).toEqual(['react', 'react-dom', 'react-router']);
@@ -455,8 +459,8 @@ describe('versions and secondaries of what the calls select', () => {
 
       const result = resolve(
         io,
-        fromPackageJson({ singleton: true, includeSecondaries: false }).override({
-          '@scope/pkg': { singleton: false, includeSecondaries: false },
+        fromPackageJson({ singleton: true }).override({
+          '@scope/pkg': { singleton: false },
         })
       );
 
@@ -469,7 +473,7 @@ describe('versions and secondaries of what the calls select', () => {
 
       const result = resolve(
         reactDeps(),
-        fromPackageJson({ singleton: true, includeSecondaries: false })
+        fromPackageJson({ singleton: true })
           .override(reactOverride)
           .patch(['react-dom'], { strictVersion: true })
       );
@@ -488,7 +492,7 @@ describe('versions and secondaries of what the calls select', () => {
         fromPackageJson(AUTO)
           .only(['mylib'])
           .override({
-            mylib: { singleton: true, requiredVersion: 'auto', includeSecondaries: false },
+            mylib: { singleton: true, requiredVersion: 'auto' },
           })
       );
 
@@ -534,28 +538,20 @@ describe('versions and secondaries of what the calls select', () => {
       expect(Object.keys(result)).toEqual(['mylib']);
     });
 
-    // core#233: shareAngularLocales shared '@angular/common/locales/nl' as a sub-path key.
-    it.each(['mylib', '@org/lib'])('lists no secondaries under a %s/sub key', name => {
-      const io = workspace(
-        { [name]: '^1.0.0' },
-        {
-          [name]: {
-            version: '1.2.3',
-            type: 'module',
-            exports: { '.': './index.js', './sub': { default: './sub/index.js' } },
-          },
-        }
-      );
-      const key = `${name}/sub`;
+    // core#233: shareAngularLocales shared '@angular/common/locales/nl' as a subpath key.
+    it.each(['mylib', '@org/lib'])('throws for a %s/sub key, naming secondaries.include', name => {
+      const io = workspace({ [name]: '^1.0.0' });
 
-      const result = resolve(
-        io,
-        fromPackageJson(AUTO)
-          .only([key])
-          .override({ [key]: { requiredVersion: '^1.0.0', includeSecondaries: true } })
-      );
+      const run = () =>
+        resolve(
+          io,
+          fromPackageJson(AUTO).override({ [`${name}/sub`]: { requiredVersion: '^1.0.0' } })
+        );
 
-      expect(Object.keys(result)).toEqual([key]);
+      expect(run).toThrow(
+        `A subpath in .override() ('${name}/sub') was removed in v5. Use secondaries: ` +
+          `{ include: ['sub'] } on '${name}'. See ${MIGRATION_GUIDE}#secondaries.`
+      );
     });
 
     const overrideRange = (
@@ -566,7 +562,7 @@ describe('versions and secondaries of what the calls select', () => {
         workspace({ mylib: declared }),
         fromPackageJson(AUTO)
           .only(['mylib'])
-          .override({ mylib: { singleton: true, requiredVersion, includeSecondaries: false } })
+          .override({ mylib: { singleton: true, requiredVersion } })
       )['mylib']!;
 
     it('applies a caret range to an exact declared version', () => {
@@ -617,7 +613,7 @@ describe('a declared value that is not a semver range', () => {
   ) =>
     resolve(
       workspace(dependencies, installed),
-      fromPackageJson({ singleton: true, includeSecondaries: false, requiredVersion })
+      fromPackageJson({ singleton: true, requiredVersion })
     )['mylib']!;
 
   const fromOverride = (

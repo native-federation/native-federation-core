@@ -6,6 +6,13 @@ import type { ModuleAnalysis, ModuleNavigator } from './providers.contract.js';
 // would go stale.
 export type ResettableMappingResolver = MappingImportResolver & { reset(): void };
 
+// Why the walk reached an entry point of a shared package that is not published, and the first
+// file or package folder that imports it.
+export interface Unpublished {
+  reason: 'excluded' | 'unexported' | 'unresolved';
+  importer: string;
+}
+
 // Core's build state across the runs of one init; core creates it in normalize.
 export type FederationCache = {
   shared: SharedInfo[];
@@ -26,6 +33,8 @@ export type FederationCache = {
   // Core-owned: the adapter's providers, made once per normalize and only when needed.
   navigator?: ModuleNavigator;
   analysis?: ModuleAnalysis;
+  // Set by normalize, read by the bare-import check; outside every hash.
+  unpublished?: Record<string, Unpublished>;
   // `<cacheRoot>/<name>`: core owns this folder and may empty it.
   cachePath: string;
 };

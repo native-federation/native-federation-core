@@ -8,14 +8,17 @@ import { type UsedDependencies } from '../domain/utils/used-dependencies.contrac
 import { type ExposeEntry } from '../domain/config/federation-config.contract.js';
 import { isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
 import { keyPrecedence, mappingCollector } from './mapping-utils.js';
-import { matchesName } from '../utils/path-patterns.js';
+import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
+import { sharedPackage } from './shared-entries.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import * as path from 'path';
 import type { ModuleNavigator, ResolveScope } from '../domain/core/providers.contract.js';
 import { packagesOf, walkImports, type WalkedImports } from './discovery/walk-imports.js';
 import { isBare } from '../utils/bare-specifier.js';
+import { alwaysPublished } from './discovery/published-packages.js';
+import type { NormalizedSharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
 
 export interface UsedDependenciesDeps {
   io: FileReaderPort;
@@ -27,7 +30,7 @@ type UsedDependenciesConfig = {
   name?: string;
   exposes?: Record<string, ExposeEntry>;
   sharedMappings: ImportToPath;
-  shared?: Record<string, SharedPackage>;
+  shared?: NormalizedSharedDependenciesConfig;
   platform?: 'browser' | 'node';
 };
 
@@ -45,28 +48,28 @@ export function getUsedDependenciesFactoryCore(
       );
     const entryFiles = [
       ...exposed.map(file => resolveEntryPoint(deps.io, workspaceRoot, file, 'exposes')),
-      ...entryPoints.map(file =>
-        resolveEntryPoint(deps.io, workspaceRoot, file, 'adapter option `entryPoints`')
-      ),
+      ...resolveEntryPoints(deps.io, workspaceRoot, entryPoints),
     ];
 
     const workspace = walkImports(deps.io, stopAtExternals(deps.navigator, externals), entryFiles, {
       aliases: deps.navigator.aliases(),
     });
 
-    // A custom entry with `prune: false` is published unreached, so what it imports is too.
-    const alwaysPublished = Object.entries(config.shared ?? {})
-      .filter(([, cfg]) => cfg.prune === false)
-      .map(([key]) => key);
+    const shared = config.shared ?? {};
+    const importers = importersOf(workspace, workspaceRoot);
+    // An entry published unreached is walked too, so what it imports is reached; it is not
+    // reached itself, or `prune: false` would publish its whole package.
+    const seeds = alwaysPublished(shared);
     return {
       external: addTransientDeps(
-        new Set([...packagesOf(workspace), ...alwaysPublished]),
-        workspaceRoot,
+        packagesOf(workspace),
+        seeds,
+        { workspaceRoot, shared, importers },
         deps,
-        config.shared ?? {},
         config.platform ?? 'browser',
         externals
       ),
+      importers,
       ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings),
     };
   };
@@ -90,6 +93,16 @@ function stopAtExternals(
   };
 }
 
+// Also when no walk runs: an adapter builds each of them with core's bareImports.
+export const resolveEntryPoints = (
+  io: FileReaderPort,
+  workspaceRoot: string,
+  entryPoints: readonly string[]
+): string[] =>
+  entryPoints.map(file =>
+    resolveEntryPoint(io, workspaceRoot, file, 'adapter option `entryPoints`')
+  );
+
 // The analysis needs an existing file, while the bundler also accepts an extensionless path or
 // a folder.
 function resolveEntryPoint(
@@ -109,47 +122,77 @@ function resolveEntryPoint(
   return resolved;
 }
 
-interface SharedPackage {
-  platform: 'browser' | 'node';
-  packageJson?: string;
-  packageInfo?: { entryPoint: string };
-  prune?: false;
-}
-
 interface PendingPackage {
   name: string;
   importer?: string;
+  seed?: true;
+}
+
+// The first workspace file that imports each bare specifier.
+function importersOf(workspace: WalkedImports, workspaceRoot: string): Map<string, string> {
+  const importers = new Map<string, string>();
+  for (const [file, edges] of workspace) {
+    for (const { specifier, file: target, kind } of edges) {
+      if (!target && kind === 'value' && isBare(specifier) && !importers.has(specifier)) {
+        importers.set(specifier, toPosix(path.relative(workspaceRoot, file)));
+      }
+    }
+  }
+  return importers;
+}
+
+interface WalkScope {
+  workspaceRoot: string;
+  shared: NormalizedSharedDependenciesConfig;
+  importers: Map<string, string>;
 }
 
 function addTransientDeps(
-  packages: Set<string>,
-  workspaceRoot: string,
+  packages: Iterable<string>,
+  seeds: readonly string[],
+  { workspaceRoot, shared, importers }: WalkScope,
   deps: UsedDependenciesDeps,
-  shared: Record<string, SharedPackage>,
   configPlatform: 'browser' | 'node',
   externals: readonly string[]
 ) {
   const packagesAndPeers = new Set<string>(packages);
   const scanned = new Set<string>();
-  const stack: PendingPackage[] = [...packages].map(name => ({ name }));
+  const seeded = new Set<string>();
+  const stack: PendingPackage[] = [
+    ...[...packagesAndPeers].map(name => ({ name })),
+    ...seeds
+      .filter(name => !packagesAndPeers.has(name))
+      .map(name => ({ name, seed: true as const })),
+  ];
 
   const packageScope: ResolveScope = { aliases: {} };
   while (stack.length > 0) {
-    const { name, importer } = stack.pop()!;
+    const { name, importer, seed } = stack.pop()!;
     // see docs/architecture/externals.md
     if (externals.some(pattern => matchesName(name, pattern))) continue;
 
+    // A custom entry names its file; any other name opens at its package's record.
+    const custom = sharedPackage(shared, name)?.packageInfo;
+    const packageName = inferPackageFromSecondary(name);
+    const pkg = custom ? undefined : sharedPackage(shared, packageName);
+
+    // With `prune: false` a reached package publishes every listed entry, so each is walked.
+    if (!seed && pkg?.secondaries.prune === false && !seeded.has(packageName)) {
+      seeded.add(packageName);
+      for (const key of Object.keys(pkg.entryPoints)) {
+        if (key !== name) stack.push({ name: key, importer });
+      }
+    }
+
     // see docs/architecture/package-resolution.md#which-install-the-unused-dependency-scan-reads
-    // A shared package opens at the package.json normalize recorded for it, and so does a
-    // secondary that is no key of its own, with its package's platform.
-    const own = shared[name];
-    const pkg = shared[inferPackageFromSecondary(name)];
-    const found = own?.packageInfo
-      ? configuredFile(own.packageInfo.entryPoint, deps)
-      : own
-        ? openPackage(name, own.packageJson ?? null, own.platform, deps)
-        : pkg?.packageJson
-          ? openPackage(name, pkg.packageJson, pkg.platform, deps)
+    // A shared package opens at the package.json normalize recorded for it, with its platform; a
+    // listed entry of a package that is not installed opens nowhere.
+    const found = custom
+      ? configuredFile(custom.entryPoint, deps)
+      : pkg?.packageJson
+        ? openPackage(name, pkg.packageJson, pkg.platform, deps)
+        : pkg?.entryPoints[name]
+          ? null
           : findInstalledPackage(name, importer, workspaceRoot, configPlatform, deps);
     if (!found) continue;
 
@@ -162,6 +205,9 @@ function addTransientDeps(
     const packageFiles = walkImports(deps.io, deps.navigator, [entryFile], packageScope);
     for (const peerDep of packagesOf(packageFiles)) {
       packagesAndPeers.add(peerDep);
+      if (!importers.has(peerDep)) {
+        importers.set(peerDep, toPosix(path.relative(workspaceRoot, found.directory)));
+      }
       stack.push({ name: peerDep, importer: found.directory });
     }
   }
@@ -174,7 +220,7 @@ interface OpenedEntry {
   directory: string;
 }
 
-// A custom entry, or a globbed secondary, names its file instead of a package to resolve.
+// A custom entry names its file instead of a package to resolve.
 function configuredFile(entryPoint: string, deps: UsedDependenciesDeps): OpenedEntry | null {
   if (!deps.io.exists(entryPoint)) return null;
   return { entryPoint, directory: path.dirname(deps.io.realpath(entryPoint)) };
@@ -298,7 +344,7 @@ function createCaseInsensitiveMatcher(sharedMappings: PathToImport): (filePath: 
 /**
  * A case-only hit means one directory spelled two ways: the workspace root (see
  * utils/disk-case.ts), or a mis-cased tsconfig `paths` value that TypeScript resolves anyway on a
- * case-insensitive filesystem. `removeUnusedDeps` covers all-pruned; only this sees a partial one.
+ * case-insensitive filesystem. `pruneMappings` covers all-pruned; only this sees a partial one.
  */
 function warnOnCaseOnlyMisses(misses: ReadonlySet<string>): void {
   if (misses.size === 0) return;

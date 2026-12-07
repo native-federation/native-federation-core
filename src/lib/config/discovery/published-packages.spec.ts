@@ -1,0 +1,416 @@
+import { describe, expect, it } from 'vitest';
+import * as path from 'path';
+import {
+  alwaysPublished,
+  classify,
+  isPublished,
+  publishedPackages,
+  subpathOf,
+} from './published-packages.js';
+import { createMemoryIo, type MemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
+import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
+import { prepareSkipList } from '../default-skip-list.js';
+import type {
+  NormalizedSecondaries,
+  NormalizedSharedDependenciesConfig,
+  SharedEntry,
+} from '../../domain/config/dependency-config.contract.js';
+import { inferPackageFromSecondary } from '../../utils/normalize.js';
+import { clustered, flattened } from '../__test-helpers__/shared-packages.js';
+
+const WS = path.resolve('/ws');
+
+const pkgJson = (name: string) => path.join(WS, 'node_modules', name, 'package.json');
+
+// An installed package with an explicit `exports` map; every target file exists.
+function install(io: MemoryIo, name: string, exports: Record<string, string>): MemoryIo {
+  io.setFile(pkgJson(name), JSON.stringify({ name, version: '1.0.0', type: 'module', exports }));
+  for (const target of Object.values(exports)) {
+    if (!target.includes('*')) io.setFile(path.join(WS, 'node_modules', name, target), '');
+  }
+  return io;
+}
+
+const entry = (name: string, overrides: Partial<SharedEntry> = {}): SharedEntry => ({
+  packageName: inferPackageFromSecondary(name),
+  singleton: true,
+  strictVersion: true,
+  requiredVersion: '^1.0.0',
+  platform: 'browser',
+  build: 'default',
+  packageJson: pkgJson(name.split('/')[0]!),
+  ...overrides,
+});
+
+const policy = (overrides: Partial<NormalizedSecondaries> = {}): NormalizedSecondaries => ({
+  prune: true,
+  include: [],
+  exclude: [],
+  ...overrides,
+});
+
+// The records of `shared`, each with its policy; a policy without an entry is a package whose
+// entry points `exclude` left out.
+function packages(
+  shared: Record<string, SharedEntry>,
+  secondaries: Record<string, NormalizedSecondaries> = {}
+): NormalizedSharedDependenciesConfig {
+  const records = clustered(shared);
+  for (const [name, policy] of Object.entries(secondaries)) {
+    const { packageName: _packageName, ...config } = entry(name);
+    records[name] = { ...(records[name] ?? { ...config, entryPoints: {} }), secondaries: policy };
+  }
+  return records;
+}
+
+function publish(
+  reached: string[],
+  shared: Record<string, SharedEntry>,
+  secondaries: Record<string, NormalizedSecondaries>,
+  { io = createMemoryIo(), skip = [] as string[], externals = [] as string[] } = {}
+) {
+  const published = publishedPackages(
+    { reached: new Set(reached), importers: new Map(reached.map(s => [s, 'src/main.ts'])) },
+    packages(shared, secondaries),
+    { repo: createPackageJsonRepository(io), externals, skip: prepareSkipList(skip) }
+  );
+  return { ...published, shared: flattened(published.shared) };
+}
+
+describe('isPublished', () => {
+  it.each([
+    ['a reached entry', '.', {}, { entry: true, package: true }, true],
+    ['an unreached entry', 'sub', {}, { entry: false, package: true }, false],
+    [
+      'an unreached entry under prune: false',
+      'sub',
+      { prune: false },
+      { entry: false, package: true },
+      true,
+    ],
+    [
+      'prune: false on an unreached package',
+      'sub',
+      { prune: false },
+      { entry: false, package: false },
+      false,
+    ],
+    [
+      'an included entry nothing reaches',
+      'sub',
+      { include: ['sub'] },
+      { entry: false, package: false },
+      true,
+    ],
+    [
+      'an excluded entry that is reached',
+      'sub',
+      { exclude: ['sub'] },
+      { entry: true, package: true },
+      false,
+    ],
+    [
+      'an entry both included and excluded',
+      'sub',
+      { include: ['sub'], exclude: ['*'] },
+      { entry: false, package: true },
+      false,
+    ],
+  ])('%s', (_title, subpath, overrides, reached, published) => {
+    expect(isPublished(subpath, policy(overrides), reached)).toBe(published);
+  });
+});
+
+describe('classify', () => {
+  const scope = {
+    externals: ['host-sdk'],
+    shared: {
+      p: entry('p'),
+      'my-lib': entry('my-lib', {
+        packageInfo: { entryPoint: '/ws/x.js', version: '1.0.0', esm: true },
+      }),
+    },
+    secondaries: { p: policy(), q: policy() },
+  };
+
+  it.each([
+    ['host-sdk/x', 'external'],
+    ['my-lib', 'custom'],
+    ['p', 'package'],
+    ['q/sub', 'package'],
+    ['other', 'inline'],
+  ])('%s is %s', (specifier, kind) => {
+    expect(
+      classify(specifier, {
+        externals: scope.externals,
+        shared: packages(scope.shared, scope.secondaries),
+      })
+    ).toBe(kind);
+  });
+});
+
+it('subpathOf names the main entry "." and a secondary by its path under the package', () => {
+  expect([subpathOf('p'), subpathOf('p/a/b'), subpathOf('@s/p'), subpathOf('@s/p/x')]).toEqual([
+    '.',
+    'a/b',
+    '.',
+    'x',
+  ]);
+});
+
+it('alwaysPublished lists custom prune: false entries and included ones', () => {
+  const shared = {
+    a: entry('a'),
+    'a/sub': entry('a'),
+    'my-lib': entry('my-lib', { prune: false }),
+  };
+  expect(alwaysPublished(packages(shared, { a: policy({ include: ['sub'] }) }))).toEqual([
+    'a/sub',
+    'my-lib',
+  ]);
+});
+
+describe('publishedPackages', () => {
+  it('publishes a reached package and prunes an unreached one', () => {
+    const { shared } = publish(['keep'], { keep: entry('keep'), drop: entry('drop') }, {});
+
+    expect(Object.keys(shared)).toEqual(['keep']);
+  });
+
+  it("keeps a published entry's config as it is", () => {
+    const { packageName: _packageName, ...meta } = entry('keep', {
+      singleton: false,
+      requiredVersion: '~1.2.0',
+    });
+
+    expect(publish(['keep'], { keep: entry('keep', meta) }, {}).shared['keep']).toEqual(meta);
+  });
+
+  it('does not change the shared map it reads', () => {
+    const shared = { keep: entry('keep'), drop: entry('drop') };
+    publish(['keep'], shared, {});
+
+    expect(Object.keys(shared)).toEqual(['keep', 'drop']);
+  });
+
+  describe('prune: false', () => {
+    const family = {
+      '@ng/core': entry('@ng/core'),
+      '@ng/core/rxjs-interop': entry('@ng/core'),
+    };
+    const keepAll = { '@ng/core': policy({ prune: false }) };
+
+    it('keeps an unreached entry of a package that is reached', () => {
+      const { shared } = publish(['@ng/core'], family, keepAll);
+
+      expect(Object.keys(shared)).toEqual(['@ng/core', '@ng/core/rxjs-interop']);
+    });
+
+    it('keeps the main entry when only a secondary is reached', () => {
+      const { shared } = publish(['@ng/core/rxjs-interop'], family, keepAll);
+
+      expect(Object.keys(shared)).toEqual(['@ng/core', '@ng/core/rxjs-interop']);
+    });
+
+    // Without this, prune: false on every package would publish every dependency.
+    it('drops a whole package nothing reaches', () => {
+      const { shared } = publish(['rxjs'], { rxjs: entry('rxjs'), ...family }, keepAll);
+
+      expect(Object.keys(shared)).toEqual(['rxjs']);
+    });
+
+    it('reads unscoped packages the same way', () => {
+      const { shared } = publish(
+        ['lodash/fp'],
+        { lodash: entry('lodash'), 'lodash/fp': entry('lodash'), moment: entry('moment') },
+        { lodash: policy({ prune: false }), moment: policy({ prune: false }) }
+      );
+
+      expect(Object.keys(shared)).toEqual(['lodash', 'lodash/fp']);
+    });
+  });
+
+  it('publishes a reached entry point normalize did not list, after its package', () => {
+    const io = install(createMemoryIo(), 'p', { '.': './index.js', './*': './dist/*.js' });
+    io.setFile(path.join(WS, 'node_modules/p/dist/a.js'), '');
+
+    const { shared } = publish(
+      ['p', 'p/a', 'q'],
+      { p: entry('p'), q: entry('q') },
+      {
+        p: policy(),
+        q: policy(),
+      },
+      { io }
+    );
+
+    expect(Object.keys(shared)).toEqual(['p', 'p/a', 'q']);
+    expect(shared['p/a']).toEqual(shared['p']);
+  });
+
+  it('records a reached excluded entry point and leaves it out', () => {
+    const io = install(createMemoryIo(), 'p', { '.': './index.js', './a': './a.js' });
+
+    const result = publish(
+      ['p', 'p/a'],
+      { p: entry('p') },
+      { p: policy({ exclude: ['a'] }) },
+      {
+        io,
+      }
+    );
+
+    expect(Object.keys(result.shared)).toEqual(['p']);
+    expect(result.unpublished).toEqual({
+      'p/a': { reason: 'excluded', importer: 'src/main.ts' },
+    });
+  });
+
+  // The package stays shared, so the bundler leaves 'p' bare and the check names the reason.
+  it('records a reached main entry its exclude leaves out, and publishes the rest', () => {
+    const io = install(createMemoryIo(), 'p', { '.': './index.js', './http': './http.js' });
+
+    const result = publish(
+      ['p', 'p/http'],
+      { 'p/http': entry('p/http') },
+      { p: policy({ exclude: ['.'] }) },
+      { io }
+    );
+
+    expect(Object.keys(result.shared)).toEqual(['p/http']);
+    expect(result.unpublished).toEqual({ p: { reason: 'excluded', importer: 'src/main.ts' } });
+  });
+
+  it('keeps the record of a reached package that exclude emptied, with no entry point', () => {
+    const io = install(createMemoryIo(), 'p', { '.': './index.js' });
+
+    const result = publishedPackages(
+      { reached: new Set(['p']), importers: new Map([['p', 'src/main.ts']]) },
+      packages({}, { p: policy({ exclude: ['*', '.'] }) }),
+      { repo: createPackageJsonRepository(io), externals: [], skip: prepareSkipList([]) }
+    );
+
+    expect(result.shared['p']).toMatchObject({ entryPoints: {} });
+    expect(result.unpublished).toEqual({ p: { reason: 'excluded', importer: 'src/main.ts' } });
+  });
+
+  it('drops a package that exclude emptied when nothing reaches it', () => {
+    const result = publishedPackages(
+      { reached: new Set(), importers: new Map() },
+      packages({}, { p: policy({ exclude: ['.'] }) }),
+      {
+        repo: createPackageJsonRepository(createMemoryIo()),
+        externals: [],
+        skip: prepareSkipList([]),
+      }
+    );
+
+    expect(result.shared).toEqual({});
+  });
+
+  it('records a reached entry point the exports do not export', () => {
+    const io = install(createMemoryIo(), 'p', { '.': './index.js' });
+
+    const result = publish(['p', 'p/a'], { p: entry('p') }, { p: policy() }, { io });
+
+    expect(result.unpublished['p/a']).toEqual({ reason: 'unexported', importer: 'src/main.ts' });
+  });
+
+  it('records a reached package that is not installed', () => {
+    const result = publish(
+      ['ghost'],
+      { ghost: entry('ghost', { packageJson: undefined }) },
+      {
+        ghost: policy(),
+      }
+    );
+
+    expect(result.shared).toEqual({});
+    expect(result.unpublished['ghost']).toEqual({
+      reason: 'unresolved',
+      importer: 'src/main.ts',
+    });
+  });
+
+  // Only a secondary is imported, so the main entry is published unreached, yet it has no file.
+  it('records the main entry of a reached prune: false package that is not installed', () => {
+    const result = publish(
+      ['ghost/sub'],
+      { ghost: entry('ghost', { packageJson: undefined }) },
+      { ghost: policy({ prune: false }) }
+    );
+
+    expect(result.shared).toEqual({});
+    expect(result.unpublished).toEqual({
+      ghost: { reason: 'unresolved', importer: '' },
+      'ghost/sub': { reason: 'unresolved', importer: 'src/main.ts' },
+    });
+  });
+
+  it('publishes an included entry nothing reaches', () => {
+    const { shared } = publish(
+      [],
+      { p: entry('p'), 'p/sub': entry('p') },
+      {
+        p: policy({ include: ['sub'] }),
+      }
+    );
+
+    expect(Object.keys(shared)).toEqual(['p/sub']);
+  });
+
+  // rxjs with `{ prune: false, include: ['ajax'] }` and no rxjs import: only ajax is published.
+  it('publishes only the included entry of a prune: false package nothing reaches', () => {
+    const { shared } = publish(
+      [],
+      { p: entry('p'), 'p/ajax': entry('p'), 'p/operators': entry('p') },
+      { p: policy({ prune: false, include: ['ajax'] }) }
+    );
+
+    expect(Object.keys(shared)).toEqual(['p/ajax']);
+    expect(shared['p/ajax']!.prune).toBe(false);
+  });
+
+  it('keeps a custom prune: false entry nothing reaches', () => {
+    const custom = entry('x', {
+      packageInfo: { entryPoint: '/ws/x.js', version: '1.0.0', esm: true },
+      prune: false,
+    });
+
+    expect(Object.keys(publish([], { x: custom }, {}).shared)).toEqual(['x']);
+  });
+
+  // `shared` is a plain object: a reached name on Object.prototype is no shared package.
+  it.each(['constructor', 'toString'])("does not take a reached '%s' for a package", name => {
+    const result = publish(['p', name], { p: entry('p') }, { p: policy() });
+
+    expect(Object.keys(result.shared)).toEqual(['p']);
+    expect(result.unpublished).toEqual({});
+  });
+
+  it('adds no entry point the top-level skip names', () => {
+    const io = install(createMemoryIo(), 'p', { '.': './index.js', './a': './a.js' });
+
+    const result = publish(
+      ['p', 'p/a'],
+      { p: entry('p') },
+      { p: policy() },
+      {
+        io,
+        skip: ['p/a'],
+      }
+    );
+
+    expect(Object.keys(result.shared)).toEqual(['p']);
+    expect(result.unpublished).toEqual({});
+  });
+
+  it('publishes a reached custom entry and prunes an unreached one', () => {
+    const custom = (file: string) =>
+      entry('x', { packageInfo: { entryPoint: file, version: '1.0.0', esm: true } });
+
+    const { shared } = publish(['a'], { a: custom('/ws/a.js'), b: custom('/ws/b.js') }, {});
+
+    expect(Object.keys(shared)).toEqual(['a']);
+  });
+});

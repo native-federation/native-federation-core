@@ -4,6 +4,7 @@ import { resolveSharedConfig } from './resolve-shared.js';
 import { withNativeFederation } from './with-native-federation.js';
 import { fromPackageJson } from './from-package-json.js';
 import { logger } from '../utils/logger.js';
+import { flattened } from './__test-helpers__/shared-packages.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
@@ -30,10 +31,12 @@ function workspace(dependencies: Record<string, string> = { a: '^1.0.0' }): Memo
 }
 
 const resolve = (shared: FederationConfig['shared'], io = workspace()) =>
-  resolveSharedConfig(
-    { io, repo: createPackageJsonRepository(io) },
-    withNativeFederation({ shared }),
-    WS
+  flattened(
+    resolveSharedConfig(
+      { io, repo: createPackageJsonRepository(io) },
+      withNativeFederation({ shared }),
+      WS
+    )
   );
 
 describe('a package placed with packageJson', () => {
@@ -113,12 +116,7 @@ describe('a package placed with packageJson', () => {
   it('warns once that no range is set when no dependencies list declares it', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    resolve(
-      fromPackageJson().override({
-        lib: { packageJson: 'vendor/lib/package.json' },
-        'lib/sub': { packageJson: 'vendor/lib/package.json' },
-      })
-    );
+    resolve(fromPackageJson().override({ lib: { packageJson: 'vendor/lib/package.json' } }));
 
     expect(warn).toHaveBeenCalledOnce();
     expect(warn).toHaveBeenCalledWith(
@@ -188,21 +186,6 @@ describe('a package placed with packageJson', () => {
 
       expect(result['lib']).toMatchObject({ packageJson: PLACED });
     });
-  });
-
-  it('throws for two keys of one package placed at different files, naming both', () => {
-    const other = path.join(WS, 'vendor/lib2/package.json');
-    const io = workspace().setFile(other, JSON.stringify({ name: 'lib', version: '2.3.4' }));
-
-    expect(() =>
-      resolve(
-        fromPackageJson().override({
-          lib: { packageJson: 'vendor/lib/package.json' },
-          'lib/sub': { packageJson: 'vendor/lib2/package.json' },
-        }),
-        io
-      )
-    ).toThrow(`Shared package 'lib' is placed at ${PLACED} and, through 'lib/sub', at ${other}.`);
   });
 
   it('throws when its package.json is not a file, naming the path', () => {

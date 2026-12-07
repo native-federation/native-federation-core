@@ -3,7 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import { clustered } from '../../config/__test-helpers__/shared-packages.js';
+import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type {
   DenseSharedInfo,
@@ -51,14 +52,22 @@ const mappingsPerCall = (mappings: () => SharedInfo[]) =>
     outputFiles: [],
   }));
 
-function config(overrides: { shareScope?: string } = {}): NormalizedFederationConfig {
+// Declares every shared entry point and mapping a spec's records name, as a build does.
+function config(
+  overrides: { shareScope?: string; shared?: string[]; mappings?: string[] } = {}
+): NormalizedFederationConfig {
+  const { shared = ['a'], mappings = [] } = overrides;
   return {
     name: 'app',
     chunks: false,
-    shared: {
-      a: { platform: 'browser', build: 'default', chunks: false } as NormalizedDependencyConfig,
-    },
-    sharedMappings: {},
+    shared: clustered(
+      Object.fromEntries(
+        shared.map(key => [key, { platform: 'browser', build: 'default', chunks: false }])
+      )
+    ),
+    sharedMappings: mappingPackages(
+      Object.fromEntries(mappings.map(name => [name, `/ws/libs/${name}/index.ts`]))
+    ),
     sharedMappingsConfig: {},
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     ...(overrides.shareScope ? { shareScope: overrides.shareScope } : {}),
@@ -199,8 +208,15 @@ describe('rebuildForFederation — dense shared records', () => {
     mappingsPerCall(() => []);
   });
 
+  const angularConfig = () => config({ shared: ['@angular/core', '@angular/core/rxjs-interop'] });
+
   it('groups secondary entry points under their parent package', async () => {
-    const info = await rebuildForFederation(config(), fedOptions(angular()), ['@angular/core'], []);
+    const info = await rebuildForFederation(
+      angularConfig(),
+      fedOptions(angular()),
+      ['@angular/core'],
+      []
+    );
 
     expect(info.shared).toHaveLength(1);
     const [core] = info.shared as [DenseSharedInfo];
@@ -213,8 +229,8 @@ describe('rebuildForFederation — dense shared records', () => {
 
   it('stays stable across consecutive rebuilds on the same fedOptions', async () => {
     const options = fedOptions(angular());
-    const first = await rebuildForFederation(config(), options, ['@angular/core'], []);
-    const second = await rebuildForFederation(config(), options, ['@angular/core'], []);
+    const first = await rebuildForFederation(angularConfig(), options, ['@angular/core'], []);
+    const second = await rebuildForFederation(angularConfig(), options, ['@angular/core'], []);
 
     expect(second).toEqual(first);
   });
@@ -230,7 +246,7 @@ describe('rebuildForFederation — shareScope default', () => {
     const cached: SharedInfo[] = [{ packageName: 'a', outFileName: 'a.cached.js' } as SharedInfo];
 
     const info = await rebuildForFederation(
-      config({ shareScope: 'my-scope' }),
+      config({ shareScope: 'my-scope', mappings: ['@my/lib'] }),
       fedOptions(cached),
       ['a'],
       []
@@ -352,7 +368,12 @@ describe('rebuildForFederation — exposed chunk closures', () => {
       outputFiles: Object.keys(files).map(fileName => ({ fileName, platform: 'browser' })),
     });
 
-    const info = await rebuildForFederation(config(), options, ['a'], ['/src/lib.ts']);
+    const info = await rebuildForFederation(
+      config({ mappings: ['lib'] }),
+      options,
+      ['a'],
+      ['/src/lib.ts']
+    );
 
     expect(
       Object.fromEntries(info.shared.map(s => [s.packageName, (s as DenseSharedInfo).chunks]))

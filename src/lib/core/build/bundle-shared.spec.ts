@@ -19,7 +19,9 @@ import type { PackageJsonRepository } from '../../domain/utils/package-json.cont
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import type { IoPort } from '../../domain/utils/io-port.contract.js';
 import type { SharedCacheKey, NFBuildAdapter } from '../../domain/core/build-adapter.contract.js';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
+import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
+import { sharedEntries } from '../../config/shared-entries.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
@@ -132,8 +134,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   it('bundles a package whose packageInfo is already configured', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
-    const sharedBundles: Record<string, NormalizedDependencyConfig> = {
+    const sharedBundles: Record<string, SharedEntry> = {
       foo: {
+        packageName: 'foo',
         singleton: true,
         strictVersion: false,
         requiredVersion: '^1.0.0',
@@ -175,7 +178,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   it('hands setup copies holding only fileName and outName, sorted by outName', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
-    const pkg = (entryPoint: string): NormalizedDependencyConfig => ({
+    const pkg = (entryPoint: string): SharedEntry => ({
+      packageName: entryPoint.split('/')[0]!,
       singleton: true,
       strictVersion: false,
       requiredVersion: '^1.0.0',
@@ -214,6 +218,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       { io: mem, repo: emptyRepo, adapter },
       {
         foo: {
+          packageName: 'foo',
           singleton: true,
           strictVersion: false,
           requiredVersion: '^1.0.0',
@@ -236,8 +241,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   // core#156: path.join nested an absolute outputPath under workspaceRoot (/ws/out/dist).
   it('copies to an absolute outputPath on both the fresh and the cached path', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-    const sharedBundles: Record<string, NormalizedDependencyConfig> = {
+    const sharedBundles: Record<string, SharedEntry> = {
       foo: {
+        packageName: 'foo',
         singleton: true,
         strictVersion: false,
         requiredVersion: '^1.0.0',
@@ -274,8 +280,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   // The Angular adapter needs the packages a shared bundle inlined for 3rdpartylicenses.txt; a hit
   // runs no build, so that data has to come back from the cache entry.
   describe('adapter cacheData', () => {
-    const fooBundle: Record<string, NormalizedDependencyConfig> = {
+    const fooBundle: Record<string, SharedEntry> = {
       foo: {
+        packageName: 'foo',
         singleton: true,
         strictVersion: false,
         requiredVersion: '^1.0.0',
@@ -420,8 +427,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   // bare import nothing resolves or keeps a private copy of what is now shared.
   describe('cache entries built against other bare imports', () => {
     const SEPARATE = { ...BUILD_OPTIONS, bundleName: 'browser-foo' };
-    const sharedBundles: Record<string, NormalizedDependencyConfig> = {
+    const sharedBundles: Record<string, SharedEntry> = {
       foo: {
+        packageName: 'foo',
         singleton: true,
         strictVersion: false,
         requiredVersion: '^1.0.0',
@@ -504,8 +512,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   it('carries a configured pool through to the shared record', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
-    const sharedBundles: Record<string, NormalizedDependencyConfig> = {
+    const sharedBundles: Record<string, SharedEntry> = {
       foo: {
+        packageName: 'foo',
         singleton: true,
         strictVersion: false,
         requiredVersion: '^1.0.0',
@@ -536,8 +545,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   it('carries preload through to the shared record', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
-    const sharedBundles: Record<string, NormalizedDependencyConfig> = {
+    const sharedBundles: Record<string, SharedEntry> = {
       foo: {
+        packageName: 'foo',
         singleton: true,
         strictVersion: false,
         requiredVersion: '^1.0.0',
@@ -565,8 +575,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   it('omits pool from the shared record when it is not configured', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
-    const sharedBundles: Record<string, NormalizedDependencyConfig> = {
+    const sharedBundles: Record<string, SharedEntry> = {
       foo: {
+        packageName: 'foo',
         singleton: true,
         strictVersion: false,
         requiredVersion: '^1.0.0',
@@ -622,6 +633,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       { io: mem, repo: emptyRepo, adapter },
       {
         foo: {
+          packageName: 'foo',
           singleton: true,
           strictVersion: false,
           requiredVersion: '^1.0.0',
@@ -653,8 +665,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       readJson: () => ({ version: '2.0.0', type: 'module', module: './index.mjs' }),
       exists: () => false,
     };
-    const sharedBundles: Record<string, NormalizedDependencyConfig> = {
+    const sharedBundles: Record<string, SharedEntry> = {
       foo: {
+        packageName: 'foo',
         singleton: true,
         strictVersion: false,
         requiredVersion: '^2.0.0',
@@ -692,8 +705,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         }),
         exists: () => false,
       };
-      const sharedBundles: Record<string, NormalizedDependencyConfig> = {
+      const sharedBundles: Record<string, SharedEntry> = {
         foo: {
+          packageName: 'foo',
           singleton: true,
           strictVersion: false,
           requiredVersion: '^2.0.0',
@@ -722,8 +736,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   );
 
   it('names a shared entry by its content, so the name changes when the bundle changes', async () => {
-    const sharedBundles: Record<string, NormalizedDependencyConfig> = {
+    const sharedBundles: Record<string, SharedEntry> = {
       foo: {
+        packageName: 'foo',
         singleton: true,
         strictVersion: false,
         requiredVersion: '^1.0.0',
@@ -782,8 +797,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       .setFile(ROOT_PKG, '{}')
       .setFile('/n/dayjs/dayjs.min.js', '!function(t,e){module.exports=e()}(this,function(){})');
     const adapter = createFakeBuildAdapter({ io: mem });
-    const sharedBundles: Record<string, NormalizedDependencyConfig> = {
+    const sharedBundles: Record<string, SharedEntry> = {
       dayjs: {
+        packageName: 'dayjs',
         singleton: true,
         strictVersion: false,
         requiredVersion: '^1.0.0',
@@ -829,8 +845,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         'Object.defineProperty(exports, "__esModule", { value: true });'
       );
     const adapter = createFakeBuildAdapter({ io: mem });
-    const sharedBundles: Record<string, NormalizedDependencyConfig> = {
+    const sharedBundles: Record<string, SharedEntry> = {
       rxjs: {
+        packageName: 'rxjs',
         singleton: true,
         strictVersion: false,
         requiredVersion: '^7.0.0',
@@ -867,8 +884,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       .setFile('/n/rxjs/dist/esm/index.js', `export { Observable } from './internal/Observable';`);
     const adapter = createFakeBuildAdapter({ io: mem });
     const evaluate = vi.fn(() => ({}));
-    const sharedBundles: Record<string, NormalizedDependencyConfig> = {
+    const sharedBundles: Record<string, SharedEntry> = {
       rxjs: {
+        packageName: 'rxjs',
         singleton: true,
         strictVersion: false,
         requiredVersion: '^7.0.0',
@@ -895,10 +913,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(evaluate).not.toHaveBeenCalled();
   });
 
-  const fooWith = (
-    extra: Partial<NormalizedDependencyConfig> = {}
-  ): Record<string, NormalizedDependencyConfig> => ({
+  const fooWith = (extra: Partial<SharedEntry> = {}): Record<string, SharedEntry> => ({
     foo: {
+      packageName: 'foo',
       singleton: true,
       strictVersion: false,
       requiredVersion: '^2.0.0',
@@ -920,7 +937,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   const cachedBuild = async (
     mem: ReturnType<typeof createMemoryIo>,
     version: string,
-    sharedBundles: Record<string, NormalizedDependencyConfig> = fooWith(),
+    sharedBundles: Record<string, SharedEntry> = fooWith(),
     sharedCacheKey: SharedCacheKey = { adapter: 'fake' },
     buildOptions = BUILD_OPTIONS
   ) => {
@@ -939,7 +956,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   // All three config styles must invalidate on an installed-version bump. `shareAll` and
   // `requiredVersion: 'auto'` leave `version` unset; an explicit range pins it to something that
   // stays constant across the bump — which is exactly how the stale bundle used to survive.
-  const CONFIG_STYLES: Array<[string, Record<string, NormalizedDependencyConfig>]> = [
+  const CONFIG_STYLES: Array<[string, Record<string, SharedEntry>]> = [
     ['shareAll (no declared version)', fooWith()],
     ["share + requiredVersion 'auto'", fooWith({ requiredVersion: 'auto' })],
     ['share + explicit declared range', fooWith({ version: '^2.0.0' })],
@@ -1202,117 +1219,21 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
   });
 
-  // core#233: a configured packageInfo used to count as vendored when it had no version, which kept
-  // the installed version out of the key and the record. For a sub-path of an installed package
-  // (Angular's locales) that served a stale bundle after an upgrade, and the record carried the
-  // range's floor next to its root's installed version: two versions of one package in one remote,
-  // which the orchestrator answers by loading that remote's own copy of the whole package.
-  describe('record version of a configured packageInfo (core#233)', () => {
-    afterEach(() => vi.restoreAllMocks());
-
-    const configured = (packageInfo: { version?: string }, extra = {}) =>
-      fooWith({
-        version: '2.0.0',
-        packageInfo: { entryPoint: 'foo/locale.js', esm: true, ...packageInfo } as NonNullable<
-          NormalizedDependencyConfig['packageInfo']
-        >,
-        ...extra,
-      });
-
-    const buildWith = (
-      mem: ReturnType<typeof createMemoryIo>,
-      repo: PackageJsonRepository,
-      sharedBundles: Record<string, NormalizedDependencyConfig>
-    ) =>
-      bundleSharedCore(
-        { io: mem, repo, adapter: createFakeBuildAdapter({ io: mem }) },
-        sharedBundles,
-        makeConfig(),
-        makeFedOptions(),
-        [],
-        BUILD_OPTIONS
-      );
-
-    // The shape the Angular adapter produces: share() with a literal range and a packageInfo
-    // without a version, so share() sets no version of its own.
-    it('records the installed version for a packageInfo without one, on a build and on a hit', async () => {
-      const mem = createMemoryIo().setFile(ROOT_PKG, '{}').setFile('/ws/package.json', '{}');
-      const viaShare = fooWith({
-        packageInfo: { entryPoint: 'foo/locale.js', esm: true } as NonNullable<
-          NormalizedDependencyConfig['packageInfo']
-        >,
-      });
-
-      const fresh = await cachedBuild(mem, '2.3.4', viaShare);
-      const hit = await cachedBuild(mem, '2.3.4', viaShare);
-
-      expect(fresh.result.shared[0]).toMatchObject({ packageName: 'foo', version: '2.3.4' });
-      expect(hit.adapter.calls.setup).toHaveLength(0);
-      expect(hit.result.shared).toEqual(fresh.result.shared);
+  // core#233: a custom entry always carries its own version, so the installed one moves nothing.
+  describe('record version of a custom entry', () => {
+    const custom = fooWith({
+      version: '2.0.0',
+      packageInfo: { entryPoint: 'foo/locale.js', esm: true, version: '1.9.0' },
     });
 
-    it('rebuilds when the installed version moves', async () => {
+    it('keeps the packageInfo.version and ignores the installed one', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      await cachedBuild(mem, '2.3.4', configured({}));
-      const { adapter, result } = await cachedBuild(mem, '2.3.5', configured({}));
-
-      expect(adapter.calls.setup).toHaveLength(1);
-      expect(result.shared[0]).toMatchObject({ version: '2.3.5' });
-    });
-
-    // A production build renames entries after their content; a dev build keeps the version-based
-    // name, which used to hash the literal 'undefined' and so never moved with the installed bytes.
-    it('gives a dev entry a new file name when the installed version moves', async () => {
-      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-      const devBuild = (version: string) =>
-        bundleSharedCore(
-          { io: mem, repo: repoAtVersion(version), adapter: createFakeBuildAdapter({ io: mem }) },
-          configured({}),
-          makeConfig(),
-          makeFedOptions({ dev: true }),
-          [],
-          BUILD_OPTIONS
-        );
-
-      const before = await devBuild('2.3.4');
-      const after = await devBuild('2.3.5');
-
-      expect(after.shared[0]!.outFileName).not.toBe(before.shared[0]!.outFileName);
-    });
-
-    it('keeps a pinned packageInfo.version and ignores the installed one', async () => {
-      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-
-      await cachedBuild(mem, '2.3.4', configured({ version: '1.9.0' }));
-      const { adapter, result } = await cachedBuild(mem, '2.3.5', configured({ version: '1.9.0' }));
+      await cachedBuild(mem, '2.3.4', custom);
+      const { adapter, result } = await cachedBuild(mem, '2.3.5', custom);
 
       expect(adapter.calls.setup).toHaveLength(0);
       expect(result.shared[0]).toMatchObject({ version: '1.9.0' });
-    });
-
-    it('falls back to the declared version and warns when the package is not installed', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-
-      const result = await buildWith(mem, emptyRepo, configured({}, { packageJson: undefined }));
-
-      expect(result.shared[0]).toMatchObject({ version: '2.0.0' });
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('records 2.0.0'));
-    });
-
-    it('warns about a record without any version', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-
-      const result = await buildWith(
-        mem,
-        emptyRepo,
-        configured({}, { version: undefined, packageJson: undefined })
-      );
-
-      expect(result.shared[0]!.version).toBeUndefined();
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('records no version'));
     });
   });
 
@@ -1904,8 +1825,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       };
     };
 
-    const pkg = (name: string): Record<string, NormalizedDependencyConfig> => ({
+    const pkg = (name: string): Record<string, SharedEntry> => ({
       [name]: {
+        packageName: name,
         singleton: true,
         strictVersion: false,
         requiredVersion: '^1.0.0',
@@ -1938,10 +1860,10 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   });
 });
 
-// core#195: a secondary published only because of keepAll may import an uninstalled optional
+// core#195: a secondary published though nothing imports it may import an uninstalled optional
 // peer; the bundle fails, and the notice should name that cause next to the Node.js one.
 describe('bundleSharedCore error notice', () => {
-  function entry(entryPoint: string, includeSecondaries?: boolean): NormalizedDependencyConfig {
+  function entry(_entryPoint: string, unreached?: boolean): FlatEntry {
     return {
       singleton: true,
       strictVersion: false,
@@ -1949,13 +1871,12 @@ describe('bundleSharedCore error notice', () => {
       chunks: false,
       platform: 'browser',
       build: 'default',
-      ...(includeSecondaries !== undefined && { includeSecondaries }),
-      packageInfo: { entryPoint, version: '1.0.0', esm: true },
+      ...(unreached && { prune: false as const }),
     };
   }
 
   async function failingBuild(
-    sharedBundles: Record<string, NormalizedDependencyConfig>,
+    bundles: Record<string, FlatEntry>,
     ignoreUnusedDeps: boolean
   ): Promise<string> {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
@@ -1968,6 +1889,7 @@ describe('bundleSharedCore error notice', () => {
     const config = makeConfig();
     config.features.ignoreUnusedDeps = ignoreUnusedDeps;
     const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
+    const sharedBundles = sharedEntries(clustered(bundles));
     vi.spyOn(logger, 'error').mockImplementation(() => undefined);
 
     await expect(
@@ -1986,7 +1908,7 @@ describe('bundleSharedCore error notice', () => {
     return output;
   }
 
-  it('names the packages whose secondaries keepAll published', async () => {
+  it('names the packages with a secondary published unreached', async () => {
     const output = await failingBuild(
       {
         '@pkg/browser': entry('@pkg/browser/index.js', true),
@@ -1996,13 +1918,15 @@ describe('bundleSharedCore error notice', () => {
       true
     );
 
-    expect(output).toContain("All entry points of '@pkg/browser' are published");
+    expect(output).toContain(
+      "Entry points of '@pkg/browser' are published though nothing imports them"
+    );
     expect(output).toContain('optional peer');
     expect(output).not.toContain("'rxjs'");
     expect(output).toContain('Node.js package');
   });
 
-  // Nothing prunes secondaries then, so they are published the same way keepAll publishes them.
+  // Nothing prunes secondaries then, so they are published the same way prune: false publishes them.
   it('names every package with secondaries when ignoreUnusedDeps is off', async () => {
     const output = await failingBuild(
       {
@@ -2012,13 +1936,27 @@ describe('bundleSharedCore error notice', () => {
       false
     );
 
-    expect(output).toContain("All entry points of '@pkg/browser' are published");
+    expect(output).toContain(
+      "Entry points of '@pkg/browser' are published though nothing imports them"
+    );
   });
 
-  it('shows only the Node.js notice when no secondary is kept wholesale', async () => {
+  // An entry kept by `include` carries the same marker, the main entry ('.') too.
+  it('names a package whose included main entry nothing imports', async () => {
+    const output = await failingBuild(
+      { '@pkg/testing': entry('@pkg/testing/index.js', true) },
+      true
+    );
+
+    expect(output).toContain(
+      "Entry points of '@pkg/testing' are published though nothing imports them"
+    );
+  });
+
+  it('shows only the Node.js notice when every published entry is imported', async () => {
     const output = await failingBuild(
       {
-        '@pkg/browser': entry('@pkg/browser/index.js', true),
+        '@pkg/browser': entry('@pkg/browser/index.js'),
         rxjs: entry('rxjs/index.js'),
         'rxjs/operators': entry('rxjs/operators/index.js'),
       },
@@ -2026,6 +1964,6 @@ describe('bundleSharedCore error notice', () => {
     );
 
     expect(output).toContain('Node.js package');
-    expect(output).not.toContain('All entry points');
+    expect(output).not.toContain('Entry points of');
   });
 });

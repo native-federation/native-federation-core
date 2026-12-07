@@ -1,12 +1,13 @@
 import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
 import type { FileReaderPort, StatInfo } from '../../domain/utils/io-port.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { isOutsideNodeModules, isUnderDir, toPosix } from '../../utils/path-patterns.js';
 import { mappingEntries } from '../../config/mapping-utils.js';
+import { sharedEntries } from '../../config/shared-entries.js';
 
-interface SharedEntry {
+interface SharedDir {
   key: string;
   /** realpath'd package directory (symlink resolved to its dev checkout). */
   realDir: string;
@@ -14,11 +15,8 @@ interface SharedEntry {
   isLinkedCheckout: boolean;
 }
 
-function resolveEntries(
-  shared: Record<string, NormalizedDependencyConfig>,
-  io: FileReaderPort
-): SharedEntry[] {
-  const out: SharedEntry[] = [];
+function resolveEntries(shared: Record<string, SharedEntry>, io: FileReaderPort): SharedDir[] {
+  const out: SharedDir[] = [];
   for (const [key, { packageJson }] of Object.entries(shared)) {
     if (!packageJson) continue;
     const pkgDir = path.dirname(packageJson);
@@ -29,13 +27,13 @@ function resolveEntries(
   return out;
 }
 
-/** Each `config.shared` key → its realpath'd package dir, so watcher, checksum, and
+/** Each shared entry point → its realpath'd package dir, so watcher, checksum, and
  *  file-mapping agree on one identity for symlinked (npm-linked) deps. */
 export function resolveSharedPackageDirs(
   config: NormalizedFederationConfig,
   io: FileReaderPort = nodeIo
 ): Map<string, string> {
-  const entries = resolveEntries(config.shared, io);
+  const entries = resolveEntries(sharedEntries(config.shared), io);
   return new Map(entries.map(e => [e.key, e.realDir]));
 }
 
@@ -49,7 +47,7 @@ export function linkedSharedDirsCore(
   config: NormalizedFederationConfig,
   io: FileReaderPort
 ): string[] {
-  const entries = resolveEntries(config.shared, io);
+  const entries = resolveEntries(sharedEntries(config.shared), io);
   return [...new Set(entries.filter(e => e.isLinkedCheckout).map(e => e.realDir))];
 }
 
@@ -106,7 +104,7 @@ function maxMtime(io: FileReaderPort, dir: string): number {
  *  Not gated on whether the adapter watches linked deps: that decides whether an edit is
  *  noticed live, never whether the next build is correct. */
 export function linkedContentSignals(
-  shared: Record<string, NormalizedDependencyConfig>,
+  shared: Record<string, SharedEntry>,
   io: FileReaderPort = nodeIo
 ): Record<string, string> {
   const signals: Record<string, string> = {};
@@ -124,7 +122,7 @@ export function linkedContentSignals(
   return signals;
 }
 
-/** `config.shared` keys whose package directory contains at least one modified file. */
+/** Shared entry points whose package directory contains at least one modified file. */
 export function affectedSharedKeys(
   modifiedFiles: readonly string[],
   dirs: Map<string, string>,

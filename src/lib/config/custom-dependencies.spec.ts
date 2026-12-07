@@ -5,6 +5,7 @@ import { withNativeFederation } from './with-native-federation.js';
 import { fromPackageJson } from './from-package-json.js';
 import { MIGRATION_GUIDE } from './migration-guide.js';
 import { logger } from '../utils/logger.js';
+import { flattened } from './__test-helpers__/shared-packages.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import type {
@@ -22,10 +23,12 @@ const workspace = (dependencies: Record<string, string> = {}): MemoryIo =>
   createMemoryIo().setFile(path.join(WS, 'package.json'), JSON.stringify({ dependencies }));
 
 const resolve = (shared: FederationConfig['shared'], io = workspace()) =>
-  resolveSharedConfig(
-    { io, repo: createPackageJsonRepository(io) },
-    withNativeFederation({ shared }),
-    WS
+  flattened(
+    resolveSharedConfig(
+      { io, repo: createPackageJsonRepository(io) },
+      withNativeFederation({ shared }),
+      WS
+    )
   );
 
 const custom = (entries: Record<string, unknown>) =>
@@ -38,7 +41,6 @@ describe('a custom entry', () => {
       strictVersion: true,
       requiredVersion: '~1.4.0',
       version: '1.4.2',
-      includeSecondaries: undefined,
       packageInfo: {
         entryPoint: path.join(WS, 'vendor/my-lib/index.js'),
         version: '1.4.2',

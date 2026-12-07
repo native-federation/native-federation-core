@@ -2,7 +2,6 @@ export type {
   AutoRequiredOptions,
   CustomDependencyConfig,
   DependencyConfig,
-  IncludeSecondariesOptions,
   PackagesConfig,
   SharedDependenciesConfig,
 } from './dependency-config.contract.js';

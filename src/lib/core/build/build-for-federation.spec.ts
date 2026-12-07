@@ -15,6 +15,8 @@ import type * as validation from '../output/validate-bare-imports.js';
 import type * as outputValidation from '../output/validate-output-files.js';
 import type { SharedBundleResult } from './bundle-shared.js';
 
+import { clustered } from '../../config/__test-helpers__/shared-packages.js';
+
 // Isolate the assembly logic in buildForFederation: no real FS writes, no build adapter.
 vi.mock('../output/write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));
 vi.mock('../output/write-import-map.js', () => ({ writeImportMapCore: vi.fn() }));
@@ -78,11 +80,19 @@ function flat(
   };
 }
 
+// Declares the packages seededShared() records, so remoteEntry.json assembly knows their package.
 function makeConfig(): NormalizedFederationConfig {
   return {
     name: 'app',
     exposes: {},
-    shared: {},
+    // remoteEntry.json groups each built entry point under the package the config lists it in.
+    shared: clustered({
+      '@angular/common': {},
+      '@angular/common/http': {},
+      tslib: {},
+      rxjs: {},
+      react: {},
+    }),
     sharedMappings: {},
     skip: prepareSkipList([]),
     chunks: false,

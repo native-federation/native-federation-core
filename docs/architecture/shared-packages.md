@@ -9,8 +9,9 @@
   array) or a hand-written map of package name to config. `withNativeFederation` calls `.get()` on
   a builder and reads nothing; normalize reads the `package.json` files when the build starts. A
   package map directly in `shared`, a `fromPackageJson()` result nested in `packages` and a
-  recorded call core does not know throw. `shareAll()`, `share()`, `.filter()` and a `packageInfo`
-  field throw, naming their v5 form and the migration guide.
+  recorded call core does not know throw. `shareAll()`, `share()`, `.filter()`, a `packageInfo`
+  field, an `includeSecondaries` field and a subpath key throw, naming their v5 form and the
+  migration guide.
 - `custom` maps a key to one file with no package around it: `entryPoint` (resolved from the
   workspace root) and `version` (an exact semver version, not `'auto'`) are required, `esm` and
   `prune` optional, plus the package config fields. It is never looked up in `node_modules`, starts from the defaults table and publishes `~`
@@ -28,8 +29,8 @@
   range and none set, `'auto'` takes `~` on its own version, floored, with one warning per package
   naming `requiredVersion`; `{ range }` applies to the version itself, without a warning; a
   version-less `package.json` throws unless `version` is set. A hand-written key is shared as
-  written (D26, D24) until sharing/05 and (b): `'auto'` is published as is, with no warning and no
-  secondaries. In `.patch()` or the base cfg it throws: it would point every package the call names
+  written (D26) until sharing/05: `'auto'` is published as is, with no warning. In `.patch()` or
+  the base cfg it throws: it would point every package the call names
   at one file. A package outside every `node_modules`, placed or linked, is watched and keyed on its
   content.
 - A reached `custom` entry is walked from its `entryPoint`. One nothing reaches is pruned, unless it
@@ -44,11 +45,15 @@
   `vanilla-native-federation`): they load before the import map. An `.override` adds one back
   without a word. Core has no other skip list; the walk leaves out what nothing imports.
 - `.skip()` and the top-level `skip` take package names; a RegExp or a function throws, naming the
-  migration guide.
+  migration guide. A package the top-level `skip` names is dropped before its entry points are
+  listed, its record and secondaries included, so its `include` is not checked.
 - A name in `.only`, `.patch` or `.override`, and a hand-written key, must match a dependency of a
   source `package.json` (the `projectPath` folders; the workspace root for a hand-written map), or
-  normalize throws. A subpath name matches through its package. `.skip` is never checked:
-  removing what is absent is what it asks for. Nothing is checked against what earlier calls left.
+  normalize throws. `.skip` is never checked: removing what is absent is what it asks for.
+  Nothing is checked against what earlier calls left.
+- A call and a key name whole packages. A subpath in `.only`, `.skip` or `.patch`, and a subpath
+  key in `.override` or a hand-written map, throws, naming `secondaries.include` or `exclude` on
+  its package (D24).
 - Without `shared` nothing is shared, with an info line. A `shared` that selects nothing, `{}`
   included, warns once.
 - `fromPackageJson(cfg, projectPath)` takes one folder or several; a dependency takes its range
@@ -63,15 +68,16 @@
   in `remoteEntry.json` (`$version: 'v5'`), with each entry point's file under `entries`. Shared
   mappings are published the same way. The record lists in `chunks` every chunk its entry points
   reach (see [Chunks](chunks.md)), whichever shared bundles they are built in.
-- Config is per package, like an npm package, not per entry point. `requiredVersion`,
-  `singleton`, `strictVersion`, `version`, `build`, `pool`, `chunks`, `shareScope` and `preload`
-  come from the package's main entry, else from its first listed entry point. They are aligned
-  once, when the config is normalized, before anything picks a bundle. An entry point that leaves a
-  field unset inherits it; one that sets it differently builds, with one warning per package naming
-  the ignored fields. When the main entry sets no `version`, a `version` on another entry point is
-  dropped without being named: one that `.override()` stamps on an `'auto'` entry cannot be told from
-  one written by hand. Pin a version on the main entry. `platform` is not package config: an entry
-  point keeps its own.
+- Config is per package, like an npm package, not per entry point. A shared package is one key,
+  and every entry point listed or reached under it takes its config, `platform` included: a
+  subpath key with a config of its own throws (D24). An entry point that only runs on Node is
+  left out with `exclude`. Normalize holds `shared` by package, as it holds mappings: one record
+  per selected package with its config, `platform`, `packageJson`, `secondaries` and a custom
+  entry's file, its entry points under `entryPoints` with only what may differ per entry point
+  (`prune: false`). A package `exclude` leaves without an entry point keeps its record, and so
+  does a reached package the prune publishes nothing of. A custom key is a package of its own,
+  named by its key, also when it reads like a subpath of an npm name: it is not an entry point of
+  that package.
 - Only a `.package()` declaration groups mappings into one package; every other mapping is a
   package of its own (see [Mapping packages](mapping-packages.md)).
 - The version each entry point reads from its own `package.json` is a fact about the record, not
@@ -80,8 +86,7 @@
   build order.
 - Only packages of one pool can disagree on `chunks`; the first one listed wins, with a warning.
 - It has one version for all its entry points: the installed one, unless the config pins a
-  version. The declared range is a last resort, with a warning. A vendored copy of an installed
-  package pins its version, or it is published as the installed one.
+  version. The declared range is a last resort, with a warning.
 - Every input form starts from one defaults table: `singleton: true`, `strictVersion: true`,
   `requiredVersion: 'auto'`. The base cfg of `fromPackageJson()` fills on top of it for every
   dependency; an `.override` and a hand-written key each start from the table alone. A field set
@@ -97,13 +102,40 @@
   touches another package whose name starts with it.
 - Which file an entry point bundles follows the package's `exports` and its `platform`: see
   [Package resolution](package-resolution.md).
-- Secondary entry points core expands from a shared package inherit its settings.
-- With `ignoreUnusedDeps` (the default), only the entry points the build reaches are published.
-  A shared package nothing reaches is dropped; `keepAll` keeps every entry point of one that is
-  still reached.
+- `secondaries: { prune, glob, include, exclude }` on a package says which of its entry points are
+  published; paths are relative to the package, written without `./` (a leading `./` is
+  stripped, `'./'` is `'.'`, the main entry), and `*` matches any characters, `/` included.
+  Normalize lists the main entry, every explicit `exports` key whose target is a script, and with
+  `glob: true` the script files under each wildcard export, for the condition the package's
+  platform picks, sorted. A package without `exports` lists only its main entry; nothing crawls
+  its folder (D7). An `include` path is listed too: an exact one must resolve as Node resolves the
+  import (an explicit key, or a wildcard export whose target file exists), else normalize throws;
+  a pattern matches the listed keys, and reaches into a wildcard export only when its text before
+  the `*` starts with that export's prefix (`'locales/*'` under `"./locales/*"`, never `'*'`). A
+  pattern that matches nothing is a verbose note. `exclude` always wins and is never an error.
+  An `include` on a package that is not installed throws. Every listed entry point takes its
+  package's config. `.patch` merges `secondaries` deeply: `prune` and `glob` replace, `include`
+  and `exclude` union, the base cfg's value included. `secondaries` is a plain object with no keys
+  but those four, `prune` and `glob` booleans, `include` and `exclude` arrays of strings; anything
+  else throws, naming the package.
+- With `ignoreUnusedDeps` (the default), the walk decides what is published. A reached entry
+  point is published unless excluded, listed or not (a subpath under a wildcard export, or of a
+  package without `exports`, D21); an `include`d one is published unreached; with
+  `prune: false` every listed entry point of a reached package is published. A package nothing
+  reaches is dropped. Each entry point published unreached is a starting point of the walk, so
+  what it imports is shared too; it does not count as reached itself, so an `include` never makes
+  `prune: false` publish the rest of a package nothing else reaches.
+- A reached entry point that is not published is recorded on `FederationCache.unpublished`,
+  outside every hash, with the first file or package folder that imports it and one reason:
+  `excluded` (a `secondaries.exclude` forbids it), `unexported` (the package's `exports` does not
+  export it) or `unresolved` (nothing resolves it, such as a reached package that is not
+  installed, or the main entry `prune: false` would publish for it). It stays bare, and the
+  bare-import check names the reason and the importer: `bareImports` lists every shared package by
+  its name, which covers its subpaths, also when its main entry is not published or `exclude`
+  leaves it no entry point (D48).
 - The import scan starts from the exposed modules and every file in the adapter's `entryPoints`,
   together; a starting file that does not exist throws, naming `entryPoints` when it comes from
-  there. With neither, the scan throws.
+  there, also when nothing is shared or `ignoreUnusedDeps` is off. With neither, the scan throws.
 - The import scan walks the navigator's value imports from those files, and from each package it
   reaches. A bare import resolves as the build's tsconfig resolves it (`baseUrl`, package.json
   `imports`), with the alias file's `paths`. One that resolves into an installed package, or not
@@ -165,6 +197,9 @@
   name, version lookup and secondaries, so a reached one was never walked and a vendored package
   lost its `exports`. A bare file is a `custom` entry; a package outside `node_modules` keeps its
   package.json through `packageJson`.
+- Pinning the version of a vendored copy of an installed package, else publishing it as the
+  installed one (4.x): a vendored copy is placed with `packageJson`, keeps its own `exports` and
+  secondaries, and is read for its own version.
 - Taking the version from the declared range in `package.json`: a range does not name the bytes,
   so an upgrade would keep serving old files under the old version.
 - One record per entry point (`features.denseExternals: false`, the 4.x default): a host could
@@ -172,10 +207,23 @@
 - Splitting entry points with different config into records that share a `packageName` (4.x dense
   records): the runtime serves the package as one unit, so the split records only looked
   independent.
+- A normalized config per entry point, aligned to its package's afterwards with a warning: every
+  reader inferred the package from the specifier, and once subpath keys throw (D24) only two
+  custom keys under one package name could still differ.
+- Grouping custom keys under the npm name their key spells: the package fields of every key but
+  one were dropped silently, though a custom key is no entry point of that package.
 - Preloading a package once any of its entry points sets `preload` (4.x): a second rule for one
   field, where the package config already says which entry point decides.
 - Counting type imports (4.x) and `/// <reference>` directives: a package or mapping reached only
   through them is published and never loaded.
+- `includeSecondaries` (4.x): `true`, `false` or `{ skip, resolveGlob, keepAll }` meant four
+  things, and `false` bundled a reached secondary into its importer, splitting a shared package.
+  `secondaries` states what a package publishes once; a reached entry point is published or
+  forbidden with `exclude`.
+- Crawling a package without `exports` for folders with a `package.json` (4.x, D7): it published
+  folders Node never resolves as entry points and read the disk on every normalize.
+- A subpath key with a config of its own (4.x, D24): config is per package, so an entry point is
+  chosen with its package's `secondaries`.
 - Scanning the adapter's `entryPoints` only when nothing is exposed (4.x): in a remote that also
   exposes modules, a package only the app's own entry imports was pruned and bundled into it
   instead of shared.
@@ -189,8 +237,11 @@
   [Published imports](published-imports.md)). So is a runtime import a navigator labels a type.
 - An import that resolves to a `.d.ts` with no script beside it, and none its package.json names
   for it, is not followed: a package only that script imports is not marked used and is bundled
-  into the importer, without a message. Set `features.ignoreUnusedDeps: false` to publish it
-  anyway.
+  into the importer, without a message. Publish it anyway with `secondaries: { include: ['.'] }`
+  on it, or `prune: false` for every entry point of a reached package.
+- `prune: false` on a package with an entry point only Node can load (a `server` or `testing`
+  entry that imports a Node built-in or an uninstalled optional peer) fails in the bundler. Leave
+  that entry point out with `secondaries.exclude`.
 - A tsconfig `paths` alias that points a package name into `node_modules` reads as a workspace
   file when the install is hoisted, so the package is not marked used; with a linked install
   (pnpm) the resolved file lies outside the alias target and the package is marked used, as on
@@ -201,19 +252,23 @@
 
 Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/from-package-json.spec.ts`, `src/lib/config/resolve-shared.spec.ts`,
-`src/lib/config/package-config.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
+`src/lib/config/package-config.spec.ts`, `src/lib/config/shared-entries.spec.ts`,
+`src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/assemble-federation-info.spec.ts`,
-`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/select-packages.spec.ts`,
+`src/lib/config/package-secondaries.spec.ts`,
+`src/lib/config/discovery/published-packages.spec.ts`, `src/lib/config/select-packages.spec.ts`,
 `src/lib/config/custom-dependencies.spec.ts`, `src/lib/config/placed-packages.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D12, D13, D18, D27, D39, D41,
-D42, D43, D44, D45)
+`src/lib/core/output/validate-bare-imports.spec.ts`,
+`src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D7, D12, D13, D18, D21, D24,
+D27, D39, D41, D42, D43, D44, D45, D47, D48)
 Issues: core#104, core#120, core#169, core#233, core#234
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
-an entry point set apart warns instead of splitting the record. Import scan: adapter `entryPoints`
+an entry point set apart warns instead of splitting the record → 5.0 a subpath key throws, and a
+custom key is a package of its own. Import scan: adapter `entryPoints`
 only without exposes, type imports counted → 5.0 exposes and `entryPoints` together, value imports
 only → 5.0 the walk stops at externals; a shared key an external matches is dropped with a
 warning. Declaration: `shareAll()`/`share()`/`fromPackageJson().get()` read package.json files while
@@ -230,6 +285,12 @@ unknown `.only` name was silent and an unknown `.patch` name warned, a hand-writ
 one defaults table, and a missing `shared` shares nothing. `packageInfo` on a shared key
 replaced resolution for that key, and a reached one was never walked → 5.0 `custom`, a file with
 no package around it, walked when reached; `packageJson` places a package outside
-`node_modules`
+`node_modules`. Secondaries: `includeSecondaries` with four meanings, a folder crawl for a package
+without `exports`, wildcard exports listed only with `resolveGlob`, a subpath key with its own
+config, and `false` bundling a reached secondary into its importer (D6, D7, D21, D24) → 5.0
+`secondaries: { prune, glob, include, exclude }`, merged deeply by `.patch`; a reached entry
+point is published or recorded as unpublished with its reason. Normalized `shared`: a config per
+entry point, aligned to its package's with a warning → 5.0 one record per package, its entry points
+under `entryPoints`
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)
