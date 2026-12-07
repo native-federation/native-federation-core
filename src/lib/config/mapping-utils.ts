@@ -133,9 +133,9 @@ export function mappingCollector(keyOrder: readonly string[]): MappingCollector 
 }
 
 /**
- * Sole owner of the mapping defaults. `includeSecondaries` collapses to a boolean the same way
- * `normalizeShared` does it, so both halves of `removeUnusedDeps` read one flag; `resolveGlob`
- * is lifted out because it steers wildcard expansion, not secondary entry points.
+ * Sole owner of the mapping defaults. `includeSecondaries` collapses to the one flag
+ * `pruneMappings` reads; `resolveGlob` is lifted out because it steers wildcard expansion, not
+ * secondary entry points.
  */
 export function normalizeMappingConfig(
   cfg: MappingConfigInput,
