@@ -1247,7 +1247,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
             packageInfo: { entryPoint: 'foo/locale.js', esm: true },
           },
         },
-        '/ws',
+        { sources: new Map(), fallback: '/ws' },
         DEFAULT_SKIP_LIST,
         repoAtVersion('2.3.4')
       )['foo']!;

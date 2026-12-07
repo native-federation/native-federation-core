@@ -1,13 +1,47 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import semver from 'semver';
-import { fromPackageJson, shareAllCore, shareCore } from './share-utils.js';
+import {
+  fromPackageJson,
+  projectLookup,
+  shareAllCore,
+  type DependencyLookup,
+} from './share-utils.js';
+import { readDependencySources } from './dependency-sources.js';
 import { DEFAULT_SKIP_LIST } from './default-skip-list.js';
 import { logger } from '../utils/logger.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { useWorkspace } from './configuration-context.js';
-import type { ShareAllExternalsOptions } from '../domain/config/dependency-config.contract.js';
+import type {
+  ShareAllExternalsOptions,
+  ShareExternalsOptions,
+} from '../domain/config/dependency-config.contract.js';
+import type { SkipList } from '../domain/config/skip-list.contract.js';
+import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
+import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
+
+// What normalize hands shareAllCore for one projectPath folder.
+const lookupAt = (repo: PackageJsonRepository, project: string): DependencyLookup => ({
+  sources: readDependencySources(repo, [project]),
+  fallback: project,
+});
+
+// These rows run the override path share() shares with fromPackageJson().override().
+const shareCore = (
+  io: FileReaderPort & GlobPort,
+  objects: ShareExternalsOptions,
+  project: string,
+  skipList: SkipList,
+  repo: PackageJsonRepository
+) =>
+  shareAllCore(
+    io,
+    {},
+    { skipList, filter: Object.keys(objects), overrides: objects },
+    lookupAt(repo, project),
+    repo
+  );
 
 describe('shareCore (end-to-end via injected repository)', () => {
   const PROJECT = path.resolve('/ws/app');
@@ -282,12 +316,12 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
       io,
       { singleton: true, includeSecondaries: false },
       {
-        projectPath: PROJECT,
         skipList: ['skipme'],
         overrides: {
           overridden: { singleton: false, requiredVersion: '~3.1.0', includeSecondaries: false },
         },
       },
+      lookupAt(repo, PROJECT),
       repo
     );
 
@@ -308,7 +342,8 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
     const result = shareAllCore(
       io,
       { singleton: true, includeSecondaries: false },
-      { projectPath: PROJECT, filter: ['@org/*', 'rxjs'] },
+      { filter: ['@org/*', 'rxjs'] },
+      lookupAt(repo, PROJECT),
       repo
     );
 
@@ -337,10 +372,8 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
     const result = shareAllCore(
       io,
       { singleton: true, includeSecondaries: false },
-      {
-        projectPath: 'packages/app',
-        overrides: { '@not/exist': { singleton: true, strictVersion: false } },
-      },
+      { overrides: { '@not/exist': { singleton: true, strictVersion: false } } },
+      projectLookup(io, 'packages/app', repo),
       repo
     );
 
@@ -366,12 +399,12 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
       io,
       { singleton: true, includeSecondaries: false },
       {
-        projectPath: PROJECT,
         filter: ['mylib'],
         overrides: {
           overridden: { singleton: false, requiredVersion: '~3.1.0', includeSecondaries: false },
         },
       },
+      lookupAt(repo, PROJECT),
       repo
     );
 
@@ -390,10 +423,10 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
       io,
       { singleton: true, includeSecondaries: false },
       {
-        projectPath: PROJECT,
         filter: ['mylib'],
         patches: [{ patterns: ['other'], cfg: { singleton: false } }],
       },
+      lookupAt(repo, PROJECT),
       repo
     );
 
@@ -413,9 +446,9 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
       io,
       { singleton: true, includeSecondaries: false },
       {
-        projectPath: PROJECT,
         patches: [{ patterns: ['mylib'], cfg: { singleton: false, strictVersion: true } }],
       },
+      lookupAt(repo, PROJECT),
       repo
     );
 
@@ -438,7 +471,8 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
     const result = shareAllCore(
       io,
       { singleton: true, includeSecondaries: false },
-      { projectPath: PROJECT, patches: [{ patterns: ['@angular/*'], cfg: { pool: 'ng-core' } }] },
+      { patches: [{ patterns: ['@angular/*'], cfg: { pool: 'ng-core' } }] },
+      lookupAt(repo, PROJECT),
       repo
     );
 
@@ -458,12 +492,12 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
       io,
       { singleton: true, includeSecondaries: false },
       {
-        projectPath: PROJECT,
         patches: [
           { patterns: ['@angular/*'], cfg: { pool: 'ng-core', strictVersion: true } },
           { patterns: ['@angular/core'], cfg: { strictVersion: false } },
         ],
       },
+      lookupAt(repo, PROJECT),
       repo
     );
 
@@ -483,7 +517,8 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
     shareAllCore(
       io,
       { singleton: true, includeSecondaries: false },
-      { projectPath: PROJECT, patches: [{ patterns: ['@angular/*'], cfg: { pool: 'ng-core' } }] },
+      { patches: [{ patterns: ['@angular/*'], cfg: { pool: 'ng-core' } }] },
+      lookupAt(repo, PROJECT),
       repo
     );
 
@@ -503,9 +538,9 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
       io,
       { singleton: true, includeSecondaries: false },
       {
-        projectPath: PROJECT,
         patches: [{ patterns: ['doesnotexist'], cfg: { singleton: false } }],
       },
+      lookupAt(repo, PROJECT),
       repo
     );
 
@@ -526,12 +561,12 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
       io,
       { singleton: true, includeSecondaries: false },
       {
-        projectPath: PROJECT,
         overrides: {
           overridden: { singleton: false, requiredVersion: '~3.1.0', includeSecondaries: false },
         },
         patches: [{ patterns: ['overridden'], cfg: { singleton: true } }],
       },
+      lookupAt(repo, PROJECT),
       repo
     );
 
@@ -567,7 +602,8 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
       const result = shareAllCore(
         io,
         { singleton: true, includeSecondaries: false },
-        { projectPath: PROJECT, overrides: reactOverride },
+        { overrides: reactOverride },
+        lookupAt(repo, PROJECT),
         repo
       );
 
@@ -588,9 +624,9 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
         io,
         { singleton: true, includeSecondaries: false },
         {
-          projectPath: PROJECT,
           overrides: { '@scope/pkg': { singleton: false, includeSecondaries: false } },
         },
+        lookupAt(repo, PROJECT),
         repo
       );
 
@@ -606,10 +642,10 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
         io,
         { singleton: true, includeSecondaries: false },
         {
-          projectPath: PROJECT,
           overrides: reactOverride,
           patches: [{ patterns: ['react-dom'], cfg: { strictVersion: true } }],
         },
+        lookupAt(repo, PROJECT),
         repo
       );
 
@@ -626,10 +662,10 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
         io,
         { singleton: true, includeSecondaries: false },
         {
-          projectPath: PROJECT,
           overrides: reactOverride,
           patches: [{ patterns: ['react-foo'], cfg: { strictVersion: true } }],
         },
+        lookupAt(repo, PROJECT),
         repo
       );
 
@@ -687,12 +723,14 @@ describe('a relative projectPath', () => {
         JSON.stringify({ dependencies: { wrong: '1' } })
       );
     useWorkspace(WS, io);
+    const repo = createPackageJsonRepository(io);
 
     const result = shareAllCore(
       io,
       { singleton: true, includeSecondaries: false },
-      { projectPath: 'apps/shell' },
-      createPackageJsonRepository(io)
+      {},
+      projectLookup(io, 'apps/shell', repo),
+      repo
     );
 
     expect(Object.keys(result!)).toEqual(['mylib']);
@@ -706,13 +744,15 @@ describe('a relative projectPath', () => {
     const io = createMemoryIo()
       .setFile(path.resolve('../package.json'), '{}')
       .setFile(path.resolve('node_modules/react/package.json'), '{}');
+    const repo = createPackageJsonRepository(io);
+    const react = { singleton: true, requiredVersion: '^19.0.0' };
 
-    const result = shareCore(
+    const result = shareAllCore(
       io,
-      { react: { singleton: true, requiredVersion: '^19.0.0' } },
-      '..',
-      [],
-      createPackageJsonRepository(io)
+      {},
+      { skipList: [], filter: ['react'], overrides: { react } },
+      projectLookup(io, '..', repo),
+      repo
     );
 
     expect(Object.keys(result)).toEqual(['react']);
@@ -768,7 +808,8 @@ describe('a declared value that is not a semver range', () => {
     return shareAllCore(
       io,
       { singleton: true, includeSecondaries: false, requiredVersion },
-      { projectPath: PROJECT },
+      {},
+      lookupAt(repo, PROJECT),
       repo
     )!;
   };
