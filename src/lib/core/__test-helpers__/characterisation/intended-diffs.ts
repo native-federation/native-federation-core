@@ -136,6 +136,12 @@ export const INTENDED_DIFFS = {
     was: "a declared package's version and entry were read from the adapter's `packageJson` folder, while the walk opened the install the workspace root sees (bundle-shared.ts, get-used-dependencies.ts findInstalledPackage); each package now has one package.json, resolved in normalize",
     rows: ['M6'],
   },
+  D44: {
+    was: 'two `.only` calls union (share-utils.ts shareAllCore, the `filter` list)',
+  },
+  D45: {
+    was: 'a `.patch` name that matches no dependency warns and an unknown `.only` name is silent (share-utils.ts applyPatches, shareAllCore)',
+  },
 } satisfies Record<string, IntendedDiff>;
 
 export type IntendedDiffId = keyof typeof INTENDED_DIFFS;

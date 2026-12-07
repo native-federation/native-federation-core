@@ -101,32 +101,6 @@ exports[`characterisation: config forms > C3: a wildcard export 1`] = `
 }
 `;
 
-exports[`characterisation: config forms > C4: every DEFAULT_SKIP_LIST entry 1`] = `
-{
-  "bundles": {
-    "browser-shared": {
-      "chunks": true,
-      "externals": [
-        "tslib",
-      ],
-      "platform": "browser",
-    },
-  },
-  "mappings": {},
-  "shared": {
-    "tslib": {
-      "bundle": "browser-shared",
-      "entry": "node_modules/tslib/index.js",
-      "requiredVersion": "^1.0.0",
-      "singleton": true,
-      "strictVersion": true,
-      "version": "1.0.0",
-    },
-  },
-  "warnings": [],
-}
-`;
-
 exports[`characterisation: config forms > C5: two installed copies of one package record the hoisted one 1`] = `
 {
   "bundles": {
