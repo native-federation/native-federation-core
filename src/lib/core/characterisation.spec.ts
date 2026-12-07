@@ -36,17 +36,10 @@ afterAll(() => {
 });
 
 // Each row gets a folder of its own, so no lookup cache can carry one row's packages into another.
+// It stays empty: the files live in the harness's memory io.
 function characterise(row: Row) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nf-characterisation-')));
   workspaces.push(root);
-  for (const [file, content] of Object.entries(row.files)) {
-    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
-    fs.writeFileSync(path.join(root, file), content);
-  }
-  for (const [link, target] of Object.entries(row.links ?? {})) {
-    fs.mkdirSync(path.dirname(path.join(root, link)), { recursive: true });
-    fs.symlinkSync(path.join(root, target), path.join(root, link), 'junction');
-  }
   return characteriseAt(row, root);
 }
 
