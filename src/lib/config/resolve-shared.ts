@@ -6,17 +6,16 @@ import type {
   NormalizedDependencyConfig,
   NormalizedSharedDependenciesConfig,
   PackagesConfig,
-  PackagesOp,
   RecordedPackages,
   SharedDependenciesConfig,
-  ShareExternalsOptions,
 } from '../domain/config/dependency-config.contract.js';
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
-import type { PreparedSkipList, SkipList } from '../domain/config/skip-list.contract.js';
-import { DEFAULT_SKIP_LIST, isInSkipList } from './default-skip-list.js';
+import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
+import { isInSkipList, prepareSkipList } from './default-skip-list.js';
 import { fromPackageJson } from './from-package-json.js';
 import { readDependencySources } from './dependency-sources.js';
-import { folderOf, shareAllCore, type DependencyLookup, type SharedPatch } from './share-utils.js';
+import { folderOf, sharePackages, type DependencyLookup } from './share-utils.js';
+import { selectPackages } from './select-packages.js';
 import { findPackageJson } from './project-paths.js';
 import { removedInV5 } from './migration-guide.js';
 import { alignToPackages, warnIgnoredPackageConfig } from './package-config.js';
@@ -112,7 +111,6 @@ function readPackages(
     return { record: packages, lookup: { sources: new Map(), fallback: workspaceRoot } };
   }
 
-  const calls = replay(packages.ops);
   const folders = packages.projectPaths.map(projectPath => ({
     projectPath,
     folder: toDiskCaseCore(io, path.resolve(workspaceRoot, projectPath)),
@@ -121,39 +119,12 @@ function readPackages(
     sources: readDependencySources(repo, folders),
     fallback: path.dirname(findPackageJson(io, folders[0]?.folder ?? workspaceRoot)),
   };
-  return { record: shareAllCore(io, packages.base, calls, lookup, repo), lookup };
-}
-
-// The calls as 4.x applied them: `.only` calls union, and an override replaces a package outright.
-function replay(ops: readonly PackagesOp[]) {
-  const skipList: SkipList = [...DEFAULT_SKIP_LIST];
-  const only: string[] = [];
-  const patches: SharedPatch[] = [];
-  let overrides: ShareExternalsOptions = {};
-
-  for (const op of ops) {
-    switch (op.kind) {
-      case 'only':
-        only.push(...op.names);
-        break;
-      case 'skip':
-        skipList.push(...op.names);
-        break;
-      case 'patch':
-        patches.push({ patterns: op.names, cfg: op.cfg });
-        break;
-      case 'override':
-        overrides = { ...overrides, ...op.packages };
-        break;
-      default:
-        throw new Error(
-          `shared.packages records a call this core does not know, ` +
-            `'${String((op as { kind?: unknown }).kind)}'. Another core copy behind ` +
-            `@softarc/native-federation/config is the likely cause.`
-        );
-    }
-  }
-  return { skipList, overrides, patches, ...(only.length > 0 && { filter: only }) };
+  const selected = selectPackages(packages, lookup.sources.keys());
+  const skipped = packages.ops.flatMap(op => (op.kind === 'skip' ? op.names : []));
+  return {
+    record: sharePackages(io, selected, lookup, prepareSkipList(skipped), repo),
+    lookup,
+  };
 }
 
 // Each package's own package.json, looked up once from the folder that declares it.

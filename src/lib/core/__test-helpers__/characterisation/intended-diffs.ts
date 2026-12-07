@@ -23,10 +23,10 @@ export const INTENDED_DIFFS = {
     was: 'adapter `entryPoints` scanned only without exposes (get-used-dependencies.ts getUsedDependenciesFactoryCore)',
   },
   D5: {
-    was: 'overrides bypass filter and skip (share-utils.ts shareAllCore)',
+    was: 'an override is shared whatever a later `.skip` or `.only` says (share-utils.ts shareAllCore); a `.skip` before it never removed it, and still does not',
   },
   D6: {
-    was: 'patches merge shallow; a patch on an overridden key is ignored (share-utils.ts applyPatches)',
+    was: 'a patch on an overridden key is ignored, whatever the call order (share-utils.ts applyPatches; a2 applies calls in order); patches merge shallow (the deep merge of `secondaries` is (b)\'s)',
   },
   D7: {
     was: 'secondaries of a package without `exports` crawled by readDir (secondaries.ts _findSecondaries)',
@@ -50,8 +50,8 @@ export const INTENDED_DIFFS = {
     was: "`build` default `'default'` (one shared bundle)",
   },
   D13: {
-    was: '`DEFAULT_SKIP_LIST`, a top-level `skip` and RegExp/function skip entries each drop matching keys (default-skip-list.ts, with-native-federation.ts)',
-    rows: ['R6', 'C4'],
+    was: '`DEFAULT_SKIP_LIST` and RegExp/function skip entries each drop matching keys (default-skip-list.ts)',
+    rows: ['C4'],
   },
   D14: {
     was: 'mapping config: first matching pattern wins (mapping-utils.ts resolveMappingConfig); npm-style name is the package',
@@ -141,6 +141,10 @@ export const INTENDED_DIFFS = {
   },
   D45: {
     was: 'a `.patch` name that matches no dependency warns and an unknown `.only` name is silent (share-utils.ts applyPatches, shareAllCore)',
+  },
+  D46: {
+    was: 'a top-level `skip` drops matching shared keys and mappings (resolve-shared.ts normalizeShared, mapping-utils.ts withoutSkippedMappings)',
+    rows: ['R6'],
   },
 } satisfies Record<string, IntendedDiff>;
 

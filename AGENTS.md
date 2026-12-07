@@ -179,11 +179,11 @@ export default withNativeFederation({
   `chunks` only applies together with a `build`; `build: 'pool'` builds the packages of one `pool`
   label in one bundle, so unshared code they share is split out once. A mapping gets its own
   bundle with `build: 'separate'` or `'package'`.
-- **`.only(patterns)`** narrows either builder's selection; calls of it union. On
-  `mappingsFromWorkspace()` `.filter()` is the same method; on `fromPackageJson()` it throws,
-  naming `.only`.
-- **`fromPackageJson(...).patch()`** merges field by field in call order;
-  **`mappingsFromWorkspace().patch()`** emits first-match-wins entries.
+- **`fromPackageJson(...)`** calls apply in the order written: `.only(names)` narrows, `.skip`
+  removes, `.patch` merges field by field, `.override` starts the package over and adds it. The
+  runtime packages are an implicit first `.skip`. `.filter()` throws, naming `.only`.
+- **`mappingsFromWorkspace()`**: `.only(patterns)` narrows, and `.filter()` is the same method;
+  calls of both union. `.patch()` emits first-match-wins entries.
 - **`preload`**: on a shared package, asks the runtime to fetch it, with the `initial` chunks its
   record lists, once the import map is in place, before anything imports it.
 - **`externals`**: specifiers left bare and never published; something else provides them. The walk

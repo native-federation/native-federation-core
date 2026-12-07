@@ -1294,7 +1294,7 @@ describe('adapter externals', () => {
     tempDirs.push(workspaceRoot);
     const disk = {
       ...makeConfig({ externals }),
-      skip: { strings: [], functions: [], regexps: [] },
+      skip: { strings: [] },
     };
     fs.writeFileSync(
       path.join(workspaceRoot, 'federation.config.mjs'),

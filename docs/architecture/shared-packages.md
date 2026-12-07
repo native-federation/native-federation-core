@@ -7,10 +7,21 @@
 - `shared` is plain data: `{ packages, custom }`, both optional, no other key. `packages` is the
   chain `fromPackageJson()` records (`{ base, ops, projectPaths }`, told apart by `ops` being an
   array) or a hand-written map of package name to config. `withNativeFederation` calls `.get()` on
-  a builder and reads nothing; normalize reads the `package.json` files when the build starts,
-  applying the recorded calls as 4.x did. A package map directly in `shared`, a `fromPackageJson()`
-  result nested in `packages`, a recorded call core does not know and `custom` entries throw.
-  `shareAll()`, `share()` and `.filter()` throw, naming their v5 form and the migration guide.
+  a builder and reads nothing; normalize reads the `package.json` files when the build starts. A
+  package map directly in `shared`, a `fromPackageJson()` result nested in `packages`, a recorded
+  call core does not know and `custom` entries throw. `shareAll()`, `share()` and `.filter()` throw,
+  naming their v5 form and the migration guide.
+- The recorded calls apply in the order written, each to what the calls before it left: `.only`
+  keeps the matching packages, `.skip` removes them, `.patch` merges into their config, and
+  `.override` replaces a package's config and adds it if it is missing. `.only` and `.patch` never
+  add; a name an earlier call removed is a silent no-op for them. `.only`, `.skip` and `.patch`
+  match a name as `matchesName` does: the name, what sits under it at `/`, and one `*`.
+- The chain starts from every dependency but the runtime packages (`es-module-shims`,
+  `@softarc/native-federation-orchestrator`, `@softarc/native-federation-runtime`,
+  `vanilla-native-federation`): they load before the import map. An `.override` adds one back
+  without a word. Core has no other skip list; the walk leaves out what nothing imports.
+- `.skip()` and the top-level `skip` take package names; a RegExp or a function throws, naming the
+  migration guide.
 - `fromPackageJson(cfg, projectPath)` takes one folder or several; a dependency takes its range
   from the first folder whose `package.json` declares it, with a warning when a later one declares
   another. A listed folder without a `package.json` throws, naming the `projectPath` and the file.
@@ -112,6 +123,13 @@
 - Merging a passed base into the `fromPackageJson()` default: every existing config that leaves out
   `strictVersion` or `build` would silently switch to strict versions and per-package bundles, and
   `build` has no value that turns it back off.
+- Selection independent of call order (4.x): `.only` calls unioned and an override bypassed every
+  filter and skip, so no later call could take back an earlier one, and a patch on an overridden
+  package was dropped with a warning.
+- A default skip list in core (`DEFAULT_SKIP_LIST`, with RegExp and function entries): it had to
+  guess which packages an app never loads, one entry (`'tslib/'`) never matched, and a user could
+  not undo it. The walk leaves out what nothing imports; only the runtime packages, which must load
+  before the import map, stay out by default.
 - Taking the version from the declared range in `package.json`: a range does not name the bytes,
   so an upgrade would keep serving old files under the old version.
 - One record per entry point (`features.denseExternals: false`, the 4.x default): a host could
@@ -148,10 +166,10 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/package-config.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/assemble-federation-info.spec.ts`,
-`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/share-utils.spec.ts`,
+`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/select-packages.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D4, D27, D39, D41, D42, D43)
+`src/lib/core/characterisation.spec.ts` (D1, D4, D5, D6, D13, D27, D39, D41, D42, D43, D44)
 Issues: core#104, core#120, core#169, core#233, core#234
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
@@ -162,6 +180,9 @@ warning. Declaration: `shareAll()`/`share()`/`fromPackageJson().get()` read pack
 the config evaluated, through a process-global config context, several spreads unioning (D27); the
 scan opened a shared package from the workspace root while its version and entry came from the
 adapter's `packageJson` folder (D43) → 5.0 `shared` is plain data read at build start, one
-`package.json` per package recorded in normalize, several folders in one `fromPackageJson()` call
+`package.json` per package recorded in normalize, several folders in one `fromPackageJson()` call. Selection: `.only` calls unioned,
+an override bypassed every filter and skip, a patch on an overridden package was ignored, and a
+default skip list with RegExp and function entries dropped build and type packages (D5, D6, D13,
+D44) → 5.0 the calls apply in the order written; only the runtime packages are left out
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)

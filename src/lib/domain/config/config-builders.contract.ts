@@ -1,10 +1,9 @@
 import type {
   DependencyConfig,
+  ExternalConfigInput,
   SharedDependenciesConfig,
-  ShareExternalsOptions,
 } from './dependency-config.contract.js';
 import type { MappingConfigInput, SharedMappingEntry } from './federation-config.contract.js';
-import type { SkipList } from './skip-list.contract.js';
 
 // `withNativeFederation` accepts a builder wherever it accepts the value `get()` returns.
 export interface ConfigBuilder<T> {
@@ -13,10 +12,10 @@ export interface ConfigBuilder<T> {
 
 // Records its calls and reads nothing; normalize reads the package.json files when the build starts.
 export interface PackageJsonDependenciesBuilder extends ConfigBuilder<SharedDependenciesConfig> {
-  only(patterns: string[]): PackageJsonDependenciesBuilder;
-  skip(externals: SkipList): PackageJsonDependenciesBuilder;
-  override(externals: ShareExternalsOptions): PackageJsonDependenciesBuilder;
-  patch(patterns: string[], cfg: Partial<DependencyConfig>): PackageJsonDependenciesBuilder;
+  only(names: string[]): PackageJsonDependenciesBuilder;
+  skip(names: string[]): PackageJsonDependenciesBuilder;
+  override(packages: Record<string, ExternalConfigInput>): PackageJsonDependenciesBuilder;
+  patch(names: string[], cfg: Partial<DependencyConfig>): PackageJsonDependenciesBuilder;
 }
 
 export interface WorkspaceMappingsBuilder extends ConfigBuilder<SharedMappingEntry[]> {

@@ -26,8 +26,8 @@
   sets `externalsCacheKey` instead of `sharedCacheKey`.
 - A removed config helper a config calls (`shareAll()`, `share()`, `fromPackageJson().filter()`)
   stays as a stub that throws, naming what replaces it and its anchor in the v5 migration guide. A
-  removed export nothing calls at config time (`inferProjectPath`) fails at link time instead; the
-  release note names it.
+  removed export that is not such a call (`inferProjectPath`, the constant `DEFAULT_SKIP_LIST`)
+  fails at link time instead; the release note names it.
 - A changed `./internal` signature fails only to compile; a JS caller's dropped argument is ignored,
   so the release note names it too: `linkedSharedDirs(config)` no longer takes `fedOptions`.
 - Provider contracts are split by direction, and the rule binds from 5.0.0; prereleases may still
@@ -49,10 +49,8 @@
 
 ## Limits
 
-- `ShareExternalsOptions`, `ShareAllExternalsOptions`, `ResolvedExternalConfig`,
-  `ResolvedSharedExternalsConfig`, `ExternalConfigInput` and the `externals` parameter of
-  `skip(externals)` and `override(externals)` keep their old names until sharing/04 removes or
-  rewrites them.
+- `.override()` takes `ExternalConfigInput`, which is not exported and keeps its 4.x name until
+  sharing/05 widens `DependencyConfig.version` and the two become one.
 - The orchestrator still imports `./internal/browser` under a `^4.8.0` range rather than `~`. The
   two helpers it takes there, `densifyExternals` and `toDenseSharedInfoFormat`, are gone from 5.0,
   where every record is dense.

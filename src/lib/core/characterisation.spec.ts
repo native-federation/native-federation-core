@@ -637,7 +637,7 @@ describe('characterisation: config forms', () => {
   });
 
   // C4: the names 4.x skipped by default. The canned scan gives src/main.ts a value edge to
-  // `@types/node`, which no real file has; the row only needs something to reach every name.
+  // `@types/node`, which no real file has, so v5 shares it here; the row guards the runtime packages.
   const skippedByDefault = (): Row => {
     const names = [
       '@softarc/native-federation',
@@ -667,10 +667,17 @@ describe('characterisation: config forms', () => {
     expect(projection.shared['tslib']).toMatchObject({ version: '1.0.0' });
   });
 
-  intended('D13', 'C4, the default skip list drops every other name', async () => {
+  intended('D13', 'C4, only the runtime packages are left out', async () => {
     const projection = projected(await characterise(skippedByDefault()));
 
-    expect(Object.keys(projection.shared)).toEqual(['tslib']);
+    expect(Object.keys(projection.shared).sort()).toEqual([
+      '@softarc/native-federation',
+      '@softarc/native-federation-core',
+      '@softarc/native-federation-esbuild',
+      '@softarc/native-federation-node',
+      '@types/node',
+      'tslib',
+    ]);
   });
 
   snapshotRow('C5', 'two installed copies of one package record the hoisted one', () => ({
@@ -947,14 +954,13 @@ describe('characterisation: selection calls', () => {
   const sharedKeys = async (outcome: Promise<Outcome>) =>
     Object.keys(projected(await outcome).shared).sort();
 
-  intended('D44', 'two .only calls union', async () => {
-    expect(await sharedKeys(three(() => fromPackageJson(AUTO).only(['a']).only(['b'])))).toEqual([
-      'a',
-      'b',
-    ]);
+  intended('D44', 'two .only calls narrow', async () => {
+    expect(await sharedKeys(three(() => fromPackageJson(AUTO).only(['a']).only(['b'])))).toEqual(
+      []
+    );
   });
 
-  intended('D5', 'an .override is shared whatever .skip says after it', async () => {
+  intended('D5', 'a .skip after an .override removes it', async () => {
     const keys = await sharedKeys(
       three(() =>
         fromPackageJson(AUTO)
@@ -963,10 +969,10 @@ describe('characterisation: selection calls', () => {
       )
     );
 
-    expect(keys).toEqual(['a', 'b', 'c']);
+    expect(keys).toEqual(['b', 'c']);
   });
 
-  intended('D5', 'an .override is shared whatever .only says after it', async () => {
+  intended('D5', 'an .only after an .override narrows it away', async () => {
     const keys = await sharedKeys(
       three(() =>
         fromPackageJson(AUTO)
@@ -975,7 +981,7 @@ describe('characterisation: selection calls', () => {
       )
     );
 
-    expect(keys).toEqual(['a', 'b']);
+    expect(keys).toEqual(['b']);
   });
 
   it('a .skip, then an .override of the same name, shares it', async () => {
@@ -990,7 +996,7 @@ describe('characterisation: selection calls', () => {
     expect(keys).toEqual(['a', 'b', 'c']);
   });
 
-  intended('D6', 'a .patch after an .override of the same name is ignored', async () => {
+  intended('D6', 'a .patch after an .override of the same name merges into it', async () => {
     const outcome = projected(
       await three(() =>
         fromPackageJson(AUTO)
@@ -999,11 +1005,8 @@ describe('characterisation: selection calls', () => {
       )
     );
 
-    expect(outcome.shared['a']).toMatchObject({ singleton: false, strictVersion: true });
-    expect(outcome.warnings).toEqual([
-      "Ignoring patch for 'a': it is already configured via 'overrides' ('patch' and " +
-        "'overrides' are mutually exclusive per external).",
-    ]);
+    expect(outcome.shared['a']).toMatchObject({ singleton: false, strictVersion: false });
+    expect(outcome.warnings).toEqual([]);
   });
 
   it('an .override after a .patch of the same name replaces the patched value', async () => {
@@ -1037,22 +1040,24 @@ describe('characterisation: selection calls', () => {
     expect(outcome.warnings).toEqual([]);
   });
 
-  intended('D13', 'a RegExp or function in .skip drops the names it matches', async () => {
-    const keys = await sharedKeys(
-      three(() =>
-        fromPackageJson(AUTO).skip([/^a$/, (name: string) => name === 'b'] as unknown as string[])
-      )
+  intended('D13', 'a RegExp or function in .skip throws', async () => {
+    const outcome = await three(() =>
+      fromPackageJson(AUTO).skip([/^a$/, (name: string) => name === 'b'] as unknown as string[])
     );
 
-    expect(keys).toEqual(['c']);
+    expect(outcome).toMatchObject({
+      throws: expect.stringContaining('A RegExp or function in .skip() was removed in v5.'),
+    });
   });
 
-  intended('D13', 'a RegExp in the top-level skip drops the names it matches', async () => {
-    const keys = await sharedKeys(
-      three(() => fromPackageJson(AUTO), { skip: [/^a$/] as unknown as string[] })
-    );
+  intended('D13', 'a RegExp in the top-level skip throws', async () => {
+    const outcome = await three(() => fromPackageJson(AUTO), {
+      skip: [/^a$/] as unknown as string[],
+    });
 
-    expect(keys).toEqual(['b', 'c']);
+    expect(outcome).toMatchObject({
+      throws: expect.stringContaining('A RegExp or function in skip was removed in v5.'),
+    });
   });
 
   intended('D18', 'a hand-written key outside dependencies is shared as written', async () => {

@@ -1,5 +1,3 @@
-import type { SkipList } from './skip-list.contract.js';
-
 export type IncludeSecondariesOptions =
   { skip?: string | string[]; resolveGlob?: boolean; keepAll?: boolean } | boolean;
 
@@ -57,16 +55,16 @@ export interface NormalizedDependencyConfig {
 
 // What `fromPackageJson()` records; normalize reads the package.json files.
 export interface RecordedPackages {
-  base: ShareAllExternalsOptions;
+  base: ExternalConfigInput;
   ops: PackagesOp[];
   projectPaths: string[];
 }
 
 export type PackagesOp =
   | { kind: 'only'; names: string[] }
-  | { kind: 'skip'; names: SkipList }
+  | { kind: 'skip'; names: string[] }
   | { kind: 'patch'; names: string[]; cfg: Partial<DependencyConfig> }
-  | { kind: 'override'; packages: ShareExternalsOptions };
+  | { kind: 'override'; packages: Record<string, ExternalConfigInput> };
 
 // A recorded chain or a hand-written map; a map value is never an array, so `ops` tells them apart.
 export type PackagesConfig = RecordedPackages | Record<string, DependencyConfig>;
@@ -81,13 +79,3 @@ export type NormalizedSharedDependenciesConfig = Record<string, NormalizedDepend
 export type ExternalConfigInput = Omit<DependencyConfig, 'requiredVersion'> & {
   requiredVersion?: string | AutoRequiredOptions;
 };
-
-export type ShareAllExternalsOptions = ExternalConfigInput;
-
-export type ShareExternalsOptions = Record<string, ExternalConfigInput>;
-
-export type ResolvedExternalConfig = Omit<DependencyConfig, 'includeSecondaries'> & {
-  includeSecondaries?: boolean;
-};
-
-export type ResolvedSharedExternalsConfig = Record<string, ResolvedExternalConfig>;

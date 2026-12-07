@@ -81,7 +81,7 @@ describe('the shape of shared', () => {
     const shared = fromPackageJson().get();
     (shared.packages as { ops: unknown[] }).ops.push({ kind: 'teleport' });
 
-    expect(() => resolveAt(createMemoryIo(), { shared })).toThrow(
+    expect(() => resolveAt(workspace({ 'package.json': {} }), { shared })).toThrow(
       "records a call this core does not know, 'teleport'"
     );
   });

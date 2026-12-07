@@ -1,15 +1,14 @@
 import type { PackageJsonDependenciesBuilder } from '../domain/config/config-builders.contract.js';
 import type {
   DependencyConfig,
+  ExternalConfigInput,
   PackagesOp,
   RecordedPackages,
-  ShareAllExternalsOptions,
-  ShareExternalsOptions,
 } from '../domain/config/dependency-config.contract.js';
-import type { SkipList } from '../domain/config/skip-list.contract.js';
 import { removedInV5 } from './migration-guide.js';
+import { assertSkipNames } from './default-skip-list.js';
 
-const DEFAULT_BASE: ShareAllExternalsOptions = {
+const DEFAULT_BASE: ExternalConfigInput = {
   singleton: true,
   strictVersion: true,
   requiredVersion: 'auto',
@@ -17,7 +16,7 @@ const DEFAULT_BASE: ShareAllExternalsOptions = {
 };
 
 export const fromPackageJson = (
-  baseCfg: ShareAllExternalsOptions = DEFAULT_BASE,
+  baseCfg: ExternalConfigInput = DEFAULT_BASE,
   projectPath?: string | string[]
 ): PackageJsonDependenciesBuilder => {
   const projectPaths = projectPath === undefined ? ['.'] : [projectPath].flat();
@@ -35,9 +34,13 @@ function recording(packages: RecordedPackages): PackageJsonDependenciesBuilder {
   const add = (op: PackagesOp) => recording({ ...packages, ops: [...packages.ops, op] });
   const builder: PackageJsonDependenciesBuilder & { filter(): never } = {
     only: (names: string[]) => add({ kind: 'only', names }),
-    skip: (names: SkipList) => add({ kind: 'skip', names }),
+    skip: (names: string[]) => {
+      assertSkipNames(names, '.skip()', ".skip(['name'])");
+      return add({ kind: 'skip', names });
+    },
     patch: (names: string[], cfg: Partial<DependencyConfig>) => add({ kind: 'patch', names, cfg }),
-    override: (overrides: ShareExternalsOptions) => add({ kind: 'override', packages: overrides }),
+    override: (packages: Record<string, ExternalConfigInput>) =>
+      add({ kind: 'override', packages }),
     filter: () => {
       throw removedInV5('fromPackageJson().filter()', 'fromPackageJson().only([...])', 'filter');
     },
