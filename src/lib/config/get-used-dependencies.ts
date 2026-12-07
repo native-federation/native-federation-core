@@ -141,15 +141,15 @@ function addTransientDeps(
 
     // see docs/architecture/package-resolution.md#which-install-the-unused-dependency-scan-reads
     // A shared package opens at the package.json normalize recorded for it, and so does a
-    // secondary that is no key of its own, with the config's platform.
+    // secondary that is no key of its own, with its package's platform.
     const own = shared[name];
-    const recorded = shared[inferPackageFromSecondary(name)]?.packageJson;
+    const pkg = shared[inferPackageFromSecondary(name)];
     const found = own?.packageInfo
       ? configuredFile(own.packageInfo.entryPoint, deps)
       : own
         ? openPackage(name, own.packageJson ?? null, own.platform, deps)
-        : recorded
-          ? openPackage(name, recorded, configPlatform, deps)
+        : pkg?.packageJson
+          ? openPackage(name, pkg.packageJson, pkg.platform, deps)
           : findInstalledPackage(name, importer, workspaceRoot, configPlatform, deps);
     if (!found) continue;
 

@@ -127,9 +127,10 @@ in `src/lib/utils/package/exports-resolver.ts`):
 - A shared bundle resolves its packages with its own `platform` (`bundleSharedCore` passes
   `buildOptions.platform`).
 - The unused-dependency scan (`addTransientDeps` in `src/lib/config/get-used-dependencies.ts`)
-  reads a specifier that is a key of `shared` with that entry's `platform`. Any other specifier, a
-  transitive dependency or a secondary entry point that is not itself a key, is read with the
-  config's top-level `platform`, and with `browser` when the config sets none.
+  reads a specifier that is a key of `shared` with that entry's `platform`, and a secondary entry
+  point that is not itself a key with its package's. Any other specifier, such as a transitive
+  dependency, is read with the config's top-level `platform`, and with `browser` when the config
+  sets none.
 
 ### Which install the unused-dependency scan reads
 
@@ -145,7 +146,7 @@ through another package is kept. `findInstalledPackage` picks the install it rea
   whoever imports it, with the key's platform. That is the copy `bundleSharedCore` builds and every
   importer loads at runtime; a key that recorded none is not scanned. A secondary entry point that
   is not itself a key, such as `rxjs/operators` with `includeSecondaries: false`, opens at its
-  package's recorded `package.json` with the config's platform, so a secondary of a package placed
+  package's recorded `package.json` with the package's platform, so a secondary of a package placed
   with `packageJson` resolves in its folder.
 - Any other specifier, imported by another package, is looked up from the importer's
   directory first, walking up through each parent's `node_modules` as Node does

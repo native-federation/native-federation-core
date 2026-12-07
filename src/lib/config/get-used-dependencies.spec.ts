@@ -288,9 +288,9 @@ describe('getUsedDependenciesFactoryCore', () => {
     expect(used.external).not.toContain('browser-only');
   });
 
-  // Only a key of `shared` takes the shared platform: a secondary that is not one is read with
-  // the config's platform.
-  it('scans a secondary that is not a key of shared through the config platform', () => {
+  // A secondary that is not a key of its own opens at its package's recorded package.json, so it
+  // takes that package's platform too, not the config's.
+  it("scans a secondary that is not a key of shared through its package's platform", () => {
     const deps = makeDeps(
       {
         'src/comp.ts': { imports: [], externalLibraries: ['pkg/sub'], unresolvedImports: [] },
@@ -314,11 +314,11 @@ describe('getUsedDependenciesFactoryCore', () => {
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
-      shared: { pkg: { platform: 'node' } },
+      shared: { pkg: { platform: 'node', packageJson: '/ws/node_modules/pkg/package.json' } },
     });
 
-    expect(used.external).toContain('browser-only');
-    expect(used.external).not.toContain('node-only');
+    expect(used.external).toContain('node-only');
+    expect(used.external).not.toContain('browser-only');
   });
 
   it('skips a package whose exports blocks the entry point, without a warning', () => {
