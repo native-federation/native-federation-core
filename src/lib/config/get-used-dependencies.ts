@@ -47,9 +47,7 @@ export function getUsedDependenciesFactoryCore(
       );
     const entryFiles = [
       ...exposed.map(file => resolveEntryPoint(deps.io, workspaceRoot, file, 'exposes')),
-      ...entryPoints.map(file =>
-        resolveEntryPoint(deps.io, workspaceRoot, file, 'adapter option `entryPoints`')
-      ),
+      ...resolveEntryPoints(deps.io, workspaceRoot, entryPoints),
     ];
 
     const workspace = walkImports(deps.io, stopAtExternals(deps.navigator, externals), entryFiles, {
@@ -92,6 +90,16 @@ function stopAtExternals(
         .map(edge => (edge.file && isExternal(edge.specifier) ? { ...edge, file: null } : edge)),
   };
 }
+
+// Also when no walk runs: an adapter builds each of them with core's bareImports.
+export const resolveEntryPoints = (
+  io: FileReaderPort,
+  workspaceRoot: string,
+  entryPoints: readonly string[]
+): string[] =>
+  entryPoints.map(file =>
+    resolveEntryPoint(io, workspaceRoot, file, 'adapter option `entryPoints`')
+  );
 
 // The analysis needs an existing file, while the bundler also accepts an extensionless path or
 // a folder.

@@ -895,6 +895,25 @@ describe('normalizeFederationOptionsCore', () => {
   });
 });
 
+// The adapter builds each entryPoints file with core's bareImports, so it must exist whether or
+// not the walk runs.
+describe('a missing entryPoints file', () => {
+  it.each([
+    ['nothing is shared', {}],
+    ['ignoreUnusedDeps is off', { shared: { packages: { rxjs: {} } } }],
+  ])('throws when %s, naming entryPoints', async (_, overrides) => {
+    vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+    const io = declaring(createMemoryIo().setFile(CONFIG_PATH, ''), 'rxjs');
+
+    await expect(
+      normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(makeConfig(overrides)) },
+        { ...baseOptions, cacheRoot, entryPoints: ['src/main.ts'] }
+      )
+    ).rejects.toThrow("Entry point 'src/main.ts' (adapter option `entryPoints`) does not exist");
+  });
+});
+
 // withNativeFederation declares the selection; normalize reads the aliases and resolves it.
 describe('shared mappings from the alias file', () => {
   afterEach(() => {

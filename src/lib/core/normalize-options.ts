@@ -24,7 +24,10 @@ import {
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
-import { getUsedDependenciesFactoryCore } from '../config/get-used-dependencies.js';
+import {
+  getUsedDependenciesFactoryCore,
+  resolveEntryPoints,
+} from '../config/get-used-dependencies.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
@@ -238,6 +241,7 @@ async function pruneToReached(
   { openNavigator }: ProviderOpener,
   federationCache: FederationCache
 ): Promise<UnresolvedFederationConfig> {
+  resolveEntryPoints(deps.io, workspaceRoot, options.entryPoints ?? []);
   const withoutExternals = dropExternalDeclarations(externals);
   let config = withoutExternals(selected);
   const nothingShared =
