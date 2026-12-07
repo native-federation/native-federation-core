@@ -81,6 +81,15 @@ describe('a custom entry', () => {
     expect(() => custom({ 'my-lib': entry })).toThrow(`shared.custom 'my-lib' needs ${field}.`);
   });
 
+  it.each(['auto', '^1.4.0', 'latest'])(
+    'throws for version %s, which is no exact version',
+    version => {
+      expect(() => custom({ 'my-lib': { ...LIB, version } })).toThrow(
+        `shared.custom 'my-lib' sets version '${version}'; a custom entry needs an exact semver version`
+      );
+    }
+  );
+
   it.each(['secondaries', 'packageJson', 'requiredVersion', 'includeSecondaries'])(
     'throws for %s, a field a custom entry does not take',
     field => {

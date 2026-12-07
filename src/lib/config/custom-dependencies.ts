@@ -1,4 +1,5 @@
 import * as path from 'path';
+import semver from 'semver';
 import type {
   CustomDependencyConfig,
   SharedEntryConfig,
@@ -62,6 +63,12 @@ function assertCustomEntry(
     if (typeof cfg[field] !== 'string' || !cfg[field]) {
       throw new Error(`shared.custom '${key}' needs ${field}.`);
     }
+  }
+  if (!semver.valid(cfg.version)) {
+    throw new Error(
+      `shared.custom '${key}' sets version '${cfg.version}'; a custom entry needs an exact ` +
+        `semver version, such as '1.4.2'.`
+    );
   }
   const owner = packages.find(name => matchesName(key, name));
   if (owner) {

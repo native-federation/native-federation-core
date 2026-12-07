@@ -12,8 +12,8 @@
   recorded call core does not know throw. `shareAll()`, `share()`, `.filter()` and a `packageInfo`
   field throw, naming their v5 form and the migration guide.
 - `custom` maps a key to one file with no package around it: `entryPoint` (resolved from the
-  workspace root) and `version` are required, `esm` and `prune` optional, plus the package config
-  fields. It is never looked up in `node_modules`, starts from the defaults table and publishes `~`
+  workspace root) and `version` (an exact semver version, not `'auto'`) are required, `esm` and
+  `prune` optional, plus the package config fields. It is never looked up in `node_modules`, starts from the defaults table and publishes `~`
   on its `version`, floored. Any other field, `secondaries` and `packageJson` included, throws.
   `.custom(map)` adds entries; a later call wins per name. A key equal to or under a package the
   calls and the top-level `skip` left throws, since one specifier would be published twice; a name
