@@ -23,7 +23,8 @@
   it by name, next to that identity; the defaults add nothing, so existing keys stay valid.
 - A hit is also checked against the current plan, so a package the bundle now keeps bare (its
   `bareImports`) is not left inlined in a cached bundle. When in doubt, the cache misses.
-- npm-linked packages are also keyed on their content.
+- Packages outside every `node_modules` (npm-linked, or placed with `packageJson`) are also keyed
+  on their content.
 - A bundle holding several packages (the combined bundle, a `build: 'pool'` bundle) is one cache
   entry: a change to any of its packages, or to which packages it holds, misses it for all of
   them.
@@ -78,6 +79,8 @@ Issues: core#103, core#113, core#152, core#154, core#179, core#190
 History: folder named after `projectName` or `name`, `'shell'` when both are empty, cache off with
 `cacheExternalArtifacts: false` → 5.0 folder named after `name` only, a missing `name` throws, no
 switch → 5.0 core creates the cache, the adapter passes `cacheRoot` → 5.0 each package's
-`package.json` joins the key, and leaves the config state the dev file names hash
+`package.json` joins the key, and leaves the config state the dev file names hash → 5.0 a
+package outside every `node_modules` is keyed on its content without being a symlink, so a
+placed one is too
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

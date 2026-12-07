@@ -73,7 +73,7 @@ describe('linkedSharedDirsCore', () => {
       ),
     }) as unknown as NormalizedFederationConfig;
 
-  it('returns realpath dirs of symlinked packages only, deduped', () => {
+  it('returns realpath dirs of packages outside node_modules, deduped', () => {
     const io = createMemoryIo()
       .setSymlink('/ws/node_modules/@scope/lib', '/dev/lib')
       .setSymlink('/ws/node_modules/@scope/lib/sub', '/dev/lib');
@@ -134,6 +134,18 @@ describe('linkedSharedDirsCore', () => {
     const cfg = sharing({ 'my-lib': '/ws/node_modules/my-lib/package.json' });
 
     expect(linkedSharedDirsCore(cfg, io)).toEqual(['/dev/mylib-checkout/dist']);
+  });
+
+  // R17: a package placed with packageJson is no symlink, and still outside node_modules.
+  it('lists a placed package that is no symlink, and gives it a content signal', () => {
+    const io = createMemoryIo().setFile('/ws/vendor/lib/index.js', 'export {};');
+    const cfg = sharing({
+      lib: '/ws/vendor/lib/package.json',
+      tslib: '/ws/node_modules/tslib/package.json',
+    });
+
+    expect(linkedSharedDirsCore(cfg, io)).toEqual(['/ws/vendor/lib']);
+    expect(Object.keys(linkedContentSignals(cfg.shared, io))).toEqual(['lib']);
   });
 });
 

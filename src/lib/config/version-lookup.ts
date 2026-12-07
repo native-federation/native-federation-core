@@ -1,5 +1,4 @@
 import semver from 'semver';
-import { findDepPackageJson } from '../utils/package/package-info.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 
 let inferVersion = false;
@@ -17,8 +16,7 @@ type AutoRange = 'exact' | '^' | '~' | 'minor' | 'patch';
 // A declared value semver cannot read (catalog:, workspace:, a dist-tag) is replaced by the installed version.
 export function publishedRequiredVersion(
   declared: string,
-  key: string,
-  projectRoot: string,
+  packageJson: string | null,
   repo: PackageJsonRepository,
   opts?: { range?: AutoRange; version?: string }
 ): string {
@@ -27,8 +25,7 @@ export function publishedRequiredVersion(
     return opts ? applyAutoRequiredOptions(declared, opts) : declared;
   }
 
-  const pkgJsonPath = findDepPackageJson(key, projectRoot, repo);
-  const installed = semver.valid(pkgJsonPath ? repo.readJson(pkgJsonPath)['version'] : null);
+  const installed = semver.valid(packageJson ? repo.readJson(packageJson)['version'] : null);
   if (!installed) {
     return declared;
   }

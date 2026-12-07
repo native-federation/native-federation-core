@@ -1,6 +1,6 @@
 import { resolveInstalledPackageInfo } from '../utils/package/entry-point-resolver.js';
 import { NOT_EXPORTED } from '../utils/package/exports-resolver.js';
-import { normalize } from '../utils/normalize.js';
+import { inferPackageFromSecondary, normalize } from '../utils/normalize.js';
 import { type PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { type FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { type ImportToPath, type PathToImport } from '../domain/utils/mapped-path.contract.js';
@@ -140,12 +140,17 @@ function addTransientDeps(
     if (externals.some(pattern => matchesName(name, pattern))) continue;
 
     // see docs/architecture/package-resolution.md#which-install-the-unused-dependency-scan-reads
-    const sharedConfig = shared[name];
-    const found = sharedConfig?.packageInfo
-      ? configuredFile(sharedConfig.packageInfo.entryPoint, deps)
-      : sharedConfig
-        ? openPackage(name, sharedConfig.packageJson ?? null, sharedConfig.platform, deps)
-        : findInstalledPackage(name, importer, workspaceRoot, configPlatform, deps);
+    // A shared package opens at the package.json normalize recorded for it, and so does a
+    // secondary that is no key of its own, with the config's platform.
+    const own = shared[name];
+    const recorded = shared[inferPackageFromSecondary(name)]?.packageJson;
+    const found = own?.packageInfo
+      ? configuredFile(own.packageInfo.entryPoint, deps)
+      : own
+        ? openPackage(name, own.packageJson ?? null, own.platform, deps)
+        : recorded
+          ? openPackage(name, recorded, configPlatform, deps)
+          : findInstalledPackage(name, importer, workspaceRoot, configPlatform, deps);
     if (!found) continue;
 
     const entryFile = resolveModuleFile(deps.io, found.entryPoint);

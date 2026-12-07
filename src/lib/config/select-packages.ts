@@ -45,12 +45,23 @@ export function selectPackages(
   for (const name of declared.names) {
     if (!matchesAny(name, RUNTIME_PACKAGES)) selected.set(name, { cfg, overridden: false });
   }
+  // A placed package brings its own package.json, so any call may name it.
+  const known = { ...declared, names: new Set([...declared.names, ...placedNames(ops)]) };
   for (const op of ops) {
-    assertNamesDeclared(op, declared);
+    assertNamesDeclared(op, known);
     apply(selected, op);
   }
   return selected;
 }
+
+const placedNames = (ops: readonly PackagesOp[]) =>
+  ops.flatMap(op =>
+    op.kind === 'override'
+      ? Object.entries(op.packages)
+          .filter(([, cfg]) => cfg.packageJson !== undefined)
+          .map(([key]) => inferPackageFromSecondary(key))
+      : []
+  );
 
 // Checked against the source, not the current set: a name an earlier call removed is no typo.
 function assertNamesDeclared(op: PackagesOp, declared: DeclaredDependencies): void {
@@ -64,7 +75,9 @@ function assertNamesDeclared(op: PackagesOp, declared: DeclaredDependencies): vo
       );
     case 'override':
       return assertDeclared(
-        Object.keys(op.packages).filter(name => !declaresPackage(name, declared.names)),
+        Object.keys(op.packages).filter(
+          name => !declared.names.has(inferPackageFromSecondary(name))
+        ),
         '.override()',
         declared
       );
@@ -78,8 +91,12 @@ const coversDeclared = (pattern: string, names: ReadonlySet<string>) =>
   names.has(inferPackageFromSecondary(pattern)) ||
   [...names].some(name => matchesName(name, pattern));
 
-export const declaresPackage = (key: string, names: ReadonlySet<string>) =>
-  names.has(inferPackageFromSecondary(key));
+// A package placed with `packageJson` brings its own package.json, so it needs no declaration.
+export const placesOrDeclares = (
+  key: string,
+  cfg: ExternalConfigInput,
+  names: ReadonlySet<string>
+) => cfg.packageJson !== undefined || names.has(inferPackageFromSecondary(key));
 
 export function assertDeclared(
   unknown: readonly string[],

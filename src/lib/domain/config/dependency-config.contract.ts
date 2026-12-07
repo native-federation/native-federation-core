@@ -24,11 +24,16 @@ export interface DependencyConfig {
   chunks?: boolean;
   shareScope?: string;
   preload?: boolean;
+  // Places the package outside node_modules; resolved from the workspace root. Only in
+  // `.override` and a hand-written key, since it names one package.
+  packageJson?: string;
 }
 
 // A file with no package around it, published under its key; it is never looked up in node_modules.
-export interface CustomDependencyConfig
-  extends Omit<DependencyConfig, 'requiredVersion' | 'version' | 'includeSecondaries'> {
+export interface CustomDependencyConfig extends Omit<
+  DependencyConfig,
+  'requiredVersion' | 'version' | 'includeSecondaries' | 'packageJson'
+> {
   entryPoint: string;
   version: string;
   esm?: boolean;

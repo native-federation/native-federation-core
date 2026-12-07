@@ -10,6 +10,7 @@ interface SharedEntry {
   key: string;
   /** realpath'd package directory (symlink resolved to its dev checkout). */
   realDir: string;
+  // Outside every node_modules: a linked checkout or a package placed with `packageJson`.
   isLinkedCheckout: boolean;
 }
 
@@ -22,12 +23,8 @@ function resolveEntries(
     if (!packageJson) continue;
     const pkgDir = path.dirname(packageJson);
     const realDir = toPosix(io.realpath(pkgDir));
-    out.push({
-      key,
-      realDir,
-      // pnpm's default linker symlinks every dep, so the link alone proves nothing.
-      isLinkedCheckout: !!io.stat(pkgDir)?.isSymbolicLink && isOutsideNodeModules(realDir),
-    });
+    // pnpm's default linker symlinks every dep into node_modules/.pnpm, so a link proves nothing.
+    out.push({ key, realDir, isLinkedCheckout: isOutsideNodeModules(realDir) });
   }
   return out;
 }
@@ -42,7 +39,7 @@ export function resolveSharedPackageDirs(
   return new Map(entries.map(e => [e.key, e.realDir]));
 }
 
-/** Realpath'd dirs of symlinked shared packages — the bounded watch set.
+/** Realpath'd dirs of shared packages outside every node_modules — the bounded watch set.
  *  Deduped, since secondaries share a package dir. The adapter decides whether to watch them. */
 export function linkedSharedDirs(config: NormalizedFederationConfig): string[] {
   return linkedSharedDirsCore(config, nodeIo);
@@ -105,7 +102,7 @@ function maxMtime(io: FileReaderPort, dir: string): number {
 
 /** Per-key content signal (max mtime of the resolved dir) for linked checkouts only.
  *  Registry deps get no signal, keeping their checksum version-only. (Every key is
- *  still resolved: detecting the symlink requires the realpath + lstat.)
+ *  still resolved: telling them apart requires the realpath.)
  *  Not gated on whether the adapter watches linked deps: that decides whether an edit is
  *  noticed live, never whether the next build is correct. */
 export function linkedContentSignals(

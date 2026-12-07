@@ -188,6 +188,8 @@ export default withNativeFederation({
   calls of both union. `.patch()` emits first-match-wins entries.
 - **`custom`**: `fromPackageJson().custom({ name: { entryPoint, version } })` shares one file with
   no package around it (`packageInfo` throws); `prune: false` publishes it unreached.
+- **`packageJson`**: on an `.override` or a hand-written key, places that package outside
+  `node_modules` by its package.json; in `.patch()` or the base cfg it throws.
 - **`preload`**: on a shared package, asks the runtime to fetch it, with the `initial` chunks its
   record lists, once the import map is in place, before anything imports it.
 - **`externals`**: specifiers left bare and never published; something else provides them. The walk

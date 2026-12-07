@@ -16,7 +16,10 @@ export interface PackageJsonDependenciesBuilder extends ConfigBuilder<SharedDepe
   only(names: string[]): PackageJsonDependenciesBuilder;
   skip(names: string[]): PackageJsonDependenciesBuilder;
   override(packages: Record<string, ExternalConfigInput>): PackageJsonDependenciesBuilder;
-  patch(names: string[], cfg: Partial<DependencyConfig>): PackageJsonDependenciesBuilder;
+  patch(
+    names: string[],
+    cfg: Partial<Omit<DependencyConfig, 'packageJson'>>
+  ): PackageJsonDependenciesBuilder;
   // Merges into the entries of earlier calls; the later call wins per name.
   custom(entries: Record<string, CustomDependencyConfig>): PackageJsonDependenciesBuilder;
 }

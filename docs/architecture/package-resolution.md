@@ -137,12 +137,16 @@ in `src/lib/utils/package/exports-resolver.ts`):
 package the app imports, and of every package those import, so a shared package reached only
 through another package is kept. `findInstalledPackage` picks the install it reads:
 
+- The walk looks a specifier up in this order: externals (not read), a `custom` key (its
+  `entryPoint`), the `package.json` normalize recorded for the specifier's package, then Node
+  resolution.
 - A package a workspace file imports is looked up from the workspace root.
 - A specifier that is a key of `shared` is opened at the `package.json` normalize recorded for it,
-  whoever imports it. That is the copy `bundleSharedCore` builds and every importer loads at
-  runtime; a key that recorded none is not scanned. The match is by exact specifier: a secondary
-  entry point that is not itself a key, such as `rxjs/operators` with `includeSecondaries: false`,
-  counts as not shared.
+  whoever imports it, with the key's platform. That is the copy `bundleSharedCore` builds and every
+  importer loads at runtime; a key that recorded none is not scanned. A secondary entry point that
+  is not itself a key, such as `rxjs/operators` with `includeSecondaries: false`, opens at its
+  package's recorded `package.json` with the config's platform, so a secondary of a package placed
+  with `packageJson` resolves in its folder.
 - Any other specifier, imported by another package, is looked up from the importer's
   directory first, walking up through each parent's `node_modules` as Node does
   ([Node: loading from node_modules folders][node-modules-lookup]; [spec][node-algo]

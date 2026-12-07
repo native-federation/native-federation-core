@@ -18,6 +18,18 @@
   `.custom(map)` adds entries; a later call wins per name. A key equal to or under a package the
   calls left throws, since one specifier would be published twice; a name the calls removed, a
   runtime package included, is fine.
+- `packageJson` on an `.override` or a hand-written key places that package outside
+  `node_modules` (vendored, a prebuilt checkout): it is resolved from the workspace root, must
+  exist, and becomes the package's recorded `package.json`, so the package keeps its `exports`, its
+  secondaries and its own version; a declared protocol value (`workspace:*`, `catalog:`) reads that
+  version too. Such a key needs no declaration, and any call may name it. With no declared
+  range and none set, `'auto'` takes `~` on its own version, floored, with one warning per package
+  naming `requiredVersion`; `{ range }` applies to the version itself, without a warning; a
+  version-less `package.json` throws unless `version` is set. A hand-written key is shared as
+  written (D26, D24) until sharing/05 and (b): `'auto'` is published as is, with no warning and no
+  secondaries. In `.patch()` or the base cfg it throws: it would point every package the call names
+  at one file. A package outside every `node_modules`, placed or linked, is watched and keyed on its
+  content.
 - A reached `custom` entry is walked from its `entryPoint`. One nothing reaches is pruned, unless it
   sets `prune: false`: then it is published, and what it imports is reached.
 - The recorded calls apply in the order written, each to what the calls before it left: `.only`
@@ -186,7 +198,7 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/assemble-federation-info.spec.ts`,
 `src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/select-packages.spec.ts`,
-`src/lib/config/custom-dependencies.spec.ts`,
+`src/lib/config/custom-dependencies.spec.ts`, `src/lib/config/placed-packages.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D12, D13, D18, D27, D39, D41,
@@ -210,6 +222,7 @@ unknown `.only` name was silent and an unknown `.patch` name warned, a hand-writ
 `false`, and a missing `shared` shared every dependency (D2, D3, D18, D45) → 5.0 one name check,
 one defaults table, and a missing `shared` shares nothing. `packageInfo` on a shared key
 replaced resolution for that key, and a reached one was never walked → 5.0 `custom`, a file with
-no package around it, walked when reached
+no package around it, walked when reached; `packageJson` places a package outside
+`node_modules`
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)

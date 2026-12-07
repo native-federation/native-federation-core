@@ -14,10 +14,15 @@ import type { DeclaredFederationConfig } from '../domain/config/federation-confi
 import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
 import { isInSkipList, prepareSkipList } from './default-skip-list.js';
 import { readDependencySources } from './dependency-sources.js';
-import { folderOf, sharePackages, type DependencyLookup } from './share-utils.js';
+import {
+  packageJsonResolver,
+  sharePackages,
+  type DependencyLookup,
+  type PackageJsonOf,
+} from './share-utils.js';
 import {
   assertDeclared,
-  declaresPackage,
+  placesOrDeclares,
   PACKAGE_DEFAULTS,
   selectPackages,
   type DeclaredDependencies,
@@ -25,6 +30,7 @@ import {
 import { findPackageJson } from './project-paths.js';
 import { removedInV5 } from './migration-guide.js';
 import { customEntries } from './custom-dependencies.js';
+import { assertNotPlacedMany, placedPackages } from './placed-packages.js';
 import { alignToPackages, warnIgnoredPackageConfig } from './package-config.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { logger } from '../utils/logger.js';
@@ -54,7 +60,7 @@ export function resolveSharedConfig(
   }
   assertSharedShape(shared);
 
-  const { record, lookup } = readPackages(deps, shared.packages ?? {}, workspaceRoot);
+  const { record, packageJsonOf } = readPackages(deps, shared.packages ?? {}, workspaceRoot);
   const custom = customEntries(shared.custom ?? {}, Object.keys(record), workspaceRoot);
   const normalized = normalizeShared(
     { ...record, ...custom },
@@ -68,7 +74,7 @@ export function resolveSharedConfig(
         'or leave shared out.'
     );
   }
-  return withPackageJsons(normalized, lookup, deps.repo, new Set(Object.keys(custom)));
+  return withPackageJsons(normalized, packageJsonOf, new Set(Object.keys(custom)));
 }
 
 const SHARED_KEYS = new Set(['packages', 'custom']);
@@ -103,35 +109,51 @@ function readPackages(
   { io, repo }: ResolveSharedDeps,
   packages: PackagesConfig,
   workspaceRoot: string
-): { record: Record<string, SharedEntryConfig>; lookup: DependencyLookup } {
+): { record: Record<string, SharedEntryConfig>; packageJsonOf: PackageJsonOf } {
   assertNoPackageInfo(configsOf(packages));
   if (!isRecorded(packages)) {
-    const lookup = {
-      sources: readDependencySources(repo, [{ folder: workspaceRoot }]),
-      fallback: workspaceRoot,
-    };
-    return { record: withDefaults(packages, declaredBy(lookup, [workspaceRoot])), lookup };
+    const sources = readDependencySources(repo, [{ folder: workspaceRoot }]);
+    const declared = declaredBy(sources, [workspaceRoot]);
+    const record = withDefaults(packages, declared);
+    const placed = placedPackages(io, Object.entries(record), workspaceRoot);
+    const lookup = { sources, fallback: workspaceRoot, placed };
+    return { record, packageJsonOf: packageJsonResolver(lookup, repo) };
   }
 
+  assertNotPlacedMany(packages.base, 'The fromPackageJson() cfg');
+  for (const op of packages.ops) {
+    if (op.kind === 'patch') assertNotPlacedMany(op.cfg, '.patch()');
+  }
   const folders = packages.projectPaths.map(projectPath => ({
     projectPath,
     folder: toDiskCaseCore(io, path.resolve(workspaceRoot, projectPath)),
   }));
-  const lookup: DependencyLookup = {
-    sources: readDependencySources(repo, folders),
-    fallback: path.dirname(findPackageJson(io, folders[0]?.folder ?? workspaceRoot)),
-  };
-  const selected = selectPackages(
-    packages,
-    declaredBy(
-      lookup,
-      folders.map(({ folder }) => folder)
-    )
+  const sources = readDependencySources(repo, folders);
+  const declared = declaredBy(
+    sources,
+    folders.map(({ folder }) => folder)
   );
+  const selected = selectPackages(packages, declared);
+  const lookup: DependencyLookup = {
+    sources,
+    fallback: path.dirname(findPackageJson(io, folders[0]?.folder ?? workspaceRoot)),
+    placed: placedPackages(
+      io,
+      [...selected].map(([key, { cfg }]) => [key, cfg]),
+      workspaceRoot
+    ),
+  };
+  const packageJsonOf = packageJsonResolver(lookup, repo);
   const skipped = packages.ops.flatMap(op => (op.kind === 'skip' ? op.names : []));
   return {
-    record: sharePackages(io, selected, lookup, prepareSkipList(skipped), repo),
-    lookup,
+    record: sharePackages(
+      io,
+      selected,
+      { ...lookup, packageJsonOf },
+      prepareSkipList(skipped),
+      repo
+    ),
+    packageJsonOf,
   };
 }
 
@@ -155,7 +177,10 @@ function assertNoPackageInfo(configs: object[]): void {
   }
 }
 
-const declaredBy = ({ sources }: DependencyLookup, folders: string[]): DeclaredDependencies => ({
+const declaredBy = (
+  sources: ReadonlyMap<string, unknown>,
+  folders: string[]
+): DeclaredDependencies => ({
   names: new Set(sources.keys()),
   files: folders.map(folder => path.join(folder, 'package.json')),
 });
@@ -166,7 +191,7 @@ function withDefaults(
 ): Record<string, DependencyConfig> {
   const keys = Object.keys(packages);
   assertDeclared(
-    keys.filter(key => !declaresPackage(key.replace(/\\/g, '/'), declared.names)),
+    keys.filter(key => !placesOrDeclares(key.replace(/\\/g, '/'), packages[key]!, declared.names)),
     'shared.packages',
     declared
   );
@@ -175,26 +200,16 @@ function withDefaults(
   );
 }
 
-// Each package's own package.json, looked up once from the folder that declares it; a custom entry
-// has no package around it.
+// A custom entry has no package around it.
 function withPackageJsons(
   shared: NormalizedSharedDependenciesConfig,
-  lookup: DependencyLookup,
-  repo: PackageJsonRepository,
+  packageJsonOf: PackageJsonOf,
   custom: ReadonlySet<string>
 ): NormalizedSharedDependenciesConfig {
-  const byPackage = new Map<string, string | null>();
-  const packageJsonOf = (name: string) => {
-    if (!byPackage.has(name)) {
-      byPackage.set(name, repo.findDepPackageJson(name, folderOf(lookup, name)));
-    }
-    return byPackage.get(name);
-  };
-
   return Object.fromEntries(
     Object.entries(shared).map(([key, cfg]) => {
       if (custom.has(key)) return [key, cfg];
-      const packageJson = packageJsonOf(inferPackageFromSecondary(key));
+      const packageJson = packageJsonOf(key);
       return [key, packageJson ? { ...cfg, packageJson } : cfg];
     })
   );

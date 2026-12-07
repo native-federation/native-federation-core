@@ -16,9 +16,10 @@
 - A mapping or exposed bundle that reports no `inputs` in a dev build warns, once per bundle per
   `init`: its saves would go unnoticed. `dev` stands in for watch mode, as core has no watch
   flag.
-- npm-linked shared packages are polled. Core lists them (`linkedSharedDirs`) whatever the
-  adapter's options; the adapter decides whether to watch them and prints any hint about the ones
-  it leaves unwatched, since only it knows the name of its own option.
+- Shared packages outside every `node_modules` (npm-linked, or placed with `packageJson`) are
+  polled. Core lists them (`linkedSharedDirs`) whatever the adapter's options; the adapter decides
+  whether to watch them and prints any hint about the ones it leaves unwatched, since only it knows
+  the name of its own option.
 - A replayed event is dropped only when the file is provably unchanged. Every ambiguous case is
   delivered.
 - A watch that fails to open is reported, not swallowed.
@@ -65,5 +66,6 @@ Enforced by: `src/lib/utils/file-watcher.spec.ts`, `src/lib/utils/io/node-io-ada
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/cache/federation-cache.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
 Issues: core#182, core#225, angular-adapter#94
-History: the adapter fed its bundler cache → 5.0 the watcher follows `fb.inputs`
+History: the adapter fed its bundler cache → 5.0 the watcher follows `fb.inputs`. Linked dirs:
+symlinked packages outside `node_modules` → 5.0 every package outside it, placed ones included
 Related: [Shared cache](shared-cache.md) (linked packages), [Shared mappings](shared-mappings.md)

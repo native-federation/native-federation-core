@@ -1,38 +1,58 @@
 import * as path from 'path';
 import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
-import { findDepPackageJson } from '../utils/package/package-info.js';
 import { getPkgFolder } from '../utils/io/package-json-repository.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { logger } from '../utils/logger.js';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
 import type {
+  AutoRequiredOptions,
   DependencyConfig,
   ExternalConfigInput,
   IncludeSecondariesOptions,
   SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
 import type { DependencySource } from './dependency-sources.js';
-import { isInferVersion, publishedRequiredVersion } from './version-lookup.js';
+import { flooredTilde, isInferVersion, publishedRequiredVersion } from './version-lookup.js';
+import semver from 'semver';
 import { addSecondaries, getSecondaries } from './secondaries.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import type { SelectedPackages } from './select-packages.js';
+import type { PlacedPackages } from './placed-packages.js';
 
-// Where a package is looked up: the folder of the package.json that declares it, else `fallback`.
+// Where a package is looked up: the folder of the package.json that declares it, else `fallback`;
+// a placed package at its own package.json.
 export interface DependencyLookup {
   sources: ReadonlyMap<string, DependencySource>;
   fallback: string;
+  placed: PlacedPackages;
 }
 
-export const folderOf = ({ sources, fallback }: DependencyLookup, key: string): string => {
+// Each package's own package.json, resolved once and read by every later step.
+export type PackageJsonOf = (name: string) => string | null;
+
+const folderOf = ({ sources, fallback }: DependencyLookup, key: string): string => {
   const source = sources.get(getPkgFolder(key));
   return source ? path.dirname(source.packageJson) : fallback;
 };
+
+export function packageJsonResolver(
+  lookup: DependencyLookup,
+  repo: PackageJsonRepository
+): PackageJsonOf {
+  const byPackage = new Map<string, string | null>(lookup.placed);
+  return name => {
+    const pkg = getPkgFolder(name);
+    if (!byPackage.has(pkg))
+      byPackage.set(pkg, repo.findDepPackageJson(pkg, folderOf(lookup, pkg)));
+    return byPackage.get(pkg)!;
+  };
+}
 
 // The versions of what the calls selected, then each package's secondaries.
 export function sharePackages(
   io: FileReaderPort & GlobPort,
   selected: SelectedPackages,
-  lookup: DependencyLookup,
+  lookup: DependencyLookup & { packageJsonOf: PackageJsonOf },
   skip: PreparedSkipList,
   repo: PackageJsonRepository
 ): Record<string, SharedEntryConfig> {
@@ -48,7 +68,7 @@ export function sharePackages(
 function declaredRequiredVersion(
   config: ExternalConfigInput,
   key: string,
-  lookup: DependencyLookup,
+  lookup: DependencyLookup & { packageJsonOf: PackageJsonOf },
   repo: PackageJsonRepository
 ): string {
   const requiredVersionCfg = config.requiredVersion;
@@ -58,8 +78,7 @@ function declaredRequiredVersion(
   }
   return publishedRequiredVersion(
     lookup.sources.get(key)!.range,
-    key,
-    folderOf(lookup, key),
+    lookup.packageJsonOf(key),
     repo,
     isAutoObject
       ? { range: requiredVersionCfg.range, version: requiredVersionCfg.version ?? config.version }
@@ -70,13 +89,14 @@ function declaredRequiredVersion(
 function shareCore(
   io: FileReaderPort & GlobPort,
   configuredShareObjects: Record<string, ExternalConfigInput>,
-  lookup: DependencyLookup,
+  lookup: DependencyLookup & { packageJsonOf: PackageJsonOf },
   preparedSkipList: PreparedSkipList,
   repo: PackageJsonRepository
 ): Record<string, SharedEntryConfig> {
   const shareObjects = { ...configuredShareObjects };
 
   const result: Record<string, SharedEntryConfig> = {};
+  const warned = new Set<string>();
 
   for (const key in shareObjects) {
     let includeSecondaries: IncludeSecondariesOptions = false;
@@ -95,6 +115,7 @@ function shareCore(
       (requiredVersionCfg?.length ?? 1) < 1
     ) {
       const isAutoObject = typeof requiredVersionCfg === 'object';
+      const range = isAutoObject ? requiredVersionCfg.range : undefined;
 
       const explicitVersion = isAutoObject
         ? (requiredVersionCfg.version ?? shareObject.version)
@@ -103,15 +124,16 @@ function shareCore(
         explicitVersion && explicitVersion !== 'auto' ? explicitVersion : undefined;
 
       // raw already carries the explicit version, if any — no need to pass it again below.
-      // Every key the calls left is declared; normalize checked the names.
-      const raw = resolvedVersion ?? lookup.sources.get(getPkgFolder(key))!.range;
+      const raw =
+        resolvedVersion ??
+        lookup.sources.get(getPkgFolder(key))?.range ??
+        placedVersion(key, shareObject.version, range, lookup.packageJsonOf(key)!, repo, warned);
 
       shareObject.requiredVersion = publishedRequiredVersion(
         raw,
-        key,
-        folderOf(lookup, key),
+        lookup.packageJsonOf(key),
         repo,
-        isAutoObject && requiredVersionCfg.range ? { range: requiredVersionCfg.range } : undefined
+        range ? { range } : undefined
       );
 
       // The declared range's floor, not the installed version: only a fallback where none is installed.
@@ -134,12 +156,11 @@ function shareCore(
 
     // Only a package root has exports of its own; a sub-path would get the root's appended to it.
     if (includeSecondaries && key === inferPackageFromSecondary(key)) {
-      const folder = folderOf(lookup, key);
-      const libPackageJson = findDepPackageJson(key, folder, repo);
+      const libPackageJson = lookup.packageJsonOf(key);
 
       if (!libPackageJson) {
         logger.warn(
-          `Could not find ${key} in any node_modules above ${folder}; its secondary entry points are not shared. Install it, or set includeSecondaries: false for it.`
+          `Could not find ${key} in any node_modules above ${folderOf(lookup, key)}; its secondary entry points are not shared. Install it, or set includeSecondaries: false for it.`
         );
         continue;
       }
@@ -161,4 +182,35 @@ function shareCore(
   }
 
   return result;
+}
+
+// Normalize checked the names, so only a placed package is missing from every source. With a
+// range it takes the version as it is, as a protocol value does; without one, the floored `~`.
+function placedVersion(
+  key: string,
+  version: string | undefined,
+  range: AutoRequiredOptions['range'],
+  packageJson: string,
+  repo: PackageJsonRepository,
+  warned: Set<string>
+): string {
+  if (version && version !== 'auto') return version;
+  const own = semver.valid(repo.readJson(packageJson)['version']);
+  if (!own) {
+    throw new Error(
+      `Shared package '${key}' is placed at ${packageJson}, which has no version, and no ` +
+        `dependencies list declares it. Set its version.`
+    );
+  }
+  if (range) return own;
+  const name = inferPackageFromSecondary(key);
+  if (!warned.has(name)) {
+    warned.add(name);
+    logger.warn(
+      `Shared package '${name}' is placed with packageJson and no dependencies list declares ` +
+        `it, so its required version is taken from its own version. Set requiredVersion to ` +
+        `choose the range.`
+    );
+  }
+  return flooredTilde(own);
 }

@@ -1153,6 +1153,54 @@ describe('characterisation: custom entries', () => {
   });
 });
 
+// A package placed with packageJson lives outside node_modules (sharing/04 a2).
+describe('characterisation: placed packages', () => {
+  const placed = (lib: Record<string, unknown>, ...imports: string[]): Row => ({
+    files: {
+      ...app({ a: '^1.0.0' }),
+      ...installed('a', '1.0.0'),
+      ...installed(
+        'lib',
+        '2.3.4',
+        { exports: { '.': './index.js', './sub': './sub.js' } },
+        { 'sub.js': "import 'a';" },
+        'vendor/lib'
+      ),
+    },
+    config: exposing(() =>
+      fromPackageJson(AUTO).override({
+        lib: { ...AUTO, packageJson: 'vendor/lib/package.json', ...lib },
+      })
+    ),
+    // The canned scan answers for vendor/lib/sub.js too: it imports `a`.
+    scan: {
+      'src/main.ts': {
+        'src/main.ts': { packages: imports },
+        'vendor/lib/sub.js': { packages: ['a'] },
+      },
+    },
+  });
+
+  it('a placed package is reached and shared from its folder', async () => {
+    const projection = projected(await characterise(placed({ version: '2.3.4' }, 'lib')));
+
+    expect(projection.shared['lib']).toMatchObject({
+      entry: 'vendor/lib/index.js',
+      version: '2.3.4',
+      requiredVersion: '2.3.4',
+    });
+    expect(projection.warnings).toEqual([]);
+  });
+
+  it('a reached secondary that is no key of its own opens at the placed package.json', async () => {
+    const projection = projected(
+      await characterise(placed({ version: '2.3.4', includeSecondaries: false }, 'lib/sub'))
+    );
+
+    expect(Object.keys(projection.shared).sort()).toEqual(['a']);
+  });
+});
+
 describe('characterisation: entry points scanned', () => {
   const files = {
     ...app({ a: '^1.0.0', b: '^1.0.0' }, { 'src/other.ts': '' }),

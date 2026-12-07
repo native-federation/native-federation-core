@@ -13,7 +13,7 @@ import { assertSkipNames } from './default-skip-list.js';
 const DEFAULT_BASE: ExternalConfigInput = { build: 'package' };
 
 export const fromPackageJson = (
-  baseCfg: ExternalConfigInput = DEFAULT_BASE,
+  baseCfg: Omit<ExternalConfigInput, 'packageJson'> = DEFAULT_BASE,
   projectPath?: string | string[]
 ): PackageJsonDependenciesBuilder => {
   const projectPaths = projectPath === undefined ? ['.'] : [projectPath].flat();
@@ -40,7 +40,8 @@ function recording(
       assertSkipNames(names, '.skip()', ".skip(['name'])");
       return add({ kind: 'skip', names });
     },
-    patch: (names: string[], cfg: Partial<DependencyConfig>) => add({ kind: 'patch', names, cfg }),
+    patch: (names: string[], cfg: Partial<Omit<DependencyConfig, 'packageJson'>>) =>
+      add({ kind: 'patch', names, cfg }),
     override: (packages: Record<string, ExternalConfigInput>) =>
       add({ kind: 'override', packages }),
     custom: (entries: CustomEntries) => recording(packages, { ...custom, ...entries }),
