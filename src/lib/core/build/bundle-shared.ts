@@ -290,7 +290,8 @@ export async function bundleSharedCore(
   };
 }
 
-// An absolute path would make the names machine-specific; the checksum keys it relative instead.
+// Each name already hashes the entry point the package.json resolved to; the absolute packageJson
+// adds nothing but the machine's path. The checksum keys it workspace-relative.
 function withoutPackageJsons(config: NormalizedFederationConfig): NormalizedFederationConfig {
   const shared = Object.fromEntries(
     Object.entries(config.shared).map(([key, { packageJson: _packageJson, ...cfg }]) => [key, cfg])

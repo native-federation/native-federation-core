@@ -28,6 +28,8 @@
   stays as a stub that throws, naming what replaces it and its anchor in the v5 migration guide. A
   removed export nothing calls at config time (`inferProjectPath`) fails at link time instead; the
   release note names it.
+- A changed `./internal` signature fails only to compile; a JS caller's dropped argument is ignored,
+  so the release note names it too: `linkedSharedDirs(config)` no longer takes `fedOptions`.
 - Provider contracts are split by direction, and the rule binds from 5.0.0; prereleases may still
   break them. From 5.0.0, what a provider implements or returns (`ModuleNavigator`, `ModuleAnalysis`,
   `AnalysisSession`, `ImportEdge`, `AliasMap`, `BindingId`) is frozen within the major: no new

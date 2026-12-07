@@ -59,7 +59,7 @@ Enforced by: `src/lib/config/project-paths.spec.ts`, `src/lib/config/mapped-path
 `src/lib/config/declared-mappings.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/config/mapping-utils.spec.ts`, `src/lib/config/validate-mappings.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/expand-mappings.spec.ts`,
-`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/core/characterisation.spec.ts` (D39, D40, D41),
+`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/core/characterisation.spec.ts` (D37, D39, D40, D41),
 `src/lib/typescript/tsconfig.spec.ts`, `src/entry-points.spec.ts`
 Issues: core#102, core#135, core#149, core#163
 History: two keys on one target, the later key wins and the earlier is never shared → 5.0 both
