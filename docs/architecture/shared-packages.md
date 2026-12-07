@@ -22,7 +22,9 @@
   `node_modules` (vendored, a prebuilt checkout): it is resolved from the workspace root, must
   exist, and becomes the package's recorded `package.json`, so the package keeps its `exports`, its
   secondaries and its own version; a declared protocol value (`workspace:*`, `catalog:`) reads that
-  version too. Such a key needs no declaration, and any call may name it. With no declared
+  version too. Such a key needs no declaration, and any call may name it while the result still
+  places it: a later `.override` without `packageJson` unplaces it. Two keys of one package placed
+  at different files throw. With no declared
   range and none set, `'auto'` takes `~` on its own version, floored, with one warning per package
   naming `requiredVersion`; `{ range }` applies to the version itself, without a warning; a
   version-less `package.json` throws unless `version` is set. A hand-written key is shared as

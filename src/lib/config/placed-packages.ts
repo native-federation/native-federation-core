@@ -21,7 +21,15 @@ export function placedPackages(
           `is not a file.`
       );
     }
-    placed.set(inferPackageFromSecondary(key), packageJson);
+    const name = inferPackageFromSecondary(key);
+    const earlier = placed.get(name);
+    if (earlier !== undefined && earlier !== packageJson) {
+      throw new Error(
+        `Shared package '${name}' is placed at ${earlier} and, through '${key}', at ` +
+          `${packageJson}. A package has one package.json: place its keys at the same file.`
+      );
+    }
+    placed.set(name, packageJson);
   }
   return placed;
 }

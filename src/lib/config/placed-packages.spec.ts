@@ -190,6 +190,21 @@ describe('a package placed with packageJson', () => {
     });
   });
 
+  it('throws for two keys of one package placed at different files, naming both', () => {
+    const other = path.join(WS, 'vendor/lib2/package.json');
+    const io = workspace().setFile(other, JSON.stringify({ name: 'lib', version: '2.3.4' }));
+
+    expect(() =>
+      resolve(
+        fromPackageJson().override({
+          lib: { packageJson: 'vendor/lib/package.json' },
+          'lib/sub': { packageJson: 'vendor/lib2/package.json' },
+        }),
+        io
+      )
+    ).toThrow(`Shared package 'lib' is placed at ${PLACED} and, through 'lib/sub', at ${other}.`);
+  });
+
   it('throws when its package.json is not a file, naming the path', () => {
     expect(() =>
       resolve(fromPackageJson().override({ lib: { packageJson: 'vendor/gone/package.json' } }))
