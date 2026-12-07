@@ -10,6 +10,14 @@ import { toChunkImport } from '../../domain/core/chunk.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 
+/**
+ *
+ *
+ * @param io
+ * @param sharedInfo
+ * @param fedOption
+ * @param fileIntegrity
+ */
 export function writeImportMapCore(
   io: FileWriterPort,
   sharedInfo: { externals: SharedInfo[]; chunks?: ChunkInfo },
@@ -18,9 +26,11 @@ export function writeImportMapCore(
 ) {
   const imports = sharedInfo.externals.reduce(
     (acc, cur) => {
+      // relative resolution allows for sharing an importmap while preserving redirects
+      const relativeOutFileName = cur.outFileName.startsWith('./') ? cur.outFileName : `./${cur.outFileName}`;
       return {
         ...acc,
-        [cur.packageName]: cur.outFileName,
+        [cur.packageName]: relativeOutFileName,
       };
     },
     {} as Record<string, string>
@@ -28,8 +38,9 @@ export function writeImportMapCore(
   if (sharedInfo.chunks) {
     Object.values(sharedInfo.chunks).forEach(c => {
       c.forEach(e => {
+        const relativeChunkFileName = e.startsWith('./') ? e : `./${e}`;
         const key: string = toChunkImport(e);
-        imports[key] = e;
+        imports[key] = relativeChunkFileName;
       });
     });
   }
@@ -39,7 +50,8 @@ export function writeImportMapCore(
   if (fileIntegrity) {
     const integrity: IntegrityMap = {};
     for (const url of Object.values(imports)) {
-      const sri = fileIntegrity[url];
+      // integrity is keyed by the bare file name, the import map by its './'-relative url
+      const sri = fileIntegrity[url.replace(/^\.\//, '')];
       if (sri) integrity[url] = sri;
     }
     if (Object.keys(integrity).length > 0) {
