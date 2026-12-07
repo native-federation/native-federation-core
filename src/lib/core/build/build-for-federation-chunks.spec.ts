@@ -32,8 +32,8 @@ import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.
 let workspaceRoot: string;
 let dist: string;
 
-const CHART = '/pkgs/chart-lib/index.js';
-const CHART_EXTRAS = '/pkgs/chart-lib/extras.js';
+// chart-lib is installed in the workspace, so its two entry points resolve through its exports.
+const chartFile = (file: string) => path.join(workspaceRoot, 'node_modules/chart-lib', file);
 const TSLIB = '/pkgs/tslib/tslib.js';
 const TINY = '/pkgs/tiny-lib/index.js';
 const MY_LIB = 'libs/my-lib/index.ts';
@@ -41,9 +41,11 @@ const sourceOf = (file: string) => path.resolve(workspaceRoot, file);
 
 // The bundler's output, per entry source file; chunk names carry an 8-character bundler hash.
 const entryCode = (): Record<string, string> => ({
-  [CHART]: `/* chart */ import './chunk-CHARTAAA.js'; export const lazy = () => import('./chunk-LAZYAAAA.js');`,
+  [chartFile('index.js')]:
+    `/* chart */ import './chunk-CHARTAAA.js'; export const lazy = () => import('./chunk-LAZYAAAA.js');`,
   // import.meta is no import, so it adds nothing to the closure.
-  [CHART_EXTRAS]: `/* extras */ import 'chart-lib'; import './chunk-EXTRASAA.js'; export const url = import.meta.url;`,
+  [chartFile('extras.js')]:
+    `/* extras */ import 'chart-lib'; import './chunk-EXTRASAA.js'; export const url = import.meta.url;`,
   [TSLIB]: `/* tslib */ import './chunk-TSLIBAAA.js'; import './chunk-COMMONAA.js';`,
   [TINY]: `/* tiny */ export {};`,
   [MY_LIB]: `/* my-lib */ import './chunk-MYLIBAAA.js';`,
@@ -56,14 +58,14 @@ const entryCode = (): Record<string, string> => ({
 // The chunks a bundle emits for each of its entries. A bundle holding several entries emits the
 // union, so where an entry is built decides nothing about which chunks it reaches.
 const chunksOf = (): Record<string, Record<string, string>> => ({
-  [CHART]: {
+  [chartFile('index.js')]: {
     'chunk-CHARTAAA.js': `/* chart-core */ import './chunk-CHARTBBB.js';`,
     // A relative import() between chunks: reached, but not initially.
     'chunk-CHARTBBB.js': `/* chart-deep */ export const later = () => import('./chunk-DEEPLAZY.js');`,
     'chunk-DEEPLAZY.js': `/* chart-deep-lazy */ export {};`,
     'chunk-LAZYAAAA.js': `/* chart-lazy */ export {};`,
   },
-  [CHART_EXTRAS]: { 'chunk-EXTRASAA.js': `/* extras-core */ export {};` },
+  [chartFile('extras.js')]: { 'chunk-EXTRASAA.js': `/* extras-core */ export {};` },
   [TSLIB]: {
     'chunk-TSLIBAAA.js': `/* tslib-core */ export {};`,
     // The same bytes as the exposed build's copy, so content naming gives both one file.
@@ -119,6 +121,10 @@ const shared = (entryPoint: string, overrides: Partial<FlatEntry> = {}): FlatEnt
 });
 
 function makeConfig() {
+  const { packageInfo: _packageInfo, ...chart } = shared('', {
+    preload: true,
+    packageJson: chartFile('package.json'),
+  });
   const config: NormalizedFederationConfig = {
     name: 'mfe',
     exposes: {
@@ -126,8 +132,8 @@ function makeConfig() {
       './Cart': { file: './src/cart.ts' },
     },
     shared: clustered({
-      'chart-lib': shared(CHART, { preload: true }),
-      'chart-lib/extras': shared(CHART_EXTRAS, { preload: true }),
+      'chart-lib': chart,
+      'chart-lib/extras': chart,
       tslib: shared(TSLIB),
       'tiny-lib': shared(TINY),
     }),
@@ -198,6 +204,17 @@ describe('buildForFederation — published chunk closures', () => {
     workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-closures-'));
     dist = path.join(workspaceRoot, 'dist');
     fs.mkdirSync(dist);
+    fs.mkdirSync(chartFile(''), { recursive: true });
+    fs.writeFileSync(
+      chartFile('package.json'),
+      JSON.stringify({
+        name: 'chart-lib',
+        version: '1.0.0',
+        type: 'module',
+        exports: { '.': './index.js', './extras': './extras.js' },
+      })
+    );
+    for (const file of ['index.js', 'extras.js']) fs.writeFileSync(chartFile(file), '');
     for (const level of ['info', 'notice', 'measure', 'warn'] as const) {
       vi.spyOn(logger, level).mockImplementation(() => undefined);
     }
@@ -288,17 +305,18 @@ describe('buildForFederation — published chunk closures', () => {
   });
 
   // A package built in two bundles is still one record; its map covers what both bundles emitted.
-  // Its config is the package's, so only an entry point's platform can split it.
+  // build: 'separate' gives each entry point a bundle of its own.
   it('lists the chunks of both bundles on a package split across them', async () => {
     const config = makeConfig();
-    config.shared['chart-lib']!.entryPoints['chart-lib/extras']!.platform = 'node';
+    config.shared['chart-lib']!.build = 'separate';
     const adapter = bundlerAdapter();
     setBuildAdapter(adapter);
 
     await buildForFederation(config, makeFedOptions(), BARE_IMPORTS);
     const published = readPublished();
 
-    expect(new Set(adapter.calls.setup.map(s => s.name)).size).toBe(4);
+    // A bundle per chart-lib entry point, the combined one, the mapping and the exposed modules.
+    expect(new Set(adapter.calls.setup.map(s => s.name)).size).toBe(5);
     expect(published.shared.filter(s => s.packageName === 'chart-lib')).toHaveLength(1);
     expect(record(published, 'chart-lib').chunks).toEqual(
       Object.fromEntries([

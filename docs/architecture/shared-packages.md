@@ -69,10 +69,11 @@
   reach (see [Chunks](chunks.md)), whichever shared bundles they are built in.
 - Config is per package, like an npm package, not per entry point. A shared package is one key,
   and every entry point listed or reached under it takes its config, `platform` included: a
-  subpath key with a config of its own throws (D24). Normalize holds `shared` by package, as it
-  holds mappings: one record per package with its config and `packageJson`, its entry points under
-  `entryPoints` with what may differ per entry point (`platform`, a custom entry's file,
-  `prune: false`). A custom key is a package of its own, named by its key, also when it reads like
+  subpath key with a config of its own throws (D24). An entry point that only runs on Node is
+  left out with `exclude`. Normalize holds `shared` by package, as it holds mappings: one record
+  per package with its config, `platform`, `packageJson` and a custom entry's file, its entry
+  points under `entryPoints` with only what may differ per entry point (`prune: false`). A custom
+  key is a package of its own, named by its key, also when it reads like
   a subpath of an npm name: it is not an entry point of that package.
 - Only a `.package()` declaration groups mappings into one package; every other mapping is a
   package of its own (see [Mapping packages](mapping-packages.md)).

@@ -22,13 +22,9 @@ export function byPackage(
 ): NormalizedSharedDependenciesConfig {
   const shared: NormalizedSharedDependenciesConfig = {};
   for (const [specifier, entry] of entries) {
-    const { packageName, platform, packageInfo, prune, ...pkg } = entry;
+    const { packageName, prune, ...pkg } = entry;
     const record = (shared[packageName] ??= { ...pkg, entryPoints: {} });
-    record.entryPoints[specifier] = {
-      platform,
-      ...(packageInfo && { packageInfo }),
-      ...(prune === false && { prune }),
-    };
+    record.entryPoints[specifier] = prune === false ? { prune } : {};
   }
   return shared;
 }

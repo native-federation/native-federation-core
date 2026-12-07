@@ -293,23 +293,15 @@ function hashedConfig(
   const shared = Object.fromEntries(
     Object.entries(config.shared).map(([name, { packageJson: _packageJson, ...pkg }]) => [
       name,
-      {
-        ...pkg,
-        entryPoints: Object.fromEntries(
-          Object.entries(pkg.entryPoints).map(([specifier, entry]) => [
-            specifier,
-            entry.packageInfo
-              ? {
-                  ...entry,
-                  packageInfo: {
-                    ...entry.packageInfo,
-                    entryPoint: toWorkspaceRelative(workspaceRoot, entry.packageInfo.entryPoint),
-                  },
-                }
-              : entry,
-          ])
-        ),
-      },
+      pkg.packageInfo
+        ? {
+            ...pkg,
+            packageInfo: {
+              ...pkg.packageInfo,
+              entryPoint: toWorkspaceRelative(workspaceRoot, pkg.packageInfo.entryPoint),
+            },
+          }
+        : pkg,
     ])
   );
   const sharedMappings = Object.fromEntries(

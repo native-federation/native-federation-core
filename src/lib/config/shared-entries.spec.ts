@@ -13,11 +13,11 @@ const entry = (packageName: string, overrides: Partial<SharedEntry> = {}): Share
 });
 
 describe('byPackage', () => {
-  it('holds the package config and packageJson once, and per entry point only what may differ', () => {
+  it('holds the package config once, and per entry point only prune: false', () => {
     const packageJson = '/ws/node_modules/rxjs/package.json';
     const shared = byPackage([
       ['rxjs', entry('rxjs', { packageJson })],
-      ['rxjs/operators', entry('rxjs', { packageJson, platform: 'node', prune: false })],
+      ['rxjs/operators', entry('rxjs', { packageJson, prune: false })],
       [
         'my-lib',
         entry('my-lib', { packageInfo: { entryPoint: '/ws/x.js', version: '1.0.0', esm: true } }),
@@ -30,23 +30,18 @@ describe('byPackage', () => {
         strictVersion: true,
         requiredVersion: '^1.0.0',
         build: 'default',
+        platform: 'browser',
         packageJson,
-        entryPoints: {
-          rxjs: { platform: 'browser' },
-          'rxjs/operators': { platform: 'node', prune: false },
-        },
+        entryPoints: { rxjs: {}, 'rxjs/operators': { prune: false } },
       },
       'my-lib': {
         singleton: true,
         strictVersion: true,
         requiredVersion: '^1.0.0',
         build: 'default',
-        entryPoints: {
-          'my-lib': {
-            platform: 'browser',
-            packageInfo: { entryPoint: '/ws/x.js', version: '1.0.0', esm: true },
-          },
-        },
+        platform: 'browser',
+        packageInfo: { entryPoint: '/ws/x.js', version: '1.0.0', esm: true },
+        entryPoints: { 'my-lib': {} },
       },
     });
   });

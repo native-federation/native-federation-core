@@ -80,31 +80,33 @@ export interface NormalizedDependencyConfig {
 }
 
 interface NormalizedSharedEntry {
+  // Published whether or not anything reaches it: a custom entry with `prune: false`; after the
+  // prune, also an entry point its package's secondaries publish unreached.
+  prune?: false;
+}
+
+interface NormalizedSharedFields extends NormalizedDependencyConfig {
   platform: 'browser' | 'node';
+  // The package's own package.json, absolute; absent when it is not installed, and on a custom
+  // entry.
+  packageJson?: string;
   // The file a custom entry bundles, instead of resolving its key.
   packageInfo?: {
     entryPoint: string;
     version: string;
     esm: boolean;
   };
-  // Published whether or not anything reaches it: a custom entry with `prune: false`; after the
-  // prune, also an entry point its package's secondaries publish unreached.
-  prune?: false;
 }
 
-interface NormalizedSharedPackage extends NormalizedDependencyConfig {
-  // The package's own package.json, absolute; absent when it is not installed, and on a custom
-  // entry.
-  packageJson?: string;
+interface NormalizedSharedPackage extends NormalizedSharedFields {
   // Specifier -> what differs per entry point, in the order normalize produced them.
   entryPoints: Record<string, NormalizedSharedEntry>;
 }
 
 // One entry point with its package's config: the flat view readers that ask per specifier take
 // (`sharedEntries`).
-export interface SharedEntry extends NormalizedDependencyConfig, NormalizedSharedEntry {
+export interface SharedEntry extends NormalizedSharedFields, NormalizedSharedEntry {
   packageName: string;
-  packageJson?: string;
 }
 
 // What `fromPackageJson()` records; normalize reads the package.json files.
