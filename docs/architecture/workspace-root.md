@@ -46,4 +46,8 @@ Enforced by: `src/lib/config/configuration-context.spec.ts`,
 `src/lib/config/project-paths.spec.ts`, `src/lib/config/share-utils.spec.ts`,
 `src/lib/core/normalize-options.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
 Issues: core#112, core#149, core#156, core#161, core#251
+History: two alias-file lookup orders, the working directory first; a relative `tsConfig` also
+tried against the working directory, a missing one warning and falling back; no `package.json`
+above either base throws → 5.0 one lookup order, nearest `workspaceRoot` first, no aliases
+without either; `tsConfig` against `workspaceRoot` only, a missing one fails the build (D20)
 Related: [Shared mappings](shared-mappings.md)
