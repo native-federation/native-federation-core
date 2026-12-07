@@ -11,7 +11,7 @@ import type {
   IncludeSecondariesOptions,
 } from '../domain/config/dependency-config.contract.js';
 import type { DependencySource } from './dependency-sources.js';
-import { isInferVersion, lookupVersion, publishedRequiredVersion } from './version-lookup.js';
+import { isInferVersion, publishedRequiredVersion } from './version-lookup.js';
 import { addSecondaries, getSecondaries } from './secondaries.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import type { SelectedPackages } from './select-packages.js';
@@ -102,7 +102,8 @@ function shareCore(
         explicitVersion && explicitVersion !== 'auto' ? explicitVersion : undefined;
 
       // raw already carries the explicit version, if any — no need to pass it again below.
-      const raw = resolvedVersion ?? lookupVersion(key, lookup.sources);
+      // Every key the calls left is declared; normalize checked the names.
+      const raw = resolvedVersion ?? lookup.sources.get(getPkgFolder(key))!.range;
 
       shareObject.requiredVersion = publishedRequiredVersion(
         raw,

@@ -1,6 +1,5 @@
 import semver from 'semver';
 import { findDepPackageJson } from '../utils/package/package-info.js';
-import { getPkgFolder } from '../utils/io/package-json-repository.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 
 let inferVersion = false;
@@ -11,18 +10,6 @@ export function setInferVersion(infer: boolean): void {
 
 export function isInferVersion(): boolean {
   return inferVersion;
-}
-
-export function lookupVersion(
-  key: string,
-  sources: ReadonlyMap<string, { range: string }>
-): string {
-  const version = sources.get(getPkgFolder(key))?.range;
-  if (version) return version;
-
-  throw new Error(
-    `Shared Dependency ${key} has requiredVersion:'auto'. However, this dependency is not found in your package.json`
-  );
 }
 
 type AutoRange = 'exact' | '^' | '~' | 'minor' | 'patch';

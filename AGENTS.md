@@ -181,7 +181,9 @@ export default withNativeFederation({
   bundle with `build: 'separate'` or `'package'`.
 - **`fromPackageJson(...)`** calls apply in the order written: `.only(names)` narrows, `.skip`
   removes, `.patch` merges field by field, `.override` starts the package over and adds it. The
-  runtime packages are an implicit first `.skip`. `.filter()` throws, naming `.only`.
+  runtime packages are an implicit first `.skip`. A name in `.only`, `.patch` or `.override` that
+  matches no dependency of the source package.json files throws (`.skip` never). `.filter()`
+  throws, naming `.only`.
 - **`mappingsFromWorkspace()`**: `.only(patterns)` narrows, and `.filter()` is the same method;
   calls of both union. `.patch()` emits first-match-wins entries.
 - **`preload`**: on a shared package, asks the runtime to fetch it, with the `initial` chunks its

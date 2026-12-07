@@ -8,12 +8,8 @@ import type {
 import { removedInV5 } from './migration-guide.js';
 import { assertSkipNames } from './default-skip-list.js';
 
-const DEFAULT_BASE: ExternalConfigInput = {
-  singleton: true,
-  strictVersion: true,
-  requiredVersion: 'auto',
-  build: 'package',
-};
+// Only the default: a cfg passed in keeps no `build`, until sharing/07 makes 'package' the default.
+const DEFAULT_BASE: ExternalConfigInput = { build: 'package' };
 
 export const fromPackageJson = (
   baseCfg: ExternalConfigInput = DEFAULT_BASE,

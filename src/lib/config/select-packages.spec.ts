@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import semver from 'semver';
-import { RUNTIME_PACKAGES, selectPackages } from './select-packages.js';
+import { PACKAGE_DEFAULTS, RUNTIME_PACKAGES, selectPackages } from './select-packages.js';
 import { resolveSharedConfig } from './resolve-shared.js';
 import { withNativeFederation } from './with-native-federation.js';
 import { fromPackageJson } from './from-package-json.js';
@@ -23,7 +23,10 @@ const NO_SECONDARIES = { ...AUTO, includeSecondaries: false } as const;
 
 // The recorded calls over a list of declared names, as normalize replays them.
 const select = (ops: PackagesOp[], declared = ['a', 'b', 'c'], base: ExternalConfigInput = {}) =>
-  selectPackages({ base, ops, projectPaths: ['.'] }, declared);
+  selectPackages(
+    { base, ops, projectPaths: ['.'] },
+    { names: new Set(declared), files: ['/ws/package.json'] }
+  );
 
 const names = (ops: PackagesOp[], declared?: string[]) => [...select(ops, declared).keys()];
 
@@ -116,8 +119,14 @@ describe('the calls, in the order written', () => {
       { singleton: true }
     );
 
-    expect(selected.get('a')).toEqual({ cfg: { singleton: false, pool: 'p' }, overridden: true });
-    expect(selected.get('b')).toEqual({ cfg: { singleton: true, pool: 'p' }, overridden: false });
+    expect(selected.get('a')).toEqual({
+      cfg: { ...PACKAGE_DEFAULTS, singleton: false, pool: 'p' },
+      overridden: true,
+    });
+    expect(selected.get('b')).toEqual({
+      cfg: { ...PACKAGE_DEFAULTS, singleton: true, pool: 'p' },
+      overridden: false,
+    });
   });
 
   it('starts an .override over, dropping what a .patch set before it', () => {
@@ -126,7 +135,7 @@ describe('the calls, in the order written', () => {
       { kind: 'override', packages: { a: { singleton: false } } },
     ]);
 
-    expect(selected.get('a')!.cfg).toEqual({ singleton: false });
+    expect(selected.get('a')!.cfg).toEqual({ ...PACKAGE_DEFAULTS, singleton: false });
   });
 
   it('never lets .only or .patch add a name', () => {
@@ -143,6 +152,130 @@ describe('the calls, in the order written', () => {
     expect(() => select([{ kind: 'teleport' } as unknown as PackagesOp])).toThrow(
       "records a call this core does not know, 'teleport'"
     );
+  });
+});
+
+// Checked against what the package.json files declare, never against the current set.
+describe('the name check', () => {
+  const declared = ['a', 'p', '@angular/core', 'es-module-shims'];
+  const run = (op: PackagesOp) => () => select([op], declared);
+
+  it.each<[string, PackagesOp]>([
+    ['.only()', { kind: 'only', names: ['a', 'ghost'] }],
+    ['.patch()', { kind: 'patch', names: ['ghost/*'], cfg: {} }],
+    ['.override()', { kind: 'override', packages: { ghost: {} } }],
+  ])('throws for a name %s gives that matches no dependency', (where, op) => {
+    expect(run(op)).toThrow(
+      `${where} names '${where === '.patch()' ? 'ghost/*' : 'ghost'}', which the dependencies ` +
+        'of /ws/package.json do not declare. Add it to the dependencies of a projectPath ' +
+        'package.json, or fix the name.'
+    );
+  });
+
+  it('names every unknown name once', () => {
+    expect(run({ kind: 'only', names: ['x', 'a', 'y'] })).toThrow(
+      ".only() names 'x', 'y', which the dependencies of /ws/package.json do not declare. Add them"
+    );
+  });
+
+  it('never checks .skip', () => {
+    expect(run({ kind: 'skip', names: ['ghost'] })).not.toThrow();
+  });
+
+  it.each<[string, PackagesOp]>([
+    ['a subpath through its package', { kind: 'only', names: ['p/sub'] }],
+    ['a subpath .override key', { kind: 'override', packages: { 'p/sub': {} } }],
+    ['a bare scope', { kind: 'only', names: ['@angular'] }],
+    ['a wildcard', { kind: 'patch', names: ['@angular/*'], cfg: {} }],
+    ['a runtime package', { kind: 'override', packages: { 'es-module-shims': {} } }],
+  ])('accepts %s', (_, op) => {
+    expect(run(op)).not.toThrow();
+  });
+
+  it('accepts a name an earlier call removed', () => {
+    expect(() =>
+      select(
+        [
+          { kind: 'skip', names: ['a'] },
+          { kind: 'patch', names: ['a'], cfg: {} },
+          { kind: 'only', names: ['a', 'p'] },
+        ],
+        declared
+      )
+    ).not.toThrow();
+  });
+
+  it('checks an .override key as a package name, not a pattern', () => {
+    expect(run({ kind: 'override', packages: { '@angular': {} } })).toThrow(
+      ".override() names '@angular'"
+    );
+  });
+
+  it('checks a hand-written key against the root package.json', () => {
+    const io = workspace({ a: '^1.0.0' });
+    const run = () =>
+      resolveSharedConfig(
+        { io, repo: createPackageJsonRepository(io) },
+        withNativeFederation({ shared: { packages: { a: {}, 'a/sub': {}, ghost: {} } } }),
+        WS
+      );
+
+    expect(run).toThrow(
+      `shared.packages names 'ghost', which the dependencies of ${path.join(WS, 'package.json')}`
+    );
+  });
+});
+
+describe('the defaults table', () => {
+  const io = () => workspace({ a: '^1.0.0', b: '^2.0.0' });
+  const strict = { singleton: true, strictVersion: true };
+
+  it('fills the base cfg', () => {
+    expect(resolve(io(), fromPackageJson({ singleton: false }))['a']).toMatchObject({
+      singleton: false,
+      strictVersion: true,
+      requiredVersion: '^1.0.0',
+      build: 'default',
+    });
+  });
+
+  it('starts an .override over, without the base cfg', () => {
+    const result = resolve(io(), fromPackageJson({ pool: 'p' }).override({ b: {} }));
+
+    expect(result['b']).toMatchObject({ ...strict, requiredVersion: '^2.0.0' });
+    expect(result['b']).not.toHaveProperty('pool');
+  });
+
+  it('fills a hand-written key', () => {
+    const memory = io();
+    const result = resolveSharedConfig(
+      { io: memory, repo: createPackageJsonRepository(memory) },
+      withNativeFederation({ shared: { packages: { a: { strictVersion: false } } } }),
+      WS
+    );
+
+    expect(result['a']).toMatchObject({ singleton: true, strictVersion: false });
+  });
+
+  it('applies .patch and .override in the order written', () => {
+    const io = workspace({ '@angular/core': '^20.0.0', '@angular/common': '^20.0.0' });
+    const patchFirst = resolve(
+      io,
+      fromPackageJson()
+        .patch(['@angular/*'], { pool: 'ng' })
+        .override({ '@angular/core': { singleton: false } })
+    );
+    const overrideFirst = resolve(
+      io,
+      fromPackageJson()
+        .override({ '@angular/core': { singleton: false } })
+        .patch(['@angular/*'], { pool: 'ng' })
+    );
+
+    expect(patchFirst['@angular/core']).toMatchObject({ singleton: false });
+    expect(patchFirst['@angular/core']).not.toHaveProperty('pool');
+    expect(patchFirst['@angular/common']).toMatchObject({ singleton: true, pool: 'ng' });
+    expect(overrideFirst['@angular/core']).toMatchObject({ singleton: false, pool: 'ng' });
   });
 });
 

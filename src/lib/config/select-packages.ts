@@ -4,7 +4,7 @@ import type {
   RecordedPackages,
 } from '../domain/config/dependency-config.contract.js';
 import { matchesName } from '../utils/path-patterns.js';
-import { logger } from '../utils/logger.js';
+import { inferPackageFromSecondary } from '../utils/normalize.js';
 
 // They load before the import map, so sharing one breaks the page; an `.override` may still add one.
 export const RUNTIME_PACKAGES = [
@@ -22,17 +22,77 @@ interface SelectedPackage {
 
 export type SelectedPackages = Map<string, SelectedPackage>;
 
+// Every input form starts here: the builder's base cfg, an `.override` and a hand-written key.
+export const PACKAGE_DEFAULTS: ExternalConfigInput = {
+  singleton: true,
+  strictVersion: true,
+  requiredVersion: 'auto',
+};
+
+// The dependencies the source package.json files declare, before any call removed one.
+export interface DeclaredDependencies {
+  names: ReadonlySet<string>;
+  files: readonly string[];
+}
+
 // Each call works on what the calls before it left, so the order they are written in decides.
 export function selectPackages(
   { base, ops }: RecordedPackages,
-  declared: Iterable<string>
+  declared: DeclaredDependencies
 ): SelectedPackages {
+  const cfg = { ...PACKAGE_DEFAULTS, ...base };
   const selected: SelectedPackages = new Map();
-  for (const name of declared) {
-    if (!matchesAny(name, RUNTIME_PACKAGES)) selected.set(name, { cfg: base, overridden: false });
+  for (const name of declared.names) {
+    if (!matchesAny(name, RUNTIME_PACKAGES)) selected.set(name, { cfg, overridden: false });
   }
-  for (const op of ops) apply(selected, op);
+  for (const op of ops) {
+    assertNamesDeclared(op, declared);
+    apply(selected, op);
+  }
   return selected;
+}
+
+// Checked against the source, not the current set: a name an earlier call removed is no typo.
+function assertNamesDeclared(op: PackagesOp, declared: DeclaredDependencies): void {
+  switch (op.kind) {
+    case 'only':
+    case 'patch':
+      return assertDeclared(
+        op.names.filter(name => !coversDeclared(name, declared.names)),
+        `.${op.kind}()`,
+        declared
+      );
+    case 'override':
+      return assertDeclared(
+        Object.keys(op.packages).filter(name => !declaresPackage(name, declared.names)),
+        '.override()',
+        declared
+      );
+    default:
+      return;
+  }
+}
+
+// A subpath name matches through its package.
+const coversDeclared = (pattern: string, names: ReadonlySet<string>) =>
+  names.has(inferPackageFromSecondary(pattern)) ||
+  [...names].some(name => matchesName(name, pattern));
+
+export const declaresPackage = (key: string, names: ReadonlySet<string>) =>
+  names.has(inferPackageFromSecondary(key));
+
+export function assertDeclared(
+  unknown: readonly string[],
+  where: string,
+  { files }: DeclaredDependencies
+): void {
+  if (unknown.length === 0) return;
+  const names = unknown.map(name => `'${name}'`).join(', ');
+  throw new Error(
+    `${where} names ${names}, which the dependencies of ${files.join(', ')} do not declare. ` +
+      `Add ${unknown.length === 1 ? 'it' : 'them'} to the dependencies of a projectPath ` +
+      'package.json, or fix the name.'
+  );
 }
 
 const matchesAny = (name: string, patterns: readonly string[]) =>
@@ -51,15 +111,8 @@ function apply(selected: SelectedPackages, op: PackagesOp): void {
       }
       return;
     case 'patch':
-      for (const pattern of op.names) {
-        const matched = [...selected].filter(([name]) => matchesName(name, pattern));
-        if (matched.length === 0) {
-          logger.warn(
-            `Ignoring patch for '${pattern}': it matches no shared package (unknown dependency, ` +
-              'skipped, not selected by only(), or a secondary entry point).'
-          );
-        }
-        for (const [name, entry] of matched) {
+      for (const [name, entry] of selected) {
+        if (matchesAny(name, op.names)) {
           selected.set(name, { ...entry, cfg: { ...entry.cfg, ...op.cfg } });
         }
       }
@@ -68,7 +121,7 @@ function apply(selected: SelectedPackages, op: PackagesOp): void {
       // Moved to the end, where 4.x listed every override.
       for (const [name, cfg] of Object.entries(op.packages)) {
         selected.delete(name);
-        selected.set(name, { cfg, overridden: true });
+        selected.set(name, { cfg: { ...PACKAGE_DEFAULTS, ...cfg }, overridden: true });
       }
       return;
     default:

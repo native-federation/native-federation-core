@@ -5,6 +5,7 @@ import { withNativeFederation } from './with-native-federation.js';
 import { fromPackageJson } from './from-package-json.js';
 import { MIGRATION_GUIDE } from './migration-guide.js';
 import { logger } from '../utils/logger.js';
+import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
@@ -23,10 +24,19 @@ const resolveAt = (io: MemoryIo, config: FederationConfig) =>
     WS
   );
 
-// A config with a 4.x-style map, put where v5 reads it; the workspace has no package.json files.
+// A config with a 4.x-style map, put where v5 reads it; the root package.json declares each key's
+// package, and nothing is installed.
 type Declaring = Omit<FederationConfig, 'shared'> & { shared?: Record<string, DependencyConfig> };
-const resolved = ({ shared, ...config }: Declaring) =>
-  resolveAt(createMemoryIo(), { ...config, ...(shared && { shared: { packages: shared } }) });
+const resolved = ({ shared, ...config }: Declaring) => {
+  const keys = Object.keys(shared ?? {}).map(key =>
+    inferPackageFromSecondary(key.replace(/\\/g, '/'))
+  );
+  const io = createMemoryIo().setFile(
+    path.join(WS, 'package.json'),
+    JSON.stringify({ dependencies: Object.fromEntries(keys.map(key => [key, '^1.0.0'])) })
+  );
+  return resolveAt(io, { ...config, ...(shared && { shared: { packages: shared } }) });
+};
 
 const AUTO = { singleton: true, strictVersion: true, requiredVersion: 'auto' } as const;
 
@@ -88,12 +98,24 @@ describe('the shape of shared', () => {
 });
 
 describe('a recorded fromPackageJson() chain', () => {
-  it('without shared, shares every dependency of the root package.json', () => {
+  it('without shared, shares nothing, with an info line', () => {
+    const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const io = workspace({ 'package.json': { dependencies: { a: '^1.0.0' } } });
 
-    expect(resolveAt(io, {})).toEqual({
-      a: expect.objectContaining({ requiredVersion: '^1.0.0', singleton: true, build: 'default' }),
-    });
+    expect(resolveAt(io, {})).toEqual({});
+    expect(info).toHaveBeenCalledWith('Nothing is shared: the config has no shared.');
+  });
+
+  it.each([
+    ['{}', {}],
+    ['a chain that selects nothing', fromPackageJson().only(['a']).only(['b'])],
+  ])('warns once when %s shares nothing', (_, shared) => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const io = workspace({ 'package.json': { dependencies: { a: '1', b: '1' } } });
+
+    expect(resolveAt(io, { shared })).toEqual({});
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('shared selects no package'));
   });
 
   it('builds every dependency per package without a base config', () => {
@@ -131,12 +153,6 @@ describe('a recorded fromPackageJson() chain', () => {
     expect(warn).toHaveBeenCalledWith(
       `'a' is declared as '^1.0.0' in ${path.join(WS, 'package.json')} and as '~1.2.0' in ` +
         `${path.join(WS, 'libs/x/package.json')}; the first projectPath that declares it wins.`
-    );
-  });
-
-  it('without shared and without a root package.json, names the missing file', () => {
-    expect(() => resolveAt(createMemoryIo(), {})).toThrow(
-      `shared is not set, so core reads ${path.join(WS, 'package.json')}, which does not exist.`
     );
   });
 
@@ -189,7 +205,10 @@ describe("each package's package.json", () => {
   });
 
   it('is read from the workspace root for a hand-written map', () => {
-    const io = workspace({ 'node_modules/rxjs/package.json': { version: '7.8.1' } });
+    const io = workspace({
+      'package.json': { dependencies: { rxjs: '^7.0.0' } },
+      'node_modules/rxjs/package.json': { version: '7.8.1' },
+    });
 
     expect(resolveAt(io, { shared: { packages: { rxjs: {} } } })['rxjs']?.packageJson).toBe(
       path.join(WS, 'node_modules/rxjs/package.json')
@@ -202,13 +221,14 @@ describe("each package's package.json", () => {
 });
 
 describe('normalizing shared', () => {
-  it('normalizes shared externals with sensible defaults', () => {
+  // requiredVersion stays the literal 'auto' until sharing/05 (D26).
+  it('normalizes a hand-written key with the defaults table', () => {
     const result = resolved({ shared: { react: {} } });
 
     expect(result['react']).toEqual({
       requiredVersion: 'auto',
-      singleton: false,
-      strictVersion: false,
+      singleton: true,
+      strictVersion: true,
       version: undefined,
       includeSecondaries: undefined,
       packageInfo: undefined,
@@ -295,7 +315,7 @@ describe('normalizing shared', () => {
     it('does not report an external in the skip list', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      resolved({ shared: { skipped: { chunks: false } }, skip: ['skipped'] });
+      resolved({ shared: { skipped: { chunks: false }, kept: {} }, skip: ['skipped'] });
 
       expect(warn).not.toHaveBeenCalled();
     });

@@ -69,7 +69,6 @@ function makeConfig(overrides: Partial<DeclaredFederationConfig> = {}): Declared
     $version: DECLARED_CONFIG_VERSION,
     name: 'my-app',
     exposes: { './Comp': { file: './src/comp.ts' } },
-    shared: {},
     sharedMappings: { patterns: [] },
     sharedMappingsConfig: {},
     skip: prepareSkipList([]),
@@ -126,6 +125,13 @@ function withAliases(io: MemoryIo, aliases: Record<string, string>, root = '/ws'
     .setFile(path.join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { paths } }));
 }
 
+// A hand-written `shared` key must be a dependency of the root package.json.
+const declaring = (io: MemoryIo, ...names: string[]): MemoryIo =>
+  io.setFile(
+    path.join('/ws', 'package.json'),
+    JSON.stringify({ dependencies: Object.fromEntries(names.map(name => [name, '^1.0.0'])) })
+  );
+
 describe('normalizeFederationOptionsCore', () => {
   it('throws when the federation config file does not exist', async () => {
     const io = createMemoryIo();
@@ -169,7 +175,7 @@ describe('normalizeFederationOptionsCore', () => {
       { ...baseOptions, cacheRoot }
     );
 
-    expect(result.config).toEqual({ ...carried(config), sharedMappings: {} });
+    expect(result.config).toEqual({ ...carried(config), shared: {}, sharedMappings: {} });
     expect(result.options.entryPoints).toEqual(['./src/comp.ts']);
   });
 
@@ -488,9 +494,11 @@ describe('normalizeFederationOptionsCore', () => {
   });
 
   it('prunes unused shared deps through the navigator when ignoreUnusedDeps is on', async () => {
-    const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), {
-      '@org/ui/x': 'libs/ui/x.ts',
-    });
+    const io = declaring(
+      withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), { '@org/ui/x': 'libs/ui/x.ts' }),
+      'keep',
+      'drop'
+    );
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const config = makeConfig({
       // Only the keys matter to the prune.
@@ -520,7 +528,6 @@ describe('normalizeFederationOptionsCore', () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const { navigator } = scanning(io);
     const config = makeConfig({
-      shared: {},
       sharedMappings: { patterns: [] },
       features: { ...makeConfig().features, ignoreUnusedDeps: true },
     });
@@ -542,7 +549,6 @@ describe('normalizeFederationOptionsCore', () => {
       '@org/ui/x': path.join('/ws', 'libs/ui/x.ts'),
     });
     const config = makeConfig({
-      shared: {},
       sharedMappings: { patterns: null },
       features: { ...makeConfig().features, ignoreUnusedDeps: true },
     });
@@ -892,7 +898,6 @@ describe('shared mappings from the alias file', () => {
         loadConfig: async () =>
           withNativeFederation({
             name: 'my-app',
-            shared: {},
             features: { ignoreUnusedDeps: false },
             ...config,
           }),
@@ -1050,7 +1055,6 @@ describe('alias lookup', () => {
         loadConfig: async () =>
           withNativeFederation({
             name: 'app',
-            shared: {},
             features: { ignoreUnusedDeps: false },
           }),
       },
@@ -1144,7 +1148,7 @@ describe('adapter externals', () => {
           JSON.stringify({ name, version: '1.0.0', type: 'module', exports: { '.': './index.js' } })
         )
         .setFile(path.join('/ws/node_modules', name, 'index.js'), index);
-    const io = createMemoryIo().setFile(CONFIG_PATH, '').setFile(ENTRY, '');
+    const io = declaring(createMemoryIo().setFile(CONFIG_PATH, '').setFile(ENTRY, ''), 'only-dev');
     installed('dev-client', "import 'only-dev';");
     installed('only-dev', '');
     const edges: Record<string, string> = {
@@ -1189,7 +1193,7 @@ describe('adapter externals', () => {
     async ignoreUnusedDeps => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
-      const io = createMemoryIo().setFile(CONFIG_PATH, '');
+      const io = declaring(createMemoryIo().setFile(CONFIG_PATH, ''), 'dev-client', 'kept');
       const { navigator } = scanning(io, { 'dev-client': null, kept: null });
       const config = makeConfig({
         shared: { packages: { 'dev-client': {}, kept: {} } },
@@ -1285,7 +1289,7 @@ describe('adapter externals', () => {
       { ...baseOptions, cacheRoot }
     );
 
-    expect(config).toEqual({ ...carried(loaded), sharedMappings: {} });
+    expect(config).toEqual({ ...carried(loaded), shared: {}, sharedMappings: {} });
     expect(config.externals).toBe(loaded.externals);
   });
 
@@ -1469,7 +1473,6 @@ describe('providers', () => {
         loadConfig: async () =>
           withNativeFederation({
             name: 'my-app',
-            shared: {},
             features: { ignoreUnusedDeps: false },
             ...config,
           }),
@@ -1499,10 +1502,16 @@ describe('providers', () => {
       packages: { pkg: { singleton: true, strictVersion: true, requiredVersion: '^1.0.0' } },
     };
     await expect(
-      normalizeWith(createMemoryIo(), { shared, features: { ignoreUnusedDeps: true } })
+      normalizeWith(declaring(createMemoryIo(), 'pkg'), {
+        shared,
+        features: { ignoreUnusedDeps: true },
+      })
     ).rejects.toThrow('Pruning unused shared dependencies needs NFAdapterOptions.navigator');
     await expect(
-      normalizeWith(createMemoryIo(), { shared, features: { ignoreUnusedDeps: false } })
+      normalizeWith(declaring(createMemoryIo(), 'pkg'), {
+        shared,
+        features: { ignoreUnusedDeps: false },
+      })
     ).resolves.toBeDefined();
   });
 

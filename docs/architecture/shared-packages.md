@@ -22,6 +22,12 @@
   without a word. Core has no other skip list; the walk leaves out what nothing imports.
 - `.skip()` and the top-level `skip` take package names; a RegExp or a function throws, naming the
   migration guide.
+- A name in `.only`, `.patch` or `.override`, and a hand-written key, must match a dependency of a
+  source `package.json` (the `projectPath` folders; the workspace root for a hand-written map), or
+  normalize throws. A subpath name matches through its package. `.skip` is never checked:
+  removing what is absent is what it asks for. Nothing is checked against what earlier calls left.
+- Without `shared` nothing is shared, with an info line. A `shared` that selects nothing, `{}`
+  included, warns once.
 - `fromPackageJson(cfg, projectPath)` takes one folder or several; a dependency takes its range
   from the first folder whose `package.json` declares it, with a warning when a later one declares
   another. A listed folder without a `package.json` throws, naming the `projectPath` and the file.
@@ -53,17 +59,17 @@
 - It has one version for all its entry points: the installed one, unless the config pins a
   version. The declared range is a last resort, with a warning. A vendored copy of an installed
   package pins its version, or it is published as the installed one.
-- `fromPackageJson()` without a base config shares every dependency with `singleton: true`,
-  `strictVersion: true`, `requiredVersion: 'auto'` and `build: 'package'`. A passed base replaces
-  that default instead of merging into it. A config without `shared` keeps its own default, without
-  `build: 'package'`.
+- Every input form starts from one defaults table: `singleton: true`, `strictVersion: true`,
+  `requiredVersion: 'auto'`. The base cfg of `fromPackageJson()` fills on top of it for every
+  dependency; an `.override` and a hand-written key each start from the table alone.
+  `fromPackageJson()` without a base also sets `build: 'package'`; a passed base has no `build`.
 - An inferred `requiredVersion` keeps a declared semver range (`{ range }` still applies to it). A
   declared value that is not (`catalog:`, `workspace:`, `npm:`, `file:`, a dist-tag) publishes `~`
   on the installed version, floored (`17.3.5` → `~17.3.0`; a prerelease keeps its tag,
   `~18.0.0-rc.1`), or `{ range }` applied to it. With nothing installed, or no valid `version` in
   its `package.json`, the declared value is kept.
-- An override configures the package it names; it never removes another package whose name starts
-  with it.
+- An `.override` starts the package it names over from the defaults and adds it if absent; it never
+  touches another package whose name starts with it.
 - Which file an entry point bundles follows the package's `exports` and its `platform`: see
   [Package resolution](package-resolution.md).
 - Secondary entry points core expands from a shared package inherit its settings.
@@ -120,9 +126,9 @@
 
 ## Rejected
 
-- Merging a passed base into the `fromPackageJson()` default: every existing config that leaves out
-  `strictVersion` or `build` would silently switch to strict versions and per-package bundles, and
-  `build` has no value that turns it back off.
+- Adding `build: 'package'` to a passed base: every existing config that leaves out `build` would
+  silently switch to per-package bundles, and `build` has no value that turns it back off. sharing/07
+  makes it the default for every form at once.
 - Selection independent of call order (4.x): `.only` calls unioned and an override bypassed every
   filter and skip, so no later call could take back an earlier one, and a patch on an overridden
   package was dropped with a warning.
@@ -169,7 +175,8 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/select-packages.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D1, D4, D5, D6, D13, D27, D39, D41, D42, D43, D44)
+`src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D13, D18, D27, D39, D41, D42,
+D43, D44, D45)
 Issues: core#104, core#120, core#169, core#233, core#234
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
@@ -183,6 +190,10 @@ adapter's `packageJson` folder (D43) → 5.0 `shared` is plain data read at buil
 `package.json` per package recorded in normalize, several folders in one `fromPackageJson()` call. Selection: `.only` calls unioned,
 an override bypassed every filter and skip, a patch on an overridden package was ignored, and a
 default skip list with RegExp and function entries dropped build and type packages (D5, D6, D13,
-D44) → 5.0 the calls apply in the order written; only the runtime packages are left out
+D44) → 5.0 the calls apply in the order written; only the runtime packages are left out. Names: an
+unknown `.only` name was silent and an unknown `.patch` name warned, a hand-written key outside
+`dependencies` was shared as written, a raw literal defaulted to `singleton`/`strictVersion`
+`false`, and a missing `shared` shared every dependency (D2, D3, D18, D45) → 5.0 one name check,
+one defaults table, and a missing `shared` shares nothing
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)

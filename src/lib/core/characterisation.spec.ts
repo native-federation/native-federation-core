@@ -212,7 +212,7 @@ describe('characterisation: testing rows R1-R10', () => {
     });
 
     expect(outcome).toMatchObject({
-      throws: expect.stringContaining('ghost'),
+      throws: expect.stringContaining(".only() names 'ghost', which the dependencies of"),
     });
   });
 
@@ -366,7 +366,7 @@ describe('characterisation: install layouts', () => {
 });
 
 describe('characterisation: config forms', () => {
-  intended('D2', 'a raw object literal defaults singleton and strictVersion to false', async () => {
+  intended('D2', 'a raw object literal defaults singleton and strictVersion to true', async () => {
     const projection = projected(
       await characterise({
         files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
@@ -375,7 +375,20 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(projection.shared['rxjs']).toMatchObject({ singleton: false, strictVersion: false });
+    expect(projection.shared['rxjs']).toMatchObject({ singleton: true, strictVersion: true });
+  });
+
+  // sharing/07 makes `build: 'package'` the default for every form.
+  intended('D12', 'a cfg passed to fromPackageJson has no build', async () => {
+    const projection = projected(
+      await characterise({
+        files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+        config: exposing(() => fromPackageJson(AUTO)),
+        scan: mainImports('rxjs'),
+      })
+    );
+
+    expect(projection.shared['rxjs']).toMatchObject({ bundle: 'browser-shared' });
   });
 
   intended('D26', 'a hand-written key without requiredVersion publishes "auto"', async () => {
@@ -390,7 +403,7 @@ describe('characterisation: config forms', () => {
     expect(projection.shared['rxjs']).toMatchObject({ requiredVersion: 'auto', version: '7.8.1' });
   });
 
-  intended('D3', 'a missing shared shares every dependency something reaches', async () => {
+  intended('D3', 'a missing shared shares nothing', async () => {
     const projection = projected(
       await characterise({
         files: {
@@ -403,16 +416,24 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(projection.shared).toEqual({
-      a: {
-        bundle: 'browser-shared',
-        entry: 'node_modules/a/index.js',
-        version: '1.0.0',
-        requiredVersion: '^1.0.0',
-        singleton: true,
-        strictVersion: true,
-      },
-    });
+    expect(projection.shared).toEqual({});
+    expect(projection.warnings).toEqual([]);
+  });
+
+  intended('D3', 'a shared that selects nothing warns once', async () => {
+    const projection = projected(
+      await characterise({
+        files: { ...app({ a: '^1.0.0' }), ...installed('a', '1.0.0') },
+        config: exposing(() => ({})),
+        scan: mainImports('a'),
+      })
+    );
+
+    expect(projection.shared).toEqual({});
+    expect(projection.warnings).toEqual([
+      'shared selects no package, so nothing is shared. Check its .only() and .skip() calls, ' +
+        'or leave shared out.',
+    ]);
   });
 
   intended('D3', 'a missing sharedMappings shares every mapping something reaches', async () => {
@@ -437,7 +458,7 @@ describe('characterisation: config forms', () => {
           'libs/utils/package.json': JSON.stringify({ name: '@org/utils', version: '2.0.0' }),
           'libs/utils/src/index.ts': 'export {};',
         },
-        config: exposing(() => ({})),
+        config: exposing(() => undefined),
         scan: {
           'src/main.ts': { 'src/main.ts': { files: { 'libs/ui/src/index.ts': '@org/ui' } } },
         },
@@ -476,7 +497,7 @@ describe('characterisation: config forms', () => {
           'libs/ui/package.json': JSON.stringify({ name: '@org/ui', version: '1.2.3' }),
           'libs/ui/src/index.ts': 'export {};',
         },
-        config: exposing(() => ({}), { features: { ignoreUnusedDeps: false } }),
+        config: exposing(() => undefined, { features: { ignoreUnusedDeps: false } }),
       })
     );
 
@@ -527,7 +548,7 @@ describe('characterisation: config forms', () => {
               ...app({}, { 'tsconfig.json': JSON.stringify({ compilerOptions: { paths: keys } }) }),
               ...Object.fromEntries(files.map(file => [file, 'export {};'])),
             },
-            config: exposing(() => ({}), {
+            config: exposing(() => undefined, {
               ...config,
               sharedMappings: [[Object.keys(keys), { includeSecondaries: secondaries }]],
             }),
@@ -563,7 +584,7 @@ describe('characterisation: config forms', () => {
       'libs/data/core/index.ts': 'export {};',
       'libs/data/http/index.ts': 'export {};',
     },
-    config: exposing(() => ({}), {
+    config: exposing(() => undefined, {
       sharedMappings: mappingsFromWorkspace()
         .patch(['@org/utils'], { build: 'separate' })
         .package('@org/data'),
@@ -954,10 +975,11 @@ describe('characterisation: selection calls', () => {
   const sharedKeys = async (outcome: Promise<Outcome>) =>
     Object.keys(projected(await outcome).shared).sort();
 
-  intended('D44', 'two .only calls narrow', async () => {
-    expect(await sharedKeys(three(() => fromPackageJson(AUTO).only(['a']).only(['b'])))).toEqual(
-      []
-    );
+  intended('D44', 'two .only calls narrow, here to nothing, with a warning', async () => {
+    const outcome = projected(await three(() => fromPackageJson(AUTO).only(['a']).only(['b'])));
+
+    expect(outcome.shared).toEqual({});
+    expect(outcome.warnings).toEqual([expect.stringContaining('shared selects no package')]);
   });
 
   intended('D5', 'a .skip after an .override removes it', async () => {
@@ -1021,22 +1043,26 @@ describe('characterisation: selection calls', () => {
     expect(outcome.shared['a']).toMatchObject({ singleton: true, strictVersion: false });
   });
 
-  intended('D45', 'a .patch name that matches no dependency warns', async () => {
-    const outcome = projected(
-      await three(() => fromPackageJson(AUTO).patch(['ghost'], { singleton: false }))
-    );
+  intended('D45', 'a .patch name that matches no dependency throws', async () => {
+    const outcome = await three(() => fromPackageJson(AUTO).patch(['ghost'], { singleton: false }));
 
-    expect(Object.keys(outcome.shared).sort()).toEqual(['a', 'b', 'c']);
-    expect(outcome.warnings).toEqual([
-      "Ignoring patch for 'ghost': it matches no shared package (unknown dependency, skipped, " +
-        'not selected by only(), or a secondary entry point).',
-    ]);
+    expect(outcome).toMatchObject({
+      throws:
+        ".patch() names 'ghost', which the dependencies of <ws>/package.json do not declare. " +
+        'Add it to the dependencies of a projectPath package.json, or fix the name.',
+    });
   });
 
-  intended('D45', 'an .only name that matches no dependency is silent', async () => {
-    const outcome = projected(await three(() => fromPackageJson(AUTO).only(['a', 'ghost'])));
+  intended('D45', 'an .only name that matches no dependency throws', async () => {
+    const outcome = await three(() => fromPackageJson(AUTO).only(['a', 'ghost']));
 
-    expect(Object.keys(outcome.shared)).toEqual(['a']);
+    expect(outcome).toMatchObject({ throws: expect.stringContaining(".only() names 'ghost'") });
+  });
+
+  it('a .skip name that matches no dependency is silent', async () => {
+    const outcome = projected(await three(() => fromPackageJson(AUTO).skip(['ghost'])));
+
+    expect(Object.keys(outcome.shared).sort()).toEqual(['a', 'b', 'c']);
     expect(outcome.warnings).toEqual([]);
   });
 
@@ -1060,16 +1086,16 @@ describe('characterisation: selection calls', () => {
     });
   });
 
-  intended('D18', 'a hand-written key outside dependencies is shared as written', async () => {
-    const outcome = projected(
-      await characterise({
-        files: { ...app({}), ...installed('ghost', '1.0.0') },
-        config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } })),
-        scan: mainImports('ghost'),
-      })
-    );
+  intended('D18', 'a hand-written key outside dependencies throws', async () => {
+    const outcome = await characterise({
+      files: { ...app({}), ...installed('ghost', '1.0.0') },
+      config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } })),
+      scan: mainImports('ghost'),
+    });
 
-    expect(outcome.shared['ghost']).toMatchObject({ requiredVersion: '^1.0.0', version: '1.0.0' });
+    expect(outcome).toMatchObject({
+      throws: expect.stringContaining("shared.packages names 'ghost', which the dependencies of"),
+    });
   });
 });
 
@@ -1396,7 +1422,7 @@ describe('characterisation: entry points scanned', () => {
             'libs/kit/index.ts': 'export type Kit = string;',
           }
         ),
-        config: exposing(() => ({})),
+        config: exposing(() => undefined),
         read: true,
       })
     );

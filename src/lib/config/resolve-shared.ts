@@ -12,10 +12,15 @@ import type {
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
 import { isInSkipList, prepareSkipList } from './default-skip-list.js';
-import { fromPackageJson } from './from-package-json.js';
 import { readDependencySources } from './dependency-sources.js';
 import { folderOf, sharePackages, type DependencyLookup } from './share-utils.js';
-import { selectPackages } from './select-packages.js';
+import {
+  assertDeclared,
+  declaresPackage,
+  PACKAGE_DEFAULTS,
+  selectPackages,
+  type DeclaredDependencies,
+} from './select-packages.js';
 import { findPackageJson } from './project-paths.js';
 import { removedInV5 } from './migration-guide.js';
 import { alignToPackages, warnIgnoredPackageConfig } from './package-config.js';
@@ -40,30 +45,22 @@ export function resolveSharedConfig(
   declared: SharedFields,
   workspaceRoot: string
 ): NormalizedSharedDependenciesConfig {
-  if (!declared.shared) assertRootPackageJson(deps.io, workspaceRoot);
-  const shared = declared.shared ?? defaultShared();
+  const shared = declared.shared;
+  if (!shared) {
+    logger.info('Nothing is shared: the config has no shared.');
+    return {};
+  }
   assertSharedShape(shared);
 
   const { record, lookup } = readPackages(deps, shared.packages ?? {}, workspaceRoot);
   const normalized = normalizeShared(record, declared.skip, declared.chunks, declared.platform);
+  if (Object.keys(normalized).length === 0) {
+    logger.warn(
+      'shared selects no package, so nothing is shared. Check its .only() and .skip() calls, ' +
+        'or leave shared out.'
+    );
+  }
   return withPackageJsons(normalized, lookup, deps.repo);
-}
-
-const defaultShared = (): SharedDependenciesConfig =>
-  fromPackageJson({
-    singleton: true,
-    strictVersion: true,
-    requiredVersion: 'auto',
-    platform: 'browser',
-  }).get();
-
-function assertRootPackageJson(io: FileReaderPort, workspaceRoot: string): void {
-  const packageJson = path.join(workspaceRoot, 'package.json');
-  if (io.exists(packageJson)) return;
-  throw new Error(
-    `shared is not set, so core reads ${packageJson}, which does not exist. ` +
-      `Set shared: fromPackageJson(cfg, projectPath).`
-  );
 }
 
 const SHARED_KEYS = new Set(['packages', 'custom']);
@@ -108,7 +105,11 @@ function readPackages(
   workspaceRoot: string
 ): { record: Record<string, DependencyConfig>; lookup: DependencyLookup } {
   if (!isRecorded(packages)) {
-    return { record: packages, lookup: { sources: new Map(), fallback: workspaceRoot } };
+    const lookup = {
+      sources: readDependencySources(repo, [{ folder: workspaceRoot }]),
+      fallback: workspaceRoot,
+    };
+    return { record: withDefaults(packages, declaredBy(lookup, [workspaceRoot])), lookup };
   }
 
   const folders = packages.projectPaths.map(projectPath => ({
@@ -119,12 +120,38 @@ function readPackages(
     sources: readDependencySources(repo, folders),
     fallback: path.dirname(findPackageJson(io, folders[0]?.folder ?? workspaceRoot)),
   };
-  const selected = selectPackages(packages, lookup.sources.keys());
+  const selected = selectPackages(
+    packages,
+    declaredBy(
+      lookup,
+      folders.map(({ folder }) => folder)
+    )
+  );
   const skipped = packages.ops.flatMap(op => (op.kind === 'skip' ? op.names : []));
   return {
     record: sharePackages(io, selected, lookup, prepareSkipList(skipped), repo),
     lookup,
   };
+}
+
+const declaredBy = ({ sources }: DependencyLookup, folders: string[]): DeclaredDependencies => ({
+  names: new Set(sources.keys()),
+  files: folders.map(folder => path.join(folder, 'package.json')),
+});
+
+function withDefaults(
+  packages: Record<string, DependencyConfig>,
+  declared: DeclaredDependencies
+): Record<string, DependencyConfig> {
+  const keys = Object.keys(packages);
+  assertDeclared(
+    keys.filter(key => !declaresPackage(key.replace(/\\/g, '/'), declared.names)),
+    'shared.packages',
+    declared
+  );
+  return Object.fromEntries(
+    keys.map(key => [key, { ...PACKAGE_DEFAULTS, ...packages[key] } as DependencyConfig])
+  );
 }
 
 // Each package's own package.json, looked up once from the folder that declares it.

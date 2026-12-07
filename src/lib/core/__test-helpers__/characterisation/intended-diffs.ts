@@ -14,10 +14,10 @@ export const INTENDED_DIFFS = {
     rows: ['C4'],
   },
   D2: {
-    was: 'a raw literal defaults singleton/strictVersion to false (with-native-federation.ts normalizeShared)',
+    was: 'a raw literal (a hand-written key, an `.override` or a base cfg) defaults singleton/strictVersion to false (with-native-federation.ts normalizeShared)',
   },
   D3: {
-    was: 'missing `shared` shares every dependency (with-native-federation.ts normalizeShared, fromPackageJson fallback); missing `sharedMappings` every mapping',
+    was: 'missing `shared` shares every dependency, and one that selects nothing is silent (with-native-federation.ts normalizeShared, fromPackageJson fallback); missing `sharedMappings` every mapping',
   },
   D4: {
     was: 'adapter `entryPoints` scanned only without exposes (get-used-dependencies.ts getUsedDependenciesFactoryCore)',
