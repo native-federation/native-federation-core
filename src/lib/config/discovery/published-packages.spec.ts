@@ -380,6 +380,14 @@ describe('publishedPackages', () => {
     expect(Object.keys(publish([], { x: custom }, {}).shared)).toEqual(['x']);
   });
 
+  // `shared` is a plain object: a reached name on Object.prototype is no shared package.
+  it.each(['constructor', 'toString'])("does not take a reached '%s' for a package", name => {
+    const result = publish(['p', name], { p: entry('p') }, { p: policy() });
+
+    expect(Object.keys(result.shared)).toEqual(['p']);
+    expect(result.unpublished).toEqual({});
+  });
+
   it('adds no entry point the top-level skip names', () => {
     const io = install(createMemoryIo(), 'p', { '.': './index.js', './a': './a.js' });
 

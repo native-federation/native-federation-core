@@ -533,6 +533,22 @@ describe('findUnresolvedImportsCore', () => {
     );
   });
 
+  // `shared` and `unpublished` are plain objects: a name on Object.prototype is not shared.
+  it.each(['constructor', 'toString'])("does not read '%s' as shared or unpublished", name => {
+    const io = createMemoryIo().setFile(out('chunk-B.js'), `import "${name}";`);
+
+    const [unresolved] = unresolvedImports(
+      io,
+      OUT,
+      browser('chunk-B.js'),
+      makeConfig({ shared: { rxjs: ext() } }),
+      info()
+    );
+
+    expect(unresolved!.specifier).toBe(name);
+    expect(unresolved!.reason).not.toContain('is shared');
+  });
+
   it('offers the npm polyfill reading only for an exact unprefixed built-in name', () => {
     const io = createMemoryIo().setFile(
       out('chunk-B.js'),

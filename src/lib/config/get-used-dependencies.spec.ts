@@ -270,6 +270,30 @@ describe('getUsedDependenciesFactoryCore', () => {
     expect([...used.external].sort()).toEqual(['pkg-b', 'vendor-ui/button']);
   });
 
+  // `shared` is a plain object: a bare import named like an Object.prototype member is no package.
+  it('walks past a bare import named constructor or toString', () => {
+    const deps = makeDeps({
+      'src/comp.ts': {
+        imports: [],
+        externalLibraries: ['constructor', 'toString'],
+        unresolvedImports: [],
+      },
+    } as unknown as ProjectData);
+
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      [],
+      []
+    )({
+      exposes: { './Comp': { file: 'src/comp.ts' } },
+      sharedMappings: {},
+      shared: clustered({ rxjs: { platform: 'browser' } }),
+    });
+
+    expect([...used.external].sort()).toEqual(['constructor', 'toString']);
+  });
+
   // The external itself stays reached: the bundler leaves it bare and the check skips it.
   it.each([['pkg-a'], ['pkg-*'], ['@other/*', 'pkg-b'], ['pkg', 'pkg-b']])(
     'D41: walks into pkg-a only when no external matches it (externals: %s)',

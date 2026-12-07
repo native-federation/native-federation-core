@@ -15,6 +15,7 @@ import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import { matchesName, matchesWildcard } from '../../utils/path-patterns.js';
 import { isInSkipList } from '../default-skip-list.js';
 import { logger } from '../../utils/logger.js';
+import { sharedPackage } from '../shared-entries.js';
 
 // The package half of what the walk reached: each bare specifier, with the first file or package
 // folder (workspace-relative) that imports it. An entry published unreached is not in `reached`.
@@ -34,8 +35,8 @@ export function classify(
   { externals, shared }: SharedScope
 ): 'external' | 'custom' | 'package' | 'inline' {
   if (externals.some(pattern => matchesName(specifier, pattern))) return 'external';
-  if (shared[specifier]?.packageInfo) return 'custom';
-  const pkg = shared[inferPackageFromSecondary(specifier)];
+  if (sharedPackage(shared, specifier)?.packageInfo) return 'custom';
+  const pkg = sharedPackage(shared, inferPackageFromSecondary(specifier));
   return pkg && !pkg.packageInfo ? 'package' : 'inline';
 }
 

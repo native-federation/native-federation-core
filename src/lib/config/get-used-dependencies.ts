@@ -11,6 +11,7 @@ import { keyPrecedence, mappingCollector } from './mapping-utils.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
+import { sharedPackage } from './shared-entries.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import * as path from 'path';
 import type { ModuleNavigator, ResolveScope } from '../domain/core/providers.contract.js';
@@ -171,9 +172,9 @@ function addTransientDeps(
     if (externals.some(pattern => matchesName(name, pattern))) continue;
 
     // A custom entry names its file; any other name opens at its package's record.
-    const custom = shared[name]?.packageInfo;
+    const custom = sharedPackage(shared, name)?.packageInfo;
     const packageName = inferPackageFromSecondary(name);
-    const pkg = custom ? undefined : shared[packageName];
+    const pkg = custom ? undefined : sharedPackage(shared, packageName);
 
     // With `prune: false` a reached package publishes every listed entry, so each is walked.
     if (!seed && pkg?.secondaries.prune === false && !seeded.has(packageName)) {

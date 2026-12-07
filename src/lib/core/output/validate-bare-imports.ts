@@ -181,7 +181,13 @@ export function findUnresolvedImportsCore(
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([specifier, importers]): UnresolvedImport => {
       const kind = isChunkImport(specifier) ? 'unlisted-chunk' : 'unresolved';
-      const reason = explain(specifier, kind, config, declared, unpublished[specifier]);
+      const reason = explain(
+        specifier,
+        kind,
+        config,
+        declared,
+        Object.hasOwn(unpublished, specifier) ? unpublished[specifier] : undefined
+      );
       return { kind, specifier, importers, reason };
     });
   return { unresolved, dangling, unparsable };
@@ -224,7 +230,8 @@ function explain(
   // pruned entry point, not a built-in.
   const root = inferPackageFromSecondary(specifier);
   const rootShared =
-    root in config.shared || [...declared].some(key => inferPackageFromSecondary(key) === root);
+    Object.hasOwn(config.shared, root) ||
+    [...declared].some(key => inferPackageFromSecondary(key) === root);
   if (rootShared && isInSkipList(specifier, config.skip)) {
     return `It is in 'skip', but '${root}' is shared: remove it from 'skip'.`;
   }
