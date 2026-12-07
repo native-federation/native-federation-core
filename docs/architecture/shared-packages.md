@@ -193,6 +193,9 @@
   file when the install is hoisted, so the package is not marked used; with a linked install
   (pnpm) the resolved file lies outside the alias target and the package is marked used, as on
   4.x.
+- A `custom` entry is keyed on its `version` and where its `entryPoint` lies, not on the file's
+  content, and no watch set covers it, as with 4.x `packageInfo`: after an edit to the file, the
+  shared cache keeps serving the old bundle until `version` changes or the cache folder is deleted.
 
 Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/from-package-json.spec.ts`, `src/lib/config/resolve-shared.spec.ts`,
