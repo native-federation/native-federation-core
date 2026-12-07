@@ -1922,10 +1922,22 @@ describe('bundleSharedCore error notice', () => {
     );
   });
 
-  it('shows only the Node.js notice when every published secondary is imported', async () => {
+  // An entry kept by `include` carries the same marker, the main entry ('.') too.
+  it('names a package whose included main entry nothing imports', async () => {
+    const output = await failingBuild(
+      { '@pkg/testing': entry('@pkg/testing/index.js', true) },
+      true
+    );
+
+    expect(output).toContain(
+      "Entry points of '@pkg/testing' are published though nothing imports them"
+    );
+  });
+
+  it('shows only the Node.js notice when every published entry is imported', async () => {
     const output = await failingBuild(
       {
-        '@pkg/browser': entry('@pkg/browser/index.js', true),
+        '@pkg/browser': entry('@pkg/browser/index.js'),
         rxjs: entry('rxjs/index.js'),
         'rxjs/operators': entry('rxjs/operators/index.js'),
       },

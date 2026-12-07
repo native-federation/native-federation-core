@@ -388,15 +388,18 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-// One of their secondaries is published though nothing imports it, so one that imports an
+// One of their entry points is published though nothing imports it, so one that imports an
 // uninstalled optional peer fails the bundle (core#195).
 function packagesPublishedUnreached(
   sharedBundles: Record<string, NormalizedDependencyConfig>,
   ignoreUnusedDeps: boolean
 ): string[] {
   const roots = Object.entries(sharedBundles)
-    .filter(([key, cfg]) => key !== inferPackageFromSecondary(key) && !cfg.packageInfo)
-    .filter(([, cfg]) => cfg.prune === false || !ignoreUnusedDeps)
+    .filter(([, cfg]) => !cfg.packageInfo)
+    .filter(
+      ([key, cfg]) =>
+        cfg.prune === false || (!ignoreUnusedDeps && key !== inferPackageFromSecondary(key))
+    )
     .map(([key]) => `'${inferPackageFromSecondary(key)}'`);
   return [...new Set(roots)];
 }
