@@ -19,9 +19,10 @@
   flags, and an identity the adapter declares (`sharedCacheKey`, which `setBuildAdapter`
   requires).
 - One path rule: the normalized config holds absolute paths (`packageJson`, a custom entry's
-  `entryPoint`, a globbed secondary's file), and everything that feeds a hash uses their
-  workspace-relative posix form: the key and the output names, dev names included. So one
-  workspace at two roots shares a key and gets the same file names.
+  `entryPoint`, a globbed secondary's file, a mapping's alias target; an exposed file as given),
+  and everything that feeds a hash uses their workspace-relative posix form: the key and the
+  output names, dev names included. So one workspace at two roots shares a key and gets the same
+  file names.
   Every feature flag joins it but a check-only one (`strictImports`), which only decides whether
   a finished build throws. Chunk names that differ from the defaults (a custom import prefix) join
   it by name, next to that identity; the defaults add nothing, so existing keys stay valid.

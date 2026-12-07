@@ -311,7 +311,31 @@ function hashedConfig(
         : cfg,
     ])
   );
-  return { ...config, shared };
+  const sharedMappings = Object.fromEntries(
+    Object.entries(config.sharedMappings).map(([name, pkg]) => [
+      name,
+      {
+        ...pkg,
+        entryPoints: Object.fromEntries(
+          Object.entries(pkg.entryPoints).map(([specifier, file]) => [
+            specifier,
+            toWorkspaceRelative(workspaceRoot, file),
+          ])
+        ),
+      },
+    ])
+  );
+  // An exposed file may be given relative to the workspace root, so resolve before relativizing.
+  const exposes = Object.fromEntries(
+    Object.entries(config.exposes).map(([key, entry]) => [
+      key,
+      {
+        ...entry,
+        file: toWorkspaceRelative(workspaceRoot, path.resolve(workspaceRoot, entry.file)),
+      },
+    ])
+  );
+  return { ...config, shared, sharedMappings, exposes };
 }
 
 function warnUnversionedPackageInfos(

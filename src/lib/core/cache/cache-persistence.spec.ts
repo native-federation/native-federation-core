@@ -518,8 +518,8 @@ describe('getChecksumCore parity with bundleShared', () => {
   });
 });
 
-// The normalized config holds absolute paths (packageJson, a custom entryPoint); the key and the
-// names must not. The input goes through normalize, so every path it records is covered.
+// The normalized config holds absolute paths (packageJson, a custom entryPoint, a mapping's alias
+// target, an absolute exposed file); the key and the names must not. The input goes through normalize, so every path it records is covered.
 describe('a workspace at two roots', () => {
   const BUILDER_PKG = path.join(
     path.dirname(fileURLToPath(import.meta.url)),
@@ -561,9 +561,15 @@ describe('a workspace at two roots', () => {
 
     const config: NormalizedFederationConfig = {
       name: 'app',
-      exposes: {},
+      exposes: { './Cmp': { file: path.join(root, 'src/cmp.ts') } },
       shared,
-      sharedMappings: {},
+      sharedMappings: {
+        '@ws/ui': {
+          singleton: true,
+          strictVersion: true,
+          entryPoints: { '@ws/ui': path.join(root, 'libs/ui/index.ts') },
+        },
+      },
       skip: prepareSkipList([]),
       chunks: true,
       externals: [],
