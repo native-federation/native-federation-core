@@ -285,24 +285,24 @@ export async function bundleSharedCore(
 }
 
 // Paths go in workspace-relative, so one workspace at two roots gets one set of names. packageJson
-// stays out: each name already hashes the entry point it resolved to, and the checksum keys it.
-function hashedConfig(
-  config: NormalizedFederationConfig,
-  workspaceRoot: string
-): NormalizedFederationConfig {
+// stays out: each name already hashes the entry point it resolved to, and the checksum keys it;
+// so do the secondaries, whose outcome is the entry points.
+function hashedConfig(config: NormalizedFederationConfig, workspaceRoot: string): object {
   const shared = Object.fromEntries(
-    Object.entries(config.shared).map(([name, { packageJson: _packageJson, ...pkg }]) => [
-      name,
-      pkg.packageInfo
-        ? {
-            ...pkg,
-            packageInfo: {
-              ...pkg.packageInfo,
-              entryPoint: toWorkspaceRelative(workspaceRoot, pkg.packageInfo.entryPoint),
-            },
-          }
-        : pkg,
-    ])
+    Object.entries(config.shared).map(
+      ([name, { packageJson: _packageJson, secondaries: _secondaries, ...pkg }]) => [
+        name,
+        pkg.packageInfo
+          ? {
+              ...pkg,
+              packageInfo: {
+                ...pkg.packageInfo,
+                entryPoint: toWorkspaceRelative(workspaceRoot, pkg.packageInfo.entryPoint),
+              },
+            }
+          : pkg,
+      ]
+    )
   );
   const sharedMappings = Object.fromEntries(
     Object.entries(config.sharedMappings).map(([name, pkg]) => [

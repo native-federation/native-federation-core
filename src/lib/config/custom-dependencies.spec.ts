@@ -28,7 +28,7 @@ const resolve = (shared: FederationConfig['shared'], io = workspace()) =>
       { io, repo: createPackageJsonRepository(io) },
       withNativeFederation({ shared }),
       WS
-    ).shared
+    )
   );
 
 const custom = (entries: Record<string, unknown>) =>
@@ -129,7 +129,7 @@ describe('a custom entry', () => {
         { io, repo: createPackageJsonRepository(io) },
         withNativeFederation({ shared: fromPackageJson().custom({ rxjs: LIB }), skip: ['rxjs'] }),
         WS
-      ).shared;
+      );
 
     expect(run).not.toThrow();
   });

@@ -6,13 +6,13 @@ import {
   isPublished,
   publishedPackages,
   subpathOf,
-  type SecondariesByPackage,
 } from './published-packages.js';
 import { createMemoryIo, type MemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { prepareSkipList } from '../default-skip-list.js';
 import type {
   NormalizedSecondaries,
+  NormalizedSharedDependenciesConfig,
   SharedEntry,
 } from '../../domain/config/dependency-config.contract.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
@@ -49,16 +49,29 @@ const policy = (overrides: Partial<NormalizedSecondaries> = {}): NormalizedSecon
   ...overrides,
 });
 
+// The records of `shared`, each with its policy; a policy without an entry is a package whose
+// entry points `exclude` left out.
+function packages(
+  shared: Record<string, SharedEntry>,
+  secondaries: Record<string, NormalizedSecondaries> = {}
+): NormalizedSharedDependenciesConfig {
+  const records = clustered(shared);
+  for (const [name, policy] of Object.entries(secondaries)) {
+    const { packageName: _packageName, ...config } = entry(name);
+    records[name] = { ...(records[name] ?? { ...config, entryPoints: {} }), secondaries: policy };
+  }
+  return records;
+}
+
 function publish(
   reached: string[],
   shared: Record<string, SharedEntry>,
-  secondaries: SecondariesByPackage,
+  secondaries: Record<string, NormalizedSecondaries>,
   { io = createMemoryIo(), skip = [] as string[], externals = [] as string[] } = {}
 ) {
   const published = publishedPackages(
     { reached: new Set(reached), importers: new Map(reached.map(s => [s, 'src/main.ts'])) },
-    clustered(shared),
-    secondaries,
+    packages(shared, secondaries),
     { repo: createPackageJsonRepository(io), externals, skip: prepareSkipList(skip) }
   );
   return { ...published, shared: flattened(published.shared) };
@@ -127,7 +140,12 @@ describe('classify', () => {
     ['q/sub', 'package'],
     ['other', 'inline'],
   ])('%s is %s', (specifier, kind) => {
-    expect(classify(specifier, scope)).toBe(kind);
+    expect(
+      classify(specifier, {
+        externals: scope.externals,
+        shared: packages(scope.shared, scope.secondaries),
+      })
+    ).toBe(kind);
   });
 });
 
@@ -146,7 +164,10 @@ it('alwaysPublished lists custom prune: false entries and included ones', () => 
     'a/sub': entry('a'),
     'my-lib': entry('my-lib', { prune: false }),
   };
-  expect(alwaysPublished(shared, { a: policy({ include: ['sub'] }) })).toEqual(['a/sub', 'my-lib']);
+  expect(alwaysPublished(packages(shared, { a: policy({ include: ['sub'] }) }))).toEqual([
+    'a/sub',
+    'my-lib',
+  ]);
 });
 
 describe('publishedPackages', () => {
@@ -243,6 +264,48 @@ describe('publishedPackages', () => {
     expect(result.unpublished).toEqual({
       'p/a': { reason: 'excluded', importer: 'src/main.ts' },
     });
+  });
+
+  // The package stays shared, so the bundler leaves 'p' bare and the check names the reason.
+  it('records a reached main entry its exclude leaves out, and publishes the rest', () => {
+    const io = install(createMemoryIo(), 'p', { '.': './index.js', './http': './http.js' });
+
+    const result = publish(
+      ['p', 'p/http'],
+      { 'p/http': entry('p/http') },
+      { p: policy({ exclude: ['.'] }) },
+      { io }
+    );
+
+    expect(Object.keys(result.shared)).toEqual(['p/http']);
+    expect(result.unpublished).toEqual({ p: { reason: 'excluded', importer: 'src/main.ts' } });
+  });
+
+  it('keeps the record of a reached package that exclude emptied, with no entry point', () => {
+    const io = install(createMemoryIo(), 'p', { '.': './index.js' });
+
+    const result = publishedPackages(
+      { reached: new Set(['p']), importers: new Map([['p', 'src/main.ts']]) },
+      packages({}, { p: policy({ exclude: ['*', '.'] }) }),
+      { repo: createPackageJsonRepository(io), externals: [], skip: prepareSkipList([]) }
+    );
+
+    expect(result.shared['p']).toMatchObject({ entryPoints: {} });
+    expect(result.unpublished).toEqual({ p: { reason: 'excluded', importer: 'src/main.ts' } });
+  });
+
+  it('drops a package that exclude emptied when nothing reaches it', () => {
+    const result = publishedPackages(
+      { reached: new Set(), importers: new Map() },
+      packages({}, { p: policy({ exclude: ['.'] }) }),
+      {
+        repo: createPackageJsonRepository(createMemoryIo()),
+        externals: [],
+        skip: prepareSkipList([]),
+      }
+    );
+
+    expect(result.shared).toEqual({});
   });
 
   it('records a reached entry point the exports do not export', () => {

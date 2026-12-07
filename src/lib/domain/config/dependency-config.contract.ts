@@ -98,8 +98,11 @@ interface NormalizedSharedFields extends NormalizedDependencyConfig {
   };
 }
 
-interface NormalizedSharedPackage extends NormalizedSharedFields {
-  // Specifier -> what differs per entry point, in the order normalize produced them.
+export interface NormalizedSharedPackage extends NormalizedSharedFields {
+  // Read by the prune; a custom entry has the default.
+  secondaries: NormalizedSecondaries;
+  // Specifier -> what differs per entry point, in the order normalize produced them. Empty when
+  // `exclude` leaves out every entry point, or when the prune publishes none of a reached package.
   entryPoints: Record<string, NormalizedSharedEntry>;
 }
 

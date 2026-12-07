@@ -36,7 +36,7 @@ const resolve = (shared: FederationConfig['shared'], io = workspace()) =>
       { io, repo: createPackageJsonRepository(io) },
       withNativeFederation({ shared }),
       WS
-    ).shared
+    )
   );
 
 describe('a package placed with packageJson', () => {

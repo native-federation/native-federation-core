@@ -39,9 +39,10 @@ import { resolveSharedMappingsCore } from '../config/mapped-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
 import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
+import type { NormalizedSharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
-import { resolveSharedConfig, type ResolvedShared } from '../config/resolve-shared.js';
+import { resolveSharedConfig } from '../config/resolve-shared.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
 
@@ -186,14 +187,14 @@ function selectShared(
   deps: NormalizeDeps,
   declared: DeclaredFederationConfig,
   { workspaceRoot }: RunPaths
-): ResolvedShared {
+): NormalizedSharedDependenciesConfig {
   return resolveSharedConfig(deps, declared, workspaceRoot);
 }
 
 async function selectMappings(
   io: FileReaderPort & GlobPort,
   declared: DeclaredFederationConfig,
-  { shared, secondaries }: ResolvedShared,
+  shared: NormalizedSharedDependenciesConfig,
   { context: { aliasSource }, openNavigator }: ProviderOpener
 ): Promise<UnresolvedFederationConfig> {
   const aliases =
@@ -205,7 +206,6 @@ async function selectMappings(
   return {
     ...fields,
     shared,
-    sharedSecondaries: secondaries,
     sharedMappings: resolveSharedMappingsCore(io, declared, aliases, aliasSource),
   };
 }
@@ -264,7 +264,6 @@ async function pruneToReached(
     const published = publishedPackages(
       { reached: used.external, importers: used.importers ?? new Map() },
       config.shared,
-      config.sharedSecondaries,
       { repo: deps.repo, externals, skip: config.skip }
     );
     federationCache.unpublished = published.unpublished;
@@ -320,7 +319,6 @@ function finishMappings(
   const {
     sharedMappingsConfig: _configs,
     sharedMappingPackages: _packages,
-    sharedSecondaries: _secondaries,
     ...unresolved
   } = config;
   const resolved: NormalizedFederationConfig = {

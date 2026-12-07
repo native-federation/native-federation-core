@@ -1,31 +1,40 @@
 // Specs written against one config per specifier: these convert to and from the normalized
 // `shared`, one record per package, so their expectations read as before.
 import type {
+  NormalizedSecondaries,
   NormalizedSharedDependenciesConfig,
   SharedEntry,
 } from '../../domain/config/dependency-config.contract.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
-import { byPackage, sharedEntries } from '../shared-entries.js';
+import { sharedEntries } from '../shared-entries.js';
 
-export type FlatEntry = Omit<SharedEntry, 'packageName'> & { packageName?: string };
+export type FlatEntry = Omit<SharedEntry, 'packageName'> & {
+  packageName?: string;
+  secondaries?: NormalizedSecondaries;
+};
 
-// The package of each key is the npm package it names, unless the entry sets one. A spec may
-// leave out what the code under test does not read.
+export const DEFAULT_SECONDARIES: NormalizedSecondaries = {
+  prune: true,
+  include: [],
+  exclude: [],
+};
+
+// The package of each key is the npm package it names, unless the entry sets one; the first entry
+// of a package gives its config. A spec may leave out what the code under test does not read.
 export function clustered(
   flat: Readonly<Record<string, Partial<FlatEntry>>>
 ): NormalizedSharedDependenciesConfig {
-  return byPackage(
-    Object.entries(flat).map(
-      ([key, entry]) =>
-        [
-          key,
-          {
-            ...entry,
-            packageName: entry.packageName ?? inferPackageFromSecondary(key),
-          } as SharedEntry,
-        ] as const
-    )
-  );
+  const shared: NormalizedSharedDependenciesConfig = {};
+  for (const [key, entry] of Object.entries(flat)) {
+    const { packageName = inferPackageFromSecondary(key), prune, secondaries, ...pkg } = entry;
+    const record = (shared[packageName] ??= {
+      ...(pkg as Omit<SharedEntry, 'packageName' | 'prune'>),
+      secondaries: secondaries ?? DEFAULT_SECONDARIES,
+      entryPoints: {},
+    });
+    record.entryPoints[key] = prune === false ? { prune } : {};
+  }
+  return shared;
 }
 
 export function flattened(

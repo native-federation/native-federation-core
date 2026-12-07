@@ -1,7 +1,6 @@
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import { matchesName } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
-import { byPackage, sharedEntries } from './shared-entries.js';
 
 type Declarations = Pick<UnresolvedFederationConfig, 'shared' | 'sharedMappings'>;
 
@@ -25,8 +24,14 @@ export function dropExternalDeclarations(
   };
   return config => ({
     ...config,
-    shared: byPackage(
-      Object.entries(sharedEntries(config.shared)).filter(([name]) => isKept(name, 'shared'))
+    shared: Object.fromEntries(
+      Object.entries(config.shared).flatMap(([name, pkg]) => {
+        const entryPoints = Object.entries(pkg.entryPoints).filter(([key]) =>
+          isKept(key, 'shared')
+        );
+        if (entryPoints.length === 0 && !isKept(name, 'shared')) return [];
+        return [[name, { ...pkg, entryPoints: Object.fromEntries(entryPoints) }]];
+      })
     ),
     sharedMappings: Object.fromEntries(
       Object.entries(config.sharedMappings).filter(([name]) => isKept(name, 'sharedMappings'))

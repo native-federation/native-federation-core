@@ -1,69 +1,33 @@
-import { describe, expect, it } from 'vitest';
-import { byPackage, sharedEntries } from './shared-entries.js';
-import type { SharedEntry } from '../domain/config/dependency-config.contract.js';
+import { expect, it } from 'vitest';
+import { sharedEntries } from './shared-entries.js';
+import type { NormalizedSharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
 
-const entry = (packageName: string, overrides: Partial<SharedEntry> = {}): SharedEntry => ({
-  packageName,
+const config = {
   singleton: true,
   strictVersion: true,
   requiredVersion: '^1.0.0',
   build: 'default',
   platform: 'browser',
-  ...overrides,
-});
+} as const;
 
-describe('byPackage', () => {
-  it('holds the package config once, and per entry point only prune: false', () => {
-    const packageJson = '/ws/node_modules/rxjs/package.json';
-    const shared = byPackage([
-      ['rxjs', entry('rxjs', { packageJson })],
-      ['rxjs/operators', entry('rxjs', { packageJson, prune: false })],
-      [
-        'my-lib',
-        entry('my-lib', { packageInfo: { entryPoint: '/ws/x.js', version: '1.0.0', esm: true } }),
-      ],
-    ]);
+it('sharedEntries gives every entry point its package config and name, without the policy', () => {
+  const shared: NormalizedSharedDependenciesConfig = {
+    rxjs: {
+      ...config,
+      packageJson: '/p.json',
+      secondaries: { prune: false, include: [], exclude: [] },
+      entryPoints: { rxjs: {}, 'rxjs/operators': { prune: false } },
+    },
+    // A package `exclude` emptied has no entry point to list.
+    lib: {
+      ...config,
+      secondaries: { prune: true, include: [], exclude: ['.'] },
+      entryPoints: {},
+    },
+  };
 
-    expect(shared).toEqual({
-      rxjs: {
-        singleton: true,
-        strictVersion: true,
-        requiredVersion: '^1.0.0',
-        build: 'default',
-        platform: 'browser',
-        packageJson,
-        entryPoints: { rxjs: {}, 'rxjs/operators': { prune: false } },
-      },
-      'my-lib': {
-        singleton: true,
-        strictVersion: true,
-        requiredVersion: '^1.0.0',
-        build: 'default',
-        platform: 'browser',
-        packageInfo: { entryPoint: '/ws/x.js', version: '1.0.0', esm: true },
-        entryPoints: { 'my-lib': {} },
-      },
-    });
+  expect(sharedEntries(shared)).toEqual({
+    rxjs: { ...config, packageJson: '/p.json', packageName: 'rxjs' },
+    'rxjs/operators': { ...config, packageJson: '/p.json', packageName: 'rxjs', prune: false },
   });
-
-  // Packages follow their first entry point, entry points the order they came in.
-  it('orders packages by their first entry point', () => {
-    const shared = byPackage([
-      ['b', entry('b')],
-      ['a/x', entry('a')],
-      ['b/y', entry('b')],
-    ]);
-
-    expect(Object.keys(shared)).toEqual(['b', 'a']);
-    expect(Object.keys(shared['b']!.entryPoints)).toEqual(['b', 'b/y']);
-  });
-});
-
-it('sharedEntries gives every entry point its package config and name back', () => {
-  const entries: Array<[string, SharedEntry]> = [
-    ['rxjs', entry('rxjs', { packageJson: '/p.json' })],
-    ['rxjs/operators', entry('rxjs', { packageJson: '/p.json', prune: false })],
-  ];
-
-  expect(sharedEntries(byPackage(entries))).toEqual(Object.fromEntries(entries));
 });

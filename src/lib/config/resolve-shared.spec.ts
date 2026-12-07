@@ -23,7 +23,7 @@ const resolveAt = (io: MemoryIo, config: FederationConfig) =>
       { io, repo: createPackageJsonRepository(io) },
       withNativeFederation(config),
       WS
-    ).shared
+    )
   );
 
 // A config with a 4.x-style map, put where v5 reads it; the root package.json declares each key's
@@ -551,7 +551,7 @@ describe('secondaries', () => {
       })
     );
 
-    const { secondaries } = resolveSharedConfig(
+    const shared = resolveSharedConfig(
       { io, repo: createPackageJsonRepository(io) },
       withNativeFederation({
         shared: fromPackageJson(AUTO)
@@ -562,7 +562,11 @@ describe('secondaries', () => {
       WS
     );
 
-    expect(secondaries['lib']).toEqual({ prune: true, include: ['b'], exclude: ['a', 'c'] });
+    expect(shared['lib']!.secondaries).toEqual({
+      prune: true,
+      include: ['b'],
+      exclude: ['a', 'c'],
+    });
   });
 
   // D6, base cfg and glob: a later .patch keeps the base's glob and its excludes.
@@ -577,7 +581,7 @@ describe('secondaries', () => {
       )
       .setFile(path.join(WS, 'node_modules/lib/w/x.js'), '');
 
-    const { shared, secondaries } = resolveSharedConfig(
+    const shared = resolveSharedConfig(
       { io, repo: createPackageJsonRepository(io) },
       withNativeFederation({
         shared: fromPackageJson({ ...AUTO, secondaries: { glob: true, exclude: ['a'] } })
@@ -588,7 +592,7 @@ describe('secondaries', () => {
     );
 
     expect(Object.keys(flattened(shared))).toEqual(['lib', 'lib/w/x']);
-    expect(secondaries['lib']).toEqual({ prune: false, include: [], exclude: ['a'] });
+    expect(shared['lib']!.secondaries).toEqual({ prune: false, include: [], exclude: ['a'] });
   });
 
   it.each<[string, FederationConfig['shared']]>([
@@ -622,6 +626,30 @@ describe('secondaries', () => {
         'installed. Install it, or remove the include.'
     );
   });
+
+  // The record and its policy survive, so the prune can record what reaches the package.
+  it.each([[['.']], [['*', '.']]])(
+    'keeps the record of a package exclude: %j leaves without an entry point',
+    exclude => {
+      const io = declaring().setFile(
+        path.join(WS, 'node_modules/lib/package.json'),
+        JSON.stringify({ version: '1.0.0', exports: { '.': './index.js' } })
+      );
+
+      const shared = resolveSharedConfig(
+        { io, repo: createPackageJsonRepository(io) },
+        withNativeFederation({
+          shared: fromPackageJson(AUTO).only(['lib']).patch(['lib'], { secondaries: { exclude } }),
+        }),
+        WS
+      );
+
+      expect(shared['lib']).toMatchObject({
+        entryPoints: {},
+        secondaries: { prune: true, include: [], exclude },
+      });
+    }
+  );
 
   it('lists the secondaries of a hand-written key too', () => {
     const io = declaring().setFile(

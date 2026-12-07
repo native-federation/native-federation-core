@@ -7,24 +7,12 @@ export function sharedEntries(
   shared: NormalizedSharedDependenciesConfig
 ): Record<string, SharedEntry> {
   return Object.fromEntries(
-    Object.entries(shared).flatMap(([packageName, { entryPoints, ...pkg }]) =>
-      Object.entries(entryPoints).map(([specifier, entry]) => [
-        specifier,
-        { ...pkg, ...entry, packageName },
-      ])
+    Object.entries(shared).flatMap(
+      ([packageName, { entryPoints, secondaries: _secondaries, ...pkg }]) =>
+        Object.entries(entryPoints).map(([specifier, entry]) => [
+          specifier,
+          { ...pkg, ...entry, packageName },
+        ])
     )
   );
-}
-
-// Each entry joins its package's record, the first of a package giving the package's config.
-export function byPackage(
-  entries: Iterable<readonly [string, SharedEntry]>
-): NormalizedSharedDependenciesConfig {
-  const shared: NormalizedSharedDependenciesConfig = {};
-  for (const [specifier, entry] of entries) {
-    const { packageName, prune, ...pkg } = entry;
-    const record = (shared[packageName] ??= { ...pkg, entryPoints: {} });
-    record.entryPoints[specifier] = prune === false ? { prune } : {};
-  }
-  return shared;
 }

@@ -1,7 +1,7 @@
 import type {
   NormalizedSecondaries,
   NormalizedSharedDependenciesConfig,
-  SharedEntry,
+  NormalizedSharedPackage,
 } from '../../domain/config/dependency-config.contract.js';
 import type {
   ExportEntry,
@@ -14,7 +14,6 @@ import { NOT_EXPORTED, resolveExportsEntry } from '../../utils/package/exports-r
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import { matchesName, matchesWildcard } from '../../utils/path-patterns.js';
 import { isInSkipList } from '../default-skip-list.js';
-import { byPackage, sharedEntries } from '../shared-entries.js';
 import { logger } from '../../utils/logger.js';
 
 // The package half of what the walk reached: each bare specifier, with the first file or package
@@ -24,24 +23,20 @@ export interface Discovery {
   importers: ReadonlyMap<string, string>;
 }
 
-export type SecondariesByPackage = Readonly<Record<string, NormalizedSecondaries>>;
-
 interface SharedScope {
   externals: readonly string[];
-  // Specifier -> entry.
-  shared: Readonly<Record<string, Pick<SharedEntry, 'packageInfo'>>>;
-  secondaries: SecondariesByPackage;
+  shared: NormalizedSharedDependenciesConfig;
 }
 
 // see docs/architecture/shared-packages.md
 export function classify(
   specifier: string,
-  { externals, shared, secondaries }: SharedScope
+  { externals, shared }: SharedScope
 ): 'external' | 'custom' | 'package' | 'inline' {
   if (externals.some(pattern => matchesName(specifier, pattern))) return 'external';
   if (shared[specifier]?.packageInfo) return 'custom';
-  if (shared[specifier] || secondaries[inferPackageFromSecondary(specifier)]) return 'package';
-  return 'inline';
+  const pkg = shared[inferPackageFromSecondary(specifier)];
+  return pkg && !pkg.packageInfo ? 'package' : 'inline';
 }
 
 // '.' for the package itself, else the path under it without './'.
@@ -69,17 +64,14 @@ export function isPublished(
 }
 
 // Published whether or not anything reaches them, so the walk starts from them too.
-export function alwaysPublished(
-  shared: Readonly<Record<string, Pick<SharedEntry, 'prune' | 'packageName'>>>,
-  secondaries: SecondariesByPackage
-): string[] {
-  return Object.entries(shared)
-    .filter(([key, cfg]) => {
-      if (cfg.prune === false) return true;
-      const policy = secondaries[cfg.packageName];
-      return !!policy && matchesAny(subpathOf(key), policy.include);
-    })
-    .map(([key]) => key);
+export function alwaysPublished(shared: NormalizedSharedDependenciesConfig): string[] {
+  return Object.values(shared).flatMap(({ entryPoints, secondaries }) =>
+    Object.entries(entryPoints)
+      .filter(
+        ([key, entry]) => entry.prune === false || matchesAny(subpathOf(key), secondaries.include)
+      )
+      .map(([key]) => key)
+  );
 }
 
 interface PublishContext {
@@ -93,62 +85,60 @@ export interface PublishedPackages {
   unpublished: Record<string, Unpublished>;
 }
 
+type EntryPoints = NormalizedSharedPackage['entryPoints'];
+
 // The listed entries the policy keeps, then each reached entry point of a shared package that
-// normalize did not list, after its package's listed ones.
+// normalize did not list, after its package's listed ones. A reached package keeps its record
+// when none of its entry points is published, so it stays bare.
 export function publishedPackages(
   { reached, importers }: Discovery,
   shared: NormalizedSharedDependenciesConfig,
-  secondaries: SecondariesByPackage,
   { repo, externals, skip }: PublishContext
 ): PublishedPackages {
-  const entries = sharedEntries(shared);
-  const scope: SharedScope = { externals, shared: entries, secondaries };
   const reachedPackages = new Set([...reached].map(inferPackageFromSecondary));
+  const listed = new Set(Object.values(shared).flatMap(pkg => Object.keys(pkg.entryPoints)));
   const unpublished: Record<string, Unpublished> = {};
   const importerOf = (specifier: string) => importers.get(specifier) ?? '';
+  const published = new Map<string, EntryPoints>();
+  const publish = (name: string, specifier: string, entry: EntryPoints[string]) => {
+    published.set(name, { ...published.get(name), [specifier]: entry });
+  };
 
-  const kept = new Map<string, SharedEntry>();
-  for (const [key, cfg] of Object.entries(entries)) {
-    if (cfg.packageInfo) {
-      if (reached.has(key) || cfg.prune === false) kept.set(key, cfg);
-      continue;
+  for (const [name, pkg] of Object.entries(shared)) {
+    for (const [key, entry] of Object.entries(pkg.entryPoints)) {
+      const isReached = reached.has(key);
+      if (pkg.packageInfo) {
+        if (isReached || entry.prune === false) publish(name, key, entry);
+        continue;
+      }
+      const reachedSoFar = { entry: isReached, package: reachedPackages.has(name) };
+      if (!isPublished(subpathOf(key), pkg.secondaries, reachedSoFar)) continue;
+      if (key === name && !pkg.packageJson) {
+        unpublished[key] = { reason: 'unresolved', importer: importerOf(key) };
+        continue;
+      }
+      // The bundle-failure notice names what was published unreached.
+      publish(name, key, isReached ? entry : { ...entry, prune: false });
     }
-    const pkg = cfg.packageName;
-    const policy = secondaries[pkg] ?? DEFAULT_SECONDARIES;
-    const entry = reached.has(key);
-    if (!isPublished(subpathOf(key), policy, { entry, package: reachedPackages.has(pkg) })) {
-      continue;
-    }
-    if (key === pkg && !cfg.packageJson) {
-      unpublished[key] = { reason: 'unresolved', importer: importerOf(key) };
-      continue;
-    }
-    // The bundle-failure notice names what was published unreached.
-    kept.set(key, entry ? cfg : { ...cfg, prune: false });
   }
 
-  const added = new Map<string, [string, SharedEntry][]>();
   const inlined: string[] = [];
   for (const specifier of [...reached].sort()) {
-    if (specifier in entries || isInSkipList(specifier, skip)) continue;
-    const kind = classify(specifier, scope);
+    if (listed.has(specifier) || isInSkipList(specifier, skip)) continue;
+    const kind = classify(specifier, { externals, shared });
     if (kind === 'inline') inlined.push(specifier);
     if (kind !== 'package') continue;
 
-    const pkg = inferPackageFromSecondary(specifier);
-    const policy = secondaries[pkg]!;
-    const owner = firstEntry(shared, pkg);
-    const reason = isExcluded(subpathOf(specifier), policy)
+    const name = inferPackageFromSecondary(specifier);
+    const pkg = shared[name]!;
+    const reason = isExcluded(subpathOf(specifier), pkg.secondaries)
       ? 'excluded'
-      : owner
-        ? unresolvable(specifier, owner, repo)
-        : 'unresolved';
+      : unresolvable(specifier, pkg, repo);
     if (reason) {
       unpublished[specifier] = { reason, importer: importerOf(specifier) };
       continue;
     }
-    const { prune: _prune, ...cfg } = owner!;
-    added.set(pkg, [...(added.get(pkg) ?? []), [specifier, cfg]]);
+    publish(name, specifier, {});
   }
 
   if (inlined.length > 0) {
@@ -158,31 +148,20 @@ export function publishedPackages(
     );
   }
   return {
-    shared: byPackage(
-      Object.keys(shared).flatMap(pkg => [
-        ...Object.keys(shared[pkg]!.entryPoints)
-          .filter(key => kept.has(key))
-          .map(key => [key, kept.get(key)!] as const),
-        ...(added.get(pkg) ?? []),
-      ])
+    shared: Object.fromEntries(
+      Object.entries(shared).flatMap(([name, pkg]) => {
+        const entryPoints = published.get(name);
+        if (!entryPoints && (pkg.packageInfo || !reachedPackages.has(name))) return [];
+        return [[name, { ...pkg, entryPoints: entryPoints ?? {} }]];
+      })
     ),
     unpublished,
   };
 }
 
-function firstEntry(shared: NormalizedSharedDependenciesConfig, pkg: string): SharedEntry | null {
-  const record = shared[pkg];
-  if (!record) return null;
-  const { entryPoints, ...config } = record;
-  const [entry] = Object.values(entryPoints);
-  return entry ? { ...config, ...entry, packageName: pkg } : null;
-}
-
-const DEFAULT_SECONDARIES: NormalizedSecondaries = { prune: true, include: [], exclude: [] };
-
 function unresolvable(
   specifier: string,
-  { packageJson, platform }: SharedEntry,
+  { packageJson, platform }: NormalizedSharedPackage,
   repo: PackageJsonRepository
 ): Unpublished['reason'] | null {
   if (!packageJson) return 'unresolved';

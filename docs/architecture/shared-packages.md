@@ -71,10 +71,12 @@
   and every entry point listed or reached under it takes its config, `platform` included: a
   subpath key with a config of its own throws (D24). An entry point that only runs on Node is
   left out with `exclude`. Normalize holds `shared` by package, as it holds mappings: one record
-  per package with its config, `platform`, `packageJson` and a custom entry's file, its entry
-  points under `entryPoints` with only what may differ per entry point (`prune: false`). A custom
-  key is a package of its own, named by its key, also when it reads like
-  a subpath of an npm name: it is not an entry point of that package.
+  per selected package with its config, `platform`, `packageJson`, `secondaries` and a custom
+  entry's file, its entry points under `entryPoints` with only what may differ per entry point
+  (`prune: false`). A package `exclude` leaves without an entry point keeps its record, and so
+  does a reached package the prune publishes nothing of. A custom key is a package of its own,
+  named by its key, also when it reads like a subpath of an npm name: it is not an entry point of
+  that package.
 - Only a `.package()` declaration groups mappings into one package; every other mapping is a
   package of its own (see [Mapping packages](mapping-packages.md)).
 - The version each entry point reads from its own `package.json` is a fact about the record, not

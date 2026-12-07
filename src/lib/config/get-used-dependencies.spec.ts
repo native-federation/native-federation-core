@@ -163,10 +163,13 @@ describe('getUsedDependenciesFactoryCore', () => {
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
       shared: clustered({
-        'pkg-a': { platform: 'browser', packageJson },
+        'pkg-a': {
+          platform: 'browser',
+          packageJson,
+          secondaries: { prune, include: [], exclude: [] },
+        },
         'pkg-a/extra': { platform: 'browser', packageJson },
       }),
-      sharedSecondaries: { 'pkg-a': { prune, include: [], exclude: [] } },
     });
 
     expect([...used.external].sort()).toEqual(reached);
@@ -206,11 +209,14 @@ describe('getUsedDependenciesFactoryCore', () => {
         exposes: { './Comp': { file: 'src/comp.ts' } },
         sharedMappings: {},
         shared: clustered({
-          'pkg-a': { platform: 'browser', packageJson },
+          'pkg-a': {
+            platform: 'browser',
+            packageJson,
+            secondaries: { prune: false, include: ['ajax'], exclude: [] },
+          },
           'pkg-a/extra': { platform: 'browser', packageJson },
           'pkg-a/ajax': { platform: 'browser', packageJson },
         }),
-        sharedSecondaries: { 'pkg-a': { prune: false, include: ['ajax'], exclude: [] } },
       });
 
       expect([...used.external].sort()).toEqual(reached);

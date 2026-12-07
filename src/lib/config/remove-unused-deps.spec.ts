@@ -15,7 +15,6 @@ const makeConfig = (
   name: 'app',
   exposes: {},
   shared,
-  sharedSecondaries: {},
   sharedMappings: {},
   sharedMappingsConfig: {},
   skip: { strings: new Set() },

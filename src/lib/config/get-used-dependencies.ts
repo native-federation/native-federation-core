@@ -16,9 +16,10 @@ import * as path from 'path';
 import type { ModuleNavigator, ResolveScope } from '../domain/core/providers.contract.js';
 import { packagesOf, walkImports, type WalkedImports } from './discovery/walk-imports.js';
 import { isBare } from '../utils/bare-specifier.js';
-import { alwaysPublished, type SecondariesByPackage } from './discovery/published-packages.js';
+import { alwaysPublished } from './discovery/published-packages.js';
 import { sharedEntries } from './shared-entries.js';
 import type {
+  NormalizedSecondaries,
   NormalizedSharedDependenciesConfig,
   SharedEntry,
 } from '../domain/config/dependency-config.contract.js';
@@ -34,7 +35,6 @@ type UsedDependenciesConfig = {
   exposes?: Record<string, ExposeEntry>;
   sharedMappings: ImportToPath;
   shared?: NormalizedSharedDependenciesConfig;
-  sharedSecondaries?: SecondariesByPackage;
   platform?: 'browser' | 'node';
 };
 
@@ -60,11 +60,13 @@ export function getUsedDependenciesFactoryCore(
     });
 
     const shared = sharedEntries(config.shared ?? {});
-    const secondaries = config.sharedSecondaries ?? {};
+    const secondaries = Object.fromEntries(
+      Object.entries(config.shared ?? {}).map(([name, pkg]) => [name, pkg.secondaries])
+    );
     const importers = importersOf(workspace, workspaceRoot);
     // An entry published unreached is walked too, so what it imports is reached; it is not
     // reached itself, or `prune: false` would publish its whole package.
-    const seeds = alwaysPublished(shared, secondaries);
+    const seeds = alwaysPublished(config.shared ?? {});
     return {
       external: addTransientDeps(
         packagesOf(workspace),
@@ -149,7 +151,7 @@ function importersOf(workspace: WalkedImports, workspaceRoot: string): Map<strin
 interface WalkScope {
   workspaceRoot: string;
   shared: Record<string, SharedEntry>;
-  secondaries: SecondariesByPackage;
+  secondaries: Readonly<Record<string, NormalizedSecondaries>>;
   importers: Map<string, string>;
 }
 
