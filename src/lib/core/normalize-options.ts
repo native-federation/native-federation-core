@@ -67,13 +67,17 @@ export async function normalizeFederationOptions(
 }
 
 export async function normalizeFederationOptionsCore(
-  deps: NormalizeFederationDeps,
+  given: NormalizeFederationDeps,
   options: NFAdapterOptions,
   adapter?: Pick<NFBuildAdapter, 'externals'>
 ): Promise<{
   config: NormalizedFederationConfig;
   options: NormalizedFederationOptions;
 }> {
+  const deps: NormalizeDeps = {
+    ...given,
+    repo: given.repo ?? createPackageJsonRepository(given.io),
+  };
   const paths = resolveRunPaths(deps.io, options);
   const { declared, cacheFolder } = await loadDeclaredConfig(deps, paths);
   const providers = createProviderOpener(deps.io, options, paths, declared);
@@ -93,6 +97,8 @@ export async function normalizeFederationOptionsCore(
   if (!adapter?.externals?.length) return { config: resolved, options: normalizedOptions };
   return { config: { ...resolved, externals }, options: normalizedOptions };
 }
+
+type NormalizeDeps = Required<NormalizeFederationDeps>;
 
 interface RunPaths {
   workspaceRoot: string;
@@ -166,15 +172,11 @@ function createProviderOpener(
 }
 
 function selectShared(
-  deps: NormalizeFederationDeps,
+  deps: NormalizeDeps,
   declared: DeclaredFederationConfig,
   { workspaceRoot }: RunPaths
 ): NormalizedSharedDependenciesConfig {
-  return resolveSharedConfig(
-    { io: deps.io, repo: deps.repo ?? createPackageJsonRepository(deps.io) },
-    declared,
-    workspaceRoot
-  );
+  return resolveSharedConfig(deps, declared, workspaceRoot);
 }
 
 async function selectMappings(
@@ -219,7 +221,7 @@ function createNormalizedOptions(
 }
 
 async function pruneToReached(
-  deps: NormalizeFederationDeps,
+  deps: NormalizeDeps,
   options: NFAdapterOptions,
   { workspaceRoot }: RunPaths,
   selected: UnresolvedFederationConfig,
@@ -237,7 +239,7 @@ async function pruneToReached(
     const getUsedDeps = getUsedDependenciesFactoryCore(
       {
         io: deps.io,
-        repo: deps.repo ?? createPackageJsonRepository(deps.io),
+        repo: deps.repo,
         navigator: await openNavigator('Pruning unused shared dependencies'),
       },
       workspaceRoot,
