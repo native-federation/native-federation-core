@@ -8,10 +8,7 @@ import { fromPackageJson } from './from-package-json.js';
 import { logger } from '../utils/logger.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
-import type {
-  DependencyConfig,
-  PackagesOp,
-} from '../domain/config/dependency-config.contract.js';
+import type { DependencyConfig, PackagesOp } from '../domain/config/dependency-config.contract.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 import type { PackageJsonDependenciesBuilder } from '../domain/config/config-builders.contract.js';
 
@@ -119,14 +116,8 @@ describe('the calls, in the order written', () => {
       { singleton: true }
     );
 
-    expect(selected.get('a')).toEqual({
-      cfg: { ...PACKAGE_DEFAULTS, singleton: false, pool: 'p' },
-      overridden: true,
-    });
-    expect(selected.get('b')).toEqual({
-      cfg: { ...PACKAGE_DEFAULTS, singleton: true, pool: 'p' },
-      overridden: false,
-    });
+    expect(selected.get('a')).toEqual({ ...PACKAGE_DEFAULTS, singleton: false, pool: 'p' });
+    expect(selected.get('b')).toEqual({ ...PACKAGE_DEFAULTS, singleton: true, pool: 'p' });
   });
 
   it('starts an .override over, dropping what a .patch set before it', () => {
@@ -135,7 +126,7 @@ describe('the calls, in the order written', () => {
       { kind: 'override', packages: { a: { singleton: false } } },
     ]);
 
-    expect(selected.get('a')!.cfg).toEqual({ ...PACKAGE_DEFAULTS, singleton: false });
+    expect(selected.get('a')).toEqual({ ...PACKAGE_DEFAULTS, singleton: false });
   });
 
   it('never lets .only or .patch add a name', () => {
@@ -255,6 +246,22 @@ describe('the defaults table', () => {
     );
 
     expect(result['a']).toMatchObject({ singleton: true, strictVersion: false });
+  });
+
+  // A field set to undefined is unset, not a second default.
+  it('keeps the default for a field set to undefined', () => {
+    expect(
+      resolve(io(), fromPackageJson({ singleton: undefined, requiredVersion: undefined }))['a']
+    ).toMatchObject({ ...strict, requiredVersion: '^1.0.0' });
+  });
+
+  // One resolution for every entry, so an .override that repeats the base gives the same config.
+  it('resolves a selected package as it resolves the same .override', () => {
+    const base = { ...AUTO, includeSecondaries: false };
+
+    expect(resolve(io(), fromPackageJson(base))['a']).toEqual(
+      resolve(io(), fromPackageJson(base).override({ a: base }))['a']
+    );
   });
 
   it('applies .patch and .override in the order written', () => {

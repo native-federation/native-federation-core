@@ -24,6 +24,7 @@ import {
   assertDeclared,
   placesOrDeclares,
   PACKAGE_DEFAULTS,
+  withPackageDefaults,
   selectPackages,
   type DeclaredDependencies,
 } from './select-packages.js';
@@ -137,11 +138,7 @@ function readPackages(
   const lookup: DependencyLookup = {
     sources,
     fallback: path.dirname(findPackageJson(io, folders[0]?.folder ?? workspaceRoot)),
-    placed: placedPackages(
-      io,
-      [...selected].map(([key, { cfg }]) => [key, cfg]),
-      workspaceRoot
-    ),
+    placed: placedPackages(io, selected, workspaceRoot),
   };
   const packageJsonOf = packageJsonResolver(lookup, repo);
   const skipped = packages.ops.flatMap(op => (op.kind === 'skip' ? op.names : []));
@@ -195,9 +192,7 @@ function withDefaults(
     'shared.packages',
     declared
   );
-  return Object.fromEntries(
-    keys.map(key => [key, { ...PACKAGE_DEFAULTS, ...packages[key] } as DependencyConfig])
-  );
+  return Object.fromEntries(keys.map(key => [key, withPackageDefaults(packages[key]!)]));
 }
 
 // A custom entry has no package around it.
@@ -255,8 +250,8 @@ function normalizeShared(
       // Only a hand-written key arrives unresolved; it is shared as written until sharing/05 (D26).
       requiredVersion:
         typeof sharedConfig.requiredVersion === 'string' ? sharedConfig.requiredVersion : 'auto',
-      singleton: sharedConfig.singleton ?? false,
-      strictVersion: sharedConfig.strictVersion ?? false,
+      singleton: sharedConfig.singleton ?? PACKAGE_DEFAULTS.singleton,
+      strictVersion: sharedConfig.strictVersion ?? PACKAGE_DEFAULTS.strictVersion,
       version: sharedConfig.version,
       ...(ownChunks !== undefined && { chunks: ownChunks }),
       includeSecondaries:

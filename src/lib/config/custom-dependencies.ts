@@ -5,7 +5,7 @@ import type {
   SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
 import { matchesName } from '../utils/path-patterns.js';
-import { PACKAGE_DEFAULTS } from './select-packages.js';
+import { withPackageDefaults } from './select-packages.js';
 import { flooredTilde } from './version-lookup.js';
 
 const CUSTOM_FIELDS = new Set([
@@ -34,8 +34,7 @@ export function customEntries(
       assertCustomEntry(key, cfg, packages);
       const { entryPoint, version, esm, prune, ...rest } = cfg;
       const entry: SharedEntryConfig = {
-        ...PACKAGE_DEFAULTS,
-        ...rest,
+        ...withPackageDefaults(rest),
         requiredVersion: tildeOn(version),
         version,
         packageInfo: { entryPoint: path.resolve(workspaceRoot, entryPoint), version, esm: !!esm },

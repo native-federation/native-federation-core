@@ -55,34 +55,7 @@ export function sharePackages(
   skip: PreparedSkipList,
   repo: PackageJsonRepository
 ): Record<string, SharedEntryConfig> {
-  const declared: Record<string, DependencyConfig> = {};
-  for (const [key, { cfg, overridden }] of selected) {
-    declared[key] = overridden
-      ? cfg
-      : { ...cfg, requiredVersion: declaredRequiredVersion(cfg, key, lookup, repo) };
-  }
-  return shareCore(io, declared, lookup, skip, repo);
-}
-
-function declaredRequiredVersion(
-  config: DependencyConfig,
-  key: string,
-  lookup: DependencyLookup & { packageJsonOf: PackageJsonOf },
-  repo: PackageJsonRepository
-): string {
-  const requiredVersionCfg = config.requiredVersion;
-  const isAutoObject = typeof requiredVersionCfg === 'object';
-  if (requiredVersionCfg && requiredVersionCfg !== 'auto' && !isAutoObject) {
-    return requiredVersionCfg;
-  }
-  return publishedRequiredVersion(
-    lookup.sources.get(key)!.range,
-    lookup.packageJsonOf(key),
-    repo,
-    isAutoObject
-      ? { range: requiredVersionCfg.range, version: requiredVersionCfg.version ?? config.version }
-      : undefined
-  );
+  return shareCore(io, Object.fromEntries(selected), lookup, skip, repo);
 }
 
 function shareCore(

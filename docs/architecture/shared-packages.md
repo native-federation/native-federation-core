@@ -82,7 +82,9 @@
   package pins its version, or it is published as the installed one.
 - Every input form starts from one defaults table: `singleton: true`, `strictVersion: true`,
   `requiredVersion: 'auto'`. The base cfg of `fromPackageJson()` fills on top of it for every
-  dependency; an `.override` and a hand-written key each start from the table alone.
+  dependency; an `.override` and a hand-written key each start from the table alone. A field set
+  to `undefined` is unset: it keeps the default, or what an earlier call set. Every selected
+  package resolves its `requiredVersion` and `version` one way, whichever call put it there.
   `fromPackageJson()` without a base also sets `build: 'package'`; a passed base has no `build`.
 - An inferred `requiredVersion` keeps a declared semver range (`{ range }` still applies to it). A
   declared value that is not (`catalog:`, `workspace:`, `npm:`, `file:`, a dist-tag) publishes `~`

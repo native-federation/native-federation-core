@@ -14,20 +14,23 @@ export const RUNTIME_PACKAGES = [
   'vanilla-native-federation',
 ];
 
-interface SelectedPackage {
-  cfg: DependencyConfig;
-  // Set by `.override`: its `requiredVersion` is resolved per key, not from the base cfg.
-  overridden: boolean;
-}
-
-export type SelectedPackages = Map<string, SelectedPackage>;
+export type SelectedPackages = Map<string, DependencyConfig>;
 
 // Every input form starts here: the builder's base cfg, an `.override` and a hand-written key.
-export const PACKAGE_DEFAULTS: DependencyConfig = {
+export const PACKAGE_DEFAULTS = {
   singleton: true,
   strictVersion: true,
   requiredVersion: 'auto',
-};
+} satisfies DependencyConfig;
+
+// A field set to `undefined` is unset, so it keeps the default or what an earlier call set.
+const definedFields = <T extends object>(cfg: T): Partial<T> =>
+  Object.fromEntries(Object.entries(cfg).filter(([, value]) => value !== undefined)) as Partial<T>;
+
+export const withPackageDefaults = (cfg: DependencyConfig): DependencyConfig => ({
+  ...PACKAGE_DEFAULTS,
+  ...definedFields(cfg),
+});
 
 // The dependencies the source package.json files declare, before any call removed one.
 export interface DeclaredDependencies {
@@ -40,10 +43,10 @@ export function selectPackages(
   { base, ops }: RecordedPackages,
   declared: DeclaredDependencies
 ): SelectedPackages {
-  const cfg = { ...PACKAGE_DEFAULTS, ...base };
+  const cfg = withPackageDefaults(base);
   const selected: SelectedPackages = new Map();
   for (const name of declared.names) {
-    if (!matchesAny(name, RUNTIME_PACKAGES)) selected.set(name, { cfg, overridden: false });
+    if (!matchesAny(name, RUNTIME_PACKAGES)) selected.set(name, cfg);
   }
   // A placed package brings its own package.json, so any call may name it.
   const known = { ...declared, names: new Set([...declared.names, ...placedNames(ops)]) };
@@ -92,11 +95,8 @@ const coversDeclared = (pattern: string, names: ReadonlySet<string>) =>
   [...names].some(name => matchesName(name, pattern));
 
 // A package placed with `packageJson` brings its own package.json, so it needs no declaration.
-export const placesOrDeclares = (
-  key: string,
-  cfg: DependencyConfig,
-  names: ReadonlySet<string>
-) => cfg.packageJson !== undefined || names.has(inferPackageFromSecondary(key));
+export const placesOrDeclares = (key: string, cfg: DependencyConfig, names: ReadonlySet<string>) =>
+  cfg.packageJson !== undefined || names.has(inferPackageFromSecondary(key));
 
 export function assertDeclared(
   unknown: readonly string[],
@@ -130,7 +130,7 @@ function apply(selected: SelectedPackages, op: PackagesOp): void {
     case 'patch':
       for (const [name, entry] of selected) {
         if (matchesAny(name, op.names)) {
-          selected.set(name, { ...entry, cfg: { ...entry.cfg, ...op.cfg } });
+          selected.set(name, { ...entry, ...definedFields(op.cfg) });
         }
       }
       return;
@@ -138,7 +138,7 @@ function apply(selected: SelectedPackages, op: PackagesOp): void {
       // Moved to the end, where 4.x listed every override.
       for (const [name, cfg] of Object.entries(op.packages)) {
         selected.delete(name);
-        selected.set(name, { cfg: { ...PACKAGE_DEFAULTS, ...cfg }, overridden: true });
+        selected.set(name, withPackageDefaults(cfg));
       }
       return;
     default:
