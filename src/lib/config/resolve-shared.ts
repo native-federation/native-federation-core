@@ -252,7 +252,9 @@ function normalizeShared(
     }
 
     const normalizedConfig: NormalizedDependencyConfig = {
-      requiredVersion: sharedConfig.requiredVersion ?? 'auto',
+      // Only a hand-written key arrives unresolved; it is shared as written until sharing/05 (D26).
+      requiredVersion:
+        typeof sharedConfig.requiredVersion === 'string' ? sharedConfig.requiredVersion : 'auto',
       singleton: sharedConfig.singleton ?? false,
       strictVersion: sharedConfig.strictVersion ?? false,
       version: sharedConfig.version,

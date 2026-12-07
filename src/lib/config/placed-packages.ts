@@ -1,6 +1,6 @@
 import * as path from 'path';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
-import type { ExternalConfigInput } from '../domain/config/dependency-config.contract.js';
+import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 
 // Package name -> the absolute package.json a `packageJson` field points it at.
@@ -8,7 +8,7 @@ export type PlacedPackages = ReadonlyMap<string, string>;
 
 export function placedPackages(
   io: FileReaderPort,
-  entries: Iterable<[string, ExternalConfigInput]>,
+  entries: Iterable<[string, DependencyConfig]>,
   workspaceRoot: string
 ): PlacedPackages {
   const placed = new Map<string, string>();

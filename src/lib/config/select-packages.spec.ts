@@ -9,7 +9,7 @@ import { logger } from '../utils/logger.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import type {
-  ExternalConfigInput,
+  DependencyConfig,
   PackagesOp,
 } from '../domain/config/dependency-config.contract.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
@@ -22,7 +22,7 @@ const AUTO = { singleton: true, strictVersion: true, requiredVersion: 'auto' } a
 const NO_SECONDARIES = { ...AUTO, includeSecondaries: false } as const;
 
 // The recorded calls over a list of declared names, as normalize replays them.
-const select = (ops: PackagesOp[], declared = ['a', 'b', 'c'], base: ExternalConfigInput = {}) =>
+const select = (ops: PackagesOp[], declared = ['a', 'b', 'c'], base: DependencyConfig = {}) =>
   selectPackages(
     { base, ops, projectPaths: ['.'] },
     { names: new Set(declared), files: ['/ws/package.json'] }
@@ -533,7 +533,7 @@ describe('versions and secondaries of what the calls select', () => {
 
     const overrideRange = (
       declared: string,
-      requiredVersion: ExternalConfigInput['requiredVersion']
+      requiredVersion: DependencyConfig['requiredVersion']
     ) =>
       resolve(
         workspace({ mylib: declared }),
@@ -586,7 +586,7 @@ describe('a declared value that is not a semver range', () => {
   const fromBase = (
     dependencies: Record<string, string>,
     installed: Record<string, object>,
-    requiredVersion?: ExternalConfigInput['requiredVersion']
+    requiredVersion?: DependencyConfig['requiredVersion']
   ) =>
     resolve(
       workspace(dependencies, installed),
@@ -596,7 +596,7 @@ describe('a declared value that is not a semver range', () => {
   const fromOverride = (
     dependencies: Record<string, string>,
     installed: Record<string, object>,
-    requiredVersion: ExternalConfigInput['requiredVersion']
+    requiredVersion: DependencyConfig['requiredVersion']
   ) =>
     resolve(
       workspace(dependencies, installed),

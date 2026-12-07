@@ -2,7 +2,7 @@ import type { PreparedSkipList, SkipList } from './skip-list.contract.js';
 import type { ImportToPath } from '../utils/mapped-path.contract.js';
 import type {
   AutoRequiredOptions,
-  ExternalConfigInput,
+  DependencyConfig,
   NormalizedSharedDependenciesConfig,
   SharedDependenciesConfig,
 } from './dependency-config.contract.js';
@@ -11,7 +11,7 @@ import type { ChunkNames } from '../core/chunk.js';
 
 export type ExposeEntry = { file: string; element?: string };
 
-export type MappingConfigInput = Omit<ExternalConfigInput, 'build' | 'platform'> & {
+export type MappingConfigInput = Omit<DependencyConfig, 'build' | 'platform'> & {
   build?: 'separate' | 'package';
 };
 

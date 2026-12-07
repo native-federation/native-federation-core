@@ -2,7 +2,6 @@ import type { PackageJsonDependenciesBuilder } from '../domain/config/config-bui
 import type {
   CustomDependencyConfig,
   DependencyConfig,
-  ExternalConfigInput,
   PackagesOp,
   RecordedPackages,
 } from '../domain/config/dependency-config.contract.js';
@@ -10,10 +9,10 @@ import { removedInV5 } from './migration-guide.js';
 import { assertSkipNames } from './default-skip-list.js';
 
 // Only the default: a cfg passed in keeps no `build`, until sharing/07 makes 'package' the default.
-const DEFAULT_BASE: ExternalConfigInput = { build: 'package' };
+const DEFAULT_BASE: DependencyConfig = { build: 'package' };
 
 export const fromPackageJson = (
-  baseCfg: Omit<ExternalConfigInput, 'packageJson'> = DEFAULT_BASE,
+  baseCfg: Omit<DependencyConfig, 'packageJson'> = DEFAULT_BASE,
   projectPath?: string | string[]
 ): PackageJsonDependenciesBuilder => {
   const projectPaths = projectPath === undefined ? ['.'] : [projectPath].flat();
@@ -42,8 +41,7 @@ function recording(
     },
     patch: (names: string[], cfg: Partial<Omit<DependencyConfig, 'packageJson'>>) =>
       add({ kind: 'patch', names, cfg }),
-    override: (packages: Record<string, ExternalConfigInput>) =>
-      add({ kind: 'override', packages }),
+    override: (packages: Record<string, DependencyConfig>) => add({ kind: 'override', packages }),
     custom: (entries: CustomEntries) => recording(packages, { ...custom, ...entries }),
     filter: () => {
       throw removedInV5('fromPackageJson().filter()', 'fromPackageJson().only([...])', 'filter');

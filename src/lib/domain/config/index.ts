@@ -1,4 +1,6 @@
 export type {
+  AutoRequiredOptions,
+  CustomDependencyConfig,
   DependencyConfig,
   IncludeSecondariesOptions,
   PackagesConfig,

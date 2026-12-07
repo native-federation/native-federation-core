@@ -15,7 +15,7 @@ export interface AutoRequiredOptions {
 export interface DependencyConfig {
   singleton?: boolean;
   strictVersion?: boolean;
-  requiredVersion?: string;
+  requiredVersion?: string | AutoRequiredOptions;
   version?: string;
   includeSecondaries?: IncludeSecondariesOptions;
   platform?: 'browser' | 'node';
@@ -74,7 +74,7 @@ export interface NormalizedDependencyConfig {
 
 // What `fromPackageJson()` records; normalize reads the package.json files.
 export interface RecordedPackages {
-  base: ExternalConfigInput;
+  base: DependencyConfig;
   ops: PackagesOp[];
   projectPaths: string[];
 }
@@ -83,7 +83,7 @@ export type PackagesOp =
   | { kind: 'only'; names: string[] }
   | { kind: 'skip'; names: string[] }
   | { kind: 'patch'; names: string[]; cfg: Partial<DependencyConfig> }
-  | { kind: 'override'; packages: Record<string, ExternalConfigInput> };
+  | { kind: 'override'; packages: Record<string, DependencyConfig> };
 
 // A recorded chain or a hand-written map; a map value is never an array, so `ops` tells them apart.
 export type PackagesConfig = RecordedPackages | Record<string, DependencyConfig>;
@@ -94,7 +94,3 @@ export interface SharedDependenciesConfig {
 }
 
 export type NormalizedSharedDependenciesConfig = Record<string, NormalizedDependencyConfig>;
-
-export type ExternalConfigInput = Omit<DependencyConfig, 'requiredVersion'> & {
-  requiredVersion?: string | AutoRequiredOptions;
-};

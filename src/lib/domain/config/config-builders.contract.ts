@@ -1,7 +1,6 @@
 import type {
   CustomDependencyConfig,
   DependencyConfig,
-  ExternalConfigInput,
   SharedDependenciesConfig,
 } from './dependency-config.contract.js';
 import type { MappingConfigInput, SharedMappingEntry } from './federation-config.contract.js';
@@ -15,7 +14,7 @@ export interface ConfigBuilder<T> {
 export interface PackageJsonDependenciesBuilder extends ConfigBuilder<SharedDependenciesConfig> {
   only(names: string[]): PackageJsonDependenciesBuilder;
   skip(names: string[]): PackageJsonDependenciesBuilder;
-  override(packages: Record<string, ExternalConfigInput>): PackageJsonDependenciesBuilder;
+  override(packages: Record<string, DependencyConfig>): PackageJsonDependenciesBuilder;
   patch(
     names: string[],
     cfg: Partial<Omit<DependencyConfig, 'packageJson'>>

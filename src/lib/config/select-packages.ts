@@ -1,5 +1,5 @@
 import type {
-  ExternalConfigInput,
+  DependencyConfig,
   PackagesOp,
   RecordedPackages,
 } from '../domain/config/dependency-config.contract.js';
@@ -15,7 +15,7 @@ export const RUNTIME_PACKAGES = [
 ];
 
 interface SelectedPackage {
-  cfg: ExternalConfigInput;
+  cfg: DependencyConfig;
   // Set by `.override`: its `requiredVersion` is resolved per key, not from the base cfg.
   overridden: boolean;
 }
@@ -23,7 +23,7 @@ interface SelectedPackage {
 export type SelectedPackages = Map<string, SelectedPackage>;
 
 // Every input form starts here: the builder's base cfg, an `.override` and a hand-written key.
-export const PACKAGE_DEFAULTS: ExternalConfigInput = {
+export const PACKAGE_DEFAULTS: DependencyConfig = {
   singleton: true,
   strictVersion: true,
   requiredVersion: 'auto',
@@ -94,7 +94,7 @@ const coversDeclared = (pattern: string, names: ReadonlySet<string>) =>
 // A package placed with `packageJson` brings its own package.json, so it needs no declaration.
 export const placesOrDeclares = (
   key: string,
-  cfg: ExternalConfigInput,
+  cfg: DependencyConfig,
   names: ReadonlySet<string>
 ) => cfg.packageJson !== undefined || names.has(inferPackageFromSecondary(key));
 

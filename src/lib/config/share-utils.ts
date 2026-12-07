@@ -7,7 +7,6 @@ import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.
 import type {
   AutoRequiredOptions,
   DependencyConfig,
-  ExternalConfigInput,
   IncludeSecondariesOptions,
   SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
@@ -56,7 +55,7 @@ export function sharePackages(
   skip: PreparedSkipList,
   repo: PackageJsonRepository
 ): Record<string, SharedEntryConfig> {
-  const declared: Record<string, ExternalConfigInput> = {};
+  const declared: Record<string, DependencyConfig> = {};
   for (const [key, { cfg, overridden }] of selected) {
     declared[key] = overridden
       ? cfg
@@ -66,7 +65,7 @@ export function sharePackages(
 }
 
 function declaredRequiredVersion(
-  config: ExternalConfigInput,
+  config: DependencyConfig,
   key: string,
   lookup: DependencyLookup & { packageJsonOf: PackageJsonOf },
   repo: PackageJsonRepository
@@ -88,7 +87,7 @@ function declaredRequiredVersion(
 
 function shareCore(
   io: FileReaderPort & GlobPort,
-  configuredShareObjects: Record<string, ExternalConfigInput>,
+  configuredShareObjects: Record<string, DependencyConfig>,
   lookup: DependencyLookup & { packageJsonOf: PackageJsonOf },
   preparedSkipList: PreparedSkipList,
   repo: PackageJsonRepository

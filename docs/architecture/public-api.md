@@ -49,8 +49,6 @@
 
 ## Limits
 
-- `.override()` takes `ExternalConfigInput`, which is not exported and keeps its 4.x name until
-  sharing/05 widens `DependencyConfig.version` and the two become one.
 - The orchestrator still imports `./internal/browser` under a `^4.8.0` range rather than `~`. The
   two helpers it takes there, `densifyExternals` and `toDenseSharedInfoFormat`, are gone from 5.0,
   where every record is dense.
