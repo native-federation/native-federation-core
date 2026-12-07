@@ -129,7 +129,9 @@
   `excluded` (a `secondaries.exclude` forbids it), `unexported` (the package's `exports` does not
   export it) or `unresolved` (nothing resolves it, such as a reached package that is not
   installed, or the main entry `prune: false` would publish for it). It stays bare, and the
-  bare-import check names the reason and the importer.
+  bare-import check names the reason and the importer: `bareImports` lists every shared package by
+  its name, which covers its subpaths, also when its main entry is not published or `exclude`
+  leaves it no entry point (D48).
 - The import scan starts from the exposed modules and every file in the adapter's `entryPoints`,
   together; a starting file that does not exist throws, naming `entryPoints` when it comes from
   there, also when nothing is shared or `ignoreUnusedDeps` is off. With neither, the scan throws.
@@ -260,7 +262,7 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
 `src/lib/core/output/validate-bare-imports.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D7, D12, D13, D18, D21, D24,
-D27, D39, D41, D42, D43, D44, D45, D47)
+D27, D39, D41, D42, D43, D44, D45, D47, D48)
 Issues: core#104, core#120, core#169, core#233, core#234
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;

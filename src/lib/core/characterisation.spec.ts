@@ -102,21 +102,35 @@ const intended = (id: IntendedDiffId, title: string, test: () => Promise<void>) 
     await test();
   });
 
+// D48 moved only these rows' bareImports: a package that publishes only subpaths is listed by its
+// name too, so its main entry stays bare.
+const namedPackageRow = (id: string, title: string, bareImports: string[], row: () => Row) =>
+  intended('D48', `${id}, ${title}`, async () => {
+    const projection = projected(await characterise(row()));
+    expect(projection.bundles['browser-shared']?.externals).toEqual(bareImports);
+    expect(projection).toMatchSnapshot();
+  });
+
 describe('characterisation: testing rows R1-R10', () => {
-  snapshotRow('R1', 'a secondary reached only through another shared package', () => ({
-    files: {
-      ...app({ a: '^1.0.0', b: '^2.0.0' }),
-      ...installed('a', '1.0.0', {}, { 'index.js': "import 'b/sub';" }),
-      ...installed(
-        'b',
-        '2.0.0',
-        { exports: { '.': './index.js', './sub': './sub.js' } },
-        { 'sub.js': 'export {};' }
-      ),
-    },
-    config: exposing(() => fromPackageJson(AUTO)),
-    scan: mainImports('a'),
-  }));
+  namedPackageRow(
+    'R1',
+    'a secondary reached only through another shared package',
+    ['a', 'b', 'b/sub'],
+    () => ({
+      files: {
+        ...app({ a: '^1.0.0', b: '^2.0.0' }),
+        ...installed('a', '1.0.0', {}, { 'index.js': "import 'b/sub';" }),
+        ...installed(
+          'b',
+          '2.0.0',
+          { exports: { '.': './index.js', './sub': './sub.js' } },
+          { 'sub.js': 'export {};' }
+        ),
+      },
+      config: exposing(() => fromPackageJson(AUTO)),
+      scan: mainImports('a'),
+    })
+  );
 
   snapshotRow('R2', 'a package imported only by a computed specifier is pruned', () => ({
     files: {
@@ -161,29 +175,34 @@ describe('characterisation: testing rows R1-R10', () => {
     scan: mainImports('a'),
   }));
 
-  snapshotRow('R5', 'a root reached only through its secondary', () => ({
-    files: {
-      ...app({ p: '^1.0.0', q: '^1.0.0' }),
-      ...installed(
-        'p',
-        '1.0.0',
-        { exports: { '.': './index.js', './sub': './sub.js' } },
-        { 'sub.js': 'export {};' }
+  namedPackageRow(
+    'R5',
+    'a root reached only through its secondary',
+    ['p', 'p/sub', 'q', 'q/sub'],
+    () => ({
+      files: {
+        ...app({ p: '^1.0.0', q: '^1.0.0' }),
+        ...installed(
+          'p',
+          '1.0.0',
+          { exports: { '.': './index.js', './sub': './sub.js' } },
+          { 'sub.js': 'export {};' }
+        ),
+        ...installed(
+          'q',
+          '1.0.0',
+          { exports: { '.': './index.js', './sub': './sub.js' } },
+          { 'sub.js': 'export {};' }
+        ),
+      },
+      config: exposing(() =>
+        fromPackageJson(AUTO)
+          .only(['p', 'q'])
+          .override({ p: { ...AUTO }, q: { ...AUTO, secondaries: { prune: false } } })
       ),
-      ...installed(
-        'q',
-        '1.0.0',
-        { exports: { '.': './index.js', './sub': './sub.js' } },
-        { 'sub.js': 'export {};' }
-      ),
-    },
-    config: exposing(() =>
-      fromPackageJson(AUTO)
-        .only(['p', 'q'])
-        .override({ p: { ...AUTO }, q: { ...AUTO, secondaries: { prune: false } } })
-    ),
-    scan: mainImports('p/sub', 'q/sub'),
-  }));
+      scan: mainImports('p/sub', 'q/sub'),
+    })
+  );
 
   intended('D46', 'R6, top-level skip drops a discovered secondary that is imported', async () => {
     const outcome = projected(
@@ -1011,6 +1030,44 @@ describe('characterisation: config forms', () => {
     expect(Object.keys(dense[0]!.entries)).toEqual(['p', 'p/sub']);
     expect(outcome.projection.warnings).toEqual([]);
   });
+
+  const excludingMain = (exports: Record<string, string>, ...imports: string[]): Row => ({
+    files: {
+      ...app({ lib: '^1.0.0' }),
+      ...installed('lib', '1.0.0', { exports }, { 'http.js': 'export {};' }),
+    },
+    config: exposing(() =>
+      fromPackageJson(AUTO).patch(['lib'], { secondaries: { exclude: ['.'] } })
+    ),
+    scan: mainImports(...imports),
+  });
+
+  // 4.x had no exclude; before D48 'lib' was inlined into main.js and into lib/http's bundle.
+  intended('D48', "exclude: ['.'] with the main entry reached keeps it bare", async () => {
+    const outcome = await characterise(
+      excludingMain({ '.': './index.js', './http': './http.js' }, 'lib', 'lib/http')
+    );
+    if ('throws' in outcome) throw new Error(outcome.throws);
+
+    expect(outcome.bareImports).toEqual(['lib', 'lib/http']);
+    expect(Object.keys(outcome.projection.shared)).toEqual(['lib/http']);
+    expect(outcome.unpublished).toEqual({ lib: { reason: 'excluded', importer: 'src/main.ts' } });
+  });
+
+  // Before D48 the package left shared with its policy: nothing recorded, nothing bare.
+  intended(
+    'D48',
+    'a reached package exclude leaves without an entry point stays bare',
+    async () => {
+      const outcome = await characterise(excludingMain({ '.': './index.js' }, 'lib'));
+      if ('throws' in outcome) throw new Error(outcome.throws);
+
+      expect(outcome.bareImports).toEqual(['lib']);
+      expect(outcome.projection.shared).toEqual({});
+      expect(outcome.unpublished).toEqual({ lib: { reason: 'excluded', importer: 'src/main.ts' } });
+      expect(outcome.projection.warnings).toEqual([]);
+    }
+  );
 
   // Each keeps its own version and singleton: neither is an entry point of a package 'config'.
   intended('D47', 'two custom keys under one npm name publish two packages', async () => {
@@ -1925,7 +1982,7 @@ describe('characterisation: exports resolution', () => {
     resolving('p', { '.': null, './x': './x.js' }, { 'x.js': '' })
   );
 
-  snapshotRow('E2', "an exact key wins over './*' listed before it", () =>
+  namedPackageRow('E2', "an exact key wins over './*' listed before it", ['p', 'p/sub'], () =>
     resolving(
       'p/sub',
       { '.': './index.js', './*': './dist/*.js', './sub': './sub/index.js' },
@@ -1933,7 +1990,7 @@ describe('characterisation: exports resolution', () => {
     )
   );
 
-  snapshotRow('E3', 'the pattern with the longer prefix wins', () =>
+  namedPackageRow('E3', 'the pattern with the longer prefix wins', ['p', 'p/a/b/c'], () =>
     resolving(
       'p/a/b/c',
       { '.': './index.js', './a/*': './x/*.js', './a/b/*': './y/*.js' },
@@ -1941,15 +1998,19 @@ describe('characterisation: exports resolution', () => {
     )
   );
 
-  snapshotRow('E4', 'a pattern with a suffix after the star matches', () =>
-    resolving(
-      'p/feature.js',
-      { '.': './index.js', './*.js': './dist/*.js' },
-      { 'dist/feature.js': '' }
-    )
+  namedPackageRow(
+    'E4',
+    'a pattern with a suffix after the star matches',
+    ['p', 'p/feature.js'],
+    () =>
+      resolving(
+        'p/feature.js',
+        { '.': './index.js', './*.js': './dist/*.js' },
+        { 'dist/feature.js': '' }
+      )
   );
 
-  snapshotRow('E5', 'a target with two stars replaces both', () =>
+  namedPackageRow('E5', 'a target with two stars replaces both', ['p', 'p/a'], () =>
     resolving('p/a', { '.': './index.js', './*': './dist/*/*.js' }, { 'dist/a/a.js': '' })
   );
 

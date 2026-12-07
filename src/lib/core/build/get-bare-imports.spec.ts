@@ -15,4 +15,18 @@ describe('getBareImports', () => {
 
     expect(getBareImports(config)).toEqual(['rxjs', 'rxjs/operators', '@org/ui', 'host-sdk']);
   });
+
+  // The name covers the main entry it does not publish, and a package with no entry point at all.
+  it('lists a package by name when its main entry is not published', () => {
+    const config = {
+      shared: {
+        ...clustered({ 'p/http': {} }),
+        q: { ...clustered({ q: {} })['q']!, entryPoints: {} },
+      },
+      sharedMappings: {},
+      externals: [],
+    } as unknown as NormalizedFederationConfig;
+
+    expect(getBareImports(config)).toEqual(['p', 'p/http', 'q']);
+  });
 });

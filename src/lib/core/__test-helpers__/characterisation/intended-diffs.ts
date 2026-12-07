@@ -150,6 +150,10 @@ export const INTENDED_DIFFS = {
   D47: {
     was: 'custom keys under one npm name were grouped under it: one dense record when their metadata matched, else records sharing its `packageName` (densify-externals.ts densifyExternals); a custom key is now a package of its own',
   },
+  D48: {
+    was: "bareImports listed each published entry point, so a package whose main entry was not published (unreached, or `exclude: ['.']`) had no name there and the bundler inlined its main entry; a package `exclude` emptied had no record and no name (get-bare-imports.ts getBareImports, resolve-shared.ts normalizeShared)",
+    rows: ['R1', 'R5', 'E2', 'E3', 'E4', 'E5'],
+  },
 } satisfies Record<string, IntendedDiff>;
 
 export type IntendedDiffId = keyof typeof INTENDED_DIFFS;
