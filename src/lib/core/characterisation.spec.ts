@@ -25,7 +25,7 @@ import {
 } from './__test-helpers__/characterisation/intended-diffs.js';
 import { densifyExternals } from './output/densify-externals.js';
 import { DEFAULT_SKIP_LIST } from '../config/default-skip-list.js';
-import { fromPackageJson, share, shareAll } from '../config/share-utils.js';
+import { fromPackageJson, shareAll } from '../config/share-utils.js';
 import { mappingsFromWorkspace } from '../config/mapping-utils.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 
@@ -120,7 +120,7 @@ describe('characterisation: testing rows R1-R10', () => {
         { 'sub.js': 'export {};' }
       ),
     },
-    config: exposing(() => shareAll(AUTO)),
+    config: exposing(() => fromPackageJson(AUTO)),
     scan: mainImports('a'),
   }));
 
@@ -133,7 +133,7 @@ describe('characterisation: testing rows R1-R10', () => {
       ...installed('a', '1.0.0'),
       ...installed('icons', '1.0.0'),
     },
-    config: exposing(() => shareAll(AUTO)),
+    config: exposing(() => fromPackageJson(AUTO)),
     scan: mainImports('a'),
   }));
 
@@ -153,7 +153,7 @@ describe('characterisation: testing rows R1-R10', () => {
         { 'sub.js': 'export {};' }
       ),
     },
-    config: exposing(() => shareAll({ ...AUTO, includeSecondaries: { keepAll: true } })),
+    config: exposing(() => fromPackageJson({ ...AUTO, includeSecondaries: { keepAll: true } })),
     scan: mainImports('a'),
   }));
 
@@ -163,7 +163,7 @@ describe('characterisation: testing rows R1-R10', () => {
       ...installed('a', '1.0.0', {}, { 'index.js': "import 'peer';" }),
       ...installed('peer', '3.0.0'),
     },
-    config: exposing(() => shareAll(AUTO)),
+    config: exposing(() => fromPackageJson(AUTO)),
     scan: mainImports('a'),
   }));
 
@@ -184,7 +184,9 @@ describe('characterisation: testing rows R1-R10', () => {
       ),
     },
     config: exposing(() =>
-      share({ p: { ...AUTO }, q: { ...AUTO, includeSecondaries: { keepAll: true } } })
+      fromPackageJson(AUTO)
+        .only(['p', 'q'])
+        .override({ p: { ...AUTO }, q: { ...AUTO, includeSecondaries: { keepAll: true } } })
     ),
     scan: mainImports('p/sub', 'q/sub'),
   }));
@@ -201,7 +203,7 @@ describe('characterisation: testing rows R1-R10', () => {
         { 'public.js': 'export {};', 'internal.js': 'export {};' }
       ),
     },
-    config: exposing(() => shareAll(AUTO), { skip: ['lib/internal'] }),
+    config: exposing(() => fromPackageJson(AUTO), { skip: ['lib/internal'] }),
     scan: mainImports('lib', 'lib/public', 'lib/internal'),
   }));
 
@@ -211,7 +213,11 @@ describe('characterisation: testing rows R1-R10', () => {
     async () => {
       const outcome = await characterise({
         files: { ...app({ a: '^1.0.0' }), ...installed('a', '1.0.0') },
-        config: exposing(() => share({ a: { ...AUTO }, ghost: { ...AUTO } })),
+        config: exposing(() =>
+          fromPackageJson(AUTO)
+            .only(['a', 'ghost'])
+            .override({ a: { ...AUTO }, ghost: { ...AUTO } })
+        ),
         scan: mainImports('a'),
       });
 
@@ -228,7 +234,7 @@ describe('characterisation: testing rows R1-R10', () => {
           ...app({ a: '^1.0.0' }),
           ...installed('a', '1.0.0', {}, { 'index.js': "import 'fs'; import 'node:path';" }),
         },
-        config: exposing(() => shareAll(AUTO)),
+        config: exposing(() => fromPackageJson(AUTO)),
         scan: mainImports('a'),
       })
     );
@@ -242,7 +248,7 @@ describe('characterisation: testing rows R1-R10', () => {
       ...installed('a', '1.0.0', {}, { 'index.js': "import 'b';" }),
       ...installed('b', '1.0.0', {}, { 'index.js': "import 'a'; import 'b';" }),
     },
-    config: exposing(() => shareAll(AUTO)),
+    config: exposing(() => fromPackageJson(AUTO)),
     scan: mainImports('a'),
   }));
 
@@ -272,7 +278,7 @@ describe('characterisation: package scan', () => {
             { 'theme.css': '' }
           ),
         },
-        config: exposing(() => shareAll({ ...AUTO, includeSecondaries: { keepAll: true } })),
+        config: exposing(() => fromPackageJson({ ...AUTO, includeSecondaries: { keepAll: true } })),
         scan: mainImports('a'),
       })
     );
@@ -311,7 +317,7 @@ describe('characterisation: install layouts', () => {
       'node_modules/d': `${store('d', '1.0.0')}/node_modules/d`,
       [`${store('a', '1.0.0')}/node_modules/c`]: `${store('c', '1.0.0')}/node_modules/c`,
     },
-    config: exposing(() => shareAll(AUTO)),
+    config: exposing(() => fromPackageJson(AUTO)),
     scan: mainImports('a'),
   }));
 
@@ -341,7 +347,7 @@ describe('characterisation: install layouts', () => {
       'node_modules/a': `${store('a', '1.0.0')}/node_modules/a`,
       [`${store('a', '1.0.0')}/node_modules/c`]: `${store('c', '2.0.0')}/node_modules/c`,
     },
-    config: exposing(() => shareAll(AUTO)),
+    config: exposing(() => fromPackageJson(AUTO)),
     scan: mainImports('a'),
   }));
 });
@@ -569,7 +575,7 @@ describe('characterisation: config forms', () => {
       delete files['tsconfig.json'];
       return { ...files, ...installed('a', '1.0.0') };
     })(),
-    config: exposing(() => shareAll(AUTO)),
+    config: exposing(() => fromPackageJson(AUTO)),
     scan: mainImports('a'),
     options: { tsConfig: undefined },
   }));
@@ -584,7 +590,7 @@ describe('characterisation: config forms', () => {
         { 'dist/a.js': 'export {};', 'dist/b.js': 'export {};' }
       ),
     },
-    config: exposing(() => shareAll(AUTO)),
+    config: exposing(() => fromPackageJson(AUTO)),
     scan: mainImports('w', 'w/a'),
   }));
 
@@ -605,7 +611,7 @@ describe('characterisation: config forms', () => {
             }
           ),
         },
-        config: exposing(() => shareAll({ ...AUTO, includeSecondaries: { keepAll: true } })),
+        config: exposing(() => fromPackageJson({ ...AUTO, includeSecondaries: { keepAll: true } })),
         scan: mainImports('legacy'),
       })
     );
@@ -629,7 +635,7 @@ describe('characterisation: config forms', () => {
         ...app(Object.fromEntries(names.map(name => [name, '^1.0.0']))),
         ...Object.assign({}, ...names.map(name => installed(name, '1.0.0'))),
       },
-      config: exposing(() => shareAll(AUTO)),
+      config: exposing(() => fromPackageJson(AUTO)),
       scan: mainImports(...names),
     };
   });
@@ -641,7 +647,7 @@ describe('characterisation: config forms', () => {
       ...installed('b', '1.0.0', {}, { 'index.js': "import 'a';" }),
       ...installed('a', '2.0.0', {}, {}, 'node_modules/b/node_modules/a'),
     },
-    config: exposing(() => shareAll(AUTO)),
+    config: exposing(() => fromPackageJson(AUTO)),
     scan: mainImports('a', 'b'),
   }));
 
@@ -752,7 +758,7 @@ describe('characterisation: config forms', () => {
       ...installed('real', '1.2.0', {}, {}, 'node_modules/alias'),
       ...installed('local', '5.0.0'),
     },
-    config: exposing(() => shareAll(AUTO)),
+    config: exposing(() => fromPackageJson(AUTO)),
     scan: mainImports('cat', 'ws', 'alias', 'local'),
   }));
 
@@ -761,14 +767,16 @@ describe('characterisation: config forms', () => {
       await characterise({
         files: { ...app({ core: '^17.0.0' }), ...installed('core', '17.3.5') },
         config: exposing(() =>
-          share({
-            core: {
-              singleton: true,
-              strictVersion: true,
-              version: '17.0.0',
-              requiredVersion: '^17.0.0',
-            },
-          })
+          fromPackageJson(AUTO)
+            .only(['core'])
+            .override({
+              core: {
+                singleton: true,
+                strictVersion: true,
+                version: '17.0.0',
+                requiredVersion: '^17.0.0',
+              },
+            })
         ),
         scan: mainImports('core'),
       })
@@ -793,10 +801,12 @@ describe('characterisation: config forms', () => {
           ),
         },
         config: exposing(() =>
-          share({
-            rxjs: { ...AUTO, includeSecondaries: false },
-            'rxjs/operators': { ...AUTO, includeSecondaries: false },
-          })
+          fromPackageJson(AUTO)
+            .only(['rxjs', 'rxjs/operators'])
+            .override({
+              rxjs: { ...AUTO, includeSecondaries: false },
+              'rxjs/operators': { ...AUTO, includeSecondaries: false },
+            })
         ),
         scan: mainImports('rxjs', 'rxjs/operators'),
       })
@@ -890,13 +900,13 @@ describe('characterisation: entry points scanned', () => {
 
   snapshotRow('C9', 'exposes only', () => ({
     files,
-    config: exposing(() => shareAll(AUTO)),
+    config: exposing(() => fromPackageJson(AUTO)),
     scan,
   }));
 
   snapshotRow('C10', 'adapter entryPoints only', () => ({
     files,
-    config: () => ({ name: 'shell', shared: shareAll(AUTO) }),
+    config: () => ({ name: 'shell', shared: fromPackageJson(AUTO) }),
     scan,
     options: { entryPoints: ['src/other.ts'] },
   }));
@@ -905,7 +915,7 @@ describe('characterisation: entry points scanned', () => {
     const projection = projected(
       await characterise({
         files,
-        config: exposing(() => shareAll(AUTO)),
+        config: exposing(() => fromPackageJson(AUTO)),
         scan,
         options: { entryPoints: ['src/other.ts'] },
       })
@@ -938,7 +948,7 @@ describe('characterisation: entry points scanned', () => {
           ...installed('tslib', '2.0.0'),
           ...installed('unused', '1.0.0'),
         },
-        config: exposing(() => shareAll({ ...AUTO, includeSecondaries: true }), {
+        config: exposing(() => fromPackageJson({ ...AUTO, includeSecondaries: true }), {
           exposes: { './Main': './src/main.tsx' },
         }),
         read: true,
@@ -974,7 +984,7 @@ describe('characterisation: entry points scanned', () => {
             ...installed('py', '1.0.0'),
             ...installed('unused', '1.0.0'),
           },
-          config: exposing(() => shareAll(AUTO)),
+          config: exposing(() => fromPackageJson(AUTO)),
           read: true,
         })
       );
@@ -1005,7 +1015,7 @@ describe('characterisation: entry points scanned', () => {
             ...installed('pkg', '1.0.0'),
             ...installed('unused', '1.0.0'),
           },
-          config: exposing(() => shareAll(AUTO), {
+          config: exposing(() => fromPackageJson(AUTO), {
             exposes: { './Main': './apps/x/src/main.ts' },
             sharedMappings: [],
           }),
@@ -1025,7 +1035,7 @@ describe('characterisation: entry points scanned', () => {
       projected(
         await characterise({
           files: { ...files, ...installed('unused', '1.0.0') },
-          config: exposing(() => shareAll(AUTO), { sharedMappings: [] }),
+          config: exposing(() => fromPackageJson(AUTO), { sharedMappings: [] }),
           read: true,
           options,
         })
@@ -1293,7 +1303,7 @@ describe('characterisation: entry points scanned', () => {
             ...installed('b', '1.0.0'),
             ...installed('unused', '1.0.0'),
           },
-          config: exposing(() => shareAll(AUTO), { exposes }),
+          config: exposing(() => fromPackageJson(AUTO), { exposes }),
           read: true,
         })
       );
@@ -1318,7 +1328,7 @@ describe('characterisation: externals', () => {
             ...installed('only-sdk', '1.0.0'),
             ...installed('unused', '1.0.0'),
           },
-          config: exposing(() => shareAll(AUTO), { sharedMappings: [], externals }),
+          config: exposing(() => fromPackageJson(AUTO), { sharedMappings: [], externals }),
           read: true,
         })
       ).shared
@@ -1375,7 +1385,7 @@ describe('characterisation: externals', () => {
           ...installed('only-sdk', '1.0.0'),
           ...installed('unused', '1.0.0'),
         },
-        config: exposing(() => shareAll(AUTO), { sharedMappings: ['@org/auth'], externals }),
+        config: exposing(() => fromPackageJson(AUTO), { sharedMappings: ['@org/auth'], externals }),
         read: true,
       })
     );
@@ -1401,7 +1411,7 @@ describe('characterisation: externals', () => {
           ...installed('both', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
           ...installed('only-sdk', '1.0.0'),
         },
-        config: exposing(() => shareAll(AUTO), { sharedMappings: [], externals: ['both'] }),
+        config: exposing(() => fromPackageJson(AUTO), { sharedMappings: [], externals: ['both'] }),
         read: true,
       })
     );
@@ -1428,7 +1438,7 @@ describe('characterisation: externals', () => {
           'libs/auth/src/index.ts': "import 'only-sdk';",
           ...installed('only-sdk', '1.0.0'),
         },
-        config: exposing(() => shareAll(AUTO), {
+        config: exposing(() => fromPackageJson(AUTO), {
           sharedMappings: ['@org/auth'],
           externals: ['@org/*'],
         }),
@@ -1452,7 +1462,11 @@ describe('characterisation: exports resolution', () => {
       ...app({ p: '^1.0.0' }),
       ...installed('p', '1.0.0', { exports, main: 'main.js' }, { 'main.js': '', ...files }),
     },
-    config: exposing(() => share({ [key]: { ...AUTO, includeSecondaries: false } })),
+    config: exposing(() =>
+      fromPackageJson(AUTO)
+        .only([key])
+        .override({ [key]: { ...AUTO, includeSecondaries: false } })
+    ),
     scan: mainImports(key),
   });
 
@@ -1524,7 +1538,11 @@ describe('characterisation: exports resolution', () => {
           ...app({ p: '^1.0.0' }),
           ...installed('p', '1.0.0', { main: 'main.js', ...manifest }, { 'main.js': '', ...files }),
         },
-        config: exposing(() => share({ p: { ...AUTO, includeSecondaries: false, platform } })),
+        config: exposing(() =>
+          fromPackageJson(AUTO)
+            .only(['p'])
+            .override({ p: { ...AUTO, includeSecondaries: false, platform } })
+        ),
         scan: mainImports('p'),
       })
     );
