@@ -67,14 +67,6 @@ describe('the shape of shared', () => {
     expect(run).toThrow(`${MIGRATION_GUIDE}#shared`);
   });
 
-  it('throws for custom entries, which this core does not read yet', () => {
-    expect(() =>
-      resolveAt(createMemoryIo(), {
-        shared: { custom: { x: {} } } as unknown as SharedDependenciesConfig,
-      })
-    ).toThrow("shared.custom has 'x'");
-  });
-
   // fromPackageJson() already returns { packages, custom }.
   it.each([
     ['the builder', () => fromPackageJson()],

@@ -1,4 +1,5 @@
 import type {
+  CustomDependencyConfig,
   DependencyConfig,
   ExternalConfigInput,
   SharedDependenciesConfig,
@@ -16,6 +17,8 @@ export interface PackageJsonDependenciesBuilder extends ConfigBuilder<SharedDepe
   skip(names: string[]): PackageJsonDependenciesBuilder;
   override(packages: Record<string, ExternalConfigInput>): PackageJsonDependenciesBuilder;
   patch(names: string[], cfg: Partial<DependencyConfig>): PackageJsonDependenciesBuilder;
+  // Merges into the entries of earlier calls; the later call wins per name.
+  custom(entries: Record<string, CustomDependencyConfig>): PackageJsonDependenciesBuilder;
 }
 
 export interface WorkspaceMappingsBuilder extends ConfigBuilder<SharedMappingEntry[]> {

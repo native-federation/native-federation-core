@@ -4,6 +4,7 @@ import type { PackageJsonRepository } from '../domain/utils/package-json.contrac
 import type {
   DependencyConfig,
   NormalizedDependencyConfig,
+  SharedEntryConfig,
   NormalizedSharedDependenciesConfig,
   PackagesConfig,
   RecordedPackages,
@@ -23,6 +24,7 @@ import {
 } from './select-packages.js';
 import { findPackageJson } from './project-paths.js';
 import { removedInV5 } from './migration-guide.js';
+import { customEntries } from './custom-dependencies.js';
 import { alignToPackages, warnIgnoredPackageConfig } from './package-config.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { logger } from '../utils/logger.js';
@@ -53,14 +55,20 @@ export function resolveSharedConfig(
   assertSharedShape(shared);
 
   const { record, lookup } = readPackages(deps, shared.packages ?? {}, workspaceRoot);
-  const normalized = normalizeShared(record, declared.skip, declared.chunks, declared.platform);
+  const custom = customEntries(shared.custom ?? {}, Object.keys(record), workspaceRoot);
+  const normalized = normalizeShared(
+    { ...record, ...custom },
+    declared.skip,
+    declared.chunks,
+    declared.platform
+  );
   if (Object.keys(normalized).length === 0) {
     logger.warn(
       'shared selects no package, so nothing is shared. Check its .only() and .skip() calls, ' +
         'or leave shared out.'
     );
   }
-  return withPackageJsons(normalized, lookup, deps.repo);
+  return withPackageJsons(normalized, lookup, deps.repo, new Set(Object.keys(custom)));
 }
 
 const SHARED_KEYS = new Set(['packages', 'custom']);
@@ -75,14 +83,6 @@ function assertSharedShape(shared: SharedDependenciesConfig): void {
     );
     throw new Error(
       `'shared' takes only 'packages' and 'custom', and has ${listed(unknown)}. ${removed.message}`
-    );
-  }
-
-  const custom = Object.keys(shared.custom ?? {});
-  if (custom.length > 0) {
-    throw new Error(
-      `shared.custom has ${listed(custom)}, and this core does not read custom entries yet. ` +
-        `Declare them in shared.packages.`
     );
   }
 
@@ -103,7 +103,8 @@ function readPackages(
   { io, repo }: ResolveSharedDeps,
   packages: PackagesConfig,
   workspaceRoot: string
-): { record: Record<string, DependencyConfig>; lookup: DependencyLookup } {
+): { record: Record<string, SharedEntryConfig>; lookup: DependencyLookup } {
+  assertNoPackageInfo(configsOf(packages));
   if (!isRecorded(packages)) {
     const lookup = {
       sources: readDependencySources(repo, [{ folder: workspaceRoot }]),
@@ -134,6 +135,26 @@ function readPackages(
   };
 }
 
+function configsOf(packages: PackagesConfig): object[] {
+  if (!isRecorded(packages)) return Object.values(packages);
+  return [
+    packages.base,
+    ...packages.ops.flatMap(op =>
+      op.kind === 'patch' ? [op.cfg] : op.kind === 'override' ? Object.values(op.packages) : []
+    ),
+  ];
+}
+
+function assertNoPackageInfo(configs: object[]): void {
+  if (configs.some(cfg => Object.hasOwn(cfg, 'packageInfo'))) {
+    throw removedInV5(
+      'packageInfo',
+      "a custom entry, fromPackageJson(cfg).custom({ 'name': { entryPoint, version } })",
+      'package-info'
+    );
+  }
+}
+
 const declaredBy = ({ sources }: DependencyLookup, folders: string[]): DeclaredDependencies => ({
   names: new Set(sources.keys()),
   files: folders.map(folder => path.join(folder, 'package.json')),
@@ -154,11 +175,13 @@ function withDefaults(
   );
 }
 
-// Each package's own package.json, looked up once from the folder that declares it.
+// Each package's own package.json, looked up once from the folder that declares it; a custom entry
+// has no package around it.
 function withPackageJsons(
   shared: NormalizedSharedDependenciesConfig,
   lookup: DependencyLookup,
-  repo: PackageJsonRepository
+  repo: PackageJsonRepository,
+  custom: ReadonlySet<string>
 ): NormalizedSharedDependenciesConfig {
   const byPackage = new Map<string, string | null>();
   const packageJsonOf = (name: string) => {
@@ -170,6 +193,7 @@ function withPackageJsons(
 
   return Object.fromEntries(
     Object.entries(shared).map(([key, cfg]) => {
+      if (custom.has(key)) return [key, cfg];
       const packageJson = packageJsonOf(inferPackageFromSecondary(key));
       return [key, packageJson ? { ...cfg, packageJson } : cfg];
     })
@@ -177,7 +201,7 @@ function withPackageJsons(
 }
 
 function normalizeShared(
-  shared: Record<string, DependencyConfig>,
+  shared: Record<string, SharedEntryConfig>,
   skip: PreparedSkipList,
   chunks: boolean,
   platform: 'browser' | 'node' | undefined
@@ -223,6 +247,7 @@ function normalizeShared(
           ? !!sharedConfig.includeSecondaries.keepAll
           : sharedConfig.includeSecondaries,
       packageInfo: sharedConfig.packageInfo as NormalizedDependencyConfig['packageInfo'],
+      ...(sharedConfig.prune === false && { prune: false as const }),
       platform: sharedConfig.platform ?? platform ?? 'browser',
       build,
       ...(sharedConfig.shareScope && { shareScope: sharedConfig.shareScope }),

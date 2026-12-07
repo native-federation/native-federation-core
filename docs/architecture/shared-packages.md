@@ -8,9 +8,18 @@
   chain `fromPackageJson()` records (`{ base, ops, projectPaths }`, told apart by `ops` being an
   array) or a hand-written map of package name to config. `withNativeFederation` calls `.get()` on
   a builder and reads nothing; normalize reads the `package.json` files when the build starts. A
-  package map directly in `shared`, a `fromPackageJson()` result nested in `packages`, a recorded
-  call core does not know and `custom` entries throw. `shareAll()`, `share()` and `.filter()` throw,
-  naming their v5 form and the migration guide.
+  package map directly in `shared`, a `fromPackageJson()` result nested in `packages` and a
+  recorded call core does not know throw. `shareAll()`, `share()`, `.filter()` and a `packageInfo`
+  field throw, naming their v5 form and the migration guide.
+- `custom` maps a key to one file with no package around it: `entryPoint` (resolved from the
+  workspace root) and `version` are required, `esm` and `prune` optional, plus the package config
+  fields. It is never looked up in `node_modules`, starts from the defaults table and publishes `~`
+  on its `version`, floored. Any other field, `secondaries` and `packageJson` included, throws.
+  `.custom(map)` adds entries; a later call wins per name. A key equal to or under a package the
+  calls left throws, since one specifier would be published twice; a name the calls removed, a
+  runtime package included, is fine.
+- A reached `custom` entry is walked from its `entryPoint`. One nothing reaches is pruned, unless it
+  sets `prune: false`: then it is published, and what it imports is reached.
 - The recorded calls apply in the order written, each to what the calls before it left: `.only`
   keeps the matching packages, `.skip` removes them, `.patch` merges into their config, and
   `.override` replaces a package's config and adds it if it is missing. `.only` and `.patch` never
@@ -136,6 +145,10 @@
   guess which packages an app never loads, one entry (`'tslib/'`) never matched, and a user could
   not undo it. The walk leaves out what nothing imports; only the runtime packages, which must load
   before the import map, stay out by default.
+- `packageInfo` on a shared key (4.x): it pointed a dependency at a file but kept its package's
+  name, version lookup and secondaries, so a reached one was never walked and a vendored package
+  lost its `exports`. A bare file is a `custom` entry; a package outside `node_modules` keeps its
+  package.json through `packageJson`.
 - Taking the version from the declared range in `package.json`: a range does not name the bytes,
   so an upgrade would keep serving old files under the old version.
 - One record per entry point (`features.denseExternals: false`, the 4.x default): a host could
@@ -173,10 +186,11 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/assemble-federation-info.spec.ts`,
 `src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/select-packages.spec.ts`,
+`src/lib/config/custom-dependencies.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D13, D18, D27, D39, D41, D42,
-D43, D44, D45)
+`src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D12, D13, D18, D27, D39, D41,
+D42, D43, D44, D45)
 Issues: core#104, core#120, core#169, core#233, core#234
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
@@ -194,6 +208,8 @@ D44) → 5.0 the calls apply in the order written; only the runtime packages are
 unknown `.only` name was silent and an unknown `.patch` name warned, a hand-written key outside
 `dependencies` was shared as written, a raw literal defaulted to `singleton`/`strictVersion`
 `false`, and a missing `shared` shared every dependency (D2, D3, D18, D45) → 5.0 one name check,
-one defaults table, and a missing `shared` shares nothing
+one defaults table, and a missing `shared` shares nothing. `packageInfo` on a shared key
+replaced resolution for that key, and a reached one was never walked → 5.0 `custom`, a file with
+no package around it, walked when reached
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)

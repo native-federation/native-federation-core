@@ -1099,6 +1099,60 @@ describe('characterisation: selection calls', () => {
   });
 });
 
+// A custom entry is a file with no package around it (sharing/04 a2).
+describe('characterisation: custom entries', () => {
+  // The canned scan answers for vendor/my-lib/index.js too: it imports `a`.
+  const scanning = (...packages: string[]) => ({
+    'src/main.ts': {
+      'src/main.ts': { packages },
+      'vendor/my-lib/index.js': { packages: ['a'] },
+    },
+  });
+  const vendored = (prune?: boolean): Row => ({
+    files: {
+      ...app({ a: '^1.0.0', b: '^1.0.0' }),
+      ...installed('a', '1.0.0'),
+      ...installed('b', '1.0.0'),
+      'vendor/my-lib/index.js': "import 'a';",
+    },
+    config: exposing(() =>
+      fromPackageJson(AUTO).custom({
+        'my-lib': {
+          entryPoint: 'vendor/my-lib/index.js',
+          version: '1.4.2',
+          esm: true,
+          ...(prune !== undefined && { prune }),
+        },
+      })
+    ),
+    scan: scanning('b'),
+  });
+
+  it('a reached custom entry is walked from its file', async () => {
+    const row = vendored();
+    const projection = projected(await characterise({ ...row, scan: scanning('my-lib') }));
+
+    expect(Object.keys(projection.shared).sort()).toEqual(['a', 'my-lib']);
+    expect(projection.shared['my-lib']).toMatchObject({
+      entry: 'vendor/my-lib/index.js',
+      version: '1.4.2',
+      requiredVersion: '~1.4.0',
+    });
+  });
+
+  it('an unreached custom entry is pruned', async () => {
+    const projection = projected(await characterise(vendored()));
+
+    expect(Object.keys(projection.shared)).toEqual(['b']);
+  });
+
+  it('an unreached custom entry with prune: false is published, with what it imports', async () => {
+    const projection = projected(await characterise(vendored(false)));
+
+    expect(Object.keys(projection.shared).sort()).toEqual(['a', 'b', 'my-lib']);
+  });
+});
+
 describe('characterisation: entry points scanned', () => {
   const files = {
     ...app({ a: '^1.0.0', b: '^1.0.0' }, { 'src/other.ts': '' }),

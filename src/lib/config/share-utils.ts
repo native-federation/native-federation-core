@@ -9,6 +9,7 @@ import type {
   DependencyConfig,
   ExternalConfigInput,
   IncludeSecondariesOptions,
+  SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
 import type { DependencySource } from './dependency-sources.js';
 import { isInferVersion, publishedRequiredVersion } from './version-lookup.js';
@@ -34,7 +35,7 @@ export function sharePackages(
   lookup: DependencyLookup,
   skip: PreparedSkipList,
   repo: PackageJsonRepository
-): Record<string, DependencyConfig> {
+): Record<string, SharedEntryConfig> {
   const declared: Record<string, ExternalConfigInput> = {};
   for (const [key, { cfg, overridden }] of selected) {
     declared[key] = overridden
@@ -72,10 +73,10 @@ function shareCore(
   lookup: DependencyLookup,
   preparedSkipList: PreparedSkipList,
   repo: PackageJsonRepository
-): Record<string, DependencyConfig> {
+): Record<string, SharedEntryConfig> {
   const shareObjects = { ...configuredShareObjects };
 
-  const result: Record<string, DependencyConfig> = {};
+  const result: Record<string, SharedEntryConfig> = {};
 
   for (const key in shareObjects) {
     let includeSecondaries: IncludeSecondariesOptions = false;

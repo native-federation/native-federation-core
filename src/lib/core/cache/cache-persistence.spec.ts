@@ -16,6 +16,8 @@ import { createFakeBuildAdapter } from '../build/__test-helpers__/fake-build-ada
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { prepareSkipList } from '../../config/default-skip-list.js';
+import { resolveSharedConfig } from '../../config/resolve-shared.js';
+import { withNativeFederation } from '../../config/with-native-federation.js';
 import { logger } from '../../utils/logger.js';
 import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
@@ -260,6 +262,26 @@ describe('getChecksumCore', () => {
     expect(
       getChecksumCore(io, '/ws', withEntry('locales/nl.js'), DEFAULT_CHUNK_NAMES, '0')
     ).not.toBe(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0'));
+  });
+
+  // packageInfoState is unchanged: a custom entry reaches it as the packageInfo normalize builds.
+  it('changes with the esm flag of a custom entry', () => {
+    const custom = (esm: boolean) => {
+      const memory = createMemoryIo().setFile('/ws/package.json', '{}');
+      return resolveSharedConfig(
+        { io: memory, repo: createPackageJsonRepository(memory) },
+        withNativeFederation({
+          shared: {
+            custom: { 'my-lib': { entryPoint: 'vendor/my-lib.js', version: '1.0.0', esm } },
+          },
+        }),
+        '/ws'
+      );
+    };
+
+    expect(getChecksumCore(io, '/ws', custom(true), DEFAULT_CHUNK_NAMES, '0')).not.toBe(
+      getChecksumCore(io, '/ws', custom(false), DEFAULT_CHUNK_NAMES, '0')
+    );
   });
 
   describe('adapter key', () => {

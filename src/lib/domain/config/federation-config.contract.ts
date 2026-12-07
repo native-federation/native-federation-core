@@ -11,7 +11,7 @@ import type { ChunkNames } from '../core/chunk.js';
 
 export type ExposeEntry = { file: string; element?: string };
 
-export type MappingConfigInput = Omit<ExternalConfigInput, 'build' | 'platform' | 'packageInfo'> & {
+export type MappingConfigInput = Omit<ExternalConfigInput, 'build' | 'platform'> & {
   build?: 'separate' | 'package';
 };
 

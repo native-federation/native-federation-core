@@ -255,7 +255,7 @@ Each line is a place where core deliberately does not do what Node does.
   (`synthesizeCjsNamedExportsEntry` in `src/lib/core/build/synthesize-cjs-exports.ts`). json5 and
   big.js are shared from their UMD build instead of their `.mjs`. joi's browser build throws in
   Node, so joi is shared with a default export only and `import { object } from 'joi'` fails. Pin
-  the file with `packageInfo` in `share()`.
+  the file with `.skip(['joi']).custom({ joi: { entryPoint, version } })`.
 - **Unlisted subpath.** A subpath the `exports` map has no key for, a `types`-only object, or a
   conditions object that resolves nothing falls back to `module`, `main` or a conventional file;
   Node throws `ERR_PACKAGE_PATH_NOT_EXPORTED` ([spec][node-algo] `PACKAGE_EXPORTS_RESOLVE` step 4).

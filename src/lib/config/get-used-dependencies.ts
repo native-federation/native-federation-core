@@ -1,10 +1,7 @@
 import { resolveInstalledPackageInfo } from '../utils/package/entry-point-resolver.js';
 import { NOT_EXPORTED } from '../utils/package/exports-resolver.js';
 import { normalize } from '../utils/normalize.js';
-import {
-  type PackageInfo,
-  type PackageJsonRepository,
-} from '../domain/utils/package-json.contract.js';
+import { type PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { type FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { type ImportToPath, type PathToImport } from '../domain/utils/mapped-path.contract.js';
 import { type UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
@@ -57,9 +54,13 @@ export function getUsedDependenciesFactoryCore(
       aliases: deps.navigator.aliases(),
     });
 
+    // A custom entry with `prune: false` is published unreached, so what it imports is too.
+    const alwaysPublished = Object.entries(config.shared ?? {})
+      .filter(([, cfg]) => cfg.prune === false)
+      .map(([key]) => key);
     return {
       external: addTransientDeps(
-        new Set(packagesOf(workspace)),
+        new Set([...packagesOf(workspace), ...alwaysPublished]),
         workspaceRoot,
         deps,
         config.shared ?? {},
@@ -111,6 +112,8 @@ function resolveEntryPoint(
 interface SharedPackage {
   platform: 'browser' | 'node';
   packageJson?: string;
+  packageInfo?: { entryPoint: string };
+  prune?: false;
 }
 
 interface PendingPackage {
@@ -138,12 +141,14 @@ function addTransientDeps(
 
     // see docs/architecture/package-resolution.md#which-install-the-unused-dependency-scan-reads
     const sharedConfig = shared[name];
-    const found = sharedConfig
-      ? openPackage(name, sharedConfig.packageJson ?? null, sharedConfig.platform, deps)
-      : findInstalledPackage(name, importer, workspaceRoot, configPlatform, deps);
+    const found = sharedConfig?.packageInfo
+      ? configuredFile(sharedConfig.packageInfo.entryPoint, deps)
+      : sharedConfig
+        ? openPackage(name, sharedConfig.packageJson ?? null, sharedConfig.platform, deps)
+        : findInstalledPackage(name, importer, workspaceRoot, configPlatform, deps);
     if (!found) continue;
 
-    const entryFile = resolveModuleFile(deps.io, found.info.entryPoint);
+    const entryFile = resolveModuleFile(deps.io, found.entryPoint);
     if (!entryFile) continue;
     const entryPoint = deps.io.realpath(entryFile);
     if (scanned.has(entryPoint)) continue;
@@ -158,13 +163,25 @@ function addTransientDeps(
   return packagesAndPeers;
 }
 
+interface OpenedEntry {
+  entryPoint: string;
+  // Where the entry's own bare imports resolve from.
+  directory: string;
+}
+
+// A custom entry, or a globbed secondary, names its file instead of a package to resolve.
+function configuredFile(entryPoint: string, deps: UsedDependenciesDeps): OpenedEntry | null {
+  if (!deps.io.exists(entryPoint)) return null;
+  return { entryPoint, directory: path.dirname(deps.io.realpath(entryPoint)) };
+}
+
 function findInstalledPackage(
   name: string,
   importer: string | undefined,
   workspaceRoot: string,
   platform: 'browser' | 'node',
   deps: UsedDependenciesDeps
-): { info: PackageInfo; directory: string } | null {
+): OpenedEntry | null {
   const root = normalize(workspaceRoot, true);
   for (const from of importer ? [importer, root] : [root]) {
     const pkgJsonPath = deps.repo.findDepPackageJson(name, from);
@@ -180,11 +197,11 @@ function openPackage(
   pkgJsonPath: string | null,
   platform: 'browser' | 'node',
   deps: UsedDependenciesDeps
-): { info: PackageInfo; directory: string } | null {
+): OpenedEntry | null {
   if (!pkgJsonPath) return null;
   const info = resolveInstalledPackageInfo(deps.repo, name, pkgJsonPath, platform);
   if (!info || info === NOT_EXPORTED) return null;
-  return { info, directory: deps.io.realpath(path.dirname(pkgJsonPath)) };
+  return { entryPoint: info.entryPoint, directory: deps.io.realpath(path.dirname(pkgJsonPath)) };
 }
 
 // A file matches one specifier: of two keys on one target the later wins.

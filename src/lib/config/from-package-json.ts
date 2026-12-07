@@ -1,5 +1,6 @@
 import type { PackageJsonDependenciesBuilder } from '../domain/config/config-builders.contract.js';
 import type {
+  CustomDependencyConfig,
   DependencyConfig,
   ExternalConfigInput,
   PackagesOp,
@@ -22,12 +23,17 @@ export const fromPackageJson = (
         "folder, or leave projectPath out to read the workspace root's package.json."
     );
   }
-  return recording({ base: baseCfg, ops: [], projectPaths });
+  return recording({ base: baseCfg, ops: [], projectPaths }, {});
 };
 
+type CustomEntries = Record<string, CustomDependencyConfig>;
+
 // Every call returns a new builder, so two chains from one base never see each other's calls.
-function recording(packages: RecordedPackages): PackageJsonDependenciesBuilder {
-  const add = (op: PackagesOp) => recording({ ...packages, ops: [...packages.ops, op] });
+function recording(
+  packages: RecordedPackages,
+  custom: CustomEntries
+): PackageJsonDependenciesBuilder {
+  const add = (op: PackagesOp) => recording({ ...packages, ops: [...packages.ops, op] }, custom);
   const builder: PackageJsonDependenciesBuilder & { filter(): never } = {
     only: (names: string[]) => add({ kind: 'only', names }),
     skip: (names: string[]) => {
@@ -37,10 +43,11 @@ function recording(packages: RecordedPackages): PackageJsonDependenciesBuilder {
     patch: (names: string[], cfg: Partial<DependencyConfig>) => add({ kind: 'patch', names, cfg }),
     override: (packages: Record<string, ExternalConfigInput>) =>
       add({ kind: 'override', packages }),
+    custom: (entries: CustomEntries) => recording(packages, { ...custom, ...entries }),
     filter: () => {
       throw removedInV5('fromPackageJson().filter()', 'fromPackageJson().only([...])', 'filter');
     },
-    get: () => ({ packages, custom: {} }),
+    get: () => ({ packages, custom }),
   };
   return builder;
 }

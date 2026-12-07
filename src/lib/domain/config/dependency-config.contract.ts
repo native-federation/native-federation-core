@@ -24,12 +24,23 @@ export interface DependencyConfig {
   chunks?: boolean;
   shareScope?: string;
   preload?: boolean;
-  packageInfo?: {
-    entryPoint: string;
-    version?: string;
-    esm?: boolean;
-  };
 }
+
+// A file with no package around it, published under its key; it is never looked up in node_modules.
+export interface CustomDependencyConfig
+  extends Omit<DependencyConfig, 'requiredVersion' | 'version' | 'includeSecondaries'> {
+  entryPoint: string;
+  version: string;
+  esm?: boolean;
+  // false: published even when nothing imports it.
+  prune?: boolean;
+}
+
+// What the pipeline carries before normalize: a custom entry or a globbed secondary names its file.
+export type SharedEntryConfig = DependencyConfig & {
+  packageInfo?: { entryPoint: string; version?: string; esm?: boolean };
+  prune?: false;
+};
 
 export interface NormalizedDependencyConfig {
   singleton: boolean;
@@ -46,11 +57,14 @@ export interface NormalizedDependencyConfig {
   build: 'default' | 'separate' | 'package' | 'pool';
   // The package's own package.json, absolute; absent when it is not installed.
   packageJson?: string;
+  // The file a custom entry or a globbed secondary bundles, instead of resolving its key.
   packageInfo?: {
     entryPoint: string;
     version: string;
     esm: boolean;
   };
+  // A custom entry published whether or not anything reaches it.
+  prune?: false;
 }
 
 // What `fromPackageJson()` records; normalize reads the package.json files.
@@ -71,7 +85,7 @@ export type PackagesConfig = RecordedPackages | Record<string, DependencyConfig>
 
 export interface SharedDependenciesConfig {
   packages?: PackagesConfig;
-  custom?: Record<string, never>;
+  custom?: Record<string, CustomDependencyConfig>;
 }
 
 export type NormalizedSharedDependenciesConfig = Record<string, NormalizedDependencyConfig>;

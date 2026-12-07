@@ -24,6 +24,12 @@
   after wildcard mappings expand, and warns once per name; `skip` on the name silences it.
 - Imports an adapter adds itself (a dev client, a polyfill) are declared on the adapter and merged
   into the same list, so users do not repeat them.
+- A `custom` key in `shared` is a dependency like any shared package: it joins `bareImports`, and
+  the walk opens its `entryPoint` when something reaches it.
+- The runtime packages (`es-module-shims`, `@softarc/native-federation-orchestrator`,
+  `@softarc/native-federation-runtime`, `vanilla-native-federation`) are neither: `fromPackageJson()`
+  leaves them out, so the bundler inlines them unless the config shares one deliberately or lists
+  it in `externals`.
 - Externals never cover a chunk import (one under the config's `chunkNames.importPrefix`): only
   the owner maps decide those, so a broad wildcard such as `@*` cannot hide an unlisted chunk (see
   [Chunks](chunks.md)).
