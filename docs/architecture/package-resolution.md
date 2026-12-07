@@ -306,7 +306,7 @@ Each line is a place where core deliberately does not do what Node does.
 Enforced by: `src/lib/utils/package/exports-resolver.spec.ts`,
 `src/lib/utils/package/entry-point-resolver.spec.ts`, `src/lib/utils/package/package-info.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/core/build/bundle-shared.spec.ts`,
-`src/lib/config/with-native-federation.spec.ts`, `src/lib/core/characterisation.spec.ts` (D25)
+`src/lib/config/resolve-shared.spec.ts`, `src/lib/core/characterisation.spec.ts` (D25)
 Issues: core#263, core#264
 History: first matching key in listed order, no platform condition, `null` falling back to `main`
 → core#264 Node's key order and target rules, a condition per platform; every package the scan

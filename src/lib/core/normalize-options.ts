@@ -25,6 +25,7 @@ import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
 import { getUsedDependenciesFactoryCore } from '../config/get-used-dependencies.js';
 import { sharedPackageJsonRepository } from '../utils/package/package-info.js';
+import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
@@ -38,6 +39,8 @@ import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
+import { resolveSharedConfig } from '../config/resolve-shared.js';
+import type { NormalizedSharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
 
@@ -58,7 +61,7 @@ export async function normalizeFederationOptions(
   options: NormalizedFederationOptions;
 }> {
   return normalizeFederationOptionsCore(
-    { io: nodeIo, loadConfig: defaultConfigLoader },
+    { io: nodeIo, loadConfig: defaultConfigLoader, repo: sharedPackageJsonRepository },
     options,
     adapter
   );
@@ -75,7 +78,8 @@ export async function normalizeFederationOptionsCore(
   const paths = resolveRunPaths(deps.io, options);
   const { declared, cacheFolder } = await loadDeclaredConfig(deps, paths);
   const providers = createProviderOpener(deps.io, options, paths, declared);
-  const selected = await selectMappings(deps.io, declared, providers);
+  const shared = selectShared(deps, declared, paths);
+  const selected = await selectMappings(deps.io, declared, shared, providers);
   const normalizedOptions = createNormalizedOptions(deps.io, options, paths, selected, cacheFolder);
 
   // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
@@ -169,9 +173,23 @@ function createProviderOpener(
   };
 }
 
+function selectShared(
+  deps: NormalizeFederationDeps,
+  declared: DeclaredFederationConfig,
+  { workspaceRoot, packageJson }: RunPaths
+): NormalizedSharedDependenciesConfig {
+  return resolveSharedConfig(
+    { io: deps.io, repo: deps.repo ?? createPackageJsonRepository(deps.io) },
+    declared,
+    workspaceRoot,
+    packageJson
+  );
+}
+
 async function selectMappings(
   io: FileReaderPort & GlobPort,
   declared: DeclaredFederationConfig,
+  shared: NormalizedSharedDependenciesConfig,
   { context: { aliasSource }, openNavigator }: ProviderOpener
 ): Promise<UnresolvedFederationConfig> {
   const aliases =
@@ -179,9 +197,10 @@ async function selectMappings(
       ? (await openNavigator(`Reading the tsconfig paths of ${aliasSource}`)).aliases()
       : {};
   // A new object: the loaded config is the config module's cached default export.
-  const { $version: _version, ...fields } = declared;
+  const { $version: _version, shared: _declared, ...fields } = declared;
   return {
     ...fields,
+    shared,
     sharedMappings: resolveSharedMappingsCore(io, declared, aliases, aliasSource),
   };
 }
@@ -228,7 +247,7 @@ async function pruneToReached(
     const getUsedDeps = getUsedDependenciesFactoryCore(
       {
         io: deps.io,
-        repo: deps.repo ?? sharedPackageJsonRepository,
+        repo: deps.repo ?? createPackageJsonRepository(deps.io),
         navigator: await openNavigator('Pruning unused shared dependencies'),
       },
       workspaceRoot,

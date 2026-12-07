@@ -128,6 +128,10 @@ export const INTENDED_DIFFS = {
   D41: {
     was: 'the walk descends into externals, installed or aliased into the workspace, so what only an external imports is shared (get-used-dependencies.ts addTransientDeps, getUsedDependenciesFactoryCore); a name both declared in shared or sharedMappings and external is built and published (normalize-options.ts normalizeFederationOptionsCore)',
   },
+  D42: {
+    was: "the shared config messages say 'Shared external(s)' (with-native-federation.ts normalizeShared, warnIgnoredChunks)",
+    rows: ['R10'],
+  },
 } satisfies Record<string, IntendedDiff>;
 
 export type IntendedDiffId = keyof typeof INTENDED_DIFFS;

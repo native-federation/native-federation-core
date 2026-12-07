@@ -5,12 +5,12 @@
 ## Rules
 
 - What a build writes and reads is resolved against `workspaceRoot`: the output path (which may
-  also be absolute), exposed entry points, the `packageJson` option, the `package.json` a config's
-  `share()` calls read, the tsconfig used for shared mappings, and the scan for unused
-  dependencies.
-- A relative `projectPath` given to `fromPackageJson()`, `share()` or `shareAll()` is resolved
-  against `workspaceRoot`, or the working directory when none is set. It becomes absolute either
-  way, so the dependency lookups that start there walk its real parent folders.
+  also be absolute), exposed entry points, the `packageJson` option, the `package.json` files
+  `shared` reads, the tsconfig used for shared mappings, and the scan for unused dependencies.
+- `fromPackageJson()` records its `projectPath` values as data, and normalize resolves each
+  against `workspaceRoot` when the build starts. They become absolute, so the dependency lookups
+  that start there walk their real parent folders. Without one, the folder of the `packageJson`
+  option is read, else `workspaceRoot`.
 - A relative `workspaceRoot` is resolved against the working directory once, during normalization.
 - The output does not depend on the directory the build starts in: all of it lands in one
   directory, so `remoteEntry.json` always sits next to the files it names.
@@ -43,8 +43,8 @@
   nearest `workspaceRoot` qualifies.
 
 Enforced by: `src/lib/config/configuration-context.spec.ts`,
-`src/lib/config/project-paths.spec.ts`, `src/lib/config/share-utils.spec.ts`,
-`src/lib/core/normalize-options.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
+`src/lib/config/project-paths.spec.ts`, `src/lib/config/resolve-shared.spec.ts`,
+`src/lib/config/with-native-federation.spec.ts`, `src/lib/core/normalize-options.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
 Issues: core#112, core#149, core#156, core#161, core#251
 History: two alias-file lookup orders, the working directory first; a relative `tsConfig` also
 tried against the working directory, a missing one warning and falling back; no `package.json`

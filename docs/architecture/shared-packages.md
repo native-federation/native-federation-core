@@ -4,6 +4,15 @@
 
 ## Rules
 
+- `shared` is plain data: `{ packages, custom }`, both optional, no other key. `packages` is the
+  chain `fromPackageJson()` records (`{ base, ops, projectPaths }`, told apart by `ops` being an
+  array) or a hand-written map of package name to config. `withNativeFederation` calls `.get()` on
+  a builder and reads nothing; normalize reads the `package.json` files when the build starts,
+  applying the recorded calls as 4.x did. A package map directly in `shared`, a `fromPackageJson()`
+  result nested in `packages`, a recorded call core does not know and `custom` entries throw.
+- `fromPackageJson(cfg, projectPath)` takes one folder or several, by default the folder of the
+  adapter's `packageJson` option, else the workspace root; a dependency takes its range from the
+  first folder whose `package.json` declares it, with a warning when a later one declares another.
 - A shared package is published as one unit, not entry point by entry point: one `shared` record
   in `remoteEntry.json` (`$version: 'v5'`), with each entry point's file under `entries`. Shared
   mappings are published the same way. The record lists in `chunks` every chunk its entry points
@@ -14,7 +23,7 @@
   once, when the config is normalized, before anything picks a bundle. An entry point that leaves a
   field unset inherits it; one that sets it differently builds, with one warning per package naming
   the ignored fields. When the main entry sets no `version`, a `version` on another entry point is
-  dropped without being named: one that `share()` stamps on an `'auto'` entry cannot be told from
+  dropped without being named: one that `.override()` stamps on an `'auto'` entry cannot be told from
   one written by hand. Pin a version on the main entry. `platform` is not package config: an entry
   point keeps its own.
 - Only a `.package()` declaration groups mappings into one package; every other mapping is a
@@ -129,19 +138,22 @@
   4.x.
 
 Enforced by: `src/lib/config/with-native-federation.spec.ts`,
+`src/lib/config/from-package-json.spec.ts`, `src/lib/config/resolve-shared.spec.ts`,
 `src/lib/config/package-config.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/assemble-federation-info.spec.ts`,
 `src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/share-utils.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D4, D39, D41)
+`src/lib/core/characterisation.spec.ts` (D4, D27, D39, D41, D42)
 Issues: core#104, core#120, core#169, core#233, core#234
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
 an entry point set apart warns instead of splitting the record. Import scan: adapter `entryPoints`
 only without exposes, type imports counted → 5.0 exposes and `entryPoints` together, value imports
 only → 5.0 the walk stops at externals; a shared key an external matches is dropped with a
-warning
+warning. Declaration: `shareAll()`/`share()`/`fromPackageJson().get()` read package.json files while
+the config evaluated, through a process-global config context, several spreads unioning (D27)
+→ 5.0 `shared` is plain data read at build start, several folders in one `fromPackageJson()` call
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)

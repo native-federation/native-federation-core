@@ -1,3 +1,5 @@
+import type { SkipList } from './skip-list.contract.js';
+
 export type IncludeSecondariesOptions =
   { skip?: string | string[]; resolveGlob?: boolean; keepAll?: boolean } | boolean;
 
@@ -51,7 +53,26 @@ export interface NormalizedDependencyConfig {
   };
 }
 
-export type SharedDependenciesConfig = Record<string, DependencyConfig>;
+// What `fromPackageJson()` records; normalize reads the package.json files.
+export interface RecordedPackages {
+  base: ShareAllExternalsOptions;
+  ops: PackagesOp[];
+  projectPaths: string[];
+}
+
+export type PackagesOp =
+  | { kind: 'only'; names: string[] }
+  | { kind: 'skip'; names: SkipList }
+  | { kind: 'patch'; names: string[]; cfg: Partial<DependencyConfig> }
+  | { kind: 'override'; packages: ShareExternalsOptions };
+
+// A recorded chain or a hand-written map; a map value is never an array, so `ops` tells them apart.
+export type PackagesConfig = RecordedPackages | Record<string, DependencyConfig>;
+
+export interface SharedDependenciesConfig {
+  packages?: PackagesConfig;
+  custom?: Record<string, never>;
+}
 
 export type NormalizedSharedDependenciesConfig = Record<string, NormalizedDependencyConfig>;
 

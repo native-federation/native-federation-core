@@ -7,9 +7,10 @@ import { logger } from '../utils/logger.js';
 import type {
   DependencyConfig,
   IncludeSecondariesOptions,
-  SharedDependenciesConfig,
 } from '../domain/config/dependency-config.contract.js';
 import type { KeyValuePair } from '../domain/utils/keyvaluepair.contract.js';
+
+type SharedDependenciesConfig = Record<string, DependencyConfig>;
 
 function _findSecondaries(
   io: FileReaderPort,

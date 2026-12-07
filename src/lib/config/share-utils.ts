@@ -1,13 +1,11 @@
 import * as path from 'path';
 import { DEFAULT_SKIP_LIST, isInSkipList, prepareSkipList } from './default-skip-list.js';
 import { type SkipList } from '../domain/config/skip-list.contract.js';
-import { findDepPackageJson, sharedPackageJsonRepository } from '../utils/package/package-info.js';
+import { findDepPackageJson } from '../utils/package/package-info.js';
 import { getPkgFolder } from '../utils/io/package-json-repository.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { logger } from '../utils/logger.js';
-import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
-import type { PackageJsonDependenciesBuilder } from '../domain/config/config-builders.contract.js';
 import type {
   AutoRequiredOptions,
   DependencyConfig,
@@ -16,8 +14,7 @@ import type {
   ShareAllExternalsOptions,
   ShareExternalsOptions,
 } from '../domain/config/dependency-config.contract.js';
-import { readDependencySources, type DependencySource } from './dependency-sources.js';
-import { findPackageJson, inferProjectPathCore } from './project-paths.js';
+import type { DependencySource } from './dependency-sources.js';
 import { isInferVersion, lookupVersion, publishedRequiredVersion } from './version-lookup.js';
 import { addSecondaries, getSecondaries } from './secondaries.js';
 import { matchesWildcard } from '../utils/path-patterns.js';
@@ -33,104 +30,6 @@ const folderOf = ({ sources, fallback }: DependencyLookup, key: string): string 
   const source = sources.get(getPkgFolder(key));
   return source ? path.dirname(source.packageJson) : fallback;
 };
-
-// The lookup for one projectPath, read against the workspace root of the config context.
-export function projectLookup(
-  io: FileReaderPort,
-  projectPath: string | undefined,
-  repo: PackageJsonRepository
-): DependencyLookup {
-  const project = inferProjectPathCore(io, projectPath);
-  return {
-    sources: readDependencySources(repo, [project]),
-    fallback: path.dirname(findPackageJson(io, project)),
-  };
-}
-
-export const fromPackageJson = (
-  baseCfg: ShareAllExternalsOptions = {
-    singleton: true,
-    strictVersion: true,
-    requiredVersion: 'auto',
-    build: 'package',
-  },
-  projectPath?: string
-): PackageJsonDependenciesBuilder => {
-  const skipList: SkipList = [...DEFAULT_SKIP_LIST];
-  const selection: string[] = [];
-  let overrides: ShareExternalsOptions = {};
-  const patches: SharedPatch[] = [];
-
-  const select = (patterns: string[]) => {
-    selection.push(...patterns);
-    return builder;
-  };
-
-  const builder: PackageJsonDependenciesBuilder = {
-    only: select,
-    filter: select,
-    skip(externals: SkipList) {
-      skipList.push(...externals);
-      return builder;
-    },
-    override(externals: ShareExternalsOptions) {
-      overrides = { ...overrides, ...externals };
-      return builder;
-    },
-    patch(patterns: string[], cfg: Partial<DependencyConfig>) {
-      patches.push({ patterns, cfg });
-      return builder;
-    },
-    get() {
-      return shareAllCore(
-        nodeIo,
-        baseCfg,
-        {
-          skipList,
-          overrides,
-          patches,
-          ...(selection.length > 0 && { filter: [...selection] }),
-        },
-        projectLookup(nodeIo, projectPath, sharedPackageJsonRepository),
-        sharedPackageJsonRepository
-      );
-    },
-  };
-
-  return builder;
-};
-
-export function shareAll(
-  config: ShareAllExternalsOptions,
-  opts: {
-    skipList?: SkipList;
-    projectPath?: string;
-    overrides?: ShareExternalsOptions;
-  } = {}
-): ResolvedSharedExternalsConfig {
-  const { projectPath, ...rest } = opts;
-  return shareAllCore(
-    nodeIo,
-    config,
-    rest,
-    projectLookup(nodeIo, projectPath, sharedPackageJsonRepository),
-    sharedPackageJsonRepository
-  );
-}
-
-export function share(
-  configuredShareObjects: ShareExternalsOptions,
-  projectPath = '',
-  skipList = DEFAULT_SKIP_LIST
-): ResolvedSharedExternalsConfig {
-  return shareCore(
-    nodeIo,
-    configuredShareObjects,
-    projectLookup(nodeIo, projectPath, sharedPackageJsonRepository),
-    skipList,
-    sharedPackageJsonRepository
-  );
-}
 
 export function shareAllCore(
   io: FileReaderPort & GlobPort,
@@ -238,7 +137,7 @@ function applyPatches(
   return result;
 }
 
-export function shareCore(
+function shareCore(
   io: FileReaderPort & GlobPort,
   configuredShareObjects: ShareExternalsOptions,
   lookup: DependencyLookup,

@@ -59,7 +59,7 @@ write into `dist/` with `rootDir: src`, so JS and types land side by side.
 ### Package exports (via `package.json` exports)
 
 - `.` - Main build API: `federationBuilder`, `buildForFederation`, etc.
-- `./config` - Configuration utilities: `withNativeFederation`, `shareAll`, `share`
+- `./config` - Configuration utilities: `withNativeFederation`, `fromPackageJson`, `mappingsFromWorkspace`
 - `./domain` - Type definitions and contracts (browser-safe)
 - `./internal` - Adapter-facing helpers (`matchesName`, the file watcher, `toDiskCase`); not
   for app configs, may change between minors
@@ -90,7 +90,8 @@ See [Public API](docs/architecture/public-api.md).
 - `src/lib/core/cache/` - Shared cache (on disk) and federation cache (in memory)
 - `src/lib/core/output/` - `remoteEntry.json` assembly, output checks
 - `src/lib/config/with-native-federation.ts` - Configuration normalization
-- `src/lib/config/share-utils.ts` - `shareAll()`, `share()` helpers
+- `src/lib/config/from-package-json.ts` - the `fromPackageJson()` builder
+- `src/lib/config/resolve-shared.ts` - Reads `shared` in normalize
 - `src/lib/config/remove-unused-deps.ts` - Prunes unused shared dependencies
 - `src/lib/utils/package/` - Resolves a shared entry point to the file it bundles
 - `src/lib/domain/core/providers.contract.ts` - The navigator and analysis contracts
@@ -133,7 +134,7 @@ the [Glossary](docs/glossary.md).
 ### `federation.config.mjs` Structure
 
 ```javascript
-import { withNativeFederation, shareAll } from '@softarc/native-federation/config';
+import { withNativeFederation, fromPackageJson } from '@softarc/native-federation/config';
 
 export default withNativeFederation({
   name: 'mfe1', // Application name
@@ -143,16 +144,8 @@ export default withNativeFederation({
     './Component': './src/Component.ts',
   },
 
-  shared: {
-    // Shared dependencies
-    ...shareAll({
-      // Share all package.json deps
-      singleton: true, // Only one version loaded
-      strictVersion: true, // Fail on version mismatch
-      requiredVersion: 'auto', // Read from package.json
-      includeSecondaries: false, // Include secondary entry points
-    }),
-  },
+  // Share the package.json dependencies; read when the build starts
+  shared: fromPackageJson({ singleton: true, strictVersion: true }),
 
   skip: ['some-lib'], // Skip sharing certain libs
 

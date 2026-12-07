@@ -13,8 +13,7 @@ import {
   createFakeBuildAdapter,
   type FakeBuildAdapter,
 } from './__test-helpers__/fake-build-adapter.js';
-import { DEFAULT_SKIP_LIST, prepareSkipList } from '../../config/default-skip-list.js';
-import { shareCore } from '../../config/share-utils.js';
+import { prepareSkipList } from '../../config/default-skip-list.js';
 import { logger } from '../../utils/logger.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
@@ -1238,21 +1237,10 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     // without a version, so share() sets no version of its own.
     it('records the installed version for a packageInfo without one, on a build and on a hit', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}').setFile('/ws/package.json', '{}');
-      const shared = shareCore(
-        mem,
-        {
-          foo: {
-            requiredVersion: '^2.0.0',
-            includeSecondaries: false,
-            packageInfo: { entryPoint: 'foo/locale.js', esm: true },
-          },
-        },
-        { sources: new Map(), fallback: '/ws' },
-        DEFAULT_SKIP_LIST,
-        repoAtVersion('2.3.4')
-      )['foo']!;
       const viaShare = fooWith({
-        packageInfo: shared.packageInfo as NonNullable<NormalizedDependencyConfig['packageInfo']>,
+        packageInfo: { entryPoint: 'foo/locale.js', esm: true } as NonNullable<
+          NormalizedDependencyConfig['packageInfo']
+        >,
       });
 
       const fresh = await cachedBuild(mem, '2.3.4', viaShare);

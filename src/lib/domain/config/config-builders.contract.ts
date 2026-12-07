@@ -1,6 +1,6 @@
 import type {
   DependencyConfig,
-  ResolvedSharedExternalsConfig,
+  SharedDependenciesConfig,
   ShareExternalsOptions,
 } from './dependency-config.contract.js';
 import type { MappingConfigInput, SharedMappingEntry } from './federation-config.contract.js';
@@ -11,10 +11,10 @@ export interface ConfigBuilder<T> {
   get(): T;
 }
 
-export interface PackageJsonDependenciesBuilder extends ConfigBuilder<ResolvedSharedExternalsConfig> {
-  /** @deprecated Not needed: pass the builder itself; extra keys go in `.override()`. */
-  get(): ResolvedSharedExternalsConfig;
+// Records its calls and reads nothing; normalize reads the package.json files when the build starts.
+export interface PackageJsonDependenciesBuilder extends ConfigBuilder<SharedDependenciesConfig> {
   only(patterns: string[]): PackageJsonDependenciesBuilder;
+  /** @deprecated Use `.only()`, which it is the same as. */
   filter(patterns: string[]): PackageJsonDependenciesBuilder;
   skip(externals: SkipList): PackageJsonDependenciesBuilder;
   override(externals: ShareExternalsOptions): PackageJsonDependenciesBuilder;

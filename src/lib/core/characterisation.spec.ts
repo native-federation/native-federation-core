@@ -25,7 +25,7 @@ import {
 } from './__test-helpers__/characterisation/intended-diffs.js';
 import { densifyExternals } from './output/densify-externals.js';
 import { DEFAULT_SKIP_LIST } from '../config/default-skip-list.js';
-import { fromPackageJson, shareAll } from '../config/share-utils.js';
+import { fromPackageJson, shareAll } from '../config/from-package-json.js';
 import { mappingsFromWorkspace } from '../config/mapping-utils.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 
@@ -82,7 +82,7 @@ function installed(
   ]);
 }
 
-// Lazy: the config helpers read the workspace the config context names while the config loads.
+// Lazy, so a row that throws while the config evaluates reports it as its outcome.
 const exposing =
   (shared: () => FederationConfig['shared'], extra: Partial<FederationConfig> = {}) =>
   (): FederationConfig => ({
@@ -207,25 +207,21 @@ describe('characterisation: testing rows R1-R10', () => {
     scan: mainImports('lib', 'lib/public', 'lib/internal'),
   }));
 
-  intended(
-    'D10',
-    'R7, a shared key missing from package.json throws while the config loads',
-    async () => {
-      const outcome = await characterise({
-        files: { ...app({ a: '^1.0.0' }), ...installed('a', '1.0.0') },
-        config: exposing(() =>
-          fromPackageJson(AUTO)
-            .only(['a', 'ghost'])
-            .override({ a: { ...AUTO }, ghost: { ...AUTO } })
-        ),
-        scan: mainImports('a'),
-      });
+  intended('D10', 'R7, a shared key missing from package.json throws', async () => {
+    const outcome = await characterise({
+      files: { ...app({ a: '^1.0.0' }), ...installed('a', '1.0.0') },
+      config: exposing(() =>
+        fromPackageJson(AUTO)
+          .only(['a', 'ghost'])
+          .override({ a: { ...AUTO }, ghost: { ...AUTO } })
+      ),
+      scan: mainImports('a'),
+    });
 
-      expect(outcome).toMatchObject({
-        throws: expect.stringContaining('Shared Dependency ghost has requiredVersion'),
-      });
-    }
-  );
+    expect(outcome).toMatchObject({
+      throws: expect.stringContaining('ghost'),
+    });
+  });
 
   intended('D8', 'R8, a browser shared bundle gets no Node built-ins', async () => {
     const projection = projected(
@@ -252,15 +248,39 @@ describe('characterisation: testing rows R1-R10', () => {
     scan: mainImports('a'),
   }));
 
-  snapshotRow('R10', 'a chunks warning fires for a package that is pruned later', () => ({
-    files: {
-      ...app({ a: '^1.0.0', unused: '^1.0.0' }),
-      ...installed('a', '1.0.0'),
-      ...installed('unused', '1.0.0'),
-    },
-    config: exposing(() => fromPackageJson({ ...AUTO }).patch(['unused'], { chunks: false })),
-    scan: mainImports('a'),
-  }));
+  intended('D42', 'R10, a chunks warning fires for a package that is pruned later', async () => {
+    const projection = projected(
+      await characterise({
+        files: {
+          ...app({ a: '^1.0.0', unused: '^1.0.0' }),
+          ...installed('a', '1.0.0'),
+          ...installed('unused', '1.0.0'),
+        },
+        config: exposing(() => fromPackageJson({ ...AUTO }).patch(['unused'], { chunks: false })),
+        scan: mainImports('a'),
+      })
+    );
+
+    expect(projection).toEqual({
+      bundles: { 'browser-shared': { chunks: true, externals: ['a'], platform: 'browser' } },
+      mappings: {},
+      shared: {
+        a: {
+          bundle: 'browser-shared',
+          entry: 'node_modules/a/index.js',
+          requiredVersion: '^1.0.0',
+          singleton: true,
+          strictVersion: true,
+          version: '1.0.0',
+        },
+      },
+      warnings: [
+        "Shared packages 'unused' set chunks: false, but in the shared bundle they are built " +
+          'with the global chunks: true. Remove chunks, or give the package a bundle of its ' +
+          "own with build: 'separate', 'package' or 'pool'.",
+      ],
+    });
+  });
 });
 
 describe('characterisation: package scan', () => {
@@ -357,7 +377,7 @@ describe('characterisation: config forms', () => {
     const projection = projected(
       await characterise({
         files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
-        config: exposing(() => ({ rxjs: { requiredVersion: '^7.0.0' } })),
+        config: exposing(() => ({ packages: { rxjs: { requiredVersion: '^7.0.0' } } })),
         scan: mainImports('rxjs'),
       })
     );
@@ -369,7 +389,7 @@ describe('characterisation: config forms', () => {
     const projection = projected(
       await characterise({
         files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
-        config: exposing(() => ({ rxjs: { singleton: true, strictVersion: true } })),
+        config: exposing(() => ({ packages: { rxjs: { singleton: true, strictVersion: true } } })),
         scan: mainImports('rxjs'),
       })
     );
@@ -720,7 +740,7 @@ describe('characterisation: config forms', () => {
     })
   );
 
-  intended('D27', 'several shareAll spreads union, the last spread winning per key', async () => {
+  intended('D27', 'one call with several folders: the first declaring folder wins', async () => {
     const projection = projected(
       await characterise({
         files: {
@@ -733,16 +753,17 @@ describe('characterisation: config forms', () => {
           ...installed('rxjs', '7.8.1'),
           ...installed('lodash', '4.17.21'),
         },
-        config: exposing(() => ({
-          ...shareAll(AUTO, { projectPath: 'libs/a' }),
-          ...shareAll(AUTO),
-        })),
+        config: exposing(() => fromPackageJson(AUTO, ['.', 'libs/a'])),
         scan: mainImports('rxjs', 'lodash'),
       })
     );
 
     expect(projection.shared['rxjs']).toMatchObject({ requiredVersion: '^7.8.0' });
     expect(projection.shared['lodash']).toMatchObject({ requiredVersion: '^4.0.0' });
+    expect(projection.warnings).toEqual([
+      "'rxjs' is declared as '^7.8.0' in <ws>/package.json and as '~7.5.0' in " +
+        '<ws>/libs/a/package.json; the first projectPath that declares it wins.',
+    ]);
   });
 
   snapshotRow('C7', 'a declared range per protocol', () => ({
@@ -833,8 +854,10 @@ describe('characterisation: config forms', () => {
           ),
         },
         config: exposing(() => ({
-          p: { singleton: true, strictVersion: true, requiredVersion: '^1.0.0' },
-          'p/sub': { singleton: false, strictVersion: false, requiredVersion: '^1.0.0' },
+          packages: {
+            p: { singleton: true, strictVersion: true, requiredVersion: '^1.0.0' },
+            'p/sub': { singleton: false, strictVersion: false, requiredVersion: '^1.0.0' },
+          },
         })),
         scan: mainImports('p', 'p/sub'),
       });

@@ -1,6 +1,7 @@
 export type {
   DependencyConfig,
   IncludeSecondariesOptions,
+  PackagesConfig,
   ResolvedExternalConfig,
   ResolvedSharedExternalsConfig,
   SharedDependenciesConfig,

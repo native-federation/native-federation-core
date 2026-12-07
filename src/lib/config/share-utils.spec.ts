@@ -1,18 +1,12 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import semver from 'semver';
-import {
-  fromPackageJson,
-  projectLookup,
-  shareAllCore,
-  type DependencyLookup,
-} from './share-utils.js';
+import { shareAllCore, type DependencyLookup } from './share-utils.js';
 import { readDependencySources } from './dependency-sources.js';
 import { DEFAULT_SKIP_LIST } from './default-skip-list.js';
 import { logger } from '../utils/logger.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
-import { useWorkspace } from './configuration-context.js';
 import type {
   ShareAllExternalsOptions,
   ShareExternalsOptions,
@@ -27,7 +21,7 @@ const lookupAt = (repo: PackageJsonRepository, project: string): DependencyLooku
   fallback: project,
 });
 
-// These rows run the override path share() shares with fromPackageJson().override().
+// share() is gone; these rows run the override path it shared with fromPackageJson().override().
 const shareCore = (
   io: FileReaderPort & GlobPort,
   objects: ShareExternalsOptions,
@@ -350,43 +344,6 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
     expect(Object.keys(result!).sort()).toEqual(['@org/a', '@org/b', 'rxjs']);
   });
 
-  // core#247: the secondaries lookup for an uninstalled override walked a relative path forever.
-  it('completes for a relative projectPath with an override that is not installed', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const verbose = vi.spyOn(logger, 'verbose').mockImplementation(() => undefined);
-    // memory-io resolves relative keys against cwd, as nodeIo would
-    const memory = createMemoryIo().setFile(
-      path.resolve('packages/app/package.json'),
-      JSON.stringify({ dependencies: { mylib: '^1.2.3' } })
-    );
-    let probes = 0;
-    const io = {
-      ...memory,
-      exists: (p: string) => {
-        if (++probes > 200) throw new Error('walk did not terminate');
-        return memory.exists(p);
-      },
-    };
-    const repo = createPackageJsonRepository(io);
-
-    const result = shareAllCore(
-      io,
-      { singleton: true, includeSecondaries: false },
-      { overrides: { '@not/exist': { singleton: true, strictVersion: false } } },
-      projectLookup(io, 'packages/app', repo),
-      repo
-    );
-
-    expect(Object.keys(result!).sort()).toEqual(['@not/exist', 'mylib']);
-    expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining(
-        `Could not find @not/exist in any node_modules above ${path.resolve('packages/app')}`
-      )
-    );
-    warn.mockRestore();
-    verbose.mockRestore();
-  });
-
   // Overrides are explicit additions, so the filter does not apply to them.
   it('keeps overrides that the filter does not cover', () => {
     const io = createMemoryIo().setFile(
@@ -676,110 +633,6 @@ describe('shareAllCore (end-to-end via injected repository)', () => {
       expect(patchWarnings[0]).toContain('matches no shared package');
       warn.mockRestore();
     });
-  });
-});
-
-// fromPackageJson reads through nodeIo, so these run against this repo's own package.json; they
-// compare selections with each other, not with fixed keys.
-describe('fromPackageJson().only()', () => {
-  const ROOT = process.cwd();
-  const keys = (shared: object) => Object.keys(shared).sort();
-
-  it('selects as filter() does', () => {
-    const only = fromPackageJson({ singleton: true }, ROOT).only(['chalk']).get();
-    const filter = fromPackageJson({ singleton: true }, ROOT).filter(['chalk']).get();
-
-    expect(only).toEqual(filter);
-    expect(keys(only)).toContain('chalk');
-    expect(keys(only)).not.toContain('tinyglobby');
-  });
-
-  it('unions with filter()', () => {
-    const mixed = fromPackageJson({ singleton: true }, ROOT).only(['chalk']).filter(['tinyglobby']);
-    const both = fromPackageJson({ singleton: true }, ROOT).filter(['chalk', 'tinyglobby']);
-
-    expect(keys(mixed.get())).toEqual(keys(both.get()));
-    expect(keys(mixed.get())).toEqual(expect.arrayContaining(['chalk', 'tinyglobby']));
-  });
-});
-
-// core#251: a relative projectPath is read against workspaceRoot, not the working directory.
-describe('a relative projectPath', () => {
-  const WS = path.resolve('/ws');
-
-  afterEach(() => {
-    useWorkspace('');
-    vi.restoreAllMocks();
-  });
-
-  it('reads the package.json under the workspace root', () => {
-    const io = createMemoryIo()
-      .setFile(
-        path.join(WS, 'apps/shell/package.json'),
-        JSON.stringify({ dependencies: { mylib: '^1.2.3' } })
-      )
-      .setFile(
-        path.resolve('apps/shell/package.json'),
-        JSON.stringify({ dependencies: { wrong: '1' } })
-      );
-    useWorkspace(WS, io);
-    const repo = createPackageJsonRepository(io);
-
-    const result = shareAllCore(
-      io,
-      { singleton: true, includeSecondaries: false },
-      {},
-      projectLookup(io, 'apps/shell', repo),
-      repo
-    );
-
-    expect(Object.keys(result!)).toEqual(['mylib']);
-  });
-
-  // Unresolved, the walk from '..' went '../' → './' and found cwd's node_modules, which is not
-  // an ancestor of the start.
-  it('walks the real parents of a start above cwd when no workspace root is set', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    vi.spyOn(logger, 'verbose').mockImplementation(() => undefined);
-    const io = createMemoryIo()
-      .setFile(path.resolve('../package.json'), '{}')
-      .setFile(path.resolve('node_modules/react/package.json'), '{}');
-    const repo = createPackageJsonRepository(io);
-    const react = { singleton: true, requiredVersion: '^19.0.0' };
-
-    const result = shareAllCore(
-      io,
-      {},
-      { skipList: [], filter: ['react'], overrides: { react } },
-      projectLookup(io, '..', repo),
-      repo
-    );
-
-    expect(Object.keys(result)).toEqual(['react']);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Could not find react'));
-  });
-});
-
-describe('fromPackageJson() without a base config', () => {
-  const ROOT = process.cwd();
-
-  it('shares every dependency as a strict singleton built per package', () => {
-    const shared = fromPackageJson(undefined, ROOT).only(['chalk']).get();
-
-    expect(shared['chalk']).toMatchObject({
-      singleton: true,
-      strictVersion: true,
-      build: 'package',
-    });
-    expect(shared['chalk']!.requiredVersion).not.toBe('auto');
-  });
-
-  // A passed base replaces the default; it is not merged into it.
-  it('uses a passed base as is', () => {
-    const shared = fromPackageJson({ singleton: true }, ROOT).only(['chalk']).get();
-
-    expect(shared['chalk']!.strictVersion).toBeUndefined();
-    expect(shared['chalk']!.build).toBeUndefined();
   });
 });
 

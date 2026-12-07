@@ -11,10 +11,7 @@ import type { ChunkNames } from '../core/chunk.js';
 
 export type ExposeEntry = { file: string; element?: string };
 
-export type MappingConfigInput = Omit<
-  ExternalConfigInput,
-  'build' | 'platform' | 'packageInfo'
-> & {
+export type MappingConfigInput = Omit<ExternalConfigInput, 'build' | 'platform' | 'packageInfo'> & {
   build?: 'separate' | 'package';
 };
 
@@ -22,9 +19,7 @@ export type MappingConfigInput = Omit<
 export type SharedMappingPackageEntry = Omit<MappingConfigInput, 'build'> & { package: string };
 
 export type SharedMappingEntry =
-  | string
-  | [string[], MappingConfigInput]
-  | SharedMappingPackageEntry;
+  string | [string[], MappingConfigInput] | SharedMappingPackageEntry;
 
 /** Selection pattern -> config, kept in declaration order: first match wins. */
 export type SharedMappingConfigs = Record<string, MappingConfigInput>;
@@ -116,11 +111,14 @@ export interface NormalizedFederationConfig {
   };
 }
 
-/** What `withNativeFederation` returns; normalize resolves its `sharedMappings` selection. */
-export interface DeclaredFederationConfig
-  extends Omit<NormalizedFederationConfig, 'sharedMappings'> {
+/** What `withNativeFederation` returns; normalize resolves `shared` and the `sharedMappings` selection. */
+export interface DeclaredFederationConfig extends Omit<
+  NormalizedFederationConfig,
+  'shared' | 'sharedMappings'
+> {
   /** The format `withNativeFederation` wrote; normalize reads only its own. */
   $version: string;
+  shared?: SharedDependenciesConfig;
   sharedMappings: SharedMappingSelection;
   sharedMappingsConfig: NormalizedSharedMappingConfigs;
   sharedMappingPackages?: NormalizedSharedMappingPackages;
@@ -129,7 +127,8 @@ export interface DeclaredFederationConfig
 // The config while normalize selects, prunes and expands the mappings, before it resolves them.
 export type UnresolvedFederationConfig = Omit<
   DeclaredFederationConfig,
-  '$version' | 'sharedMappings'
+  '$version' | 'shared' | 'sharedMappings'
 > & {
+  shared: NormalizedSharedDependenciesConfig;
   sharedMappings: ImportToPath;
 };
