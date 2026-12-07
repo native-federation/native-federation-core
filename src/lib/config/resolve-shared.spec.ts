@@ -651,6 +651,50 @@ describe('secondaries', () => {
     }
   );
 
+  // One record per package: its config and packageJson once, its entry points by specifier.
+  it('holds the normalized shared by package, a custom key as a package of its own', () => {
+    const packageJson = path.join(WS, 'node_modules/lib/package.json');
+    const io = declaring()
+      .setFile(
+        packageJson,
+        JSON.stringify({ version: '1.0.0', exports: { '.': './index.js', './a': './a.js' } })
+      )
+      .setFile(path.join(WS, 'vendor/env.js'), '');
+
+    const shared = resolveSharedConfig(
+      { io, repo: createPackageJsonRepository(io) },
+      withNativeFederation({
+        shared: fromPackageJson(AUTO)
+          .only(['lib'])
+          .custom({ 'config/env': { entryPoint: 'vendor/env.js', version: '1.0.0' } }),
+      }),
+      WS
+    );
+
+    expect(shared).toEqual({
+      lib: {
+        ...AUTO,
+        requiredVersion: '^1.0.0',
+        build: 'default',
+        platform: 'browser',
+        version: '1.0.0',
+        packageJson,
+        secondaries: { prune: true, include: [], exclude: [] },
+        entryPoints: { lib: {}, 'lib/a': {} },
+      },
+      'config/env': {
+        ...AUTO,
+        requiredVersion: '~1.0.0',
+        build: 'default',
+        platform: 'browser',
+        version: '1.0.0',
+        packageInfo: { entryPoint: path.join(WS, 'vendor/env.js'), version: '1.0.0', esm: false },
+        secondaries: { prune: true, include: [], exclude: [] },
+        entryPoints: { 'config/env': {} },
+      },
+    });
+  });
+
   it('lists the secondaries of a hand-written key too', () => {
     const io = declaring().setFile(
       path.join(WS, 'node_modules/lib/package.json'),

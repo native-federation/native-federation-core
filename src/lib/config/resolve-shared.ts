@@ -70,7 +70,7 @@ export function resolveSharedConfig(
   const roots = Object.fromEntries(
     Object.entries(record).filter(([name]) => !isInSkipList(name, declared.skip))
   );
-  const listed = withSecondaries(
+  const listed = listEntryPoints(
     deps,
     { roots, packageJsonOf },
     secondariesOf(configs),
@@ -118,7 +118,7 @@ interface ListedPackage {
   secondaries: NormalizedSecondaries;
 }
 
-function withSecondaries(
+function listEntryPoints(
   { io, repo }: ResolveSharedDeps,
   {
     roots,

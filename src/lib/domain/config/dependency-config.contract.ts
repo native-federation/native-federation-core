@@ -79,7 +79,7 @@ export interface NormalizedDependencyConfig {
   build: 'default' | 'separate' | 'package' | 'pool';
 }
 
-interface NormalizedSharedEntry {
+interface NormalizedEntryPoint {
   // Published whether or not anything reaches it: a custom entry with `prune: false`; after the
   // prune, also an entry point its package's secondaries publish unreached.
   prune?: false;
@@ -103,12 +103,12 @@ export interface NormalizedSharedPackage extends NormalizedSharedFields {
   secondaries: NormalizedSecondaries;
   // Specifier -> what differs per entry point, in the order normalize produced them. Empty when
   // `exclude` leaves out every entry point, or when the prune publishes none of a reached package.
-  entryPoints: Record<string, NormalizedSharedEntry>;
+  entryPoints: Record<string, NormalizedEntryPoint>;
 }
 
 // One entry point with its package's config: the flat view readers that ask per specifier take
 // (`sharedEntries`).
-export interface SharedEntry extends NormalizedSharedFields, NormalizedSharedEntry {
+export interface SharedEntry extends NormalizedSharedFields, NormalizedEntryPoint {
   packageName: string;
 }
 

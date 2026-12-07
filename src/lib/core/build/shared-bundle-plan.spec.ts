@@ -71,6 +71,22 @@ describe('planSharedBundles', () => {
     expect(plans[0]!.bareImports).toEqual(['react*']);
   });
 
+  // A custom key is a package of its own, so it is never planned as part of a package 'config'.
+  it("names a build: 'package' bundle after the entry's package, not its npm prefix", () => {
+    const plans = planSharedBundles(
+      config({
+        'config/env': ext({ packageName: 'config/env', build: 'package' }),
+        'config/flags': ext({ packageName: 'config/flags', build: 'package' }),
+      }),
+      ['config/env', 'config/flags']
+    );
+
+    expect(plans.map(p => [p.bundleName, p.keys])).toEqual([
+      ['browser-config_env', ['config/env']],
+      ['browser-config_flags', ['config/flags']],
+    ]);
+  });
+
   // core#249: unshared deps that pool members both import are split out once, not inlined per member.
   describe("build: 'pool'", () => {
     const pooled = (pool: string, overrides: Partial<FlatEntry> = {}) =>
