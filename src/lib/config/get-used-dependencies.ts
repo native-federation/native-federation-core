@@ -17,12 +17,7 @@ import type { ModuleNavigator, ResolveScope } from '../domain/core/providers.con
 import { packagesOf, walkImports, type WalkedImports } from './discovery/walk-imports.js';
 import { isBare } from '../utils/bare-specifier.js';
 import { alwaysPublished } from './discovery/published-packages.js';
-import { sharedEntries } from './shared-entries.js';
-import type {
-  NormalizedSecondaries,
-  NormalizedSharedDependenciesConfig,
-  SharedEntry,
-} from '../domain/config/dependency-config.contract.js';
+import type { NormalizedSharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
 
 export interface UsedDependenciesDeps {
   io: FileReaderPort;
@@ -59,19 +54,16 @@ export function getUsedDependenciesFactoryCore(
       aliases: deps.navigator.aliases(),
     });
 
-    const shared = sharedEntries(config.shared ?? {});
-    const secondaries = Object.fromEntries(
-      Object.entries(config.shared ?? {}).map(([name, pkg]) => [name, pkg.secondaries])
-    );
+    const shared = config.shared ?? {};
     const importers = importersOf(workspace, workspaceRoot);
     // An entry published unreached is walked too, so what it imports is reached; it is not
     // reached itself, or `prune: false` would publish its whole package.
-    const seeds = alwaysPublished(config.shared ?? {});
+    const seeds = alwaysPublished(shared);
     return {
       external: addTransientDeps(
         packagesOf(workspace),
         seeds,
-        { workspaceRoot, shared, secondaries, importers },
+        { workspaceRoot, shared, importers },
         deps,
         config.platform ?? 'browser',
         externals
@@ -150,15 +142,14 @@ function importersOf(workspace: WalkedImports, workspaceRoot: string): Map<strin
 
 interface WalkScope {
   workspaceRoot: string;
-  shared: Record<string, SharedEntry>;
-  secondaries: Readonly<Record<string, NormalizedSecondaries>>;
+  shared: NormalizedSharedDependenciesConfig;
   importers: Map<string, string>;
 }
 
 function addTransientDeps(
   packages: Iterable<string>,
   seeds: readonly string[],
-  { workspaceRoot, shared, secondaries, importers }: WalkScope,
+  { workspaceRoot, shared, importers }: WalkScope,
   deps: UsedDependenciesDeps,
   configPlatform: 'browser' | 'node',
   externals: readonly string[]
@@ -179,28 +170,28 @@ function addTransientDeps(
     // see docs/architecture/externals.md
     if (externals.some(pattern => matchesName(name, pattern))) continue;
 
-    // With `prune: false` a reached package publishes every listed entry, so each is walked.
+    // A custom entry names its file; any other name opens at its package's record.
+    const custom = shared[name]?.packageInfo;
     const packageName = inferPackageFromSecondary(name);
-    if (!seed && secondaries[packageName]?.prune === false && !seeded.has(packageName)) {
+    const pkg = custom ? undefined : shared[packageName];
+
+    // With `prune: false` a reached package publishes every listed entry, so each is walked.
+    if (!seed && pkg?.secondaries.prune === false && !seeded.has(packageName)) {
       seeded.add(packageName);
-      for (const key of Object.keys(shared)) {
-        if (key !== name && inferPackageFromSecondary(key) === packageName) {
-          stack.push({ name: key, importer });
-        }
+      for (const key of Object.keys(pkg.entryPoints)) {
+        if (key !== name) stack.push({ name: key, importer });
       }
     }
 
     // see docs/architecture/package-resolution.md#which-install-the-unused-dependency-scan-reads
-    // A shared package opens at the package.json normalize recorded for it, and so does a
-    // secondary that is no key of its own, with its package's platform.
-    const own = shared[name];
-    const pkg = shared[inferPackageFromSecondary(name)];
-    const found = own?.packageInfo
-      ? configuredFile(own.packageInfo.entryPoint, deps)
-      : own
-        ? openPackage(name, own.packageJson ?? null, own.platform, deps)
-        : pkg?.packageJson
-          ? openPackage(name, pkg.packageJson, pkg.platform, deps)
+    // A shared package opens at the package.json normalize recorded for it, with its platform; a
+    // listed entry of a package that is not installed opens nowhere.
+    const found = custom
+      ? configuredFile(custom.entryPoint, deps)
+      : pkg?.packageJson
+        ? openPackage(name, pkg.packageJson, pkg.platform, deps)
+        : pkg?.entryPoints[name]
+          ? null
           : findInstalledPackage(name, importer, workspaceRoot, configPlatform, deps);
     if (!found) continue;
 

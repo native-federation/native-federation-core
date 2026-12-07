@@ -223,6 +223,53 @@ describe('getUsedDependenciesFactoryCore', () => {
     }
   );
 
+  // exclude: ['.'] leaves the record no main entry, yet an unlisted subpath still opens at the
+  // package.json normalize recorded: Node resolution from src/ never finds this folder.
+  it('opens an unlisted subpath at its package record when the main entry is excluded', () => {
+    const deps = makeDeps(
+      {
+        'src/comp.ts': {
+          imports: [],
+          externalLibraries: ['vendor-ui/button'],
+          unresolvedImports: [],
+        },
+      } as unknown as ProjectData,
+      {
+        '/ws/vendor/node_modules/vendor-ui/package.json': JSON.stringify({
+          name: 'vendor-ui',
+          version: '1.0.0',
+          exports: { '.': './index.js', './*': './*.js' },
+        }),
+        '/ws/vendor/node_modules/vendor-ui/index.js': '',
+        '/ws/vendor/node_modules/vendor-ui/button.js': "import 'pkg-b';",
+      }
+    );
+
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      [],
+      []
+    )({
+      exposes: { './Comp': { file: 'src/comp.ts' } },
+      sharedMappings: {},
+      shared: {
+        'vendor-ui': {
+          singleton: true,
+          strictVersion: true,
+          requiredVersion: '^1.0.0',
+          build: 'default',
+          platform: 'browser',
+          packageJson: '/ws/vendor/node_modules/vendor-ui/package.json',
+          secondaries: { prune: true, include: [], exclude: ['.'] },
+          entryPoints: {},
+        },
+      },
+    });
+
+    expect([...used.external].sort()).toEqual(['pkg-b', 'vendor-ui/button']);
+  });
+
   // The external itself stays reached: the bundler leaves it bare and the check skips it.
   it.each([['pkg-a'], ['pkg-*'], ['@other/*', 'pkg-b'], ['pkg', 'pkg-b']])(
     'D41: walks into pkg-a only when no external matches it (externals: %s)',
