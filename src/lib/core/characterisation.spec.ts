@@ -184,35 +184,45 @@ describe('characterisation: testing rows R1-R10', () => {
     scan: mainImports('p/sub', 'q/sub'),
   }));
 
-  snapshotRow('R6', 'top-level skip drops a discovered secondary that is imported', () => ({
-    files: {
-      ...app({ lib: '^1.0.0' }),
-      ...installed(
-        'lib',
-        '1.0.0',
-        {
-          exports: { '.': './index.js', './public': './public.js', './internal': './internal.js' },
+  intended('D46', 'R6, top-level skip drops a discovered secondary that is imported', async () => {
+    const outcome = projected(
+      await characterise({
+        files: {
+          ...app({ lib: '^1.0.0' }),
+          ...installed(
+            'lib',
+            '1.0.0',
+            {
+              exports: {
+                '.': './index.js',
+                './public': './public.js',
+                './internal': './internal.js',
+              },
+            },
+            { 'public.js': 'export {};', 'internal.js': 'export {};' }
+          ),
         },
-        { 'public.js': 'export {};', 'internal.js': 'export {};' }
-      ),
-    },
-    config: exposing(() => fromPackageJson(AUTO), { skip: ['lib/internal'] }),
-    scan: mainImports('lib', 'lib/public', 'lib/internal'),
-  }));
+        config: exposing(() => fromPackageJson(AUTO), { skip: ['lib/internal'] }),
+        scan: mainImports('lib', 'lib/public', 'lib/internal'),
+      })
+    );
+
+    expect(Object.keys(outcome.shared)).toEqual(['lib', 'lib/public']);
+    expect(outcome.bundles['browser-shared']?.externals).toEqual(['lib', 'lib/public']);
+    expect(outcome.warnings).toEqual([]);
+  });
 
   intended('D10', 'R7, a shared key missing from package.json throws', async () => {
     const outcome = await characterise({
       files: { ...app({ a: '^1.0.0' }), ...installed('a', '1.0.0') },
       config: exposing(() =>
-        fromPackageJson(AUTO)
-          .only(['a', 'ghost'])
-          .override({ a: { ...AUTO }, ghost: { ...AUTO } })
+        fromPackageJson(AUTO).override({ a: { ...AUTO }, ghost: { ...AUTO } })
       ),
       scan: mainImports('a'),
     });
 
     expect(outcome).toMatchObject({
-      throws: expect.stringContaining(".only() names 'ghost', which the dependencies of"),
+      throws: expect.stringContaining(".override() names 'ghost', which the dependencies of"),
     });
   });
 

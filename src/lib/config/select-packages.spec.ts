@@ -183,6 +183,12 @@ describe('the name check', () => {
     expect(run(op)).not.toThrow();
   });
 
+  // .only and .skip name whole packages: the check reads 'p/sub' through 'p', but the match does
+  // not, so 'p' is dropped. (b) makes a subpath here throw, naming secondaries.include/exclude.
+  it('selects nothing for a subpath in .only', () => {
+    expect(names([{ kind: 'only', names: ['p/sub'] }], ['a', 'p'])).toEqual([]);
+  });
+
   it('accepts a name an earlier call removed', () => {
     expect(() =>
       select(

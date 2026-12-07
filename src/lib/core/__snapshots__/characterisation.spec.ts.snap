@@ -802,41 +802,6 @@ exports[`characterisation: testing rows R1-R10 > R5: a root reached only through
 }
 `;
 
-exports[`characterisation: testing rows R1-R10 > R6: top-level skip drops a discovered secondary that is imported 1`] = `
-{
-  "bundles": {
-    "browser-shared": {
-      "chunks": true,
-      "externals": [
-        "lib",
-        "lib/public",
-      ],
-      "platform": "browser",
-    },
-  },
-  "mappings": {},
-  "shared": {
-    "lib": {
-      "bundle": "browser-shared",
-      "entry": "node_modules/lib/index.js",
-      "requiredVersion": "^1.0.0",
-      "singleton": true,
-      "strictVersion": true,
-      "version": "1.0.0",
-    },
-    "lib/public": {
-      "bundle": "browser-shared",
-      "entry": "node_modules/lib/public.js",
-      "requiredVersion": "^1.0.0",
-      "singleton": true,
-      "strictVersion": true,
-      "version": "1.0.0",
-    },
-  },
-  "warnings": [],
-}
-`;
-
 exports[`characterisation: testing rows R1-R10 > R9: a cycle and a self-reference in the package graph terminate 1`] = `
 {
   "bundles": {
