@@ -61,13 +61,6 @@ describe('fromPackageJson()', () => {
     expect([ops(base), ops(only), ops(skip)]).toEqual([[], ['only'], ['skip']]);
   });
 
-  it('hands out a copy that changing does not reach the builder', () => {
-    const builder = fromPackageJson().only(['a']);
-    (builder.get().packages as { ops: unknown[] }).ops.push({ kind: 'skip', names: ['x'] });
-
-    expect(builder.get()).toEqual(fromPackageJson().only(['a']).get());
-  });
-
   // .get() stays optional: withNativeFederation calls it.
   it('declares the same config as its .get() result', () => {
     const builder = fromPackageJson().only(['a']).override({ b: {} });

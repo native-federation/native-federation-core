@@ -30,19 +30,14 @@ export const fromPackageJson = (
 function recording(packages: RecordedPackages): PackageJsonDependenciesBuilder {
   const add = (op: PackagesOp) => recording({ ...packages, ops: [...packages.ops, op] });
   const builder: PackageJsonDependenciesBuilder & { filter(): never } = {
-    only: (names: string[]) => add({ kind: 'only', names: [...names] }),
-    skip: (names: SkipList) => add({ kind: 'skip', names: [...names] }),
-    patch: (names: string[], cfg: Partial<DependencyConfig>) =>
-      add({ kind: 'patch', names: [...names], cfg: { ...cfg } }),
-    override: (overrides: ShareExternalsOptions) =>
-      add({ kind: 'override', packages: { ...overrides } }),
+    only: (names: string[]) => add({ kind: 'only', names }),
+    skip: (names: SkipList) => add({ kind: 'skip', names }),
+    patch: (names: string[], cfg: Partial<DependencyConfig>) => add({ kind: 'patch', names, cfg }),
+    override: (overrides: ShareExternalsOptions) => add({ kind: 'override', packages: overrides }),
     filter: () => {
       throw removedInV5('fromPackageJson().filter()', 'fromPackageJson().only([...])', 'filter');
     },
-    get: () => ({
-      packages: { ...packages, ops: [...packages.ops], projectPaths: [...packages.projectPaths] },
-      custom: {},
-    }),
+    get: () => ({ packages, custom: {} }),
   };
   return builder;
 }
