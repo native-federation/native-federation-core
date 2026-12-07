@@ -117,7 +117,7 @@ function readPackages(
   if (!isRecorded(packages)) {
     const sources = readDependencySources(repo, [{ folder: workspaceRoot }]);
     const declared = declaredBy(sources, [workspaceRoot]);
-    const record = withDefaults(packages, declared);
+    const record = withDefaults(io, packages, declared);
     const placed = placedPackages(io, Object.entries(record), workspaceRoot);
     const lookup = { sources, fallback: workspaceRoot, placed };
     return { record, packageJsonOf: packageJsonResolver(lookup, repo) };
@@ -185,15 +185,23 @@ const declaredBy = (
 });
 
 function withDefaults(
+  io: FileReaderPort,
   packages: Record<string, DependencyConfig>,
   declared: DeclaredDependencies
 ): Record<string, DependencyConfig> {
   const keys = Object.keys(packages);
-  assertDeclared(
-    keys.filter(key => !placesOrDeclares(key.replace(/\\/g, '/'), packages[key]!, declared.names)),
-    'shared.packages',
-    declared
+  const unknown = keys.filter(
+    key => !placesOrDeclares(key.replace(/\\/g, '/'), packages[key]!, declared.names)
   );
+  const [rootPackageJson] = declared.files;
+  if (unknown.length > 0 && rootPackageJson && !io.exists(rootPackageJson)) {
+    throw new Error(
+      `shared.packages names ${listed(unknown)}, and a hand-written map reads its dependencies ` +
+        `from ${rootPackageJson}, which does not exist. Add it, or place each package with ` +
+        `packageJson.`
+    );
+  }
+  assertDeclared(unknown, 'shared.packages', declared);
   return Object.fromEntries(keys.map(key => [key, withPackageDefaults(packages[key]!)]));
 }
 

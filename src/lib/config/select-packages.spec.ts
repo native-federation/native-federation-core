@@ -220,6 +220,21 @@ describe('the name check', () => {
       `shared.packages names 'ghost', which the dependencies of ${path.join(WS, 'package.json')}`
     );
   });
+
+  it('names the missing root package.json for a hand-written key', () => {
+    const io = createMemoryIo();
+    const run = () =>
+      resolveSharedConfig(
+        { io, repo: createPackageJsonRepository(io) },
+        withNativeFederation({ shared: { packages: { ghost: {} } } }),
+        WS
+      );
+
+    expect(run).toThrow(
+      `shared.packages names 'ghost', and a hand-written map reads its dependencies from ` +
+        `${path.join(WS, 'package.json')}, which does not exist.`
+    );
+  });
 });
 
 describe('the defaults table', () => {
