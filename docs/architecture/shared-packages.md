@@ -72,8 +72,8 @@
   subpath key with a config of its own throws (D24). Normalize holds `shared` by package, as it
   holds mappings: one record per package with its config and `packageJson`, its entry points under
   `entryPoints` with what may differ per entry point (`platform`, a custom entry's file,
-  `prune: false`). Custom keys under one npm package name share one record, with the config of the
-  main entry, else of the first one listed; the others' package fields are ignored silently.
+  `prune: false`). A custom key is a package of its own, named by its key, also when it reads like
+  a subpath of an npm name: it is not an entry point of that package.
 - Only a `.package()` declaration groups mappings into one package; every other mapping is a
   package of its own (see [Mapping packages](mapping-packages.md)).
 - The version each entry point reads from its own `package.json` is a fact about the record, not
@@ -204,6 +204,8 @@
 - A normalized config per entry point, aligned to its package's afterwards with a warning: every
   reader inferred the package from the specifier, and once subpath keys throw (D24) only two
   custom keys under one package name could still differ.
+- Grouping custom keys under the npm name their key spells: the package fields of every key but
+  one were dropped silently, though a custom key is no entry point of that package.
 - Preloading a package once any of its entry points sets `preload` (4.x): a second rule for one
   field, where the package config already says which entry point decides.
 - Counting type imports (4.x) and `/// <reference>` directives: a package or mapping reached only
@@ -255,11 +257,12 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
 `src/lib/core/output/validate-bare-imports.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D7, D12, D13, D18, D21, D24,
-D27, D39, D41, D42, D43, D44, D45)
+D27, D39, D41, D42, D43, D44, D45, D47)
 Issues: core#104, core#120, core#169, core#233, core#234
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
-an entry point set apart warns instead of splitting the record. Import scan: adapter `entryPoints`
+an entry point set apart warns instead of splitting the record → 5.0 a subpath key throws, and a
+custom key is a package of its own. Import scan: adapter `entryPoints`
 only without exposes, type imports counted → 5.0 exposes and `entryPoints` together, value imports
 only → 5.0 the walk stops at externals; a shared key an external matches is dropped with a
 warning. Declaration: `shareAll()`/`share()`/`fromPackageJson().get()` read package.json files while

@@ -128,6 +128,6 @@ export interface SharedDependenciesConfig {
   custom?: Record<string, CustomDependencyConfig>;
 }
 
-// Package name -> package, in the order of each package's first entry point. A custom entry's
-// package is the npm package its key names.
+// Package name -> package, in the order of each package's first entry point. A custom entry is a
+// package of its own, named by its key.
 export type NormalizedSharedDependenciesConfig = Record<string, NormalizedSharedPackage>;

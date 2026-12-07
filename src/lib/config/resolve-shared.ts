@@ -34,17 +34,12 @@ import { findPackageJson } from './project-paths.js';
 import { removedInV5 } from './migration-guide.js';
 import { customEntries } from './custom-dependencies.js';
 import { assertNotPlacedMany, placedPackages } from './placed-packages.js';
-import { packageSources } from './package-config.js';
 import { byPackage } from './shared-entries.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { toPosix } from '../utils/path-patterns.js';
 import { listSecondaries, normalizeSecondaries } from './package-secondaries.js';
 import { logger } from '../utils/logger.js';
-import {
-  inferPackageFromSecondary,
-  normalizePackageName,
-  sharedBundleOf,
-} from '../utils/normalize.js';
+import { normalizePackageName, sharedBundleOf } from '../utils/normalize.js';
 
 interface ResolveSharedDeps {
   io: FileReaderPort & GlobPort;
@@ -86,12 +81,7 @@ export function resolveSharedConfig(
   const packages = entries.map(([key]) => key).filter(key => !isInSkipList(key, declared.skip));
   const custom = customEntries(shared.custom ?? {}, packages, workspaceRoot);
   const normalized = normalizeShared(
-    [
-      ...entries,
-      ...Object.entries(custom).map(
-        ([key, cfg]) => [key, inferPackageFromSecondary(toPosix(key)), cfg] as const
-      ),
-    ],
+    [...entries, ...Object.entries(custom).map(([key, cfg]) => [key, toPosix(key), cfg] as const)],
     declared,
     packageJsonOf,
     new Set(Object.keys(custom))
@@ -305,16 +295,11 @@ function normalizeShared(
   const kept = listed
     .map(([key, packageName, cfg]) => [key.replace(/\\/g, '/'), packageName, cfg] as const)
     .filter(([key]) => !isInSkipList(key, skip));
-  // Only custom keys can share a package with another entry and differ: the main entry, else the
-  // first, gives the package its config.
-  const packageOf = new Map(kept.map(([key, packageName]) => [key, packageName]));
-  const sources = packageSources(packageOf.keys(), key => packageOf.get(key)!);
-  const configOf = new Map(kept.map(([key, , cfg]) => [key, cfg]));
 
   const ignoredChunks: string[] = [];
   const packageJsons = new Map<string, string | null>();
-  const entries = kept.map(([key, packageName, own]): [string, SharedEntry] => {
-    const sharedConfig = configOf.get(sources.get(packageName)!)!;
+  // Every entry of a package carries the package's config.
+  const entries = kept.map(([key, packageName, sharedConfig]): [string, SharedEntry] => {
     const build = sharedConfig.build ?? 'default';
     if (build === 'pool' && !normalizePackageName(sharedConfig.pool ?? '')) {
       throw new Error(
@@ -349,9 +334,9 @@ function normalizeShared(
         strictVersion: sharedConfig.strictVersion ?? PACKAGE_DEFAULTS.strictVersion,
         version: sharedConfig.version,
         ...(ownChunks !== undefined && { chunks: ownChunks }),
-        packageInfo: own.packageInfo as SharedEntry['packageInfo'],
-        ...(own.prune === false && { prune: false as const }),
-        platform: own.platform ?? platform ?? 'browser',
+        packageInfo: sharedConfig.packageInfo as SharedEntry['packageInfo'],
+        ...(sharedConfig.prune === false && { prune: false as const }),
+        platform: sharedConfig.platform ?? platform ?? 'browser',
         build,
         ...(sharedConfig.shareScope && { shareScope: sharedConfig.shareScope }),
         ...(sharedConfig.pool && { pool: sharedConfig.pool }),

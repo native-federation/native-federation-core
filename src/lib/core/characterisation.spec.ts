@@ -1012,6 +1012,28 @@ describe('characterisation: config forms', () => {
     expect(outcome.projection.warnings).toEqual([]);
   });
 
+  // Each keeps its own version and singleton: neither is an entry point of a package 'config'.
+  intended('D47', 'two custom keys under one npm name publish two packages', async () => {
+    const outcome = await characterise({
+      files: { ...app({}), 'vendor/env.js': 'export {};', 'vendor/flags.js': 'export {};' },
+      config: exposing(() =>
+        fromPackageJson(AUTO).custom({
+          'config/env': { entryPoint: 'vendor/env.js', version: '1.0.0' },
+          'config/flags': { entryPoint: 'vendor/flags.js', version: '2.0.0', singleton: false },
+        })
+      ),
+      scan: mainImports('config/env', 'config/flags'),
+    });
+    if ('throws' in outcome) throw new Error(outcome.throws);
+
+    const dense = densifyExternals(outcome.records, outcome.packageOf);
+    expect(dense.map(record => [record.packageName, record.version, record.singleton])).toEqual([
+      ['config/env', '1.0.0', true],
+      ['config/flags', '2.0.0', false],
+    ]);
+    expect(outcome.projection.warnings).toEqual([]);
+  });
+
   const preloadedPool = (): Row => ({
     files: {
       ...app({ a: '^1.0.0', b: '^1.0.0', c: '^1.0.0' }),

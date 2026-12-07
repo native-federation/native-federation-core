@@ -27,6 +27,8 @@ import { logger } from '../../../utils/logger.js';
 import type { FederationConfig } from '../../../domain/config/federation-config.contract.js';
 import type { NFAdapterOptions } from '../../../domain/core/federation-options.contract.js';
 import type { SharedInfo } from '../../../domain/core/federation-info.contract.js';
+import type { Unpublished } from '../../../domain/core/federation-cache.contract.js';
+import { sharedEntries } from '../../../config/shared-entries.js';
 
 export type Files = Record<string, string>;
 
@@ -68,8 +70,17 @@ export interface Projection {
   warnings: string[];
 }
 
-export type Outcome =
-  { projection: Projection; records: SharedInfo[] } | { throws: string; warnings: string[] };
+// Beside the projection, so rows can assert them without moving a snapshot.
+export interface Built {
+  projection: Projection;
+  records: SharedInfo[];
+  // Shared specifier -> its package, as the normalized config holds it.
+  packageOf: ReadonlyMap<string, string>;
+  bareImports: string[];
+  unpublished: Readonly<Record<string, Unpublished>>;
+}
+
+export type Outcome = Built | { throws: string; warnings: string[] };
 
 export async function characterise(row: Row, root: string): Promise<Outcome> {
   const io = createMemoryIo();
@@ -171,7 +182,15 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
     projection.bundles[plan.bundleName] = { chunks: plan.chunks };
   }
 
-  return { projection, records };
+  return {
+    projection,
+    records,
+    packageOf: new Map(
+      Object.entries(sharedEntries(config.shared)).map(([key, e]) => [key, e.packageName])
+    ),
+    bareImports,
+    unpublished: options.federationCache.unpublished ?? {},
+  };
 }
 
 function projectRecord(

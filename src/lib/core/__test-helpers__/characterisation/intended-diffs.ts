@@ -147,6 +147,9 @@ export const INTENDED_DIFFS = {
     was: 'a top-level `skip` drops matching shared keys and mappings (resolve-shared.ts normalizeShared, mapping-utils.ts withoutSkippedMappings)',
     rows: ['R6'],
   },
+  D47: {
+    was: 'custom keys under one npm name were grouped under it: one dense record when their metadata matched, else records sharing its `packageName` (densify-externals.ts densifyExternals); a custom key is now a package of its own',
+  },
 } satisfies Record<string, IntendedDiff>;
 
 export type IntendedDiffId = keyof typeof INTENDED_DIFFS;
