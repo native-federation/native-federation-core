@@ -24,7 +24,6 @@ import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
 import { getUsedDependenciesFactoryCore } from '../config/get-used-dependencies.js';
-import { sharedPackageJsonRepository } from '../utils/package/package-info.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
@@ -60,7 +59,7 @@ export async function normalizeFederationOptions(
   options: NormalizedFederationOptions;
 }> {
   return normalizeFederationOptionsCore(
-    { io: nodeIo, loadConfig: defaultConfigLoader, repo: sharedPackageJsonRepository },
+    { io: nodeIo, loadConfig: defaultConfigLoader },
     options,
     adapter
   );
@@ -74,6 +73,7 @@ export async function normalizeFederationOptionsCore(
   config: NormalizedFederationConfig;
   options: NormalizedFederationOptions;
 }> {
+  // A fresh repository per normalize: its package.json cache would hide an edit in watch mode.
   const deps: NormalizeDeps = {
     ...given,
     repo: given.repo ?? createPackageJsonRepository(given.io),

@@ -469,6 +469,22 @@ describe('normalizeFederationOptionsCore', () => {
       expect(Object.keys(first)).toEqual(['rxjs']);
       expect(JSON.stringify(config)).toBe(before);
     });
+
+    // Watch mode normalizes again after a package.json edit; a cached read would miss it.
+    it('sees a dependency added to package.json between two normalizes', async () => {
+      const pkg = path.join(WS, 'package.json');
+      const io = createMemoryIo()
+        .setFile(path.join(WS, 'federation.config.js'), '')
+        .setFile(pkg, JSON.stringify({ dependencies: { rxjs: '^7.0.0' } }));
+      const config = makeConfig({ shared: fromPackageJson(AUTO).get() });
+
+      const first = await sharedOf(io, config);
+      io.setFile(pkg, JSON.stringify({ dependencies: { rxjs: '^7.0.0', tslib: '^2.0.0' } }));
+      const second = await sharedOf(io, config);
+
+      expect(Object.keys(first)).toEqual(['rxjs']);
+      expect(Object.keys(second).sort()).toEqual(['rxjs', 'tslib']);
+    });
   });
 
   it('prunes unused shared deps through the navigator when ignoreUnusedDeps is on', async () => {
