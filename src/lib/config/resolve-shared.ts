@@ -41,6 +41,7 @@ export function resolveSharedConfig(
   declared: SharedFields,
   workspaceRoot: string
 ): NormalizedSharedDependenciesConfig {
+  if (!declared.shared) assertRootPackageJson(deps.io, workspaceRoot);
   const shared = declared.shared ?? defaultShared();
   assertSharedShape(shared);
 
@@ -56,6 +57,15 @@ const defaultShared = (): SharedDependenciesConfig =>
     requiredVersion: 'auto',
     platform: 'browser',
   }).get();
+
+function assertRootPackageJson(io: FileReaderPort, workspaceRoot: string): void {
+  const packageJson = path.join(workspaceRoot, 'package.json');
+  if (io.exists(packageJson)) return;
+  throw new Error(
+    `shared is not set, so core reads ${packageJson}, which does not exist. ` +
+      `Set shared: fromPackageJson(cfg, projectPath).`
+  );
+}
 
 const SHARED_KEYS = new Set(['packages', 'custom']);
 

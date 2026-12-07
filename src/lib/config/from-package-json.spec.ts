@@ -51,6 +51,12 @@ describe('fromPackageJson()', () => {
     });
   });
 
+  it('throws for an empty projectPath list, which would share nothing', () => {
+    expect(() => fromPackageJson({}, [])).toThrow(
+      'fromPackageJson() got an empty projectPath list'
+    );
+  });
+
   it('gives two chains from one base their own calls', () => {
     const base = fromPackageJson();
     const only = base.only(['a']);

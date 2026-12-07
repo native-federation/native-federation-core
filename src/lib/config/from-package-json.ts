@@ -19,12 +19,16 @@ const DEFAULT_BASE: ShareAllExternalsOptions = {
 export const fromPackageJson = (
   baseCfg: ShareAllExternalsOptions = DEFAULT_BASE,
   projectPath?: string | string[]
-): PackageJsonDependenciesBuilder =>
-  recording({
-    base: baseCfg,
-    ops: [],
-    projectPaths: projectPath === undefined ? ['.'] : [projectPath].flat(),
-  });
+): PackageJsonDependenciesBuilder => {
+  const projectPaths = projectPath === undefined ? ['.'] : [projectPath].flat();
+  if (projectPaths.length === 0) {
+    throw new Error(
+      'fromPackageJson() got an empty projectPath list, so it would share nothing. Name a ' +
+        "folder, or leave projectPath out to read the workspace root's package.json."
+    );
+  }
+  return recording({ base: baseCfg, ops: [], projectPaths });
+};
 
 // Every call returns a new builder, so two chains from one base never see each other's calls.
 function recording(packages: RecordedPackages): PackageJsonDependenciesBuilder {

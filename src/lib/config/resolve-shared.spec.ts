@@ -134,6 +134,12 @@ describe('a recorded fromPackageJson() chain', () => {
     );
   });
 
+  it('without shared and without a root package.json, names the missing file', () => {
+    expect(() => resolveAt(createMemoryIo(), {})).toThrow(
+      `shared is not set, so core reads ${path.join(WS, 'package.json')}, which does not exist.`
+    );
+  });
+
   // A typo in projectPath would otherwise share nothing, and the remote bundle its own copies.
   it('throws for a projectPath folder without a package.json', () => {
     const io = workspace({ 'package.json': { dependencies: { a: '^1.0.0' } } });
