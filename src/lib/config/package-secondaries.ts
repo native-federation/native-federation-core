@@ -24,9 +24,13 @@ export const isPlainObject = (value: unknown): value is Record<string, unknown> 
 const isPathList = (value: unknown): boolean =>
   value === undefined || (Array.isArray(value) && value.every(item => typeof item === 'string'));
 
+const isFlag = (value: unknown): boolean => value === undefined || typeof value === 'boolean';
+
 const isSecondariesConfig = (value: unknown): value is SecondariesConfig =>
   isPlainObject(value) &&
   Object.keys(value).every(key => SECONDARIES_FIELDS.has(key)) &&
+  isFlag(value['prune']) &&
+  isFlag(value['glob']) &&
   isPathList(value['include']) &&
   isPathList(value['exclude']);
 
@@ -37,7 +41,8 @@ export function normalizeSecondaries(
   if (secondaries !== undefined && !isSecondariesConfig(secondaries)) {
     throw new Error(
       `Shared package '${name}' sets secondaries: ${JSON.stringify(secondaries)}; it takes ` +
-        `{ prune, glob, include, exclude }, with include and exclude as arrays of paths.`
+        `{ prune, glob, include, exclude }, with prune and glob as booleans and include and ` +
+        `exclude as arrays of paths.`
     );
   }
   return {

@@ -79,6 +79,9 @@ describe('normalizeSecondaries', () => {
     [{ resolveGlob: true }],
     [{ include: 'locales/de' }],
     [{ exclude: [1] }],
+    // A string is truthy, so 'false' would silently mean prune.
+    [{ prune: 'false' }],
+    [{ glob: 'no' }],
   ])('throws for secondaries: %j', secondaries => {
     expect(() => normalizeSecondaries('lib', secondaries as SecondariesConfig)).toThrow(
       "Shared package 'lib' sets secondaries"
