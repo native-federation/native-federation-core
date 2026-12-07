@@ -624,19 +624,28 @@ describe('characterisation: config forms', () => {
     options: { tsConfig: undefined },
   }));
 
-  snapshotRow('C3', 'a wildcard export', () => ({
-    files: {
-      ...app({ w: '^1.0.0' }),
-      ...installed(
-        'w',
-        '1.0.0',
-        { exports: { '.': './index.js', './*': './dist/*.js' } },
-        { 'dist/a.js': 'export {};', 'dist/b.js': 'export {};' }
-      ),
-    },
-    config: exposing(() => fromPackageJson(AUTO)),
-    scan: mainImports('w', 'w/a'),
-  }));
+  // 4.x published only 'w': a wildcard export was listed only with resolveGlob.
+  intended('D21', 'C3, a reached entry point under a wildcard export is published', async () => {
+    const projection = projected(
+      await characterise({
+        files: {
+          ...app({ w: '^1.0.0' }),
+          ...installed(
+            'w',
+            '1.0.0',
+            { exports: { '.': './index.js', './*': './dist/*.js' } },
+            { 'dist/a.js': 'export {};', 'dist/b.js': 'export {};' }
+          ),
+        },
+        config: exposing(() => fromPackageJson(AUTO)),
+        scan: mainImports('w', 'w/a'),
+      })
+    );
+
+    expect(Object.keys(projection.shared)).toEqual(['w', 'w/a']);
+    expect(projection.shared['w/a']).toMatchObject({ entry: 'node_modules/w/dist/a.js' });
+    expect(projection.bundles['browser-shared']?.externals).toEqual(['w', 'w/a']);
+  });
 
   intended('D7', 'the secondaries of a package without exports are found by crawling', async () => {
     const projection = projected(
@@ -898,27 +907,31 @@ describe('characterisation: config forms', () => {
     });
   });
 
-  intended('D21', 'includeSecondaries: false keeps an imported secondary out', async () => {
-    const projection = projected(
-      await characterise({
-        files: {
-          ...app({ p: '^1.0.0' }),
-          ...installed(
-            'p',
-            '1.0.0',
-            { exports: { '.': './index.js', './sub': './sub.js' } },
-            { 'sub.js': 'export {};' }
-          ),
-        },
-        config: exposing(() => fromPackageJson(AUTO).patch(['p'], { includeSecondaries: false })),
-        scan: mainImports('p', 'p/sub'),
-      })
-    );
+  intended(
+    'D21',
+    'a reached secondary is published, whatever includeSecondaries says',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: {
+            ...app({ p: '^1.0.0' }),
+            ...installed(
+              'p',
+              '1.0.0',
+              { exports: { '.': './index.js', './sub': './sub.js' } },
+              { 'sub.js': 'export {};' }
+            ),
+          },
+          config: exposing(() => fromPackageJson(AUTO).patch(['p'], { includeSecondaries: false })),
+          scan: mainImports('p', 'p/sub'),
+        })
+      );
 
-    // 4.x: 'p/sub' is not shared, so its importer bundles it.
-    expect(Object.keys(projection.shared)).toEqual(['p']);
-    expect(projection.bundles['browser-shared']?.externals).toEqual(['p']);
-  });
+      // 4.x: 'p/sub' was not shared, so its importer bundled it.
+      expect(Object.keys(projection.shared)).toEqual(['p', 'p/sub']);
+      expect(projection.bundles['browser-shared']?.externals).toEqual(['p', 'p/sub']);
+    }
+  );
 
   intended(
     'D28',
@@ -1249,13 +1262,19 @@ describe('characterisation: placed packages', () => {
     expect(projection.warnings).toEqual([]);
   });
 
-  it('a reached secondary that is no key of its own opens at the placed package.json', async () => {
-    const projection = projected(
-      await characterise(placed({ version: '2.3.4', includeSecondaries: false }, 'lib/sub'))
-    );
+  // 4.x shared only 'a': includeSecondaries: false kept 'lib/sub' out.
+  intended(
+    'D21',
+    'a reached secondary that is no key of its own opens at the placed package.json',
+    async () => {
+      const projection = projected(
+        await characterise(placed({ version: '2.3.4', includeSecondaries: false }, 'lib/sub'))
+      );
 
-    expect(Object.keys(projection.shared).sort()).toEqual(['a']);
-  });
+      expect(Object.keys(projection.shared).sort()).toEqual(['a', 'lib/sub']);
+      expect(projection.shared['lib/sub']).toMatchObject({ entry: 'vendor/lib/sub.js' });
+    }
+  );
 });
 
 describe('characterisation: entry points scanned', () => {

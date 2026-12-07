@@ -277,7 +277,7 @@ describe('getChecksumCore', () => {
           },
         }),
         '/ws'
-      );
+      ).shared;
     };
 
     expect(getChecksumCore(io, '/ws', custom(true), DEFAULT_CHUNK_NAMES, '0')).not.toBe(
@@ -556,7 +556,7 @@ describe('a workspace at two roots', () => {
           .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } }),
       }),
       root
-    );
+    ).shared;
     expect(Object.keys(shared).sort()).toEqual(['bar', 'foo', 'legacy']);
 
     const config: NormalizedFederationConfig = {

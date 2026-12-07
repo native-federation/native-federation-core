@@ -3,6 +3,7 @@ import type { ImportToPath } from '../utils/mapped-path.contract.js';
 import type {
   AutoRequiredOptions,
   DependencyConfig,
+  NormalizedSecondaries,
   NormalizedSharedDependenciesConfig,
   SharedDependenciesConfig,
 } from './dependency-config.contract.js';
@@ -130,5 +131,7 @@ export type UnresolvedFederationConfig = Omit<
   '$version' | 'shared' | 'sharedMappings'
 > & {
   shared: NormalizedSharedDependenciesConfig;
+  // Package name -> its secondaries, read by the prune.
+  sharedSecondaries: Record<string, NormalizedSecondaries>;
   sharedMappings: ImportToPath;
 };

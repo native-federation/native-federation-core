@@ -50,7 +50,7 @@ const resolve = (
     { io, repo: createPackageJsonRepository(io) },
     withNativeFederation({ ...config, shared }),
     WS
-  );
+  ).shared;
 
 describe('the calls, in the order written', () => {
   it('starts from every declared name but the runtime packages', () => {
@@ -214,7 +214,7 @@ describe('the name check', () => {
         { io, repo: createPackageJsonRepository(io) },
         withNativeFederation({ shared: { packages: { a: {}, 'a/sub': {}, ghost: {} } } }),
         WS
-      );
+      ).shared;
 
     expect(run).toThrow(
       `shared.packages names 'ghost', which the dependencies of ${path.join(WS, 'package.json')}`
@@ -228,7 +228,7 @@ describe('the name check', () => {
         { io, repo: createPackageJsonRepository(io) },
         withNativeFederation({ shared: { packages: { ghost: {} } } }),
         WS
-      );
+      ).shared;
 
     expect(run).toThrow(
       `shared.packages names 'ghost', and a hand-written map reads its dependencies from ` +
@@ -263,7 +263,7 @@ describe('the defaults table', () => {
       { io: memory, repo: createPackageJsonRepository(memory) },
       withNativeFederation({ shared: { packages: { a: { strictVersion: false } } } }),
       WS
-    );
+    ).shared;
 
     expect(result['a']).toMatchObject({ singleton: true, strictVersion: false });
   });

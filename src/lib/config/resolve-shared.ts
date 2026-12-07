@@ -4,6 +4,7 @@ import type { PackageJsonRepository } from '../domain/utils/package-json.contrac
 import type {
   DependencyConfig,
   NormalizedDependencyConfig,
+  NormalizedSecondaries,
   SharedEntryConfig,
   NormalizedSharedDependenciesConfig,
   PackagesConfig,
@@ -35,6 +36,7 @@ import { customEntries } from './custom-dependencies.js';
 import { assertNotPlacedMany, placedPackages } from './placed-packages.js';
 import { alignToPackages, warnIgnoredPackageConfig } from './package-config.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
+import { subpathOf } from './discovery/published-packages.js';
 import { logger } from '../utils/logger.js';
 import {
   inferPackageFromSecondary,
@@ -49,20 +51,30 @@ interface ResolveSharedDeps {
 
 type SharedFields = Pick<DeclaredFederationConfig, 'shared' | 'skip' | 'chunks' | 'platform'>;
 
+export interface ResolvedShared {
+  shared: NormalizedSharedDependenciesConfig;
+  // Package name -> its secondaries, for every package with a key in `shared`.
+  secondaries: Record<string, NormalizedSecondaries>;
+}
+
 // Read when the build starts: the config only recorded what to read.
 export function resolveSharedConfig(
   deps: ResolveSharedDeps,
   declared: SharedFields,
   workspaceRoot: string
-): NormalizedSharedDependenciesConfig {
+): ResolvedShared {
   const shared = declared.shared;
   if (!shared) {
     logger.info('Nothing is shared: the config has no shared.');
-    return {};
+    return { shared: {}, secondaries: {} };
   }
   assertSharedShape(shared);
 
-  const { record, packageJsonOf } = readPackages(deps, shared.packages ?? {}, workspaceRoot);
+  const { record, packageJsonOf, configs } = readPackages(
+    deps,
+    shared.packages ?? {},
+    workspaceRoot
+  );
   const packages = Object.keys(record).filter(key => !isInSkipList(key, declared.skip));
   const custom = customEntries(shared.custom ?? {}, packages, workspaceRoot);
   const normalized = normalizeShared(
@@ -77,7 +89,34 @@ export function resolveSharedConfig(
         'or leave shared out.'
     );
   }
-  return withPackageJsons(normalized, packageJsonOf, new Set(Object.keys(custom)));
+  const packageNames = new Set(Object.keys(normalized).map(inferPackageFromSecondary));
+  return {
+    shared: withPackageJsons(normalized, packageJsonOf, new Set(Object.keys(custom))),
+    secondaries: Object.fromEntries(
+      Object.entries(secondariesOf(configs)).filter(([name]) => packageNames.has(name))
+    ),
+  };
+}
+
+// The 4.x `includeSecondaries` until `secondaries` replaces it.
+function secondariesOf(
+  configs: Iterable<[string, DependencyConfig]>
+): Record<string, NormalizedSecondaries> {
+  return Object.fromEntries(
+    [...configs]
+      .filter(([key]) => key === inferPackageFromSecondary(key))
+      .map(([key, { includeSecondaries }]) => {
+        const options = typeof includeSecondaries === 'object' ? includeSecondaries : {};
+        return [
+          key,
+          {
+            prune: !options.keepAll,
+            include: [],
+            exclude: [options.skip ?? []].flat().map(subpathOf),
+          },
+        ];
+      })
+  );
 }
 
 const SHARED_KEYS = new Set(['packages', 'custom']);
@@ -112,7 +151,11 @@ function readPackages(
   { io, repo }: ResolveSharedDeps,
   packages: PackagesConfig,
   workspaceRoot: string
-): { record: Record<string, SharedEntryConfig>; packageJsonOf: PackageJsonOf } {
+): {
+  record: Record<string, SharedEntryConfig>;
+  packageJsonOf: PackageJsonOf;
+  configs: Iterable<[string, DependencyConfig]>;
+} {
   assertNoPackageInfo(configsOf(packages));
   if (!isRecorded(packages)) {
     const sources = readDependencySources(repo, [{ folder: workspaceRoot }]);
@@ -120,7 +163,11 @@ function readPackages(
     const record = withDefaults(io, packages, declared);
     const placed = placedPackages(io, Object.entries(record), workspaceRoot);
     const lookup = { sources, fallback: workspaceRoot, placed };
-    return { record, packageJsonOf: packageJsonResolver(lookup, repo) };
+    return {
+      record,
+      packageJsonOf: packageJsonResolver(lookup, repo),
+      configs: Object.entries(record),
+    };
   }
 
   assertNotPlacedMany(packages.base, 'The fromPackageJson() cfg');
@@ -153,6 +200,7 @@ function readPackages(
       repo
     ),
     packageJsonOf,
+    configs: selected,
   };
 }
 

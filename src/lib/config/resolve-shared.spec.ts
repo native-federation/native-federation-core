@@ -22,7 +22,7 @@ const resolveAt = (io: MemoryIo, config: FederationConfig) =>
     { io, repo: createPackageJsonRepository(io) },
     withNativeFederation(config),
     WS
-  );
+  ).shared;
 
 // A config with a 4.x-style map, put where v5 reads it; the root package.json declares each key's
 // package, and nothing is installed.

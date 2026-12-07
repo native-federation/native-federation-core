@@ -4,7 +4,7 @@ import type { OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import type { FederationCache } from '../../domain/core/federation-cache.contract.js';
+import type { FederationCache, Unpublished } from '../../domain/core/federation-cache.contract.js';
 import type { DenseFederationInfo } from './densify-externals.js';
 import { isScript } from '../../utils/script-file.js';
 import { isInSkipList } from '../../config/default-skip-list.js';
@@ -16,6 +16,7 @@ import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 import { formatList } from '../../utils/format-list.js';
 import { mappingEntries } from '../../config/mapping-utils.js';
+import { subpathOf } from '../../config/discovery/published-packages.js';
 
 interface UnresolvedImport {
   kind: 'unresolved' | 'unlisted-chunk';
@@ -57,7 +58,8 @@ export function validateBareImports(
     files,
     config,
     federationInfo,
-    config.chunkNames.importPrefix
+    config.chunkNames.importPrefix,
+    fedOptions.federationCache.unpublished
   );
   logger.measure(start, 'Validated the bare imports of the published files.');
 
@@ -132,7 +134,8 @@ export function findUnresolvedImportsCore(
   files: OutputFile[],
   config: NormalizedFederationConfig,
   federationInfo: DenseFederationInfo,
-  importPrefix: string
+  importPrefix: string,
+  unpublished: Readonly<Record<string, Unpublished>> = {}
 ): BareImportScan {
   const declared = declaredSpecifiers(federationInfo);
   const isChunkImport = (specifier: string) => specifier.startsWith(importPrefix + '/');
@@ -178,7 +181,8 @@ export function findUnresolvedImportsCore(
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([specifier, importers]): UnresolvedImport => {
       const kind = isChunkImport(specifier) ? 'unlisted-chunk' : 'unresolved';
-      return { kind, specifier, importers, reason: explain(specifier, kind, config, declared) };
+      const reason = explain(specifier, kind, config, declared, unpublished[specifier]);
+      return { kind, specifier, importers, reason };
     });
   return { unresolved, dangling, unparsable };
 }
@@ -198,7 +202,8 @@ function explain(
   specifier: string,
   kind: UnresolvedImport['kind'],
   config: NormalizedFederationConfig,
-  declared: ReadonlySet<string>
+  declared: ReadonlySet<string>,
+  unpublished: Unpublished | undefined
 ): string {
   if (kind === 'unlisted-chunk') {
     return (
@@ -218,15 +223,13 @@ function explain(
   // A shared root decides before the built-in check: 'process/browser' with 'process' shared is a
   // pruned entry point, not a built-in.
   const root = inferPackageFromSecondary(specifier);
-  if (declared.has(root) || root in config.shared) {
-    if (isInSkipList(specifier, config.skip)) {
-      return `It is in 'skip', but '${root}' is shared: remove it from 'skip'.`;
-    }
-    return (
-      `'${root}' is shared, but not this entry point (pruned, or not exported). ` +
-      `Set includeSecondaries: { keepAll: true } on '${root}'.`
-    );
+  const rootShared = [...declared, ...Object.keys(config.shared)].some(
+    key => inferPackageFromSecondary(key) === root
+  );
+  if (rootShared && isInSkipList(specifier, config.skip)) {
+    return `It is in 'skip', but '${root}' is shared: remove it from 'skip'.`;
   }
+  if (rootShared || unpublished) return unpublishedReason(specifier, root, unpublished);
 
   if (isBuiltin(specifier)) {
     const polyfill = specifier === root && !specifier.startsWith('node:');
@@ -238,4 +241,30 @@ function explain(
   }
 
   return "Share it, or add it to 'externals'.";
+}
+
+// The walk reached it and recorded why it is not published; without a record, nothing reached it.
+function unpublishedReason(
+  specifier: string,
+  root: string,
+  unpublished: Unpublished | undefined
+): string {
+  const subpath = subpathOf(specifier);
+  const by = unpublished?.importer ? ` '${unpublished.importer}' imports it.` : '';
+  switch (unpublished?.reason) {
+    case 'excluded':
+      return (
+        `'${root}' is shared, but its secondaries.exclude leaves out '${subpath}'.${by} Remove ` +
+        `it from exclude, or stop importing it.`
+      );
+    case 'unexported':
+      return `'${root}' is shared, but its package.json exports do not export '${subpath}'.${by}`;
+    case 'unresolved':
+      return `'${root}' is shared, but no file resolves '${specifier}'.${by} Check it is installed.`;
+    default:
+      return (
+        `'${root}' is shared, but the import scan did not reach this entry point. Add ` +
+        `'${subpath}' to secondaries.include of '${root}'.`
+      );
+  }
 }

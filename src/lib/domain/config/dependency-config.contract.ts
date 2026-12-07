@@ -47,6 +47,14 @@ export type SharedEntryConfig = DependencyConfig & {
   prune?: false;
 };
 
+// A shared package's secondaries as normalize resolved them: paths relative to the package,
+// without './', '.' for the main entry.
+export interface NormalizedSecondaries {
+  prune: boolean;
+  include: string[];
+  exclude: string[];
+}
+
 export interface NormalizedDependencyConfig {
   singleton: boolean;
   strictVersion: boolean;

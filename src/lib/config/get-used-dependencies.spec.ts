@@ -101,6 +101,76 @@ describe('getUsedDependenciesFactoryCore', () => {
     expect(used.external).toContain('pkg-b');
   });
 
+  it('records the first file or package folder that imports each package', () => {
+    const deps = makeDeps(
+      {
+        'src/comp.ts': { imports: [], externalLibraries: ['pkg-a'], unresolvedImports: [] },
+      } as unknown as ProjectData,
+      {
+        '/ws/node_modules/pkg-a/package.json': JSON.stringify({
+          name: 'pkg-a',
+          version: '1.0.0',
+          main: 'index.js',
+        }),
+        '/ws/node_modules/pkg-a/index.js': "import 'pkg-b';",
+      }
+    );
+
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      [],
+      []
+    )({
+      exposes: { './Comp': { file: 'src/comp.ts' } },
+      sharedMappings: {},
+    });
+
+    expect(Object.fromEntries(used.importers ?? [])).toEqual({
+      'pkg-a': 'src/comp.ts',
+      'pkg-b': 'node_modules/pkg-a',
+    });
+  });
+
+  // Every listed entry of a reached prune: false package is published, so its imports are reached.
+  it.each([
+    [true, ['pkg-a']],
+    [false, ['pkg-a', 'pkg-b']],
+  ])('walks the unreached entries of a reached package when prune is %s', (prune, reached) => {
+    const deps = makeDeps(
+      {
+        'src/comp.ts': { imports: [], externalLibraries: ['pkg-a'], unresolvedImports: [] },
+      } as unknown as ProjectData,
+      {
+        '/ws/node_modules/pkg-a/package.json': JSON.stringify({
+          name: 'pkg-a',
+          version: '1.0.0',
+          exports: { '.': './index.js', './extra': './extra.js' },
+        }),
+        '/ws/node_modules/pkg-a/index.js': '',
+        '/ws/node_modules/pkg-a/extra.js': "import 'pkg-b';",
+      }
+    );
+    const packageJson = '/ws/node_modules/pkg-a/package.json';
+
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      [],
+      []
+    )({
+      exposes: { './Comp': { file: 'src/comp.ts' } },
+      sharedMappings: {},
+      shared: {
+        'pkg-a': { platform: 'browser', packageJson },
+        'pkg-a/extra': { platform: 'browser', packageJson },
+      },
+      sharedSecondaries: { 'pkg-a': { prune, include: [], exclude: [] } },
+    });
+
+    expect([...used.external].sort()).toEqual(reached);
+  });
+
   // The external itself stays reached: the bundler leaves it bare and the check skips it.
   it.each([['pkg-a'], ['pkg-*'], ['@other/*', 'pkg-b'], ['pkg', 'pkg-b']])(
     'D41: walks into pkg-a only when no external matches it (externals: %s)',

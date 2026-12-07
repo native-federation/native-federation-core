@@ -12,7 +12,8 @@ import { pathToFileURL } from 'url';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
-import { removeUnusedDeps } from '../config/remove-unused-deps.js';
+import { pruneMappings } from '../config/remove-unused-deps.js';
+import { publishedPackages } from '../config/discovery/published-packages.js';
 import { resolveMappingPackages } from '../config/mapping-utils.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
 import {
@@ -37,8 +38,7 @@ import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
-import { resolveSharedConfig } from '../config/resolve-shared.js';
-import type { NormalizedSharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
+import { resolveSharedConfig, type ResolvedShared } from '../config/resolve-shared.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
 
@@ -87,7 +87,15 @@ export async function normalizeFederationOptionsCore(
 
   // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
   const externals = [...new Set([...selected.externals, ...(adapter?.externals ?? [])])];
-  const config = await pruneToReached(deps, options, paths, selected, externals, providers);
+  const config = await pruneToReached(
+    deps,
+    options,
+    paths,
+    selected,
+    externals,
+    providers,
+    normalizedOptions.federationCache
+  );
   await attachProviders(options, providers, normalizedOptions.federationCache, config);
 
   const resolved = finishMappings(config, paths.workspaceRoot);
@@ -175,14 +183,14 @@ function selectShared(
   deps: NormalizeDeps,
   declared: DeclaredFederationConfig,
   { workspaceRoot }: RunPaths
-): NormalizedSharedDependenciesConfig {
+): ResolvedShared {
   return resolveSharedConfig(deps, declared, workspaceRoot);
 }
 
 async function selectMappings(
   io: FileReaderPort & GlobPort,
   declared: DeclaredFederationConfig,
-  shared: NormalizedSharedDependenciesConfig,
+  { shared, secondaries }: ResolvedShared,
   { context: { aliasSource }, openNavigator }: ProviderOpener
 ): Promise<UnresolvedFederationConfig> {
   const aliases =
@@ -194,6 +202,7 @@ async function selectMappings(
   return {
     ...fields,
     shared,
+    sharedSecondaries: secondaries,
     sharedMappings: resolveSharedMappingsCore(io, declared, aliases, aliasSource),
   };
 }
@@ -226,7 +235,8 @@ async function pruneToReached(
   { workspaceRoot }: RunPaths,
   selected: UnresolvedFederationConfig,
   externals: string[],
-  { openNavigator }: ProviderOpener
+  { openNavigator }: ProviderOpener,
+  federationCache: FederationCache
 ): Promise<UnresolvedFederationConfig> {
   const withoutExternals = dropExternalDeclarations(externals);
   let config = withoutExternals(selected);
@@ -246,10 +256,22 @@ async function pruneToReached(
       options.entryPoints ?? [],
       externals
     );
-    config = removeUnusedDeps(getUsedDeps(config), config, {
-      io: deps.io,
-      workspaceRoot,
-    });
+    const used = getUsedDeps(config);
+    const published = publishedPackages(
+      { reached: used.external, importers: used.importers ?? new Map() },
+      config.shared,
+      config.sharedSecondaries,
+      { repo: deps.repo, externals, skip: config.skip }
+    );
+    federationCache.unpublished = published.unpublished;
+    config = pruneMappings(
+      used,
+      { ...config, shared: published.shared },
+      {
+        io: deps.io,
+        workspaceRoot,
+      }
+    );
     logger.info('Removed unused dependencies.');
     logger.debug(
       'Keep everything with "ignoreUnusedDeps: false" (wildcard (*) mappings then need globbing enabled separately with "includeSecondaries: {resolveGlob: true}" to be resolved), or one mapping with "includeSecondaries: {keepAll: true}". On a shared package that flag only keeps the secondaries of a package something still imports.'
@@ -294,6 +316,7 @@ function finishMappings(
   const {
     sharedMappingsConfig: _configs,
     sharedMappingPackages: _packages,
+    sharedSecondaries: _secondaries,
     ...unresolved
   } = config;
   const resolved: NormalizedFederationConfig = {

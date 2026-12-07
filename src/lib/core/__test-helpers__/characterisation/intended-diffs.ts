@@ -75,7 +75,8 @@ export const INTENDED_DIFFS = {
     was: 'two alias-file lookup orders, cwd first (project-paths.ts findMappingsTsConfigCore, findRootTsConfigCore; core#156); a relative `tsConfig` is also tried against cwd; a missing `tsConfig` warns and falls back; no `package.json` above either base throws',
   },
   D21: {
-    was: '`includeSecondaries: false` keeps secondaries out of `shared`; an imported one is bundled into its importer',
+    was: '`includeSecondaries: false` keeps secondaries out of `shared`, and so does a wildcard export without `resolveGlob` (secondaries.ts readConfiguredSecondaries); an imported one is bundled into its importer',
+    rows: ['C3'],
   },
   D22: {
     was: 'a non-npm mapping name warns, whatever `strictImports` says',

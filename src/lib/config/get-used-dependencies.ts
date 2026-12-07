@@ -8,7 +8,7 @@ import { type UsedDependencies } from '../domain/utils/used-dependencies.contrac
 import { type ExposeEntry } from '../domain/config/federation-config.contract.js';
 import { isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
 import { keyPrecedence, mappingCollector } from './mapping-utils.js';
-import { matchesName } from '../utils/path-patterns.js';
+import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
 import { resolveModuleFile } from '../utils/module-file.js';
@@ -16,6 +16,7 @@ import * as path from 'path';
 import type { ModuleNavigator, ResolveScope } from '../domain/core/providers.contract.js';
 import { packagesOf, walkImports, type WalkedImports } from './discovery/walk-imports.js';
 import { isBare } from '../utils/bare-specifier.js';
+import { alwaysPublished, type SecondariesByPackage } from './discovery/published-packages.js';
 
 export interface UsedDependenciesDeps {
   io: FileReaderPort;
@@ -28,6 +29,7 @@ type UsedDependenciesConfig = {
   exposes?: Record<string, ExposeEntry>;
   sharedMappings: ImportToPath;
   shared?: Record<string, SharedPackage>;
+  sharedSecondaries?: SecondariesByPackage;
   platform?: 'browser' | 'node';
 };
 
@@ -54,19 +56,20 @@ export function getUsedDependenciesFactoryCore(
       aliases: deps.navigator.aliases(),
     });
 
-    // A custom entry with `prune: false` is published unreached, so what it imports is too.
-    const alwaysPublished = Object.entries(config.shared ?? {})
-      .filter(([, cfg]) => cfg.prune === false)
-      .map(([key]) => key);
+    const shared = config.shared ?? {};
+    const secondaries = config.sharedSecondaries ?? {};
+    const importers = importersOf(workspace, workspaceRoot);
+    // An entry published unreached is a seed too, so what it imports is reached.
+    const seeds = alwaysPublished(shared, secondaries);
     return {
       external: addTransientDeps(
-        new Set([...packagesOf(workspace), ...alwaysPublished]),
-        workspaceRoot,
+        new Set([...packagesOf(workspace), ...seeds]),
+        { workspaceRoot, shared, secondaries, importers },
         deps,
-        config.shared ?? {},
         config.platform ?? 'browser',
         externals
       ),
+      importers,
       ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings),
     };
   };
@@ -121,16 +124,36 @@ interface PendingPackage {
   importer?: string;
 }
 
+// The first workspace file that imports each bare specifier.
+function importersOf(workspace: WalkedImports, workspaceRoot: string): Map<string, string> {
+  const importers = new Map<string, string>();
+  for (const [file, edges] of workspace) {
+    for (const { specifier, file: target, kind } of edges) {
+      if (!target && kind === 'value' && isBare(specifier) && !importers.has(specifier)) {
+        importers.set(specifier, toPosix(path.relative(workspaceRoot, file)));
+      }
+    }
+  }
+  return importers;
+}
+
+interface WalkScope {
+  workspaceRoot: string;
+  shared: Record<string, SharedPackage>;
+  secondaries: SecondariesByPackage;
+  importers: Map<string, string>;
+}
+
 function addTransientDeps(
   packages: Set<string>,
-  workspaceRoot: string,
+  { workspaceRoot, shared, secondaries, importers }: WalkScope,
   deps: UsedDependenciesDeps,
-  shared: Record<string, SharedPackage>,
   configPlatform: 'browser' | 'node',
   externals: readonly string[]
 ) {
   const packagesAndPeers = new Set<string>(packages);
   const scanned = new Set<string>();
+  const seeded = new Set<string>();
   const stack: PendingPackage[] = [...packages].map(name => ({ name }));
 
   const packageScope: ResolveScope = { aliases: {} };
@@ -138,6 +161,17 @@ function addTransientDeps(
     const { name, importer } = stack.pop()!;
     // see docs/architecture/externals.md
     if (externals.some(pattern => matchesName(name, pattern))) continue;
+
+    // With `prune: false` a reached package publishes every listed entry, so each is walked.
+    const packageName = inferPackageFromSecondary(name);
+    if (secondaries[packageName]?.prune === false && !seeded.has(packageName)) {
+      seeded.add(packageName);
+      for (const key of Object.keys(shared)) {
+        if (key !== name && inferPackageFromSecondary(key) === packageName) {
+          stack.push({ name: key, importer });
+        }
+      }
+    }
 
     // see docs/architecture/package-resolution.md#which-install-the-unused-dependency-scan-reads
     // A shared package opens at the package.json normalize recorded for it, and so does a
@@ -162,6 +196,9 @@ function addTransientDeps(
     const packageFiles = walkImports(deps.io, deps.navigator, [entryFile], packageScope);
     for (const peerDep of packagesOf(packageFiles)) {
       packagesAndPeers.add(peerDep);
+      if (!importers.has(peerDep)) {
+        importers.set(peerDep, toPosix(path.relative(workspaceRoot, found.directory)));
+      }
       stack.push({ name: peerDep, importer: found.directory });
     }
   }

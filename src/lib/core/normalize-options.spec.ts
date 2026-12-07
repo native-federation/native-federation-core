@@ -132,6 +132,17 @@ const declaring = (io: MemoryIo, ...names: string[]): MemoryIo =>
     JSON.stringify({ dependencies: Object.fromEntries(names.map(name => [name, '^1.0.0'])) })
   );
 
+// A reached package must be installed to be published: an uninstalled one is 'unresolved'.
+const installing = (io: MemoryIo, ...names: string[]): MemoryIo => {
+  for (const name of names) {
+    io.setFile(
+      path.join('/ws/node_modules', name, 'package.json'),
+      JSON.stringify({ name, version: '1.0.0', main: 'index.js' })
+    ).setFile(path.join('/ws/node_modules', name, 'index.js'), '');
+  }
+  return io;
+};
+
 describe('normalizeFederationOptionsCore', () => {
   it('throws when the federation config file does not exist', async () => {
     const io = createMemoryIo();
@@ -494,10 +505,13 @@ describe('normalizeFederationOptionsCore', () => {
   });
 
   it('prunes unused shared deps through the navigator when ignoreUnusedDeps is on', async () => {
-    const io = declaring(
-      withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), { '@org/ui/x': 'libs/ui/x.ts' }),
-      'keep',
-      'drop'
+    const io = installing(
+      declaring(
+        withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), { '@org/ui/x': 'libs/ui/x.ts' }),
+        'keep',
+        'drop'
+      ),
+      'keep'
     );
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const config = makeConfig({
@@ -1193,7 +1207,10 @@ describe('adapter externals', () => {
     async ignoreUnusedDeps => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
-      const io = declaring(createMemoryIo().setFile(CONFIG_PATH, ''), 'dev-client', 'kept');
+      const io = installing(
+        declaring(createMemoryIo().setFile(CONFIG_PATH, ''), 'dev-client', 'kept'),
+        'kept'
+      );
       const { navigator } = scanning(io, { 'dev-client': null, kept: null });
       const config = makeConfig({
         shared: { packages: { 'dev-client': {}, kept: {} } },

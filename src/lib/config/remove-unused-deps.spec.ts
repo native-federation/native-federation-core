@@ -1,25 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { removeUnusedDeps } from './remove-unused-deps.js';
+import { pruneMappings } from './remove-unused-deps.js';
 import { logger } from '../utils/logger.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { prepareSkipList } from './default-skip-list.js';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
-import type { NormalizedDependencyConfig } from '../domain/config/dependency-config.contract.js';
 import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
 import { TWO_KEY_ORDERS, TWO_KEYS } from './__test-helpers__/two-keys.js';
-
-const external = (
-  overrides: Partial<NormalizedDependencyConfig> = {}
-): NormalizedDependencyConfig => ({
-  singleton: false,
-  strictVersion: false,
-  requiredVersion: 'auto',
-  chunks: true,
-  platform: 'browser',
-  build: 'default',
-  ...overrides,
-});
 
 const makeConfig = (
   shared: UnresolvedFederationConfig['shared'],
@@ -28,6 +15,7 @@ const makeConfig = (
   name: 'app',
   exposes: {},
   shared,
+  sharedSecondaries: {},
   sharedMappings: {},
   sharedMappingsConfig: {},
   skip: { strings: new Set() },
@@ -46,109 +34,11 @@ const makeConfig = (
 const WS = path.resolve('/ws');
 
 const run = (used: UsedDependencies, config: UnresolvedFederationConfig, io = createMemoryIo()) =>
-  removeUnusedDeps(used, config, { io, workspaceRoot: WS });
+  pruneMappings(used, config, { io, workspaceRoot: WS });
 
-describe('removeUnusedDeps', () => {
+describe('pruneMappings', () => {
   afterEach(() => {
     vi.restoreAllMocks();
-  });
-
-  it('keeps only shared deps that are actually used externally', () => {
-    const used: UsedDependencies = {
-      external: new Set(['keep']),
-      internal: {},
-      internalKeys: new Map(),
-    };
-    const config = makeConfig({ keep: external(), drop: external() });
-
-    const result = run(used, config);
-
-    expect(Object.keys(result.shared)).toEqual(['keep']);
-  });
-
-  // 'keepAll' is what puts includeSecondaries on the package AND on every secondary share-utils
-  // discovered for it, so the flag is read per package family.
-  describe('includeSecondaries (keepAll)', () => {
-    it('keeps an unreached secondary of a package that is reached', () => {
-      const used: UsedDependencies = {
-        external: new Set(['@ng/core']),
-        internal: {},
-        internalKeys: new Map(),
-      };
-      const config = makeConfig({
-        '@ng/core': external({ includeSecondaries: true }),
-        '@ng/core/rxjs-interop': external({ includeSecondaries: true }),
-      });
-
-      const result = run(used, config);
-
-      expect(Object.keys(result.shared)).toEqual(['@ng/core', '@ng/core/rxjs-interop']);
-    });
-
-    it('keeps the package root when only a secondary is reached', () => {
-      const used: UsedDependencies = {
-        external: new Set(['@ng/core/rxjs-interop']),
-        internal: {},
-        internalKeys: new Map(),
-      };
-      const config = makeConfig({
-        '@ng/core': external({ includeSecondaries: true }),
-        '@ng/core/rxjs-interop': external({ includeSecondaries: true }),
-      });
-
-      const result = run(used, config);
-
-      expect(Object.keys(result.shared)).toEqual(['@ng/core', '@ng/core/rxjs-interop']);
-    });
-
-    // Without this, keepAll on every package turns ignoreUnusedDeps into a no-op.
-    it('drops a whole family that nothing reaches', () => {
-      const used: UsedDependencies = {
-        external: new Set(['rxjs']),
-        internal: {},
-        internalKeys: new Map(),
-      };
-      const config = makeConfig({
-        rxjs: external({ includeSecondaries: true }),
-        '@ng/core': external({ includeSecondaries: true }),
-        '@ng/core/rxjs-interop': external({ includeSecondaries: true }),
-      });
-
-      const result = run(used, config);
-
-      expect(Object.keys(result.shared)).toEqual(['rxjs']);
-    });
-
-    it('reads unscoped package families the same way', () => {
-      const used: UsedDependencies = {
-        external: new Set(['lodash/fp']),
-        internal: {},
-        internalKeys: new Map(),
-      };
-      const config = makeConfig({
-        lodash: external({ includeSecondaries: true }),
-        'lodash/fp': external({ includeSecondaries: true }),
-        moment: external({ includeSecondaries: true }),
-      });
-
-      const result = run(used, config);
-
-      expect(Object.keys(result.shared)).toEqual(['lodash', 'lodash/fp']);
-    });
-  });
-
-  it('preserves the meta object of retained dependencies', () => {
-    const used: UsedDependencies = {
-      external: new Set(['keep']),
-      internal: {},
-      internalKeys: new Map(),
-    };
-    const meta = external({ singleton: true, requiredVersion: '^1.0.0' });
-    const config = makeConfig({ keep: meta });
-
-    const result = run(used, config);
-
-    expect(result.shared['keep']).toEqual(meta);
   });
 
   it('replaces sharedMappings with the used internal mappings', () => {
@@ -385,27 +275,6 @@ describe('removeUnusedDeps', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('@org/ui/*'));
   });
 
-  // The two halves read one normalized flag but act on it differently: a mapping opts out of
-  // reachability entirely (issue #100 -- a host advertises a catalog it does not import itself),
-  // while a shared external only opts its secondaries out of it.
-  it('keeps an unreached mapping but not an unreached shared external', () => {
-    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
-    const config = makeConfig(
-      { lib: external({ includeSecondaries: true }) },
-      {
-        sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
-        sharedMappingsConfig: {
-          '@org/ui': { singleton: true, strictVersion: true, includeSecondaries: true },
-        },
-      }
-    );
-
-    const result = run(used, config);
-
-    expect(Object.keys(result.shared)).toEqual([]);
-    expect(result.sharedMappings).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
-  });
-
   // The skip list only ever saw the raw pattern, so expanded imports must be re-checked.
   it('applies the skip list to expanded wildcard mappings', () => {
     const io = createMemoryIo()
@@ -575,19 +444,6 @@ describe('removeUnusedDeps', () => {
 
       expect(warn).not.toHaveBeenCalled();
     });
-  });
-
-  it('does not mutate the original config', () => {
-    const used: UsedDependencies = {
-      external: new Set(['keep']),
-      internal: {},
-      internalKeys: new Map(),
-    };
-    const config = makeConfig({ keep: external(), drop: external() });
-
-    run(used, config);
-
-    expect(Object.keys(config.shared)).toEqual(['keep', 'drop']);
   });
 
   it('leaves the rest of the config untouched', () => {
