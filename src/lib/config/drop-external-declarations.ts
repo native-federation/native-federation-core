@@ -1,6 +1,7 @@
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import { matchesName } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
+import { byPackage, sharedEntries } from './shared-entries.js';
 
 type Declarations = Pick<UnresolvedFederationConfig, 'shared' | 'sharedMappings'>;
 
@@ -10,24 +11,25 @@ export function dropExternalDeclarations(
   externals: readonly string[]
 ): <T extends Declarations>(config: T) => T {
   const warned = new Set<string>();
-  const keep = <V>(declared: Record<string, V>, field: string): Record<string, V> =>
-    Object.fromEntries(
-      Object.entries(declared).filter(([name]) => {
-        const external = externals.find(pattern => matchesName(name, pattern));
-        if (external === undefined) return true;
-        if (!warned.has(name)) {
-          warned.add(name);
-          logger.warn(
-            `'${name}' is declared in ${field} but matches the external '${external}'; externals ` +
-              'win, so it is not built or published. Add it to `skip` to silence this.'
-          );
-        }
-        return false;
-      })
-    );
+  const isKept = (name: string, field: string): boolean => {
+    const external = externals.find(pattern => matchesName(name, pattern));
+    if (external === undefined) return true;
+    if (!warned.has(name)) {
+      warned.add(name);
+      logger.warn(
+        `'${name}' is declared in ${field} but matches the external '${external}'; externals ` +
+          'win, so it is not built or published. Add it to `skip` to silence this.'
+      );
+    }
+    return false;
+  };
   return config => ({
     ...config,
-    shared: keep(config.shared, 'shared'),
-    sharedMappings: keep(config.sharedMappings, 'sharedMappings'),
+    shared: byPackage(
+      Object.entries(sharedEntries(config.shared)).filter(([name]) => isKept(name, 'shared'))
+    ),
+    sharedMappings: Object.fromEntries(
+      Object.entries(config.sharedMappings).filter(([name]) => isKept(name, 'sharedMappings'))
+    ),
   });
 }

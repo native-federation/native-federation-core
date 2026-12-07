@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dropExternalDeclarations } from './drop-external-declarations.js';
 import { logger } from '../utils/logger.js';
-import type { NormalizedDependencyConfig } from '../domain/config/dependency-config.contract.js';
+import { clustered, flattened, type FlatEntry } from './__test-helpers__/shared-packages.js';
 
 const shared = (...names: string[]) =>
-  Object.fromEntries(names.map(name => [name, {} as NormalizedDependencyConfig]));
+  clustered(Object.fromEntries(names.map(name => [name, {} as FlatEntry])));
 
 describe('dropExternalDeclarations', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -17,7 +17,7 @@ describe('dropExternalDeclarations', () => {
       sharedMappings: {},
     });
 
-    expect(Object.keys(result.shared)).toEqual(['rxjs-extra', 'tslib']);
+    expect(Object.keys(flattened(result.shared))).toEqual(['rxjs-extra', 'tslib']);
     expect(warn).toHaveBeenCalledWith(
       "'rxjs/operators' is declared in shared but matches the external 'rxjs'; externals win, so it is not built or published. Add it to `skip` to silence this."
     );

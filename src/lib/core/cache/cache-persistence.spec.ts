@@ -20,10 +20,12 @@ import { resolveSharedConfig } from '../../config/resolve-shared.js';
 import { withNativeFederation } from '../../config/with-native-federation.js';
 import { fromPackageJson } from '../../config/from-package-json.js';
 import { logger } from '../../utils/logger.js';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
+import { clustered } from '../../config/__test-helpers__/shared-packages.js';
+import { sharedEntries } from '../../config/shared-entries.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 
-const ext = (version?: string) => ({ version }) as NormalizedDependencyConfig;
+const ext = (version?: string) => ({ version }) as SharedEntry;
 
 const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   checksum: 'abc',
@@ -144,14 +146,14 @@ describe('getChecksumCore', () => {
     ['preload', { preload: true as const }, {}],
   ])('shared-info field %s', (_field, left, right) => {
     it('changes the checksum when it changes', () => {
-      const at = (over: Partial<NormalizedDependencyConfig>) =>
+      const at = (over: Partial<SharedEntry>) =>
         getChecksumCore(io, '/ws', { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
 
       expect(at(left)).not.toBe(at(right));
     });
 
     it('is stable when it does not', () => {
-      const at = (over: Partial<NormalizedDependencyConfig>) =>
+      const at = (over: Partial<SharedEntry>) =>
         getChecksumCore(io, '/ws', { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
 
       expect(at(left)).toBe(at(left));
@@ -269,7 +271,7 @@ describe('getChecksumCore', () => {
   it('changes with the esm flag of a custom entry', () => {
     const custom = (esm: boolean) => {
       const memory = createMemoryIo().setFile('/ws/package.json', '{}');
-      return resolveSharedConfig(
+      const { shared } = resolveSharedConfig(
         { io: memory, repo: createPackageJsonRepository(memory) },
         withNativeFederation({
           shared: {
@@ -277,7 +279,8 @@ describe('getChecksumCore', () => {
           },
         }),
         '/ws'
-      ).shared;
+      );
+      return sharedEntries(shared);
     };
 
     expect(getChecksumCore(io, '/ws', custom(true), DEFAULT_CHUNK_NAMES, '0')).not.toBe(
@@ -452,22 +455,24 @@ describe('getChecksumCore parity with bundleShared', () => {
       .setFile('/ws/node_modules/foo/index.js', 'export {};');
     const adapterKey = { adapter: 'fake', options: { target: 'es2022' } };
     const adapter = { ...createFakeBuildAdapter({ io: mem }), sharedCacheKey: adapterKey };
-    const shared: Record<string, NormalizedDependencyConfig> = {
-      foo: {
-        singleton: true,
-        strictVersion: true,
-        requiredVersion: '^2.0.0',
-        version: '2.0.0',
-        platform: 'browser',
-        build: 'default',
-        pool: 'core',
-        packageJson: '/ws/node_modules/foo/package.json',
-      },
-    };
+    const shared = sharedEntries(
+      clustered({
+        foo: {
+          singleton: true,
+          strictVersion: true,
+          requiredVersion: '^2.0.0',
+          version: '2.0.0',
+          platform: 'browser',
+          build: 'default',
+          pool: 'core',
+          packageJson: '/ws/node_modules/foo/package.json',
+        },
+      })
+    );
     const config: NormalizedFederationConfig = {
       name: 'app',
       exposes: {},
-      shared,
+      shared: clustered(shared),
       sharedMappings: {},
       skip: prepareSkipList([]),
       chunks: true,
@@ -584,7 +589,7 @@ describe('a workspace at two roots', () => {
     const cachePath = path.join(root, 'cache');
     const result = await bundleSharedCore(
       { io: mem, repo, adapter: createFakeBuildAdapter({ io: mem }) },
-      shared,
+      sharedEntries(shared),
       config,
       {
         workspaceRoot: root,
@@ -594,7 +599,7 @@ describe('a workspace at two roots', () => {
         federationCache: { shared: [], cachePath },
         entryPoints: [],
       },
-      Object.keys(shared),
+      Object.keys(sharedEntries(shared)),
       { platform: 'browser', bundleName: 'browser-shared', chunks: true }
     );
     const checksum = JSON.parse(

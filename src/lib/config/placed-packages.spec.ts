@@ -4,6 +4,7 @@ import { resolveSharedConfig } from './resolve-shared.js';
 import { withNativeFederation } from './with-native-federation.js';
 import { fromPackageJson } from './from-package-json.js';
 import { logger } from '../utils/logger.js';
+import { flattened } from './__test-helpers__/shared-packages.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
@@ -30,11 +31,13 @@ function workspace(dependencies: Record<string, string> = { a: '^1.0.0' }): Memo
 }
 
 const resolve = (shared: FederationConfig['shared'], io = workspace()) =>
-  resolveSharedConfig(
-    { io, repo: createPackageJsonRepository(io) },
-    withNativeFederation({ shared }),
-    WS
-  ).shared;
+  flattened(
+    resolveSharedConfig(
+      { io, repo: createPackageJsonRepository(io) },
+      withNativeFederation({ shared }),
+      WS
+    ).shared
+  );
 
 describe('a package placed with packageJson', () => {
   it('is shared from its own package.json, with its secondaries', () => {

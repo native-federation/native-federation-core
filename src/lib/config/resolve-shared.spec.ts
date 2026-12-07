@@ -5,6 +5,7 @@ import { withNativeFederation } from './with-native-federation.js';
 import { fromPackageJson } from './from-package-json.js';
 import { MIGRATION_GUIDE } from './migration-guide.js';
 import { logger } from '../utils/logger.js';
+import { flattened } from './__test-helpers__/shared-packages.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
@@ -17,11 +18,13 @@ import type {
 const WS = path.resolve('/ws');
 
 const resolveAt = (io: MemoryIo, config: FederationConfig) =>
-  resolveSharedConfig(
-    { io, repo: createPackageJsonRepository(io) },
-    withNativeFederation(config),
-    WS
-  ).shared;
+  flattened(
+    resolveSharedConfig(
+      { io, repo: createPackageJsonRepository(io) },
+      withNativeFederation(config),
+      WS
+    ).shared
+  );
 
 // A config with a 4.x-style map, put where v5 reads it; the root package.json declares each key's
 // package, and nothing is installed.
@@ -584,7 +587,7 @@ describe('secondaries', () => {
       WS
     );
 
-    expect(Object.keys(shared)).toEqual(['lib', 'lib/w/x']);
+    expect(Object.keys(flattened(shared))).toEqual(['lib', 'lib/w/x']);
     expect(secondaries['lib']).toEqual({ prune: false, include: [], exclude: ['a'] });
   });
 

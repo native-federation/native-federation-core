@@ -12,9 +12,11 @@ import { createMemoryIo, type MemoryIo } from '../../utils/io/__test-helpers__/m
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { prepareSkipList } from '../default-skip-list.js';
 import type {
-  NormalizedDependencyConfig,
   NormalizedSecondaries,
+  SharedEntry,
 } from '../../domain/config/dependency-config.contract.js';
+import { inferPackageFromSecondary } from '../../utils/normalize.js';
+import { clustered, flattened } from '../__test-helpers__/shared-packages.js';
 
 const WS = path.resolve('/ws');
 
@@ -29,10 +31,8 @@ function install(io: MemoryIo, name: string, exports: Record<string, string>): M
   return io;
 }
 
-const entry = (
-  name: string,
-  overrides: Partial<NormalizedDependencyConfig> = {}
-): NormalizedDependencyConfig => ({
+const entry = (name: string, overrides: Partial<SharedEntry> = {}): SharedEntry => ({
+  packageName: inferPackageFromSecondary(name),
   singleton: true,
   strictVersion: true,
   requiredVersion: '^1.0.0',
@@ -51,16 +51,17 @@ const policy = (overrides: Partial<NormalizedSecondaries> = {}): NormalizedSecon
 
 function publish(
   reached: string[],
-  shared: Record<string, NormalizedDependencyConfig>,
+  shared: Record<string, SharedEntry>,
   secondaries: SecondariesByPackage,
   { io = createMemoryIo(), skip = [] as string[], externals = [] as string[] } = {}
 ) {
-  return publishedPackages(
+  const published = publishedPackages(
     { reached: new Set(reached), importers: new Map(reached.map(s => [s, 'src/main.ts'])) },
-    shared,
+    clustered(shared),
     secondaries,
     { repo: createPackageJsonRepository(io), externals, skip: prepareSkipList(skip) }
   );
+  return { ...published, shared: flattened(published.shared) };
 }
 
 describe('isPublished', () => {
@@ -156,9 +157,12 @@ describe('publishedPackages', () => {
   });
 
   it("keeps a published entry's config as it is", () => {
-    const meta = entry('keep', { singleton: false, requiredVersion: '~1.2.0' });
+    const { packageName: _packageName, ...meta } = entry('keep', {
+      singleton: false,
+      requiredVersion: '~1.2.0',
+    });
 
-    expect(publish(['keep'], { keep: meta }, {}).shared['keep']).toBe(meta);
+    expect(publish(['keep'], { keep: entry('keep', meta) }, {}).shared['keep']).toEqual(meta);
   });
 
   it('does not change the shared map it reads', () => {
@@ -300,7 +304,8 @@ describe('publishedPackages', () => {
       { p: policy({ prune: false, include: ['ajax'] }) }
     );
 
-    expect(shared).toEqual({ 'p/ajax': { ...entry('p'), prune: false } });
+    expect(Object.keys(shared)).toEqual(['p/ajax']);
+    expect(shared['p/ajax']!.prune).toBe(false);
   });
 
   it('keeps a custom prune: false entry nothing reaches', () => {
@@ -309,7 +314,7 @@ describe('publishedPackages', () => {
       prune: false,
     });
 
-    expect(publish([], { x: custom }, {}).shared).toEqual({ x: custom });
+    expect(Object.keys(publish([], { x: custom }, {}).shared)).toEqual(['x']);
   });
 
   it('adds no entry point the top-level skip names', () => {

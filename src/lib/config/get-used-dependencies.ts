@@ -17,6 +17,11 @@ import type { ModuleNavigator, ResolveScope } from '../domain/core/providers.con
 import { packagesOf, walkImports, type WalkedImports } from './discovery/walk-imports.js';
 import { isBare } from '../utils/bare-specifier.js';
 import { alwaysPublished, type SecondariesByPackage } from './discovery/published-packages.js';
+import { sharedEntries } from './shared-entries.js';
+import type {
+  NormalizedSharedDependenciesConfig,
+  SharedEntry,
+} from '../domain/config/dependency-config.contract.js';
 
 export interface UsedDependenciesDeps {
   io: FileReaderPort;
@@ -28,7 +33,7 @@ type UsedDependenciesConfig = {
   name?: string;
   exposes?: Record<string, ExposeEntry>;
   sharedMappings: ImportToPath;
-  shared?: Record<string, SharedPackage>;
+  shared?: NormalizedSharedDependenciesConfig;
   sharedSecondaries?: SecondariesByPackage;
   platform?: 'browser' | 'node';
 };
@@ -54,7 +59,7 @@ export function getUsedDependenciesFactoryCore(
       aliases: deps.navigator.aliases(),
     });
 
-    const shared = config.shared ?? {};
+    const shared = sharedEntries(config.shared ?? {});
     const secondaries = config.sharedSecondaries ?? {};
     const importers = importersOf(workspace, workspaceRoot);
     // An entry published unreached is walked too, so what it imports is reached; it is not
@@ -122,13 +127,6 @@ function resolveEntryPoint(
   return resolved;
 }
 
-interface SharedPackage {
-  platform: 'browser' | 'node';
-  packageJson?: string;
-  packageInfo?: { entryPoint: string };
-  prune?: false;
-}
-
 interface PendingPackage {
   name: string;
   importer?: string;
@@ -150,7 +148,7 @@ function importersOf(workspace: WalkedImports, workspaceRoot: string): Map<strin
 
 interface WalkScope {
   workspaceRoot: string;
-  shared: Record<string, SharedPackage>;
+  shared: Record<string, SharedEntry>;
   secondaries: SecondariesByPackage;
   importers: Map<string, string>;
 }

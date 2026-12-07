@@ -3,6 +3,7 @@ import {
   getUsedDependenciesFactoryCore,
   type UsedDependenciesDeps,
 } from './get-used-dependencies.js';
+import { clustered } from './__test-helpers__/shared-packages.js';
 import { isSharedMapping, matchMapping } from './match-mapping.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
@@ -161,10 +162,10 @@ describe('getUsedDependenciesFactoryCore', () => {
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
-      shared: {
+      shared: clustered({
         'pkg-a': { platform: 'browser', packageJson },
         'pkg-a/extra': { platform: 'browser', packageJson },
-      },
+      }),
       sharedSecondaries: { 'pkg-a': { prune, include: [], exclude: [] } },
     });
 
@@ -204,11 +205,11 @@ describe('getUsedDependenciesFactoryCore', () => {
       )({
         exposes: { './Comp': { file: 'src/comp.ts' } },
         sharedMappings: {},
-        shared: {
+        shared: clustered({
           'pkg-a': { platform: 'browser', packageJson },
           'pkg-a/extra': { platform: 'browser', packageJson },
           'pkg-a/ajax': { platform: 'browser', packageJson },
-        },
+        }),
         sharedSecondaries: { 'pkg-a': { prune: false, include: ['ajax'], exclude: [] } },
       });
 
@@ -357,7 +358,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
-      shared,
+      shared: clustered(shared),
       ...(platform && { platform }),
     });
 
@@ -395,7 +396,9 @@ describe('getUsedDependenciesFactoryCore', () => {
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
-      shared: { srv: { platform: 'node', packageJson: '/ws/node_modules/srv/package.json' } },
+      shared: clustered({
+        srv: { platform: 'node', packageJson: '/ws/node_modules/srv/package.json' },
+      }),
       platform: 'node',
     });
 
@@ -429,7 +432,9 @@ describe('getUsedDependenciesFactoryCore', () => {
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
-      shared: { pkg: { platform: 'node', packageJson: '/ws/node_modules/pkg/package.json' } },
+      shared: clustered({
+        pkg: { platform: 'node', packageJson: '/ws/node_modules/pkg/package.json' },
+      }),
     });
 
     expect(used.external).toContain('node-only');
@@ -517,11 +522,16 @@ describe('getUsedDependenciesFactoryCore', () => {
         []
       )({
         sharedMappings: {},
-        shared: Object.fromEntries(
-          shared.map(name => [
-            name,
-            { platform: 'browser' as const, packageJson: `/ws/node_modules/${name}/package.json` },
-          ])
+        shared: clustered(
+          Object.fromEntries(
+            shared.map(name => [
+              name,
+              {
+                platform: 'browser' as const,
+                packageJson: `/ws/node_modules/${name}/package.json`,
+              },
+            ])
+          )
         ),
       });
       return [...used.external].sort();

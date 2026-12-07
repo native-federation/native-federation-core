@@ -65,6 +65,7 @@ export interface NormalizedSecondaries {
   exclude: string[];
 }
 
+// A shared package's config, once for all its entry points.
 export interface NormalizedDependencyConfig {
   singleton: boolean;
   strictVersion: boolean;
@@ -75,10 +76,11 @@ export interface NormalizedDependencyConfig {
   preload?: true;
   // Set only when the user set it on a dependency with a bundle of its own.
   chunks?: boolean;
-  platform: 'browser' | 'node';
   build: 'default' | 'separate' | 'package' | 'pool';
-  // The package's own package.json, absolute; absent when it is not installed.
-  packageJson?: string;
+}
+
+interface NormalizedSharedEntry {
+  platform: 'browser' | 'node';
   // The file a custom entry bundles, instead of resolving its key.
   packageInfo?: {
     entryPoint: string;
@@ -88,6 +90,21 @@ export interface NormalizedDependencyConfig {
   // Published whether or not anything reaches it: a custom entry with `prune: false`; after the
   // prune, also an entry point its package's secondaries publish unreached.
   prune?: false;
+}
+
+interface NormalizedSharedPackage extends NormalizedDependencyConfig {
+  // The package's own package.json, absolute; absent when it is not installed, and on a custom
+  // entry.
+  packageJson?: string;
+  // Specifier -> what differs per entry point, in the order normalize produced them.
+  entryPoints: Record<string, NormalizedSharedEntry>;
+}
+
+// One entry point with its package's config: the flat view readers that ask per specifier take
+// (`sharedEntries`).
+export interface SharedEntry extends NormalizedDependencyConfig, NormalizedSharedEntry {
+  packageName: string;
+  packageJson?: string;
 }
 
 // What `fromPackageJson()` records; normalize reads the package.json files.
@@ -111,4 +128,6 @@ export interface SharedDependenciesConfig {
   custom?: Record<string, CustomDependencyConfig>;
 }
 
-export type NormalizedSharedDependenciesConfig = Record<string, NormalizedDependencyConfig>;
+// Package name -> package, in the order of each package's first entry point. A custom entry's
+// package is the npm package its key names.
+export type NormalizedSharedDependenciesConfig = Record<string, NormalizedSharedPackage>;

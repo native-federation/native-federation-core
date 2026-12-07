@@ -1,6 +1,6 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { SharedCacheKey } from '../../domain/core/build-adapter.contract.js';
 import type { IntegrityMap, SharedInfo } from '../../domain/core/federation-info.contract.js';
@@ -57,23 +57,17 @@ export const toWorkspaceRelative = (workspaceRoot: string, file: string): string
   path.relative(workspaceRoot, file).replace(/\\/g, '/');
 
 // A configured packageInfo replaces resolution, so where it points decides the bytes.
-const packageInfoState = (
-  { packageInfo }: NormalizedDependencyConfig,
-  workspaceRoot: string
-): string =>
+const packageInfoState = ({ packageInfo }: SharedEntry, workspaceRoot: string): string =>
   packageInfo
     ? `^${JSON.stringify([toWorkspaceRelative(workspaceRoot, packageInfo.entryPoint), packageInfo.esm])}`
     : '';
 
 // A repointed package misses.
-const packageJsonState = (
-  { packageJson }: NormalizedDependencyConfig,
-  workspaceRoot: string
-): string =>
+const packageJsonState = ({ packageJson }: SharedEntry, workspaceRoot: string): string =>
   packageJson ? `>${JSON.stringify(toWorkspaceRelative(workspaceRoot, packageJson))}` : '';
 
 // JSON-encoded so a value containing a delimiter cannot forge one; fixed field order, so no sort.
-const sharedInfoState = (config: NormalizedDependencyConfig): string => {
+const sharedInfoState = (config: SharedEntry): string => {
   const values = SHARED_INFO_FIELDS.map(field => config[field] ?? null);
   return values.every(value => value === null) ? '' : `!${JSON.stringify(values)}`;
 };
@@ -102,7 +96,7 @@ const chunkNamesState = (names: ChunkNames): string => {
 export const getChecksumCore = (
   hash: HashPort,
   workspaceRoot: string,
-  shared: Record<string, NormalizedDependencyConfig>,
+  shared: Record<string, SharedEntry>,
   chunkNames: ChunkNames,
   dev: '1' | '0',
   builderVersion = '',

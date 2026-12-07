@@ -3,8 +3,8 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { type DenseFederationInfo, densifyExternals } from '../output/densify-externals.js';
 import { alignPackageVersions } from '../output/align-package-versions.js';
-import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import { mappingEntries } from '../../config/mapping-utils.js';
+import { sharedEntries } from '../../config/shared-entries.js';
 
 /**
  * Derives the `remoteEntry.json` payload from the populated federation cache. Shared by the initial
@@ -20,11 +20,17 @@ export function assembleFederationInfo(
   const mappingPackages = new Map(
     mappingEntries(config.sharedMappings).map(e => [e.specifier, e.packageName])
   );
+  const packageOf = new Map([
+    ...Object.entries(sharedEntries(config.shared)).map(
+      ([key, e]) => [key, e.packageName] as const
+    ),
+    ...mappingPackages,
+  ]);
   // Scope before densify: shareScope is part of the grouping signature, so an entry inheriting the
   // default must carry it already or it splits from a sibling that set the same scope explicitly.
   const shared = applyShareScope(
     [
-      ...alignPackageVersions(federationCache.shared, inferPackageFromSecondary),
+      ...alignPackageVersions(federationCache.shared, name => packageOf.get(name)!),
       ...alignPackageVersions(artifactInfo.mappings, name => mappingPackages.get(name)!),
     ],
     config.shareScope
@@ -32,7 +38,7 @@ export function assembleFederationInfo(
 
   const federationInfo: DenseFederationInfo = {
     name: config.name,
-    shared: densifyExternals(shared, mappingPackages),
+    shared: densifyExternals(shared, packageOf),
     exposes: artifactInfo.exposes,
     buildNotificationsEndpoint: fedOptions.dev ? fedOptions.buildNotificationsEndpoint : undefined,
   };

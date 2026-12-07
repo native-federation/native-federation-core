@@ -6,6 +6,7 @@ import { resolveSharedConfig } from './resolve-shared.js';
 import { withNativeFederation } from './with-native-federation.js';
 import { fromPackageJson } from './from-package-json.js';
 import { logger } from '../utils/logger.js';
+import { flattened } from './__test-helpers__/shared-packages.js';
 import { MIGRATION_GUIDE } from './migration-guide.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
@@ -47,11 +48,13 @@ const resolve = (
   shared: PackageJsonDependenciesBuilder,
   config: Omit<FederationConfig, 'shared'> = {}
 ) =>
-  resolveSharedConfig(
-    { io, repo: createPackageJsonRepository(io) },
-    withNativeFederation({ ...config, shared }),
-    WS
-  ).shared;
+  flattened(
+    resolveSharedConfig(
+      { io, repo: createPackageJsonRepository(io) },
+      withNativeFederation({ ...config, shared }),
+      WS
+    ).shared
+  );
 
 describe('the calls, in the order written', () => {
   it('starts from every declared name but the runtime packages', () => {

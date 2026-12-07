@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type {
   DenseSharedInfo,
@@ -55,9 +55,7 @@ function config(overrides: { shareScope?: string } = {}): NormalizedFederationCo
   return {
     name: 'app',
     chunks: false,
-    shared: {
-      a: { platform: 'browser', build: 'default', chunks: false } as NormalizedDependencyConfig,
-    },
+    shared: clustered({ a: { platform: 'browser', build: 'default', chunks: false } }),
     sharedMappings: {},
     sharedMappingsConfig: {},
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },

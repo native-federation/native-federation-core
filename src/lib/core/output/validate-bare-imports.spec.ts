@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { DenseSharedInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { prepareSkipList } from '../../config/default-skip-list.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
@@ -30,7 +30,7 @@ function shared(packageName: string, outFileName: string): DenseSharedInfo {
   };
 }
 
-function ext(overrides: Partial<NormalizedDependencyConfig> = {}): NormalizedDependencyConfig {
+function ext(overrides: Partial<FlatEntry> = {}): FlatEntry {
   return {
     singleton: true,
     strictVersion: true,
@@ -39,16 +39,20 @@ function ext(overrides: Partial<NormalizedDependencyConfig> = {}): NormalizedDep
     platform: 'browser',
     build: 'default',
     ...overrides,
-  } as NormalizedDependencyConfig;
+  } as FlatEntry;
 }
 
-function makeConfig(
-  overrides: Partial<NormalizedFederationConfig> = {}
-): NormalizedFederationConfig {
+// `shared` is given per specifier.
+function makeConfig({
+  shared = {},
+  ...overrides
+}: Omit<Partial<NormalizedFederationConfig>, 'shared'> & {
+  shared?: Record<string, FlatEntry>;
+} = {}): NormalizedFederationConfig {
   return {
     name: 'host',
     exposes: {},
-    shared: {},
+    shared: clustered(shared),
     sharedMappings: {},
     skip: prepareSkipList([]),
     chunks: true,

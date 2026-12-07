@@ -5,6 +5,7 @@ import { logger } from '../../utils/logger.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
+import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 
 function flat(packageName: string, overrides: Partial<SharedInfo> = {}): SharedInfo {
   return {
@@ -21,6 +22,7 @@ function flat(packageName: string, overrides: Partial<SharedInfo> = {}): SharedI
 // Only the fields assembleFederationInfo reads.
 const config = {
   name: 'mfe1',
+  shared: clustered({ rxjs: {}, 'rxjs/operators': {} }),
   sharedMappings: {},
   features: {},
 } as unknown as NormalizedFederationConfig;

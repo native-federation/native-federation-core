@@ -3,8 +3,8 @@ import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import type {
   DependencyConfig,
-  NormalizedDependencyConfig,
   NormalizedSecondaries,
+  SharedEntry,
   SharedEntryConfig,
   NormalizedSharedDependenciesConfig,
   PackagesConfig,
@@ -12,7 +12,6 @@ import type {
   SharedDependenciesConfig,
 } from '../domain/config/dependency-config.contract.js';
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
-import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
 import { isInSkipList } from './default-skip-list.js';
 import { quotedList as listed } from '../utils/format-list.js';
 import { readDependencySources } from './dependency-sources.js';
@@ -35,8 +34,10 @@ import { findPackageJson } from './project-paths.js';
 import { removedInV5 } from './migration-guide.js';
 import { customEntries } from './custom-dependencies.js';
 import { assertNotPlacedMany, placedPackages } from './placed-packages.js';
-import { alignToPackages, warnIgnoredPackageConfig } from './package-config.js';
+import { packageSources } from './package-config.js';
+import { byPackage } from './shared-entries.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
+import { toPosix } from '../utils/path-patterns.js';
 import { listSecondaries, normalizeSecondaries } from './package-secondaries.js';
 import { logger } from '../utils/logger.js';
 import {
@@ -82,13 +83,18 @@ export function resolveSharedConfig(
     Object.entries(record).filter(([name]) => !isInSkipList(name, declared.skip))
   );
   const entries = withSecondaries(deps, roots, policies, packageJsonOf, declared.platform);
-  const packages = Object.keys(entries).filter(key => !isInSkipList(key, declared.skip));
+  const packages = entries.map(([key]) => key).filter(key => !isInSkipList(key, declared.skip));
   const custom = customEntries(shared.custom ?? {}, packages, workspaceRoot);
   const normalized = normalizeShared(
-    { ...entries, ...custom },
-    declared.skip,
-    declared.chunks,
-    declared.platform
+    [
+      ...entries,
+      ...Object.entries(custom).map(
+        ([key, cfg]) => [key, inferPackageFromSecondary(toPosix(key)), cfg] as const
+      ),
+    ],
+    declared,
+    packageJsonOf,
+    new Set(Object.keys(custom))
   );
   if (Object.keys(normalized).length === 0) {
     logger.warn(
@@ -96,12 +102,11 @@ export function resolveSharedConfig(
         'or leave shared out.'
     );
   }
-  const packageNames = new Set(Object.keys(normalized).map(inferPackageFromSecondary));
   return {
-    shared: withPackageJsons(normalized, packageJsonOf, new Set(Object.keys(custom))),
+    shared: normalized,
     secondaries: Object.fromEntries(
       Object.entries(policies)
-        .filter(([name]) => packageNames.has(name))
+        .filter(([name]) => name in normalized)
         .map(([name, { glob: _glob, ...policy }]) => [name, policy])
     ),
   };
@@ -114,6 +119,9 @@ const secondariesOf = (configs: Iterable<[string, DependencyConfig]>): Policies 
     [...configs].map(([key, cfg]) => [key, normalizeSecondaries(key, cfg.secondaries)])
   );
 
+// key, package name, config.
+type ListedEntry = readonly [string, string, SharedEntryConfig];
+
 // Each package's main entry and the secondaries its policy lists, all with the package's config.
 function withSecondaries(
   { io, repo }: ResolveSharedDeps,
@@ -121,22 +129,24 @@ function withSecondaries(
   policies: Policies,
   packageJsonOf: PackageJsonOf,
   platform: 'browser' | 'node' | undefined
-): Record<string, SharedEntryConfig> {
-  return Object.fromEntries(
-    Object.entries(roots).flatMap(([name, cfg]) => {
-      const packageJson = packageJsonOf(name);
-      const policy = policies[name]!;
-      if (!packageJson) assertNothingIncluded(name, policy.include);
-      const listed = packageJson
-        ? listSecondaries(name, packageJson, policy, {
-            io,
-            repo,
-            platform: cfg.platform ?? platform ?? 'browser',
-          })
-        : ['.'];
-      return listed.map(subpath => [subpath === '.' ? name : `${name}/${subpath}`, cfg]);
-    })
-  );
+): ListedEntry[] {
+  return Object.entries(roots).flatMap(([name, cfg]) => {
+    const packageJson = packageJsonOf(name);
+    const policy = policies[name]!;
+    if (!packageJson) assertNothingIncluded(name, policy.include);
+    const listed = packageJson
+      ? listSecondaries(name, packageJson, policy, {
+          io,
+          repo,
+          platform: cfg.platform ?? platform ?? 'browser',
+        })
+      : ['.'];
+    return listed.map((subpath): ListedEntry => [
+      subpath === '.' ? name : `${name}/${subpath}`,
+      name,
+      cfg,
+    ]);
+  });
 }
 
 // An include is an explicit request, so it cannot wait for the walk to reach the package.
@@ -286,39 +296,25 @@ function withDefaults(
   return Object.fromEntries(keys.map(key => [key, withPackageDefaults(packages[key]!)]));
 }
 
-// A custom entry has no package around it.
-function withPackageJsons(
-  shared: NormalizedSharedDependenciesConfig,
+function normalizeShared(
+  listed: readonly ListedEntry[],
+  { skip, chunks, platform }: Pick<SharedFields, 'skip' | 'chunks' | 'platform'>,
   packageJsonOf: PackageJsonOf,
   custom: ReadonlySet<string>
 ): NormalizedSharedDependenciesConfig {
-  return Object.fromEntries(
-    Object.entries(shared).map(([key, cfg]) => {
-      if (custom.has(key)) return [key, cfg];
-      const packageJson = packageJsonOf(key);
-      return [key, packageJson ? { ...cfg, packageJson } : cfg];
-    })
-  );
-}
-
-function normalizeShared(
-  shared: Record<string, SharedEntryConfig>,
-  skip: PreparedSkipList,
-  chunks: boolean,
-  platform: 'browser' | 'node' | undefined
-): NormalizedSharedDependenciesConfig {
-  const kept = Object.fromEntries(
-    Object.entries(shared)
-      .map(([key, cfg]) => [key.replace(/\\/g, '/'), cfg] as const)
-      .filter(([key]) => !isInSkipList(key, skip))
-  );
-  const { configs, ignored } = alignToPackages(kept, inferPackageFromSecondary);
-  warnIgnoredPackageConfig(ignored);
+  const kept = listed
+    .map(([key, packageName, cfg]) => [key.replace(/\\/g, '/'), packageName, cfg] as const)
+    .filter(([key]) => !isInSkipList(key, skip));
+  // Only custom keys can share a package with another entry and differ: the main entry, else the
+  // first, gives the package its config.
+  const packageOf = new Map(kept.map(([key, packageName]) => [key, packageName]));
+  const sources = packageSources(packageOf.keys(), key => packageOf.get(key)!);
+  const configOf = new Map(kept.map(([key, , cfg]) => [key, cfg]));
 
   const ignoredChunks: string[] = [];
-
-  const result = Object.keys(configs).reduce<NormalizedSharedDependenciesConfig>((acc, key) => {
-    const sharedConfig = configs[key]!;
+  const packageJsons = new Map<string, string | null>();
+  const entries = kept.map(([key, packageName, own]): [string, SharedEntry] => {
+    const sharedConfig = configOf.get(sources.get(packageName)!)!;
     const build = sharedConfig.build ?? 'default';
     if (build === 'pool' && !normalizePackageName(sharedConfig.pool ?? '')) {
       throw new Error(
@@ -334,41 +330,47 @@ function normalizeShared(
       sharedConfig.chunks !== undefined &&
       sharedConfig.chunks !== chunks
     ) {
-      ignoredChunks.push(key);
+      ignoredChunks.push(packageName);
     }
 
-    const normalizedConfig: NormalizedDependencyConfig = {
-      // Only a hand-written key arrives unresolved; it is shared as written until sharing/05 (D26).
-      requiredVersion:
-        typeof sharedConfig.requiredVersion === 'string' ? sharedConfig.requiredVersion : 'auto',
-      singleton: sharedConfig.singleton ?? PACKAGE_DEFAULTS.singleton,
-      strictVersion: sharedConfig.strictVersion ?? PACKAGE_DEFAULTS.strictVersion,
-      version: sharedConfig.version,
-      ...(ownChunks !== undefined && { chunks: ownChunks }),
-      packageInfo: sharedConfig.packageInfo as NormalizedDependencyConfig['packageInfo'],
-      ...(sharedConfig.prune === false && { prune: false as const }),
-      platform: sharedConfig.platform ?? platform ?? 'browser',
-      build,
-      ...(sharedConfig.shareScope && { shareScope: sharedConfig.shareScope }),
-      ...(sharedConfig.pool && { pool: sharedConfig.pool }),
-      ...(sharedConfig.preload && { preload: true as const }),
-    };
-    return {
-      ...acc,
-      [key]: normalizedConfig,
-    };
-  }, {});
+    // A custom entry has no package around it.
+    if (!custom.has(key) && !packageJsons.has(packageName)) {
+      packageJsons.set(packageName, packageJsonOf(packageName));
+    }
+    const packageJson = packageJsons.get(packageName);
+    return [
+      key,
+      {
+        packageName,
+        // Only a hand-written key arrives unresolved; it is shared as written until sharing/05 (D26).
+        requiredVersion:
+          typeof sharedConfig.requiredVersion === 'string' ? sharedConfig.requiredVersion : 'auto',
+        singleton: sharedConfig.singleton ?? PACKAGE_DEFAULTS.singleton,
+        strictVersion: sharedConfig.strictVersion ?? PACKAGE_DEFAULTS.strictVersion,
+        version: sharedConfig.version,
+        ...(ownChunks !== undefined && { chunks: ownChunks }),
+        packageInfo: own.packageInfo as SharedEntry['packageInfo'],
+        ...(own.prune === false && { prune: false as const }),
+        platform: own.platform ?? platform ?? 'browser',
+        build,
+        ...(sharedConfig.shareScope && { shareScope: sharedConfig.shareScope }),
+        ...(sharedConfig.pool && { pool: sharedConfig.pool }),
+        ...(sharedConfig.preload && { preload: true as const }),
+        ...(packageJson && { packageJson }),
+      },
+    ];
+  });
 
   warnIgnoredChunks(ignoredChunks, chunks);
-  warnChunksConflicts(result);
+  warnChunksConflicts(entries);
 
-  return result;
+  return byPackage(entries);
 }
 
 // Secondaries inherit their package's config, so one setting is reported once per package.
-function warnIgnoredChunks(keys: string[], chunks: boolean): void {
-  if (keys.length === 0) return;
-  const packages = [...new Set(keys.map(inferPackageFromSecondary))];
+function warnIgnoredChunks(packageNames: string[], chunks: boolean): void {
+  if (packageNames.length === 0) return;
+  const packages = [...new Set(packageNames)];
   logger.warn(
     `Shared packages ${listed(packages)} set chunks: ${!chunks}, but ` +
       `in the shared bundle they are built with the global chunks: ` +
@@ -379,13 +381,13 @@ function warnIgnoredChunks(keys: string[], chunks: boolean): void {
 
 // Checked here rather than in the planner, which runs again on every watch rebuild. A package's
 // entry points share one chunks setting, so only packages of one pool can disagree.
-function warnChunksConflicts(shared: NormalizedSharedDependenciesConfig): void {
+function warnChunksConflicts(entries: ReadonlyArray<[string, SharedEntry]>): void {
   const bundles = new Map<string, Record<string, Set<string>>>();
-  for (const [key, cfg] of Object.entries(shared)) {
+  for (const [key, cfg] of entries) {
     if (cfg.chunks === undefined) continue;
     const { bundleName } = sharedBundleOf(key, cfg);
     const votes = bundles.get(bundleName) ?? {};
-    (votes[String(cfg.chunks)] ??= new Set()).add(inferPackageFromSecondary(key));
+    (votes[String(cfg.chunks)] ??= new Set()).add(cfg.packageName);
     bundles.set(bundleName, votes);
   }
 

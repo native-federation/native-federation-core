@@ -3,6 +3,7 @@ import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-na
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
 import { DEFAULT_CHUNK_NAMES, type ChunkNames } from '../domain/core/chunk.js';
 import { mappingPackages } from '../config/__test-helpers__/mapping-packages.js';
+import { clustered } from '../config/__test-helpers__/shared-packages.js';
 
 const config = (overrides: Partial<NormalizedFederationConfig> = {}) =>
   ({
@@ -93,8 +94,8 @@ describe('assertNoImportPrefixCollision', () => {
   // for a chunk. The bare-import check cannot catch it, because the owner maps declare the chunk
   // imports.
   it.each([
-    ['a shared package equal to it', config({ shared: { '@x': {} } as never })],
-    ['a shared package under it', config({ shared: { '@x/chunks': {} } as never })],
+    ['a shared package equal to it', config({ shared: clustered({ '@x': {} }) })],
+    ['a shared package under it', config({ shared: clustered({ '@x/chunks': {} }) })],
     ['a mapping under it', config({ sharedMappings: mappingPackages({ '@x/a': '/ws/libs/a' }) })],
     ['an external equal to it', config({ externals: ['@x'] })],
     ['a wildcard external under it', config({ externals: ['@x/*'] })],
@@ -111,7 +112,7 @@ describe('assertNoImportPrefixCollision', () => {
   });
 
   it('accepts a name that only starts with the prefix', () => {
-    const cfg = config({ shared: { '@xy': {} } as never, externals: ['@xy/*'] });
+    const cfg = config({ shared: clustered({ '@xy': {} }), externals: ['@xy/*'] });
     expect(check('@x', cfg)).not.toThrow();
   });
 

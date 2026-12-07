@@ -11,15 +11,15 @@ export type DenseFederationInfo = Omit<FederationInfo, 'shared'> & { shared: Den
 // differ in metadata.
 export function densifyExternals(
   shared: SharedInfo[],
-  // The package of each mapping import; any other name is grouped under its npm package.
-  mappingPackages: ReadonlyMap<string, string>
+  // The package of each shared specifier; a name it misses is grouped under its npm package.
+  packages: ReadonlyMap<string, string>
 ): DenseSharedInfo[] {
   const result: DenseSharedInfo[] = [];
   const groupIndex = new Map<string, number>();
 
   for (const entry of shared) {
     const { outFileName, packageName, dev, ...meta } = entry;
-    const parent = mappingPackages.get(packageName) ?? inferPackageFromSecondary(packageName);
+    const parent = packages.get(packageName) ?? inferPackageFromSecondary(packageName);
     // Denylist, so a field added to SharedInfo later splits groups instead of being dropped.
     const sig = JSON.stringify(meta, Object.keys(meta).sort());
     const key = parent + ' ' + sig;

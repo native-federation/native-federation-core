@@ -8,7 +8,8 @@ import {
 } from './resolve-shared-dirs.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import { clustered } from '../../config/__test-helpers__/shared-packages.js';
+import { sharedEntries } from '../../config/shared-entries.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 describe('affectedSharedKeys', () => {
@@ -44,10 +45,10 @@ describe('affectedSharedKeys', () => {
 
 describe('resolveSharedPackageDirs', () => {
   const config = {
-    shared: {
+    shared: clustered({
       '@scope/lib': { packageJson: '/ws/node_modules/@scope/lib/package.json' },
       missing: {},
-    },
+    }),
   } as unknown as NormalizedFederationConfig;
 
   it('maps each key to its realpath, following symlinks', () => {
@@ -68,8 +69,10 @@ describe('linkedSharedDirsCore', () => {
   // Each key with the package.json normalize recorded for it.
   const sharing = (packageJsons: Record<string, string>) =>
     ({
-      shared: Object.fromEntries(
-        Object.entries(packageJsons).map(([key, packageJson]) => [key, { packageJson }])
+      shared: clustered(
+        Object.fromEntries(
+          Object.entries(packageJsons).map(([key, packageJson]) => [key, { packageJson }])
+        )
       ),
     }) as unknown as NormalizedFederationConfig;
 
@@ -145,7 +148,7 @@ describe('linkedSharedDirsCore', () => {
     });
 
     expect(linkedSharedDirsCore(cfg, io)).toEqual(['/ws/vendor/lib']);
-    expect(Object.keys(linkedContentSignals(cfg.shared, io))).toEqual(['lib']);
+    expect(Object.keys(linkedContentSignals(sharedEntries(cfg.shared), io))).toEqual(['lib']);
   });
 });
 
@@ -195,9 +198,9 @@ describe('linkedContentSignals', () => {
     tslib: '/ws/node_modules/tslib/package.json',
   };
   const sharing = (...keys: string[]) =>
-    Object.fromEntries(
-      keys.map(key => [key, { packageJson: PACKAGE_JSONS[key] }])
-    ) as unknown as Record<string, NormalizedDependencyConfig>;
+    sharedEntries(
+      clustered(Object.fromEntries(keys.map(key => [key, { packageJson: PACKAGE_JSONS[key] }])))
+    );
 
   it('emits a max-mtime signal for symlinked packages only', () => {
     const io = createMemoryIo()

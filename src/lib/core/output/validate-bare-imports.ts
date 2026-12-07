@@ -223,9 +223,8 @@ function explain(
   // A shared root decides before the built-in check: 'process/browser' with 'process' shared is a
   // pruned entry point, not a built-in.
   const root = inferPackageFromSecondary(specifier);
-  const rootShared = [...declared, ...Object.keys(config.shared)].some(
-    key => inferPackageFromSecondary(key) === root
-  );
+  const rootShared =
+    root in config.shared || [...declared].some(key => inferPackageFromSecondary(key) === root);
   if (rootShared && isInSkipList(specifier, config.skip)) {
     return `It is in 'skip', but '${root}' is shared: remove it from 'skip'.`;
   }

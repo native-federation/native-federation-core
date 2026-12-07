@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type {
   DenseSharedInfo,
@@ -107,7 +107,7 @@ function bundlerAdapter() {
   return adapter;
 }
 
-const shared = (entryPoint: string, overrides: Partial<NormalizedDependencyConfig> = {}) => ({
+const shared = (entryPoint: string, overrides: Partial<FlatEntry> = {}): FlatEntry => ({
   singleton: true,
   strictVersion: true,
   requiredVersion: '^1.0.0',
@@ -125,12 +125,12 @@ function makeConfig() {
       './Home': { file: './src/home.ts' },
       './Cart': { file: './src/cart.ts' },
     },
-    shared: {
+    shared: clustered({
       'chart-lib': shared(CHART, { preload: true }),
       'chart-lib/extras': shared(CHART_EXTRAS, { preload: true }),
       tslib: shared(TSLIB),
       'tiny-lib': shared(TINY),
-    },
+    }),
     sharedMappings: mappingPackages({ 'my-lib': MY_LIB }),
     skip: prepareSkipList([]),
     chunks: true,
@@ -288,9 +288,10 @@ describe('buildForFederation — published chunk closures', () => {
   });
 
   // A package built in two bundles is still one record; its map covers what both bundles emitted.
+  // Its config is the package's, so only an entry point's platform can split it.
   it('lists the chunks of both bundles on a package split across them', async () => {
     const config = makeConfig();
-    config.shared['chart-lib/extras'] = shared(CHART_EXTRAS, { preload: true, build: 'separate' });
+    config.shared['chart-lib']!.entryPoints['chart-lib/extras']!.platform = 'node';
     const adapter = bundlerAdapter();
     setBuildAdapter(adapter);
 

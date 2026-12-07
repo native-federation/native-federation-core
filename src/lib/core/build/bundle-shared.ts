@@ -36,7 +36,7 @@ import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js'
 import { readBundleOutputs } from './read-bundle-outputs.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { fileURLToPath } from 'url';
-import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
+import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
 import type {
   EntryPoint,
   NFBuildAdapter,
@@ -45,7 +45,6 @@ import type {
 import { adapterEntryPoints, getBuildAdapter } from './build-adapter.js';
 import { synthesizeCjsNamedExportsEntry, type ModuleEvaluator } from './synthesize-cjs-exports.js';
 import { createRequire } from 'module';
-import { inferPackageFromSecondary } from '../../utils/normalize.js';
 
 export interface SharedBundleResult {
   shared: SharedInfo[];
@@ -55,7 +54,7 @@ export interface SharedBundleResult {
 }
 
 export async function bundleShared(
-  sharedBundles: Record<string, NormalizedDependencyConfig>,
+  sharedBundles: Record<string, SharedEntry>,
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
@@ -91,7 +90,7 @@ interface BundleSharedDeps {
 
 export async function bundleSharedCore(
   deps: BundleSharedDeps,
-  sharedBundles: Record<string, NormalizedDependencyConfig>,
+  sharedBundles: Record<string, SharedEntry>,
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
@@ -292,17 +291,25 @@ function hashedConfig(
   workspaceRoot: string
 ): NormalizedFederationConfig {
   const shared = Object.fromEntries(
-    Object.entries(config.shared).map(([key, { packageJson: _packageJson, ...cfg }]) => [
-      key,
-      cfg.packageInfo
-        ? {
-            ...cfg,
-            packageInfo: {
-              ...cfg.packageInfo,
-              entryPoint: toWorkspaceRelative(workspaceRoot, cfg.packageInfo.entryPoint),
-            },
-          }
-        : cfg,
+    Object.entries(config.shared).map(([name, { packageJson: _packageJson, ...pkg }]) => [
+      name,
+      {
+        ...pkg,
+        entryPoints: Object.fromEntries(
+          Object.entries(pkg.entryPoints).map(([specifier, entry]) => [
+            specifier,
+            entry.packageInfo
+              ? {
+                  ...entry,
+                  packageInfo: {
+                    ...entry.packageInfo,
+                    entryPoint: toWorkspaceRelative(workspaceRoot, entry.packageInfo.entryPoint),
+                  },
+                }
+              : entry,
+          ])
+        ),
+      },
     ])
   );
   const sharedMappings = Object.fromEntries(
@@ -334,7 +341,7 @@ function hashedConfig(
 
 function reportSharedBundleFailure(
   e: unknown,
-  sharedBundles: Record<string, NormalizedDependencyConfig>,
+  sharedBundles: Record<string, SharedEntry>,
   ignoreUnusedDeps: boolean
 ): void {
   logger.error('Error bundling shared npm package');
@@ -391,16 +398,13 @@ function deepFreeze<T>(value: T): T {
 // One of their entry points is published though nothing imports it, so one that imports an
 // uninstalled optional peer fails the bundle (core#195).
 function packagesPublishedUnreached(
-  sharedBundles: Record<string, NormalizedDependencyConfig>,
+  sharedBundles: Record<string, SharedEntry>,
   ignoreUnusedDeps: boolean
 ): string[] {
   const roots = Object.entries(sharedBundles)
     .filter(([, cfg]) => !cfg.packageInfo)
-    .filter(
-      ([key, cfg]) =>
-        cfg.prune === false || (!ignoreUnusedDeps && key !== inferPackageFromSecondary(key))
-    )
-    .map(([key]) => `'${inferPackageFromSecondary(key)}'`);
+    .filter(([key, cfg]) => cfg.prune === false || (!ignoreUnusedDeps && key !== cfg.packageName))
+    .map(([, cfg]) => `'${cfg.packageName}'`);
   return [...new Set(roots)];
 }
 
