@@ -92,7 +92,9 @@ See [Public API](docs/architecture/public-api.md).
 - `src/lib/config/with-native-federation.ts` - Configuration normalization
 - `src/lib/config/from-package-json.ts` - the `fromPackageJson()` builder
 - `src/lib/config/resolve-shared.ts` - Reads `shared` in normalize
-- `src/lib/config/remove-unused-deps.ts` - Prunes unused shared dependencies
+- `src/lib/config/package-secondaries.ts` - Lists a shared package's entry points by its `secondaries`
+- `src/lib/config/discovery/published-packages.ts` - What the walk publishes of each shared package
+- `src/lib/config/remove-unused-deps.ts` - `pruneMappings`, the mapping half of the 4.x prune
 - `src/lib/utils/package/` - Resolves a shared entry point to the file it bundles
 - `src/lib/domain/core/providers.contract.ts` - The navigator and analysis contracts
 - `src/lib/config/discovery/walk-imports.ts` - The walk over the navigator's imports
@@ -168,13 +170,15 @@ export default withNativeFederation({
 
 - **`requiredVersion: 'auto'`**: reads the version from the nearest `package.json`.
 - **`singleton`** / **`strictVersion`**: one instance of a dependency / throw on a version mismatch.
-- Config is per package: every field but `platform` and `includeSecondaries` comes from a shared
-  package's main entry, else its first listed entry point; an entry point set apart warns and
-  takes the package's values. Only `.package()` groups mappings
-  ([Shared packages](docs/architecture/shared-packages.md)).
-- **`includeSecondaries`**: `true`, `false` or `{ skip, resolveGlob, keepAll }`. On a shared package
-  `keepAll` keeps every secondary of a package something reaches; on a `sharedMappings` entry
-  `true` or `keepAll` exempts the mapping from pruning entirely.
+- Config is per package: a shared package is one key, and its entry points take its config. Only
+  `.package()` groups mappings ([Shared packages](docs/architecture/shared-packages.md)).
+- **`secondaries`**: `{ prune, glob, include, exclude }`, paths relative to the package (`'.'` is
+  the main entry). `prune: false` publishes every explicit `exports` entry of a package something
+  reaches; `glob` lists the files under its wildcard exports; `include` publishes a path nothing
+  reaches; `exclude` always wins. A reached entry point is published unless excluded. A `.patch`
+  merges it deeply. Any other key, `includeSecondaries` in any shape and a subpath key throw,
+  naming it. On a `sharedMappings`
+  entry `includeSecondaries` (`true` or `keepAll`) still exempts the mapping from pruning.
 - **`chunks`** / **`build`**: code splitting is a property of a bundle. On a shared package
   `chunks` only applies together with a `build`; `build: 'pool'` builds the packages of one `pool`
   label in one bundle, so unshared code they share is split out once. A mapping gets its own
@@ -182,8 +186,8 @@ export default withNativeFederation({
 - **`fromPackageJson(...)`** calls apply in the order written: `.only(names)` narrows, `.skip`
   removes, `.patch` merges field by field, `.override` starts the package over and adds it. The
   runtime packages are an implicit first `.skip`. A name in `.only`, `.patch` or `.override` that
-  matches no dependency of the source package.json files throws (`.skip` never). `.filter()`
-  throws, naming `.only`.
+  matches no dependency of the source package.json files throws (`.skip` never). A call names
+  whole packages: a subpath in it throws, naming `secondaries`. `.filter()` throws, naming `.only`.
 - **`mappingsFromWorkspace()`**: `.only(patterns)` narrows, and `.filter()` is the same method;
   calls of both union. `.patch()` emits first-match-wins entries.
 - **`custom`**: `fromPackageJson().custom({ name: { entryPoint, version } })` shares one file with

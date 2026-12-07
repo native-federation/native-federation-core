@@ -63,9 +63,9 @@
 
 - A broad external hides everything under it, including a shared package's entry points, so
   adapter externals should be exact or scoped.
-- A reached external subpath still counts as reaching its package. With `keepAll` on `@org/ds`,
-  an import of only the external `@org/ds/runtime` keeps every entry point of `@org/ds`
-  published, although nothing imports them.
+- A reached external subpath still counts as reaching its package. With
+  `secondaries: { prune: false }` on `@org/ds`, an import of only the external `@org/ds/runtime`
+  keeps every entry point of `@org/ds` published, although nothing imports them.
 
 Enforced by: `src/lib/utils/path-patterns.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/config/drop-external-declarations.spec.ts`, `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/core/characterisation.spec.ts`

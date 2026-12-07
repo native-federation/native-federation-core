@@ -20,6 +20,10 @@
   - a relative import (static, dynamic or a re-export) that names no published file, once a
     `?…` or `#…` suffix is stripped, fails a full build whatever `strictImports` says;
   - a script the check could not scan fails a full build whatever `strictImports` says.
+- An unresolved subpath of a shared package names why it is not published: the reason the walk
+  recorded on `FederationCache.unpublished` (`excluded`, `unexported`, `unresolved`) with the
+  first importer, else that nothing reached it, naming `secondaries.include` (see
+  [Shared packages](shared-packages.md)).
 - A watch rebuild only warns, for every kind and whatever `strictImports` says, so the dev loop
   keeps running. The first build of a watch session is a full build and fails like any other; so
   does the next full build.
@@ -76,7 +80,8 @@ Enforced by: `src/lib/core/output/validate-bare-imports.spec.ts`,
 Issues: core#30, core#168, core#172, core#186, vitejs/vite#21036
 History: core#168 checked, warns; `features.strictImports` fails → 5.0 unlisted chunks and
 unscannable files fail every full build → 5.0 a dangling relative import fails every full build →
-5.0 `strictImports` on by default and for full builds only; every rebuild warns
+5.0 `strictImports` on by default and for full builds only; every rebuild warns. An unpublished
+subpath named `keepAll` → 5.0 the reason the walk recorded, or `secondaries.include`
 Related: [Externals](externals.md), [Shared packages](shared-packages.md),
 [Shared mappings](shared-mappings.md), [Output files](output-files.md),
 [Mapping imports](mapping-imports.md)
