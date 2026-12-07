@@ -13,7 +13,8 @@
   `shareAll()`, `share()` and `.filter()` throw, naming their v5 form and the migration guide.
 - `fromPackageJson(cfg, projectPath)` takes one folder or several; a dependency takes its range
   from the first folder whose `package.json` declares it, with a warning when a later one declares
-  another. A hand-written map reads the `package.json` at the workspace root.
+  another. A listed folder without a `package.json` throws, naming the `projectPath` and the file.
+  A hand-written map reads the `package.json` at the workspace root.
 - Normalize records each shared package's own `package.json` once, as `packageJson` on the
   normalized package, looked up from the folder that declares it; its entry points share it. Every
   later reader (versions, the entry file, the import scan, the linked-dep watch set and the cache

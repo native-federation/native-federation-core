@@ -17,7 +17,7 @@ import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.
 
 // What normalize hands shareAllCore for one projectPath folder.
 const lookupAt = (repo: PackageJsonRepository, project: string): DependencyLookup => ({
-  sources: readDependencySources(repo, [project]),
+  sources: readDependencySources(repo, [{ projectPath: '.', folder: project }]),
   fallback: project,
 });
 

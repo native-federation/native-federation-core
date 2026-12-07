@@ -8,16 +8,25 @@ export interface DependencySource {
   packageJson: string;
 }
 
+export interface ProjectFolder {
+  projectPath: string;
+  folder: string;
+}
+
 // The `dependencies` of each folder's own package.json; the first folder declaring a name wins.
 export function readDependencySources(
   repo: PackageJsonRepository,
-  folders: readonly string[]
+  folders: readonly ProjectFolder[]
 ): Map<string, DependencySource> {
   const sources = new Map<string, DependencySource>();
-  for (const folder of folders) {
+  for (const { projectPath, folder } of folders) {
+    const packageJson = path.join(folder, 'package.json');
     const [own] = repo.getPackageJsonFiles(folder, folder);
-    if (!own) continue;
-    const packageJson = path.join(own.directory, 'package.json');
+    if (!own) {
+      throw new Error(
+        `fromPackageJson() reads projectPath '${projectPath}', and ${packageJson} does not exist.`
+      );
+    }
     const dependencies: Record<string, string> = own.content['dependencies'] ?? {};
     for (const [name, range] of Object.entries(dependencies)) {
       const first = sources.get(name);

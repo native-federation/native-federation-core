@@ -100,12 +100,13 @@ function readPackages(
   }
 
   const calls = replay(packages.ops);
-  const folders = packages.projectPaths.map(projectPath =>
-    toDiskCaseCore(io, path.resolve(workspaceRoot, projectPath))
-  );
+  const folders = packages.projectPaths.map(projectPath => ({
+    projectPath,
+    folder: toDiskCaseCore(io, path.resolve(workspaceRoot, projectPath)),
+  }));
   const lookup: DependencyLookup = {
     sources: readDependencySources(repo, folders),
-    fallback: path.dirname(findPackageJson(io, folders[0] ?? workspaceRoot)),
+    fallback: path.dirname(findPackageJson(io, folders[0]?.folder ?? workspaceRoot)),
   };
   return { record: shareAllCore(io, packages.base, calls, lookup, repo), lookup };
 }

@@ -133,6 +133,16 @@ describe('a recorded fromPackageJson() chain', () => {
         `${path.join(WS, 'libs/x/package.json')}; the first projectPath that declares it wins.`
     );
   });
+
+  // A typo in projectPath would otherwise share nothing, and the remote bundle its own copies.
+  it('throws for a projectPath folder without a package.json', () => {
+    const io = workspace({ 'package.json': { dependencies: { a: '^1.0.0' } } });
+
+    expect(() => resolveAt(io, { shared: fromPackageJson(AUTO, ['.', 'apps/shel']) })).toThrow(
+      `fromPackageJson() reads projectPath 'apps/shel', and ` +
+        `${path.join(WS, 'apps/shel/package.json')} does not exist.`
+    );
+  });
 });
 
 // F2(1): one package.json per package, resolved from the folder that declares it.
