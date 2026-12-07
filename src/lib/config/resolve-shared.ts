@@ -347,10 +347,8 @@ function normalizeShared(
   return shared;
 }
 
-// Secondaries inherit their package's config, so one setting is reported once per package.
-function warnIgnoredChunks(packageNames: string[], chunks: boolean): void {
-  if (packageNames.length === 0) return;
-  const packages = [...new Set(packageNames)];
+function warnIgnoredChunks(packages: string[], chunks: boolean): void {
+  if (packages.length === 0) return;
   logger.warn(
     `Shared packages ${listed(packages)} set chunks: ${!chunks}, but ` +
       `in the shared bundle they are built with the global chunks: ` +
