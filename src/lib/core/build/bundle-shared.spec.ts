@@ -1202,117 +1202,21 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
   });
 
-  // core#233: a configured packageInfo used to count as vendored when it had no version, which kept
-  // the installed version out of the key and the record. For a sub-path of an installed package
-  // (Angular's locales) that served a stale bundle after an upgrade, and the record carried the
-  // range's floor next to its root's installed version: two versions of one package in one remote,
-  // which the orchestrator answers by loading that remote's own copy of the whole package.
-  describe('record version of a configured packageInfo (core#233)', () => {
-    afterEach(() => vi.restoreAllMocks());
-
-    const configured = (packageInfo: { version?: string }, extra = {}) =>
-      fooWith({
-        version: '2.0.0',
-        packageInfo: { entryPoint: 'foo/locale.js', esm: true, ...packageInfo } as NonNullable<
-          NormalizedDependencyConfig['packageInfo']
-        >,
-        ...extra,
-      });
-
-    const buildWith = (
-      mem: ReturnType<typeof createMemoryIo>,
-      repo: PackageJsonRepository,
-      sharedBundles: Record<string, NormalizedDependencyConfig>
-    ) =>
-      bundleSharedCore(
-        { io: mem, repo, adapter: createFakeBuildAdapter({ io: mem }) },
-        sharedBundles,
-        makeConfig(),
-        makeFedOptions(),
-        [],
-        BUILD_OPTIONS
-      );
-
-    // The shape the Angular adapter produces: share() with a literal range and a packageInfo
-    // without a version, so share() sets no version of its own.
-    it('records the installed version for a packageInfo without one, on a build and on a hit', async () => {
-      const mem = createMemoryIo().setFile(ROOT_PKG, '{}').setFile('/ws/package.json', '{}');
-      const viaShare = fooWith({
-        packageInfo: { entryPoint: 'foo/locale.js', esm: true } as NonNullable<
-          NormalizedDependencyConfig['packageInfo']
-        >,
-      });
-
-      const fresh = await cachedBuild(mem, '2.3.4', viaShare);
-      const hit = await cachedBuild(mem, '2.3.4', viaShare);
-
-      expect(fresh.result.shared[0]).toMatchObject({ packageName: 'foo', version: '2.3.4' });
-      expect(hit.adapter.calls.setup).toHaveLength(0);
-      expect(hit.result.shared).toEqual(fresh.result.shared);
+  // core#233: a custom entry always carries its own version, so the installed one moves nothing.
+  describe('record version of a custom entry', () => {
+    const custom = fooWith({
+      version: '2.0.0',
+      packageInfo: { entryPoint: 'foo/locale.js', esm: true, version: '1.9.0' },
     });
 
-    it('rebuilds when the installed version moves', async () => {
+    it('keeps the packageInfo.version and ignores the installed one', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      await cachedBuild(mem, '2.3.4', configured({}));
-      const { adapter, result } = await cachedBuild(mem, '2.3.5', configured({}));
-
-      expect(adapter.calls.setup).toHaveLength(1);
-      expect(result.shared[0]).toMatchObject({ version: '2.3.5' });
-    });
-
-    // A production build renames entries after their content; a dev build keeps the version-based
-    // name, which used to hash the literal 'undefined' and so never moved with the installed bytes.
-    it('gives a dev entry a new file name when the installed version moves', async () => {
-      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-      const devBuild = (version: string) =>
-        bundleSharedCore(
-          { io: mem, repo: repoAtVersion(version), adapter: createFakeBuildAdapter({ io: mem }) },
-          configured({}),
-          makeConfig(),
-          makeFedOptions({ dev: true }),
-          [],
-          BUILD_OPTIONS
-        );
-
-      const before = await devBuild('2.3.4');
-      const after = await devBuild('2.3.5');
-
-      expect(after.shared[0]!.outFileName).not.toBe(before.shared[0]!.outFileName);
-    });
-
-    it('keeps a pinned packageInfo.version and ignores the installed one', async () => {
-      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-
-      await cachedBuild(mem, '2.3.4', configured({ version: '1.9.0' }));
-      const { adapter, result } = await cachedBuild(mem, '2.3.5', configured({ version: '1.9.0' }));
+      await cachedBuild(mem, '2.3.4', custom);
+      const { adapter, result } = await cachedBuild(mem, '2.3.5', custom);
 
       expect(adapter.calls.setup).toHaveLength(0);
       expect(result.shared[0]).toMatchObject({ version: '1.9.0' });
-    });
-
-    it('falls back to the declared version and warns when the package is not installed', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-
-      const result = await buildWith(mem, emptyRepo, configured({}, { packageJson: undefined }));
-
-      expect(result.shared[0]).toMatchObject({ version: '2.0.0' });
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('records 2.0.0'));
-    });
-
-    it('warns about a record without any version', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-
-      const result = await buildWith(
-        mem,
-        emptyRepo,
-        configured({}, { version: undefined, packageJson: undefined })
-      );
-
-      expect(result.shared[0]!.version).toBeUndefined();
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('records no version'));
     });
   });
 

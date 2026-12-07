@@ -103,7 +103,6 @@ export async function bundleSharedCore(
   const contentSignals = linkedContentSignals(sharedBundles, deps.io);
 
   const resolvedVersions = resolveSharedVersions(sharedBundles, deps.repo);
-  warnUnversionedPackageInfos(sharedBundles, resolvedVersions);
 
   const checksum = getChecksumCore(
     deps.io,
@@ -163,12 +162,7 @@ export async function bundleSharedCore(
 
   bundleCache.clear();
 
-  const packageInfos = sharedPackageInfos(
-    sharedBundles,
-    deps.repo,
-    buildOptions.platform,
-    resolvedVersions
-  );
+  const packageInfos = sharedPackageInfos(sharedBundles, deps.repo, buildOptions.platform);
 
   const configState = `BUNDLER_CHUNKS;${builderVersion};${JSON.stringify(hashedConfig(config, fedOptions.workspaceRoot))}`;
 
@@ -336,19 +330,6 @@ function hashedConfig(
     ])
   );
   return { ...config, shared, sharedMappings, exposes };
-}
-
-function warnUnversionedPackageInfos(
-  sharedBundles: Record<string, NormalizedDependencyConfig>,
-  resolvedVersions: Record<string, string>
-): void {
-  for (const [key, cfg] of Object.entries(sharedBundles)) {
-    if (!cfg.packageInfo || resolvedVersions[key]) continue;
-    logger.warn(
-      `Shared '${key}' names its file, and its package has no version: ` +
-        `remoteEntry.json records ${cfg.version ?? 'no version'}. Set version on the package.`
-    );
-  }
 }
 
 function reportSharedBundleFailure(

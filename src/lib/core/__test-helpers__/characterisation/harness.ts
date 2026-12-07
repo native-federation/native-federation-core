@@ -12,11 +12,7 @@ import { withNativeFederation } from '../../../config/with-native-federation.js'
 import { getBareImports } from '../../build/get-bare-imports.js';
 import { planSharedBundles } from '../../build/shared-bundle-plan.js';
 import { planMappingBundles } from '../../build/mapping-bundle-plan.js';
-import {
-  buildResult,
-  resolveSharedVersions,
-  sharedPackageInfos,
-} from '../../build/shared-record.js';
+import { buildResult, sharedPackageInfos } from '../../build/shared-record.js';
 import { sharedBundleExternals } from '../../build/default-external-list.js';
 import { mappingRecord } from '../../build/mapping-record.js';
 import { createMemoryIo } from '../../../utils/io/__test-helpers__/memory-io.js';
@@ -145,8 +141,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   const records: SharedInfo[] = [];
 
   for (const plan of planSharedBundles(config, bareImports)) {
-    const versions = resolveSharedVersions(plan.entries, repo);
-    const infos = sharedPackageInfos(plan.entries, repo, plan.platform, versions);
+    const infos = sharedPackageInfos(plan.entries, repo, plan.platform);
     buildResult(infos, plan.entries, []).forEach((record, i) => {
       records.push(record);
       projection.shared[record.packageName] = {

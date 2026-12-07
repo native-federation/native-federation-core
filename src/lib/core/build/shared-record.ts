@@ -14,7 +14,7 @@ export function resolveSharedVersions(
 ): Record<string, string> {
   const resolvedVersions = installedVersions(sharedBundles, repo);
   for (const [key, cfg] of Object.entries(sharedBundles)) {
-    if (cfg.packageInfo?.version) resolvedVersions[key] = cfg.packageInfo.version;
+    if (cfg.packageInfo) resolvedVersions[key] = cfg.packageInfo.version;
   }
   return resolvedVersions;
 }
@@ -22,8 +22,7 @@ export function resolveSharedVersions(
 export function sharedPackageInfos(
   sharedBundles: Record<string, NormalizedDependencyConfig>,
   repo: PackageJsonRepository,
-  platform: 'browser' | 'node',
-  resolvedVersions: Record<string, string>
+  platform: 'browser' | 'node'
 ): PackageInfo[] {
   const inferredPackageInfos = Object.keys(sharedBundles)
     .filter(packageName => !sharedBundles[packageName]?.packageInfo)
@@ -37,8 +36,6 @@ export function sharedPackageInfos(
     .map(packageName => ({
       packageName,
       ...sharedBundles[packageName]?.packageInfo,
-      // getChecksumCore falls back to the declared version the same way, so a hit replays this.
-      version: resolvedVersions[packageName] || sharedBundles[packageName]?.version,
     })) as PackageInfo[];
 
   return [...inferredPackageInfos, ...configuredPackageInfos];

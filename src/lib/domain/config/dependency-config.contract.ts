@@ -53,7 +53,7 @@ export interface CustomDependencyConfig extends Omit<
 
 // A shared key's config before normalize: a custom entry names its file.
 export type SharedEntryConfig = DependencyConfig & {
-  packageInfo?: { entryPoint: string; version?: string; esm?: boolean };
+  packageInfo?: { entryPoint: string; version: string; esm?: boolean };
   prune?: false;
 };
 
