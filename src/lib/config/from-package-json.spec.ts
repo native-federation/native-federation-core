@@ -27,11 +27,11 @@ describe('fromPackageJson()', () => {
     expect(JSON.parse(JSON.stringify(shared))).toEqual(shared);
   });
 
-  it('defaults to strict singletons built per package, read from the default folder', () => {
+  it('defaults to strict singletons built per package, read from the workspace root', () => {
     expect(fromPackageJson().get().packages).toEqual({
       base: { singleton: true, strictVersion: true, requiredVersion: 'auto', build: 'package' },
       ops: [],
-      projectPaths: [],
+      projectPaths: ['.'],
     });
   });
 

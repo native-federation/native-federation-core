@@ -14,8 +14,9 @@
   core does not check it, so `<cacheRoot>/<name>` must not be a source folder. An adapter keeps its
   own caches in a folder it names outside `<cacheRoot>/<name>`, keyed by what changes their format.
 - No switch turns the cache off. A wrong cache is fixed by deleting the cache folder.
-- The key covers everything that changes the bytes: the shared packages and their resolved
-  versions, the core version, the relevant config and flags, and an identity the adapter declares
+- The key covers everything that changes the bytes: the shared packages, their resolved
+  versions and the `package.json` each is read from (workspace-relative, so one workspace at two
+  paths shares a key), the core version, the relevant config and flags, and an identity the adapter declares
   (`sharedCacheKey`, which `setBuildAdapter` requires).
   Every feature flag joins it but a check-only one (`strictImports`), which only decides whether
   a finished build throws. Chunk names that differ from the defaults (a custom import prefix) join
@@ -65,7 +66,6 @@
   is unique is documented, not checked.
 - The cache is per project, so apps in one monorepo that share the same packages each keep and
   copy their own identical bundles.
-- The public `getChecksum` cannot express a custom import prefix.
 - The `cacheRoot` guard corrects letter case but compares a symlinked `cacheRoot` as spelled, so
   a link to the workspace root or above passes it.
 
@@ -77,6 +77,7 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 Issues: core#103, core#113, core#152, core#154, core#179, core#190
 History: folder named after `projectName` or `name`, `'shell'` when both are empty, cache off with
 `cacheExternalArtifacts: false` → 5.0 folder named after `name` only, a missing `name` throws, no
-switch → 5.0 core creates the cache, the adapter passes `cacheRoot`
+switch → 5.0 core creates the cache, the adapter passes `cacheRoot` → 5.0 each package's
+`package.json` joins the key, and leaves the config state the dev file names hash
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

@@ -368,32 +368,6 @@ describe('normalizeFederationOptionsCore', () => {
     expect(result.options.workspaceRoot).toBe(root);
   });
 
-  // core#251: a relative packageJson read against cwd would seed the shared-dep lookups elsewhere.
-  it('resolves a relative packageJson against the workspace root', async () => {
-    const io = createMemoryIo().setFile(CONFIG_PATH, '');
-
-    const result = await normalizeFederationOptionsCore(
-      { io, loadConfig: vi.fn(async () => makeConfig()) },
-      { ...baseOptions, packageJson: 'apps/shell/package.json', cacheRoot }
-    );
-
-    expect(result.options.packageJson).toBe(
-      path.join(path.resolve('/ws'), 'apps/shell/package.json')
-    );
-  });
-
-  it('keeps an absolute packageJson outside the workspace root', async () => {
-    const io = createMemoryIo().setFile(CONFIG_PATH, '');
-    const outside = path.resolve('/other/package.json');
-
-    const result = await normalizeFederationOptionsCore(
-      { io, loadConfig: vi.fn(async () => makeConfig()) },
-      { ...baseOptions, packageJson: outside, cacheRoot }
-    );
-
-    expect(result.options.packageJson).toBe(outside);
-  });
-
   describe('shared', () => {
     const WS = path.resolve('/ws');
     const AUTO = { singleton: true, strictVersion: true, requiredVersion: 'auto' } as const;
@@ -425,7 +399,10 @@ describe('normalizeFederationOptionsCore', () => {
         makeConfig({ shared: fromPackageJson(AUTO, 'apps/shell').get() })
       );
 
-      expect(shared['rxjs']).toMatchObject({ requiredVersion: '^7.0.0' });
+      expect(shared['rxjs']).toMatchObject({
+        requiredVersion: '^7.0.0',
+        packageJson: path.join(WS, 'node_modules/rxjs/package.json'),
+      });
     });
 
     it('reads an absolute projectPath outside the workspace root', async () => {
@@ -440,7 +417,10 @@ describe('normalizeFederationOptionsCore', () => {
 
       const shared = await sharedOf(io, makeConfig({ shared: fromPackageJson(AUTO, other).get() }));
 
-      expect(shared['rxjs']).toMatchObject({ requiredVersion: '~7.5.0' });
+      expect(shared['rxjs']).toMatchObject({
+        requiredVersion: '~7.5.0',
+        packageJson: path.join(other, 'node_modules/rxjs/package.json'),
+      });
     });
 
     // Several remotes built in one process: nothing is read while a config evaluates, so nothing
@@ -824,26 +804,31 @@ describe('normalizeFederationOptionsCore', () => {
     expect(result.options.workspaceRoot).toBe(ON_DISK);
   });
 
-  // packageJson seeds folderOf() in resolve-shared-dirs and bundle-shared, so leaving it
-  // mis-cased would keep the linked-dep watch set and the shared-bundle content signals on
-  // the spelling the corrected workspaceRoot just moved away from.
-  it('resolves the supplied packageJson to its on-disk spelling', async () => {
+  // The recorded package.json seeds the linked-dep watch set and the shared-bundle content
+  // signals, so it must carry the spelling the corrected workspaceRoot moved to.
+  it('records a package.json in its on-disk spelling', async () => {
     const io = createMemoryIo()
       .setDiskCase(MIS_CASED, ON_DISK)
-      .setDiskCase(path.join(MIS_CASED, 'package.json'), path.join(ON_DISK, 'package.json'))
-      .setFile(path.join(ON_DISK, 'federation.config.js'), '');
+      .setFile(path.join(ON_DISK, 'federation.config.js'), '')
+      .setFile(
+        path.join(ON_DISK, 'package.json'),
+        JSON.stringify({ dependencies: { a: '^1.0.0' } })
+      )
+      .setFile(path.join(ON_DISK, 'node_modules/a/package.json'), '{"version":"1.0.0"}');
 
     const result = await normalizeFederationOptionsCore(
-      { io, loadConfig: loaderFor(makeConfig()) },
       {
-        ...baseOptions,
-        workspaceRoot: MIS_CASED,
-        packageJson: path.join(MIS_CASED, 'package.json'),
-        cacheRoot,
-      }
+        io,
+        loadConfig: loaderFor(
+          makeConfig({ shared: fromPackageJson({ requiredVersion: '^1.0.0' }).get() })
+        ),
+      },
+      { ...baseOptions, workspaceRoot: MIS_CASED, cacheRoot }
     );
 
-    expect(result.options.packageJson).toBe(path.join(ON_DISK, 'package.json'));
+    expect(result.config.shared['a']?.packageJson).toBe(
+      path.join(ON_DISK, 'node_modules/a/package.json')
+    );
   });
 
   // resolveGlob is a guess, so it drops non-barrel matches before they can be published.

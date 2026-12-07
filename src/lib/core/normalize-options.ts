@@ -96,15 +96,12 @@ export async function normalizeFederationOptionsCore(
 
 interface RunPaths {
   workspaceRoot: string;
-  packageJson: string | undefined;
   tsConfig: string | null;
   fullConfigPath: string;
 }
 
 function resolveRunPaths(io: FileReaderPort, options: NFAdapterOptions): RunPaths {
   const workspaceRoot = toDiskCaseCore(io, path.resolve(options.workspaceRoot));
-  const packageJson =
-    options.packageJson && toDiskCaseCore(io, path.resolve(workspaceRoot, options.packageJson));
   const tsConfig = options.tsConfig
     ? resolveTsConfigCore(io, workspaceRoot, options.tsConfig)
     : null;
@@ -114,7 +111,7 @@ function resolveRunPaths(io: FileReaderPort, options: NFAdapterOptions): RunPath
   if (!io.exists(fullConfigPath)) {
     throw new Error('Expected ' + fullConfigPath);
   }
-  return { workspaceRoot, packageJson, tsConfig, fullConfigPath };
+  return { workspaceRoot, tsConfig, fullConfigPath };
 }
 
 async function loadDeclaredConfig(
@@ -171,13 +168,12 @@ function createProviderOpener(
 function selectShared(
   deps: NormalizeFederationDeps,
   declared: DeclaredFederationConfig,
-  { workspaceRoot, packageJson }: RunPaths
+  { workspaceRoot }: RunPaths
 ): NormalizedSharedDependenciesConfig {
   return resolveSharedConfig(
     { io: deps.io, repo: deps.repo ?? createPackageJsonRepository(deps.io) },
     declared,
-    workspaceRoot,
-    packageJson
+    workspaceRoot
   );
 }
 
@@ -203,7 +199,7 @@ async function selectMappings(
 function createNormalizedOptions(
   io: FileReaderPort,
   options: NFAdapterOptions,
-  { workspaceRoot, packageJson, tsConfig }: RunPaths,
+  { workspaceRoot, tsConfig }: RunPaths,
   config: UnresolvedFederationConfig,
   cacheFolder: string
 ): NormalizedFederationOptions {
@@ -216,7 +212,6 @@ function createNormalizedOptions(
   return {
     ...rest,
     workspaceRoot,
-    ...(packageJson && { packageJson }),
     ...(tsConfig && { tsConfig }),
     entryPoints: options.entryPoints ?? Object.values(config.exposes ?? {}).map(e => e.file),
     federationCache,

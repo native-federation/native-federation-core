@@ -16,7 +16,7 @@ import type { PreparedSkipList, SkipList } from '../domain/config/skip-list.cont
 import { DEFAULT_SKIP_LIST, isInSkipList } from './default-skip-list.js';
 import { fromPackageJson } from './from-package-json.js';
 import { readDependencySources } from './dependency-sources.js';
-import { shareAllCore, type DependencyLookup, type SharedPatch } from './share-utils.js';
+import { folderOf, shareAllCore, type DependencyLookup, type SharedPatch } from './share-utils.js';
 import { findPackageJson } from './project-paths.js';
 import { MIGRATION_GUIDE } from './migration-guide.js';
 import { alignToPackages, warnIgnoredPackageConfig } from './package-config.js';
@@ -39,15 +39,14 @@ type SharedFields = Pick<DeclaredFederationConfig, 'shared' | 'skip' | 'chunks' 
 export function resolveSharedConfig(
   deps: ResolveSharedDeps,
   declared: SharedFields,
-  workspaceRoot: string,
-  packageJson?: string
+  workspaceRoot: string
 ): NormalizedSharedDependenciesConfig {
   const shared = declared.shared ?? defaultShared();
   assertSharedShape(shared);
 
-  const defaultFolder = packageJson ? path.dirname(packageJson) : workspaceRoot;
-  const record = readPackages(deps, shared.packages ?? {}, workspaceRoot, defaultFolder);
-  return normalizeShared(record, declared.skip, declared.chunks, declared.platform);
+  const { record, lookup } = readPackages(deps, shared.packages ?? {}, workspaceRoot);
+  const normalized = normalizeShared(record, declared.skip, declared.chunks, declared.platform);
+  return withPackageJsons(normalized, lookup, deps.repo);
 }
 
 const defaultShared = (): SharedDependenciesConfig =>
@@ -90,27 +89,25 @@ function assertSharedShape(shared: SharedDependenciesConfig): void {
 const isRecorded = (packages: PackagesConfig): packages is RecordedPackages =>
   Array.isArray(packages['ops']);
 
-// A chain without a projectPath reads `defaultFolder`.
+// A hand-written map declares its packages at the workspace root.
 function readPackages(
   { io, repo }: ResolveSharedDeps,
   packages: PackagesConfig,
-  workspaceRoot: string,
-  defaultFolder: string
-): Record<string, DependencyConfig> {
-  if (!isRecorded(packages)) return packages;
+  workspaceRoot: string
+): { record: Record<string, DependencyConfig>; lookup: DependencyLookup } {
+  if (!isRecorded(packages)) {
+    return { record: packages, lookup: { sources: new Map(), fallback: workspaceRoot } };
+  }
 
   const calls = replay(packages.ops);
-  const folders =
-    packages.projectPaths.length > 0
-      ? packages.projectPaths.map(projectPath =>
-          toDiskCaseCore(io, path.resolve(workspaceRoot, projectPath))
-        )
-      : [defaultFolder];
+  const folders = packages.projectPaths.map(projectPath =>
+    toDiskCaseCore(io, path.resolve(workspaceRoot, projectPath))
+  );
   const lookup: DependencyLookup = {
     sources: readDependencySources(repo, folders),
-    fallback: path.dirname(findPackageJson(io, folders[0]!)),
+    fallback: path.dirname(findPackageJson(io, folders[0] ?? workspaceRoot)),
   };
-  return shareAllCore(io, packages.base, calls, lookup, repo);
+  return { record: shareAllCore(io, packages.base, calls, lookup, repo), lookup };
 }
 
 // The calls as 4.x applied them: `.only` calls union, and an override replaces a package outright.
@@ -143,6 +140,28 @@ function replay(ops: readonly PackagesOp[]) {
     }
   }
   return { skipList, overrides, patches, ...(only.length > 0 && { filter: only }) };
+}
+
+// Each package's own package.json, looked up once from the folder that declares it.
+function withPackageJsons(
+  shared: NormalizedSharedDependenciesConfig,
+  lookup: DependencyLookup,
+  repo: PackageJsonRepository
+): NormalizedSharedDependenciesConfig {
+  const byPackage = new Map<string, string | null>();
+  const packageJsonOf = (name: string) => {
+    if (!byPackage.has(name)) {
+      byPackage.set(name, repo.findDepPackageJson(name, folderOf(lookup, name)));
+    }
+    return byPackage.get(name);
+  };
+
+  return Object.fromEntries(
+    Object.entries(shared).map(([key, cfg]) => {
+      const packageJson = packageJsonOf(inferPackageFromSecondary(key));
+      return [key, packageJson ? { ...cfg, packageJson } : cfg];
+    })
+  );
 }
 
 function normalizeShared(

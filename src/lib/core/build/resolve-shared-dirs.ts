@@ -1,10 +1,8 @@
 import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { NormalizedDependencyConfig } from '../../domain/config/dependency-config.contract.js';
 import type { FileReaderPort, StatInfo } from '../../domain/utils/io-port.contract.js';
-import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import { sharedPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { isOutsideNodeModules, isUnderDir, toPosix } from '../../utils/path-patterns.js';
 import { mappingEntries } from '../../config/mapping-utils.js';
 
@@ -15,20 +13,14 @@ interface SharedEntry {
   isLinkedCheckout: boolean;
 }
 
-const folderOf = (fedOptions: NormalizedFederationOptions): string =>
-  fedOptions.packageJson ? path.dirname(fedOptions.packageJson) : fedOptions.workspaceRoot;
-
 function resolveEntries(
-  keys: readonly string[],
-  folder: string,
-  io: FileReaderPort,
-  repo: PackageJsonRepository
+  shared: Record<string, NormalizedDependencyConfig>,
+  io: FileReaderPort
 ): SharedEntry[] {
   const out: SharedEntry[] = [];
-  for (const key of keys) {
-    const pkgJsonPath = repo.findDepPackageJson(key, folder);
-    if (!pkgJsonPath) continue;
-    const pkgDir = path.dirname(pkgJsonPath);
+  for (const [key, { packageJson }] of Object.entries(shared)) {
+    if (!packageJson) continue;
+    const pkgDir = path.dirname(packageJson);
     const realDir = toPosix(io.realpath(pkgDir));
     out.push({
       key,
@@ -44,30 +36,23 @@ function resolveEntries(
  *  file-mapping agree on one identity for symlinked (npm-linked) deps. */
 export function resolveSharedPackageDirs(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
-  io: FileReaderPort = nodeIo,
-  repo: PackageJsonRepository = sharedPackageJsonRepository
+  io: FileReaderPort = nodeIo
 ): Map<string, string> {
-  const entries = resolveEntries(Object.keys(config.shared), folderOf(fedOptions), io, repo);
+  const entries = resolveEntries(config.shared, io);
   return new Map(entries.map(e => [e.key, e.realDir]));
 }
 
 /** Realpath'd dirs of symlinked shared packages — the bounded watch set.
  *  Deduped, since secondaries share a package dir. The adapter decides whether to watch them. */
-export function linkedSharedDirs(
-  config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions
-): string[] {
-  return linkedSharedDirsCore(config, fedOptions, nodeIo, sharedPackageJsonRepository);
+export function linkedSharedDirs(config: NormalizedFederationConfig): string[] {
+  return linkedSharedDirsCore(config, nodeIo);
 }
 
 export function linkedSharedDirsCore(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
-  io: FileReaderPort,
-  repo: PackageJsonRepository
+  io: FileReaderPort
 ): string[] {
-  const entries = resolveEntries(Object.keys(config.shared), folderOf(fedOptions), io, repo);
+  const entries = resolveEntries(config.shared, io);
   return [...new Set(entries.filter(e => e.isLinkedCheckout).map(e => e.realDir))];
 }
 
@@ -124,15 +109,13 @@ function maxMtime(io: FileReaderPort, dir: string): number {
  *  Not gated on whether the adapter watches linked deps: that decides whether an edit is
  *  noticed live, never whether the next build is correct. */
 export function linkedContentSignals(
-  keys: string[],
-  folder: string,
-  io: FileReaderPort = nodeIo,
-  repo: PackageJsonRepository = sharedPackageJsonRepository
+  shared: Record<string, NormalizedDependencyConfig>,
+  io: FileReaderPort = nodeIo
 ): Record<string, string> {
   const signals: Record<string, string> = {};
   // Secondaries resolve to one dir and each walk is a full recursive stat, so do it once.
   const byDir = new Map<string, string>();
-  for (const entry of resolveEntries(keys, folder, io, repo)) {
+  for (const entry of resolveEntries(shared, io)) {
     if (!entry.isLinkedCheckout) continue;
     let signal = byDir.get(entry.realDir);
     if (signal === undefined) {

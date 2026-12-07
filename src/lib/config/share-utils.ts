@@ -26,7 +26,7 @@ export interface DependencyLookup {
   fallback: string;
 }
 
-const folderOf = ({ sources, fallback }: DependencyLookup, key: string): string => {
+export const folderOf = ({ sources, fallback }: DependencyLookup, key: string): string => {
   const source = sources.get(getPkgFolder(key));
   return source ? path.dirname(source.packageJson) : fallback;
 };

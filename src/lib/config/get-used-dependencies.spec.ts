@@ -205,14 +205,14 @@ describe('getUsedDependenciesFactoryCore', () => {
   it.each([
     [
       'a node package',
-      { pkg: { platform: 'node' as const } },
+      { pkg: { platform: 'node' as const, packageJson: '/ws/node_modules/pkg/package.json' } },
       undefined,
       'node-only',
       'browser-only',
     ],
     [
       'a browser package',
-      { pkg: { platform: 'browser' as const } },
+      { pkg: { platform: 'browser' as const, packageJson: '/ws/node_modules/pkg/package.json' } },
       'node' as const,
       'browser-only',
       'node-only',
@@ -280,7 +280,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       sharedMappings: {},
-      shared: { srv: { platform: 'node' } },
+      shared: { srv: { platform: 'node', packageJson: '/ws/node_modules/srv/package.json' } },
       platform: 'node',
     });
 
@@ -382,7 +382,8 @@ describe('getUsedDependenciesFactoryCore', () => {
     const storeDeps = (name: string, version = '1.0.0') =>
       `/ws/node_modules/.pnpm/${name}@${version}/node_modules`;
 
-    // The app's code imports `a` only.
+    // The app's code imports `a` only. A shared package opens at the root's install, which is
+    // where normalize records it for a package the root declares.
     function scan(io: MemoryIo, shared: string[] = []): string[] {
       io.setFile('/ws/package.json', JSON.stringify({ name: 'app' }));
       io.setFile('/ws/src/main.ts', '');
@@ -401,7 +402,12 @@ describe('getUsedDependenciesFactoryCore', () => {
         []
       )({
         sharedMappings: {},
-        shared: Object.fromEntries(shared.map(name => [name, { platform: 'browser' as const }])),
+        shared: Object.fromEntries(
+          shared.map(name => [
+            name,
+            { platform: 'browser' as const, packageJson: `/ws/node_modules/${name}/package.json` },
+          ])
+        ),
       });
       return [...used.external].sort();
     }
@@ -477,8 +483,8 @@ describe('getUsedDependenciesFactoryCore', () => {
     });
 
     // The root has its own hoisted `c`, and `a` has its own `c` installed next to it. A shared `c`
-    // is bundled once from the workspace root, so the root's copy is what `a` loads at runtime.
-    it("scans the workspace root's install of a shared package, not the importer's", () => {
+    // is bundled once from its recorded package.json, so that copy is what `a` loads at runtime.
+    it("scans the recorded install of a shared package, not the importer's", () => {
       const io = createMemoryIo();
       setPackage(io, store('a'), ['c']);
       setPackage(io, '/ws/node_modules/c', ['x'], '1.0.0');
@@ -502,7 +508,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     });
 
     // `a`'s own `c` blocks its root entry, but a shared `c` is never looked up from `a`.
-    it("scans the workspace root's install of a shared package the importer's install does not export", () => {
+    it("scans the recorded install of a shared package the importer's install does not export", () => {
       const io = createMemoryIo();
       setPackage(io, store('a'), ['c']);
       setPackage(io, '/ws/node_modules/c', ['x'], '1.0.0');

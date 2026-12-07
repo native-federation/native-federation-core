@@ -23,8 +23,7 @@ export const fromPackageJson = (
   recording({
     base: baseCfg,
     ops: [],
-    // None: the folder of the adapter's packageJson option, else the workspace root.
-    projectPaths: projectPath === undefined ? [] : [projectPath].flat(),
+    projectPaths: projectPath === undefined ? ['.'] : [projectPath].flat(),
   });
 
 // Every call returns a new builder, so two chains from one base never see each other's calls.

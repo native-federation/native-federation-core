@@ -2,15 +2,19 @@ import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import {
   getPackageInfo,
-  getVersionMaps,
   findDepPackageJson,
   installedVersions,
 } from './package-info.js';
 import { createPackageJsonRepository } from '../io/package-json-repository.js';
+import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { createMemoryIo } from '../io/__test-helpers__/memory-io.js';
 import { logger } from '../logger.js';
 
 const WS = path.resolve('/ws');
+
+// Normalize records each package's own package.json; these rows look it up the same way.
+const own = (repo: PackageJsonRepository, name: string) =>
+  repo.findDepPackageJson(name, WS) ?? undefined;
 
 const seededRepo = () => {
   const io = createMemoryIo()
@@ -24,12 +28,8 @@ const seededRepo = () => {
 
 describe('package-info facade (with injected repository)', () => {
   it('getPackageInfo resolves an installed dependency', () => {
-    const info = getPackageInfo('react', WS, seededRepo(), 'browser');
+    const info = getPackageInfo('react', own(seededRepo(), 'react'), seededRepo(), 'browser');
     expect(info).toMatchObject({ packageName: 'react', version: '18.0.0', esm: true });
-  });
-
-  it('getVersionMaps reads the dependency versions', () => {
-    expect(getVersionMaps(WS, WS, seededRepo())).toEqual([{ react: '18.0.0' }]);
   });
 
   it('findDepPackageJson locates the dependency package.json', () => {
@@ -39,11 +39,13 @@ describe('package-info facade (with injected repository)', () => {
   });
 
   it('does not leak state across calls using independent repositories', () => {
-    expect(getPackageInfo('react', WS, seededRepo(), 'browser')).not.toBeNull();
+    expect(
+      getPackageInfo('react', own(seededRepo(), 'react'), seededRepo(), 'browser')
+    ).not.toBeNull();
     // A fresh, empty repository must not see anything from the previous call.
     const empty = createPackageJsonRepository(createMemoryIo());
     vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    expect(getPackageInfo('react', WS, empty, 'browser')).toBeNull();
+    expect(getPackageInfo('react', own(empty, 'react'), empty, 'browser')).toBeNull();
     vi.restoreAllMocks();
   });
 
@@ -51,7 +53,7 @@ describe('package-info facade (with injected repository)', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const empty = createPackageJsonRepository(createMemoryIo());
 
-    expect(getPackageInfo('react', WS, empty, 'browser')).toBeNull();
+    expect(getPackageInfo('react', own(empty, 'react'), empty, 'browser')).toBeNull();
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('No meta data found'));
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('federation.config.js'));
@@ -72,7 +74,7 @@ describe('package-info facade (with injected repository)', () => {
       );
     const repo = createPackageJsonRepository(io);
 
-    expect(getPackageInfo('lib', WS, repo, 'browser')).toBeNull();
+    expect(getPackageInfo('lib', own(repo, 'lib'), repo, 'browser')).toBeNull();
 
     expect(warn).toHaveBeenCalledWith(
       'No meta data found for shared lib lib: its package.json exports blocks this entry point'
@@ -82,38 +84,6 @@ describe('package-info facade (with injected repository)', () => {
       'Skip it in your federation.config.js, or remove it from shared'
     );
     expect(warn).toHaveBeenCalledTimes(2);
-    warn.mockRestore();
-  });
-
-  // The production repository lists only the workspace root here, so the loop sees one folder
-  // today; this pins what a second folder would get: the first folder's "not exported" ends the
-  // search, as a resolved entry does.
-  it('stops at the first package.json folder whose package blocks the entry point', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const first = path.join(WS, 'first');
-    const second = path.join(WS, 'second');
-    const io = createMemoryIo()
-      .setFile(
-        path.join(first, 'node_modules/lib/package.json'),
-        JSON.stringify({ version: '1.0.0', exports: { '.': null } })
-      )
-      .setFile(
-        path.join(second, 'node_modules/lib/package.json'),
-        JSON.stringify({ version: '2.0.0', exports: { '.': './index.js' } })
-      );
-    const base = createPackageJsonRepository(io);
-    const repo = {
-      ...base,
-      getPackageJsonFiles: () => [
-        { content: {}, directory: first },
-        { content: {}, directory: second },
-      ],
-    };
-
-    expect(getPackageInfo('lib', WS, repo, 'browser')).toBeNull();
-    expect(warn).toHaveBeenCalledWith(
-      'No meta data found for shared lib lib: its package.json exports blocks this entry point'
-    );
     warn.mockRestore();
   });
 
@@ -130,14 +100,20 @@ describe('package-info facade (with injected repository)', () => {
     const repo = createPackageJsonRepository(io);
     const lib = path.join(WS, 'node_modules/lib');
 
-    expect(getPackageInfo('lib', WS, repo, 'node')?.entryPoint).toBe(path.join(lib, 'server.js'));
-    expect(getPackageInfo('lib', WS, repo, 'browser')?.entryPoint).toBe(
+    expect(getPackageInfo('lib', own(repo, 'lib'), repo, 'node')?.entryPoint).toBe(
+      path.join(lib, 'server.js')
+    );
+    expect(getPackageInfo('lib', own(repo, 'lib'), repo, 'browser')?.entryPoint).toBe(
       path.join(lib, 'client.js')
     );
   });
 });
 
 describe('installedVersions', () => {
+  // A secondary records its package root's package.json, as normalize does.
+  const at = (repo: PackageJsonRepository, ...names: string[]) =>
+    Object.fromEntries(names.map(name => [name, { packageJson: own(repo, name) }]));
+
   const versionsIo = () =>
     createMemoryIo()
       .setFile(path.join(WS, 'package.json'), JSON.stringify({ dependencies: {} }))
@@ -159,7 +135,7 @@ describe('installedVersions', () => {
   it('resolves each key to the installed version of its package root', () => {
     const repo = createPackageJsonRepository(versionsIo());
 
-    expect(installedVersions(['@scope/lib', '@scope/lib/testing', 'react'], WS, repo)).toEqual({
+    expect(installedVersions(at(repo, '@scope/lib', '@scope/lib/testing', 'react'), repo)).toEqual({
       '@scope/lib': '2.5.0',
       '@scope/lib/testing': '2.5.0',
       react: '18.0.0',
@@ -169,15 +145,15 @@ describe('installedVersions', () => {
   it('agrees with the version PackageInfo records, which is what the cache metadata stores', () => {
     const repo = createPackageJsonRepository(versionsIo());
 
-    expect(installedVersions(['@scope/lib'], WS, repo)['@scope/lib']).toBe(
-      getPackageInfo('@scope/lib', WS, repo, 'browser')?.version
+    expect(installedVersions(at(repo, '@scope/lib'), repo)['@scope/lib']).toBe(
+      getPackageInfo('@scope/lib', own(repo, '@scope/lib'), repo, 'browser')?.version
     );
   });
 
-  it('maps an unresolvable package to an empty string', () => {
+  it('maps a package without a package.json to an empty string', () => {
     const repo = createPackageJsonRepository(versionsIo());
 
-    expect(installedVersions(['not-installed'], WS, repo)).toEqual({ 'not-installed': '' });
+    expect(installedVersions({ 'not-installed': {} }, repo)).toEqual({ 'not-installed': '' });
   });
 
   it('maps a package.json without a version to an empty string', () => {
@@ -186,22 +162,22 @@ describe('installedVersions', () => {
       JSON.stringify({ module: './index.mjs' })
     );
 
-    expect(installedVersions(['no-version'], WS, createPackageJsonRepository(io))).toEqual({
+    const repo = createPackageJsonRepository(io);
+    expect(installedVersions(at(repo, 'no-version'), repo)).toEqual({
       'no-version': '',
     });
   });
 
-  it('resolves once per package root, not once per key', () => {
+  it('reads each package.json once, not once per key', () => {
     const base = createPackageJsonRepository(versionsIo());
-    const findDep = vi.fn(base.findDepPackageJson);
-    const repo = { ...base, findDepPackageJson: findDep };
+    const readJson = vi.fn(base.readJson);
+    const repo = { ...base, readJson };
 
     installedVersions(
-      ['@scope/lib', '@scope/lib/testing', '@scope/lib/rxjs-interop', 'react'],
-      WS,
+      at(base, '@scope/lib', '@scope/lib/testing', '@scope/lib/rxjs-interop', 'react'),
       repo
     );
 
-    expect(findDep).toHaveBeenCalledTimes(2);
+    expect(readJson).toHaveBeenCalledTimes(2);
   });
 });

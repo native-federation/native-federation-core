@@ -117,8 +117,6 @@
   process. Sequential builds call `init` again.
 - That an adapter's options type holds rather than extends `NFAdapterOptions` is guidance; nothing
   enforces it.
-- The deprecated `packageJson` run option still chooses which package.json the config's
-  `fromPackageJson` reads by default, so it competes with `projectPath` until it is removed.
 - Core checks the adapter's obligations only where it reads the output, not at compile time.
 - A plain-JS adapter that still reads a removed `NFBundleOptions` field (`hash` among them) gets
   `undefined`; only the types catch it. One that still reads `external` would inline every
@@ -141,6 +139,7 @@ History: `FederationOptions`, a positional cache and `NFAdapterInput`, `init` re
 → 5.0 one `NFAdapterOptions` object, `init` resolving to the builder → 5.0 `NFBundleOptions`,
 `cacheRoot` instead of a cache object, core passes the mapping resolver → 5.0 `build` returns
 `NFBundleResult`, each output's `kind` and `entry`, and `inputs` → 5.0 `hash` removed; core
-names chunks and production entries
+names chunks and production entries → 5.0 the `packageJson` run option removed: a config
+passes `projectPath` to `fromPackageJson()`, else the workspace root's `package.json` is read
 Related: [Externals](externals.md), [Output files](output-files.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md), [Mapping imports](mapping-imports.md)

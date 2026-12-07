@@ -1,25 +1,25 @@
 import { logger } from '../logger.js';
-import { normalize } from '../normalize.js';
-import { getPkgFolder, sharedPackageJsonRepository } from '../io/package-json-repository.js';
+import { sharedPackageJsonRepository } from '../io/package-json-repository.js';
 import type {
   PackageInfo,
   PackageJsonRepository,
-  VersionMap,
 } from '../../domain/utils/package-json.contract.js';
-import { resolvePackageInfo } from './entry-point-resolver.js';
-import { NOT_EXPORTED, type NotExported } from './exports-resolver.js';
-import { getVersionMaps as getVersionMapsFromRepo } from './version-maps.js';
+import { resolveInstalledPackageInfo } from './entry-point-resolver.js';
+import { NOT_EXPORTED } from './exports-resolver.js';
 
 export { sharedPackageJsonRepository } from '../io/package-json-repository.js';
-export type { PackageInfo, VersionMap } from '../../domain/utils/package-json.contract.js';
+export type { PackageInfo } from '../../domain/utils/package-json.contract.js';
 
+// `packageJson` is the package's own, as normalize recorded it; absent when it is not installed.
 export function getPackageInfo(
   packageName: string,
-  workspaceRoot: string,
+  packageJson: string | undefined,
   repo: PackageJsonRepository,
   platform: 'browser' | 'node'
 ): PackageInfo | null {
-  const info = resolveFromRoots(packageName, workspaceRoot, repo, platform);
+  const info = packageJson
+    ? resolveInstalledPackageInfo(repo, packageName, packageJson, platform)
+    : null;
   if (info && info !== NOT_EXPORTED) return info;
 
   if (info === NOT_EXPORTED) {
@@ -37,57 +37,23 @@ export function getPackageInfo(
   return null;
 }
 
-function resolveFromRoots(
-  packageName: string,
-  workspaceRoot: string,
-  repo: PackageJsonRepository,
-  platform: 'browser' | 'node'
-): PackageInfo | NotExported | null {
-  workspaceRoot = normalize(workspaceRoot, true);
-
-  for (const info of repo.getPackageJsonFiles(workspaceRoot, workspaceRoot)) {
-    const cand = resolvePackageInfo(repo, packageName, info.directory, platform);
-    if (cand) {
-      return cand;
-    }
-  }
-
-  return null;
-}
-
-// One lookup per package root: a secondary gets its root's version (see
+// One read per package.json: a secondary gets its root's version (see
 // docs/architecture/package-resolution.md#reading-the-package); '' when not installed.
 export function installedVersions(
-  packageNames: string[],
-  workspaceRoot: string,
+  shared: Record<string, { packageJson?: string }>,
   repo: PackageJsonRepository = sharedPackageJsonRepository
 ): Record<string, string> {
-  workspaceRoot = normalize(workspaceRoot, true);
-
-  const byRoot = new Map<string, string>();
+  const byFile = new Map<string, string>();
   const result: Record<string, string> = {};
 
-  for (const packageName of packageNames) {
-    const root = getPkgFolder(packageName);
-
-    if (!byRoot.has(root)) {
-      const pkgJsonPath = repo.findDepPackageJson(root, workspaceRoot);
-      const version = pkgJsonPath ? (repo.readJson(pkgJsonPath)['version'] as string) : '';
-      byRoot.set(root, version ?? '');
+  for (const [packageName, { packageJson }] of Object.entries(shared)) {
+    if (packageJson && !byFile.has(packageJson)) {
+      byFile.set(packageJson, (repo.readJson(packageJson)['version'] as string | undefined) ?? '');
     }
-
-    result[packageName] = byRoot.get(root)!;
+    result[packageName] = packageJson ? byFile.get(packageJson)! : '';
   }
 
   return result;
-}
-
-export function getVersionMaps(
-  project: string,
-  workspace: string,
-  repo: PackageJsonRepository = sharedPackageJsonRepository
-): VersionMap[] {
-  return getVersionMapsFromRepo(repo, project, workspace);
 }
 
 export function findDepPackageJson(

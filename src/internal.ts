@@ -17,7 +17,7 @@ export {
   writeImportMap,
 } from './lib/core/output/write-import-map.js';
 
-export { getDefaultCachePath, getChecksum } from './lib/core/cache/cache-persistence.js';
+export { getDefaultCachePath } from './lib/core/cache/cache-persistence.js';
 export { collectOutputFiles } from './lib/core/cache/federation-cache.js';
 
 export type {

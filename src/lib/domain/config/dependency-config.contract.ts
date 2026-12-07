@@ -46,6 +46,8 @@ export interface NormalizedDependencyConfig {
   chunks?: boolean;
   platform: 'browser' | 'node';
   build: 'default' | 'separate' | 'package' | 'pool';
+  // The package's own package.json, absolute; absent when it is not installed.
+  packageJson?: string;
   packageInfo?: {
     entryPoint: string;
     version: string;

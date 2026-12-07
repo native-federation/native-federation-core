@@ -99,22 +99,14 @@ export async function bundleSharedCore(
   const builderPackageJson = readBuilderPackageJson(deps.io, fileURLToPath(import.meta.url));
   const builderVersion = parseBuilderVersion(builderPackageJson);
 
-  const folder = fedOptions.packageJson
-    ? path.dirname(fedOptions.packageJson)
-    : fedOptions.workspaceRoot;
+  const contentSignals = linkedContentSignals(sharedBundles, deps.io);
 
-  const contentSignals = linkedContentSignals(
-    Object.keys(sharedBundles),
-    folder,
-    deps.io,
-    deps.repo
-  );
-
-  const resolvedVersions = resolveSharedVersions(sharedBundles, folder, deps.repo);
+  const resolvedVersions = resolveSharedVersions(sharedBundles, deps.repo);
   warnUnversionedPackageInfos(sharedBundles, resolvedVersions);
 
   const checksum = getChecksumCore(
     deps.io,
+    fedOptions.workspaceRoot,
     sharedBundles,
     config.chunkNames,
     fedOptions.dev ? '1' : '0',
@@ -146,7 +138,7 @@ export async function bundleSharedCore(
     staleCacheReason(
       cacheMetadata,
       builtBareImports,
-      () => dependencyClosureCore(deps.io, Object.keys(sharedBundles), folder, deps.repo),
+      () => dependencyClosureCore(deps.io, sharedBundles, deps.repo),
       !!deps.adapter.cacheData
     );
   if (stale) {
@@ -172,13 +164,12 @@ export async function bundleSharedCore(
 
   const packageInfos = sharedPackageInfos(
     sharedBundles,
-    folder,
     deps.repo,
     buildOptions.platform,
     resolvedVersions
   );
 
-  const configState = `BUNDLER_CHUNKS;${builderVersion};${JSON.stringify(config)}`;
+  const configState = `BUNDLER_CHUNKS;${builderVersion};${JSON.stringify(withoutPackageJsons(config))}`;
 
   const entryPoints: EntryPoint[] = packageInfos.map(pi => {
     const encName = pi.packageName.replace(/[^A-Za-z0-9]/g, '_');
@@ -297,6 +288,14 @@ export async function bundleSharedCore(
     outputFiles: toOutputFiles(persistedFiles, buildOptions.platform),
     adapterData,
   };
+}
+
+// An absolute path would make the names machine-specific; the checksum keys it relative instead.
+function withoutPackageJsons(config: NormalizedFederationConfig): NormalizedFederationConfig {
+  const shared = Object.fromEntries(
+    Object.entries(config.shared).map(([key, { packageJson: _packageJson, ...cfg }]) => [key, cfg])
+  );
+  return { ...config, shared };
 }
 
 function warnUnversionedPackageInfos(

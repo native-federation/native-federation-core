@@ -135,6 +135,56 @@ describe('a recorded fromPackageJson() chain', () => {
   });
 });
 
+// F2(1): one package.json per package, resolved from the folder that declares it.
+describe("each package's package.json", () => {
+  it('is the install nearest the declaring folder, shared by its secondaries', () => {
+    const io = workspace({
+      'package.json': { dependencies: {} },
+      'apps/shell/package.json': { dependencies: { rxjs: '^7.0.0' } },
+      'node_modules/rxjs/package.json': { version: '7.8.1' },
+      'apps/shell/node_modules/rxjs/package.json': { version: '7.5.0' },
+    });
+
+    const shared = resolveAt(io, {
+      shared: fromPackageJson(AUTO, 'apps/shell').override({ 'rxjs/operators': { ...AUTO } }),
+    });
+
+    const own = path.join(WS, 'apps/shell/node_modules/rxjs/package.json');
+    expect([shared['rxjs']?.packageJson, shared['rxjs/operators']?.packageJson]).toEqual([
+      own,
+      own,
+    ]);
+  });
+
+  // Every other path normalize reads is in its on-disk spelling; this one must agree with them.
+  it('reads an absolute projectPath in its on-disk spelling', () => {
+    const misCased = path.resolve('/drive/app');
+    const onDisk = path.resolve('/DRIVE/app');
+    const io = createMemoryIo()
+      .setDiskCase(misCased, onDisk)
+      .setFile(path.join(onDisk, 'package.json'), JSON.stringify({ dependencies: { a: '1' } }))
+      .setFile(path.join(onDisk, 'node_modules/a/package.json'), '{"version":"1.0.0"}');
+
+    const shared = resolveAt(io, {
+      shared: fromPackageJson(AUTO, [misCased, 'x', '..'].join(path.sep)),
+    });
+
+    expect(shared['a']?.packageJson).toBe(path.join(onDisk, 'node_modules/a/package.json'));
+  });
+
+  it('is read from the workspace root for a hand-written map', () => {
+    const io = workspace({ 'node_modules/rxjs/package.json': { version: '7.8.1' } });
+
+    expect(resolveAt(io, { shared: { packages: { rxjs: {} } } })['rxjs']?.packageJson).toBe(
+      path.join(WS, 'node_modules/rxjs/package.json')
+    );
+  });
+
+  it('is absent for a declared package that is not installed', () => {
+    expect(resolved({ shared: { ghost: {} } })['ghost']).not.toHaveProperty('packageJson');
+  });
+});
+
 describe('normalizing shared', () => {
   it('normalizes shared externals with sensible defaults', () => {
     const result = resolved({ shared: { react: {} } });

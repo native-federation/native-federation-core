@@ -25,7 +25,7 @@ import {
 } from './__test-helpers__/characterisation/intended-diffs.js';
 import { densifyExternals } from './output/densify-externals.js';
 import { DEFAULT_SKIP_LIST } from '../config/default-skip-list.js';
-import { fromPackageJson, shareAll } from '../config/from-package-json.js';
+import { fromPackageJson } from '../config/from-package-json.js';
 import { mappingsFromWorkspace } from '../config/mapping-utils.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 
@@ -678,41 +678,49 @@ describe('characterisation: config forms', () => {
     config: () => ({
       name: 'shell',
       exposes: { './Main': './apps/shell/src/main.ts' },
-      shared: shareAll(AUTO),
+      shared: fromPackageJson(AUTO, 'apps/shell'),
     }),
     scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
-    options: { packageJson: 'apps/shell/package.json' },
   }));
 
   // M6: the app folder has its own rxjs, which imports `b`; the root's imports `a`.
-  snapshotRow('M6', "a package installed in the app folder too: the walk opens the root's", () => ({
-    files: {
-      ...app({ rxjs: '^7.0.0' }),
-      'apps/shell/package.json': JSON.stringify({
-        name: 'shell-app',
-        version: '1.0.0',
-        dependencies: { rxjs: '~7.5.0', a: '^1.0.0', b: '^1.0.0' },
-      }),
-      'apps/shell/src/main.ts': '',
-      ...installed('rxjs', '7.8.1', {}, { 'index.js': "import 'a';" }),
-      ...installed(
-        'rxjs',
-        '7.5.0',
-        {},
-        { 'index.js': "import 'b';" },
-        'apps/shell/node_modules/rxjs'
-      ),
-      ...installed('a', '1.0.0'),
-      ...installed('b', '1.0.0'),
-    },
-    config: () => ({
-      name: 'shell',
-      exposes: { './Main': './apps/shell/src/main.ts' },
-      shared: shareAll(AUTO),
-    }),
-    scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
-    options: { packageJson: 'apps/shell/package.json' },
-  }));
+  intended('D43', 'M6, the walk opens a declared package where its version is read', async () => {
+    const projection = projected(
+      await characterise({
+        files: {
+          ...app({ rxjs: '^7.0.0' }),
+          'apps/shell/package.json': JSON.stringify({
+            name: 'shell-app',
+            version: '1.0.0',
+            dependencies: { rxjs: '~7.5.0', a: '^1.0.0', b: '^1.0.0' },
+          }),
+          'apps/shell/src/main.ts': '',
+          ...installed('rxjs', '7.8.1', {}, { 'index.js': "import 'a';" }),
+          ...installed(
+            'rxjs',
+            '7.5.0',
+            {},
+            { 'index.js': "import 'b';" },
+            'apps/shell/node_modules/rxjs'
+          ),
+          ...installed('a', '1.0.0'),
+          ...installed('b', '1.0.0'),
+        },
+        config: () => ({
+          name: 'shell',
+          exposes: { './Main': './apps/shell/src/main.ts' },
+          shared: fromPackageJson(AUTO, 'apps/shell'),
+        }),
+        scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
+      })
+    );
+
+    expect(projection.shared['rxjs']).toMatchObject({
+      version: '7.5.0',
+      entry: 'apps/shell/node_modules/rxjs/index.js',
+    });
+    expect(Object.keys(projection.shared).sort()).toEqual(['b', 'rxjs']);
+  });
 
   // Which package's chunks setting a pool takes depends on the order of the shared keys.
   snapshotRow(

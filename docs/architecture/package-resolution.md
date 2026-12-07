@@ -17,11 +17,12 @@ listed under [Differences from Node](#differences-from-node).
 
 ### Reading the package
 
-- For a shared bundle, core looks for the package from one folder: the workspace root, or the
-  folder of `fedOptions.packageJson` when it is set (`bundleSharedCore`). `getPackageJsonFiles`
-  lists that folder only when it holds a `package.json`; without one, nothing resolves. From
-  there `findDepPackageJson` walks up through the `node_modules` folders to the package's own
-  `package.json`. The scan picks the install it reads as
+- Normalize looks for a shared package once, from the folder of the `package.json` that declares
+  it (a `projectPath` of `fromPackageJson()`, or the workspace root for a hand-written map):
+  `findDepPackageJson` walks up through the `node_modules` folders to the package's own
+  `package.json`, which normalize records as the package's `packageJson`. The shared bundle, the
+  version, the linked-dep checks and the cache key read that file; a package without one is not
+  resolved. The scan picks the install it reads as
   [Which install the unused-dependency scan reads](#which-install-the-unused-dependency-scan-reads)
   describes.
 - `version` comes from the package root's `package.json`. Without one, the package is not
@@ -137,10 +138,11 @@ package the app imports, and of every package those import, so a shared package 
 through another package is kept. `findInstalledPackage` picks the install it reads:
 
 - A package a workspace file imports is looked up from the workspace root.
-- A specifier that is a key of `shared` is looked up from the workspace root, whoever imports it.
-  That is the copy `bundleSharedCore` builds and every importer loads at runtime. The match is by
-  exact specifier: a secondary entry point that is not itself a key, such as `rxjs/operators` with
-  `includeSecondaries: false`, counts as not shared.
+- A specifier that is a key of `shared` is opened at the `package.json` normalize recorded for it,
+  whoever imports it. That is the copy `bundleSharedCore` builds and every importer loads at
+  runtime; a key that recorded none is not scanned. The match is by exact specifier: a secondary
+  entry point that is not itself a key, such as `rxjs/operators` with `includeSecondaries: false`,
+  counts as not shared.
 - Any other specifier, imported by another package, is looked up from the importer's
   directory first, walking up through each parent's `node_modules` as Node does
   ([Node: loading from node_modules folders][node-modules-lookup]; [spec][node-algo]
@@ -284,34 +286,27 @@ Each line is a place where core deliberately does not do what Node does.
   a package it does not declare that the workspace installs, and the bundler, which resolves it
   through its own search paths, still finds it. For an importer inside the workspace the root is an
   ancestor, so the fallback reads nothing Node would not.
-- **Shared packages ignore the importer.** A key of `shared` is read from the workspace root, also
-  when the importer has its own install, which Node would load. In the browser every importer gets
-  the one shared bundle through the import map, whoever imports it ([HTML: import
-  maps][html-import-maps]), and `bundleSharedCore` builds that bundle from the workspace root.
+- **Shared packages ignore the importer.** A key of `shared` is read from its recorded
+  `package.json`, also when the importer has its own install, which Node would load. In the browser
+  every importer gets the one shared bundle through the import map, whoever imports it ([HTML:
+  import maps][html-import-maps]), and `bundleSharedCore` builds that bundle from the same file.
 
 ### Other limits
 
-- The search over package roots ends at the first folder that gives an answer. A package that
-  blocks an entry point in that folder hides a later folder whose package exports it. The
-  production repository lists one folder, the workspace root or the folder of
-  `fedOptions.packageJson`, and only when it holds a `package.json`.
-- The scan does not follow a custom `packageJson` folder. `bundleSharedCore` looks up shared
-  packages from the folder of `fedOptions.packageJson` when it is set, while the scan looks them up,
-  and the packages workspace files import, from the workspace root. When the two folders see
-  different installs, the scan reads another copy than the bundle holds.
-- A shared package that is not installed at the workspace root, only below another package, is
-  found by nothing: the scan, which looks it up from the root, skips it, and the shared bundle
-  warns that it has no metadata for it.
+- A shared package that is not installed in a `node_modules` folder above the folder that declares
+  it, only below another package, records no `package.json`: the scan skips it, and the shared
+  bundle warns that it has no metadata for it.
 
 Enforced by: `src/lib/utils/package/exports-resolver.spec.ts`,
 `src/lib/utils/package/entry-point-resolver.spec.ts`, `src/lib/utils/package/package-info.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/core/build/bundle-shared.spec.ts`,
-`src/lib/config/resolve-shared.spec.ts`, `src/lib/core/characterisation.spec.ts` (D25)
+`src/lib/config/resolve-shared.spec.ts`, `src/lib/core/characterisation.spec.ts` (D25, D43)
 Issues: core#263, core#264
 History: first matching key in listed order, no platform condition, `null` falling back to `main`
 → core#264 Node's key order and target rules, a condition per platform; every package the scan
 follows looked up from the workspace root → core#265 looked up from its importer, a key of `shared`
-from the workspace root; an ESM condition first, then `default`, then the first other key, no
+from the workspace root, while the shared bundle read the folder of `fedOptions.packageJson` (D43)
+→ 5.0 one `package.json` per shared package, recorded in normalize, read by both; an ESM condition first, then `default`, then the first other key, no
 `browser` field → 5.0 conditions in the package's order against a set per platform with the
 es-years, a string `browser` field on a browser entry
 Related: [Shared packages](shared-packages.md), [Published imports](published-imports.md)

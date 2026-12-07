@@ -5,12 +5,12 @@
 ## Rules
 
 - What a build writes and reads is resolved against `workspaceRoot`: the output path (which may
-  also be absolute), exposed entry points, the `packageJson` option, the `package.json` files
-  `shared` reads, the tsconfig used for shared mappings, and the scan for unused dependencies.
+  also be absolute), exposed entry points, the `package.json` files `shared` reads, the tsconfig
+  used for shared mappings, and the scan for unused dependencies.
 - Core reads nothing while a config evaluates: `fromPackageJson()` records its `projectPath`
   values as data, and normalize resolves each against `workspaceRoot` when the build starts. They
   become absolute, so the dependency lookups that start there walk their real parent folders.
-  Without one, the folder of the `packageJson` option is read, else `workspaceRoot`.
+  Without one, the `package.json` at `workspaceRoot` is read.
 - A config-time helper that must read a file anchors to the config file (`import.meta.dirname`, or
   Node resolution from `import.meta.url`), never to the working directory or hidden state.
 - A relative `workspaceRoot` is resolved against the working directory once, during normalization.
@@ -51,6 +51,6 @@ above either base throws → 5.0 one lookup order, nearest `workspaceRoot` first
 without either; `tsConfig` against `workspaceRoot` only, a missing one fails the build (D20);
 a process-global config context (workspace root, `packageJson`) that `share()`, `shareAll()` and
 `inferProjectPath` read while a config evaluated, queued so parallel loads did not see each other's
-→ 5.0 normalize reads every `projectPath` when the build starts; the context and `inferProjectPath`
-are gone
+→ 5.0 normalize reads every `projectPath` when the build starts; the context, `inferProjectPath`
+and the `packageJson` run option are gone
 Related: [Shared mappings](shared-mappings.md)

@@ -335,41 +335,6 @@ exports[`characterisation: config forms > C11: two packages of one pool disagree
 }
 `;
 
-exports[`characterisation: config forms > M6: a package installed in the app folder too: the walk opens the root's 1`] = `
-{
-  "bundles": {
-    "browser-shared": {
-      "chunks": true,
-      "externals": [
-        "a",
-        "rxjs",
-      ],
-      "platform": "browser",
-    },
-  },
-  "mappings": {},
-  "shared": {
-    "a": {
-      "bundle": "browser-shared",
-      "entry": "node_modules/a/index.js",
-      "requiredVersion": "^1.0.0",
-      "singleton": true,
-      "strictVersion": true,
-      "version": "1.0.0",
-    },
-    "rxjs": {
-      "bundle": "browser-shared",
-      "entry": "apps/shell/node_modules/rxjs/index.js",
-      "requiredVersion": "~7.5.0",
-      "singleton": true,
-      "strictVersion": true,
-      "version": "7.5.0",
-    },
-  },
-  "warnings": [],
-}
-`;
-
 exports[`characterisation: entry points scanned > C9: exposes only 1`] = `
 {
   "bundles": {

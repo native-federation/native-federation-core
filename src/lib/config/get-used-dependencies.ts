@@ -30,7 +30,7 @@ type UsedDependenciesConfig = {
   name?: string;
   exposes?: Record<string, ExposeEntry>;
   sharedMappings: ImportToPath;
-  shared?: Record<string, { platform: 'browser' | 'node' }>;
+  shared?: Record<string, SharedPackage>;
   platform?: 'browser' | 'node';
 };
 
@@ -108,6 +108,11 @@ function resolveEntryPoint(
   return resolved;
 }
 
+interface SharedPackage {
+  platform: 'browser' | 'node';
+  packageJson?: string;
+}
+
 interface PendingPackage {
   name: string;
   importer?: string;
@@ -117,7 +122,7 @@ function addTransientDeps(
   packages: Set<string>,
   workspaceRoot: string,
   deps: UsedDependenciesDeps,
-  shared: Record<string, { platform: 'browser' | 'node' }>,
+  shared: Record<string, SharedPackage>,
   configPlatform: 'browser' | 'node',
   externals: readonly string[]
 ) {
@@ -133,13 +138,9 @@ function addTransientDeps(
 
     // see docs/architecture/package-resolution.md#which-install-the-unused-dependency-scan-reads
     const sharedConfig = shared[name];
-    const found = findInstalledPackage(
-      name,
-      sharedConfig ? undefined : importer,
-      workspaceRoot,
-      sharedConfig?.platform ?? configPlatform,
-      deps
-    );
+    const found = sharedConfig
+      ? openPackage(name, sharedConfig.packageJson ?? null, sharedConfig.platform, deps)
+      : findInstalledPackage(name, importer, workspaceRoot, configPlatform, deps);
     if (!found) continue;
 
     const entryFile = resolveModuleFile(deps.io, found.info.entryPoint);
@@ -167,13 +168,23 @@ function findInstalledPackage(
   const root = normalize(workspaceRoot, true);
   for (const from of importer ? [importer, root] : [root]) {
     const pkgJsonPath = deps.repo.findDepPackageJson(name, from);
-    if (!pkgJsonPath) continue;
-    const info = resolveInstalledPackageInfo(deps.repo, name, pkgJsonPath, platform);
     // The first install the importer sees decides, also when it resolves nothing.
-    if (!info || info === NOT_EXPORTED) return null;
-    return { info, directory: deps.io.realpath(path.dirname(pkgJsonPath)) };
+    if (pkgJsonPath) return openPackage(name, pkgJsonPath, platform, deps);
   }
   return null;
+}
+
+// A declared package opens at the package.json normalize recorded for it.
+function openPackage(
+  name: string,
+  pkgJsonPath: string | null,
+  platform: 'browser' | 'node',
+  deps: UsedDependenciesDeps
+): { info: PackageInfo; directory: string } | null {
+  if (!pkgJsonPath) return null;
+  const info = resolveInstalledPackageInfo(deps.repo, name, pkgJsonPath, platform);
+  if (!info || info === NOT_EXPORTED) return null;
+  return { info, directory: deps.io.realpath(path.dirname(pkgJsonPath)) };
 }
 
 // A file matches one specifier: of two keys on one target the later wins.

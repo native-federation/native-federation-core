@@ -10,9 +10,13 @@
   a builder and reads nothing; normalize reads the `package.json` files when the build starts,
   applying the recorded calls as 4.x did. A package map directly in `shared`, a `fromPackageJson()`
   result nested in `packages`, a recorded call core does not know and `custom` entries throw.
-- `fromPackageJson(cfg, projectPath)` takes one folder or several, by default the folder of the
-  adapter's `packageJson` option, else the workspace root; a dependency takes its range from the
-  first folder whose `package.json` declares it, with a warning when a later one declares another.
+- `fromPackageJson(cfg, projectPath)` takes one folder or several; a dependency takes its range
+  from the first folder whose `package.json` declares it, with a warning when a later one declares
+  another. A hand-written map reads the `package.json` at the workspace root.
+- Normalize records each shared package's own `package.json` once, as `packageJson` on the
+  normalized package, looked up from the folder that declares it; its entry points share it. Every
+  later reader (versions, the entry file, the import scan, the linked-dep watch set and the cache
+  key) reads that file. A declared package that is not installed records none.
 - A shared package is published as one unit, not entry point by entry point: one `shared` record
   in `remoteEntry.json` (`$version: 'v5'`), with each entry point's file under `entries`. Shared
   mappings are published the same way. The record lists in `chunks` every chunk its entry points
@@ -145,7 +149,7 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/share-utils.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D4, D27, D39, D41, D42)
+`src/lib/core/characterisation.spec.ts` (D4, D27, D39, D41, D42, D43)
 Issues: core#104, core#120, core#169, core#233, core#234
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
@@ -153,7 +157,9 @@ an entry point set apart warns instead of splitting the record. Import scan: ada
 only without exposes, type imports counted → 5.0 exposes and `entryPoints` together, value imports
 only → 5.0 the walk stops at externals; a shared key an external matches is dropped with a
 warning. Declaration: `shareAll()`/`share()`/`fromPackageJson().get()` read package.json files while
-the config evaluated, through a process-global config context, several spreads unioning (D27)
-→ 5.0 `shared` is plain data read at build start, several folders in one `fromPackageJson()` call
+the config evaluated, through a process-global config context, several spreads unioning (D27); the
+scan opened a shared package from the workspace root while its version and entry came from the
+adapter's `packageJson` folder (D43) → 5.0 `shared` is plain data read at build start, one
+`package.json` per package recorded in normalize, several folders in one `fromPackageJson()` call
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)

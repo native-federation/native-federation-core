@@ -141,13 +141,12 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   const { config, options } = normalized;
 
   const bareImports = getBareImports(config);
-  const folder = options.packageJson ? path.dirname(options.packageJson) : options.workspaceRoot;
   const projection: Projection = { shared: {}, mappings: {}, bundles: {}, warnings };
   const records: SharedInfo[] = [];
 
   for (const plan of planSharedBundles(config, bareImports)) {
-    const versions = resolveSharedVersions(plan.entries, folder, repo);
-    const infos = sharedPackageInfos(plan.entries, folder, repo, plan.platform, versions);
+    const versions = resolveSharedVersions(plan.entries, repo);
+    const infos = sharedPackageInfos(plan.entries, repo, plan.platform, versions);
     buildResult(infos, plan.entries, []).forEach((record, i) => {
       records.push(record);
       projection.shared[record.packageName] = {

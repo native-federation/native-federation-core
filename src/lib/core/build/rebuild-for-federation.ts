@@ -11,8 +11,6 @@ import { affectedSharedKeys, resolveSharedPackageDirs } from './resolve-shared-d
 import { cacheEntryCore } from '../cache/cache-persistence.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import type { IoPort } from '../../domain/utils/io-port.contract.js';
-import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
-import { sharedPackageJsonRepository } from '../../utils/package/package-info.js';
 
 export async function rebuildForFederation(
   config: NormalizedFederationConfig,
@@ -52,8 +50,7 @@ export async function rebuildAffectedShared(
   bareImports: string[],
   modifiedFiles: string[],
   signal?: AbortSignal,
-  io: IoPort = nodeIo,
-  repo: PackageJsonRepository = sharedPackageJsonRepository
+  io: IoPort = nodeIo
 ): Promise<void> {
   const federationCache = fedOptions.federationCache;
   // The last run did not complete, so it is re-run whatever changed since.
@@ -63,7 +60,7 @@ export async function rebuildAffectedShared(
   const plans = planSharedBundles(config, bareImports);
   if (plans.length === 0) return;
 
-  const dirs = resolveSharedPackageDirs(config, fedOptions, io, repo);
+  const dirs = resolveSharedPackageDirs(config, io);
   const affected = affectedSharedKeys(modifiedFiles, dirs, io);
   const affectedPlans = plans.filter(p => p.keys.some(k => affected.has(k)));
   if (affectedPlans.length === 0 && !incomplete) return;

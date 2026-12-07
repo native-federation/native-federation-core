@@ -11,8 +11,6 @@ export interface PartialPackageJson {
   browser?: string | Record<string, string | false>;
 }
 
-export type VersionMap = Record<string, string>;
-
 export type PackageJsonInfo = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   content: any;

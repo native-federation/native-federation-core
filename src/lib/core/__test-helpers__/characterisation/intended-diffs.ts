@@ -132,6 +132,10 @@ export const INTENDED_DIFFS = {
     was: "the shared config messages say 'Shared external(s)' (with-native-federation.ts normalizeShared, warnIgnoredChunks)",
     rows: ['R10'],
   },
+  D43: {
+    was: "a declared package's version and entry were read from the adapter's `packageJson` folder, while the walk opened the install the workspace root sees (bundle-shared.ts, get-used-dependencies.ts findInstalledPackage); each package now has one package.json, resolved in normalize",
+    rows: ['M6'],
+  },
 } satisfies Record<string, IntendedDiff>;
 
 export type IntendedDiffId = keyof typeof INTENDED_DIFFS;
