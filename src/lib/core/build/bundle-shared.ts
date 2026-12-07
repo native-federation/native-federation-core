@@ -321,8 +321,8 @@ function warnUnversionedPackageInfos(
   for (const [key, cfg] of Object.entries(sharedBundles)) {
     if (!cfg.packageInfo || resolvedVersions[key]) continue;
     logger.warn(
-      `Shared '${key}' has a packageInfo without a version and its package is not installed: ` +
-        `remoteEntry.json records ${cfg.version ?? 'no version'}. Set packageInfo.version.`
+      `Shared '${key}' is an entry point core found by glob, and its package has no version: ` +
+        `remoteEntry.json records ${cfg.version ?? 'no version'}. Set version on the package.`
     );
   }
 }
