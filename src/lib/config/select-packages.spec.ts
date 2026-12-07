@@ -158,8 +158,7 @@ describe('the name check', () => {
   ])('throws for a name %s gives that matches no dependency', (where, op) => {
     expect(run(op)).toThrow(
       `${where} names '${where === '.patch()' ? 'ghost/*' : 'ghost'}', which the dependencies ` +
-        'of /ws/package.json do not declare. Add it to the dependencies of a projectPath ' +
-        'package.json, or fix the name.'
+        'of /ws/package.json do not declare. Add it to those dependencies, or fix the name.'
     );
   });
 

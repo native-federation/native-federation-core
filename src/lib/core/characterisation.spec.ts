@@ -1059,7 +1059,7 @@ describe('characterisation: selection calls', () => {
     expect(outcome).toMatchObject({
       throws:
         ".patch() names 'ghost', which the dependencies of <ws>/package.json do not declare. " +
-        'Add it to the dependencies of a projectPath package.json, or fix the name.',
+        'Add it to those dependencies, or fix the name.',
     });
   });
 

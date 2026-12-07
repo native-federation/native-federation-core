@@ -41,7 +41,7 @@ export interface CustomDependencyConfig extends Omit<
   prune?: boolean;
 }
 
-// What the pipeline carries before normalize: a custom entry or a globbed secondary names its file.
+// A shared key's config before normalize: a custom entry or a globbed secondary names its file.
 export type SharedEntryConfig = DependencyConfig & {
   packageInfo?: { entryPoint: string; version?: string; esm?: boolean };
   prune?: false;

@@ -34,11 +34,14 @@ export function publishedRequiredVersion(
   return flooredTilde(installed);
 }
 
-// A floored range never admits a prerelease, so one keeps its tag.
-export const flooredTilde = (version: string): string =>
-  semver.prerelease(version)
-    ? `~${version}`
-    : `~${semver.major(version)}.${semver.minor(version)}.0`;
+// A floored range never admits a prerelease, so one keeps its tag. A non-version passes through.
+export function flooredTilde(version: string): string {
+  const valid = semver.valid(version);
+  if (!valid) return version;
+  return semver.prerelease(valid)
+    ? `~${valid}`
+    : `~${semver.major(valid)}.${semver.minor(valid)}.0`;
+}
 
 export function applyAutoRequiredOptions(
   baseVersion: string,

@@ -1,10 +1,10 @@
 import * as path from 'path';
-import semver from 'semver';
 import type {
   CustomDependencyConfig,
   SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
 import { matchesName } from '../utils/path-patterns.js';
+import { quotedList } from '../utils/format-list.js';
 import { withPackageDefaults } from './select-packages.js';
 import { flooredTilde } from './version-lookup.js';
 
@@ -35,7 +35,7 @@ export function customEntries(
       const { entryPoint, version, esm, prune, ...rest } = cfg;
       const entry: SharedEntryConfig = {
         ...withPackageDefaults(rest),
-        requiredVersion: tildeOn(version),
+        requiredVersion: flooredTilde(version),
         version,
         packageInfo: { entryPoint: path.resolve(workspaceRoot, entryPoint), version, esm: !!esm },
         ...(prune === false && { prune }),
@@ -53,7 +53,7 @@ function assertCustomEntry(
   const unknown = Object.keys(cfg).filter(field => !CUSTOM_FIELDS.has(field));
   if (unknown.length > 0) {
     throw new Error(
-      `shared.custom '${key}' sets ${unknown.map(f => `'${f}'`).join(', ')}, which a custom ` +
+      `shared.custom '${key}' sets ${quotedList(unknown)}, which a custom ` +
         `entry does not take: it is one file, with no package around it. A package with a ` +
         `package.json belongs in fromPackageJson(), placed with .override({ name: { packageJson } }).`
     );
@@ -67,13 +67,8 @@ function assertCustomEntry(
   if (owner) {
     throw new Error(
       `shared.custom '${key}' is ${owner === key ? '' : 'under '}the shared package '${owner}', ` +
-        `so one specifier would be published twice. Remove it from custom, or .skip(['${owner}']).`
+        `so one specifier would be published twice. Remove it from custom, or stop sharing ` +
+        `'${owner}' as a package.`
     );
   }
 }
-
-// A custom entry declares no range, so it gets the one `'auto'` falls back to.
-const tildeOn = (version: string): string => {
-  const valid = semver.valid(version);
-  return valid ? flooredTilde(valid) : version;
-};

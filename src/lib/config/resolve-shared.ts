@@ -12,7 +12,8 @@ import type {
 } from '../domain/config/dependency-config.contract.js';
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
-import { isInSkipList, prepareSkipList } from './default-skip-list.js';
+import { isInSkipList } from './default-skip-list.js';
+import { quotedList as listed } from '../utils/format-list.js';
 import { readDependencySources } from './dependency-sources.js';
 import {
   packageJsonResolver,
@@ -62,7 +63,8 @@ export function resolveSharedConfig(
   assertSharedShape(shared);
 
   const { record, packageJsonOf } = readPackages(deps, shared.packages ?? {}, workspaceRoot);
-  const custom = customEntries(shared.custom ?? {}, Object.keys(record), workspaceRoot);
+  const packages = Object.keys(record).filter(key => !isInSkipList(key, declared.skip));
+  const custom = customEntries(shared.custom ?? {}, packages, workspaceRoot);
   const normalized = normalizeShared(
     { ...record, ...custom },
     declared.skip,
@@ -147,7 +149,7 @@ function readPackages(
       io,
       selected,
       { ...lookup, packageJsonOf },
-      prepareSkipList(skipped),
+      { strings: new Set(skipped) },
       repo
     ),
     packageJsonOf,
@@ -289,8 +291,6 @@ function warnIgnoredChunks(keys: string[], chunks: boolean): void {
       `'separate', 'package' or 'pool'.`
   );
 }
-
-const listed = (names: string[]) => names.map(name => `'${name}'`).join(', ');
 
 // Checked here rather than in the planner, which runs again on every watch rebuild. A package's
 // entry points share one chunks setting, so only packages of one pool can disagree.

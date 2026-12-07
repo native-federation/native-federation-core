@@ -16,8 +16,8 @@
   fields. It is never looked up in `node_modules`, starts from the defaults table and publishes `~`
   on its `version`, floored. Any other field, `secondaries` and `packageJson` included, throws.
   `.custom(map)` adds entries; a later call wins per name. A key equal to or under a package the
-  calls left throws, since one specifier would be published twice; a name the calls removed, a
-  runtime package included, is fine.
+  calls and the top-level `skip` left throws, since one specifier would be published twice; a name
+  they removed, a runtime package included, is fine.
 - `packageJson` on an `.override` or a hand-written key places that package outside
   `node_modules` (vendored, a prebuilt checkout): it is resolved from the workspace root, must
   exist, and becomes the package's recorded `package.json`, so the package keeps its `exports`, its

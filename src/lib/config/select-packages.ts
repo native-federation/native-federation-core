@@ -4,6 +4,7 @@ import type {
   RecordedPackages,
 } from '../domain/config/dependency-config.contract.js';
 import { matchesName } from '../utils/path-patterns.js';
+import { quotedList } from '../utils/format-list.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 
 // They load before the import map, so sharing one breaks the page; an `.override` may still add one.
@@ -104,11 +105,9 @@ export function assertDeclared(
   { files }: DeclaredDependencies
 ): void {
   if (unknown.length === 0) return;
-  const names = unknown.map(name => `'${name}'`).join(', ');
   throw new Error(
-    `${where} names ${names}, which the dependencies of ${files.join(', ')} do not declare. ` +
-      `Add ${unknown.length === 1 ? 'it' : 'them'} to the dependencies of a projectPath ` +
-      'package.json, or fix the name.'
+    `${where} names ${quotedList(unknown)}, which the dependencies of ${files.join(', ')} do not declare. ` +
+      `Add ${unknown.length === 1 ? 'it' : 'them'} to those dependencies, or fix the name.`
   );
 }
 

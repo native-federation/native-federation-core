@@ -8,7 +8,7 @@ import type {
 import { removedInV5 } from './migration-guide.js';
 import { assertSkipNames } from './default-skip-list.js';
 
-// Only the default: a cfg passed in keeps no `build`, until sharing/07 makes 'package' the default.
+// Only the default sets `build`; see docs/architecture/shared-packages.md (Rejected).
 const DEFAULT_BASE: DependencyConfig = { build: 'package' };
 
 export const fromPackageJson = (
