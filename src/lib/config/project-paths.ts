@@ -1,7 +1,5 @@
 import * as path from 'path';
 import { cwd } from 'process';
-import { getConfigContext } from './configuration-context.js';
-import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 
@@ -52,17 +50,4 @@ function nearestPackageJsonDir(io: FileReaderPort, folder: string): string | und
     if (io.exists(path.join(dir, 'package.json'))) return dir;
     if (path.dirname(dir) === dir) return undefined;
   }
-}
-
-// Reads the workspace root from the config context, which is only set while a config evaluates.
-export function inferProjectPath(projectPath?: string): string {
-  return inferProjectPathCore(nodeIo, projectPath);
-}
-
-export function inferProjectPathCore(io: FileReaderPort, projectPath?: string): string {
-  const { packageJson, workspaceRoot } = getConfigContext();
-  const base = workspaceRoot || toDiskCaseCore(io, cwd());
-  if (projectPath) return toDiskCaseCore(io, path.resolve(base, projectPath));
-  if (packageJson) return path.dirname(packageJson);
-  return base;
 }

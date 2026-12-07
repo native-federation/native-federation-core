@@ -29,7 +29,6 @@ import { createPackageJsonRepository } from '../utils/io/package-json-repository
 import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
-import { loadWithConfigContext } from '../config/configuration-context.js';
 import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-names.js';
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
@@ -120,13 +119,9 @@ function resolveRunPaths(io: FileReaderPort, options: NFAdapterOptions): RunPath
 
 async function loadDeclaredConfig(
   deps: NormalizeFederationDeps,
-  { workspaceRoot, packageJson, fullConfigPath }: RunPaths
+  { fullConfigPath }: RunPaths
 ): Promise<{ declared: DeclaredFederationConfig; cacheFolder: string }> {
-  const declared = await loadWithConfigContext(
-    { workspaceRoot, packageJson },
-    () => deps.loadConfig(fullConfigPath),
-    deps.io
-  );
+  const declared = await deps.loadConfig(fullConfigPath);
   if (!declared) {
     throw new Error(
       `${fullConfigPath} has no default export; export the withNativeFederation() result as default`

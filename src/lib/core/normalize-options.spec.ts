@@ -37,12 +37,6 @@ import type {
 import type { SharedInfo } from '../domain/core/federation-info.contract.js';
 import { addSharedToCache } from './cache/federation-cache.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
-import {
-  getConfigContext,
-  usePackageJson,
-  useWorkspace,
-  type ConfigurationContext,
-} from '../config/configuration-context.js';
 import { fromPackageJson } from '../config/from-package-json.js';
 import { CHUNK_PREFIX } from '../domain/core/chunk.js';
 import { DECLARED_CONFIG_VERSION, withNativeFederation } from '../config/with-native-federation.js';
@@ -133,12 +127,6 @@ function withAliases(io: MemoryIo, aliases: Record<string, string>, root = '/ws'
 }
 
 describe('normalizeFederationOptionsCore', () => {
-  // normalizeFederationOptionsCore sets the module-level config context; keep it from leaking.
-  afterEach(() => {
-    useWorkspace('');
-    usePackageJson(undefined);
-  });
-
   it('throws when the federation config file does not exist', async () => {
     const io = createMemoryIo();
     await expect(
@@ -365,33 +353,11 @@ describe('normalizeFederationOptionsCore', () => {
     expect(loadConfig).toHaveBeenCalledWith(CONFIG_PATH);
   });
 
-  // Adapters that call normalizeFederationOptions directly (the esbuild adapter) never went
-  // through federationBuilder.init, so shareAll() in the config resolved package.json from cwd.
-  it('sets the workspace context before the config is loaded', async () => {
-    const io = createMemoryIo().setFile(CONFIG_PATH, '');
-    let seen: ConfigurationContext | undefined;
-    const loadConfig = vi.fn(async () => {
-      seen = { ...getConfigContext() };
-      return makeConfig();
-    });
-
-    await normalizeFederationOptionsCore(
-      { io, loadConfig },
-      { ...baseOptions, packageJson: '/ws/package.json', cacheRoot }
-    );
-
-    expect(seen).toEqual({ workspaceRoot: '/ws', packageJson: '/ws/package.json' });
-  });
-
   // A relative root would otherwise travel on into every path the scan and the providers read.
   it('resolves a relative workspace root against cwd once', async () => {
     const root = path.resolve('ws');
     const io = createMemoryIo().setFile(path.join(root, 'federation.config.js'), '');
-    let seen: ConfigurationContext | undefined;
-    const loadConfig = vi.fn(async () => {
-      seen = { ...getConfigContext() };
-      return makeConfig();
-    });
+    const loadConfig = vi.fn(async () => makeConfig());
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig },
@@ -399,27 +365,21 @@ describe('normalizeFederationOptionsCore', () => {
     );
 
     expect(loadConfig).toHaveBeenCalledWith(path.join(root, 'federation.config.js'));
-    expect(seen?.workspaceRoot).toBe(root);
     expect(result.options.workspaceRoot).toBe(root);
   });
 
   // core#251: a relative packageJson read against cwd would seed the shared-dep lookups elsewhere.
   it('resolves a relative packageJson against the workspace root', async () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
-    let seen: ConfigurationContext | undefined;
-    const loadConfig = vi.fn(async () => {
-      seen = { ...getConfigContext() };
-      return makeConfig();
-    });
 
     const result = await normalizeFederationOptionsCore(
-      { io, loadConfig },
+      { io, loadConfig: vi.fn(async () => makeConfig()) },
       { ...baseOptions, packageJson: 'apps/shell/package.json', cacheRoot }
     );
 
-    const expected = path.join(path.resolve('/ws'), 'apps/shell/package.json');
-    expect(seen?.packageJson).toBe(expected);
-    expect(result.options.packageJson).toBe(expected);
+    expect(result.options.packageJson).toBe(
+      path.join(path.resolve('/ws'), 'apps/shell/package.json')
+    );
   });
 
   it('keeps an absolute packageJson outside the workspace root', async () => {
@@ -432,26 +392,6 @@ describe('normalizeFederationOptionsCore', () => {
     );
 
     expect(result.options.packageJson).toBe(outside);
-  });
-
-  // Several remotes built in one process: each config must see its own workspace root.
-  it('gives concurrent calls their own workspace context', async () => {
-    const configA = path.join('/a', 'federation.config.js');
-    const configB = path.join('/b', 'federation.config.js');
-    const io = createMemoryIo().setFile(configA, '').setFile(configB, '');
-    const seen: Record<string, string | undefined> = {};
-    const loadConfig = vi.fn(async (fullConfigPath: string) => {
-      await new Promise(resolve => setTimeout(resolve, 0));
-      seen[fullConfigPath] = getConfigContext().workspaceRoot;
-      return makeConfig();
-    });
-
-    await Promise.all([
-      normalizeFederationOptionsCore({ io, loadConfig }, { ...baseOptions, workspaceRoot: '/a' }),
-      normalizeFederationOptionsCore({ io, loadConfig }, { ...baseOptions, workspaceRoot: '/b' }),
-    ]);
-
-    expect(seen).toEqual({ [configA]: '/a', [configB]: '/b' });
   });
 
   describe('shared', () => {
@@ -501,6 +441,32 @@ describe('normalizeFederationOptionsCore', () => {
       const shared = await sharedOf(io, makeConfig({ shared: fromPackageJson(AUTO, other).get() }));
 
       expect(shared['rxjs']).toMatchObject({ requiredVersion: '~7.5.0' });
+    });
+
+    // Several remotes built in one process: nothing is read while a config evaluates, so nothing
+    // global can carry one build's root into the other.
+    it('gives two parallel normalizes on different roots their own dependencies', async () => {
+      const io = createMemoryIo();
+      for (const [root, range] of [
+        ['/a', '^1.0.0'],
+        ['/b', '^2.0.0'],
+      ] as const) {
+        io.setFile(path.join(root, 'federation.config.js'), '').setFile(
+          path.join(root, 'package.json'),
+          JSON.stringify({ dependencies: { rxjs: range } })
+        );
+      }
+      const config = makeConfig({ shared: fromPackageJson(AUTO).get() });
+
+      const [a, b] = await Promise.all([
+        sharedOf(io, config, path.resolve('/a')),
+        sharedOf(io, config, path.resolve('/b')),
+      ]);
+
+      expect([a['rxjs']?.requiredVersion, b['rxjs']?.requiredVersion]).toEqual([
+        '^1.0.0',
+        '^2.0.0',
+      ]);
     });
 
     // The loaded config is the config module's cached default export: a rebuild reads it again.
@@ -825,7 +791,7 @@ describe('normalizeFederationOptionsCore', () => {
   // case, while the sharedMappings keys descend from cwd(). Every mapping then compares
   // unequal, gets classified unused, and the build silently ships without its workspace
   // libraries. This is the funnel the Angular adapter goes through -- it never calls
-  // federationBuilder.init, so useWorkspace alone would not cover it.
+  // federationBuilder.init.
   // Absolute on every platform: a relative workspaceRoot is resolved against cwd first.
   const MIS_CASED = path.resolve('/drive/ws');
   const ON_DISK = path.resolve('/DRIVE/ws');
@@ -911,8 +877,6 @@ describe('normalizeFederationOptionsCore', () => {
 // withNativeFederation declares the selection; normalize reads the aliases and resolves it.
 describe('shared mappings from the alias file', () => {
   afterEach(() => {
-    useWorkspace('');
-    usePackageJson(undefined);
     vi.restoreAllMocks();
   });
 
@@ -1064,8 +1028,6 @@ describe('alias lookup', () => {
 
   afterEach(() => {
     stubbedCwd.path = undefined;
-    useWorkspace('');
-    usePackageJson(undefined);
     vi.restoreAllMocks();
   });
 
@@ -1149,8 +1111,6 @@ describe('adapter externals', () => {
   const tempDirs: string[] = [];
 
   afterEach(() => {
-    useWorkspace('');
-    usePackageJson(undefined);
     vi.restoreAllMocks();
     setBuildAdapter(adapter([]));
     for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
@@ -1495,11 +1455,6 @@ describe('run input types', () => {
 });
 
 describe('providers', () => {
-  afterEach(() => {
-    useWorkspace('');
-    usePackageJson(undefined);
-  });
-
   const UI = { '@org/ui': 'libs/ui/index.ts' };
 
   function normalizeWith(

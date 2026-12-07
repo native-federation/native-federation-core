@@ -230,8 +230,8 @@ await fb.build(); // full build; later calls rebuild what changed
 - Read `bareImports` the way `matchesName` does; widen bundler externals that match exactly.
 - Imports the adapter adds itself go in `NFBuildAdapter.externals`; `init` adds them to the config's
   externals (pass the adapter to `normalizeFederationOptions` if you normalize yourself).
-- A config helper that reads a `projectPath` resolves it with `inferProjectPath` (`./internal`),
-  while the config evaluates, so it reads the same folder as `fromPackageJson()`.
+- Core reads nothing while a config evaluates; a config-time helper that must read a file anchors
+  to the config file (`import.meta.dirname`), never cwd.
 - `setup` receives `NFBundleOptions` (`NFBuildAdapterOptions` is its deprecated alias): copies of
   the entry points sorted by `outName`, and no tsconfig, dev flag or cache. Take those, and your
   bundler cache, when the adapter is created.
