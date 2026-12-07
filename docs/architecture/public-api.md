@@ -24,6 +24,10 @@
   keeps an alias: an old name fails to compile. The adapter's cache key, which a JS adapter
   bypasses the types for, fails loudly at registration: `setBuildAdapter` rejects an adapter that
   sets `externalsCacheKey` instead of `sharedCacheKey`.
+- A removed config helper a config calls (`shareAll()`, `share()`, `fromPackageJson().filter()`)
+  stays as a stub that throws, naming what replaces it and its anchor in the v5 migration guide. A
+  removed export nothing calls at config time (`inferProjectPath`) fails at link time instead; the
+  release note names it.
 - Provider contracts are split by direction, and the rule binds from 5.0.0; prereleases may still
   break them. From 5.0.0, what a provider implements or returns (`ModuleNavigator`, `ModuleAnalysis`,
   `AnalysisSession`, `ImportEdge`, `AliasMap`, `BindingId`) is frozen within the major: no new
@@ -51,6 +55,7 @@
   two helpers it takes there, `densifyExternals` and `toDenseSharedInfoFormat`, are gone from 5.0,
   where every record is dense.
 
-Enforced by: `src/public-api.spec.ts`, `src/entry-points.spec.ts`
+Enforced by: `src/public-api.spec.ts`, `src/entry-points.spec.ts`,
+`src/lib/config/from-package-json.spec.ts`
 Issues: core#157, core#163, core#226
 Related: [Build adapter](build-adapter.md), [TypeScript dependency](typescript-dependency.md)

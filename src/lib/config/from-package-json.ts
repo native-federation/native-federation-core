@@ -4,10 +4,10 @@ import type {
   PackagesOp,
   RecordedPackages,
   ShareAllExternalsOptions,
-  SharedDependenciesConfig,
   ShareExternalsOptions,
 } from '../domain/config/dependency-config.contract.js';
 import type { SkipList } from '../domain/config/skip-list.contract.js';
+import { removedInV5 } from './migration-guide.js';
 
 const DEFAULT_BASE: ShareAllExternalsOptions = {
   singleton: true,
@@ -29,15 +29,16 @@ export const fromPackageJson = (
 // Every call returns a new builder, so two chains from one base never see each other's calls.
 function recording(packages: RecordedPackages): PackageJsonDependenciesBuilder {
   const add = (op: PackagesOp) => recording({ ...packages, ops: [...packages.ops, op] });
-  const only = (names: string[]) => add({ kind: 'only', names: [...names] });
-  const builder: PackageJsonDependenciesBuilder = {
-    only,
-    filter: only,
+  const builder: PackageJsonDependenciesBuilder & { filter(): never } = {
+    only: (names: string[]) => add({ kind: 'only', names: [...names] }),
     skip: (names: SkipList) => add({ kind: 'skip', names: [...names] }),
     patch: (names: string[], cfg: Partial<DependencyConfig>) =>
       add({ kind: 'patch', names: [...names], cfg: { ...cfg } }),
     override: (overrides: ShareExternalsOptions) =>
       add({ kind: 'override', packages: { ...overrides } }),
+    filter: () => {
+      throw removedInV5('fromPackageJson().filter()', 'fromPackageJson().only([...])', 'filter');
+    },
     get: () => ({
       packages: { ...packages, ops: [...packages.ops], projectPaths: [...packages.projectPaths] },
       custom: {},
@@ -46,26 +47,12 @@ function recording(packages: RecordedPackages): PackageJsonDependenciesBuilder {
   return builder;
 }
 
-/** @deprecated Pass `fromPackageJson(cfg)` as `shared`. */
-export function shareAll(
-  config: ShareAllExternalsOptions,
-  opts: { skipList?: SkipList; projectPath?: string; overrides?: ShareExternalsOptions } = {}
-): SharedDependenciesConfig {
-  return fromPackageJson(config, opts.projectPath)
-    .skip(opts.skipList ?? [])
-    .override(opts.overrides ?? {})
-    .get();
+/** @deprecated Removed: throws. Pass `fromPackageJson(cfg)` as `shared`. */
+export function shareAll(..._removed: unknown[]): never {
+  throw removedInV5('shareAll()', 'shared: fromPackageJson(cfg)', 'shared');
 }
 
-/** @deprecated Use `fromPackageJson().only([...]).override({...})`, each override a complete config. */
-export function share(
-  configuredShareObjects: ShareExternalsOptions,
-  projectPath?: string,
-  skipList: SkipList = []
-): SharedDependenciesConfig {
-  return fromPackageJson({}, projectPath || undefined)
-    .only(Object.keys(configuredShareObjects))
-    .skip(skipList)
-    .override(configuredShareObjects)
-    .get();
+/** @deprecated Removed: throws. Use `fromPackageJson(cfg).only([...]).override({...})`. */
+export function share(..._removed: unknown[]): never {
+  throw removedInV5('share()', 'shared: fromPackageJson(cfg).only([...]).override({...})', 'share');
 }

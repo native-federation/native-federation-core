@@ -14,8 +14,6 @@ export interface ConfigBuilder<T> {
 // Records its calls and reads nothing; normalize reads the package.json files when the build starts.
 export interface PackageJsonDependenciesBuilder extends ConfigBuilder<SharedDependenciesConfig> {
   only(patterns: string[]): PackageJsonDependenciesBuilder;
-  /** @deprecated Use `.only()`, which it is the same as. */
-  filter(patterns: string[]): PackageJsonDependenciesBuilder;
   skip(externals: SkipList): PackageJsonDependenciesBuilder;
   override(externals: ShareExternalsOptions): PackageJsonDependenciesBuilder;
   patch(patterns: string[], cfg: Partial<DependencyConfig>): PackageJsonDependenciesBuilder;

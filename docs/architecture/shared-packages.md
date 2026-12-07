@@ -10,6 +10,7 @@
   a builder and reads nothing; normalize reads the `package.json` files when the build starts,
   applying the recorded calls as 4.x did. A package map directly in `shared`, a `fromPackageJson()`
   result nested in `packages`, a recorded call core does not know and `custom` entries throw.
+  `shareAll()`, `share()` and `.filter()` throw, naming their v5 form and the migration guide.
 - `fromPackageJson(cfg, projectPath)` takes one folder or several; a dependency takes its range
   from the first folder whose `package.json` declares it, with a warning when a later one declares
   another. A hand-written map reads the `package.json` at the workspace root.

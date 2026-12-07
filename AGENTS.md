@@ -179,8 +179,9 @@ export default withNativeFederation({
   `chunks` only applies together with a `build`; `build: 'pool'` builds the packages of one `pool`
   label in one bundle, so unshared code they share is split out once. A mapping gets its own
   bundle with `build: 'separate'` or `'package'`.
-- **`.only(patterns)`** narrows either builder's selection; `.filter()` is the same method, and
-  calls of both union.
+- **`.only(patterns)`** narrows either builder's selection; calls of it union. On
+  `mappingsFromWorkspace()` `.filter()` is the same method; on `fromPackageJson()` it throws,
+  naming `.only`.
 - **`fromPackageJson(...).patch()`** merges field by field in call order;
   **`mappingsFromWorkspace().patch()`** emits first-match-wins entries.
 - **`preload`**: on a shared package, asks the runtime to fetch it, with the `initial` chunks its

@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { fromPackageJson } from './from-package-json.js';
+import { fromPackageJson, share, shareAll } from './from-package-json.js';
 import { withNativeFederation } from './with-native-federation.js';
+import { MIGRATION_GUIDE } from './migration-guide.js';
+
+const thrown = (run: () => unknown): string => {
+  try {
+    run();
+  } catch (e) {
+    return (e as Error).message;
+  }
+  throw new Error('did not throw');
+};
 
 describe('fromPackageJson()', () => {
   it('records its calls as plain data', () => {
@@ -65,5 +75,29 @@ describe('fromPackageJson()', () => {
     expect(withNativeFederation({ shared: builder })).toEqual(
       withNativeFederation({ shared: builder.get() })
     );
+  });
+});
+
+describe('removed forms', () => {
+  it.each([
+    ['shareAll()', () => shareAll({}), 'shared: fromPackageJson(cfg)', '#shared'],
+    [
+      'share()',
+      () => share({}),
+      'shared: fromPackageJson(cfg).only([...]).override({...})',
+      '#share',
+    ],
+    [
+      'fromPackageJson().filter()',
+      () => (fromPackageJson() as unknown as { filter(p: string[]): unknown }).filter(['a']),
+      'fromPackageJson().only([...])',
+      '#filter',
+    ],
+  ])('%s throws, naming its v5 form and the migration guide', (removed, run, form, anchor) => {
+    const message = thrown(run);
+
+    expect(message).toContain(`${removed} was removed in v5`);
+    expect(message).toContain(`Use ${form}.`);
+    expect(message).toContain(`${MIGRATION_GUIDE}${anchor}`);
   });
 });
