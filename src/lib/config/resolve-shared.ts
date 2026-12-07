@@ -76,9 +76,8 @@ export function resolveSharedConfig(
     secondariesOf(configs),
     declared.platform
   );
-  const packages = listed
-    .map(({ name }) => name)
-    .filter(name => !isInSkipList(name, declared.skip));
+  // Every record the skip left, also one whose main entry it named.
+  const packages = listed.map(({ name }) => name);
   const custom = Object.entries(customEntries(shared.custom ?? {}, packages, workspaceRoot)).map(
     ([key, cfg]): ListedPackage => ({
       name: toPosix(key),

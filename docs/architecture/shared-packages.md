@@ -45,7 +45,8 @@
   `vanilla-native-federation`): they load before the import map. An `.override` adds one back
   without a word. Core has no other skip list; the walk leaves out what nothing imports.
 - `.skip()` and the top-level `skip` take package names; a RegExp or a function throws, naming the
-  migration guide.
+  migration guide. A package the top-level `skip` names is dropped before its entry points are
+  listed, its record and secondaries included, so its `include` is not checked.
 - A name in `.only`, `.patch` or `.override`, and a hand-written key, must match a dependency of a
   source `package.json` (the `projectPath` folders; the workspace root for a hand-written map), or
   normalize throws. `.skip` is never checked: removing what is absent is what it asks for.

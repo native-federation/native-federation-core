@@ -695,6 +695,62 @@ describe('secondaries', () => {
     });
   });
 
+  // One custom key and one package record under a name would be one specifier published twice.
+  describe('a custom key next to the package records the skip leaves', () => {
+    const rxjs = () =>
+      declaring().setFile(
+        path.join(WS, 'node_modules/rxjs/package.json'),
+        JSON.stringify({ version: '7.0.0', exports: { '.': './i.js', './operators': './o.js' } })
+      );
+    const custom = { entryPoint: 'vendor/rxjs.js', version: '7.0.0' };
+    const resolve = (io: MemoryIo, skip: string[], key: string) =>
+      resolveSharedConfig(
+        { io, repo: createPackageJsonRepository(io) },
+        withNativeFederation({
+          shared: fromPackageJson(AUTO)
+            .only(['rxjs'])
+            .custom({ [key]: custom }),
+          skip,
+        }),
+        WS
+      );
+
+    // The skip names an entry point, so the rxjs record stays.
+    it('throws for a key equal to or under a record the skip left', () => {
+      expect(() => resolve(rxjs(), ['rxjs/operators'], 'rxjs')).toThrow(
+        "shared.custom 'rxjs' is the shared package 'rxjs'"
+      );
+      expect(() => resolve(rxjs(), ['rxjs/operators'], 'rxjs/operators')).toThrow(
+        "shared.custom 'rxjs/operators' is under the shared package 'rxjs'"
+      );
+    });
+
+    // A skipped package keeps no record, its secondaries included; the skip names the key too.
+    it('does not throw for a key the skip removes along with the package', () => {
+      expect(resolve(rxjs(), ['rxjs'], 'rxjs')).toEqual({});
+    });
+  });
+
+  // `exclude` alone keeps an emptied record; the skip drops it.
+  it('drops a skipped package whose entry points exclude emptied', () => {
+    const io = declaring().setFile(
+      path.join(WS, 'node_modules/lib/package.json'),
+      JSON.stringify({ version: '1.0.0', exports: { '.': './index.js' } })
+    );
+    const shared = resolveSharedConfig(
+      { io, repo: createPackageJsonRepository(io) },
+      withNativeFederation({
+        shared: fromPackageJson(AUTO)
+          .only(['lib'])
+          .patch(['lib'], { secondaries: { exclude: ['*'] } }),
+        skip: ['lib'],
+      }),
+      WS
+    );
+
+    expect(shared).toEqual({});
+  });
+
   it('lists the secondaries of a hand-written key too', () => {
     const io = declaring().setFile(
       path.join(WS, 'node_modules/lib/package.json'),
