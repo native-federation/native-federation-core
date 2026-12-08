@@ -10,7 +10,7 @@ import type {
 import type { Unpublished } from '../../domain/core/federation-cache.contract.js';
 import { resolveInstalledPackageInfo } from '../../utils/package/entry-point-resolver.js';
 import { NOT_EXPORTED, resolveExportsEntry } from '../../utils/package/exports-resolver.js';
-import { inferPackageFromSecondary } from '../../utils/normalize.js';
+import { inferPackageFromSecondary, subpathOf } from '../../utils/normalize.js';
 import { matchesName, matchesWildcard } from '../../utils/path-patterns.js';
 import { logger } from '../../utils/logger.js';
 import { sharedPackage } from '../shared-entries.js';
@@ -36,12 +36,6 @@ export function classify(
   if (sharedPackage(shared, specifier)?.packageInfo) return 'custom';
   const pkg = sharedPackage(shared, inferPackageFromSecondary(specifier));
   return pkg && !pkg.packageInfo ? 'package' : 'inline';
-}
-
-// '.' for the package itself, else the path under it without './'.
-export function subpathOf(specifier: string): string {
-  const pkg = inferPackageFromSecondary(specifier);
-  return specifier === pkg ? '.' : specifier.slice(pkg.length + 1);
 }
 
 const matchesAny = (subpath: string, patterns: readonly string[]) =>

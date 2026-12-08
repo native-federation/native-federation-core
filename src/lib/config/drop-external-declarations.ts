@@ -1,7 +1,7 @@
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import { matchesName } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
-import { subpathOf } from './discovery/published-packages.js';
+import { subpathOf } from '../utils/normalize.js';
 
 type Declarations = Pick<UnresolvedFederationConfig, 'shared' | 'sharedMappings'>;
 

@@ -5,9 +5,8 @@ import type {
 } from '../domain/config/dependency-config.contract.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { quotedList } from '../utils/format-list.js';
-import { inferPackageFromSecondary } from '../utils/normalize.js';
+import { inferPackageFromSecondary, subpathOf } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
-import { subpathOf } from './discovery/published-packages.js';
 import { isPlainObject } from './package-secondaries.js';
 
 // They load before the import map, so sharing one breaks the page; an `.override` may still add one.

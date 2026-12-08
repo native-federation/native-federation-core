@@ -6,7 +6,7 @@ import type {
 } from '../../domain/utils/package-json.contract.js';
 import { resolveInstalledPackageInfo } from './entry-point-resolver.js';
 import { NOT_EXPORTED } from './exports-resolver.js';
-import { inferPackageFromSecondary } from '../normalize.js';
+import { inferPackageFromSecondary, subpathOf } from '../normalize.js';
 
 export { sharedPackageJsonRepository } from '../io/package-json-repository.js';
 export type { PackageInfo } from '../../domain/utils/package-json.contract.js';
@@ -28,9 +28,8 @@ export function getPackageInfo(
       `No meta data found for shared lib ${packageName}: its package.json exports blocks this entry point`
     );
     const pkg = inferPackageFromSecondary(packageName);
-    const subpath = packageName === pkg ? '.' : packageName.slice(pkg.length + 1);
     logger.warn(
-      `Exclude it with secondaries: { exclude: ['${subpath}'] } on '${pkg}', or remove '${pkg}' from shared`
+      `Exclude it with secondaries: { exclude: ['${subpathOf(packageName)}'] } on '${pkg}', or remove '${pkg}' from shared`
     );
     return null;
   }

@@ -7,7 +7,7 @@ import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { FederationCache, Unpublished } from '../../domain/core/federation-cache.contract.js';
 import type { DenseFederationInfo } from './densify-externals.js';
 import { isScript } from '../../utils/script-file.js';
-import { inferPackageFromSecondary } from '../../utils/normalize.js';
+import { inferPackageFromSecondary, subpathOf } from '../../utils/normalize.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { readImports } from '../../utils/bare-specifier.js';
 import { matchesName } from '../../utils/path-patterns.js';
@@ -15,7 +15,6 @@ import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 import { formatList } from '../../utils/format-list.js';
 import { mappingEntries } from '../../config/mapping-utils.js';
-import { subpathOf } from '../../config/discovery/published-packages.js';
 
 interface UnresolvedImport {
   kind: 'unresolved' | 'unlisted-chunk';

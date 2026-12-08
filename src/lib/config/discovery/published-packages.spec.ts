@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
-import {
-  alwaysPublished,
-  classify,
-  isPublished,
-  publishedPackages,
-  subpathOf,
-} from './published-packages.js';
+import { alwaysPublished, classify, isPublished, publishedPackages } from './published-packages.js';
 import { createMemoryIo, type MemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import type {
@@ -146,15 +140,6 @@ describe('classify', () => {
       })
     ).toBe(kind);
   });
-});
-
-it('subpathOf names the main entry "." and a secondary by its path under the package', () => {
-  expect([subpathOf('p'), subpathOf('p/a/b'), subpathOf('@s/p'), subpathOf('@s/p/x')]).toEqual([
-    '.',
-    'a/b',
-    '.',
-    'x',
-  ]);
 });
 
 it('alwaysPublished lists custom prune: false entries and included ones', () => {

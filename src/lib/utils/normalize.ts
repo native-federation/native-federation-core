@@ -32,6 +32,12 @@ export function inferPackageFromSecondary(secondary: string): string {
   return parts[0]!;
 }
 
+// '.' for the package itself, else the path under it without './'.
+export function subpathOf(specifier: string): string {
+  const pkg = inferPackageFromSecondary(specifier);
+  return specifier === pkg ? '.' : specifier.slice(pkg.length + 1);
+}
+
 // A pool's name joins its segments with '-', which normalizePackageName never emits, so it cannot
 // collide with a package's, and a share scope adds a segment.
 export function sharedBundleOf(
