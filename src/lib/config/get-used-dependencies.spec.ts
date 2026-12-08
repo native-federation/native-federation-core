@@ -966,7 +966,7 @@ describe('getUsedDependenciesFactoryCore', () => {
 
     // Relative imports are the lib's own implementation and are bundled into it. Counting them
     // would publish every internal file of a wildcard lib, including non-barrel specifiers such
-    // as '@internal/kit/kit.module' that assertBarrelMappings rejects.
+    // as '@internal/kit/kit.module' that assertMappingNames rejects.
     it('does not publish files a mapping reaches through relative imports', () => {
       const used = run(
         kitFixture({
@@ -979,7 +979,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     });
 
     // A deep import through the alias names a file, not an entry point: publishing it would make
-    // assertBarrelMappings fail the build. It is still reported, so removeUnusedDeps can warn once
+    // assertMappingNames fail the build. It is still reported, so removeUnusedDeps can warn once
     // it knows which mappings are published.
     it('does not publish a non-barrel specifier a mapping imports, but reports it', () => {
       const used = run(

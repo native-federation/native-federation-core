@@ -3,7 +3,6 @@ import type { ResolvedMappingPackages } from '../domain/config/federation-config
 import { declaredPackageOf, mappingEntries } from './mapping-utils.js';
 import { matchesName, matchesWildcard, parseWildcard, toPosix } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
-import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { formatList } from '../utils/format-list.js';
 
 /**
@@ -13,7 +12,6 @@ import { formatList } from '../utils/format-list.js';
  */
 const IMPORTABLE_EXTENSIONS = new Set(['mjs', 'js', 'mts', 'ts', 'jsx', 'tsx', 'json']);
 
-/** Offenders named in the thrown message; the warnings enumerate all of them. */
 const MAX_LISTED = 5;
 
 /**
@@ -34,59 +32,48 @@ export function isNonBarrelImport(importName: string): boolean {
   return !IMPORTABLE_EXTENSIONS.has(lastSegment.slice(dotIndex + 1));
 }
 
-/**
- * Runs on the final mapping set, which is exactly what gets advertised in `remoteEntry.json`.
- * Anything still here will be published and resolved from an import map, so a specifier that
- * cannot be resolved is a build error. Sources that legitimately decline to share — pruning,
- * and the `resolveGlob` guess — have already dropped their non-barrel candidates by now, so
- * this never fires for a path nobody asked to publish.
- */
-export function assertBarrelMappings(specifiers: readonly string[]): void {
-  const invalid = specifiers.filter(isNonBarrelImport);
-  if (invalid.length === 0) return;
+// A name is an import map key and part of a bundle's file name, so only what breaks either fails.
+const NAME_RULES: ReadonlyArray<(name: string) => string | undefined> = [
+  name => {
+    const reserved = /[ #?%:\\*<>|"]/.exec(name)?.[0];
+    return reserved === undefined ? undefined : `has a reserved character ('${reserved}')`;
+  },
+  name =>
+    name.split('/').some(segment => segment === '' || segment === '.' || segment === '..')
+      ? "has an empty, '.' or '..' segment"
+      : undefined,
+  name =>
+    isNonBarrelImport(name)
+      ? 'is not a barrel: a dot in its last segment makes it a file path, which an import map ' +
+        'does not resolve'
+      : undefined,
+];
 
-  for (const importName of invalid) {
-    logger.warn(`Only barrel imports can be shared as a sharedMapping: '${importName}'.`);
+// Runs on the final mapping set, which is exactly what remoteEntry.json advertises, so a name
+// nobody asked to publish never fails here.
+export function assertMappingNames(specifiers: readonly string[]): void {
+  const byFoldedCase = new Map<string, string[]>();
+  for (const name of specifiers) {
+    const folded = name.toLowerCase();
+    byFoldedCase.set(folded, [...(byFoldedCase.get(folded) ?? []), name]);
   }
 
-  // The warnings above already name every offender; keep the thrown message readable.
-  throw new Error(
-    `Invalid 'shared mappings' config. Only barrel imports can be shared as a sharedMapping: ` +
-      `${formatList(invalid, MAX_LISTED)}.`
-  );
-}
-
-// validate-npm-package-name's rules for new packages: lowercase, no leading '.'/'_', no ~'!()*.
-const NPM_NAME = /^(?:@[a-z0-9-][a-z0-9-._]*\/)?[a-z0-9-][a-z0-9-._]*$/;
-
-export function isNpmStylePackage(importName: string): boolean {
-  // A wildcard stands in for a name segment and is not itself the offence.
-  return NPM_NAME.test(inferPackageFromSecondary(importName.replace(/\*/g, 'x')));
-}
-
-// `build: 'package'` bundles a mapping under the package its import name implies, so a name like
-// '@shared' or '~app/utils' has no sound package to bundle under. A `.package()` declaration
-// cannot set `build`, so its mappings are exempt.
-export function warnNonNpmMappingNames(
-  specifiers: readonly string[],
-  declaredPrefixes: readonly string[]
-): void {
-  const offenders = [
-    ...new Set(
-      specifiers
-        .filter(importName => !isNpmStylePackage(importName))
-        .filter(importName => declaredPackageOf(importName, declaredPrefixes) === undefined)
-        .map(inferPackageFromSecondary)
-    ),
-  ];
-  for (const packageName of offenders) {
-    logger.warn(
-      `Shared mapping '${packageName}' does not follow npm package naming. Name mappings ` +
-        `'package' or '@company/package' (lowercase). Subpaths and wildcards ` +
-        `('@company/package/*') are allowed, but belong to that package: ` +
-        `build: 'package' bundles them together.`
+  const offences = specifiers.flatMap(name => {
+    const broken = NAME_RULES.map(rule => rule(name)).filter(
+      (rule): rule is string => rule !== undefined
     );
-  }
+    const others = byFoldedCase.get(name.toLowerCase())!.filter(other => other !== name);
+    if (others.length > 0) {
+      broken.push(`differs from ${others.map(o => `'${o}'`).join(', ')} only in case`);
+    }
+    return broken.length === 0 ? [] : [`- '${name}' ${broken.join('; ')}.`];
+  });
+  if (offences.length === 0) return;
+
+  throw new Error(
+    'These sharedMappings names cannot be published, since each is an import map key and part ' +
+      `of a file name:\n${offences.join('\n')}`
+  );
 }
 
 // Each package is its own import map entry, so a file shared under two packages evaluates twice in

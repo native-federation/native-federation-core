@@ -16,11 +16,7 @@ import { pruneMappings } from '../config/remove-unused-deps.js';
 import { publishedPackages } from '../config/discovery/published-packages.js';
 import { resolveMappingPackages } from '../config/mapping-utils.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
-import {
-  assertBarrelMappings,
-  warnNonNpmMappingNames,
-  warnSharedEntryPoints,
-} from '../config/validate-mappings.js';
+import { assertMappingNames, warnSharedEntryPoints } from '../config/validate-mappings.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
@@ -321,9 +317,7 @@ function finishMappings(
   workspaceRoot: string
 ): NormalizedFederationConfig {
   // Whatever survived either branch is what remoteEntry.json will advertise.
-  const specifiers = Object.keys(config.sharedMappings);
-  assertBarrelMappings(specifiers);
-  warnNonNpmMappingNames(specifiers, Object.keys(config.sharedMappingPackages ?? {}));
+  assertMappingNames(Object.keys(config.sharedMappings));
 
   // By name: a spread gets no excess-property check, and the normalized config is hashed.
   const {

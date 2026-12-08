@@ -824,17 +824,14 @@ describe('characterisation: config forms', () => {
     expect(mappings['@org/ui']).toMatchObject({ version: '1.2.3', requiredVersion: 'auto' });
   });
 
-  intended('D22', 'a name npm would not publish warns', async () => {
+  // 4.x warned that '~app' does not follow npm package naming.
+  intended('D22', 'a name npm would not publish is published without a warning', async () => {
     const { mappings, warnings } = projected(
       await characterise(mappedLibraries(['~app/utils'], mappingsFromWorkspace()))
     );
 
     expect(Object.keys(mappings)).toEqual(['~app/utils']);
-    expect(warnings).toEqual([
-      "Shared mapping '~app' does not follow npm package naming. Name mappings 'package' " +
-        "or '@company/package' (lowercase). Subpaths and wildcards ('@company/package/*') are " +
-        "allowed, but belong to that package: build: 'package' bundles them together.",
-    ]);
+    expect(warnings).toEqual([]);
   });
 
   intended('D36', "build: 'package' bundles two libraries under their npm-style name", async () => {

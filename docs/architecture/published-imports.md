@@ -5,8 +5,12 @@
 ## Rules
 
 - Every bare import in the output resolves through the host's import map.
-- Only barrel specifiers are published for mappings. A published mapping whose specifier looks
-  like a file path fails the build.
+- A published mapping name fails the build, whatever `strictImports` says, when it cannot be an
+  import map key and part of a file name: a dot in its last segment that is no file extension
+  (a file path, not a barrel), a reserved character (space, `#`, `?`, `%`, `:`, `\`, `*`, `<`,
+  `>`, `|`, `"`), an empty, `.` or `..` segment, or another published name that differs only in
+  case. One error lists every offender with the rule it breaks. Any other name is published as
+  written, npm-style or not.
 - After `remoteEntry.json` is assembled, core reads every script the build wrote and checks each
   bare import against what `remoteEntry.json` declares, the keys of its owners' chunk maps and
   `externals`, and each relative import, resolved against its importer, against the files the
@@ -41,7 +45,10 @@
 - The runtime builds the import map from `remoteEntry.json` alone, never from what the files
   import, so the build is the only place that can catch it, and a runtime "failed to resolve
   module specifier" becomes a build-time message.
-- An import map does not resolve file-shaped specifiers reliably, hence barrels only.
+- An import map does not resolve file-shaped specifiers reliably, hence barrels only. The other
+  name rules are what an import map key or a file name on a case-insensitive disk cannot hold;
+  each fails in the browser or on disk, so `strictImports` cannot turn it into a warning. A
+  mapping is never published to npm, so npm's naming rules do not apply.
 - An unresolved import fails by default because it fails in the browser as soon as the code that
   imports it runs. `strictImports: false` remains for an import that is resolved some other way,
   or a lazy import on a path that is never taken.
@@ -70,6 +77,9 @@
 - A strict rebuild that fails (4.x): watch mode stopped on an import the next restart would report
   anyway.
 
+- A warning for a mapping name npm would not publish (4.x): such a name works in an import map,
+  and the warning only kept `build: 'package'`'s npm-style grouping sound.
+
 ## Limits
 
 - Only ES module imports with a literal specifier are read; CommonJS `require` and computed URLs
@@ -81,7 +91,9 @@ Issues: core#30, core#168, core#172, core#186, vitejs/vite#21036
 History: core#168 checked, warns; `features.strictImports` fails → 5.0 unlisted chunks and
 unscannable files fail every full build → 5.0 a dangling relative import fails every full build →
 5.0 `strictImports` on by default and for full builds only; every rebuild warns. An unpublished
-subpath named `keepAll` → 5.0 the reason the walk recorded, or `secondaries.include`
+subpath named `keepAll` → 5.0 the reason the walk recorded, or `secondaries.include`. Mapping
+names: barrels only, a warning for a non-npm name → 5.0 one error for any name that breaks a URL or
+a file name, no npm rule
 Related: [Externals](externals.md), [Shared packages](shared-packages.md),
 [Shared mappings](shared-mappings.md), [Output files](output-files.md),
 [Mapping imports](mapping-imports.md)

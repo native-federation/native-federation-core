@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  assertBarrelMappings,
+  assertMappingNames,
   assertMappingPackagePrefixes,
   assertNoConfigUnderMappingPackage,
   isNonBarrelImport,
-  isNpmStylePackage,
-  warnNonNpmMappingNames,
   warnUnmatchedMappingPackages,
   warnSharedEntryPoints,
   warnUnmatchedMappingPatterns,
@@ -41,98 +39,71 @@ describe('isNonBarrelImport', () => {
   });
 });
 
-describe('assertBarrelMappings', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('passes a barrel-only mapping set', () => {
-    expect(() => assertBarrelMappings(['@org/ui'])).not.toThrow();
-  });
-
-  it('throws and names every offender', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-    expect(() => assertBarrelMappings(['@org/ui', '@org/ui/button/button.component'])).toThrow(
-      /'@org\/ui\/button\/button\.component'/
-    );
-
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Only barrel imports can be shared'));
-  });
-
-  // Same declarative sentence whatever the count or the source of the mapping.
-  it('states the rule and lists the offenders', () => {
-    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-    expect(() => assertBarrelMappings(['@org/a.service'])).toThrow(
-      "Invalid 'shared mappings' config. Only barrel imports can be shared as a sharedMapping: '@org/a.service'."
-    );
-
-    expect(() => assertBarrelMappings(['@org/a.service', '@org/b.service'])).toThrow(
-      "Invalid 'shared mappings' config. Only barrel imports can be shared as a sharedMapping: '@org/a.service', '@org/b.service'."
-    );
-  });
-
-  // A shareAll workspace can produce a lot of these; the warnings still list every one.
-  it('truncates a long offender list but warns about each', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const specifiers = Array.from({ length: 8 }, (_, i) => `@org/lib${i}.service`);
-
-    expect(() => assertBarrelMappings(specifiers)).toThrow(/and 3 more\.$/);
-    expect(warn).toHaveBeenCalledTimes(8);
-  });
-});
-
-describe('isNpmStylePackage', () => {
-  it('accepts plain and scoped package names, with or without a subpath', () => {
-    expect(
-      ['shared', '@org/ui', '@org/ui/button', 'my-lib/feature', '@org/ui.v2', '@org/*'].filter(
-        name => !isNpmStylePackage(name)
-      )
-    ).toEqual([]);
-  });
-
-  it('rejects names npm would not publish', () => {
-    expect(
-      [
+describe('assertMappingNames', () => {
+  // None of these breaks an import map key or a file name, whatever npm would say about it.
+  it('accepts any name that works as a URL and a file name, at any depth', () => {
+    expect(() =>
+      assertMappingNames([
         '@shared',
         '~app/utils',
-        '#internal',
-        '@Org/ui',
-        'Shared',
+        'Ui',
+        '@org/ui/button/icons/arrow',
         '_private',
-        '.hidden',
         '@/utils',
-      ].filter(isNpmStylePackage)
-    ).toEqual([]);
-  });
-});
-
-describe('warnNonNpmMappingNames', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
+        '@org/ui/button.js',
+      ])
+    ).not.toThrow();
   });
 
-  it('stays quiet for npm-style names', () => {
+  it.each([
+    [
+      '@org/ui/button.component',
+      'is not a barrel: a dot in its last segment makes it a file path, which an import map does not resolve',
+    ],
+    ['@org/my lib', "has a reserved character (' ')"],
+    ['#internal/ui', "has a reserved character ('#')"],
+    ['@org/ui?raw', "has a reserved character ('?')"],
+    ['@org/100%', "has a reserved character ('%')"],
+    ['c:/ui', "has a reserved character (':')"],
+    ['@org\\ui', "has a reserved character ('\\')"],
+    ['@org/*', "has a reserved character ('*')"],
+    ['@org/<ui>', "has a reserved character ('<')"],
+    ['@org/a|b', "has a reserved character ('|')"],
+    ['@org/"ui"', "has a reserved character ('\"')"],
+    ['@org//ui', "has an empty, '.' or '..' segment"],
+    ['@org/./ui', "has an empty, '.' or '..' segment"],
+    ['@org/../ui', "has an empty, '.' or '..' segment"],
+    ['@org/ui/', "has an empty, '.' or '..' segment"],
+  ])('fails %s, naming its rule', (name, rule) => {
+    expect(() => assertMappingNames(['@org/fine', name])).toThrow(`- '${name}' ${rule}.`);
+  });
+
+  // On a case-insensitive disk the two bundles would be one file.
+  it('fails two names that differ only in case, naming each', () => {
+    expect(() => assertMappingNames(['@org/ui', '@org/UI'])).toThrow(
+      "- '@org/ui' differs from '@org/UI' only in case.\n- '@org/UI' differs from '@org/ui' only in case."
+    );
+  });
+
+  it('lists every offender and every rule it breaks in one message', () => {
+    expect(() =>
+      assertMappingNames(['@org/a.service', '@org/fine', '@org/my lib/x.y', '@org/B', '@org/b'])
+    ).toThrow(
+      'These sharedMappings names cannot be published, since each is an import map key and part ' +
+        'of a file name:\n' +
+        "- '@org/a.service' is not a barrel: a dot in its last segment makes it a file path, which an import map does not resolve.\n" +
+        "- '@org/my lib/x.y' has a reserved character (' '); is not a barrel: a dot in its last segment makes it a file path, which an import map does not resolve.\n" +
+        "- '@org/B' differs from '@org/b' only in case.\n" +
+        "- '@org/b' differs from '@org/B' only in case."
+    );
+  });
+
+  it('warns about nothing', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    warnNonNpmMappingNames(['@org/ui'], []);
+
+    expect(() => assertMappingNames(['@org/a.service'])).toThrow();
     expect(warn).not.toHaveBeenCalled();
-  });
-
-  // Secondaries of one offending package collapse into a single warning.
-  it('warns once per offending package', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    warnNonNpmMappingNames(['~app/a', '~app/b', '@org/ui'], []);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'~app'"));
-  });
-
-  // A declaration names the package, so core does not have to infer it from the name.
-  it('stays quiet for mappings under a declared package', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    warnNonNpmMappingNames(['~app/a', '~app/b', '#internal/ui', '~other/x'], ['~app', '#internal']);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'~other'"));
+    vi.restoreAllMocks();
   });
 });
 

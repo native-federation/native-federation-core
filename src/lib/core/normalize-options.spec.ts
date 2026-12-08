@@ -850,7 +850,7 @@ describe('normalizeFederationOptionsCore', () => {
   // there, so it throws; the two tests after this cover the paths that never publish one.
   it('throws when a reachability-resolved mapping is not a barrel import', async () => {
     const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), { '@org/ui/*': 'libs/ui/*' });
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
 
     // A mapping has to be declared for the scan to run at all; reachability then resolves it
@@ -868,9 +868,10 @@ describe('normalizeFederationOptionsCore', () => {
         { io, loadConfig: loaderFor(config) },
         { ...baseOptions, cacheRoot, navigator }
       )
-    ).rejects.toThrow(/Only barrel imports can be shared/);
-
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Only barrel imports can be shared'));
+    ).rejects.toThrow(
+      "- '@org/ui/button/button.component' is not a barrel: a dot in its last segment makes it " +
+        'a file path, which an import map does not resolve.'
+    );
   });
 
   // Pruning already removed it, so it is never published and there is nothing to complain about.
@@ -910,9 +911,27 @@ describe('normalizeFederationOptionsCore', () => {
         { io, loadConfig: loaderFor(config) },
         { ...baseOptions, cacheRoot }
       )
-    ).rejects.toThrow(/Only barrel imports can be shared/);
+    ).rejects.toThrow(/'@org\/ui\/button.component' is not a barrel/);
 
     vi.restoreAllMocks();
+  });
+
+  // A broken name fails in the browser or on disk, so strictImports cannot turn it into a warning.
+  it('throws for a name that breaks a URL whatever strictImports says', async () => {
+    const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), {
+      '#app/utils': 'libs/utils/index.ts',
+    });
+    const config = makeConfig({
+      sharedMappings: { patterns: null },
+      features: { ...makeConfig({}).features, strictImports: false },
+    });
+
+    await expect(
+      normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(config) },
+        { ...baseOptions, cacheRoot }
+      )
+    ).rejects.toThrow("- '#app/utils' has a reserved character ('#').");
   });
 
   // angular-adapter#117: Nx reports workspaceRoot with the invoking shell's drive-letter

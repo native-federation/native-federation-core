@@ -8,7 +8,8 @@
   package, with one config and one version: every mapping at or under the prefix belongs to it,
   and the longest prefix wins.
 - Every other mapping is a package of its own, with its own config, version and record, published
-  under its own import name whatever that name looks like.
+  under its own import name whatever that name looks like: npm-style or not, it fails the build
+  only when it breaks a URL or a file name (see [Published imports](published-imports.md)).
 - A declaration is identity only: it does not change how or where the mappings are bundled.
 - `build: 'package'` on an undeclared mapping chooses a bundle, not a package: it builds the
   mappings under one npm-style name in one bundle, and each still publishes its own record.
@@ -51,8 +52,6 @@
 
 - Declarations belong in one module that every remote's config imports. Remotes that declare the
   same library differently publish it differently, and core cannot detect that.
-- A mapping name that is not npm-style warns, unless a declaration covers it; it never fails the
-  build.
 
 Enforced by: `src/lib/config/mapping-utils.spec.ts` (`resolveMappingPackages`),
 `src/lib/core/output/densify-externals.spec.ts`,
