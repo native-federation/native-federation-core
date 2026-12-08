@@ -1242,7 +1242,7 @@ describe('adapter externals', () => {
 
       expect(Object.keys(result.shared)).toEqual(['kept']);
       expect(warn).toHaveBeenCalledWith(
-        "'dev-client' is declared in shared but matches the external 'dev-client'; externals win, so it is not built or published. To silence this, leave it out with fromPackageJson(...).skip(['dev-client'])."
+        "'dev-client' is declared in shared but matches the external 'dev-client'; externals win, so it is not built or published. To silence this, leave 'dev-client' out of shared, e.g. with fromPackageJson(...).skip(['dev-client'])."
       );
     }
   );

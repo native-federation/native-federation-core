@@ -19,7 +19,7 @@ describe('dropExternalDeclarations', () => {
 
     expect(Object.keys(flattened(result.shared))).toEqual(['rxjs-extra', 'tslib']);
     expect(warn).toHaveBeenCalledWith(
-      "'rxjs/operators' is declared in shared but matches the external 'rxjs'; externals win, so it is not built or published. To silence this, leave it out with fromPackageJson(...).skip(['rxjs'])."
+      "'rxjs/operators' is declared in shared but matches the external 'rxjs'; externals win, so it is not built or published. To silence this, leave 'rxjs' out of shared, e.g. with fromPackageJson(...).skip(['rxjs'])."
     );
     expect(warn).toHaveBeenCalledTimes(2);
   });
@@ -36,7 +36,30 @@ describe('dropExternalDeclarations', () => {
     expect(Object.keys(flattened(result.shared))).toEqual(['lib']);
     expect(warn.mock.calls).toEqual([
       [
-        "'lib/sub' is declared in shared but matches the external 'lib/sub'; externals win, so it is not built or published. To silence this, exclude it with fromPackageJson(...).patch(['lib'], { secondaries: { exclude: ['sub'] } }).",
+        "'lib/sub' is declared in shared but matches the external 'lib/sub'; externals win, so it is not built or published. To silence this, exclude it with secondaries: { exclude: ['sub'] } on 'lib'.",
+      ],
+    ]);
+  });
+
+  // `.skip()` never removes a custom key: the calls run before `.custom()` adds it.
+  it('names .custom() for a custom key, never .skip()', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    const result = dropExternalDeclarations(['vendor/x'])({
+      shared: clustered({
+        // A custom key is a package of its own, also with a slash.
+        'vendor/x': {
+          packageName: 'vendor/x',
+          packageInfo: { entryPoint: '/ws/vendor/x.js', version: '1.0.0', esm: true },
+        } as FlatEntry,
+      }),
+      sharedMappings: {},
+    });
+
+    expect(flattened(result.shared)).toEqual({});
+    expect(warn.mock.calls).toEqual([
+      [
+        "'vendor/x' is declared in shared but matches the external 'vendor/x'; externals win, so it is not built or published. To silence this, remove it from .custom(), or from shared.custom in a hand-written map.",
       ],
     ]);
   });

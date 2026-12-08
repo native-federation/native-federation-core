@@ -1935,7 +1935,7 @@ describe('characterisation: externals', () => {
     );
     expect(Object.keys(shared)).toEqual([]);
     expect(warnings).toContain(
-      "'both' is declared in shared but matches the external 'both'; externals win, so it is not built or published. To silence this, leave it out with fromPackageJson(...).skip(['both'])."
+      "'both' is declared in shared but matches the external 'both'; externals win, so it is not built or published. To silence this, leave 'both' out of shared, e.g. with fromPackageJson(...).skip(['both'])."
     );
   });
 

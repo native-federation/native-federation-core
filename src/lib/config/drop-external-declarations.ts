@@ -23,21 +23,24 @@ export function dropExternalDeclarations(
     }
     return false;
   };
-  // A subpath of a package the externals cover whole is silenced by skipping the package.
-  const leaveOutShared = (name: string, key: string) =>
-    key === name || externals.some(pattern => matchesName(name, pattern))
-      ? `leave it out with fromPackageJson(...).skip(['${name}'])`
-      : `exclude it with fromPackageJson(...).patch(['${name}'], ` +
-        `{ secondaries: { exclude: ['${subpathOf(key)}'] } })`;
+  // `.skip()` never removes a custom key, which is added after the calls; a subpath of a package
+  // the externals cover whole is silenced by leaving the package out.
+  const leaveOutShared = (name: string, key: string, custom: boolean): string => {
+    if (custom) return 'remove it from .custom(), or from shared.custom in a hand-written map';
+    if (key === name || externals.some(pattern => matchesName(name, pattern))) {
+      return `leave '${name}' out of shared, e.g. with fromPackageJson(...).skip(['${name}'])`;
+    }
+    return `exclude it with secondaries: { exclude: ['${subpathOf(key)}'] } on '${name}'`;
+  };
   return config => ({
     ...config,
     shared: Object.fromEntries(
       Object.entries(config.shared).flatMap(([name, pkg]) => {
+        const leaveOut = (key: string) => leaveOutShared(name, key, !!pkg.packageInfo);
         const entryPoints = Object.entries(pkg.entryPoints).filter(([key]) =>
-          isKept(key, 'shared', leaveOutShared(name, key))
+          isKept(key, 'shared', leaveOut(key))
         );
-        if (entryPoints.length === 0 && !isKept(name, 'shared', leaveOutShared(name, name)))
-          return [];
+        if (entryPoints.length === 0 && !isKept(name, 'shared', leaveOut(name))) return [];
         return [[name, { ...pkg, entryPoints: Object.fromEntries(entryPoints) }]];
       })
     ),
