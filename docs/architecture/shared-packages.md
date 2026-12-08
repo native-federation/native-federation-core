@@ -317,9 +317,9 @@ default skip list with RegExp and function entries dropped build and type packag
 D44) → 5.0 the calls apply in the order written; only the runtime packages are left out. A
 top-level `skip` dropped matching shared keys, entry points and mappings (D46) → 5.0 it throws;
 each builder's `.skip()` leaves a package out. Names: an
-unknown `.only` name was silent and an unknown `.patch` name warned, a hand-written key outside
-`dependencies` was shared as written, a raw literal defaulted to `singleton`/`strictVersion`
-`false`, and a missing `shared` shared every dependency (D2, D3, D18, D45) → 5.0 one name check,
+unknown `.only` name was silent and an unknown `.patch` name warned, a raw literal defaulted to
+`singleton`/`strictVersion` `false`, and a missing `shared` shared every dependency (D2, D3, D45)
+→ 5.0 one name check,
 one defaults table, and a missing `shared` shares nothing. `packageInfo` on a shared key
 replaced resolution for that key, and a reached one was never walked → 5.0 `custom`, a file with
 no package around it, walked when reached; `packageJson` places a package outside
@@ -331,7 +331,7 @@ point is published or recorded as unpublished with its reason. Normalized `share
 entry point, aligned to its package's with a warning → 5.0 one record per package, its entry points
 under `entryPoints`. Reading: `fromPackageJson()` recorded `{ base, ops, projectPaths }` that
 normalize replayed, each package looked up from the folder declaring it, a hand-written key shared
-as written and checked against the root's dependencies, a `*` in a call name a pattern (D18, D26)
+as written and checked against the root's dependencies, a `*` in a call name a pattern (D26)
 → 5.0 `fromPackageJson(from, base)` reads its files in `get()`, which normalize calls; `shared` is
 one plain object; every key is looked up from the workspace root and takes one version path, and
 one that is not installed throws (D26, D53, D54); call names are keys, `*` literal (D58)

@@ -20,8 +20,10 @@
   tsconfig `paths` alias resolves it into the workspace, so a package or mapping that only an
   external imports is not shared. The external itself counts as reached and stays bare.
 - Externals win: a name both declared in `shared` or `sharedMappings` and matched by an external
-  is not walked, built or published. Normalize drops the declaration before the walk, and again
-  after wildcard mappings expand, and warns once per name. The warning names what silences it:
+  is not walked, built or published. Normalize drops a `shared.packages` key an external covers
+  before it looks any package up, so a package the host provides need not be installed; it drops
+  the rest of the declarations before the walk, and again after wildcard mappings expand, and
+  warns once per name. The warning names what silences it:
   the builder's `.skip()` for a package or mapping, removing a `custom` key, and
   `secondaries.exclude` for an entry point of a package the externals only partly cover.
 - Imports an adapter adds itself (a dev client, a polyfill) are declared on the adapter and merged
@@ -74,4 +76,5 @@ Enforced by: `src/lib/utils/path-patterns.spec.ts`, `src/lib/core/normalize-opti
 Issues: core#183, core#185, core#186
 History: the walk descends into externals → 5.0 the walk stops at externals (D41). A name both
 declared and external is published → 5.0 externals win, the declaration is dropped with a warning
+→ 5.0 a covered `shared.packages` key is dropped before the lookup, so an uninstalled one builds
 Related: [Build adapter](build-adapter.md), [Published imports](published-imports.md)
