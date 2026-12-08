@@ -28,7 +28,9 @@ import type { FederationConfig } from '../../../domain/config/federation-config.
 import type { NFAdapterOptions } from '../../../domain/core/federation-options.contract.js';
 import type { SharedInfo } from '../../../domain/core/federation-info.contract.js';
 import type { Unpublished } from '../../../domain/core/federation-cache.contract.js';
+import type { NormalizedSharedDependenciesConfig } from '../../../domain/config/dependency-config.contract.js';
 import { sharedEntries } from '../../../config/shared-entries.js';
+import { helpersFor, type ConfigHelpers } from '../../../config/__test-helpers__/config-helpers.js';
 
 export type Files = Record<string, string>;
 
@@ -43,7 +45,8 @@ export interface Row {
   files: Files;
   // Symlink -> its target, both workspace-relative.
   links?: Record<string, string>;
-  config: () => FederationConfig;
+  // Takes the helpers bound to the row's io.
+  config: (helpers: ConfigHelpers) => FederationConfig;
   // Entry file -> the files the walk reaches from it. Paths are workspace-relative.
   scan?: Record<string, Record<string, ScannedFile>>;
   options?: Partial<NFAdapterOptions>;
@@ -78,6 +81,8 @@ export interface Built {
   packageOf: ReadonlyMap<string, string>;
   bareImports: string[];
   unpublished: Readonly<Record<string, Unpublished>>;
+  // The normalized shared config, for the fields no record carries (its `version`).
+  shared: NormalizedSharedDependenciesConfig;
 }
 
 export type Outcome = Built | { throws: string; warnings: string[] };
@@ -123,7 +128,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
     normalized = await normalizeFederationOptionsCore(
       {
         io,
-        loadConfig: async () => withNativeFederation(row.config()),
+        loadConfig: async () => withNativeFederation(row.config(helpersFor(io))),
         repo,
       },
       {
@@ -190,6 +195,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
     ),
     bareImports,
     unpublished: options.federationCache.unpublished ?? {},
+    shared: config.shared,
   };
 }
 
