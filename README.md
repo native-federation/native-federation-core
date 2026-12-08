@@ -50,7 +50,7 @@ export default withNativeFederation({
   exposes: {
     './component': './mfe1/component',
   },
-  shared: fromPackageJson({
+  shared: fromPackageJson('package.json', {
     singleton: true,
     strictVersion: true,
     requiredVersion: 'auto',

@@ -146,8 +146,9 @@ export default withNativeFederation({
     './Component': './src/Component.ts',
   },
 
-  // Share the package.json dependencies but some-lib; read when the build starts
-  shared: fromPackageJson({ singleton: true, strictVersion: true }).skip(['some-lib']),
+  // Share the dependencies of package.json (relative to the workspace root) but some-lib; read
+  // when the build starts
+  shared: fromPackageJson('package.json', { singleton: true }).skip(['some-lib']),
 
   externals: ['host-sdk'], // Left as a bare import but never published; something else provides it
 
@@ -166,7 +167,9 @@ export default withNativeFederation({
 
 ### Option notes
 
-- **`requiredVersion: 'auto'`**: reads the version from the nearest `package.json`.
+- **`requiredVersion: 'auto'`**: `fromPackageJson` writes the declared range; with none declared
+  (a hand-written or placed key), `~` on the installed version, floored. Every key is looked up
+  from the workspace root, and one that is not installed throws.
 - **`singleton`** / **`strictVersion`**: one instance of a dependency / throw on a version mismatch.
 - Config is per package: a shared package is one key, and its entry points take its config. Only
   `.package()` groups mappings ([Shared packages](docs/architecture/shared-packages.md)).
@@ -181,15 +184,20 @@ export default withNativeFederation({
   `chunks` only applies together with a `build`; `build: 'pool'` builds the packages of one `pool`
   label in one bundle, so unshared code they share is split out once. A mapping gets its own
   bundle with `build: 'separate'` or `'package'`.
-- **`fromPackageJson(...)`** calls apply in the order written: `.only(names)` narrows, `.skip`
-  removes, `.patch` merges field by field, `.override` starts the package over and adds it. The
-  runtime packages are an implicit first `.skip`. A name in `.only`, `.patch` or `.override` that
-  matches no dependency of the source package.json files throws (`.skip` never). A call names
-  whole packages: a subpath in it throws, naming `secondaries`. `.filter()` throws, naming `.only`.
+- **`fromPackageJson(from, base?)`**: `from` names one `package.json` file or several, relative to
+  the workspace root, the first declaring file winning. Normalize calls its `get({ workspaceRoot })`
+  when the build starts, which reads the files, replays the calls and returns the plain
+  `{ packages, custom }` object; a hand-written object takes the same path. The calls apply in the
+  order written: `.only(names)` narrows, `.skip` removes, `.patch` merges field by field,
+  `.override` starts the package over and adds it. The runtime packages are an implicit first
+  `.skip`. A name is a package key: it covers the keys under it at a `/` (`'@angular'`), and a `*`
+  in it is literal. A name in `.only`, `.patch` or `.override` that matches no dependency of the
+  files throws (`.skip` never). A call names whole packages: a subpath in it throws, naming
+  `secondaries`. `.filter()` throws, naming `.only`.
 - **`mappingsFromWorkspace()`**: `.only(patterns)` narrows, and `.filter()` is the same method;
   calls of both union. `.patch()` emits first-match-wins entries.
-- **`custom`**: `fromPackageJson().custom({ name: { entryPoint, version } })` shares one file with
-  no package around it (`packageInfo` throws); `prune: false` publishes it unreached.
+- **`custom`**: `fromPackageJson('package.json').custom({ name: { entryPoint, version } })` shares
+  one file with no package around it (`packageInfo` throws); `prune: false` publishes it unreached.
 - **`packageJson`**: on an `.override` or a hand-written key, places that package outside
   `node_modules` by its package.json; in `.patch()` or the base cfg it throws.
 - **`preload`**: on a shared package, asks the runtime to fetch it, with the `initial` chunks its
@@ -239,8 +247,9 @@ await fb.build(); // full build; later calls rebuild what changed
 - Read `bareImports` the way `matchesName` does; widen bundler externals that match exactly.
 - Imports the adapter adds itself go in `NFBuildAdapter.externals`; `init` adds them to the config's
   externals (pass the adapter to `normalizeFederationOptions` if you normalize yourself).
-- Core reads nothing while a config evaluates; a config-time helper that must read a file anchors
-  to the config file (`import.meta.dirname`), never cwd.
+- Core reads nothing while a config evaluates: normalize calls the `get({ workspaceRoot })` of
+  `fromPackageJson(...)`, whose files are relative to the workspace root. Any other config-time
+  helper that must read a file anchors to the config file (`import.meta.dirname`), never cwd.
 - `setup` receives `NFBundleOptions` (`NFBuildAdapterOptions` is its deprecated alias): copies of
   the entry points sorted by `outName`, and no tsconfig, dev flag or cache. Take those, and your
   bundler cache, when the adapter is created.
