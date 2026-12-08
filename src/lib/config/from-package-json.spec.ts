@@ -441,7 +441,7 @@ describe('removed forms', () => {
         (fromPackageJson('package.json') as unknown as { filter(p: string[]): unknown }).filter([
           'a',
         ]),
-      'fromPackageJson().only([...])',
+      "fromPackageJson('package.json').only([...])",
       '#filter',
     ],
   ])('%s throws, naming its v5 form and the migration guide', (removed, run, form, anchor) => {

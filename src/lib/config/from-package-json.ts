@@ -131,7 +131,11 @@ function chain(
     },
     custom: (entries: CustomEntries) => chain(source, steps, { ...custom, ...entries }),
     filter: () => {
-      throw removedInV5('fromPackageJson().filter()', 'fromPackageJson().only([...])', 'filter');
+      throw removedInV5(
+        'fromPackageJson().filter()',
+        "fromPackageJson('package.json').only([...])",
+        'filter'
+      );
     },
     get: async context => ({ packages: read(source, steps, context), custom }),
   };
