@@ -849,14 +849,15 @@ describe('characterisation: config forms', () => {
     expect(mappings['@org/ui/b']?.bundle).toBe('mapping-org_ui_b');
   });
 
-  intended('D38', 'preload on a mapping is dropped', async () => {
+  // 4.x dropped it without a word.
+  intended('D38', 'preload on a mapping is published on its record', async () => {
     const { mappings } = projected(
       await characterise(
         mappedLibraries(['@org/ui'], mappingsFromWorkspace().patch(['@org/ui'], { preload: true }))
       )
     );
 
-    expect(mappings['@org/ui']).not.toHaveProperty('preload');
+    expect(mappings['@org/ui']).toMatchObject({ preload: true });
   });
 
   intended('D37', 'two keys on one file publish both, with a warning', async () => {

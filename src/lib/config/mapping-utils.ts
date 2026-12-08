@@ -140,6 +140,7 @@ export function normalizeMappingConfig(
     ...(cfg.version !== undefined && { version: cfg.version }),
     ...(cfg.shareScope && { shareScope: cfg.shareScope }),
     ...(cfg.pool && { pool: cfg.pool }),
+    ...(cfg.preload && { preload: true as const }),
     ...(includeSecondaries !== undefined && { includeSecondaries }),
     ...(typeof cfg.includeSecondaries === 'object' &&
       cfg.includeSecondaries.resolveGlob && { resolveGlob: true }),

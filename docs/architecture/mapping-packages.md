@@ -14,8 +14,8 @@
 - `build: 'package'` builds a mapping package in a bundle of its own, named after the package. An
   undeclared mapping is a package of its own, so for it `'package'` bundles like `'separate'`;
   core never groups bundles by an npm-style name.
-- A mapping record is an ordinary shared record, with `entries` and its own `chunks`
-  (see [Chunks](chunks.md)).
+- A mapping record is an ordinary shared record, with `entries`, its own `chunks` and, when the
+  config sets it, `preload` (see [Chunks](chunks.md)).
 - A declared package cannot set `build`, so it is built in one bundle and publishes one record.
 - Packages that hold shared state and depend on each other are coupled explicitly with `pool`;
   core never infers coupling.

@@ -157,6 +157,12 @@ describe('normalizeMappingConfig', () => {
     expect(normalizeMappingConfig({ chunks: false }, false)).toMatchObject({ chunks: false });
     expect(normalizeMappingConfig({}, false)).not.toHaveProperty('chunks');
   });
+
+  // D38: 4.x dropped it.
+  it('keeps preload as true and leaves false out', () => {
+    expect(normalizeMappingConfig({ preload: true }, false)).toMatchObject({ preload: true });
+    expect(normalizeMappingConfig({ preload: false }, false)).not.toHaveProperty('preload');
+  });
 });
 
 describe('resolveMappingConfig', () => {

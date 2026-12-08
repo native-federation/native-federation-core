@@ -40,6 +40,7 @@ export function mappingRecord(
     version,
     ...(pkg.shareScope && { shareScope: pkg.shareScope }),
     ...(pkg.pool && { pool: pkg.pool }),
+    ...(pkg.preload && { preload: true }),
   };
 }
 

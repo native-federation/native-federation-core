@@ -53,6 +53,7 @@ export interface NormalizedMappingConfig {
   version?: string;
   shareScope?: string;
   pool?: string;
+  preload?: true;
   includeSecondaries?: boolean;
   resolveGlob?: boolean;
 }
