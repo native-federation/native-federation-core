@@ -36,7 +36,7 @@ function recording(
   const builder: PackageJsonDependenciesBuilder & { filter(): never } = {
     only: (names: string[]) => add({ kind: 'only', names }),
     skip: (names: string[]) => {
-      assertSkipNames(names, '.skip()', ".skip(['name'])");
+      assertSkipNames(names);
       return add({ kind: 'skip', names });
     },
     patch: (names: string[], cfg: Partial<Omit<DependencyConfig, 'packageJson'>>) =>

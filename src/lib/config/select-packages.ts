@@ -81,9 +81,13 @@ export function assertWholePackages(
   );
 }
 
-export function assertSkipNames(names: readonly unknown[], where: string, form: string): void {
+export function assertSkipNames(names: readonly unknown[]): void {
   if (names.every(name => typeof name === 'string')) return;
-  throw removedInV5(`A RegExp or function in ${where}`, `the names to skip: ${form}`, 'skip-list');
+  throw removedInV5(
+    'A RegExp or function in .skip()',
+    "the names to skip: .skip(['name'])",
+    'skip-list'
+  );
 }
 
 // Checked against the source, not the current set: a name an earlier call removed is no typo.
