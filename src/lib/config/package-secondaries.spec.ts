@@ -129,12 +129,15 @@ describe('listSecondaries', () => {
 
   // INTENDED_DIFFS.D52: before D52 a pattern listed the locales here without glob: true.
   it('include: a pattern lists nothing, so a wildcard export stays unlisted without glob', () => {
+    const verbose = vi.spyOn(logger, 'verbose').mockImplementation(() => undefined);
+
     expect(list(angularCommon(), { include: ['locales/*'] })).toEqual([
       '.',
       'http',
       'testing',
       'upgrade',
     ]);
+    expect(verbose).toHaveBeenCalledWith(expect.stringContaining('glob: true lists the files'));
   });
 
   // The include does not narrow what glob lists; it marks what matches as published unreached.
@@ -189,7 +192,8 @@ describe('listSecondaries', () => {
       'upgrade',
     ]);
     expect(verbose).toHaveBeenCalledWith(
-      "secondaries.include of 'lib' has 'nothing/*', which matches nothing."
+      "secondaries.include of 'lib' has 'nothing/*', which matches no listed entry point " +
+        '(glob: true lists the files under a wildcard export).'
     );
   });
 
