@@ -81,7 +81,9 @@ export function listSecondaries(
       expand(wildcard, libPath, ctx.io).forEach(subpath => listed.add(subpath));
     }
   }
-  for (const pattern of policy.include) {
+  const isExcluded = (subpath: string) =>
+    policy.exclude.some(pattern => matchesWildcard(subpath, pattern));
+  for (const pattern of policy.include.filter(subpath => !isExcluded(subpath))) {
     if (!pattern.includes('*')) {
       if (!listed.has(pattern)) assertResolves(name, pattern, packageJson, ctx);
       listed.add(pattern);
@@ -91,9 +93,7 @@ export function listSecondaries(
       logger.verbose(`secondaries.include of '${name}' has '${pattern}', which matches nothing.`);
     }
   }
-  return [...listed].filter(
-    subpath => !policy.exclude.some(pattern => matchesWildcard(subpath, pattern))
-  );
+  return [...listed].filter(subpath => !isExcluded(subpath));
 }
 
 function readExports(exports: unknown, platform: 'browser' | 'node'): PackageExports {

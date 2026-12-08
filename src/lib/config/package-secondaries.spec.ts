@@ -203,6 +203,13 @@ describe('listSecondaries', () => {
     ).toEqual(['.', 'testing', 'upgrade']);
   });
 
+  // S06-R6: the exclude drops the include before its missing-file check.
+  it('exclude: an excluded include path is not checked, so a missing one builds', () => {
+    expect(
+      list(angularCommon(), { include: ['x', 'locales/xx'], exclude: ['x', 'locales/*'] })
+    ).toEqual(['.', 'http', 'testing', 'upgrade']);
+  });
+
   it("exclude: '.' leaves out the main entry", () => {
     expect(list(angularCommon(), { exclude: ['./'] })).toEqual(['http', 'testing', 'upgrade']);
   });

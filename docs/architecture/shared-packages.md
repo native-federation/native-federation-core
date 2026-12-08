@@ -129,7 +129,8 @@
   import (an explicit key, or a wildcard export whose target file exists), else normalize throws.
   A pattern matches the listed entry points only; it lists nothing, so a wildcard export's files
   need `glob: true` (`{ glob: true, include: ['locales/*'] }`, D52). A pattern that matches
-  nothing is a verbose note. `exclude` always wins and is never an error.
+  nothing is a verbose note. `exclude` always wins and is never an error; an `include` path an
+  `exclude` matches is not checked.
   Every listed entry point takes its
   package's config. `.patch` merges `secondaries` deeply: `prune` and `glob` replace, `include`
   and `exclude` union, the base cfg's value included. `secondaries` is a plain object with no keys
