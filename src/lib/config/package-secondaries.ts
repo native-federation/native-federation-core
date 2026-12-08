@@ -83,12 +83,12 @@ export function listSecondaries(
   }
   const isExcluded = (subpath: string) =>
     policy.exclude.some(pattern => matchesWildcard(subpath, pattern));
-  for (const pattern of policy.include.filter(subpath => !isExcluded(subpath))) {
-    if (!pattern.includes('*')) {
-      if (!listed.has(pattern)) assertResolves(name, pattern, packageJson, ctx);
-      listed.add(pattern);
-      continue;
-    }
+  const included = policy.include.filter(pattern => !isExcluded(pattern));
+  for (const subpath of included.filter(pattern => !pattern.includes('*'))) {
+    if (!listed.has(subpath)) assertResolves(name, subpath, packageJson, ctx);
+    listed.add(subpath);
+  }
+  for (const pattern of included.filter(pattern => pattern.includes('*'))) {
     if (![...listed].some(subpath => matchesWildcard(subpath, pattern))) {
       logger.verbose(`secondaries.include of '${name}' has '${pattern}', which matches nothing.`);
     }

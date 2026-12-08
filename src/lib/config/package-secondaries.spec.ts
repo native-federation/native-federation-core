@@ -193,6 +193,23 @@ describe('listSecondaries', () => {
     );
   });
 
+  // A pattern sees every exact path, wherever it is written.
+  it.each([[['loc*', 'locales/de']], [['locales/de', 'loc*']]])(
+    'include: %j matches the exact path whatever the order, without a note',
+    include => {
+      const verbose = vi.spyOn(logger, 'verbose').mockImplementation(() => undefined);
+
+      expect(list(angularCommon(), { include })).toEqual([
+        '.',
+        'http',
+        'testing',
+        'upgrade',
+        'locales/de',
+      ]);
+      expect(verbose).not.toHaveBeenCalled();
+    }
+  );
+
   it('exclude wins over include and glob, also within one object', () => {
     expect(
       list(angularCommon(), {
@@ -205,9 +222,16 @@ describe('listSecondaries', () => {
 
   // S06-R6: the exclude drops the include before its missing-file check.
   it('exclude: an excluded include path is not checked, so a missing one builds', () => {
+    const verbose = vi.spyOn(logger, 'verbose').mockImplementation(() => undefined);
+
     expect(
-      list(angularCommon(), { include: ['x', 'locales/xx'], exclude: ['x', 'locales/*'] })
+      list(angularCommon(), {
+        include: ['x', 'locales/xx', 'nothing/*'],
+        exclude: ['x', 'locales/*', 'nothing/*'],
+      })
     ).toEqual(['.', 'http', 'testing', 'upgrade']);
+    // An excluded pattern is dropped too, so it gets no 'matches nothing' note.
+    expect(verbose).not.toHaveBeenCalled();
   });
 
   it("exclude: '.' leaves out the main entry", () => {
