@@ -1,11 +1,6 @@
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
-import {
-  type MappingCollector,
-  mappingCollector,
-  resolveMappingConfig,
-  withoutSkippedMappings,
-} from './mapping-utils.js';
+import { type MappingCollector, mappingCollector, resolveMappingConfig } from './mapping-utils.js';
 import {
   addExpansion,
   isWildcardMapping,
@@ -23,8 +18,7 @@ export function pruneMappings(
   for (const [specifier, file] of Object.entries(usedDependencies.internal)) {
     merged.add(specifier, file, usedDependencies.internalKeys.get(specifier)!);
   }
-  // Both halves can contain wildcard-expanded imports, which the skip list has not seen yet.
-  const sharedMappings = withoutSkippedMappings(merged.mappings, config.skip);
+  const sharedMappings = merged.mappings;
 
   // Legitimate often enough to warn rather than throw, but invisible otherwise: the build
   // succeeds and only surfaces as a runtime NG0201, far from the cause.

@@ -6,11 +6,12 @@ import type {
 } from '../../domain/utils/package-json.contract.js';
 import { resolveInstalledPackageInfo } from './entry-point-resolver.js';
 import { NOT_EXPORTED } from './exports-resolver.js';
+import { inferPackageFromSecondary, subpathOf } from '../normalize.js';
 
 export { sharedPackageJsonRepository } from '../io/package-json-repository.js';
 export type { PackageInfo } from '../../domain/utils/package-json.contract.js';
 
-// `packageJson` is the package's own, as normalize recorded it; absent when it is not installed.
+// `packageJson` is the package's own, as normalize recorded it; absent on a custom entry.
 export function getPackageInfo(
   packageName: string,
   packageJson: string | undefined,
@@ -26,19 +27,22 @@ export function getPackageInfo(
     logger.warn(
       `No meta data found for shared lib ${packageName}: its package.json exports blocks this entry point`
     );
-    logger.warn('Skip it in your federation.config.js, or remove it from shared');
+    const pkg = inferPackageFromSecondary(packageName);
+    logger.warn(
+      `Exclude it with secondaries: { exclude: ['${subpathOf(packageName)}'] } on '${pkg}', or remove '${pkg}' from shared`
+    );
     return null;
   }
 
   logger.warn('No meta data found for shared lib ' + packageName);
   logger.warn(
-    "If you don't need this package, skip it in your federation.config.js or consider moving it into devDependencies in your package.json"
+    "If you don't need this package, leave it out with fromPackageJson(...).skip([...]) or move it into devDependencies in your package.json"
   );
   return null;
 }
 
 // One read per package.json: a secondary gets its root's version (see
-// docs/architecture/package-resolution.md#reading-the-package); '' when not installed.
+// docs/architecture/package-resolution.md#reading-the-package); '' on a custom entry.
 export function installedVersions(
   shared: Record<string, { packageJson?: string }>,
   repo: PackageJsonRepository = sharedPackageJsonRepository

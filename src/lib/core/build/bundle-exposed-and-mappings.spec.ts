@@ -6,7 +6,6 @@ import { bundleExposedAndMappingsCore } from './bundle-exposed-and-mappings.js';
 import { getMappingVersionCore } from './mapping-record.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js';
-import { prepareSkipList } from '../../config/default-skip-list.js';
 import { logger } from '../../utils/logger.js';
 import { integrityForFileCore } from '../../utils/hash.js';
 import { assembleFederationInfo } from './assemble-federation-info.js';
@@ -152,7 +151,6 @@ function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig
     name: 'app',
     exposes: {},
     shared: {},
-    skip: prepareSkipList([]),
     chunks: false,
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },

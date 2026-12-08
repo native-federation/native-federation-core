@@ -39,10 +39,13 @@ import { resolveSharedMappingsCore } from '../config/mapped-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
 import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
-import type { NormalizedSharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
+import type {
+  NormalizedSharedDependenciesConfig,
+  SharedDependenciesConfig,
+} from '../domain/config/dependency-config.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
-import { resolveSharedConfig } from '../config/resolve-shared.js';
+import { readShared, resolveSharedConfig } from '../config/resolve-shared.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
 
@@ -83,14 +86,15 @@ export async function normalizeFederationOptionsCore(
     repo: given.repo ?? createPackageJsonRepository(given.io),
   };
   const paths = resolveRunPaths(deps.io, options);
-  const { declared, cacheFolder } = await loadDeclaredConfig(deps, paths);
+  const { declared: loaded, cacheFolder } = await loadDeclaredConfig(deps, paths);
+  const declared = await fromBuilders(loaded, { workspaceRoot: paths.workspaceRoot });
   const providers = createProviderOpener(deps.io, options, paths, declared);
-  const shared = selectShared(deps, declared, paths);
+  // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
+  const externals = [...new Set([...declared.externals, ...(adapter?.externals ?? [])])];
+  const shared = resolveSharedConfig(deps, declared, paths.workspaceRoot, externals);
   const selected = await selectMappings(deps.io, declared, shared, providers);
   const normalizedOptions = createNormalizedOptions(deps.io, options, paths, selected, cacheFolder);
 
-  // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
-  const externals = [...new Set([...selected.externals, ...(adapter?.externals ?? [])])];
   const config = await pruneToReached(
     deps,
     options,
@@ -156,6 +160,20 @@ async function loadDeclaredConfig(
   return { declared, cacheFolder };
 }
 
+// The declared config with the value each builder's get() resolves to.
+type ReadFederationConfig = Omit<DeclaredFederationConfig, 'shared'> & {
+  shared?: SharedDependenciesConfig;
+};
+
+// A new object: the loaded config is the config module's cached default export, and get() reads
+// the files as they are now.
+async function fromBuilders(
+  declared: DeclaredFederationConfig,
+  context: { workspaceRoot: string }
+): Promise<ReadFederationConfig> {
+  return { ...declared, shared: await readShared(declared.shared, context) };
+}
+
 interface ProviderOpener {
   context: ProviderContext;
   openNavigator(why: string): Promise<ModuleNavigator>;
@@ -166,7 +184,7 @@ function createProviderOpener(
   io: FileReaderPort,
   options: NFAdapterOptions,
   { workspaceRoot, tsConfig }: RunPaths,
-  declared: DeclaredFederationConfig
+  declared: ReadFederationConfig
 ): ProviderOpener {
   const context: ProviderContext = {
     workspaceRoot,
@@ -183,17 +201,9 @@ function createProviderOpener(
   };
 }
 
-function selectShared(
-  deps: NormalizeDeps,
-  declared: DeclaredFederationConfig,
-  { workspaceRoot }: RunPaths
-): NormalizedSharedDependenciesConfig {
-  return resolveSharedConfig(deps, declared, workspaceRoot);
-}
-
 async function selectMappings(
   io: FileReaderPort & GlobPort,
-  declared: DeclaredFederationConfig,
+  declared: ReadFederationConfig,
   shared: NormalizedSharedDependenciesConfig,
   { context: { aliasSource }, openNavigator }: ProviderOpener
 ): Promise<UnresolvedFederationConfig> {
@@ -264,7 +274,7 @@ async function pruneToReached(
     const published = publishedPackages(
       { reached: used.external, importers: used.importers ?? new Map() },
       config.shared,
-      { repo: deps.repo, externals, skip: config.skip }
+      { repo: deps.repo, externals }
     );
     federationCache.unpublished = published.unpublished;
     config = pruneMappings(

@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
-import {
-  alwaysPublished,
-  classify,
-  isPublished,
-  publishedPackages,
-  subpathOf,
-} from './published-packages.js';
+import { alwaysPublished, classify, isPublished, publishedPackages } from './published-packages.js';
 import { createMemoryIo, type MemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
-import { prepareSkipList } from '../default-skip-list.js';
 import type {
   NormalizedSecondaries,
   NormalizedSharedDependenciesConfig,
@@ -67,12 +60,12 @@ function publish(
   reached: string[],
   shared: Record<string, SharedEntry>,
   secondaries: Record<string, NormalizedSecondaries>,
-  { io = createMemoryIo(), skip = [] as string[], externals = [] as string[] } = {}
+  { io = createMemoryIo(), externals = [] as string[] } = {}
 ) {
   const published = publishedPackages(
     { reached: new Set(reached), importers: new Map(reached.map(s => [s, 'src/main.ts'])) },
     packages(shared, secondaries),
-    { repo: createPackageJsonRepository(io), externals, skip: prepareSkipList(skip) }
+    { repo: createPackageJsonRepository(io), externals }
   );
   return { ...published, shared: flattened(published.shared) };
 }
@@ -147,15 +140,6 @@ describe('classify', () => {
       })
     ).toBe(kind);
   });
-});
-
-it('subpathOf names the main entry "." and a secondary by its path under the package', () => {
-  expect([subpathOf('p'), subpathOf('p/a/b'), subpathOf('@s/p'), subpathOf('@s/p/x')]).toEqual([
-    '.',
-    'a/b',
-    '.',
-    'x',
-  ]);
 });
 
 it('alwaysPublished lists custom prune: false entries and included ones', () => {
@@ -287,7 +271,7 @@ describe('publishedPackages', () => {
     const result = publishedPackages(
       { reached: new Set(['p']), importers: new Map([['p', 'src/main.ts']]) },
       packages({}, { p: policy({ exclude: ['*', '.'] }) }),
-      { repo: createPackageJsonRepository(io), externals: [], skip: prepareSkipList([]) }
+      { repo: createPackageJsonRepository(io), externals: [] }
     );
 
     expect(result.shared['p']).toMatchObject({ entryPoints: {} });
@@ -298,11 +282,7 @@ describe('publishedPackages', () => {
     const result = publishedPackages(
       { reached: new Set(), importers: new Map() },
       packages({}, { p: policy({ exclude: ['.'] }) }),
-      {
-        repo: createPackageJsonRepository(createMemoryIo()),
-        externals: [],
-        skip: prepareSkipList([]),
-      }
+      { repo: createPackageJsonRepository(createMemoryIo()), externals: [] }
     );
 
     expect(result.shared).toEqual({});
@@ -314,37 +294,6 @@ describe('publishedPackages', () => {
     const result = publish(['p', 'p/a'], { p: entry('p') }, { p: policy() }, { io });
 
     expect(result.unpublished['p/a']).toEqual({ reason: 'unexported', importer: 'src/main.ts' });
-  });
-
-  it('records a reached package that is not installed', () => {
-    const result = publish(
-      ['ghost'],
-      { ghost: entry('ghost', { packageJson: undefined }) },
-      {
-        ghost: policy(),
-      }
-    );
-
-    expect(result.shared).toEqual({});
-    expect(result.unpublished['ghost']).toEqual({
-      reason: 'unresolved',
-      importer: 'src/main.ts',
-    });
-  });
-
-  // Only a secondary is imported, so the main entry is published unreached, yet it has no file.
-  it('records the main entry of a reached prune: false package that is not installed', () => {
-    const result = publish(
-      ['ghost/sub'],
-      { ghost: entry('ghost', { packageJson: undefined }) },
-      { ghost: policy({ prune: false }) }
-    );
-
-    expect(result.shared).toEqual({});
-    expect(result.unpublished).toEqual({
-      ghost: { reason: 'unresolved', importer: '' },
-      'ghost/sub': { reason: 'unresolved', importer: 'src/main.ts' },
-    });
   });
 
   it('publishes an included entry nothing reaches', () => {
@@ -383,23 +332,6 @@ describe('publishedPackages', () => {
   // `shared` is a plain object: a reached name on Object.prototype is no shared package.
   it.each(['constructor', 'toString'])("does not take a reached '%s' for a package", name => {
     const result = publish(['p', name], { p: entry('p') }, { p: policy() });
-
-    expect(Object.keys(result.shared)).toEqual(['p']);
-    expect(result.unpublished).toEqual({});
-  });
-
-  it('adds no entry point the top-level skip names', () => {
-    const io = install(createMemoryIo(), 'p', { '.': './index.js', './a': './a.js' });
-
-    const result = publish(
-      ['p', 'p/a'],
-      { p: entry('p') },
-      { p: policy() },
-      {
-        io,
-        skip: ['p/a'],
-      }
-    );
 
     expect(Object.keys(result.shared)).toEqual(['p']);
     expect(result.unpublished).toEqual({});

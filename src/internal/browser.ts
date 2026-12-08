@@ -2,11 +2,6 @@
 
 export { AbortedError } from '../lib/utils/errors.js';
 
-export {
-  isInSkipList,
-  prepareSkipList,
-} from '../lib/config/default-skip-list.js';
-
 export type { PathToImport } from '../lib/domain/utils/mapped-path.contract.js';
 export type {
   NormalizedDependencyConfig,

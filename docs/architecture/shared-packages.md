@@ -4,20 +4,27 @@
 
 ## Rules
 
-- `shared` is plain data: `{ packages, custom }`, both optional, no other key. `packages` is the
-  chain `fromPackageJson()` records (`{ base, ops, projectPaths }`, told apart by `ops` being an
-  array) or a hand-written map of package name to config. `withNativeFederation` calls `.get()` on
-  a builder and reads nothing; normalize reads the `package.json` files when the build starts. A
-  package map directly in `shared`, a `fromPackageJson()` result nested in `packages` and a
-  recorded call core does not know throw. `shareAll()`, `share()`, `.filter()`, a `packageInfo`
-  field, an `includeSecondaries` field and a subpath key throw, naming their v5 form and the
-  migration guide.
+- `shared` is plain data: `{ packages, custom }`, both optional, no other key. `packages` maps a
+  whole package name to its config; no call history, no functions. `fromPackageJson(from, base?)`
+  is a builder around that object: `withNativeFederation` keeps it and reads nothing; normalize
+  calls `get({ workspaceRoot })` when the build starts, and only then does it read its files,
+  replay its calls and return the object, with the declared range written into `requiredVersion`.
+  A builder, what its `get()` returns and the same object written by hand take one path through
+  normalize. A Promise as `shared` (what a `get()` called in the config returns) throws first in
+  `withNativeFederation`, naming `.get()` as the cause. In normalize, one shape check runs before
+  any package is looked up: `shared`, `shared.packages` and `shared.custom` must be plain objects
+  (`shared` may also be a builder, and a `get()` must resolve to a plain object); a Map, an array,
+  a primitive or a class instance is named for its kind. A package map directly in `shared`, a
+  builder nested in `packages` and a `packages` value that is not a plain object throw too. `fromPackageJson(cfg)`
+  without a file, `shareAll()`, `share()`, `.filter()`, a `packageInfo` field, an
+  `includeSecondaries` field and a subpath key throw, naming their v5 form and the migration
+  guide.
 - `custom` maps a key to one file with no package around it: `entryPoint` (resolved from the
   workspace root) and `version` (an exact semver version, not `'auto'`) are required, `esm` and
   `prune` optional, plus the package config fields. It is never looked up in `node_modules`, starts from the defaults table and publishes `~`
   on its `version`, floored. Any other field, `secondaries` and `packageJson` included, throws.
   `.custom(map)` adds entries; a later call wins per name. A key equal to or under a package the
-  calls and the top-level `skip` left throws, since one specifier would be published twice; a name
+  calls left throws, since one specifier would be published twice; a name
   they removed, a runtime package included, is fine.
 - `packageJson` on an `.override` or a hand-written key places that package outside
   `node_modules` (vendored, a prebuilt checkout): it is resolved from the workspace root, must
@@ -25,45 +32,50 @@
   secondaries and its own version; a declared protocol value (`workspace:*`, `catalog:`) reads that
   version too. Such a key needs no declaration, and any call may name it while the result still
   places it: a later `.override` without `packageJson` unplaces it. Two keys of one package placed
-  at different files throw. With no declared
-  range and none set, `'auto'` takes `~` on its own version, floored, with one warning per package
-  naming `requiredVersion`; `{ range }` applies to the version itself, without a warning; a
-  version-less `package.json` throws unless `version` is set. A hand-written key is shared as
-  written (D26) until sharing/05: `'auto'` is published as is, with no warning. In `.patch()` or
-  the base cfg it throws: it would point every package the call names
-  at one file. A package outside every `node_modules`, placed or linked, is watched and keyed on its
+  at different files throw. With no declared range and none set, `'auto'` takes `~` on its own
+  version, floored, as it does for any key without a range. In `.patch()` or the base cfg it
+  throws: it would point every package the call names at one file. A package outside every `node_modules`, placed or linked, is watched and keyed on its
   content.
 - A reached `custom` entry is walked from its `entryPoint`. One nothing reaches is pruned, unless it
   sets `prune: false`: then it is published, and what it imports is reached.
-- The recorded calls apply in the order written, each to what the calls before it left: `.only`
+- `get()` replays the calls in the order written, each on what the calls before it left: `.only`
   keeps the matching packages, `.skip` removes them, `.patch` merges into their config, and
-  `.override` replaces a package's config and adds it if it is missing. `.only` and `.patch` never
-  add; a name an earlier call removed is a silent no-op for them. `.only`, `.skip` and `.patch`
-  match a name as `matchesName` does: the name, what sits under it at `/`, and one `*`.
+  `.override` replaces a package's config and adds it at the end if it is missing. `.only` and
+  `.patch` never add; a name an earlier call removed is a silent no-op for them.
+- A name in `.only`, `.skip` or `.patch` is a package key: it covers the key equal to it and the
+  keys under it at a `/` (`'@angular'` covers `@angular/core`), and a `*` in it is literal text
+  (D58). So `'@angular/*'` matches no key: `.only` and `.patch` throw it as a typo, `.skip` skips
+  nothing. `*` keeps its pattern meaning in `secondaries` and `externals`.
 - The chain starts from every dependency but the runtime packages (`es-module-shims`,
   `@softarc/native-federation-orchestrator`, `@softarc/native-federation-runtime`,
   `vanilla-native-federation`): they load before the import map. An `.override` adds one back
   without a word. Core has no other skip list; the walk leaves out what nothing imports.
-- `.skip()` and the top-level `skip` take package names; a RegExp or a function throws, naming the
-  migration guide. A package the top-level `skip` names is dropped before its entry points are
-  listed, its record and secondaries included, so its `include` is not checked.
-- A name in `.only`, `.patch` or `.override`, and a hand-written key, must match a dependency of a
-  source `package.json` (the `projectPath` folders; the workspace root for a hand-written map), or
-  normalize throws. `.skip` is never checked: removing what is absent is what it asks for.
-  Nothing is checked against what earlier calls left.
+- `.skip()` takes package names; a RegExp or a function throws, naming the migration guide. A
+  top-level `skip`, `[]` included, throws in `withNativeFederation`, naming each builder's
+  `.skip()` (D46): the builder that declares a package is the one that leaves it out, and an entry
+  point is left out with `secondaries.exclude`.
+- A name in `.only`, `.patch` or `.override` must match a dependency of the files `from` names,
+  or `get()` throws, naming them; a package the result places needs none. `.skip` is never
+  checked: removing what is absent is what it asks for. Nothing is checked against what earlier
+  calls left. A hand-written key is not checked against any `package.json`: it is looked up like
+  every other key.
 - A call and a key name whole packages. A subpath in `.only`, `.skip` or `.patch`, and a subpath
   key in `.override` or a hand-written map, throws, naming `secondaries.include` or `exclude` on
   its package (D24).
 - Without `shared` nothing is shared, with an info line. A `shared` that selects nothing, `{}`
   included, warns once.
-- `fromPackageJson(cfg, projectPath)` takes one folder or several; a dependency takes its range
-  from the first folder whose `package.json` declares it, with a warning when a later one declares
-  another. A listed folder without a `package.json` throws, naming the `projectPath` and the file.
-  A hand-written map reads the `package.json` at the workspace root.
+- `fromPackageJson(from, base)` takes one `package.json` file or several, relative to the
+  workspace root (an absolute path works too); a dependency takes its range from the first file
+  that declares it, with a warning when a later one declares another. A file that is not there
+  throws, naming it; an empty list throws. `get()` reads the files on every call, so a second
+  build in one process sees an edit, and a call without `{ workspaceRoot }` throws.
 - Normalize records each shared package's own `package.json` once, as `packageJson` on the
-  normalized package, looked up from the folder that declares it; its entry points share it. Every
-  later reader (versions, the entry file, the import scan, the linked-dep watch set and the cache
-  key) reads that file. A declared package that is not installed records none.
+  normalized package, looked up from the workspace root (D53), or the file `packageJson` places it
+  at; its entry points share it. Every later reader (versions, the entry file, the import scan,
+  the linked-dep watch set and the cache key) reads that file. A key that is not installed
+  throws, imported or not (D54): leave a declared one out with `.skip`, or make one the host
+  provides an external. Normalize drops the keys externals cover before it looks any up, with
+  the externals-win warning, so such a package need not be installed.
 - A shared package is published as one unit, not entry point by entry point: one `shared` record
   in `remoteEntry.json` (`$version: 'v5'`), with each entry point's file under `entries`. Shared
   mappings are published the same way. The record lists in `chunks` every chunk its entry points
@@ -90,14 +102,19 @@
 - Every input form starts from one defaults table: `singleton: true`, `strictVersion: true`,
   `requiredVersion: 'auto'`. The base cfg of `fromPackageJson()` fills on top of it for every
   dependency; an `.override` and a hand-written key each start from the table alone. A field set
-  to `undefined` is unset: it keeps the default, or what an earlier call set. Every selected
-  package resolves its `requiredVersion` and `version` one way, whichever call put it there.
+  to `undefined` is unset: it keeps the default, or what an earlier call set. Every package
+  resolves its `requiredVersion` and `version` one way, whichever call put it there or whether
+  it was written by hand (D26).
   `fromPackageJson()` without a base also sets `build: 'package'`; a passed base has no `build`.
-- An inferred `requiredVersion` keeps a declared semver range (`{ range }` still applies to it). A
-  declared value that is not (`catalog:`, `workspace:`, `npm:`, `file:`, a dist-tag) publishes `~`
-  on the installed version, floored (`17.3.5` → `~17.3.0`; a prerelease keeps its tag,
-  `~18.0.0-rc.1`), or `{ range }` applied to it. With nothing installed, or no valid `version` in
-  its `package.json`, the declared value is kept.
+- `get()` writes the declared range where the config says `'auto'`, and into a `{ range }` with
+  no version written. In normalize, a `requiredVersion` string is kept when semver reads it; a
+  value it cannot read (`catalog:`, `workspace:`, `npm:`, `file:`, a dist-tag) publishes `~` on the
+  installed version, floored (`17.3.5` → `~17.3.0`; a prerelease keeps its tag, `~18.0.0-rc.1`).
+  With no valid `version` in its `package.json`, that value is kept. `'auto'` with nothing
+  declared (a hand-written or placed key) takes the written `version`, else `~` on the installed
+  version, floored; `{ range }` applies to the written version, else the installed one. A
+  `package.json` without a version throws when one of those needs it. A written `version` is
+  kept; else `version` is the floor of what the range was taken from.
 - An `.override` starts the package it names over from the defaults and adds it if absent; it never
   touches another package whose name starts with it.
 - Which file an entry point bundles follows the package's `exports` and its `platform`: see
@@ -113,7 +130,7 @@
   a pattern matches the listed keys, and reaches into a wildcard export only when its text before
   the `*` starts with that export's prefix (`'locales/*'` under `"./locales/*"`, never `'*'`). A
   pattern that matches nothing is a verbose note. `exclude` always wins and is never an error.
-  An `include` on a package that is not installed throws. Every listed entry point takes its
+  Every listed entry point takes its
   package's config. `.patch` merges `secondaries` deeply: `prune` and `glob` replace, `include`
   and `exclude` union, the base cfg's value included. `secondaries` is a plain object with no keys
   but those four, `prune` and `glob` booleans, `include` and `exclude` arrays of strings; anything
@@ -128,8 +145,8 @@
 - A reached entry point that is not published is recorded on `FederationCache.unpublished`,
   outside every hash, with the first file or package folder that imports it and one reason:
   `excluded` (a `secondaries.exclude` forbids it), `unexported` (the package's `exports` does not
-  export it) or `unresolved` (nothing resolves it, such as a reached package that is not
-  installed, or the main entry `prune: false` would publish for it). It stays bare, and the
+  export it) or `unresolved` (nothing resolves it, such as a subpath of a custom entry). It
+  stays bare, and the
   bare-import check names the reason and the importer: `bareImports` lists every shared package by
   its name, which covers its subpaths, also when its main entry is not published or `exclude`
   leaves it no entry point (D48).
@@ -183,6 +200,16 @@
 
 ## Rejected
 
+- A recorded call log in `shared` (`{ base, ops, projectPaths }`, 5.0 prereleases up to next.2),
+  replayed in normalize: the config object held the call history, a hand-written map took a second
+  path that skipped the version rules, and an adapter could not tell what a config shares without
+  replaying it. The helper replays its calls in `get()`; normalize sees one object.
+- Looking a package up from the sub-project folder whose `package.json` declares it (next.2,
+  core#245): the object would have to say which file declared each key, a hand-written key had no
+  such file, and two keys of one workspace could resolve different installs. One lookup from the
+  workspace root serves every key; `packageJson` places a package elsewhere (D53).
+- A `*` pattern in a call name (`'@angular/*'`, 4.x and next.2): a call takes keys, as a mapping
+  builder does, and a bare scope already covers what sits under it (D58).
 - Adding `build: 'package'` to a passed base: every existing config that leaves out `build` would
   silently switch to per-package bundles, and `build` has no value that turns it back off. sharing/07
   makes it the default for every form at once.
@@ -193,6 +220,10 @@
   guess which packages an app never loads, one entry (`'tslib/'`) never matched, and a user could
   not undo it. The walk leaves out what nothing imports; only the runtime packages, which must load
   before the import map, stay out by default.
+- A top-level `skip` (4.x): one list of names, applied to both builders' output by key, so it
+  dropped a shared entry point beside `secondaries.exclude` and had to be applied again to mappings
+  after each wildcard expansion. Each builder's `.skip()` removes whole packages; `secondaries`
+  covers entry points.
 - `packageInfo` on a shared key (4.x): it pointed a dependency at a file but kept its package's
   name, version lookup and secondaries, so a reached one was never walked and a vendored package
   lost its `exports`. A bare file is a `custom` entry; a package outside `node_modules` keeps its
@@ -246,6 +277,11 @@
   file when the install is hoisted, so the package is not marked used; with a linked install
   (pnpm) the resolved file lies outside the alias target and the package is marked used, as on
   4.x.
+- Every package is looked up from the workspace root. With pnpm and no hoisting, a dependency
+  that sits only in a sub-project's `node_modules` is not installed there: hoist it (for example
+  `public-hoist-pattern`), or `.override` it with `packageJson`. A range a sub-project declares is
+  published as declared, even when the root's install does not satisfy it.
+- A prefix name such as `'lodash*'` has no bare equivalent; list the packages.
 - A `custom` entry is keyed on its `version` and where its `entryPoint` lies, not on the file's
   content, and no watch set covers it, as with 4.x `packageInfo`: after an edit to the file, the
   shared cache keeps serving the old bundle until `version` changes or the cache folder is deleted.
@@ -262,9 +298,9 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
 `src/lib/core/output/validate-bare-imports.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D7, D12, D13, D18, D21, D24,
-D27, D39, D41, D42, D43, D44, D45, D47, D48)
-Issues: core#104, core#120, core#169, core#233, core#234
+`src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D7, D12, D13, D21, D24, D26,
+D27, D39, D41, D42, D43, D44, D45, D46, D47, D48, D53, D54, D58)
+Issues: core#104, core#120, core#169, core#233, core#234, core#245
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
 an entry point set apart warns instead of splitting the record → 5.0 a subpath key throws, and a
@@ -278,10 +314,12 @@ adapter's `packageJson` folder (D43) → 5.0 `shared` is plain data read at buil
 `package.json` per package recorded in normalize, several folders in one `fromPackageJson()` call. Selection: `.only` calls unioned,
 an override bypassed every filter and skip, a patch on an overridden package was ignored, and a
 default skip list with RegExp and function entries dropped build and type packages (D5, D6, D13,
-D44) → 5.0 the calls apply in the order written; only the runtime packages are left out. Names: an
-unknown `.only` name was silent and an unknown `.patch` name warned, a hand-written key outside
-`dependencies` was shared as written, a raw literal defaulted to `singleton`/`strictVersion`
-`false`, and a missing `shared` shared every dependency (D2, D3, D18, D45) → 5.0 one name check,
+D44) → 5.0 the calls apply in the order written; only the runtime packages are left out. A
+top-level `skip` dropped matching shared keys, entry points and mappings (D46) → 5.0 it throws;
+each builder's `.skip()` leaves a package out. Names: an
+unknown `.only` name was silent and an unknown `.patch` name warned, a raw literal defaulted to
+`singleton`/`strictVersion` `false`, and a missing `shared` shared every dependency (D2, D3, D45)
+→ 5.0 one name check,
 one defaults table, and a missing `shared` shares nothing. `packageInfo` on a shared key
 replaced resolution for that key, and a reached one was never walked → 5.0 `custom`, a file with
 no package around it, walked when reached; `packageJson` places a package outside
@@ -291,6 +329,11 @@ config, and `false` bundling a reached secondary into its importer (D6, D7, D21,
 `secondaries: { prune, glob, include, exclude }`, merged deeply by `.patch`; a reached entry
 point is published or recorded as unpublished with its reason. Normalized `shared`: a config per
 entry point, aligned to its package's with a warning → 5.0 one record per package, its entry points
-under `entryPoints`
+under `entryPoints`. Reading: `fromPackageJson()` recorded `{ base, ops, projectPaths }` that
+normalize replayed, each package looked up from the folder declaring it, a hand-written key shared
+as written and checked against the root's dependencies, a `*` in a call name a pattern (D26)
+→ 5.0 `fromPackageJson(from, base)` reads its files in `get()`, which normalize calls; `shared` is
+one plain object; every key is looked up from the workspace root and takes one version path, and
+one that is not installed throws (D26, D53, D54); call names are keys, `*` literal (D58)
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)

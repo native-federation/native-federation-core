@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import {
-  getPackageInfo,
-  findDepPackageJson,
-  installedVersions,
-} from './package-info.js';
+import { getPackageInfo, findDepPackageJson, installedVersions } from './package-info.js';
 import { createPackageJsonRepository } from '../io/package-json-repository.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { createMemoryIo } from '../io/__test-helpers__/memory-io.js';
@@ -56,7 +52,7 @@ describe('package-info facade (with injected repository)', () => {
     expect(getPackageInfo('react', own(empty, 'react'), empty, 'browser')).toBeNull();
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('No meta data found'));
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('federation.config.js'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('fromPackageJson(...).skip([...])'));
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('into devDependencies'));
     warn.mockRestore();
   });
@@ -81,9 +77,28 @@ describe('package-info facade (with injected repository)', () => {
     );
     // A blocked entry point stays blocked wherever the package is listed in package.json.
     expect(warn).toHaveBeenCalledWith(
-      'Skip it in your federation.config.js, or remove it from shared'
+      "Exclude it with secondaries: { exclude: ['.'] } on 'lib', or remove 'lib' from shared"
     );
     expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
+  });
+
+  // `.skip()` takes whole packages, so a blocked subpath is excluded on its package.
+  it('names an exclude of the subpath for a blocked secondary', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const io = createMemoryIo()
+      .setFile(path.join(WS, 'package.json'), JSON.stringify({ dependencies: { lib: '1.0.0' } }))
+      .setFile(
+        path.join(WS, 'node_modules/lib/package.json'),
+        JSON.stringify({ version: '1.0.0', exports: { '.': './index.js', './sub': null } })
+      );
+    const repo = createPackageJsonRepository(io);
+
+    expect(getPackageInfo('lib/sub', own(repo, 'lib'), repo, 'browser')).toBeNull();
+
+    expect(warn).toHaveBeenCalledWith(
+      "Exclude it with secondaries: { exclude: ['sub'] } on 'lib', or remove 'lib' from shared"
+    );
     warn.mockRestore();
   });
 

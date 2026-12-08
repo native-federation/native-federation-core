@@ -15,10 +15,8 @@ import { bundleSharedCore } from '../build/bundle-shared.js';
 import { createFakeBuildAdapter } from '../build/__test-helpers__/fake-build-adapter.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
-import { prepareSkipList } from '../../config/default-skip-list.js';
 import { resolveSharedConfig } from '../../config/resolve-shared.js';
-import { withNativeFederation } from '../../config/with-native-federation.js';
-import { fromPackageJson } from '../../config/from-package-json.js';
+import { helpersFor } from '../../config/__test-helpers__/config-helpers.js';
 import { logger } from '../../utils/logger.js';
 import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
@@ -271,14 +269,12 @@ describe('getChecksumCore', () => {
   it('changes with the esm flag of a custom entry', () => {
     const custom = (esm: boolean) => {
       const memory = createMemoryIo().setFile('/ws/package.json', '{}');
+      const custom = { 'my-lib': { entryPoint: 'vendor/my-lib.js', version: '1.0.0', esm } };
       const shared = resolveSharedConfig(
         { io: memory, repo: createPackageJsonRepository(memory) },
-        withNativeFederation({
-          shared: {
-            custom: { 'my-lib': { entryPoint: 'vendor/my-lib.js', version: '1.0.0', esm } },
-          },
-        }),
-        '/ws'
+        { shared: { custom }, chunks: true },
+        '/ws',
+        []
       );
       return sharedEntries(shared);
     };
@@ -474,7 +470,6 @@ describe('getChecksumCore parity with bundleShared', () => {
       exposes: {},
       shared: clustered(shared),
       sharedMappings: {},
-      skip: prepareSkipList([]),
       chunks: true,
       externals: ['host-sdk'],
       chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
@@ -553,14 +548,20 @@ describe('a workspace at two roots', () => {
     mem.setFile(path.join(root, 'vendor/legacy.js'), 'export {};');
 
     const repo = createPackageJsonRepository(mem);
+    const declared = await helpersFor(mem)
+      .fromPackageJson('package.json', {
+        singleton: true,
+        strictVersion: true,
+        requiredVersion: 'auto',
+      })
+      .override({ bar: { packageJson: `${barAt}/package.json`, requiredVersion: '^1.0.0' } })
+      .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } })
+      .get({ workspaceRoot: root });
     const shared = resolveSharedConfig(
       { io: mem, repo },
-      withNativeFederation({
-        shared: fromPackageJson({ singleton: true, strictVersion: true, requiredVersion: 'auto' })
-          .override({ bar: { packageJson: `${barAt}/package.json`, requiredVersion: '^1.0.0' } })
-          .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } }),
-      }),
-      root
+      { shared: declared, chunks: true },
+      root,
+      []
     );
     expect(Object.keys(shared).sort()).toEqual(['bar', 'foo', 'legacy']);
 
@@ -575,7 +576,6 @@ describe('a workspace at two roots', () => {
           entryPoints: { '@ws/ui': path.join(root, 'libs/ui/index.ts') },
         },
       },
-      skip: prepareSkipList([]),
       chunks: true,
       externals: [],
       chunkNames: DEFAULT_CHUNK_NAMES,

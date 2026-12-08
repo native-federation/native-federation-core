@@ -4,6 +4,7 @@ import { fromPackageJson } from './from-package-json.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
+import { MIGRATION_GUIDE } from './migration-guide.js';
 
 describe('withNativeFederation', () => {
   afterEach(() => {
@@ -59,16 +60,33 @@ describe('withNativeFederation', () => {
       .filter(([, value]) => typeof value === 'function')
       .map(([name]) => vi.spyOn(nodeIo, name as keyof typeof nodeIo));
 
-    withNativeFederation({ shared: fromPackageJson(), sharedMappings: [] });
+    withNativeFederation({ shared: fromPackageJson('package.json'), sharedMappings: [] });
 
     for (const call of calls) expect(call).not.toHaveBeenCalled();
   });
 
-  // Lets a config pass fromPackageJson(...) / mappingsFromWorkspace(...) without calling .get().
-  it('takes the data of a builder passed as shared', () => {
-    const builder = fromPackageJson({ singleton: true }).only(['react']);
+  // Normalize calls its get() when the build starts, with the workspace root.
+  it('keeps a builder passed as shared', () => {
+    const builder = fromPackageJson('package.json', { singleton: true }).only(['react']);
 
-    expect(withNativeFederation({ shared: builder }).shared).toEqual(builder.get());
+    expect(withNativeFederation({ shared: builder }).shared).toBe(builder);
+  });
+
+  // A wrapper that calls get() itself, without the context, passes a rejected Promise. It is checked
+  // first, so the error is this one and the rejection is handled (an unhandled one fails this spec).
+  it.each<[string, Partial<FederationConfig>]>([
+    ['alone', {}],
+    ['before a top-level skip throws', { skip: ['x'] } as Partial<FederationConfig>],
+  ])('throws for a Promise as shared, %s', (_, extra) => {
+    const builder = fromPackageJson('package.json');
+    const shared = (builder.get as () => Promise<unknown>)();
+
+    expect(() =>
+      withNativeFederation({ ...extra, shared: shared as unknown as FederationConfig['shared'] })
+    ).toThrow(
+      "'shared' is a Promise, such as what fromPackageJson(...).get() returns. Leave .get() out; " +
+        'core calls it with the workspace root.'
+    );
   });
 
   it('passes plain shared data on as written', () => {
@@ -284,5 +302,13 @@ describe('withNativeFederation', () => {
 
     expect(result.name).toBe('mfe1');
     expect(result.externals).toEqual(['rxjs']);
+  });
+
+  // D46: each builder's .skip() replaces it; an empty list throws too, so the field can go.
+  it.each([[['rxjs']], [[]]])('throws for a top-level skip %o, naming the guide', skip => {
+    const run = () => withNativeFederation({ skip } as FederationConfig);
+
+    expect(run).toThrow("Top-level skip was removed in v5. Use each builder's .skip([...]).");
+    expect(run).toThrow(`${MIGRATION_GUIDE}#skip-list`);
   });
 });

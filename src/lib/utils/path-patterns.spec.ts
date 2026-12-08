@@ -94,7 +94,7 @@ describe('matchesWildcard', () => {
     expect(matchesWildcard('foobar', 'foo')).toBe(false);
   });
 
-  it('matches by prefix for a trailing-asterisk pattern (skip-list semantics)', () => {
+  it('matches by prefix for a trailing-asterisk pattern (mapping-key semantics)', () => {
     expect(matchesWildcard('@angular/core', '@angular/*')).toBe(true);
     expect(matchesWildcard('@angular/common', '@angular/*')).toBe(true);
     expect(matchesWildcard('react', '@angular/*')).toBe(false);

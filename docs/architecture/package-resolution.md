@@ -17,12 +17,11 @@ listed under [Differences from Node](#differences-from-node).
 
 ### Reading the package
 
-- Normalize looks for a shared package once, from the folder of the `package.json` that declares
-  it (a `projectPath` of `fromPackageJson()`, or the workspace root for a hand-written map):
-  `findDepPackageJson` walks up through the `node_modules` folders to the package's own
-  `package.json`, which normalize records as the package's `packageJson`. The shared bundle, the
-  version, the linked-dep checks and the cache key read that file; a package without one is not
-  resolved. The scan picks the install it reads as
+- Normalize looks for a shared package once, from the workspace root, whichever `package.json`
+  declares it (D53): `findDepPackageJson` walks up through the `node_modules` folders to the
+  package's own `package.json`, which normalize records as the package's `packageJson`; a
+  `packageJson` field places it elsewhere. The shared bundle, the version, the linked-dep checks
+  and the cache key read that file; a package without one throws in normalize (D54). The scan picks the install it reads as
   [Which install the unused-dependency scan reads](#which-install-the-unused-dependency-scan-reads)
   describes.
 - `version` comes from the package root's `package.json`. Without one, the package is not
@@ -173,9 +172,10 @@ through another package is kept. `findInstalledPackage` picks the install it rea
   strategy".
 - For a shared package, `getPackageInfo` warns
   `No meta data found for shared lib <name>: its package.json exports blocks this entry point`,
-  then `Skip it in your federation.config.js, or remove it from shared`, and the entry point is not
-  bundled. A package that is not found at all gets the first sentence without the reason, and the
-  advice to skip it or move it into `devDependencies`.
+  then names the exclude that leaves the entry point out, `secondaries: { exclude: ['<subpath>'] }`
+  on its package, or removing the package from shared; the entry point is not bundled. A package
+  that is not found at all gets the first sentence without the reason, and the advice to skip it
+  or move it into `devDependencies`.
 - The scan skips a package in either case, without a warning.
 
 ### Examples
@@ -313,7 +313,9 @@ follows looked up from the workspace root → core#265 looked up from its import
 from the workspace root, while the shared bundle read the folder of `fedOptions.packageJson` (D43)
 → 5.0 one `package.json` per shared package, recorded in normalize, read by both; an ESM condition first, then `default`, then the first other key, no
 `browser` field → 5.0 conditions in the package's order against a set per platform with the
-es-years, a string `browser` field on a browser entry
+es-years, a string `browser` field on a browser entry → 5.0 a shared package looked up from the
+folder of the `package.json` declaring it → 5.0 from the workspace root, one that is not installed
+throws (D53, D54)
 Related: [Shared packages](shared-packages.md), [Published imports](published-imports.md)
 
 [node-exports]: https://nodejs.org/api/packages.html#package-entry-points

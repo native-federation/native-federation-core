@@ -273,7 +273,8 @@ describe('warnSharedEntryPoints', () => {
     expect(warn.mock.calls).toEqual([
       [
         "Shared mappings '@org/ui' and '@legacy/ui' both point at libs/ui/src/index.ts. A remote " +
-          'that imports both evaluates that file twice. Share one of them and put the other in `skip`.',
+          'that imports both evaluates that file twice. Share one of them and leave the other out ' +
+          'with fromTsConfig(...).skip([...]).',
       ],
     ]);
   });
@@ -284,8 +285,8 @@ describe('warnSharedEntryPoints', () => {
     expect(warn.mock.calls).toEqual([
       [
         "Shared mappings '@a/ui', '@b/ui' and '@c/ui' all point at libs/ui/src/index.ts. A remote " +
-          'that imports several evaluates that file more than once. Share one of them and put the ' +
-          'others in `skip`.',
+          'that imports several evaluates that file more than once. Share one of them and leave the ' +
+          'others out with fromTsConfig(...).skip([...]).',
       ],
     ]);
   });
@@ -304,7 +305,7 @@ describe('warnSharedEntryPoints', () => {
       [
         "Shared mappings '@org/ui', '@org/ui/legacy' and '@a/ui' all point at " +
           'libs/ui/src/index.ts. A remote that imports several evaluates that file more than once. ' +
-          'Share one of them and put the others in `skip`.',
+          'Share one of them and leave the others out with fromTsConfig(...).skip([...]).',
       ],
     ]);
   });

@@ -7,13 +7,11 @@ import type {
   ExportEntry,
   PackageJsonRepository,
 } from '../../domain/utils/package-json.contract.js';
-import type { PreparedSkipList } from '../../domain/config/skip-list.contract.js';
 import type { Unpublished } from '../../domain/core/federation-cache.contract.js';
 import { resolveInstalledPackageInfo } from '../../utils/package/entry-point-resolver.js';
 import { NOT_EXPORTED, resolveExportsEntry } from '../../utils/package/exports-resolver.js';
-import { inferPackageFromSecondary } from '../../utils/normalize.js';
+import { inferPackageFromSecondary, subpathOf } from '../../utils/normalize.js';
 import { matchesName, matchesWildcard } from '../../utils/path-patterns.js';
-import { isInSkipList } from '../default-skip-list.js';
 import { logger } from '../../utils/logger.js';
 import { sharedPackage } from '../shared-entries.js';
 
@@ -38,12 +36,6 @@ export function classify(
   if (sharedPackage(shared, specifier)?.packageInfo) return 'custom';
   const pkg = sharedPackage(shared, inferPackageFromSecondary(specifier));
   return pkg && !pkg.packageInfo ? 'package' : 'inline';
-}
-
-// '.' for the package itself, else the path under it without './'.
-export function subpathOf(specifier: string): string {
-  const pkg = inferPackageFromSecondary(specifier);
-  return specifier === pkg ? '.' : specifier.slice(pkg.length + 1);
 }
 
 const matchesAny = (subpath: string, patterns: readonly string[]) =>
@@ -78,7 +70,6 @@ export function alwaysPublished(shared: NormalizedSharedDependenciesConfig): str
 interface PublishContext {
   repo: PackageJsonRepository;
   externals: readonly string[];
-  skip: PreparedSkipList;
 }
 
 export interface PublishedPackages {
@@ -94,7 +85,7 @@ type EntryPoints = NormalizedSharedPackage['entryPoints'];
 export function publishedPackages(
   { reached, importers }: Discovery,
   shared: NormalizedSharedDependenciesConfig,
-  { repo, externals, skip }: PublishContext
+  { repo, externals }: PublishContext
 ): PublishedPackages {
   const reachedPackages = new Set([...reached].map(inferPackageFromSecondary));
   const listed = new Set(Object.values(shared).flatMap(pkg => Object.keys(pkg.entryPoints)));
@@ -114,10 +105,6 @@ export function publishedPackages(
       }
       const reachedSoFar = { entry: isReached, package: reachedPackages.has(name) };
       if (!isPublished(subpathOf(key), pkg.secondaries, reachedSoFar)) continue;
-      if (key === name && !pkg.packageJson) {
-        unpublished[key] = { reason: 'unresolved', importer: importerOf(key) };
-        continue;
-      }
       // The bundle-failure notice names what was published unreached.
       publish(name, key, isReached ? entry : { ...entry, prune: false });
     }
@@ -125,7 +112,7 @@ export function publishedPackages(
 
   const inlined: string[] = [];
   for (const specifier of [...reached].sort()) {
-    if (listed.has(specifier) || isInSkipList(specifier, skip)) continue;
+    if (listed.has(specifier)) continue;
     const kind = classify(specifier, { externals, shared });
     if (kind === 'inline') inlined.push(specifier);
     if (kind !== 'package') continue;
@@ -162,10 +149,12 @@ export function publishedPackages(
 
 function unresolvable(
   specifier: string,
-  { packageJson, platform }: NormalizedSharedPackage,
+  pkg: NormalizedSharedPackage,
   repo: PackageJsonRepository
 ): Unpublished['reason'] | null {
-  if (!packageJson) return 'unresolved';
+  // Only a custom entry has none, and it is never classified a package (D54).
+  const packageJson = pkg.packageJson!;
+  const { platform } = pkg;
   // Node refuses a subpath an `exports` map leaves out, whatever files the folder holds.
   const { exports } = repo.readJson(packageJson) as { exports?: ExportEntry };
   if (exports && resolveExportsEntry(exports, `./${subpathOf(specifier)}`) === undefined) {

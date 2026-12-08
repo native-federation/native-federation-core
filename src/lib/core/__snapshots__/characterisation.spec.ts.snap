@@ -458,7 +458,7 @@ exports[`characterisation: exports resolution > E1: a null target is not exporte
   "shared": {},
   "warnings": [
     "No meta data found for shared lib p: its package.json exports blocks this entry point",
-    "Skip it in your federation.config.js, or remove it from shared",
+    "Exclude it with secondaries: { exclude: ['.'] } on 'p', or remove 'p' from shared",
   ],
 }
 `;
@@ -530,7 +530,7 @@ exports[`characterisation: exports resolution > E9: default: null blocks the ent
   "shared": {},
   "warnings": [
     "No meta data found for shared lib p: its package.json exports blocks this entry point",
-    "Skip it in your federation.config.js, or remove it from shared",
+    "Exclude it with secondaries: { exclude: ['.'] } on 'p', or remove 'p' from shared",
   ],
 }
 `;

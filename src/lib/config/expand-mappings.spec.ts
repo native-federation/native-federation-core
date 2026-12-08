@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import { expandOrDropWildcards, expandWildcardMapping } from './expand-mappings.js';
-import { prepareSkipList } from './default-skip-list.js';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import { TWO_KEY_ORDERS } from './__test-helpers__/two-keys.js';
@@ -182,7 +181,6 @@ describe('expandOrDropWildcards', () => {
       sharedMappingsConfig: Object.fromEntries(
         wildcards.map(k => [k, { singleton: true, strictVersion: true, resolveGlob: true }])
       ),
-      skip: prepareSkipList([]),
       features: { mappingVersion: false },
     } as unknown as UnresolvedFederationConfig;
     return expandOrDropWildcards(config, { io, workspaceRoot: WS });

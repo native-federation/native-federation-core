@@ -87,8 +87,7 @@ interface NormalizedEntryPoint {
 
 interface NormalizedSharedFields extends NormalizedDependencyConfig {
   platform: 'browser' | 'node';
-  // The package's own package.json, absolute; absent when it is not installed, and on a custom
-  // entry.
+  // The package's own package.json, absolute; absent on a custom entry.
   packageJson?: string;
   // The file a custom entry bundles, instead of resolving its key.
   packageInfo?: {
@@ -112,21 +111,8 @@ export interface SharedEntry extends NormalizedSharedFields, NormalizedEntryPoin
   packageName: string;
 }
 
-// What `fromPackageJson()` records; normalize reads the package.json files.
-export interface RecordedPackages {
-  base: DependencyConfig;
-  ops: PackagesOp[];
-  projectPaths: string[];
-}
-
-export type PackagesOp =
-  | { kind: 'only'; names: string[] }
-  | { kind: 'skip'; names: string[] }
-  | { kind: 'patch'; names: string[]; cfg: Partial<DependencyConfig> }
-  | { kind: 'override'; packages: Record<string, DependencyConfig> };
-
-// A recorded chain or a hand-written map; a map value is never an array, so `ops` tells them apart.
-export type PackagesConfig = RecordedPackages | Record<string, DependencyConfig>;
+// Whole package name -> its config; normalize looks each one up from the workspace root.
+export type PackagesConfig = Record<string, DependencyConfig>;
 
 export interface SharedDependenciesConfig {
   packages?: PackagesConfig;

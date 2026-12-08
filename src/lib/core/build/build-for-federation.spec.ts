@@ -9,7 +9,6 @@ import type {
 } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
-import { prepareSkipList } from '../../config/default-skip-list.js';
 import { logger } from '../../utils/logger.js';
 import type * as validation from '../output/validate-bare-imports.js';
 import type * as outputValidation from '../output/validate-output-files.js';
@@ -94,7 +93,6 @@ function makeConfig(): NormalizedFederationConfig {
       react: {},
     }),
     sharedMappings: {},
-    skip: prepareSkipList([]),
     chunks: false,
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
@@ -149,6 +147,14 @@ describe('buildForFederation — dense shared records', () => {
     });
     expect(tslib.entries).toEqual({ tslib: 'tslib.js' });
     expect(info.shared.every(s => 'entries' in s && !('outFileName' in s))).toBe(true);
+  });
+
+  it("names each builder's .skip() in the build-start notice", async () => {
+    const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
+    await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);
+
+    expect(notice).toHaveBeenCalledWith(expect.stringContaining("each builder's .skip([...])"));
+    notice.mockRestore();
   });
 
   it('feeds the import map the flat cache', async () => {

@@ -2,7 +2,6 @@ import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
 import { matchesWildcard } from '../utils/path-patterns.js';
-import { withoutSkippedMappings } from './mapping-utils.js';
 import { warnUnmatchedMappingPackages, warnUnmatchedMappingPatterns } from './validate-mappings.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import type { AliasMap } from '../domain/core/providers.contract.js';
@@ -11,7 +10,7 @@ import type { AliasMap } from '../domain/core/providers.contract.js';
 // just the selected ones.
 export function resolveSharedMappingsCore(
   io: FileReaderPort,
-  config: Pick<DeclaredFederationConfig, 'sharedMappings' | 'sharedMappingPackages' | 'skip'>,
+  config: Pick<DeclaredFederationConfig, 'sharedMappings' | 'sharedMappingPackages'>,
   aliases: AliasMap,
   aliasSource: string | null
 ): ImportToPath {
@@ -21,7 +20,7 @@ export function resolveSharedMappingsCore(
   if (patterns?.length === 0) return {};
   warnUnmatchedMappingPackages(Object.keys(config.sharedMappingPackages ?? {}), keys);
   warnUnmatchedMappingPatterns(patterns ?? [], keys, aliasSource);
-  return withoutSkippedMappings(mapAliases(io, aliases, patterns), config.skip);
+  return mapAliases(io, aliases, patterns);
 }
 
 export function mapAliases(

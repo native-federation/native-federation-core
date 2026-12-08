@@ -5,12 +5,12 @@ import type {
 } from './dependency-config.contract.js';
 import type { MappingConfigInput, SharedMappingEntry } from './federation-config.contract.js';
 
-// `withNativeFederation` accepts a builder wherever it accepts the value `get()` returns.
+// `withNativeFederation` accepts a builder wherever it accepts the value `get()` resolves to.
 export interface ConfigBuilder<T> {
-  get(): T;
+  get(context: { workspaceRoot: string }): Promise<T>;
 }
 
-// Records its calls and reads nothing; normalize reads the package.json files when the build starts.
+// Reads its files in get(), which normalize calls.
 export interface PackageJsonDependenciesBuilder extends ConfigBuilder<SharedDependenciesConfig> {
   only(names: string[]): PackageJsonDependenciesBuilder;
   skip(names: string[]): PackageJsonDependenciesBuilder;
@@ -23,7 +23,8 @@ export interface PackageJsonDependenciesBuilder extends ConfigBuilder<SharedDepe
   custom(entries: Record<string, CustomDependencyConfig>): PackageJsonDependenciesBuilder;
 }
 
-export interface WorkspaceMappingsBuilder extends ConfigBuilder<SharedMappingEntry[]> {
+export interface WorkspaceMappingsBuilder {
+  get(): SharedMappingEntry[];
   only(patterns: string[]): WorkspaceMappingsBuilder;
   filter(patterns: string[]): WorkspaceMappingsBuilder;
   patch(patterns: string[], cfg: Partial<MappingConfigInput>): WorkspaceMappingsBuilder;

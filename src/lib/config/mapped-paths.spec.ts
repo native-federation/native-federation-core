@@ -32,7 +32,7 @@ function aliasesOf(io: FileReaderPort, tsConfig: string): AliasMap {
   );
 }
 
-// Select as normalize does, without its warnings and the skip list.
+// Select as normalize does, without its warnings.
 function readMappings(io: FileReaderPort, tsConfig: string, entries?: SharedMappingEntry[]) {
   const { selection, configs, packages } = declareSharedMappings(entries);
   const aliases = aliasesOf(io, tsConfig);

@@ -1,62 +1,243 @@
+import * as path from 'path';
 import type { PackageJsonDependenciesBuilder } from '../domain/config/config-builders.contract.js';
 import type {
   CustomDependencyConfig,
   DependencyConfig,
-  PackagesOp,
-  RecordedPackages,
+  PackagesConfig,
 } from '../domain/config/dependency-config.contract.js';
+import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+import { nodeIo } from '../utils/io/node-io-adapter.js';
+import { quotedList } from '../utils/format-list.js';
+import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
-import { assertSkipNames } from './default-skip-list.js';
+import { readDependencySources, type DependencySource } from './dependency-sources.js';
+import { assertNotPlacedMany } from './placed-packages.js';
+import {
+  assertSkipNames,
+  assertWholePackages,
+  matchesAny,
+  patched,
+  withPackageDefaults,
+} from './select-packages.js';
 
 // Only the default sets `build`; see docs/architecture/shared-packages.md (Rejected).
 const DEFAULT_BASE: DependencyConfig = { build: 'package' };
 
+// They load before the import map, so sharing one breaks the page; an `.override` may still add one.
+const RUNTIME_PACKAGES = [
+  'es-module-shims',
+  '@softarc/native-federation-orchestrator',
+  '@softarc/native-federation-runtime',
+  'vanilla-native-federation',
+];
+
+type BaseConfig = Omit<DependencyConfig, 'packageJson'>;
+type CustomEntries = Record<string, CustomDependencyConfig>;
+type Packages = Map<string, DependencyConfig>;
+
+// A call as `.get` replays it; `names` are the ones the checks after the replay read.
+interface Step {
+  verb: 'only' | 'skip' | 'patch' | 'override';
+  names: readonly string[];
+  run(packages: Packages): Packages;
+}
+
+interface Source {
+  io: FileReaderPort;
+  files: readonly string[];
+  base: BaseConfig;
+}
+
 export const fromPackageJson = (
-  baseCfg: Omit<DependencyConfig, 'packageJson'> = DEFAULT_BASE,
-  projectPath?: string | string[]
-): PackageJsonDependenciesBuilder => {
-  const projectPaths = projectPath === undefined ? ['.'] : [projectPath].flat();
-  if (projectPaths.length === 0) {
-    throw new Error(
-      'fromPackageJson() got an empty projectPath list, so it would share nothing. Name a ' +
-        "folder, or leave projectPath out to read the workspace root's package.json."
+  from: string | string[],
+  base?: BaseConfig
+): PackageJsonDependenciesBuilder => fromPackageJsonCore(nodeIo, from, base);
+
+export function fromPackageJsonCore(
+  io: FileReaderPort,
+  from: string | string[],
+  base: BaseConfig = DEFAULT_BASE
+): PackageJsonDependenciesBuilder {
+  if (typeof from !== 'string' && !Array.isArray(from)) {
+    throw removedInV5(
+      'fromPackageJson(cfg, projectPath?)',
+      "fromPackageJson('package.json', cfg), naming the file relative to the workspace root (a " +
+        "projectPath 'apps/x' is 'apps/x/package.json')",
+      'shared'
     );
   }
-  return recording({ base: baseCfg, ops: [], projectPaths }, {});
-};
-
-type CustomEntries = Record<string, CustomDependencyConfig>;
+  const files = [from].flat();
+  if (files.length === 0) {
+    throw new Error(
+      'fromPackageJson([]) names no package.json, so it would share nothing. Name one, such as ' +
+        "fromPackageJson('package.json')."
+    );
+  }
+  assertNotPlacedMany(base, 'The fromPackageJson() cfg');
+  return chain({ io, files, base }, [], {});
+}
 
 // Every call returns a new builder, so two chains from one base never see each other's calls.
-function recording(
-  packages: RecordedPackages,
+function chain(
+  source: Source,
+  steps: readonly Step[],
   custom: CustomEntries
 ): PackageJsonDependenciesBuilder {
-  const add = (op: PackagesOp) => recording({ ...packages, ops: [...packages.ops, op] }, custom);
+  const add = (step: Step) => chain(source, [...steps, step], custom);
   const builder: PackageJsonDependenciesBuilder & { filter(): never } = {
-    only: (names: string[]) => add({ kind: 'only', names }),
+    only: (names: string[]) => {
+      assertWholePackages(names, '.only()');
+      return add({
+        verb: 'only',
+        names,
+        run: packages => new Map([...packages].filter(([key]) => matchesAny(key, names))),
+      });
+    },
     skip: (names: string[]) => {
-      assertSkipNames(names, '.skip()', ".skip(['name'])");
-      return add({ kind: 'skip', names });
+      assertSkipNames(names);
+      assertWholePackages(names, '.skip()', 'exclude');
+      return add({
+        verb: 'skip',
+        names,
+        run: packages => new Map([...packages].filter(([key]) => !matchesAny(key, names))),
+      });
     },
-    patch: (names: string[], cfg: Partial<Omit<DependencyConfig, 'packageJson'>>) =>
-      add({ kind: 'patch', names, cfg }),
-    override: (packages: Record<string, DependencyConfig>) => add({ kind: 'override', packages }),
-    custom: (entries: CustomEntries) => recording(packages, { ...custom, ...entries }),
+    patch: (names: string[], cfg: Partial<BaseConfig>) => {
+      assertWholePackages(names, '.patch()');
+      assertNotPlacedMany(cfg, '.patch()');
+      return add({
+        verb: 'patch',
+        names,
+        run: packages =>
+          new Map(
+            [...packages].map(([key, entry]) => [
+              key,
+              matchesAny(key, names) ? patched(entry, cfg) : entry,
+            ])
+          ),
+      });
+    },
+    override: (overrides: Record<string, DependencyConfig>) => {
+      const keys = Object.keys(overrides);
+      assertWholePackages(keys, '.override()');
+      return add({
+        verb: 'override',
+        // A package placed with `packageJson` brings its own package.json, so it needs no declaration.
+        names: keys.filter(key => overrides[key]!.packageJson === undefined),
+        // Moved to the end, where 4.x listed every override.
+        run: packages =>
+          new Map([
+            ...[...packages].filter(([key]) => !keys.includes(key)),
+            ...Object.entries(overrides).map(
+              ([key, cfg]) => [key, withPackageDefaults(cfg)] as const
+            ),
+          ]),
+      });
+    },
+    custom: (entries: CustomEntries) => chain(source, steps, { ...custom, ...entries }),
     filter: () => {
-      throw removedInV5('fromPackageJson().filter()', 'fromPackageJson().only([...])', 'filter');
+      throw removedInV5(
+        'fromPackageJson().filter()',
+        "fromPackageJson('package.json').only([...])",
+        'filter'
+      );
     },
-    get: () => ({ packages, custom }),
+    get: async context => ({ packages: read(source, steps, context), custom }),
   };
   return builder;
 }
 
-/** @deprecated Removed: throws. Pass `fromPackageJson(cfg)` as `shared`. */
-export function shareAll(..._removed: unknown[]): never {
-  throw removedInV5('shareAll()', 'shared: fromPackageJson(cfg)', 'shared');
+function read(
+  { io, files, base }: Source,
+  steps: readonly Step[],
+  context: { workspaceRoot: string } | undefined
+): PackagesConfig {
+  const workspaceRoot = workspaceRootOf(context);
+  const absolute = files.map(file => path.resolve(workspaceRoot, file));
+  const sources = readDependencySources(io, absolute);
+  const cfg = withPackageDefaults(base);
+  const seeded: Packages = new Map(
+    [...sources.keys()].filter(name => !matchesAny(name, RUNTIME_PACKAGES)).map(name => [name, cfg])
+  );
+  const packages = steps.reduce((state, step) => step.run(state), seeded);
+  assertNamesDeclared(steps, packages, { names: new Set(sources.keys()), files: absolute });
+  return Object.fromEntries(
+    [...packages].map(([key, entry]) => [key, withDeclaredRange(entry, sources.get(key))])
+  );
 }
 
-/** @deprecated Removed: throws. Use `fromPackageJson(cfg).only([...]).override({...})`. */
+function workspaceRootOf(context: { workspaceRoot: string } | undefined): string {
+  if (typeof context?.workspaceRoot === 'string') return context.workspaceRoot;
+  throw new Error(
+    'fromPackageJson(...).get() takes { workspaceRoot }. In a federation config, leave .get() ' +
+      'out; core calls it.'
+  );
+}
+
+// What `'auto'` and `{ range }` stand for; normalize reads no project package.json.
+function withDeclaredRange(
+  cfg: DependencyConfig,
+  source: DependencySource | undefined
+): DependencyConfig {
+  const { requiredVersion } = cfg;
+  if (!source) return cfg;
+  if (requiredVersion === 'auto' || requiredVersion === '') {
+    return { ...cfg, requiredVersion: source.range };
+  }
+  if (typeof requiredVersion !== 'object') return cfg;
+  const written = requiredVersion.version ?? cfg.version;
+  if (written && written !== 'auto') return cfg;
+  return { ...cfg, requiredVersion: { ...requiredVersion, version: source.range } };
+}
+
+interface DeclaredDependencies {
+  names: ReadonlySet<string>;
+  files: readonly string[];
+}
+
+// Checked against the source, not the current set: a name an earlier call removed is no typo.
+function assertNamesDeclared(
+  steps: readonly Step[],
+  packages: Packages,
+  declared: DeclaredDependencies
+): void {
+  // A package placed in the result brings its own package.json, so any call may name it.
+  const placed = [...packages]
+    .filter(([, cfg]) => cfg.packageJson !== undefined)
+    .map(([key]) => inferPackageFromSecondary(key));
+  const known = [...declared.names, ...placed];
+  for (const { verb, names } of steps) {
+    if (verb === 'skip') continue;
+    const unknown = names.filter(name =>
+      verb === 'override' ? !known.includes(name) : !known.some(key => matchesAny(key, [name]))
+    );
+    assertDeclared(unknown, `.${verb}()`, declared);
+  }
+}
+
+function assertDeclared(
+  unknown: readonly string[],
+  where: string,
+  { files }: DeclaredDependencies
+): void {
+  if (unknown.length === 0) return;
+  throw new Error(
+    `${where} names ${quotedList(unknown)}, which the dependencies of ${files.join(', ')} do ` +
+      `not declare. Add ${unknown.length === 1 ? 'it' : 'them'} to those dependencies, or fix ` +
+      'the name.'
+  );
+}
+
+/** @deprecated Removed: throws. Pass `fromPackageJson('package.json', cfg)` as `shared`. */
+export function shareAll(..._removed: unknown[]): never {
+  throw removedInV5('shareAll()', "shared: fromPackageJson('package.json', cfg)", 'shared');
+}
+
+/** @deprecated Removed: throws. Use `fromPackageJson('package.json', cfg).only([...]).override({...})`. */
 export function share(..._removed: unknown[]): never {
-  throw removedInV5('share()', 'shared: fromPackageJson(cfg).only([...]).override({...})', 'share');
+  throw removedInV5(
+    'share()',
+    "shared: fromPackageJson('package.json', cfg).only([...]).override({...})",
+    'share'
+  );
 }

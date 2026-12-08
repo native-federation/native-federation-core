@@ -141,5 +141,7 @@ History: `FederationOptions`, a positional cache and `NFAdapterInput`, `init` re
 `NFBundleResult`, each output's `kind` and `entry`, and `inputs` → 5.0 `hash` removed; core
 names chunks and production entries → 5.0 the `packageJson` run option removed: a config
 passes `projectPath` to `fromPackageJson()`, else the workspace root's `package.json` is read
+→ 5.0 a config names the `package.json` files in `fromPackageJson(from)`, relative to the
+workspace root, and normalize calls its `get({ workspaceRoot })`
 Related: [Externals](externals.md), [Output files](output-files.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md), [Mapping imports](mapping-imports.md)

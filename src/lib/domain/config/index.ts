@@ -16,4 +16,3 @@ export type {
   SharedMappingEntry,
   SharedMappingPackageEntry,
 } from './federation-config.contract.js';
-export type { PreparedSkipList, SkipList } from './skip-list.contract.js';

@@ -16,6 +16,7 @@ import * as ts from 'typescript';
 import {
   characterise as characteriseAt,
   projected,
+  type Built,
   type Files,
   type Outcome,
   type Row,
@@ -25,6 +26,7 @@ import {
   type IntendedDiffId,
 } from './__test-helpers__/characterisation/intended-diffs.js';
 import { densifyExternals } from './output/densify-externals.js';
+import type { ConfigHelpers } from '../config/__test-helpers__/config-helpers.js';
 import { fromPackageJson } from '../config/from-package-json.js';
 import { mappingsFromWorkspace } from '../config/mapping-utils.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
@@ -78,11 +80,14 @@ function installed(
 
 // Lazy, so a row that throws while the config evaluates reports it as its outcome.
 const exposing =
-  (shared: () => FederationConfig['shared'], extra: Partial<FederationConfig> = {}) =>
-  (): FederationConfig => ({
+  (
+    shared: (h: ConfigHelpers) => FederationConfig['shared'],
+    extra: Partial<FederationConfig> = {}
+  ) =>
+  (h: ConfigHelpers): FederationConfig => ({
     name: 'shell',
     exposes: { './Main': './src/main.ts' },
-    shared: shared(),
+    shared: shared(h),
     ...extra,
   });
 
@@ -95,6 +100,11 @@ const snapshotRow = (id: string, title: string, row: () => Row) =>
   it(`${id}: ${title}`, async () => {
     expect(projected(await characterise(row()))).toMatchSnapshot();
   });
+
+const built = (outcome: Outcome): Built => {
+  if ('throws' in outcome) throw new Error(`Expected a build, got: ${outcome.throws}`);
+  return outcome;
+};
 
 const intended = (id: IntendedDiffId, title: string, test: () => Promise<void>) =>
   it(`${id}: ${title}`, async () => {
@@ -127,7 +137,7 @@ describe('characterisation: testing rows R1-R10', () => {
           { 'sub.js': 'export {};' }
         ),
       },
-      config: exposing(() => fromPackageJson(AUTO)),
+      config: exposing(h => h.fromPackageJson('package.json', AUTO)),
       scan: mainImports('a'),
     })
   );
@@ -141,7 +151,7 @@ describe('characterisation: testing rows R1-R10', () => {
       ...installed('a', '1.0.0'),
       ...installed('icons', '1.0.0'),
     },
-    config: exposing(() => fromPackageJson(AUTO)),
+    config: exposing(h => h.fromPackageJson('package.json', AUTO)),
     scan: mainImports('a'),
   }));
 
@@ -161,7 +171,9 @@ describe('characterisation: testing rows R1-R10', () => {
         { 'sub.js': 'export {};' }
       ),
     },
-    config: exposing(() => fromPackageJson({ ...AUTO, secondaries: { prune: false } })),
+    config: exposing(h =>
+      h.fromPackageJson('package.json', { ...AUTO, secondaries: { prune: false } })
+    ),
     scan: mainImports('a'),
   }));
 
@@ -171,7 +183,7 @@ describe('characterisation: testing rows R1-R10', () => {
       ...installed('a', '1.0.0', {}, { 'index.js': "import 'peer';" }),
       ...installed('peer', '3.0.0'),
     },
-    config: exposing(() => fromPackageJson(AUTO)),
+    config: exposing(h => h.fromPackageJson('package.json', AUTO)),
     scan: mainImports('a'),
   }));
 
@@ -195,8 +207,9 @@ describe('characterisation: testing rows R1-R10', () => {
           { 'sub.js': 'export {};' }
         ),
       },
-      config: exposing(() =>
-        fromPackageJson(AUTO)
+      config: exposing(h =>
+        h
+          .fromPackageJson('package.json', AUTO)
           .only(['p', 'q'])
           .override({ p: { ...AUTO }, q: { ...AUTO, secondaries: { prune: false } } })
       ),
@@ -204,7 +217,8 @@ describe('characterisation: testing rows R1-R10', () => {
     })
   );
 
-  intended('D46', 'R6, top-level skip drops a discovered secondary that is imported', async () => {
+  // 4.x wrote this row as a top-level `skip: ['lib/internal']`, which now throws (D46).
+  intended('D46', 'R6, an exclude drops a discovered secondary that is imported', async () => {
     const outcome = projected(
       await characterise({
         files: {
@@ -222,7 +236,11 @@ describe('characterisation: testing rows R1-R10', () => {
             { 'public.js': 'export {};', 'internal.js': 'export {};' }
           ),
         },
-        config: exposing(() => fromPackageJson(AUTO), { skip: ['lib/internal'] }),
+        config: exposing(h =>
+          h
+            .fromPackageJson('package.json', AUTO)
+            .patch(['lib'], { secondaries: { exclude: ['internal'] } })
+        ),
         scan: mainImports('lib', 'lib/public', 'lib/internal'),
       })
     );
@@ -235,8 +253,8 @@ describe('characterisation: testing rows R1-R10', () => {
   intended('D10', 'R7, a shared key missing from package.json throws', async () => {
     const outcome = await characterise({
       files: { ...app({ a: '^1.0.0' }), ...installed('a', '1.0.0') },
-      config: exposing(() =>
-        fromPackageJson(AUTO).override({ a: { ...AUTO }, ghost: { ...AUTO } })
+      config: exposing(h =>
+        h.fromPackageJson('package.json', AUTO).override({ a: { ...AUTO }, ghost: { ...AUTO } })
       ),
       scan: mainImports('a'),
     });
@@ -253,7 +271,7 @@ describe('characterisation: testing rows R1-R10', () => {
           ...app({ a: '^1.0.0' }),
           ...installed('a', '1.0.0', {}, { 'index.js': "import 'fs'; import 'node:path';" }),
         },
-        config: exposing(() => fromPackageJson(AUTO)),
+        config: exposing(h => h.fromPackageJson('package.json', AUTO)),
         scan: mainImports('a'),
       })
     );
@@ -267,7 +285,7 @@ describe('characterisation: testing rows R1-R10', () => {
       ...installed('a', '1.0.0', {}, { 'index.js': "import 'b';" }),
       ...installed('b', '1.0.0', {}, { 'index.js': "import 'a'; import 'b';" }),
     },
-    config: exposing(() => fromPackageJson(AUTO)),
+    config: exposing(h => h.fromPackageJson('package.json', AUTO)),
     scan: mainImports('a'),
   }));
 
@@ -279,7 +297,9 @@ describe('characterisation: testing rows R1-R10', () => {
           ...installed('a', '1.0.0'),
           ...installed('unused', '1.0.0'),
         },
-        config: exposing(() => fromPackageJson({ ...AUTO }).patch(['unused'], { chunks: false })),
+        config: exposing(h =>
+          h.fromPackageJson('package.json', { ...AUTO }).patch(['unused'], { chunks: false })
+        ),
         scan: mainImports('a'),
       })
     );
@@ -331,7 +351,9 @@ describe('characterisation: secondaries', () => {
         }
       ),
     },
-    config: exposing(() => fromPackageJson(AUTO).patch(['common'], { secondaries })),
+    config: exposing(h =>
+      h.fromPackageJson('package.json', AUTO).patch(['common'], { secondaries })
+    ),
     scan: mainImports('common', ...imports),
   });
   const sharedKeys = async (row: Row) => Object.keys(projected(await characterise(row)).shared);
@@ -385,7 +407,9 @@ describe('characterisation: package scan', () => {
             { 'theme.css': '' }
           ),
         },
-        config: exposing(() => fromPackageJson({ ...AUTO, secondaries: { prune: false } })),
+        config: exposing(h =>
+          h.fromPackageJson('package.json', { ...AUTO, secondaries: { prune: false } })
+        ),
         scan: mainImports('a'),
       })
     );
@@ -424,7 +448,7 @@ describe('characterisation: install layouts', () => {
       'node_modules/d': `${store('d', '1.0.0')}/node_modules/d`,
       [`${store('a', '1.0.0')}/node_modules/c`]: `${store('c', '1.0.0')}/node_modules/c`,
     },
-    config: exposing(() => fromPackageJson(AUTO)),
+    config: exposing(h => h.fromPackageJson('package.json', AUTO)),
     scan: mainImports('a'),
   }));
 
@@ -454,7 +478,7 @@ describe('characterisation: install layouts', () => {
       'node_modules/a': `${store('a', '1.0.0')}/node_modules/a`,
       [`${store('a', '1.0.0')}/node_modules/c`]: `${store('c', '2.0.0')}/node_modules/c`,
     },
-    config: exposing(() => fromPackageJson(AUTO)),
+    config: exposing(h => h.fromPackageJson('package.json', AUTO)),
     scan: mainImports('a'),
   }));
 });
@@ -477,7 +501,7 @@ describe('characterisation: config forms', () => {
     const projection = projected(
       await characterise({
         files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
-        config: exposing(() => fromPackageJson(AUTO)),
+        config: exposing(h => h.fromPackageJson('package.json', AUTO)),
         scan: mainImports('rxjs'),
       })
     );
@@ -485,7 +509,7 @@ describe('characterisation: config forms', () => {
     expect(projection.shared['rxjs']).toMatchObject({ bundle: 'browser-shared' });
   });
 
-  intended('D26', 'a hand-written key without requiredVersion publishes "auto"', async () => {
+  intended('D26', 'a hand-written key without requiredVersion publishes ~installed', async () => {
     const projection = projected(
       await characterise({
         files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
@@ -494,7 +518,190 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(projection.shared['rxjs']).toMatchObject({ requiredVersion: 'auto', version: '7.8.1' });
+    expect(projection.shared['rxjs']).toMatchObject({
+      requiredVersion: '~7.8.0',
+      version: '7.8.1',
+    });
+  });
+
+  // F14-14: the declared range is what `{ range }` applies to, with or without a written version.
+  it.each([
+    ['without a version', {}, '^7.5.0', '7.5.0'],
+    ['with a top-level version', { version: '7.0.0' }, '^7.0.0', '7.0.0'],
+  ])('a fromPackageJson { range } %s', async (_, extra, requiredVersion, version) => {
+    const outcome = built(
+      await characterise({
+        files: { ...app({ rxjs: '~7.5.0' }), ...installed('rxjs', '7.8.1') },
+        config: exposing(h =>
+          h.fromPackageJson('package.json', { ...AUTO, requiredVersion: { range: '^' }, ...extra })
+        ),
+        scan: mainImports('rxjs'),
+      })
+    );
+
+    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion });
+    expect(outcome.shared['rxjs']).toMatchObject({ version });
+  });
+
+  intended('D26', 'a hand-written protocol requiredVersion publishes ~installed', async () => {
+    const outcome = built(
+      await characterise({
+        files: { ...app({ ws: 'workspace:*' }), ...installed('ws', '0.3.0') },
+        config: exposing(() => ({ packages: { ws: { requiredVersion: 'workspace:*' } } })),
+        scan: mainImports('ws'),
+      })
+    );
+
+    expect(outcome.projection.shared['ws']).toMatchObject({ requiredVersion: '~0.3.0' });
+    // The floor of 'workspace:*', as a declared protocol value gets: it holds no digit.
+    expect(outcome.shared['ws']).toMatchObject({ version: '' });
+  });
+
+  intended('D26', 'a hand-written { range } applies to the installed version', async () => {
+    const outcome = built(
+      await characterise({
+        files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+        config: exposing(() => ({ packages: { rxjs: { requiredVersion: { range: '^' } } } })),
+        scan: mainImports('rxjs'),
+      })
+    );
+
+    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: '^7.8.1' });
+    expect(outcome.shared['rxjs']).toMatchObject({ version: '7.8.1' });
+  });
+
+  intended('D26', 'a hand-written "auto" beside a version publishes that version', async () => {
+    const outcome = built(
+      await characterise({
+        files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+        config: exposing(() => ({
+          packages: { rxjs: { requiredVersion: 'auto', version: '7.1.0' } },
+        })),
+        scan: mainImports('rxjs'),
+      })
+    );
+
+    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: '7.1.0' });
+    expect(outcome.shared['rxjs']).toMatchObject({ version: '7.1.0' });
+  });
+
+  intended('D26', 'a hand-written key installed without a version throws', async () => {
+    const outcome = await characterise({
+      files: {
+        ...app({ rxjs: '^7.0.0' }),
+        'node_modules/rxjs/package.json': JSON.stringify({ name: 'rxjs', type: 'module' }),
+        'node_modules/rxjs/index.js': 'export {};',
+      },
+      config: exposing(() => ({ packages: { rxjs: {} } })),
+      scan: mainImports('rxjs'),
+    });
+
+    expect(outcome).toMatchObject({
+      throws:
+        "Shared package 'rxjs' resolves to <ws>/node_modules/rxjs/package.json, which has no " +
+        'version. Set its requiredVersion.',
+    });
+  });
+
+  intended('D26', 'a fromPackageJson "auto" keeps a written version', async () => {
+    const outcome = built(
+      await characterise({
+        files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+        config: exposing(h => h.fromPackageJson('package.json', { ...AUTO, version: '7.1.0' })),
+        scan: mainImports('rxjs'),
+      })
+    );
+
+    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: '^7.0.0' });
+    expect(outcome.shared['rxjs']).toMatchObject({ version: '7.1.0' });
+  });
+
+  intended('D26', 'a .patch with a string requiredVersion sets its floor as version', async () => {
+    const outcome = built(
+      await characterise({
+        files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+        config: exposing(h =>
+          h.fromPackageJson('package.json', AUTO).patch(['rxjs'], { requiredVersion: '~7.8.0' })
+        ),
+        scan: mainImports('rxjs'),
+      })
+    );
+
+    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: '~7.8.0' });
+    expect(outcome.shared['rxjs']).toMatchObject({ version: '7.8.0' });
+  });
+
+  intended('D54', 'a declared package that is not installed throws, reached or not', async () => {
+    const outcome = await characterise({
+      files: { ...app({ a: '^1.0.0', ghost: '^1.0.0' }), ...installed('a', '1.0.0') },
+      config: exposing(h => h.fromPackageJson('package.json', AUTO)),
+      scan: mainImports('a'),
+    });
+
+    expect(outcome).toMatchObject({ throws: "Could not resolve 'ghost' from <ws>." });
+  });
+
+  // Externals win (D41): the external keys are dropped before any package is looked up, so the
+  // host's package need not be installed.
+  intended(
+    'D54',
+    'a declared package an external covers builds uninstalled, with a warning',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: { ...app({ a: '^1.0.0', 'host-sdk': '^1.0.0' }), ...installed('a', '1.0.0') },
+          config: exposing(h => h.fromPackageJson('package.json', AUTO), {
+            externals: ['host-sdk'],
+          }),
+          scan: mainImports('a', 'host-sdk'),
+        })
+      );
+
+      expect(Object.keys(projection.shared)).toEqual(['a']);
+      expect(projection.warnings).toEqual([
+        "'host-sdk' is declared in shared but matches the external 'host-sdk'; externals win, so " +
+          "it is not built or published. To silence this, leave 'host-sdk' out of shared, e.g. " +
+          "with fromPackageJson(...).skip(['host-sdk']).",
+      ]);
+    }
+  );
+
+  // The shape and subpath checks run over every key before externals drop any.
+  intended('D24', 'a subpath key an external covers still throws', async () => {
+    const outcome = await characterise({
+      files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+      config: exposing(() => ({ packages: { 'rxjs/operators': {} } }), {
+        externals: ['rxjs'],
+      }),
+      scan: mainImports('rxjs'),
+    });
+
+    expect(outcome).toMatchObject({
+      throws: expect.stringContaining("A subpath in shared.packages ('rxjs/operators')"),
+    });
+  });
+
+  intended('D54', 'a hand-written key that is not installed throws', async () => {
+    const outcome = await characterise({
+      files: { ...app({ ghost: '^1.0.0' }) },
+      config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } }), {
+        features: { ignoreUnusedDeps: false },
+      }),
+      scan: mainImports(),
+    });
+
+    expect(outcome).toMatchObject({ throws: "Could not resolve 'ghost' from <ws>." });
+  });
+
+  // A spec that calls the exported helper instead of the row's reads the real, empty folder.
+  it('the exported fromPackageJson inside the harness reads the real disk', async () => {
+    const outcome = await characterise({
+      files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+      config: exposing(() => fromPackageJson('package.json', AUTO)),
+      scan: mainImports('rxjs'),
+    });
+
+    expect(outcome).toMatchObject({ throws: "Could not resolve '<ws>/package.json'." });
   });
 
   intended('D3', 'a missing shared shares nothing', async () => {
@@ -606,7 +813,8 @@ describe('characterisation: config forms', () => {
     expect(mappings).toEqual({ '@org/ui': published, '@legacy/ui': published });
     expect(warnings).toEqual([
       "Shared mappings '@org/ui' and '@legacy/ui' both point at libs/ui/src/index.ts. A remote " +
-        'that imports both evaluates that file twice. Share one of them and put the other in `skip`.',
+        'that imports both evaluates that file twice. Share one of them and leave the other out ' +
+        'with fromTsConfig(...).skip([...]).',
     ]);
   });
 
@@ -703,7 +911,7 @@ describe('characterisation: config forms', () => {
       delete files['tsconfig.json'];
       return { ...files, ...installed('a', '1.0.0') };
     })(),
-    config: exposing(() => fromPackageJson(AUTO)),
+    config: exposing(h => h.fromPackageJson('package.json', AUTO)),
     scan: mainImports('a'),
     options: { tsConfig: undefined },
   }));
@@ -721,7 +929,7 @@ describe('characterisation: config forms', () => {
             { 'dist/a.js': 'export {};', 'dist/b.js': 'export {};' }
           ),
         },
-        config: exposing(() => fromPackageJson(AUTO)),
+        config: exposing(h => h.fromPackageJson('package.json', AUTO)),
         scan: mainImports('w', 'w/a'),
       })
     );
@@ -749,7 +957,9 @@ describe('characterisation: config forms', () => {
             }
           ),
         },
-        config: exposing(() => fromPackageJson({ ...AUTO, secondaries: { prune: false } })),
+        config: exposing(h =>
+          h.fromPackageJson('package.json', { ...AUTO, secondaries: { prune: false } })
+        ),
         scan: mainImports('legacy'),
       })
     );
@@ -777,7 +987,7 @@ describe('characterisation: config forms', () => {
         ...app(Object.fromEntries(names.map(name => [name, '^1.0.0']))),
         ...Object.assign({}, ...names.map(name => installed(name, '1.0.0'))),
       },
-      config: exposing(() => fromPackageJson(AUTO)),
+      config: exposing(h => h.fromPackageJson('package.json', AUTO)),
       scan: mainImports(...names),
     };
   };
@@ -808,7 +1018,7 @@ describe('characterisation: config forms', () => {
       ...installed('b', '1.0.0', {}, { 'index.js': "import 'a';" }),
       ...installed('a', '2.0.0', {}, {}, 'node_modules/b/node_modules/a'),
     },
-    config: exposing(() => fromPackageJson(AUTO)),
+    config: exposing(h => h.fromPackageJson('package.json', AUTO)),
     scan: mainImports('a', 'b'),
   }));
 
@@ -823,52 +1033,59 @@ describe('characterisation: config forms', () => {
       'apps/shell/src/main.ts': '',
       ...installed('rxjs', '7.8.1'),
     },
-    config: () => ({
+    config: h => ({
       name: 'shell',
       exposes: { './Main': './apps/shell/src/main.ts' },
-      shared: fromPackageJson(AUTO, 'apps/shell'),
+      shared: h.fromPackageJson('apps/shell/package.json', AUTO),
     }),
     scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
   }));
 
-  // M6: the app folder has its own rxjs, which imports `b`; the root's imports `a`.
-  intended('D43', 'M6, the walk opens a declared package where its version is read', async () => {
-    const projection = projected(
-      await characterise({
-        files: {
-          ...app({ rxjs: '^7.0.0' }),
-          'apps/shell/package.json': JSON.stringify({
-            name: 'shell-app',
-            version: '1.0.0',
-            dependencies: { rxjs: '~7.5.0', a: '^1.0.0', b: '^1.0.0' },
+  // M6: the app folder has its own rxjs, which imports `b`; the root's imports `a`. Every package is
+  // looked up from the workspace root, so the published range is one the root's rxjs does not
+  // satisfy: the cost of the pnpm Limit (shared-packages.md).
+  intended(
+    'D53',
+    'M6, a package declared in a sub-project is looked up from the root',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: {
+            ...app({ rxjs: '^7.0.0' }),
+            'apps/shell/package.json': JSON.stringify({
+              name: 'shell-app',
+              version: '1.0.0',
+              dependencies: { rxjs: '~7.5.0', a: '^1.0.0', b: '^1.0.0' },
+            }),
+            'apps/shell/src/main.ts': '',
+            ...installed('rxjs', '7.8.1', {}, { 'index.js': "import 'a';" }),
+            ...installed(
+              'rxjs',
+              '7.5.0',
+              {},
+              { 'index.js': "import 'b';" },
+              'apps/shell/node_modules/rxjs'
+            ),
+            ...installed('a', '1.0.0'),
+            ...installed('b', '1.0.0'),
+          },
+          config: h => ({
+            name: 'shell',
+            exposes: { './Main': './apps/shell/src/main.ts' },
+            shared: h.fromPackageJson('apps/shell/package.json', AUTO),
           }),
-          'apps/shell/src/main.ts': '',
-          ...installed('rxjs', '7.8.1', {}, { 'index.js': "import 'a';" }),
-          ...installed(
-            'rxjs',
-            '7.5.0',
-            {},
-            { 'index.js': "import 'b';" },
-            'apps/shell/node_modules/rxjs'
-          ),
-          ...installed('a', '1.0.0'),
-          ...installed('b', '1.0.0'),
-        },
-        config: () => ({
-          name: 'shell',
-          exposes: { './Main': './apps/shell/src/main.ts' },
-          shared: fromPackageJson(AUTO, 'apps/shell'),
-        }),
-        scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
-      })
-    );
+          scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
+        })
+      );
 
-    expect(projection.shared['rxjs']).toMatchObject({
-      version: '7.5.0',
-      entry: 'apps/shell/node_modules/rxjs/index.js',
-    });
-    expect(Object.keys(projection.shared).sort()).toEqual(['b', 'rxjs']);
-  });
+      expect(projection.shared['rxjs']).toMatchObject({
+        version: '7.8.1',
+        entry: 'node_modules/rxjs/index.js',
+        requiredVersion: '~7.5.0',
+      });
+      expect(Object.keys(projection.shared).sort()).toEqual(['a', 'rxjs']);
+    }
+  );
 
   // Which package's chunks setting a pool takes depends on the order of the shared keys.
   snapshotRow(
@@ -880,8 +1097,9 @@ describe('characterisation: config forms', () => {
         ...installed('a', '1.0.0'),
         ...installed('b', '1.0.0'),
       },
-      config: exposing(() =>
-        fromPackageJson(AUTO)
+      config: exposing(h =>
+        h
+          .fromPackageJson('package.json', AUTO)
           .patch(['b'], { build: 'pool', pool: 'p', chunks: false })
           .patch(['a'], { build: 'pool', pool: 'p', chunks: true })
       ),
@@ -889,7 +1107,7 @@ describe('characterisation: config forms', () => {
     })
   );
 
-  intended('D27', 'one call with several folders: the first declaring folder wins', async () => {
+  intended('D27', 'one call with several files: the first declaring file wins', async () => {
     const projection = projected(
       await characterise({
         files: {
@@ -902,7 +1120,7 @@ describe('characterisation: config forms', () => {
           ...installed('rxjs', '7.8.1'),
           ...installed('lodash', '4.17.21'),
         },
-        config: exposing(() => fromPackageJson(AUTO, ['.', 'libs/a'])),
+        config: exposing(h => h.fromPackageJson(['package.json', 'libs/a/package.json'], AUTO)),
         scan: mainImports('rxjs', 'lodash'),
       })
     );
@@ -911,7 +1129,7 @@ describe('characterisation: config forms', () => {
     expect(projection.shared['lodash']).toMatchObject({ requiredVersion: '^4.0.0' });
     expect(projection.warnings).toEqual([
       "'rxjs' is declared as '^7.8.0' in <ws>/package.json and as '~7.5.0' in " +
-        '<ws>/libs/a/package.json; the first projectPath that declares it wins.',
+        '<ws>/libs/a/package.json; the first file that declares it wins.',
     ]);
   });
 
@@ -928,7 +1146,7 @@ describe('characterisation: config forms', () => {
       ...installed('real', '1.2.0', {}, {}, 'node_modules/alias'),
       ...installed('local', '5.0.0'),
     },
-    config: exposing(() => fromPackageJson(AUTO)),
+    config: exposing(h => h.fromPackageJson('package.json', AUTO)),
     scan: mainImports('cat', 'ws', 'alias', 'local'),
   }));
 
@@ -936,8 +1154,9 @@ describe('characterisation: config forms', () => {
     const projection = projected(
       await characterise({
         files: { ...app({ core: '^17.0.0' }), ...installed('core', '17.3.5') },
-        config: exposing(() =>
-          fromPackageJson(AUTO)
+        config: exposing(h =>
+          h
+            .fromPackageJson('package.json', AUTO)
             .only(['core'])
             .override({
               core: {
@@ -962,8 +1181,9 @@ describe('characterisation: config forms', () => {
   intended('D24', 'a subpath key throws, naming secondaries.include', async () => {
     const outcome = await characterise({
       files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
-      config: exposing(() =>
-        fromPackageJson(AUTO)
+      config: exposing(h =>
+        h
+          .fromPackageJson('package.json', AUTO)
           .only(['rxjs'])
           .override({ rxjs: { ...AUTO }, 'rxjs/operators': { ...AUTO } })
       ),
@@ -990,8 +1210,10 @@ describe('characterisation: config forms', () => {
             { 'operators.js': 'export {};' }
           ),
         },
-        config: exposing(() =>
-          fromPackageJson(AUTO).patch(['rxjs'], { secondaries: { include: ['operators'] } })
+        config: exposing(h =>
+          h
+            .fromPackageJson('package.json', AUTO)
+            .patch(['rxjs'], { secondaries: { include: ['operators'] } })
         ),
         scan: mainImports('rxjs'),
       })
@@ -1036,8 +1258,8 @@ describe('characterisation: config forms', () => {
       ...app({ lib: '^1.0.0' }),
       ...installed('lib', '1.0.0', { exports }, { 'http.js': 'export {};' }),
     },
-    config: exposing(() =>
-      fromPackageJson(AUTO).patch(['lib'], { secondaries: { exclude: ['.'] } })
+    config: exposing(h =>
+      h.fromPackageJson('package.json', AUTO).patch(['lib'], { secondaries: { exclude: ['.'] } })
     ),
     scan: mainImports(...imports),
   });
@@ -1073,8 +1295,8 @@ describe('characterisation: config forms', () => {
   intended('D47', 'two custom keys under one npm name publish two packages', async () => {
     const outcome = await characterise({
       files: { ...app({}), 'vendor/env.js': 'export {};', 'vendor/flags.js': 'export {};' },
-      config: exposing(() =>
-        fromPackageJson(AUTO).custom({
+      config: exposing(h =>
+        h.fromPackageJson('package.json', AUTO).custom({
           'config/env': { entryPoint: 'vendor/env.js', version: '1.0.0' },
           'config/flags': { entryPoint: 'vendor/flags.js', version: '2.0.0', singleton: false },
         })
@@ -1098,8 +1320,10 @@ describe('characterisation: config forms', () => {
       ...installed('b', '1.0.0'),
       ...installed('c', '1.0.0'),
     },
-    config: exposing(() =>
-      fromPackageJson().patch(['b', 'c'], { build: 'pool', pool: 'core', preload: true })
+    config: exposing(h =>
+      h
+        .fromPackageJson('package.json')
+        .patch(['b', 'c'], { build: 'pool', pool: 'core', preload: true })
     ),
     scan: mainImports('a', 'b', 'c'),
   });
@@ -1130,7 +1354,10 @@ describe('characterisation: config forms', () => {
 
 // What the fromPackageJson() calls select, one id per rule a2 changes.
 describe('characterisation: selection calls', () => {
-  const three = (shared: () => FederationConfig['shared'], extra: Partial<FederationConfig> = {}) =>
+  const three = (
+    shared: (h: ConfigHelpers) => FederationConfig['shared'],
+    extra: Partial<FederationConfig> = {}
+  ) =>
     characterise({
       files: {
         ...app({ a: '^1.0.0', b: '^1.0.0', c: '^1.0.0' }),
@@ -1145,7 +1372,9 @@ describe('characterisation: selection calls', () => {
     Object.keys(projected(await outcome).shared).sort();
 
   intended('D44', 'two .only calls narrow, here to nothing, with a warning', async () => {
-    const outcome = projected(await three(() => fromPackageJson(AUTO).only(['a']).only(['b'])));
+    const outcome = projected(
+      await three(h => h.fromPackageJson('package.json', AUTO).only(['a']).only(['b']))
+    );
 
     expect(outcome.shared).toEqual({});
     expect(outcome.warnings).toEqual([expect.stringContaining('shared selects no package')]);
@@ -1153,8 +1382,9 @@ describe('characterisation: selection calls', () => {
 
   intended('D5', 'a .skip after an .override removes it', async () => {
     const keys = await sharedKeys(
-      three(() =>
-        fromPackageJson(AUTO)
+      three(h =>
+        h
+          .fromPackageJson('package.json', AUTO)
           .override({ a: { ...AUTO } })
           .skip(['a'])
       )
@@ -1165,8 +1395,9 @@ describe('characterisation: selection calls', () => {
 
   intended('D5', 'an .only after an .override narrows it away', async () => {
     const keys = await sharedKeys(
-      three(() =>
-        fromPackageJson(AUTO)
+      three(h =>
+        h
+          .fromPackageJson('package.json', AUTO)
           .override({ a: { ...AUTO } })
           .only(['b'])
       )
@@ -1177,8 +1408,9 @@ describe('characterisation: selection calls', () => {
 
   it('a .skip, then an .override of the same name, shares it', async () => {
     const keys = await sharedKeys(
-      three(() =>
-        fromPackageJson(AUTO)
+      three(h =>
+        h
+          .fromPackageJson('package.json', AUTO)
           .skip(['a'])
           .override({ a: { ...AUTO } })
       )
@@ -1189,8 +1421,9 @@ describe('characterisation: selection calls', () => {
 
   intended('D6', 'a .patch after an .override of the same name merges into it', async () => {
     const outcome = projected(
-      await three(() =>
-        fromPackageJson(AUTO)
+      await three(h =>
+        h
+          .fromPackageJson('package.json', AUTO)
           .override({ a: { ...AUTO, singleton: false } })
           .patch(['a'], { strictVersion: false })
       )
@@ -1212,8 +1445,9 @@ describe('characterisation: selection calls', () => {
             { 'a.js': 'export {};', 'b.js': 'export {};' }
           ),
         },
-        config: exposing(() =>
-          fromPackageJson(AUTO)
+        config: exposing(h =>
+          h
+            .fromPackageJson('package.json', AUTO)
             .patch(['p'], { secondaries: { exclude: ['a'] } })
             .patch(['p'], { secondaries: { exclude: ['b'] } })
         ),
@@ -1227,8 +1461,9 @@ describe('characterisation: selection calls', () => {
 
   it('an .override after a .patch of the same name replaces the patched value', async () => {
     const outcome = projected(
-      await three(() =>
-        fromPackageJson(AUTO)
+      await three(h =>
+        h
+          .fromPackageJson('package.json', AUTO)
           .patch(['a'], { singleton: false })
           .override({ a: { ...AUTO, strictVersion: false } })
       )
@@ -1238,7 +1473,9 @@ describe('characterisation: selection calls', () => {
   });
 
   intended('D45', 'a .patch name that matches no dependency throws', async () => {
-    const outcome = await three(() => fromPackageJson(AUTO).patch(['ghost'], { singleton: false }));
+    const outcome = await three(h =>
+      h.fromPackageJson('package.json', AUTO).patch(['ghost'], { singleton: false })
+    );
 
     expect(outcome).toMatchObject({
       throws:
@@ -1248,21 +1485,63 @@ describe('characterisation: selection calls', () => {
   });
 
   intended('D45', 'an .only name that matches no dependency throws', async () => {
-    const outcome = await three(() => fromPackageJson(AUTO).only(['a', 'ghost']));
+    const outcome = await three(h => h.fromPackageJson('package.json', AUTO).only(['a', 'ghost']));
 
     expect(outcome).toMatchObject({ throws: expect.stringContaining(".only() names 'ghost'") });
   });
 
   it('a .skip name that matches no dependency is silent', async () => {
-    const outcome = projected(await three(() => fromPackageJson(AUTO).skip(['ghost'])));
+    const outcome = projected(
+      await three(h => h.fromPackageJson('package.json', AUTO).skip(['ghost']))
+    );
 
     expect(Object.keys(outcome.shared).sort()).toEqual(['a', 'b', 'c']);
     expect(outcome.warnings).toEqual([]);
   });
 
+  describe('a * in a call name', () => {
+    const scoped = (shared: (h: ConfigHelpers) => FederationConfig['shared']) =>
+      characterise({
+        files: {
+          ...app({ '@scope/a': '^1.0.0', b: '^1.0.0' }),
+          ...installed('@scope/a', '1.0.0'),
+          ...installed('b', '1.0.0'),
+        },
+        config: exposing(shared),
+        scan: mainImports('@scope/a', 'b'),
+      });
+
+    intended('D58', ".skip(['@scope/*']) removes nothing, silently", async () => {
+      const outcome = projected(
+        await scoped(h => h.fromPackageJson('package.json', AUTO).skip(['@scope/*']))
+      );
+
+      expect(Object.keys(outcome.shared).sort()).toEqual(['@scope/a', 'b']);
+      expect(outcome.warnings).toEqual([]);
+    });
+
+    intended('D58', ".only(['@scope/*']) throws as a typo", async () => {
+      const outcome = await scoped(h => h.fromPackageJson('package.json', AUTO).only(['@scope/*']));
+
+      expect(outcome).toMatchObject({
+        throws: expect.stringContaining(".only() names '@scope/*', which the dependencies of"),
+      });
+    });
+
+    it(".skip(['@scope']) removes the scope's packages", async () => {
+      const keys = await sharedKeys(
+        scoped(h => h.fromPackageJson('package.json', AUTO).skip(['@scope']))
+      );
+
+      expect(keys).toEqual(['b']);
+    });
+  });
+
   intended('D13', 'a RegExp or function in .skip throws', async () => {
-    const outcome = await three(() =>
-      fromPackageJson(AUTO).skip([/^a$/, (name: string) => name === 'b'] as unknown as string[])
+    const outcome = await three(h =>
+      h
+        .fromPackageJson('package.json', AUTO)
+        .skip([/^a$/, (name: string) => name === 'b'] as unknown as string[])
     );
 
     expect(outcome).toMatchObject({
@@ -1270,26 +1549,32 @@ describe('characterisation: selection calls', () => {
     });
   });
 
-  intended('D13', 'a RegExp in the top-level skip throws', async () => {
-    const outcome = await three(() => fromPackageJson(AUTO), {
-      skip: [/^a$/] as unknown as string[],
-    });
+  // A RegExp entry threw under D13 before; the field itself throws now, whatever it holds.
+  it.each([[[/^a$/]], [['a']], [[]]])('D46: a top-level skip %o throws', async skip => {
+    expect(INTENDED_DIFFS.D46).toBeDefined();
+    const outcome = await three(h => h.fromPackageJson('package.json', AUTO), {
+      skip,
+    } as Partial<FederationConfig>);
 
     expect(outcome).toMatchObject({
-      throws: expect.stringContaining('A RegExp or function in skip was removed in v5.'),
+      throws: expect.stringContaining(
+        "Top-level skip was removed in v5. Use each builder's .skip([...])."
+      ),
     });
   });
 
-  intended('D18', 'a hand-written key outside dependencies throws', async () => {
-    const outcome = await characterise({
-      files: { ...app({}), ...installed('ghost', '1.0.0') },
-      config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } })),
-      scan: mainImports('ghost'),
-    });
+  // A hand-written key is looked up from the workspace root, declared or not (4.x shared it as
+  // written).
+  it('a hand-written key outside dependencies is shared', async () => {
+    const projection = projected(
+      await characterise({
+        files: { ...app({}), ...installed('ghost', '1.0.0') },
+        config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } })),
+        scan: mainImports('ghost'),
+      })
+    );
 
-    expect(outcome).toMatchObject({
-      throws: expect.stringContaining("shared.packages names 'ghost', which the dependencies of"),
-    });
+    expect(projection.shared['ghost']).toMatchObject({ requiredVersion: '^1.0.0' });
   });
 });
 
@@ -1309,8 +1594,8 @@ describe('characterisation: custom entries', () => {
       ...installed('b', '1.0.0'),
       'vendor/my-lib/index.js': "import 'a';",
     },
-    config: exposing(() =>
-      fromPackageJson(AUTO).custom({
+    config: exposing(h =>
+      h.fromPackageJson('package.json', AUTO).custom({
         'my-lib': {
           entryPoint: 'vendor/my-lib/index.js',
           version: '1.4.2',
@@ -1361,8 +1646,8 @@ describe('characterisation: placed packages', () => {
         'vendor/lib'
       ),
     },
-    config: exposing(() =>
-      fromPackageJson(AUTO).override({
+    config: exposing(h =>
+      h.fromPackageJson('package.json', AUTO).override({
         lib: { ...AUTO, packageJson: 'vendor/lib/package.json', ...lib },
       })
     ),
@@ -1412,13 +1697,13 @@ describe('characterisation: entry points scanned', () => {
 
   snapshotRow('C9', 'exposes only', () => ({
     files,
-    config: exposing(() => fromPackageJson(AUTO)),
+    config: exposing(h => h.fromPackageJson('package.json', AUTO)),
     scan,
   }));
 
   snapshotRow('C10', 'adapter entryPoints only', () => ({
     files,
-    config: () => ({ name: 'shell', shared: fromPackageJson(AUTO) }),
+    config: h => ({ name: 'shell', shared: h.fromPackageJson('package.json', AUTO) }),
     scan,
     options: { entryPoints: ['src/other.ts'] },
   }));
@@ -1427,7 +1712,7 @@ describe('characterisation: entry points scanned', () => {
     const projection = projected(
       await characterise({
         files,
-        config: exposing(() => fromPackageJson(AUTO)),
+        config: exposing(h => h.fromPackageJson('package.json', AUTO)),
         scan,
         options: { entryPoints: ['src/other.ts'] },
       })
@@ -1460,7 +1745,7 @@ describe('characterisation: entry points scanned', () => {
           ...installed('tslib', '2.0.0'),
           ...installed('unused', '1.0.0'),
         },
-        config: exposing(() => fromPackageJson(AUTO), {
+        config: exposing(h => h.fromPackageJson('package.json', AUTO), {
           exposes: { './Main': './src/main.tsx' },
         }),
         read: true,
@@ -1496,7 +1781,7 @@ describe('characterisation: entry points scanned', () => {
             ...installed('py', '1.0.0'),
             ...installed('unused', '1.0.0'),
           },
-          config: exposing(() => fromPackageJson(AUTO)),
+          config: exposing(h => h.fromPackageJson('package.json', AUTO)),
           read: true,
         })
       );
@@ -1527,7 +1812,7 @@ describe('characterisation: entry points scanned', () => {
             ...installed('pkg', '1.0.0'),
             ...installed('unused', '1.0.0'),
           },
-          config: exposing(() => fromPackageJson(AUTO), {
+          config: exposing(h => h.fromPackageJson('package.json', AUTO), {
             exposes: { './Main': './apps/x/src/main.ts' },
             sharedMappings: [],
           }),
@@ -1547,7 +1832,7 @@ describe('characterisation: entry points scanned', () => {
       projected(
         await characterise({
           files: { ...files, ...installed('unused', '1.0.0') },
-          config: exposing(() => fromPackageJson(AUTO), { sharedMappings: [] }),
+          config: exposing(h => h.fromPackageJson('package.json', AUTO), { sharedMappings: [] }),
           read: true,
           options,
         })
@@ -1815,7 +2100,7 @@ describe('characterisation: entry points scanned', () => {
             ...installed('b', '1.0.0'),
             ...installed('unused', '1.0.0'),
           },
-          config: exposing(() => fromPackageJson(AUTO), { exposes }),
+          config: exposing(h => h.fromPackageJson('package.json', AUTO), { exposes }),
           read: true,
         })
       );
@@ -1840,7 +2125,10 @@ describe('characterisation: externals', () => {
             ...installed('only-sdk', '1.0.0'),
             ...installed('unused', '1.0.0'),
           },
-          config: exposing(() => fromPackageJson(AUTO), { sharedMappings: [], externals }),
+          config: exposing(h => h.fromPackageJson('package.json', AUTO), {
+            sharedMappings: [],
+            externals,
+          }),
           read: true,
         })
       ).shared
@@ -1897,7 +2185,10 @@ describe('characterisation: externals', () => {
           ...installed('only-sdk', '1.0.0'),
           ...installed('unused', '1.0.0'),
         },
-        config: exposing(() => fromPackageJson(AUTO), { sharedMappings: ['@org/auth'], externals }),
+        config: exposing(h => h.fromPackageJson('package.json', AUTO), {
+          sharedMappings: ['@org/auth'],
+          externals,
+        }),
         read: true,
       })
     );
@@ -1923,13 +2214,16 @@ describe('characterisation: externals', () => {
           ...installed('both', '1.0.0', {}, { 'index.js': "import 'only-sdk';" }),
           ...installed('only-sdk', '1.0.0'),
         },
-        config: exposing(() => fromPackageJson(AUTO), { sharedMappings: [], externals: ['both'] }),
+        config: exposing(h => h.fromPackageJson('package.json', AUTO), {
+          sharedMappings: [],
+          externals: ['both'],
+        }),
         read: true,
       })
     );
     expect(Object.keys(shared)).toEqual([]);
     expect(warnings).toContain(
-      "'both' is declared in shared but matches the external 'both'; externals win, so it is not built or published. Add it to `skip` to silence this."
+      "'both' is declared in shared but matches the external 'both'; externals win, so it is not built or published. To silence this, leave 'both' out of shared, e.g. with fromPackageJson(...).skip(['both'])."
     );
   });
 
@@ -1950,7 +2244,7 @@ describe('characterisation: externals', () => {
           'libs/auth/src/index.ts': "import 'only-sdk';",
           ...installed('only-sdk', '1.0.0'),
         },
-        config: exposing(() => fromPackageJson(AUTO), {
+        config: exposing(h => h.fromPackageJson('package.json', AUTO), {
           sharedMappings: ['@org/auth'],
           externals: ['@org/*'],
         }),
@@ -1962,7 +2256,7 @@ describe('characterisation: externals', () => {
       mappings: [],
     });
     expect(warnings).toContain(
-      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. Add it to `skip` to silence this."
+      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. To silence this, leave it out with fromTsConfig(...).skip(['@org/auth'])."
     );
   });
 });
@@ -1974,7 +2268,9 @@ describe('characterisation: exports resolution', () => {
       ...app({ p: '^1.0.0' }),
       ...installed('p', '1.0.0', { exports, main: 'main.js' }, { 'main.js': '', ...files }),
     },
-    config: exposing(() => fromPackageJson(AUTO).only([inferPackageFromSecondary(key)])),
+    config: exposing(h =>
+      h.fromPackageJson('package.json', AUTO).only([inferPackageFromSecondary(key)])
+    ),
     scan: mainImports(key),
   });
 
@@ -2050,8 +2346,9 @@ describe('characterisation: exports resolution', () => {
           ...app({ p: '^1.0.0' }),
           ...installed('p', '1.0.0', { main: 'main.js', ...manifest }, { 'main.js': '', ...files }),
         },
-        config: exposing(() =>
-          fromPackageJson(AUTO)
+        config: exposing(h =>
+          h
+            .fromPackageJson('package.json', AUTO)
             .only(['p'])
             .override({ p: { ...AUTO, platform } })
         ),

@@ -65,9 +65,6 @@ export const INTENDED_DIFFS = {
   D17: {
     was: 'mapping `requiredVersion` is `~` on the library version, unfloored (mapping-record.ts mappingRequiredVersion)',
   },
-  D18: {
-    was: 'a hand-written `shared` key outside `dependencies` is shared as written',
-  },
   D19: {
     was: "`features.mappingVersion` sets a mapping's `strictVersion` (mapping-utils.ts normalizeMappingConfig)",
   },
@@ -92,7 +89,7 @@ export const INTENDED_DIFFS = {
     rows: ['E7'],
   },
   D26: {
-    was: 'a hand-written key without `requiredVersion` publishes the literal `"auto"` (with-native-federation.ts normalizeShared; with-native-federation.spec.ts "normalizes shared externals with sensible defaults")',
+    was: 'a hand-written `requiredVersion` is published as written: a string literally (`"auto"`, protocol values), the object form as `"auto"`, and `version` stays unset; an installed package.json without a version only warns at the record (resolve-shared.ts readPackages, normalizeShared). A fromPackageJson `"auto"` overwrote a written `version` with the floor of the declared range, and a `.patch`/`.override` string `requiredVersion` was published as written (protocol values too) and left `version` unset (share-utils.ts withVersions)',
   },
   D27: {
     was: 'several `shareAll`/`fromPackageJson(...).get()` spreads in one `shared` union, the last spread winning per key',
@@ -135,7 +132,6 @@ export const INTENDED_DIFFS = {
   },
   D43: {
     was: "a declared package's version and entry were read from the adapter's `packageJson` folder, while the walk opened the install the workspace root sees (bundle-shared.ts, get-used-dependencies.ts findInstalledPackage); each package now has one package.json, resolved in normalize",
-    rows: ['M6'],
   },
   D44: {
     was: 'two `.only` calls union (share-utils.ts shareAllCore, the `filter` list)',
@@ -144,8 +140,8 @@ export const INTENDED_DIFFS = {
     was: 'a `.patch` name that matches no dependency warns and an unknown `.only` name is silent (share-utils.ts applyPatches, shareAllCore)',
   },
   D46: {
-    was: 'a top-level `skip` drops matching shared keys and mappings (resolve-shared.ts normalizeShared, mapping-utils.ts withoutSkippedMappings)',
-    rows: ['R6'],
+    was: 'a top-level `skip` drops matching shared keys and mappings (resolve-shared.ts normalizeShared, mapping-utils.ts withoutSkippedMappings); the not-exported hint said to skip the entry point (package-info.ts getPackageInfo)',
+    rows: ['R6', 'E1', 'E9'],
   },
   D47: {
     was: 'custom keys under one npm name were grouped under it: one dense record when their metadata matched, else records sharing its `packageName` (densify-externals.ts densifyExternals); a custom key is now a package of its own',
@@ -153,6 +149,16 @@ export const INTENDED_DIFFS = {
   D48: {
     was: "bareImports listed each published entry point, so a package whose main entry was not published (unreached, or `exclude: ['.']`) had no name there and the bundler inlined its main entry; a package `exclude` emptied had no record and no name (get-bare-imports.ts getBareImports, resolve-shared.ts normalizeShared)",
     rows: ['R1', 'R5', 'E2', 'E3', 'E4', 'E5'],
+  },
+  D53: {
+    was: 'a package declared in a sub-project package.json was looked up from that folder (share-utils.ts packageJsonResolver, folderOf)',
+    rows: ['M6'],
+  },
+  D54: {
+    was: "a declared package that is not installed listed its main entry and was pruned when unreached, and a hand-written key's range was kept (resolve-shared.ts listEntryPoints, readPackages)",
+  },
+  D58: {
+    was: 'a fromPackageJson call name with one `*` matched package keys as a pattern (select-packages.ts matchesAny, coversDeclared)',
   },
 } satisfies Record<string, IntendedDiff>;
 

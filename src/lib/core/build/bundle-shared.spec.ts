@@ -13,7 +13,6 @@ import {
   createFakeBuildAdapter,
   type FakeBuildAdapter,
 } from './__test-helpers__/fake-build-adapter.js';
-import { prepareSkipList } from '../../config/default-skip-list.js';
 import { logger } from '../../utils/logger.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
@@ -102,7 +101,6 @@ function makeConfig(): NormalizedFederationConfig {
     exposes: {},
     shared: {},
     sharedMappings: {},
-    skip: prepareSkipList([]),
     chunks: false,
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
@@ -405,7 +403,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(hit.adapterData).toBeNull();
     });
 
-    // The package bundled fine, so the "add it to 'skip'" hint would send the user the wrong way.
+    // The package bundled fine, so the '.skip()' hint would send the user the wrong way.
     it('does not blame the package when cacheData fails', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
       const adapter = createFakeBuildAdapter({ io: mem });
@@ -1964,6 +1962,7 @@ describe('bundleSharedCore error notice', () => {
     );
 
     expect(output).toContain('Node.js package');
+    expect(output).toContain('leave it out with fromPackageJson(...).skip([...])');
     expect(output).not.toContain('Entry points of');
   });
 });

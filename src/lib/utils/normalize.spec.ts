@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalize, normalizePackageName } from './normalize.js';
+import { normalize, normalizePackageName, subpathOf } from './normalize.js';
 
 describe('normalize', () => {
   it('converts backslashes to forward slashes', () => {
@@ -29,4 +29,13 @@ describe('normalizePackageName', () => {
   it('strips a single leading underscore introduced by sanitization', () => {
     expect(normalizePackageName('@scope/pkg')).toBe('scope_pkg');
   });
+});
+
+it('subpathOf names the main entry "." and a secondary by its path under the package', () => {
+  expect([subpathOf('p'), subpathOf('p/a/b'), subpathOf('@s/p'), subpathOf('@s/p/x')]).toEqual([
+    '.',
+    'a/b',
+    '.',
+    'x',
+  ]);
 });

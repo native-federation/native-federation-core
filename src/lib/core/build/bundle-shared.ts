@@ -219,7 +219,7 @@ export async function bundleSharedCore(
     await deps.adapter.dispose(buildOptions.bundleName);
   }
 
-  // From here on, what the adapter wrote is not the package's fault, so no 'skip' hint.
+  // From here on, what the adapter wrote is not the package's fault, so no '.skip()' hint.
   const outputs = readBundleOutputs(
     bundleResult,
     entryPoints.map(ep => ep.outName)
@@ -343,7 +343,7 @@ function reportSharedBundleFailure(
 
   logger.notice(
     'Usually a shared Node.js package; Native Federation builds for the browser. ' +
-      "Move it to devDependencies or add it to 'skip'."
+      'Move it to devDependencies or leave it out with fromPackageJson(...).skip([...]).'
   );
   const unreached = packagesPublishedUnreached(sharedBundles, ignoreUnusedDeps);
   if (unreached.length > 0) {
