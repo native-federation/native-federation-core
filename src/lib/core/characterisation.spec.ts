@@ -834,7 +834,8 @@ describe('characterisation: config forms', () => {
     expect(warnings).toEqual([]);
   });
 
-  intended('D36', "build: 'package' bundles two libraries under their npm-style name", async () => {
+  // 4.x bundled both in 'mapping-org_ui', the npm-style name.
+  intended('D36', "build: 'package' bundles each mapping package apart", async () => {
     const { mappings } = projected(
       await characterise(
         mappedLibraries(
@@ -844,8 +845,8 @@ describe('characterisation: config forms', () => {
       )
     );
 
-    expect(mappings['@org/ui/a']?.bundle).toBe('mapping-org_ui');
-    expect(mappings['@org/ui/b']?.bundle).toBe('mapping-org_ui');
+    expect(mappings['@org/ui/a']?.bundle).toBe('mapping-org_ui_a');
+    expect(mappings['@org/ui/b']?.bundle).toBe('mapping-org_ui_b');
   });
 
   intended('D38', 'preload on a mapping is dropped', async () => {

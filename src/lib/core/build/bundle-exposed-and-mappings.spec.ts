@@ -237,7 +237,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       ).toEqual([
         { name: 'mapping-bundle', chunks, entryPoints: ['_org_a.js'] },
         { name: 'mapping-org_b', chunks, entryPoints: ['_org_b.js'] },
-        { name: 'mapping-org_c', chunks, entryPoints: ['_org_c_x.js', '_org_c_y.js'] },
+        { name: 'mapping-org_c_x', chunks, entryPoints: ['_org_c_x.js'] },
+        { name: 'mapping-org_c_y', chunks, entryPoints: ['_org_c_y.js'] },
         { name: 'mapping-or-exposed', chunks, entryPoints: ['Comp.js'] },
       ]);
     }
@@ -1628,7 +1629,8 @@ describe('mapping output without declared packages', () => {
         ],
       ],
       ['mapping-org_b', true, ['_org_b.js']],
-      ['mapping-org_c', true, ['_org_c_x.js', '_org_c_y.js']],
+      ['mapping-org_c_x', true, ['_org_c_x.js']],
+      ['mapping-org_c_y', true, ['_org_c_y.js']],
     ]);
   });
 

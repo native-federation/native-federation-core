@@ -11,8 +11,9 @@
   under its own import name whatever that name looks like: npm-style or not, it fails the build
   only when it breaks a URL or a file name (see [Published imports](published-imports.md)).
 - A declaration is identity only: it does not change how or where the mappings are bundled.
-- `build: 'package'` on an undeclared mapping chooses a bundle, not a package: it builds the
-  mappings under one npm-style name in one bundle, and each still publishes its own record.
+- `build: 'package'` builds a mapping package in a bundle of its own, named after the package. An
+  undeclared mapping is a package of its own, so for it `'package'` bundles like `'separate'`;
+  core never groups bundles by an npm-style name.
 - A mapping record is an ordinary shared record, with `entries` and its own `chunks`
   (see [Chunks](chunks.md)).
 - A declared package cannot set `build`, so it is built in one bundle and publishes one record.
@@ -43,6 +44,9 @@
   libraries such as `@org/ui/table` and `@org/ui/button` published one `@org/ui` record when they
   agreed, and two `@org/ui` records at different versions when they did not, which a host reads as
   one package with a version conflict.
+- `build: 'package'` bundling undeclared mappings under their npm-style name (4.x): one bundle
+  held libraries that published separate records, and it needed the npm naming warning to keep
+  the name meaningful.
 - Failing the build when the libraries of a declared package read different versions (core#215):
   the user declared them one package, so it has one version.
 - tsconfig `paths` keys as package identity: tools that write one exact key per entry point would
@@ -61,5 +65,6 @@ Issues: core#198, core#213, core#214, core#215
 History: core#206 per-mapping package field (closed) → core#208 `build: 'paths'` (4.9.0-next.1 only)
 → core#214 `.package(prefix, cfg)` → core#215 identity only, no own bundle → 5.0 only a
 declaration groups mappings; a declared package publishes one version instead of failing the build
+→ 5.0 `build: 'package'` bundles by the mapping package, not the npm-style name
 Related: [Shared packages](shared-packages.md), [Shared mappings](shared-mappings.md),
 [Chunks](chunks.md)

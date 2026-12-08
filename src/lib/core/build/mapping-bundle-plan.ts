@@ -3,7 +3,7 @@ import type {
   NormalizedMappingConfig,
 } from '../../domain/config/federation-config.contract.js';
 import { type MappingEntry, mappingEntries } from '../../config/mapping-utils.js';
-import { inferPackageFromSecondary, normalizePackageName } from '../../utils/normalize.js';
+import { normalizePackageName } from '../../utils/normalize.js';
 
 const DEFAULT_MAPPING_BUNDLE = 'mapping-bundle';
 
@@ -19,14 +19,14 @@ interface MappingGroup {
 }
 
 /** Single source of truth for mapping -> bundle(name), the counterpart of `planSharedBundles`.
- *  'separate' gives one bundle per entry point, 'package' one per mapped package, so the
- *  expansions of a wildcard mapping stay together. A declared package selects no bundle. */
+ *  'separate' gives one bundle per entry point, 'package' one per mapping package. A declared
+ *  package selects no bundle. */
 export function planMappingBundles(config: NormalizedFederationConfig): MappingBundlePlan[] {
   const groups = new Map<string, MappingGroup>();
 
   for (const entry of mappingEntries(config.sharedMappings)) {
     const { build, chunks } = entry.package;
-    const bundleName = bundleNameFor(build, entry.specifier);
+    const bundleName = bundleNameFor(build, entry);
     const group = groups.get(bundleName) ?? { entries: [] };
     group.entries.push(entry);
     if (chunks !== undefined) {
@@ -61,9 +61,7 @@ function agreeOnChunks(
   );
 }
 
-function bundleNameFor(build: NormalizedMappingConfig['build'], mappedImport: string): string {
+function bundleNameFor(build: NormalizedMappingConfig['build'], entry: MappingEntry): string {
   if (!build) return DEFAULT_MAPPING_BUNDLE;
-  return `mapping-${normalizePackageName(
-    build === 'separate' ? mappedImport : inferPackageFromSecondary(mappedImport)
-  )}`;
+  return `mapping-${normalizePackageName(build === 'separate' ? entry.specifier : entry.packageName)}`;
 }

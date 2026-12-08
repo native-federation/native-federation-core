@@ -62,22 +62,37 @@ describe('planMappingBundles', () => {
     ]);
   });
 
-  // A wildcard mapping is expanded before this runs, so 'package' is what keeps the entry points
-  // of one lib in one bundle while 'separate' splits them apart.
-  it("groups the entry points of one lib under 'package' and splits them under 'separate'", () => {
+  // A wildcard mapping is expanded before this runs, and each expansion is a package of its own
+  // (D36): until a declared package takes `build`, 'package' bundles them apart, as 'separate' does.
+  it("bundles each mapping package apart under 'package' and each entry under 'separate'", () => {
     const expanded = { '@org/ui/button': './libs/ui/button', '@org/ui/card': './libs/ui/card' };
 
     expect(
       planMappingBundles(config(expanded, { '@org/ui/*': mappingCfg({ build: 'package' }) })).map(
         p => p.bundleName
       )
-    ).toEqual(['mapping-org_ui']);
+    ).toEqual(['mapping-org_ui_button', 'mapping-org_ui_card']);
 
     expect(
       planMappingBundles(config(expanded, { '@org/ui/*': mappingCfg({ build: 'separate' }) })).map(
         p => p.bundleName
       )
     ).toEqual(['mapping-org_ui_button', 'mapping-org_ui_card']);
+  });
+
+  // D36: 4.x bundled both under the npm-style name '@org/ui'.
+  it("names a 'package' bundle after the mapping's package, not its npm-style name", () => {
+    const plans = plan(
+      config(
+        { '@org/ui/a': './libs/a', '@org/ui/b': './libs/b' },
+        { '@org/ui/*': mappingCfg({ build: 'package' }) }
+      )
+    );
+
+    expect(plans.map(p => [p.bundleName, Object.keys(p.entries)])).toEqual([
+      ['mapping-org_ui_a', ['@org/ui/a']],
+      ['mapping-org_ui_b', ['@org/ui/b']],
+    ]);
   });
 
   // A declaration says which entry points form one package; it selects no bundle, so declared
@@ -139,7 +154,7 @@ describe('planMappingBundles', () => {
         planMappingBundles(cfg).map(p => [p.bundleName, p.entries.map(e => e.specifier)])
       ).toEqual([
         ['mapping-org_a', ['@org/a']],
-        ['mapping-org_ui', ['@org/ui/button']],
+        ['mapping-org_ui_button', ['@org/ui/button']],
         ['mapping-bundle', ['@shared/forms', '@shared/forms/input']],
       ]);
     });
@@ -198,8 +213,8 @@ describe('planMappingBundles', () => {
       );
     });
 
-    // Two patterns can reach one inferred package; first-match-wins only picks each import's config.
-    it("rejects two 'package' patterns that disagree within one package", () => {
+    // D36: 4.x put both in 'mapping-org_ui', where their values had to agree.
+    it("keeps two 'package' mappings that disagree apart, each in its own bundle", () => {
       const cfg = config(
         { '@org/ui/button': './libs/ui/button', '@org/ui/card': './libs/ui/card' },
         {
@@ -208,7 +223,10 @@ describe('planMappingBundles', () => {
         }
       );
 
-      expect(() => planMappingBundles(cfg)).toThrow(/'mapping-org_ui'/);
+      expect(chunksOf(cfg)).toEqual([
+        ['mapping-org_ui_button', true],
+        ['mapping-org_ui_card', false],
+      ]);
     });
 
     // Declared packages share the default bundle, so their values have to agree as well.
