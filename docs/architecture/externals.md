@@ -23,7 +23,8 @@
   is not walked, built or published. Normalize drops a `shared.packages` key an external covers
   before it looks any package up, so a package the host provides need not be installed; it drops
   the rest of the declarations before the walk, and again after wildcard mappings expand, and
-  warns once per name. The warning names what silences it:
+  warns once per declaration (a package key and a custom key of one name warn apart, since each is
+  left out on its own). The warning names what silences it:
   the builder's `.skip()` for a package or mapping, removing a `custom` key, and
   `secondaries.exclude` for an entry point of a package the externals only partly cover.
 - Imports an adapter adds itself (a dev client, a polyfill) are declared on the adapter and merged

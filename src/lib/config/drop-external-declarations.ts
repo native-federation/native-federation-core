@@ -41,7 +41,8 @@ export function dropExternalPackages<C>(
 }
 
 // The normalized config, after the packages an external covers whole are gone. Applied again
-// after wildcard mappings expand, so the returned function warns once per name across calls.
+// after wildcard mappings expand, so the returned function warns once per declaration across
+// calls; a package key and a custom key of one name are two declarations.
 export function dropExternalDeclarations(
   externals: readonly string[]
 ): <T extends Declarations>(config: T) => T {
