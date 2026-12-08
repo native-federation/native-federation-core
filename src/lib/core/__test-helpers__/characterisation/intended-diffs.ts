@@ -144,8 +144,8 @@ export const INTENDED_DIFFS = {
     was: 'a `.patch` name that matches no dependency warns and an unknown `.only` name is silent (share-utils.ts applyPatches, shareAllCore)',
   },
   D46: {
-    was: 'a top-level `skip` drops matching shared keys and mappings (resolve-shared.ts normalizeShared, mapping-utils.ts withoutSkippedMappings)',
-    rows: ['R6'],
+    was: 'a top-level `skip` drops matching shared keys and mappings (resolve-shared.ts normalizeShared, mapping-utils.ts withoutSkippedMappings); the not-exported hint said to skip the entry point (package-info.ts getPackageInfo)',
+    rows: ['R6', 'E1', 'E9'],
   },
   D47: {
     was: 'custom keys under one npm name were grouped under it: one dense record when their metadata matched, else records sharing its `packageName` (densify-externals.ts densifyExternals); a custom key is now a package of its own',

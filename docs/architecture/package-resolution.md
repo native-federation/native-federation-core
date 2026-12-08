@@ -173,9 +173,10 @@ through another package is kept. `findInstalledPackage` picks the install it rea
   strategy".
 - For a shared package, `getPackageInfo` warns
   `No meta data found for shared lib <name>: its package.json exports blocks this entry point`,
-  then `Skip it in your federation.config.js, or remove it from shared`, and the entry point is not
-  bundled. A package that is not found at all gets the first sentence without the reason, and the
-  advice to skip it or move it into `devDependencies`.
+  then names the exclude that leaves the entry point out, `secondaries: { exclude: ['<subpath>'] }`
+  on its package, or removing the package from shared; the entry point is not bundled. A package
+  that is not found at all gets the first sentence without the reason, and the advice to skip it
+  or move it into `devDependencies`.
 - The scan skips a package in either case, without a warning.
 
 ### Examples
