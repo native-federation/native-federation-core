@@ -11,7 +11,7 @@ import type {
 } from '../domain/config/dependency-config.contract.js';
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
 import { quotedList as listed } from '../utils/format-list.js';
-import { packageJsonResolver, sharePackages, type PackageJsonOf } from './share-utils.js';
+import { packageJsonResolver, sharePackages } from './share-utils.js';
 import { assertWholePackages, PACKAGE_DEFAULTS, withPackageDefaults } from './select-packages.js';
 import { removedInV5 } from './migration-guide.js';
 import { customEntries } from './custom-dependencies.js';
@@ -100,12 +100,12 @@ function listEntryPoints(
   {
     roots,
     packageJsonOf,
-  }: { roots: Record<string, SharedEntryConfig>; packageJsonOf: PackageJsonOf },
+  }: { roots: Record<string, SharedEntryConfig>; packageJsonOf: (name: string) => string },
   policies: Policies,
   platform: 'browser' | 'node' | undefined
 ): ListedPackage[] {
   return Object.entries(roots).map(([name, cfg]) => {
-    const packageJson = packageJsonOf(name)!;
+    const packageJson = packageJsonOf(name);
     const { glob: _glob, ...secondaries } = policies[name]!;
     const subpaths = listSecondaries(name, packageJson, policies[name]!, {
       io,
@@ -181,7 +181,7 @@ function readPackages(
   { io, repo }: ResolveSharedDeps,
   packages: PackagesConfig,
   workspaceRoot: string
-): { record: Record<string, SharedEntryConfig>; packageJsonOf: PackageJsonOf } {
+): { record: Record<string, SharedEntryConfig>; packageJsonOf: (name: string) => string } {
   const selected = Object.entries(packages).map(([key, cfg]): [string, DependencyConfig] => [
     toPosix(key),
     withPackageDefaults(cfg),
@@ -193,7 +193,7 @@ function readPackages(
     if (packageJson) return packageJson;
     throw new Error(`Could not resolve '${key}' from ${workspaceRoot}.`);
   };
-  return { record: sharePackages(selected, installed, repo), packageJsonOf };
+  return { record: sharePackages(selected, installed, repo), packageJsonOf: installed };
 }
 
 function assertNoPackageInfo(configs: object[]): void {

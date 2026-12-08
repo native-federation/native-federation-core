@@ -4,7 +4,7 @@ import type {
   DependencyConfig,
   SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
-import { flooredTilde, isInferVersion, publishedRequiredVersion } from './version-lookup.js';
+import { flooredTilde, publishedRequiredVersion } from './version-lookup.js';
 import semver from 'semver';
 import type { PlacedPackages } from './placed-packages.js';
 
@@ -49,7 +49,6 @@ function withVersions(
       version: rest.version ?? requiredVersion.replace(/^\D*/, ''),
     };
   }
-  if (requiredVersion === undefined && !isInferVersion()) return rest;
 
   const range = typeof requiredVersion === 'object' ? requiredVersion.range : undefined;
   const written = typeof requiredVersion === 'object' ? requiredVersion.version : undefined;

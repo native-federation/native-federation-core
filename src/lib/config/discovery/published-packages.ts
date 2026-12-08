@@ -149,10 +149,12 @@ export function publishedPackages(
 
 function unresolvable(
   specifier: string,
-  { packageJson, platform }: NormalizedSharedPackage,
+  pkg: NormalizedSharedPackage,
   repo: PackageJsonRepository
 ): Unpublished['reason'] | null {
-  if (!packageJson) return 'unresolved';
+  // Only a custom entry has none, and it is never classified a package (D54).
+  const packageJson = pkg.packageJson!;
+  const { platform } = pkg;
   // Node refuses a subpath an `exports` map leaves out, whatever files the folder holds.
   const { exports } = repo.readJson(packageJson) as { exports?: ExportEntry };
   if (exports && resolveExportsEntry(exports, `./${subpathOf(specifier)}`) === undefined) {

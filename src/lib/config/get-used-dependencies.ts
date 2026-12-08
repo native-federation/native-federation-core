@@ -185,15 +185,12 @@ function addTransientDeps(
     }
 
     // see docs/architecture/package-resolution.md#which-install-the-unused-dependency-scan-reads
-    // A shared package opens at the package.json normalize recorded for it, with its platform; a
-    // listed entry of a package that is not installed opens nowhere.
+    // A shared package opens at the package.json normalize recorded for it, with its platform.
     const found = custom
       ? configuredFile(custom.entryPoint, deps)
       : pkg?.packageJson
         ? openPackage(name, pkg.packageJson, pkg.platform, deps)
-        : pkg?.entryPoints[name]
-          ? null
-          : findInstalledPackage(name, importer, workspaceRoot, configPlatform, deps);
+        : findInstalledPackage(name, importer, workspaceRoot, configPlatform, deps);
     if (!found) continue;
 
     const entryFile = resolveModuleFile(deps.io, found.entryPoint);

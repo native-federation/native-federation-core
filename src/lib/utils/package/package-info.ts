@@ -11,7 +11,7 @@ import { inferPackageFromSecondary, subpathOf } from '../normalize.js';
 export { sharedPackageJsonRepository } from '../io/package-json-repository.js';
 export type { PackageInfo } from '../../domain/utils/package-json.contract.js';
 
-// `packageJson` is the package's own, as normalize recorded it; absent when it is not installed.
+// `packageJson` is the package's own, as normalize recorded it; absent on a custom entry.
 export function getPackageInfo(
   packageName: string,
   packageJson: string | undefined,
@@ -42,7 +42,7 @@ export function getPackageInfo(
 }
 
 // One read per package.json: a secondary gets its root's version (see
-// docs/architecture/package-resolution.md#reading-the-package); '' when not installed.
+// docs/architecture/package-resolution.md#reading-the-package); '' on a custom entry.
 export function installedVersions(
   shared: Record<string, { packageJson?: string }>,
   repo: PackageJsonRepository = sharedPackageJsonRepository

@@ -1,15 +1,8 @@
 import semver from 'semver';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 
-let inferVersion = false;
-
-export function setInferVersion(infer: boolean): void {
-  inferVersion = infer;
-}
-
-export function isInferVersion(): boolean {
-  return inferVersion;
-}
+// No effect: every shared key already defaults to requiredVersion 'auto'.
+export function setInferVersion(_infer: boolean): void {}
 
 type AutoRange = 'exact' | '^' | '~' | 'minor' | 'patch';
 
