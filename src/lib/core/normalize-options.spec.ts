@@ -29,7 +29,10 @@ import type {
 } from '../domain/core/federation-options.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import type { PackageJsonDependenciesBuilder } from '../domain/config/config-builders.contract.js';
-import type { SharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
+import type {
+  DependencyConfig,
+  SharedDependenciesConfig,
+} from '../domain/config/dependency-config.contract.js';
 import type {
   ImportEdge,
   ModuleNavigator,
@@ -599,26 +602,37 @@ describe('normalizeFederationOptionsCore', () => {
         );
       };
 
+      // The hand-written side is what a user would write: `{ range }` spells the declared range as
+      // its version, which is what the builder writes in.
       it.each<
-        [string, (builder: PackageJsonDependenciesBuilder) => PackageJsonDependenciesBuilder]
+        [
+          string,
+          (builder: PackageJsonDependenciesBuilder) => PackageJsonDependenciesBuilder,
+          Record<string, DependencyConfig>,
+        ]
       >([
-        ['a protocol value', builder => builder.only(['ws'])],
+        [
+          'a protocol value',
+          builder => builder.only(['ws']),
+          { ws: { requiredVersion: 'workspace:*' } },
+        ],
         [
           'a { range }',
           builder => builder.only(['rxjs']).patch(['rxjs'], { requiredVersion: { range: '^' } }),
+          { rxjs: { requiredVersion: { range: '^', version: '~7.5.0' } } },
         ],
         [
           'a placed .override',
           builder => builder.only([]).override({ lib: { packageJson: 'vendor/lib/package.json' } }),
+          { lib: { packageJson: 'vendor/lib/package.json' } },
         ],
-      ])('publishes the same for %s', async (_, chain) => {
+      ])('publishes the same for %s', async (_, chain, packages) => {
         const memory = io();
         const builder = chain(helpersFor(memory).fromPackageJson('package.json', {}));
         const written = await builder.get({ workspaceRoot: WS });
-        const literal = { packages: JSON.parse(JSON.stringify(written.packages)), custom: {} };
 
         const [fromBuilder, fromGet, fromLiteral] = await Promise.all(
-          [builder, written, literal].map(shared => sharedOf(memory, makeConfig({ shared })))
+          [builder, written, { packages }].map(shared => sharedOf(memory, makeConfig({ shared })))
         );
 
         expect(fromGet).toEqual(fromBuilder);

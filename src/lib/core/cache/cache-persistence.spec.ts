@@ -16,7 +16,6 @@ import { createFakeBuildAdapter } from '../build/__test-helpers__/fake-build-ada
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { resolveSharedConfig } from '../../config/resolve-shared.js';
-import { withNativeFederation } from '../../config/with-native-federation.js';
 import { helpersFor } from '../../config/__test-helpers__/config-helpers.js';
 import { logger } from '../../utils/logger.js';
 import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
@@ -273,7 +272,7 @@ describe('getChecksumCore', () => {
       const custom = { 'my-lib': { entryPoint: 'vendor/my-lib.js', version: '1.0.0', esm } };
       const shared = resolveSharedConfig(
         { io: memory, repo: createPackageJsonRepository(memory) },
-        { ...withNativeFederation({ shared: { custom } }), shared: { custom } },
+        { shared: { custom }, chunks: true },
         '/ws'
       );
       return sharedEntries(shared);
@@ -557,11 +556,7 @@ describe('a workspace at two roots', () => {
       .override({ bar: { packageJson: `${barAt}/package.json`, requiredVersion: '^1.0.0' } })
       .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } })
       .get({ workspaceRoot: root });
-    const shared = resolveSharedConfig(
-      { io: mem, repo },
-      { ...withNativeFederation({ shared: declared }), shared: declared },
-      root
-    );
+    const shared = resolveSharedConfig({ io: mem, repo }, { shared: declared, chunks: true }, root);
     expect(Object.keys(shared).sort()).toEqual(['bar', 'foo', 'legacy']);
 
     const config: NormalizedFederationConfig = {
