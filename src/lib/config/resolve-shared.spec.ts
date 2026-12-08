@@ -21,7 +21,12 @@ type Shared = FederationConfig['shared'] | ((h: ConfigHelpers) => FederationConf
 type Config = Omit<FederationConfig, 'shared'> & { shared?: Shared };
 
 // The config as normalize reads it: a builder bound to the io, then its get().
-const resolveShared = async (io: MemoryIo, shared: Shared, config: Config = {}) => {
+const resolveShared = async (
+  io: MemoryIo,
+  shared: Shared,
+  config: Config = {},
+  externals: readonly string[] = []
+) => {
   const declared = withNativeFederation({
     ...config,
     shared: typeof shared === 'function' ? shared(helpersFor(io)) : shared,
@@ -30,7 +35,7 @@ const resolveShared = async (io: MemoryIo, shared: Shared, config: Config = {}) 
     { io, repo: createPackageJsonRepository(io) },
     { ...declared, shared: await readShared(declared.shared, { workspaceRoot: WS }) },
     WS,
-    []
+    externals
   );
 };
 
@@ -99,8 +104,8 @@ describe('the shape of shared', () => {
   });
 
   // What a config passed in place of the object or the builder; read as normalize gets it, after its
-  // get() step, which leaves anything without a `get` function as it is. Normalize throws for a
-  // Promise before that step (normalize-options.spec.ts).
+  // get() step, which leaves anything without a `get` function as it is. A Promise throws earlier,
+  // in withNativeFederation (with-native-federation.spec.ts).
   const resolveAsIs = (io: MemoryIo, shared: unknown) =>
     resolveSharedConfig(
       { io, repo: createPackageJsonRepository(io) },
@@ -158,6 +163,17 @@ describe('the shape of shared', () => {
 });
 
 describe('a fromPackageJson() chain', () => {
+  // The externals-win warning names the cause; "selects no package" would point at the calls.
+  it('warns only that externals win when they cover every declared package', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    const result = await resolveShared(createMemoryIo(), { packages: { rxjs: {} } }, {}, ['rxjs']);
+
+    expect(result).toEqual({});
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("matches the external 'rxjs'"));
+  });
+
   it('without shared, shares nothing, with an info line', async () => {
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const io = workspace({ 'package.json': { dependencies: { a: '^1.0.0' } } });

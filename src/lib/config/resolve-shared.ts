@@ -87,7 +87,8 @@ export function resolveSharedConfig(
     })
   );
   const normalized = normalizeShared([...listed, ...custom], declared);
-  if (Object.keys(normalized).length === 0) {
+  // From what was declared: keys the externals dropped already warned, naming the external.
+  if (Object.keys(shared.packages ?? {}).length + Object.keys(shared.custom ?? {}).length === 0) {
     logger.warn(
       'shared selects no package, so nothing is shared. Check its .only() and .skip() calls, ' +
         'or leave shared out.'
