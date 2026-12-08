@@ -21,9 +21,9 @@
   external imports is not shared. The external itself counts as reached and stays bare.
 - Externals win: a name both declared in `shared` or `sharedMappings` and matched by an external
   is not walked, built or published. Normalize drops the declaration before the walk, and again
-  after wildcard mappings expand, and warns once per name. The warning names the call that silences it: the builder's `.skip()`
-  for a package or mapping, `secondaries.exclude` for an entry point of a package the externals
-  only partly cover.
+  after wildcard mappings expand, and warns once per name. The warning names what silences it:
+  the builder's `.skip()` for a package or mapping, removing a `custom` key, and
+  `secondaries.exclude` for an entry point of a package the externals only partly cover.
 - Imports an adapter adds itself (a dev client, a polyfill) are declared on the adapter and merged
   into the same list, so users do not repeat them.
 - A `custom` key in `shared` is a dependency like any shared package: it joins `bareImports`, and
