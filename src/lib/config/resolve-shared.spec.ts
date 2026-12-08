@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { resolveSharedConfig } from './resolve-shared.js';
+import { readShared, resolveSharedConfig } from './resolve-shared.js';
 import { withNativeFederation } from './with-native-federation.js';
-import { helpersFor, sharedOf, type ConfigHelpers } from './__test-helpers__/config-helpers.js';
+import { helpersFor, type ConfigHelpers } from './__test-helpers__/config-helpers.js';
 import { MIGRATION_GUIDE } from './migration-guide.js';
 import { logger } from '../utils/logger.js';
 import { flattened } from './__test-helpers__/shared-packages.js';
@@ -28,7 +28,7 @@ const resolveShared = async (io: MemoryIo, shared: Shared, config: Config = {}) 
   });
   return resolveSharedConfig(
     { io, repo: createPackageJsonRepository(io) },
-    { ...declared, shared: await sharedOf(declared.shared, WS) },
+    { ...declared, shared: await readShared(declared.shared, { workspaceRoot: WS }) },
     WS,
     []
   );

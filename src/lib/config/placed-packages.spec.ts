@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { resolveSharedConfig } from './resolve-shared.js';
+import { readShared, resolveSharedConfig } from './resolve-shared.js';
 import { withNativeFederation } from './with-native-federation.js';
 import { logger } from '../utils/logger.js';
 import { flattened } from './__test-helpers__/shared-packages.js';
-import { helpersFor, sharedOf, type ConfigHelpers } from './__test-helpers__/config-helpers.js';
+import { helpersFor, type ConfigHelpers } from './__test-helpers__/config-helpers.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
@@ -40,7 +40,7 @@ const resolve = async (
   return flattened(
     resolveSharedConfig(
       { io, repo: createPackageJsonRepository(io) },
-      { ...declared, shared: await sharedOf(declared.shared, WS) },
+      { ...declared, shared: await readShared(declared.shared, { workspaceRoot: WS }) },
       WS,
       []
     )

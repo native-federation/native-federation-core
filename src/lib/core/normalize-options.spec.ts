@@ -403,7 +403,7 @@ describe('normalizeFederationOptionsCore', () => {
     const installed = (io: MemoryIo, dir: string, version: string) =>
       io.setFile(path.join(dir, 'package.json'), JSON.stringify({ name: 'rxjs', version }));
 
-    const sharedOf = async (io: MemoryIo, config: DeclaredFederationConfig, root = WS) =>
+    const normalizedShared = async (io: MemoryIo, config: DeclaredFederationConfig, root = WS) =>
       (
         await normalizeFederationOptionsCore(
           { io, loadConfig: loaderFor(config) },
@@ -423,7 +423,7 @@ describe('normalizeFederationOptionsCore', () => {
       installed(io, path.join(WS, 'node_modules/rxjs'), '7.8.1');
       const { fromPackageJson } = helpersFor(io);
 
-      const shared = await sharedOf(
+      const shared = await normalizedShared(
         io,
         makeConfig({ shared: fromPackageJson('apps/shell/package.json', AUTO) })
       );
@@ -447,7 +447,7 @@ describe('normalizeFederationOptionsCore', () => {
       installed(io, path.join(WS, 'node_modules/rxjs'), '7.8.1');
       const { fromPackageJson } = helpersFor(io);
 
-      const shared = await sharedOf(
+      const shared = await normalizedShared(
         io,
         makeConfig({ shared: fromPackageJson(path.join(other, 'package.json'), AUTO) })
       );
@@ -475,8 +475,8 @@ describe('normalizeFederationOptionsCore', () => {
       const config = makeConfig({ shared: helpersFor(io).fromPackageJson('package.json', AUTO) });
 
       const [a, b] = await Promise.all([
-        sharedOf(io, config, path.resolve('/a')),
-        sharedOf(io, config, path.resolve('/b')),
+        normalizedShared(io, config, path.resolve('/a')),
+        normalizedShared(io, config, path.resolve('/b')),
       ]);
 
       expect([a['rxjs']?.requiredVersion, b['rxjs']?.requiredVersion]).toEqual([
@@ -500,8 +500,8 @@ describe('normalizeFederationOptionsCore', () => {
         .patch(['rxjs'], { singleton: false });
       const config = makeConfig({ shared: builder });
 
-      const first = await sharedOf(io, config);
-      const second = await sharedOf(io, config);
+      const first = await normalizedShared(io, config);
+      const second = await normalizedShared(io, config);
 
       expect(second).toEqual(first);
       expect(Object.keys(first)).toEqual(['rxjs']);
@@ -518,9 +518,9 @@ describe('normalizeFederationOptionsCore', () => {
       installed(io, path.join(WS, 'node_modules/tslib'), '2.6.0');
       const config = makeConfig({ shared: helpersFor(io).fromPackageJson('package.json', AUTO) });
 
-      const first = await sharedOf(io, config);
+      const first = await normalizedShared(io, config);
       io.setFile(pkg, JSON.stringify({ dependencies: { rxjs: '^7.0.0', tslib: '^2.0.0' } }));
-      const second = await sharedOf(io, config);
+      const second = await normalizedShared(io, config);
 
       expect(Object.keys(first)).toEqual(['rxjs']);
       expect(Object.keys(second).sort()).toEqual(['rxjs', 'tslib']);
@@ -531,7 +531,10 @@ describe('normalizeFederationOptionsCore', () => {
       const io = createMemoryIo().setFile(path.join(WS, 'federation.config.js'), '');
 
       await expect(
-        sharedOf(io, makeConfig({ shared: new Map() as unknown as SharedDependenciesConfig }))
+        normalizedShared(
+          io,
+          makeConfig({ shared: new Map() as unknown as SharedDependenciesConfig })
+        )
       ).rejects.toThrow(
         "'shared' has a get() that resolved to undefined; 'shared' takes { packages, custom } or a " +
           "builder such as fromPackageJson('package.json')."
@@ -545,7 +548,7 @@ describe('normalizeFederationOptionsCore', () => {
         .setFile(path.join(WS, 'federation.config.js'), '');
       const get = vi.fn(async () => ({ packages: {} }));
 
-      await sharedOf(io, makeConfig({ shared: { get } }), misCased);
+      await normalizedShared(io, makeConfig({ shared: { get } }), misCased);
 
       expect(get.mock.calls).toEqual([[{ workspaceRoot: WS }]]);
     });
@@ -601,7 +604,9 @@ describe('normalizeFederationOptionsCore', () => {
         const written = await builder.get({ workspaceRoot: WS });
 
         const [fromBuilder, fromGet, fromLiteral] = await Promise.all(
-          [builder, written, { packages }].map(shared => sharedOf(memory, makeConfig({ shared })))
+          [builder, written, { packages }].map(shared =>
+            normalizedShared(memory, makeConfig({ shared }))
+          )
         );
 
         expect(fromGet).toEqual(fromBuilder);

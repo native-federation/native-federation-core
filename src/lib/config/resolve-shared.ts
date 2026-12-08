@@ -10,6 +10,7 @@ import type {
   SharedDependenciesConfig,
 } from '../domain/config/dependency-config.contract.js';
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
+import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { quotedList as listed } from '../utils/format-list.js';
 import { packageJsonResolver, sharePackages } from './share-utils.js';
 import { assertWholePackages, PACKAGE_DEFAULTS, withPackageDefaults } from './select-packages.js';
@@ -26,6 +27,24 @@ import { normalizePackageName, sharedBundleOf } from '../utils/normalize.js';
 interface ResolveSharedDeps {
   io: FileReaderPort & GlobPort;
   repo: PackageJsonRepository;
+}
+
+// What normalize reads: a builder's get() result, else `shared` as written. Anything with a `get`
+// function is taken for a builder, a Map too; the shape check sees the rest.
+export async function readShared(
+  shared: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig> | undefined,
+  context: { workspaceRoot: string }
+): Promise<SharedDependenciesConfig | undefined> {
+  const builder = shared as Partial<ConfigBuilder<SharedDependenciesConfig>> | undefined;
+  if (typeof builder?.get !== 'function') return shared as SharedDependenciesConfig | undefined;
+  const value = await builder.get(context);
+  if (value === undefined || value === null) {
+    throw new Error(
+      `'shared' has a get() that resolved to ${value}; 'shared' takes { packages, custom } or a ` +
+        "builder such as fromPackageJson('package.json')."
+    );
+  }
+  return value;
 }
 
 // `shared` as the builder's get() resolved it.
