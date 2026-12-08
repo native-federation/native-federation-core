@@ -20,7 +20,6 @@ const makeConfig = (
   externals: [],
   chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
   features: {
-    mappingVersion: true,
     ignoreUnusedDeps: true,
     integrityHashes: false,
     strictImports: false,

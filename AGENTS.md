@@ -159,7 +159,6 @@ export default withNativeFederation({
   chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' }, // Chunk import and file names (defaults)
 
   features: {
-    mappingVersion: true, // Use versions for shared mappings, is now opt-out
     strictImports: true, // Default: a full build fails on a bare import remoteEntry.json does not declare; rebuilds warn
   },
 });

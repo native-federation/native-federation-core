@@ -178,7 +178,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
 
   for (const plan of planMappingBundles(config)) {
     for (const entry of plan.entries) {
-      const record = mappingRecord(io, entry.package, entry.entryPoint, config, options);
+      const record = mappingRecord(entry.package);
       projection.mappings[entry.specifier] = {
         ...projectRecord(plan.bundleName, record),
         path: relative(entry.entryPoint),

@@ -37,9 +37,9 @@ export interface SharedMappingSelection {
 /**
  * Only the subset of `DependencyConfig` a mapping can act on — `build` picks a bundle of its own,
  * `chunks` applies to the bundle the mapping is built in (absent: the global `chunks`), and
- * `platform`/`packageInfo`/`packageJson` have nothing to select. `requiredVersion` and `version` stay optional
- * because their defaults are read from the mapped lib's package.json at build time, which is also
- * why an `AutoRequiredOptions` reaches this far unresolved.
+ * `platform`/`packageInfo`/`packageJson` have nothing to select. `version` stays optional until
+ * normalize resolves each package's; `requiredVersion` keeps its `AutoRequiredOptions` for the
+ * record to apply to that version.
  *
  * `includeSecondaries` collapses to a boolean meaning "exempt from `ignoreUnusedDeps` pruning".
  * `resolveGlob` is lifted out of it because a mapping has no secondaries to apply it to.
@@ -65,6 +65,8 @@ type NormalizedSharedMappingPackages = Record<string, NormalizedMappingConfig>;
 
 // One config per package; see docs/architecture/mapping-packages.md.
 export interface ResolvedMappingPackage extends NormalizedMappingConfig {
+  // The explicit one, else the first package.json version from the source entry up to the root.
+  version: string;
   // Specifier -> the alias target, or one file of a wildcard's expansion.
   entryPoints: Record<string, string>;
   // Set by a `.package()`; read only by the rewrite tie-break (mapping-imports.md), never published.
@@ -88,7 +90,6 @@ export interface FederationConfig {
   externals?: string[];
   shareScope?: string;
   features?: {
-    mappingVersion?: boolean;
     ignoreUnusedDeps?: boolean;
     integrityHashes?: boolean;
     strictImports?: boolean;
@@ -107,7 +108,6 @@ export interface NormalizedFederationConfig {
   shareScope?: string;
   platform?: 'browser' | 'node';
   features: {
-    mappingVersion: boolean;
     ignoreUnusedDeps: boolean;
     integrityHashes: boolean;
     strictImports: boolean;

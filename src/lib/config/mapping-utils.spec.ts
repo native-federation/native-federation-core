@@ -9,9 +9,9 @@ import {
 } from './mapping-utils.js';
 import type {
   DeclaredFederationConfig,
-  NormalizedFederationConfig,
   ResolvedMappingPackages,
 } from '../domain/config/federation-config.contract.js';
+import { mappingPackages } from './__test-helpers__/mapping-packages.js';
 import { logger } from '../utils/logger.js';
 
 const BASE = { singleton: true, strictVersion: true };
@@ -154,14 +154,14 @@ describe('mappingsFromWorkspace', () => {
 // An absent chunks is what lets the planner fall back to the global value.
 describe('normalizeMappingConfig', () => {
   it('keeps an explicit chunks and leaves an absent one out', () => {
-    expect(normalizeMappingConfig({ chunks: false }, false)).toMatchObject({ chunks: false });
-    expect(normalizeMappingConfig({}, false)).not.toHaveProperty('chunks');
+    expect(normalizeMappingConfig({ chunks: false })).toMatchObject({ chunks: false });
+    expect(normalizeMappingConfig({})).not.toHaveProperty('chunks');
   });
 
   // D38: 4.x dropped it.
   it('keeps preload as true and leaves false out', () => {
-    expect(normalizeMappingConfig({ preload: true }, false)).toMatchObject({ preload: true });
-    expect(normalizeMappingConfig({ preload: false }, false)).not.toHaveProperty('preload');
+    expect(normalizeMappingConfig({ preload: true })).toMatchObject({ preload: true });
+    expect(normalizeMappingConfig({ preload: false })).not.toHaveProperty('preload');
   });
 });
 
@@ -170,52 +170,39 @@ describe('resolveMappingConfig', () => {
   const resolve = (
     importName: string,
     sharedMappingsConfig: DeclaredFederationConfig['sharedMappingsConfig'],
-    mappingVersion: boolean,
     sharedMappingPackages?: DeclaredFederationConfig['sharedMappingPackages']
-  ) =>
-    resolveMappingConfig(importName, {
-      sharedMappingsConfig,
-      sharedMappingPackages,
-      features: { mappingVersion } as NormalizedFederationConfig['features'],
-    });
+  ) => resolveMappingConfig(importName, { sharedMappingsConfig, sharedMappingPackages });
 
   // Falls back to the defaults rather than undefined, so callers never re-state them.
   it('returns the defaults when nothing matches', () => {
-    expect(resolve('@org/ui', { '@other/*': cfg('a') }, true)).toEqual({
+    expect(resolve('@org/ui', { '@other/*': cfg('a') })).toEqual({
       singleton: true,
       strictVersion: true,
     });
   });
 
-  it('tracks the mappingVersion flag in the fallback defaults', () => {
-    expect(resolve('@org/ui', {}, false)).toEqual({
-      singleton: true,
-      strictVersion: false,
-    });
-  });
-
   it('matches an exact pattern', () => {
-    expect(resolve('@org/ui', { '@org/ui': cfg('a') }, true)).toEqual(cfg('a'));
+    expect(resolve('@org/ui', { '@org/ui': cfg('a') })).toEqual(cfg('a'));
   });
 
   // The build sees resolved imports; the table is keyed by the pattern the user wrote.
   it('matches a resolved import against the wildcard pattern it came from', () => {
-    expect(resolve('@org/ui/button', { '@org/ui/*': cfg('a') }, true)).toEqual(cfg('a'));
+    expect(resolve('@org/ui/button', { '@org/ui/*': cfg('a') })).toEqual(cfg('a'));
   });
 
   it("treats '*' as a catch-all", () => {
-    expect(resolve('@anything/at/all', { '*': cfg('a') }, true)).toEqual(cfg('a'));
+    expect(resolve('@anything/at/all', { '*': cfg('a') })).toEqual(cfg('a'));
   });
 
   it('lets an exact pattern declared first beat a later wildcard', () => {
     const configs = { '@org/ui': cfg('exact'), '@org/*': cfg('wild') };
-    expect(resolve('@org/ui', configs, true)).toEqual(cfg('exact'));
+    expect(resolve('@org/ui', configs)).toEqual(cfg('exact'));
   });
 
   // Declaration order is the rule, not specificity — the builder relies on emitting patches first.
   it('lets a wildcard declared first beat a later exact pattern', () => {
     const configs = { '@org/*': cfg('wild'), '@org/ui': cfg('exact') };
-    expect(resolve('@org/ui', configs, true)).toEqual(cfg('wild'));
+    expect(resolve('@org/ui', configs)).toEqual(cfg('wild'));
   });
 
   // One config per declared package holds by construction: it goes ahead of every pattern.
@@ -223,30 +210,28 @@ describe('resolveMappingConfig', () => {
     'gives %s the config of its declared package, ahead of every pattern',
     importName => {
       const configs = { '*': cfg('base'), '@org/lib/testing': cfg('patch') };
-      expect(resolve(importName, configs, true, { '@org/lib': cfg('pkg') })).toEqual(cfg('pkg'));
+      expect(resolve(importName, configs, { '@org/lib': cfg('pkg') })).toEqual(cfg('pkg'));
     }
   );
 
   it("leaves an import that only shares the prefix's characters to the patterns", () => {
-    expect(resolve('@org/library', { '*': cfg('base') }, true, { '@org/lib': cfg('pkg') })).toEqual(
+    expect(resolve('@org/library', { '*': cfg('base') }, { '@org/lib': cfg('pkg') })).toEqual(
       cfg('base')
     );
   });
 
   it('gives an import the config of the longest declared package', () => {
     const packages = { '@org/lib': cfg('outer'), '@org/lib/testing': cfg('inner') };
-    expect(resolve('@org/lib/testing/x', {}, true, packages)).toEqual(cfg('inner'));
-    expect(resolve('@org/lib/other', {}, true, packages)).toEqual(cfg('outer'));
+    expect(resolve('@org/lib/testing/x', {}, packages)).toEqual(cfg('inner'));
+    expect(resolve('@org/lib/other', {}, packages)).toEqual(cfg('outer'));
   });
 
   // A pattern outside the prefix keeps its own config; only the imports under the prefix take the
   // package's (AGENTS.md, mappingsFromWorkspace().package()).
   it('gives a wildcard outside a declared package only the imports outside it', () => {
     const packages = { '@org/ui': cfg('pkg') };
-    expect(resolve('@org/uikit', { '@org/ui*': cfg('wild') }, true, packages)).toEqual(cfg('wild'));
-    expect(resolve('@org/ui/button', { '@org/ui*': cfg('wild') }, true, packages)).toEqual(
-      cfg('pkg')
-    );
+    expect(resolve('@org/uikit', { '@org/ui*': cfg('wild') }, packages)).toEqual(cfg('wild'));
+    expect(resolve('@org/ui/button', { '@org/ui*': cfg('wild') }, packages)).toEqual(cfg('pkg'));
   });
 });
 
@@ -275,13 +260,8 @@ describe('resolveMappingPackages', () => {
   const cfg = (pool: string) => ({ singleton: true, strictVersion: true, pool });
   const declared = (
     sharedMappingsConfig: DeclaredFederationConfig['sharedMappingsConfig'] = {},
-    sharedMappingPackages?: DeclaredFederationConfig['sharedMappingPackages'],
-    mappingVersion = true
-  ) => ({
-    sharedMappingsConfig,
-    sharedMappingPackages,
-    features: { mappingVersion } as NormalizedFederationConfig['features'],
-  });
+    sharedMappingPackages?: DeclaredFederationConfig['sharedMappingPackages']
+  ) => ({ sharedMappingsConfig, sharedMappingPackages });
   const packageOf = (packages: ResolvedMappingPackages, specifier: string) =>
     mappingEntries(packages).find(e => e.specifier === specifier)!;
 
@@ -336,14 +316,12 @@ describe('resolveMappingPackages', () => {
     expect(packages['@org/ui/card']!.pool).toBe('wild');
   });
 
-  it('gives an unconfigured entry the mappingVersion default', () => {
-    const packages = resolveMappingPackages(
-      { '@org/ui': '/ui.ts' },
-      declared({}, undefined, false)
-    );
+  // D19: 4.x took strictVersion from features.mappingVersion.
+  it('gives an unconfigured entry strictVersion true, and no version yet', () => {
+    const packages = resolveMappingPackages({ '@org/ui': '/ui.ts' }, declared());
     expect(packages['@org/ui']).toEqual({
       singleton: true,
-      strictVersion: false,
+      strictVersion: true,
       entryPoints: { '@org/ui': '/ui.ts' },
     });
   });
@@ -373,7 +351,7 @@ describe('resolveMappingPackages', () => {
 
   // Bundle entry order and chunk order follow it.
   it('orders packages by their first entry, entries as given', () => {
-    const packages = resolveMappingPackages(
+    const packages = mappingPackages(
       { '@z/a': '/a.ts', '@org/ui/b': '/b.ts', '@a/z': '/z.ts', '@org/ui/a': '/ua.ts' },
       declared({}, { '@org/ui': cfg('pkg') })
     );
@@ -388,7 +366,7 @@ describe('resolveMappingPackages', () => {
   });
 
   it('flattens each entry with its package', () => {
-    const packages = resolveMappingPackages(
+    const packages = mappingPackages(
       { '@org/ui': '/ui.ts' },
       declared({}, { '@org/ui': cfg('pkg') })
     );

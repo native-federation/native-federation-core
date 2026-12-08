@@ -15,6 +15,7 @@ import type { PackageJsonRepository } from '../domain/utils/package-json.contrac
 import { pruneMappings } from '../config/remove-unused-deps.js';
 import { publishedPackages } from '../config/discovery/published-packages.js';
 import { resolveMappingPackages } from '../config/mapping-utils.js';
+import { versionMappingPackages } from '../config/mapping-version.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
 import { assertMappingNames, warnSharedEntryPoints } from '../config/validate-mappings.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
@@ -102,7 +103,7 @@ export async function normalizeFederationOptionsCore(
   );
   await attachProviders(options, providers, normalizedOptions.federationCache, config);
 
-  const resolved = finishMappings(config, paths.workspaceRoot);
+  const resolved = finishMappings(deps.io, config, paths.workspaceRoot);
   // After expansion, which can turn a broad key such as `@*` into a name under the prefix; before
   // the adapter's externals merge, so a collision names where the name came from.
   assertNoImportPrefixCollision(resolved, adapter?.externals ?? []);
@@ -313,6 +314,7 @@ async function attachProviders(
 }
 
 function finishMappings(
+  io: FileReaderPort,
   config: UnresolvedFederationConfig,
   workspaceRoot: string
 ): NormalizedFederationConfig {
@@ -327,7 +329,11 @@ function finishMappings(
   } = config;
   const resolved: NormalizedFederationConfig = {
     ...unresolved,
-    sharedMappings: resolveMappingPackages(config.sharedMappings, config),
+    sharedMappings: versionMappingPackages(
+      io,
+      resolveMappingPackages(config.sharedMappings, config),
+      workspaceRoot
+    ),
   };
   warnSharedEntryPoints(resolved.sharedMappings, workspaceRoot);
   return resolved;

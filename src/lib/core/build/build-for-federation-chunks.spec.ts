@@ -141,7 +141,6 @@ function makeConfig() {
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
-      mappingVersion: false,
       ignoreUnusedDeps: false,
       integrityHashes: false,
       // Fails the build on any bare import remoteEntry.json does not declare.
@@ -401,10 +400,10 @@ describe('buildForFederation — published chunk closures', () => {
           chunks: {
             '@nf-internal/chunk-4A5BQSGU': { file: 'chunk-4A5BQSGU.js', initial: true },
           },
-          requiredVersion: '',
+          requiredVersion: '~1.0.0',
           singleton: true,
-          strictVersion: false,
-          version: '',
+          strictVersion: true,
+          version: '1.0.0',
         },
       ],
     });

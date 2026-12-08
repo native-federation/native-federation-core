@@ -22,6 +22,7 @@ import type { SharedEntry } from '../../domain/config/dependency-config.contract
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 import { sharedEntries } from '../../config/shared-entries.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
+import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 const ext = (version?: string) => ({ version }) as SharedEntry;
 
@@ -88,7 +89,6 @@ describe('getChecksumCore', () => {
   it('changes when any single feature flag flips', () => {
     const base = { react: ext('18') };
     const flags = {
-      mappingVersion: false,
       ignoreUnusedDeps: false,
       integrityHashes: false,
     };
@@ -177,11 +177,11 @@ describe('getChecksumCore', () => {
     expect(
       getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
         integrityHashes: true,
-        mappingVersion: false,
+        ignoreUnusedDeps: false,
       })
     ).toBe(
       getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
-        mappingVersion: false,
+        ignoreUnusedDeps: false,
         integrityHashes: true,
       })
     );
@@ -190,12 +190,12 @@ describe('getChecksumCore', () => {
   it('matches a hand-computed sha256', () => {
     const expected = crypto
       .createHash('sha256')
-      .update('deps:react@18:dev=0:builder=2.0.0:features=integrityHashes=1,mappingVersion=0')
+      .update('deps:react@18:dev=0:builder=2.0.0:features=ignoreUnusedDeps=0,integrityHashes=1')
       .digest('hex');
     expect(
       getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {
-        mappingVersion: false,
         integrityHashes: true,
+        ignoreUnusedDeps: false,
       })
     ).toBe(expected);
   });
@@ -474,7 +474,6 @@ describe('getChecksumCore parity with bundleShared', () => {
       externals: ['host-sdk'],
       chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
       features: {
-        mappingVersion: true,
         ignoreUnusedDeps: true,
         integrityHashes: false,
         strictImports: false,
@@ -569,18 +568,11 @@ describe('a workspace at two roots', () => {
       name: 'app',
       exposes: { './Cmp': { file: path.join(root, 'src/cmp.ts') } },
       shared,
-      sharedMappings: {
-        '@ws/ui': {
-          singleton: true,
-          strictVersion: true,
-          entryPoints: { '@ws/ui': path.join(root, 'libs/ui/index.ts') },
-        },
-      },
+      sharedMappings: mappingPackages({ '@ws/ui': path.join(root, 'libs/ui/index.ts') }),
       chunks: true,
       externals: [],
       chunkNames: DEFAULT_CHUNK_NAMES,
       features: {
-        mappingVersion: true,
         ignoreUnusedDeps: true,
         integrityHashes: false,
         strictImports: false,

@@ -1,9 +1,11 @@
-import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
+import {
+  mappingPackages,
+  type VersionSource,
+} from '../../config/__test-helpers__/mapping-packages.js';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as path from 'path';
 
 import { bundleExposedAndMappingsCore } from './bundle-exposed-and-mappings.js';
-import { getMappingVersionCore } from './mapping-record.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js';
 import { logger } from '../../utils/logger.js';
@@ -69,67 +71,17 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const hashed = (stem: string) =>
   expect.stringMatching(new RegExp(`^${escaped(stem)}\\.[\\w-]{10}\\.js$`));
 
-describe('getMappingVersionCore', () => {
-  it('returns the version from the nearest package.json walking up', () => {
-    const io = createMemoryIo()
-      .setFile('/ws/libs/shared/package.json', JSON.stringify({ version: '1.2.3' }))
-      .setFile('/ws/libs/shared/src/lib/index.ts', '');
-    expect(getMappingVersionCore(io, '/ws/libs/shared/src/lib/index.ts', '/ws')).toBe('1.2.3');
-  });
-
-  it('returns the version when package.json sits next to the entry file', () => {
-    const io = createMemoryIo()
-      .setFile('/ws/libs/shared/package.json', JSON.stringify({ version: '4.5.6' }))
-      .setFile('/ws/libs/shared/index.ts', '');
-    expect(getMappingVersionCore(io, '/ws/libs/shared/index.ts', '/ws')).toBe('4.5.6');
-  });
-
-  it('falls back to the workspace package.json when no closer one is found', () => {
-    const io = createMemoryIo()
-      .setFile('/ws/package.json', JSON.stringify({ version: '9.9.9' }))
-      .setFile('/ws/libs/shared/src/lib/index.ts', '');
-    expect(getMappingVersionCore(io, '/ws/libs/shared/src/lib/index.ts', '/ws')).toBe('9.9.9');
-  });
-
-  it('skips a package.json without a version and keeps walking up', () => {
-    const io = createMemoryIo()
-      .setFile('/ws/libs/shared/package.json', JSON.stringify({ name: 'shared' }))
-      .setFile('/ws/package.json', JSON.stringify({ version: '7.0.0' }))
-      .setFile('/ws/libs/shared/src/index.ts', '');
-    expect(getMappingVersionCore(io, '/ws/libs/shared/src/index.ts', '/ws')).toBe('7.0.0');
-  });
-
-  it('returns "" when no package.json exists at or above the entry', () => {
-    const io = createMemoryIo().setFile('/ws/libs/shared/src/index.ts', '');
-    expect(getMappingVersionCore(io, '/ws/libs/shared/src/index.ts', '/ws')).toBe('');
-  });
-
-  it('does not walk above workspaceRoot', () => {
-    const io = createMemoryIo()
-      .setFile('/outer/package.json', JSON.stringify({ version: 'should-not-be-used' }))
-      .setFile('/outer/ws/libs/shared/src/index.ts', '');
-    expect(getMappingVersionCore(io, '/outer/ws/libs/shared/src/index.ts', '/outer/ws')).toBe('');
-  });
-
-  it('warns and returns "" when a present package.json is malformed', () => {
-    const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const io = createMemoryIo()
-      .setFile('/ws/libs/shared/package.json', '{ not json')
-      .setFile('/ws/libs/shared/src/index.ts', '');
-    expect(getMappingVersionCore(io, '/ws/libs/shared/src/index.ts', '/ws')).toBe('');
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to parse'));
-  });
-});
-
+// `versions` is where normalize's version step reads; by default every library is at 1.0.0.
 type MappingFixture = Partial<
   Pick<DeclaredFederationConfig, 'sharedMappingsConfig' | 'sharedMappingPackages'>
-> & { sharedMappings?: ImportToPath };
+> & { sharedMappings?: ImportToPath; versions?: VersionSource };
 
 // For a spec's config builder: takes the selection and tables as a fixture writes them.
 function withMappingEntries<T extends Pick<NormalizedFederationConfig, 'features'>>({
   sharedMappings = {},
   sharedMappingsConfig,
   sharedMappingPackages,
+  versions,
   ...config
 }: T & MappingFixture): Omit<T, keyof MappingFixture> & {
   sharedMappings: ResolvedMappingPackages;
@@ -139,7 +91,7 @@ function withMappingEntries<T extends Pick<NormalizedFederationConfig, 'features
     sharedMappings: mappingPackages(
       sharedMappings,
       { sharedMappingsConfig, sharedMappingPackages },
-      config.features.mappingVersion
+      versions
     ),
   };
 }
@@ -155,7 +107,6 @@ function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
-      mappingVersion: false,
       ignoreUnusedDeps: false,
       integrityHashes: false,
       strictImports: false,
@@ -603,9 +554,9 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
   });
 
-  // mappingVersion is off in makeConfig, so this is the un-annotated baseline: no version
-  // is detected and requiredVersion stays empty.
-  it('emits the pre-existing defaults for an un-annotated mapping', async () => {
+  // The un-annotated baseline: the fixture's version step finds 1.0.0, and the record takes '~'
+  // on it.
+  it('emits the defaults for an un-annotated mapping', async () => {
     const config = makeConfig({ sharedMappings: { foo: './libs/foo' } });
 
     const result = await bundleExposedAndMappingsCore(
@@ -618,10 +569,10 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(result.mappings[0]).toEqual({
       packageName: 'foo',
       outFileName: hashed('foo'),
-      requiredVersion: '',
+      requiredVersion: '~1.0.0',
       singleton: true,
-      strictVersion: false,
-      version: '',
+      strictVersion: true,
+      version: '1.0.0',
       dev: undefined,
     });
   });
@@ -819,11 +770,19 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       ).toMatchObject({ requiredVersion: '>=1.0.0 <2.0.0' });
     });
 
-    // mappingVersion is off in makeConfig, so nothing is detected.
-    it('stays empty when no version is known', async () => {
+    // The fixture's version step finds 1.0.0 for every library.
+    it('applies the range to the version normalize resolved', async () => {
       expect(await mappingFor({ requiredVersion: { range: '^' } })).toMatchObject({
-        requiredVersion: '',
-        version: '',
+        requiredVersion: '^1.0.0',
+        version: '1.0.0',
+      });
+    });
+
+    // D19: 4.x published the literal "auto".
+    it("reads requiredVersion: 'auto' as the ~ default", async () => {
+      expect(await mappingFor({ version: '2.1.0', requiredVersion: 'auto' })).toMatchObject({
+        requiredVersion: '~2.1.0',
+        version: '2.1.0',
       });
     });
 
@@ -1702,7 +1661,7 @@ describe('mapping output for undeclared mappings that differ', () => {
           '@org/ui/table': '/ws/libs/ui/table/index.ts',
           '@org/ui/button': '/ws/libs/ui/button/index.ts',
         },
-        features: { ...makeConfig().features, mappingVersion: true },
+        versions: { io, workspaceRoot: '/ws' },
       }),
       io
     );
@@ -1806,7 +1765,7 @@ describe('mapping output with declared packages', () => {
           '@org/lib/testing': '/ws/libs/lib/testing/index.ts',
         },
         sharedMappingPackages: { '@org/lib': pkg },
-        features: { ...makeConfig().features, mappingVersion: true },
+        versions: { io, workspaceRoot: '/ws' },
       });
       const fedOptions = makeFedOptions({ dev: false, workspaceRoot: '/ws' });
       const run = bundleExposedAndMappingsCore({ adapter, io }, cfg, fedOptions, []);
@@ -1840,15 +1799,13 @@ describe('mapping output with declared packages', () => {
       await expect(run).resolves.toBeDefined();
     });
 
-    // The check and the published record share one read of each package.json.
-    it('warns once about a malformed package.json', async () => {
+    // Normalize reads the version from the package's source entry only.
+    it('never reads the package.json of another library in the package', async () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const { run } = await buildVersions('{ not json');
-      await run.catch(() => undefined);
+      await run;
 
-      expect(warn.mock.calls.filter(([m]) => String(m).includes('Failed to parse'))).toHaveLength(
-        1
-      );
+      expect(warn).not.toHaveBeenCalled();
     });
   });
 });

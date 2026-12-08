@@ -23,7 +23,6 @@ describe('withNativeFederation', () => {
       chunks: true,
       externals: [],
       features: {
-        mappingVersion: true,
         ignoreUnusedDeps: true,
         integrityHashes: false,
       },
@@ -190,14 +189,18 @@ describe('withNativeFederation', () => {
     });
   });
 
-  // strictVersion tracks the mappingVersion flag, matching what toSharedMappingInfo does today.
-  it('defaults strictVersion from the mappingVersion feature flag', () => {
-    const result = withNativeFederation({
-      sharedMappings: [[['@org/ui'], {}]],
-      features: { mappingVersion: false },
-    });
-
-    expect(result.sharedMappingsConfig['@org/ui']).toMatchObject({ strictVersion: false });
+  // D19: every mapping package has a version, so the flag that could turn it off is gone.
+  it.each([true, false])('throws for features.mappingVersion: %s', mappingVersion => {
+    expect(() =>
+      withNativeFederation({
+        sharedMappings: [[['@org/ui'], {}]],
+        features: { mappingVersion } as FederationConfig['features'],
+      })
+    ).toThrow(
+      "features.mappingVersion was removed in v5. Use a version in the library's package.json, " +
+        'or .patch([name], { version }); strictVersion: false only relaxes the check. See ' +
+        'https://native-federation.com/docs/v5/migration#shared-mappings.'
+    );
   });
 
   it('keeps explicitly configured mapping values', () => {
@@ -241,11 +244,10 @@ describe('withNativeFederation', () => {
 
   it('respects explicit feature flags', () => {
     const result = withNativeFederation({
-      features: { mappingVersion: false, integrityHashes: true },
+      features: { integrityHashes: true },
     });
 
     expect(result.features).toEqual({
-      mappingVersion: false,
       ignoreUnusedDeps: true,
       integrityHashes: true,
       strictImports: true,

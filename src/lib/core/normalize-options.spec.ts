@@ -79,7 +79,6 @@ function makeConfig(overrides: Partial<DeclaredFederationConfig> = {}): Declared
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
-      mappingVersion: false,
       ignoreUnusedDeps: false,
       integrityHashes: false,
       strictImports: false,
@@ -124,7 +123,7 @@ const entryPoints = ({ sharedMappings }: Pick<NormalizedFederationConfig, 'share
 function withAliases(io: MemoryIo, aliases: Record<string, string>, root = '/ws'): MemoryIo {
   const paths = Object.fromEntries(Object.entries(aliases).map(([key, to]) => [key, [to]]));
   return io
-    .setFile(path.join(root, 'package.json'), '{}')
+    .setFile(path.join(root, 'package.json'), JSON.stringify({ version: '1.0.0' }))
     .setFile(path.join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { paths } }));
 }
 
@@ -139,7 +138,10 @@ const declaring = (io: MemoryIo, ...names: string[]): MemoryIo => {
   }
   return io.setFile(
     path.join('/ws', 'package.json'),
-    JSON.stringify({ dependencies: Object.fromEntries(names.map(name => [name, '^1.0.0'])) })
+    JSON.stringify({
+      version: '1.0.0',
+      dependencies: Object.fromEntries(names.map(name => [name, '^1.0.0'])),
+    })
   );
 };
 
@@ -746,13 +748,18 @@ describe('normalizeFederationOptionsCore', () => {
         expect(config.sharedMappings).toEqual({
           '@org/lib': {
             ...pkg,
+            version: '1.0.0',
             declared: true,
             entryPoints: {
               '@org/lib': file('libs/lib/index.ts'),
               '@org/lib/testing': file('libs/lib/testing/index.ts'),
             },
           },
-          '@org/ui': { ...patch, entryPoints: { '@org/ui': file('libs/ui/index.ts') } },
+          '@org/ui': {
+            ...patch,
+            version: '1.0.0',
+            entryPoints: { '@org/ui': file('libs/ui/index.ts') },
+          },
         });
       }
     );
@@ -932,6 +939,37 @@ describe('normalizeFederationOptionsCore', () => {
         { ...baseOptions, cacheRoot }
       )
     ).rejects.toThrow("- '#app/utils' has a reserved character ('#').");
+  });
+
+  // D19: versions are resolved here, once per normalize, not when the record is written.
+  describe('mapping versions', () => {
+    const normalizeUi = (io: MemoryIo) =>
+      normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(makeConfig({ sharedMappings: { patterns: null } })) },
+        { ...baseOptions, cacheRoot }
+      );
+
+    it("gives each package its library's version", async () => {
+      const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), {
+        '@org/ui': 'libs/ui/index.ts',
+      }).setFile(path.join('/ws', 'libs/ui/package.json'), JSON.stringify({ version: '2.1.0' }));
+
+      const { config } = await normalizeUi(io);
+
+      expect(config.sharedMappings['@org/ui']?.version).toBe('2.1.0');
+    });
+
+    it('throws for a package with no version up to the root, naming the fix', async () => {
+      const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), {
+        '@org/ui': 'libs/ui/index.ts',
+      }).setFile(path.join('/ws', 'package.json'), '{}');
+
+      await expect(normalizeUi(io)).rejects.toThrow(
+        "Shared mapping package '@org/ui' has no version: no package.json from libs/ui up to the " +
+          "workspace root sets one. Add a version to the library's package.json, or set it with " +
+          ".patch(['@org/ui'], { version })."
+      );
+    });
   });
 
   // angular-adapter#117: Nx reports workspaceRoot with the invoking shell's drive-letter
@@ -1230,7 +1268,7 @@ describe('alias lookup', () => {
 
   it('D20: cwd and the workspace root each hold a tsconfig', async () => {
     const io = layout({
-      'ws/package.json': '{}',
+      'ws/package.json': JSON.stringify({ version: '1.0.0' }),
       'ws/tsconfig.json': aliases('@org/ws'),
       'runner/package.json': '{}',
       'runner/tsconfig.json': aliases('@org/cwd'),

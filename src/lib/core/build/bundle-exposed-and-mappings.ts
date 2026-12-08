@@ -89,7 +89,7 @@ export async function bundleExposedAndMappingsCore(
       fileName: entry.entryPoint,
       outName: outNames.next().value!,
       key: entry.specifier,
-      record: mappingRecord(io, entry.package, entry.entryPoint, config, fedOptions),
+      record: mappingRecord(entry.package),
     })),
   }));
 

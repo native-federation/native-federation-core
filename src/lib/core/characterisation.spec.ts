@@ -803,16 +803,21 @@ describe('characterisation: config forms', () => {
     }),
   });
 
-  intended('D19', 'a library with no version up to the root publishes an empty one', async () => {
+  // 4.x published version: '' and requiredVersion: ''.
+  intended('D19', 'a library with no version up to the root throws, naming the fix', async () => {
     const row = mappedLibraries(['@org/ui'], mappingsFromWorkspace());
     row.files['package.json'] = JSON.stringify({ name: 'shell' });
 
-    const { mappings } = projected(await characterise(row));
-
-    expect(mappings['@org/ui']).toMatchObject({ version: '', requiredVersion: '' });
+    expect(await characterise(row)).toMatchObject({
+      throws:
+        "Shared mapping package '@org/ui' has no version: no package.json from libs/ui up to " +
+        "the workspace root sets one. Add a version to the library's package.json, or set it " +
+        "with .patch(['@org/ui'], { version }).",
+    });
   });
 
-  intended('D19', "requiredVersion: 'auto' on the base is published as written", async () => {
+  // 4.x published the literal "auto".
+  intended('D19', "requiredVersion: 'auto' on the base takes the ~ default", async () => {
     const { mappings } = projected(
       await characterise(
         mappedLibraries(['@org/ui'], mappingsFromWorkspace({ requiredVersion: 'auto' }), {
@@ -821,7 +826,7 @@ describe('characterisation: config forms', () => {
       )
     );
 
-    expect(mappings['@org/ui']).toMatchObject({ version: '1.2.3', requiredVersion: 'auto' });
+    expect(mappings['@org/ui']).toMatchObject({ version: '1.2.3', requiredVersion: '~1.2.3' });
   });
 
   // 4.x warned that '~app' does not follow npm package naming.

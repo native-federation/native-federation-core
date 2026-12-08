@@ -23,7 +23,6 @@ function config(
       sharedMappingPackages,
     }),
     chunks,
-    features: { mappingVersion: false },
   } as NormalizedFederationConfig;
 }
 
