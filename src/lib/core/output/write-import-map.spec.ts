@@ -18,7 +18,7 @@ describe('writeImportMapCore', () => {
   it('maps each external package name to its output file', () => {
     const io = createMemoryIo();
     writeImportMapCore(io, { externals: [shared('react', 'react.js')] }, opts());
-    expect(readMap(io)).toEqual({ imports: { react: 'react.js' } });
+    expect(readMap(io)).toEqual({ imports: { react: './react.js' } });
   });
 
   it('adds chunk entries keyed by their chunk import specifier', () => {
@@ -28,7 +28,7 @@ describe('writeImportMapCore', () => {
       { externals: [], chunks: { main: ['chunk-a.js'] } },
       opts()
     );
-    expect(readMap(io).imports).toEqual({ [toChunkImport('chunk-a.js')]: 'chunk-a.js' });
+    expect(readMap(io).imports).toEqual({ [toChunkImport('chunk-a.js')]: './chunk-a.js' });
   });
 
   it('includes integrity only for referenced urls', () => {
@@ -39,7 +39,7 @@ describe('writeImportMapCore', () => {
       opts(),
       { 'react.js': 'sha384-abc', 'unused.js': 'sha384-xyz' }
     );
-    expect(readMap(io).integrity).toEqual({ 'react.js': 'sha384-abc' });
+    expect(readMap(io).integrity).toEqual({ './react.js': 'sha384-abc' });
   });
 
   it('omits the integrity field when nothing matches', () => {

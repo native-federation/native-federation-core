@@ -18,9 +18,18 @@ export function writeImportMapCore(
 ) {
   const imports = sharedInfo.externals.reduce(
     (acc, cur) => {
+      /**
+       * relative resolution allows for sharing an importmap while preserving redirects
+       * when the browser loads an importmap from a path like /remotes/shared-libraries/importmap.json
+       * if the file path is ./abc.js it will go to /remotes/shared-libraries/abc.js
+       * while otherwise it will go to my-remote/abc.js (which could be an older version of the library.
+       */
+      const relativeOutFileName = cur.outFileName.startsWith('./')
+        ? cur.outFileName
+        : `./${cur.outFileName}`;
       return {
         ...acc,
-        [cur.packageName]: cur.outFileName,
+        [cur.packageName]: relativeOutFileName,
       };
     },
     {} as Record<string, string>
@@ -28,8 +37,9 @@ export function writeImportMapCore(
   if (sharedInfo.chunks) {
     Object.values(sharedInfo.chunks).forEach(c => {
       c.forEach(e => {
+        const relativeChunkFileName = e.startsWith('./') ? e : `./${e}`;
         const key: string = toChunkImport(e);
-        imports[key] = e;
+        imports[key] = relativeChunkFileName;
       });
     });
   }
@@ -39,7 +49,8 @@ export function writeImportMapCore(
   if (fileIntegrity) {
     const integrity: IntegrityMap = {};
     for (const url of Object.values(imports)) {
-      const sri = fileIntegrity[url];
+      // integrity is keyed by the bare file name, the import map by its './'-relative url
+      const sri = fileIntegrity[url.replace(/^\.\//, '')];
       if (sri) integrity[url] = sri;
     }
     if (Object.keys(integrity).length > 0) {
