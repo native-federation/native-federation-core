@@ -1,4 +1,3 @@
-import type { PreparedSkipList, SkipList } from './skip-list.contract.js';
 import type { ImportToPath } from '../utils/mapped-path.contract.js';
 import type {
   AutoRequiredOptions,
@@ -85,7 +84,6 @@ export interface FederationConfig {
   // How core names chunks: `importPrefix` is the bare name they are imported under, `filePrefix`
   // what their file names start with.
   chunkNames?: Partial<ChunkNames>;
-  skip?: SkipList;
   externals?: string[];
   shareScope?: string;
   features?: {
@@ -101,7 +99,6 @@ export interface NormalizedFederationConfig {
   exposes: Record<string, ExposeEntry>;
   shared: NormalizedSharedDependenciesConfig;
   sharedMappings: ResolvedMappingPackages;
-  skip: PreparedSkipList;
   chunks: boolean;
   // Defaulted by withNativeFederation, checked by normalize.
   chunkNames: ChunkNames;

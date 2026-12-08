@@ -204,7 +204,8 @@ describe('characterisation: testing rows R1-R10', () => {
     })
   );
 
-  intended('D46', 'R6, top-level skip drops a discovered secondary that is imported', async () => {
+  // 4.x wrote this row as a top-level `skip: ['lib/internal']`, which now throws (D46).
+  intended('D46', 'R6, an exclude drops a discovered secondary that is imported', async () => {
     const outcome = projected(
       await characterise({
         files: {
@@ -222,7 +223,9 @@ describe('characterisation: testing rows R1-R10', () => {
             { 'public.js': 'export {};', 'internal.js': 'export {};' }
           ),
         },
-        config: exposing(() => fromPackageJson(AUTO), { skip: ['lib/internal'] }),
+        config: exposing(() =>
+          fromPackageJson(AUTO).patch(['lib'], { secondaries: { exclude: ['internal'] } })
+        ),
         scan: mainImports('lib', 'lib/public', 'lib/internal'),
       })
     );
@@ -1270,13 +1273,15 @@ describe('characterisation: selection calls', () => {
     });
   });
 
-  intended('D13', 'a RegExp in the top-level skip throws', async () => {
-    const outcome = await three(() => fromPackageJson(AUTO), {
-      skip: [/^a$/] as unknown as string[],
-    });
+  // A RegExp entry threw under D13 before; the field itself throws now, whatever it holds.
+  it.each([[[/^a$/]], [['a']], [[]]])('D46: a top-level skip %o throws', async skip => {
+    expect(INTENDED_DIFFS.D46).toBeDefined();
+    const outcome = await three(() => fromPackageJson(AUTO), { skip } as Partial<FederationConfig>);
 
     expect(outcome).toMatchObject({
-      throws: expect.stringContaining('A RegExp or function in skip was removed in v5.'),
+      throws: expect.stringContaining(
+        "Top-level skip was removed in v5. Use each builder's .skip([...])."
+      ),
     });
   });
 

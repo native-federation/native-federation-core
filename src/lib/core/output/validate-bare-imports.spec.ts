@@ -6,7 +6,6 @@ import type { DenseSharedInfo, OutputFile } from '../../domain/core/federation-i
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
-import { prepareSkipList } from '../../config/default-skip-list.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../../utils/logger.js';
 import type { DenseFederationInfo } from './densify-externals.js';
@@ -54,7 +53,6 @@ function makeConfig({
     exposes: {},
     shared: clustered(shared),
     sharedMappings: {},
-    skip: prepareSkipList([]),
     chunks: true,
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
@@ -177,35 +175,6 @@ describe('findUnresolvedImportsCore', () => {
         "no file resolves 'p/a'"
       );
     });
-  });
-
-  // core#168 case 2: a skipped secondary stays bare because its root is shared.
-  it('names the skip list when a skipped secondary is still imported', () => {
-    const io = createMemoryIo().setFile(
-      out('_angular_platform_browser.js'),
-      `import { x } from "@angular/common/http"; import "@angular/common";`
-    );
-    const config = makeConfig({
-      shared: { '@angular/common': ext(), '@angular/platform-browser': ext() },
-      skip: prepareSkipList(['@angular/common/http']),
-    });
-
-    const [unresolved, ...rest] = unresolvedImports(
-      io,
-      OUT,
-      browser('_angular_platform_browser.js'),
-      config,
-      info({
-        shared: [
-          shared('@angular/common', '_angular_common.js'),
-          shared('@angular/platform-browser', '_angular_platform_browser.js'),
-        ],
-      })
-    );
-
-    expect(rest).toEqual([]);
-    expect(unresolved!.specifier).toBe('@angular/common/http');
-    expect(unresolved!.reason).toContain("It is in 'skip', but '@angular/common' is shared");
   });
 
   it('accepts every key a dense group declares', () => {

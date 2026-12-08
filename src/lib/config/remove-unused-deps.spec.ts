@@ -3,7 +3,6 @@ import * as path from 'path';
 import { pruneMappings } from './remove-unused-deps.js';
 import { logger } from '../utils/logger.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import { prepareSkipList } from './default-skip-list.js';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
 import { TWO_KEY_ORDERS, TWO_KEYS } from './__test-helpers__/two-keys.js';
@@ -17,7 +16,6 @@ const makeConfig = (
   shared,
   sharedMappings: {},
   sharedMappingsConfig: {},
-  skip: { strings: new Set() },
   chunks: true,
   externals: [],
   chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
@@ -274,54 +272,6 @@ describe('pruneMappings', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('@org/ui/*'));
   });
 
-  // The skip list only ever saw the raw pattern, so expanded imports must be re-checked.
-  it('applies the skip list to expanded wildcard mappings', () => {
-    const io = createMemoryIo()
-      .setFile(path.join(WS, 'libs/ui/button/index.ts'), '')
-      .setFile(path.join(WS, 'libs/ui/internal/index.ts'), '');
-
-    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
-    const config = makeConfig(
-      {},
-      {
-        skip: prepareSkipList(['@org/ui/internal']),
-        sharedMappings: { '@org/ui/*': path.join(WS, 'libs/ui/*/index.ts') },
-        sharedMappingsConfig: {
-          '@org/ui/*': {
-            singleton: true,
-            strictVersion: true,
-            includeSecondaries: true,
-            resolveGlob: true,
-          },
-        },
-      }
-    );
-
-    expect(run(used, config, io).sharedMappings).toEqual({
-      '@org/ui/button': path.join(WS, 'libs/ui/button/index.ts'),
-    });
-  });
-
-  // Same gap on the reachability side: those imports are wildcard-substituted too.
-  it('applies the skip list to reachability-resolved mappings', () => {
-    const used: UsedDependencies = {
-      external: new Set(),
-      internal: {
-        '@org/ui/button': '/ws/libs/ui/button/index.ts',
-        '@org/ui/internal': '/ws/libs/ui/internal/index.ts',
-      },
-      internalKeys: new Map([
-        ['@org/ui/button', '@org/ui/*'],
-        ['@org/ui/internal', '@org/ui/*'],
-      ]),
-    };
-    const config = makeConfig({}, { skip: prepareSkipList(['@org/ui/internal']) });
-
-    expect(run(used, config).sharedMappings).toEqual({
-      '@org/ui/button': '/ws/libs/ui/button/index.ts',
-    });
-  });
-
   // angular-adapter#117 asked for exactly this signal: nine mappings, all pruned, nothing
   // failing. The spelling mismatch that is often the cause is reported from
   // resolveUsedMappings, which can name it — see get-used-dependencies.spec.ts.
@@ -407,21 +357,6 @@ describe('pruneMappings', () => {
       run(used, config);
 
       expect(warn).toHaveBeenCalledWith(expect.stringMatching(subpath));
-    });
-
-    // A skipped mapping is not external, so the bundler inlines the subpath and it works.
-    it('stays silent for a subpath of a skipped mapping', () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const used: UsedDependencies = {
-        external: new Set(),
-        internal: { '@org/ui': '/ws/libs/ui/index.ts' },
-        internalKeys: new Map([['@org/ui', '@org/ui']]),
-        mappingImports,
-      };
-
-      run(used, makeConfig({}, { skip: prepareSkipList(['@org/ui']) }));
-
-      expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(subpath));
     });
 
     it('stays silent when a mapping is imported by its exact name', () => {

@@ -7,13 +7,11 @@ import type {
   ExportEntry,
   PackageJsonRepository,
 } from '../../domain/utils/package-json.contract.js';
-import type { PreparedSkipList } from '../../domain/config/skip-list.contract.js';
 import type { Unpublished } from '../../domain/core/federation-cache.contract.js';
 import { resolveInstalledPackageInfo } from '../../utils/package/entry-point-resolver.js';
 import { NOT_EXPORTED, resolveExportsEntry } from '../../utils/package/exports-resolver.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import { matchesName, matchesWildcard } from '../../utils/path-patterns.js';
-import { isInSkipList } from '../default-skip-list.js';
 import { logger } from '../../utils/logger.js';
 import { sharedPackage } from '../shared-entries.js';
 
@@ -78,7 +76,6 @@ export function alwaysPublished(shared: NormalizedSharedDependenciesConfig): str
 interface PublishContext {
   repo: PackageJsonRepository;
   externals: readonly string[];
-  skip: PreparedSkipList;
 }
 
 export interface PublishedPackages {
@@ -94,7 +91,7 @@ type EntryPoints = NormalizedSharedPackage['entryPoints'];
 export function publishedPackages(
   { reached, importers }: Discovery,
   shared: NormalizedSharedDependenciesConfig,
-  { repo, externals, skip }: PublishContext
+  { repo, externals }: PublishContext
 ): PublishedPackages {
   const reachedPackages = new Set([...reached].map(inferPackageFromSecondary));
   const listed = new Set(Object.values(shared).flatMap(pkg => Object.keys(pkg.entryPoints)));
@@ -125,7 +122,7 @@ export function publishedPackages(
 
   const inlined: string[] = [];
   for (const specifier of [...reached].sort()) {
-    if (listed.has(specifier) || isInSkipList(specifier, skip)) continue;
+    if (listed.has(specifier)) continue;
     const kind = classify(specifier, { externals, shared });
     if (kind === 'inline') inlined.push(specifier);
     if (kind !== 'package') continue;

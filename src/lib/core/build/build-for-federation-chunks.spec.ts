@@ -9,7 +9,6 @@ import type {
   DenseSharedInfo,
   FederationInfo,
 } from '../../domain/core/federation-info.contract.js';
-import { prepareSkipList } from '../../config/default-skip-list.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 import { createFederationCache } from '../cache/federation-cache.js';
@@ -138,7 +137,6 @@ function makeConfig() {
       'tiny-lib': shared(TINY),
     }),
     sharedMappings: mappingPackages({ 'my-lib': MY_LIB }),
-    skip: prepareSkipList([]),
     chunks: true,
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },

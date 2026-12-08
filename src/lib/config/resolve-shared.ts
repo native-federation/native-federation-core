@@ -12,7 +12,6 @@ import type {
   SharedDependenciesConfig,
 } from '../domain/config/dependency-config.contract.js';
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
-import { isInSkipList } from './default-skip-list.js';
 import { quotedList as listed } from '../utils/format-list.js';
 import { readDependencySources } from './dependency-sources.js';
 import {
@@ -46,7 +45,7 @@ interface ResolveSharedDeps {
   repo: PackageJsonRepository;
 }
 
-type SharedFields = Pick<DeclaredFederationConfig, 'shared' | 'skip' | 'chunks' | 'platform'>;
+type SharedFields = Pick<DeclaredFederationConfig, 'shared' | 'chunks' | 'platform'>;
 
 // Read when the build starts: the config only recorded what to read.
 export function resolveSharedConfig(
@@ -66,17 +65,12 @@ export function resolveSharedConfig(
     shared.packages ?? {},
     workspaceRoot
   );
-  // A skipped package is neither listed nor checked: it may not be installed.
-  const roots = Object.fromEntries(
-    Object.entries(record).filter(([name]) => !isInSkipList(name, declared.skip))
-  );
   const listed = listEntryPoints(
     deps,
-    { roots, packageJsonOf },
+    { roots: record, packageJsonOf },
     secondariesOf(configs),
     declared.platform
   );
-  // Every record the skip left, also one whose main entry it named.
   const packages = listed.map(({ name }) => name);
   const custom = Object.entries(customEntries(shared.custom ?? {}, packages, workspaceRoot)).map(
     ([key, cfg]): ListedPackage => ({
@@ -294,18 +288,14 @@ function withDefaults(
   return Object.fromEntries(keys.map(key => [key, withPackageDefaults(packages[key]!)]));
 }
 
-// A package all of whose entry points the top-level skip names is dropped; one that `exclude`
-// emptied stays, so the prune can record what reaches it.
+// A package that `exclude` emptied stays, so the prune can record what reaches it.
 function normalizeShared(
   packages: readonly ListedPackage[],
-  { skip, chunks, platform }: Pick<SharedFields, 'skip' | 'chunks' | 'platform'>
+  { chunks, platform }: Pick<SharedFields, 'chunks' | 'platform'>
 ): NormalizedSharedDependenciesConfig {
   const ignoredChunks: string[] = [];
   const shared: NormalizedSharedDependenciesConfig = {};
   for (const { name, cfg, packageJson, entryPoints, secondaries } of packages) {
-    const kept = entryPoints.map(toPosix).filter(key => !isInSkipList(key, skip));
-    if (entryPoints.length > 0 && kept.length === 0) continue;
-
     const build = cfg.build ?? 'default';
     if (build === 'pool' && !normalizePackageName(cfg.pool ?? '')) {
       throw new Error(
@@ -336,7 +326,7 @@ function normalizeShared(
       ...(cfg.preload && { preload: true as const }),
       ...(packageJson && { packageJson }),
       secondaries,
-      entryPoints: Object.fromEntries(kept.map(key => [key, entry])),
+      entryPoints: Object.fromEntries(entryPoints.map(key => [toPosix(key), entry])),
     };
   }
 

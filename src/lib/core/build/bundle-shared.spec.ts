@@ -13,7 +13,6 @@ import {
   createFakeBuildAdapter,
   type FakeBuildAdapter,
 } from './__test-helpers__/fake-build-adapter.js';
-import { prepareSkipList } from '../../config/default-skip-list.js';
 import { logger } from '../../utils/logger.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
@@ -102,7 +101,6 @@ function makeConfig(): NormalizedFederationConfig {
     exposes: {},
     shared: {},
     sharedMappings: {},
-    skip: prepareSkipList([]),
     chunks: false,
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },

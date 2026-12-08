@@ -6,7 +6,7 @@ import type {
   RecordedPackages,
 } from '../domain/config/dependency-config.contract.js';
 import { removedInV5 } from './migration-guide.js';
-import { assertSkipNames } from './default-skip-list.js';
+import { assertSkipNames } from './select-packages.js';
 
 // Only the default sets `build`; see docs/architecture/shared-packages.md (Rejected).
 const DEFAULT_BASE: DependencyConfig = { build: 'package' };

@@ -2,12 +2,7 @@ import * as path from 'path';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { GlobPort } from '../domain/utils/io-port.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
-import {
-  type MappingCollector,
-  mappingCollector,
-  resolveMappingConfig,
-  withoutSkippedMappings,
-} from './mapping-utils.js';
+import { type MappingCollector, mappingCollector, resolveMappingConfig } from './mapping-utils.js';
 import { isModuleFile, matchMapping } from './match-mapping.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { parseWildcard, toGlobPattern, toPosix } from '../utils/path-patterns.js';
@@ -138,7 +133,7 @@ export function expandOrDropWildcards(
     );
   }
 
-  return withoutSkippedMappings(result.mappings, config.skip);
+  return result.mappings;
 }
 
 export function addExpansion(

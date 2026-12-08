@@ -16,7 +16,6 @@ import type {
   NFBuildAdapterOptions,
 } from '../domain/core/build-adapter.contract.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import { prepareSkipList } from '../config/default-skip-list.js';
 import { logger } from '../utils/logger.js';
 import type {
   DeclaredFederationConfig,
@@ -71,7 +70,6 @@ function makeConfig(overrides: Partial<DeclaredFederationConfig> = {}): Declared
     exposes: { './Comp': { file: './src/comp.ts' } },
     sharedMappings: { patterns: [] },
     sharedMappingsConfig: {},
-    skip: prepareSkipList([]),
     chunks: false,
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
@@ -965,15 +963,14 @@ describe('shared mappings from the alias file', () => {
     expect(result.options.tsConfig).toBe(disk);
   });
 
-  it('builds shared mappings from the resolved tsconfig, filtering the skip list', async () => {
+  it('builds shared mappings from the resolved tsconfig, narrowed by the patterns', async () => {
     const io = withAliases(createMemoryIo(), {
       '@org/ui': 'libs/ui/index.ts',
       '@org/skip': 'libs/skip/index.ts',
     });
 
     const { config: result } = await normalizeDeclared(io, {
-      sharedMappings: ['@org/ui', '@org/skip'],
-      skip: ['@org/skip'],
+      sharedMappings: ['@org/ui'],
     });
 
     expect(entryPoints(result)).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
@@ -1332,13 +1329,9 @@ describe('adapter externals', () => {
   function writeDiskConfig(externals: string[]) {
     const workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-adapter-externals-'));
     tempDirs.push(workspaceRoot);
-    const disk = {
-      ...makeConfig({ externals }),
-      skip: { strings: [] },
-    };
     fs.writeFileSync(
       path.join(workspaceRoot, 'federation.config.mjs'),
-      `const c = ${JSON.stringify(disk)}; c.skip.strings = new Set(); export default c;`
+      `export default ${JSON.stringify(makeConfig({ externals }))};`
     );
     return {
       ...baseOptions,

@@ -264,7 +264,7 @@ async function pruneToReached(
     const published = publishedPackages(
       { reached: used.external, importers: used.importers ?? new Map() },
       config.shared,
-      { repo: deps.repo, externals, skip: config.skip }
+      { repo: deps.repo, externals }
     );
     federationCache.unpublished = published.unpublished;
     config = pruneMappings(

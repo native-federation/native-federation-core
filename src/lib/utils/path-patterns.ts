@@ -27,7 +27,7 @@ export function parseWildcard(pattern: string): WildcardPattern {
 }
 
 // Exact unless the pattern has a '*', and without matchesName's overlap guard: mapping keys
-// and `skip` are matched this way, not the way a bundler reads `bareImports`.
+// and `secondaries` paths are matched this way, not the way a bundler reads `bareImports`.
 export function matchesWildcard(value: string, pattern: string): boolean {
   const { prefix, suffix, hasWildcard } = parseWildcard(pattern);
   if (!hasWildcard) return value === pattern;

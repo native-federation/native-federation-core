@@ -120,19 +120,6 @@ describe('a custom entry', () => {
 
     expect(Object.keys(result).sort()).toEqual(['es-module-shims', 'rxjs']);
   });
-
-  // The top-level skip drops a key of either kind, so it leaves no package to collide with.
-  it('is checked after the top-level skip', () => {
-    const io = workspace({ rxjs: '^7.0.0' });
-    const run = () =>
-      resolveSharedConfig(
-        { io, repo: createPackageJsonRepository(io) },
-        withNativeFederation({ shared: fromPackageJson().custom({ rxjs: LIB }), skip: ['rxjs'] }),
-        WS
-      );
-
-    expect(run).not.toThrow();
-  });
 });
 
 describe('.custom()', () => {

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { prepareSkipList } from '../config/default-skip-list.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
@@ -18,7 +17,7 @@ import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
 let workspaceRoot: string;
 
 // The config file evaluates to a declared config directly (no withNativeFederation import, so the
-// temp workspace needs no node_modules). JSON cannot carry the skip list's Set, so it is rebuilt.
+// temp workspace needs no node_modules).
 function writeConfig(config: Partial<DeclaredFederationConfig>) {
   const full = {
     $version: DECLARED_CONFIG_VERSION,
@@ -27,7 +26,6 @@ function writeConfig(config: Partial<DeclaredFederationConfig>) {
     shared: {},
     sharedMappings: { patterns: [] },
     sharedMappingsConfig: {},
-    skip: { ...prepareSkipList([]), strings: [] },
     chunks: false,
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
@@ -41,7 +39,7 @@ function writeConfig(config: Partial<DeclaredFederationConfig>) {
   };
   fs.writeFileSync(
     path.join(workspaceRoot, 'federation.config.mjs'),
-    `const c = ${JSON.stringify(full)}; c.skip.strings = new Set(); export default c;`
+    `export default ${JSON.stringify(full)};`
   );
 }
 

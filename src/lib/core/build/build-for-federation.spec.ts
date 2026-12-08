@@ -9,7 +9,6 @@ import type {
 } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
-import { prepareSkipList } from '../../config/default-skip-list.js';
 import { logger } from '../../utils/logger.js';
 import type * as validation from '../output/validate-bare-imports.js';
 import type * as outputValidation from '../output/validate-output-files.js';
@@ -94,7 +93,6 @@ function makeConfig(): NormalizedFederationConfig {
       react: {},
     }),
     sharedMappings: {},
-    skip: prepareSkipList([]),
     chunks: false,
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },

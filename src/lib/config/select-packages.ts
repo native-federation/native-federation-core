@@ -82,6 +82,11 @@ export function assertWholePackages(
   );
 }
 
+export function assertSkipNames(names: readonly unknown[], where: string, form: string): void {
+  if (names.every(name => typeof name === 'string')) return;
+  throw removedInV5(`A RegExp or function in ${where}`, `the names to skip: ${form}`, 'skip-list');
+}
+
 // Checked against the source, not the current set: a name an earlier call removed is no typo.
 function assertNamesDeclared(op: PackagesOp, declared: DeclaredDependencies): void {
   switch (op.kind) {

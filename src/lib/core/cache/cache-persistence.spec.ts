@@ -15,7 +15,6 @@ import { bundleSharedCore } from '../build/bundle-shared.js';
 import { createFakeBuildAdapter } from '../build/__test-helpers__/fake-build-adapter.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
-import { prepareSkipList } from '../../config/default-skip-list.js';
 import { resolveSharedConfig } from '../../config/resolve-shared.js';
 import { withNativeFederation } from '../../config/with-native-federation.js';
 import { fromPackageJson } from '../../config/from-package-json.js';
@@ -474,7 +473,6 @@ describe('getChecksumCore parity with bundleShared', () => {
       exposes: {},
       shared: clustered(shared),
       sharedMappings: {},
-      skip: prepareSkipList([]),
       chunks: true,
       externals: ['host-sdk'],
       chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
@@ -575,7 +573,6 @@ describe('a workspace at two roots', () => {
           entryPoints: { '@ws/ui': path.join(root, 'libs/ui/index.ts') },
         },
       },
-      skip: prepareSkipList([]),
       chunks: true,
       externals: [],
       chunkNames: DEFAULT_CHUNK_NAMES,

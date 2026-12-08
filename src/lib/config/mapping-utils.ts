@@ -8,9 +8,7 @@ import type {
   SharedMappingEntry,
   SharedMappingPackageEntry,
 } from '../domain/config/federation-config.contract.js';
-import type { PreparedSkipList } from '../domain/config/skip-list.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
-import { isInSkipList } from './default-skip-list.js';
 import { matchesName, matchesWildcard } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
 
@@ -80,19 +78,6 @@ export function mappingsFromWorkspace(baseCfg: MappingConfigInput = {}): Workspa
 
 function isSelected(pattern: string, selection: string[]): boolean {
   return selection.some(s => matchesWildcard(pattern, s));
-}
-
-/**
- * Wildcard mappings are only turned into concrete imports after the skip list has already been
- * applied to the raw patterns, so the expanded entries have to be filtered again here.
- */
-export function withoutSkippedMappings(
-  mappings: ImportToPath,
-  skipList: PreparedSkipList
-): ImportToPath {
-  return Object.fromEntries(
-    Object.entries(mappings).filter(([mappedImport]) => !isInSkipList(mappedImport, skipList))
-  );
 }
 
 export interface MappingCollector {

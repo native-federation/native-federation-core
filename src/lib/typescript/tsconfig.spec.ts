@@ -11,7 +11,7 @@ import type { SharedMappingEntry } from '../domain/config/federation-config.cont
 const ROOT = path.resolve('/ws');
 const TSCONFIG = path.join(ROOT, 'tsconfig.json');
 
-// Read through the navigator and select as normalize does, without its warnings and the skip list.
+// Read through the navigator and select as normalize does, without its warnings.
 function readMappings(io: FileReaderPort, tsConfig: string, entries?: SharedMappingEntry[]) {
   const { selection } = declareSharedMappings(entries);
   const navigator = createTypescriptNavigator(io, {

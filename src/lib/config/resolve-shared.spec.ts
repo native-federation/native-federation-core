@@ -255,25 +255,6 @@ describe('normalizing shared', () => {
     expect(Object.keys(result)).toEqual(['@scope/pkg']);
   });
 
-  it('removes shared externals that are in the skip list', () => {
-    const result = resolved({
-      shared: { react: {}, skipped: {} },
-      skip: ['skipped'],
-    });
-
-    expect(Object.keys(result)).toEqual(['react']);
-  });
-
-  // foo is not installed, so its include would throw if the skip came after the listing.
-  it('neither lists nor checks the secondaries of a skipped package', () => {
-    const result = resolved({
-      shared: { react: {}, foo: { secondaries: { include: ['x'] } } },
-      skip: ['foo'],
-    });
-
-    expect(Object.keys(result)).toEqual(['react']);
-  });
-
   // An external without build is built in browser-shared/node-shared, which takes the global
   // chunks, so its own value can only be reported, never applied (core#216).
   describe('chunks on a shared external', () => {
@@ -317,14 +298,6 @@ describe('normalizing shared', () => {
       expect(warn).toHaveBeenCalledOnce();
       expect(warn.mock.calls[0]![0]).toContain("'@angular/core', 'rxjs'");
       expect(warn.mock.calls[0]![0]).not.toContain('rxjs-interop');
-    });
-
-    it('does not report an external in the skip list', () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-      resolved({ shared: { skipped: { chunks: false }, kept: {} }, skip: ['skipped'] });
-
-      expect(warn).not.toHaveBeenCalled();
     });
 
     it('keeps chunks on an external with a bundle of its own', () => {
@@ -696,59 +669,32 @@ describe('secondaries', () => {
   });
 
   // One custom key and one package record under a name would be one specifier published twice.
-  describe('a custom key next to the package records the skip leaves', () => {
+  describe('a custom key next to a package record', () => {
     const rxjs = () =>
       declaring().setFile(
         path.join(WS, 'node_modules/rxjs/package.json'),
         JSON.stringify({ version: '7.0.0', exports: { '.': './i.js', './operators': './o.js' } })
       );
     const custom = { entryPoint: 'vendor/rxjs.js', version: '7.0.0' };
-    const resolve = (io: MemoryIo, skip: string[], key: string) =>
+    const resolve = (io: MemoryIo, key: string) =>
       resolveSharedConfig(
         { io, repo: createPackageJsonRepository(io) },
         withNativeFederation({
           shared: fromPackageJson(AUTO)
             .only(['rxjs'])
             .custom({ [key]: custom }),
-          skip,
         }),
         WS
       );
 
-    // The skip names an entry point, so the rxjs record stays.
-    it('throws for a key equal to or under a record the skip left', () => {
-      expect(() => resolve(rxjs(), ['rxjs/operators'], 'rxjs')).toThrow(
+    it('throws for a key equal to or under the record', () => {
+      expect(() => resolve(rxjs(), 'rxjs')).toThrow(
         "shared.custom 'rxjs' is the shared package 'rxjs'"
       );
-      expect(() => resolve(rxjs(), ['rxjs/operators'], 'rxjs/operators')).toThrow(
+      expect(() => resolve(rxjs(), 'rxjs/operators')).toThrow(
         "shared.custom 'rxjs/operators' is under the shared package 'rxjs'"
       );
     });
-
-    // A skipped package keeps no record, its secondaries included; the skip names the key too.
-    it('does not throw for a key the skip removes along with the package', () => {
-      expect(resolve(rxjs(), ['rxjs'], 'rxjs')).toEqual({});
-    });
-  });
-
-  // `exclude` alone keeps an emptied record; the skip drops it.
-  it('drops a skipped package whose entry points exclude emptied', () => {
-    const io = declaring().setFile(
-      path.join(WS, 'node_modules/lib/package.json'),
-      JSON.stringify({ version: '1.0.0', exports: { '.': './index.js' } })
-    );
-    const shared = resolveSharedConfig(
-      { io, repo: createPackageJsonRepository(io) },
-      withNativeFederation({
-        shared: fromPackageJson(AUTO)
-          .only(['lib'])
-          .patch(['lib'], { secondaries: { exclude: ['*'] } }),
-        skip: ['lib'],
-      }),
-      WS
-    );
-
-    expect(shared).toEqual({});
   });
 
   it('lists the secondaries of a hand-written key too', () => {

@@ -6,7 +6,7 @@ import type {
   NormalizedSharedMappingConfigs,
   SharedMappingConfigs,
 } from '../domain/config/federation-config.contract.js';
-import { prepareSkipList } from './default-skip-list.js';
+import { removedInV5 } from './migration-guide.js';
 import { normalizeMappingConfig } from './mapping-utils.js';
 import {
   assertMappingPackagePrefixes,
@@ -19,7 +19,9 @@ import { CHUNK_FILE_PREFIX, CHUNK_PREFIX } from '../domain/core/chunk.js';
 export const DECLARED_CONFIG_VERSION = 'v5-next.3';
 
 export function withNativeFederation(config: FederationConfig): DeclaredFederationConfig {
-  const skip = prepareSkipList(config.skip ?? []);
+  if (Object.hasOwn(config, 'skip')) {
+    throw removedInV5('Top-level skip', "each builder's .skip([...])", 'skip-list');
+  }
 
   const chunks = config.chunks ?? true;
   const mappingVersion = config.features?.mappingVersion ?? true;
@@ -49,7 +51,6 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
       importPrefix: config.chunkNames?.importPrefix ?? CHUNK_PREFIX,
       filePrefix: config.chunkNames?.filePrefix ?? CHUNK_FILE_PREFIX,
     },
-    skip,
     externals: config.externals ?? [],
     features: {
       mappingVersion,

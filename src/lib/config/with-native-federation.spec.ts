@@ -4,6 +4,7 @@ import { fromPackageJson } from './from-package-json.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
+import { MIGRATION_GUIDE } from './migration-guide.js';
 
 describe('withNativeFederation', () => {
   afterEach(() => {
@@ -284,5 +285,13 @@ describe('withNativeFederation', () => {
 
     expect(result.name).toBe('mfe1');
     expect(result.externals).toEqual(['rxjs']);
+  });
+
+  // D46: each builder's .skip() replaces it; an empty list throws too, so the field can go.
+  it.each([[['rxjs']], [[]]])('throws for a top-level skip %o, naming the guide', skip => {
+    const run = () => withNativeFederation({ skip } as FederationConfig);
+
+    expect(run).toThrow("Top-level skip was removed in v5. Use each builder's .skip([...]).");
+    expect(run).toThrow(`${MIGRATION_GUIDE}#skip-list`);
   });
 });
