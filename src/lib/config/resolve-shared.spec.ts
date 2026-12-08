@@ -29,7 +29,8 @@ const resolveShared = async (io: MemoryIo, shared: Shared, config: Config = {}) 
   return resolveSharedConfig(
     { io, repo: createPackageJsonRepository(io) },
     { ...declared, shared: await sharedOf(declared.shared, WS) },
-    WS
+    WS,
+    []
   );
 };
 
@@ -104,7 +105,8 @@ describe('the shape of shared', () => {
     resolveSharedConfig(
       { io, repo: createPackageJsonRepository(io) },
       { ...withNativeFederation({}), shared: shared as SharedDependenciesConfig },
-      WS
+      WS,
+      []
     );
 
   it.each([

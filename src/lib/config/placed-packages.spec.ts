@@ -41,7 +41,8 @@ const resolve = async (
     resolveSharedConfig(
       { io, repo: createPackageJsonRepository(io) },
       { ...declared, shared: await sharedOf(declared.shared, WS) },
-      WS
+      WS,
+      []
     )
   );
 };

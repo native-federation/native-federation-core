@@ -15,6 +15,7 @@ import { packageJsonResolver, sharePackages, type PackageJsonOf } from './share-
 import { assertWholePackages, PACKAGE_DEFAULTS, withPackageDefaults } from './select-packages.js';
 import { removedInV5 } from './migration-guide.js';
 import { customEntries } from './custom-dependencies.js';
+import { dropExternalPackages } from './drop-external-declarations.js';
 import { placedPackages } from './placed-packages.js';
 import { sharedEntries } from './shared-entries.js';
 import { toPosix } from '../utils/path-patterns.js';
@@ -36,7 +37,7 @@ export function resolveSharedConfig(
   deps: ResolveSharedDeps,
   declared: SharedFields,
   workspaceRoot: string,
-  withoutExternals: (packages: PackagesConfig) => PackagesConfig = packages => packages
+  externals: readonly string[]
 ): NormalizedSharedDependenciesConfig {
   const shared = declared.shared;
   if (shared === undefined || shared === null) {
@@ -48,7 +49,7 @@ export function resolveSharedConfig(
   // Before the lookup, so a declared package the host provides need not be installed.
   const { record, packageJsonOf } = readPackages(
     deps,
-    withoutExternals(shared.packages ?? {}),
+    dropExternalPackages(externals, shared.packages ?? {}),
     workspaceRoot
   );
   const listed = listEntryPoints(

@@ -273,7 +273,8 @@ describe('getChecksumCore', () => {
       const shared = resolveSharedConfig(
         { io: memory, repo: createPackageJsonRepository(memory) },
         { shared: { custom }, chunks: true },
-        '/ws'
+        '/ws',
+        []
       );
       return sharedEntries(shared);
     };
@@ -556,7 +557,12 @@ describe('a workspace at two roots', () => {
       .override({ bar: { packageJson: `${barAt}/package.json`, requiredVersion: '^1.0.0' } })
       .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } })
       .get({ workspaceRoot: root });
-    const shared = resolveSharedConfig({ io: mem, repo }, { shared: declared, chunks: true }, root);
+    const shared = resolveSharedConfig(
+      { io: mem, repo },
+      { shared: declared, chunks: true },
+      root,
+      []
+    );
     expect(Object.keys(shared).sort()).toEqual(['bar', 'foo', 'legacy']);
 
     const config: NormalizedFederationConfig = {

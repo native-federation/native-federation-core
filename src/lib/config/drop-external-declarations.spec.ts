@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { dropExternalDeclarations } from './drop-external-declarations.js';
+import { dropExternalDeclarations, dropExternalPackages } from './drop-external-declarations.js';
 import { logger } from '../utils/logger.js';
 import { clustered, flattened, type FlatEntry } from './__test-helpers__/shared-packages.js';
 
@@ -9,19 +9,26 @@ const shared = (...names: string[]) =>
 describe('dropExternalDeclarations', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('drops an exact match and a subpath of an external, keeping the rest', () => {
+  // Normalize drops the declared packages before it looks any up.
+  it('drops a declared package an external covers, naming .skip()', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    const result = dropExternalDeclarations(['rxjs'])({
-      shared: shared('rxjs', 'rxjs/operators', 'rxjs-extra', 'tslib'),
-      sharedMappings: {},
+    const result = dropExternalPackages(['rxjs', '@host/*'], {
+      rxjs: {},
+      'rxjs-extra': {},
+      '@host/sdk': {},
+      tslib: {},
     });
 
-    expect(Object.keys(flattened(result.shared))).toEqual(['rxjs-extra', 'tslib']);
-    expect(warn).toHaveBeenCalledWith(
-      "'rxjs/operators' is declared in shared but matches the external 'rxjs'; externals win, so it is not built or published. To silence this, leave 'rxjs' out of shared, e.g. with fromPackageJson(...).skip(['rxjs'])."
-    );
-    expect(warn).toHaveBeenCalledTimes(2);
+    expect(Object.keys(result)).toEqual(['rxjs-extra', 'tslib']);
+    expect(warn.mock.calls).toEqual([
+      [
+        "'rxjs' is declared in shared but matches the external 'rxjs'; externals win, so it is not built or published. To silence this, leave 'rxjs' out of shared, e.g. with fromPackageJson(...).skip(['rxjs']).",
+      ],
+      [
+        "'@host/sdk' is declared in shared but matches the external '@host/*'; externals win, so it is not built or published. To silence this, leave '@host/sdk' out of shared, e.g. with fromPackageJson(...).skip(['@host/sdk']).",
+      ],
+    ]);
   });
 
   // `.skip` takes whole packages, so a subpath alone is excluded instead.
@@ -94,27 +101,11 @@ describe('dropExternalDeclarations', () => {
 
   it('warns once per name across calls', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const drop = dropExternalDeclarations(['host-sdk']);
+    const drop = dropExternalDeclarations(['@org/auth']);
 
-    drop({ shared: shared('host-sdk'), sharedMappings: {} });
-    drop({ shared: shared('host-sdk'), sharedMappings: {} });
-
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
-
-  // Normalize drops the declared packages before it looks any up, then the normalized config.
-  it('drops a declared package before the lookup, warning once across both steps', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const drop = dropExternalDeclarations(['@host/*']);
-
-    expect(drop.packages({ '@host/sdk': {}, rxjs: {} })).toEqual({ rxjs: {} });
-    drop({ shared: shared('@host/sdk'), sharedMappings: {} });
+    drop({ shared: {}, sharedMappings: { '@org/auth': '/ws/libs/auth/index.ts' } });
+    drop({ shared: {}, sharedMappings: { '@org/auth': '/ws/libs/auth/index.ts' } });
 
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(
-      "'@host/sdk' is declared in shared but matches the external '@host/*'; externals win, so " +
-        "it is not built or published. To silence this, leave '@host/sdk' out of shared, e.g. " +
-        "with fromPackageJson(...).skip(['@host/sdk'])."
-    );
   });
 });
