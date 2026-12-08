@@ -46,11 +46,7 @@ import type {
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
-import {
-  assertBuiltShape,
-  assertNotPending,
-  resolveSharedConfig,
-} from '../config/resolve-shared.js';
+import { resolveSharedConfig } from '../config/resolve-shared.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
 
@@ -151,7 +147,6 @@ async function loadDeclaredConfig(
       `${fullConfigPath} has no default export; export the withNativeFederation() result as default`
     );
   }
-  assertNotPending(declared.shared);
   assertDeclaredByThisCore(fullConfigPath, declared);
 
   if (!declared.name) throw new Error(`Set \`name\` in ${fullConfigPath}`);
@@ -180,7 +175,13 @@ async function fromBuilders(
   const shared = declared.shared as Partial<ConfigBuilder<SharedDependenciesConfig>> | undefined;
   if (typeof shared?.get !== 'function') return declared as ReadFederationConfig;
   const value = await shared.get(context);
-  assertBuiltShape(value);
+  // Anything with a `get` function is taken for a builder, a Map too; the shape check sees the rest.
+  if (value === undefined || value === null) {
+    throw new Error(
+      `'shared' has a get() that resolved to ${value}; 'shared' takes { packages, custom } or a ` +
+        "builder such as fromPackageJson('package.json')."
+    );
+  }
   return { ...declared, shared: value };
 }
 

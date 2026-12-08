@@ -20,6 +20,7 @@ import { CHUNK_FILE_PREFIX, CHUNK_PREFIX } from '../domain/core/chunk.js';
 export const DECLARED_CONFIG_VERSION = 'v5-next.3';
 
 export function withNativeFederation(config: FederationConfig): DeclaredFederationConfig {
+  assertNotPending(config.shared);
   if (Object.hasOwn(config, 'skip')) {
     throw removedInV5('Top-level skip', "each builder's .skip([...])", 'skip-list');
   }
@@ -67,6 +68,17 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
   };
 
   return normalized;
+}
+
+// First, before anything here can throw: a Promise is what a get() called in the config returns,
+// and handling its rejection keeps it from being reported as unhandled.
+function assertNotPending(shared: unknown): void {
+  if (typeof (shared as Partial<PromiseLike<unknown>> | undefined)?.then !== 'function') return;
+  (shared as PromiseLike<unknown>).then(undefined, () => undefined);
+  throw new Error(
+    "'shared' is a Promise, such as what fromPackageJson(...).get() returns. Leave .get() out; " +
+      'core calls it with the workspace root.'
+  );
 }
 
 // `sharedMappings` holds data, never a function named `get`.

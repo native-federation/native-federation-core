@@ -122,6 +122,17 @@ describe('the shape of shared', () => {
     );
   });
 
+  it.each([
+    ['packages', new Map([['rxjs', {}]]), 'a package name to its config', 'an instance of Map'],
+    ['packages', ['rxjs'], 'a package name to its config', 'an array'],
+    ['custom', new Map(), 'a name to { entryPoint, version }', 'an instance of Map'],
+    ['custom', Promise.resolve({}), 'a name to { entryPoint, version }', 'an instance of Promise'],
+  ])('throws for shared.%s as %s', (field, value, maps, kind) => {
+    expect(() => resolveAsIs(createMemoryIo(), { [field]: value })).toThrow(
+      `shared.${field} maps ${maps}, and is ${kind}.`
+    );
+  });
+
   // fromPackageJson() already returns { packages, custom }.
   it('throws for the builder nested in packages, naming shared: fromPackageJson(...)', async () => {
     await expect(

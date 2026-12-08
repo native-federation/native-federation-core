@@ -133,25 +133,16 @@ const kindOf = (value: unknown): string =>
         ? `an instance of ${(value as object).constructor?.name ?? 'a class'}`
         : `a ${typeof value}`;
 
-// Checked as soon as the config loads, before any other check can throw: a Promise is what a
-// get() called in the config returns, and handling it here keeps its rejection from being reported
-// as unhandled.
-export function assertNotPending(shared: unknown): void {
-  if (typeof (shared as Partial<PromiseLike<unknown>> | undefined)?.then !== 'function') return;
-  (shared as PromiseLike<unknown>).then(undefined, () => undefined);
-  throw new Error(
-    "'shared' is a Promise, such as what fromPackageJson(...).get() returns. Leave .get() out; " +
-      'core calls it with the workspace root.'
-  );
-}
-
-// What a builder's get() resolved to; anything with a `get` function counts as a builder.
-export function assertBuiltShape(value: unknown): asserts value is SharedDependenciesConfig {
-  if (isPlainObject(value)) return;
-  throw new Error(
-    `'shared' has a get() that resolved to ${kindOf(value)}; 'shared' takes { packages, custom } ` +
-      "or a builder such as fromPackageJson('package.json')."
-  );
+// A builder is a plain object with a `get` function; anything else not plain is named for its kind.
+function assertMap(value: unknown, field: string, maps: string): void {
+  if (value === undefined) return;
+  if (isPlainObject(value) && typeof value['get'] === 'function') {
+    throw new Error(
+      `${field} holds a fromPackageJson() result, which already is { packages, custom }. ` +
+        `Write shared: fromPackageJson(...).`
+    );
+  }
+  if (!isPlainObject(value)) throw new Error(`${field} maps ${maps}, and is ${kindOf(value)}.`);
 }
 
 function assertSharedShape(shared: SharedDependenciesConfig): void {
@@ -173,12 +164,8 @@ function assertSharedShape(shared: SharedDependenciesConfig): void {
     );
   }
 
-  if (typeof (shared.packages as { get?: unknown } | undefined)?.get === 'function') {
-    throw new Error(
-      `shared.packages holds a fromPackageJson() result, which already is { packages, custom }. ` +
-        `Write shared: fromPackageJson(...).`
-    );
-  }
+  assertMap(shared.packages, 'shared.packages', 'a package name to its config');
+  assertMap(shared.custom, 'shared.custom', 'a name to { entryPoint, version }');
   // Over every key, before externals drop any and before any lookup.
   const packages = shared.packages ?? {};
   for (const [key, cfg] of Object.entries(packages)) {

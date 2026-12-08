@@ -72,6 +72,23 @@ describe('withNativeFederation', () => {
     expect(withNativeFederation({ shared: builder }).shared).toBe(builder);
   });
 
+  // A wrapper that calls get() itself, without the context, passes a rejected Promise. It is checked
+  // first, so the error is this one and the rejection is handled (an unhandled one fails this spec).
+  it.each<[string, Partial<FederationConfig>]>([
+    ['alone', {}],
+    ['before a top-level skip throws', { skip: ['x'] } as Partial<FederationConfig>],
+  ])('throws for a Promise as shared, %s', (_, extra) => {
+    const builder = fromPackageJson('package.json');
+    const shared = (builder.get as () => Promise<unknown>)();
+
+    expect(() =>
+      withNativeFederation({ ...extra, shared: shared as unknown as FederationConfig['shared'] })
+    ).toThrow(
+      "'shared' is a Promise, such as what fromPackageJson(...).get() returns. Leave .get() out; " +
+        'core calls it with the workspace root.'
+    );
+  });
+
   it('passes plain shared data on as written', () => {
     const shared = { packages: { get: { singleton: true } } };
 
