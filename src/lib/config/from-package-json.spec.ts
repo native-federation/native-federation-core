@@ -174,8 +174,9 @@ describe('what fromPackageJson() throws', () => {
     ['a cfg first', () => untyped({})],
   ])('throws for %s, naming the v5 form', (_, run) => {
     expect(run).toThrow(
-      "fromPackageJson(cfg) was removed in v5. Use fromPackageJson('package.json', cfg). " +
-        `See ${MIGRATION_GUIDE}#shared.`
+      "fromPackageJson(cfg, projectPath?) was removed in v5. Use fromPackageJson('package.json', " +
+        "cfg), naming the file relative to the workspace root (a projectPath 'apps/x' is " +
+        `'apps/x/package.json'). See ${MIGRATION_GUIDE}#shared.`
     );
   });
 

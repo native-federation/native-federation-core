@@ -59,7 +59,12 @@ export function fromPackageJsonCore(
   base: BaseConfig = DEFAULT_BASE
 ): PackageJsonDependenciesBuilder {
   if (typeof from !== 'string' && !Array.isArray(from)) {
-    throw removedInV5('fromPackageJson(cfg)', "fromPackageJson('package.json', cfg)", 'shared');
+    throw removedInV5(
+      'fromPackageJson(cfg, projectPath?)',
+      "fromPackageJson('package.json', cfg), naming the file relative to the workspace root (a " +
+        "projectPath 'apps/x' is 'apps/x/package.json')",
+      'shared'
+    );
   }
   const files = [from].flat();
   if (files.length === 0) {
