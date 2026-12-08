@@ -11,8 +11,9 @@
   replay its calls and return the object, with the declared range written into `requiredVersion`.
   A builder, what its `get()` returns and the same object written by hand take one path through
   normalize. `shared` itself is a plain object or an object with a `get` function; anything else
-  throws: a Promise (what a `get()` called in the config returns) naming `.get()` as the cause, an
-  array, a primitive or a class instance naming both forms. A package map directly in `shared`, a
+  throws: a Promise (what a `get()` called in the config returns) naming `.get()` as the cause, as
+  soon as the config loads, and an array, a primitive or a class instance naming both forms. A
+  `get()` that resolves to anything but a plain object throws too. A package map directly in `shared`, a
   builder nested in `packages` and a `packages` value that is not a plain object throw too, before
   any package is looked up. `fromPackageJson(cfg)`
   without a file, `shareAll()`, `share()`, `.filter()`, a `packageInfo` field, an
@@ -73,7 +74,8 @@
   at; its entry points share it. Every later reader (versions, the entry file, the import scan,
   the linked-dep watch set and the cache key) reads that file. A key that is not installed
   throws, imported or not (D54): leave a declared one out with `.skip`, or make one the host
-  provides an external.
+  provides an external. Normalize drops the keys externals cover before it looks any up, with
+  the externals-win warning, so such a package need not be installed.
 - A shared package is published as one unit, not entry point by entry point: one `shared` record
   in `remoteEntry.json` (`$version: 'v5'`), with each entry point's file under `entries`. Shared
   mappings are published the same way. The record lists in `chunks` every chunk its entry points
