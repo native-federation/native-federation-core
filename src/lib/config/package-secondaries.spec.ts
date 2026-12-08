@@ -127,21 +127,34 @@ describe('listSecondaries', () => {
     expect(list(angularCommon(), { include: ['*'] })).toEqual(['.', 'http', 'testing', 'upgrade']);
   });
 
-  // INTENDED_DIFFS.D52: today a pattern globs the wildcard exports it reaches, without glob: true.
-  // 'locales/*' does not start with 'locales/global/', so that export is not listed.
-  it('include: a pattern under a wildcard export lists its files, sorted', () => {
+  // INTENDED_DIFFS.D52: 4.x and earlier v5 prereleases listed the locales here without glob: true.
+  it('include: a pattern lists nothing, so a wildcard export stays unlisted without glob', () => {
     expect(list(angularCommon(), { include: ['locales/*'] })).toEqual([
       '.',
       'http',
       'testing',
       'upgrade',
+    ]);
+  });
+
+  // The include does not narrow what glob lists; it marks what matches as published unreached.
+  it('include: with glob: true, a pattern matches the files glob lists', () => {
+    const verbose = vi.spyOn(logger, 'verbose').mockImplementation(() => undefined);
+
+    expect(list(angularCommon(), { glob: true, include: ['locales/*'] })).toEqual([
+      '.',
+      'http',
+      'testing',
+      'upgrade',
+      'locales/global/de',
       'locales/de',
       'locales/extra/en-GB',
       'locales/fr',
     ]);
+    expect(verbose).not.toHaveBeenCalled();
   });
 
-  it("include: a pattern reaches a wildcard export only through the export's prefix", () => {
+  it('include: a pattern that only a wildcard export could match lists nothing', () => {
     expect(list(angularCommon(), { include: ['loc*'] })).toEqual([
       '.',
       'http',

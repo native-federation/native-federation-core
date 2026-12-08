@@ -87,17 +87,9 @@ export function listSecondaries(
       listed.add(pattern);
       continue;
     }
-    const literal = pattern.slice(0, pattern.indexOf('*'));
-    const matches = [
-      ...listed,
-      ...exports.wildcards
-        .filter(({ key }) => literal.startsWith(key.slice(0, key.indexOf('*'))))
-        .flatMap(wildcard => expand(wildcard, libPath, ctx.io)),
-    ].filter(subpath => matchesWildcard(subpath, pattern));
-    if (matches.length === 0) {
+    if (![...listed].some(subpath => matchesWildcard(subpath, pattern))) {
       logger.verbose(`secondaries.include of '${name}' has '${pattern}', which matches nothing.`);
     }
-    matches.forEach(subpath => listed.add(subpath));
   }
   return [...listed].filter(
     subpath => !policy.exclude.some(pattern => matchesWildcard(subpath, pattern))
