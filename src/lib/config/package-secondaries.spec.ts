@@ -127,6 +127,7 @@ describe('listSecondaries', () => {
     expect(list(angularCommon(), { include: ['*'] })).toEqual(['.', 'http', 'testing', 'upgrade']);
   });
 
+  // INTENDED_DIFFS.D52: today a pattern globs the wildcard exports it reaches, without glob: true.
   // 'locales/*' does not start with 'locales/global/', so that export is not listed.
   it('include: a pattern under a wildcard export lists its files, sorted', () => {
     expect(list(angularCommon(), { include: ['locales/*'] })).toEqual([
