@@ -359,6 +359,21 @@ describe('pruneMappings', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringMatching(subpath));
     });
 
+    // An unshared mapping is not external, so the bundler inlines the subpath and it works.
+    it('stays silent for a subpath of a mapping that is not shared', () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const used: UsedDependencies = {
+        external: new Set(),
+        internal: {},
+        internalKeys: new Map(),
+        mappingImports,
+      };
+
+      run(used, makeConfig({}));
+
+      expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(subpath));
+    });
+
     it('stays silent when a mapping is imported by its exact name', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const used: UsedDependencies = {
