@@ -38,7 +38,7 @@ export function resolveSharedConfig(
   workspaceRoot: string
 ): NormalizedSharedDependenciesConfig {
   const shared = declared.shared;
-  if (!shared) {
+  if (shared === undefined || shared === null) {
     logger.info('Nothing is shared: the config has no shared.');
     return {};
   }
@@ -117,7 +117,28 @@ function listEntryPoints(
 
 const SHARED_KEYS = new Set(['packages', 'custom']);
 
+const kindOf = (value: unknown): string =>
+  Array.isArray(value)
+    ? 'an array'
+    : typeof value === 'object'
+      ? `an instance of ${(value as object).constructor?.name ?? 'a class'}`
+      : `a ${typeof value}`;
+
 function assertSharedShape(shared: SharedDependenciesConfig): void {
+  if (typeof (shared as Partial<PromiseLike<unknown>>).then === 'function') {
+    // Handled here, so the rejection a get() without its context returns is not reported twice.
+    (shared as PromiseLike<unknown>).then(undefined, () => undefined);
+    throw new Error(
+      "'shared' is a Promise, such as what fromPackageJson(...).get() returns. Leave .get() out; " +
+        'core calls it with the workspace root.'
+    );
+  }
+  if (!isPlainObject(shared)) {
+    throw new Error(
+      `'shared' takes { packages, custom } or a builder such as fromPackageJson('package.json'), ` +
+        `and is ${kindOf(shared)}.`
+    );
+  }
   const unknown = Object.keys(shared).filter(key => !SHARED_KEYS.has(key));
   if (unknown.length > 0) {
     const removed = removedInV5(

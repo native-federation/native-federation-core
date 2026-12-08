@@ -10,8 +10,11 @@
   calls `get({ workspaceRoot })` when the build starts, and only then does it read its files,
   replay its calls and return the object, with the declared range written into `requiredVersion`.
   A builder, what its `get()` returns and the same object written by hand take one path through
-  normalize. A package map directly in `shared`, a builder nested in `packages` and a `packages`
-  value that is not a plain object throw, before any package is looked up. `fromPackageJson(cfg)`
+  normalize. `shared` itself is a plain object or an object with a `get` function; anything else
+  throws: a Promise (what a `get()` called in the config returns) naming `.get()` as the cause, an
+  array, a primitive or a class instance naming both forms. A package map directly in `shared`, a
+  builder nested in `packages` and a `packages` value that is not a plain object throw too, before
+  any package is looked up. `fromPackageJson(cfg)`
   without a file, `shareAll()`, `share()`, `.filter()`, a `packageInfo` field, an
   `includeSecondaries` field and a subpath key throw, naming their v5 form and the migration
   guide.

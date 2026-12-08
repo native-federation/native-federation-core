@@ -97,6 +97,37 @@ describe('the shape of shared', () => {
     );
   });
 
+  // What a config passed in place of the object or the builder; read as normalize gets it, after its
+  // get() step, which leaves anything without a `get` function as it is.
+  const resolveAsIs = (io: MemoryIo, shared: unknown) =>
+    resolveSharedConfig(
+      { io, repo: createPackageJsonRepository(io) },
+      { ...withNativeFederation({}), shared: shared as SharedDependenciesConfig },
+      WS
+    );
+
+  it('throws for a Promise, naming .get() as the cause', () => {
+    const io = workspace({ 'package.json': { dependencies: {} } });
+    const pending = helpersFor(io).fromPackageJson('package.json').get({ workspaceRoot: WS });
+
+    expect(() => resolveAsIs(io, pending)).toThrow(
+      "'shared' is a Promise, such as what fromPackageJson(...).get() returns. Leave .get() out; " +
+        'core calls it with the workspace root.'
+    );
+  });
+
+  it.each([
+    ['an array', [], 'an array'],
+    ['a string', 'package.json', 'a string'],
+    ['a number', 1, 'a number'],
+    ['a class instance', new Date(0), 'an instance of Date'],
+  ])('throws for %s, naming both forms it takes', (_, shared, kind) => {
+    expect(() => resolveAsIs(createMemoryIo(), shared)).toThrow(
+      "'shared' takes { packages, custom } or a builder such as fromPackageJson('package.json'), " +
+        `and is ${kind}.`
+    );
+  });
+
   // fromPackageJson() already returns { packages, custom }.
   it('throws for the builder nested in packages, naming shared: fromPackageJson(...)', async () => {
     await expect(

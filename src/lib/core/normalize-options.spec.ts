@@ -29,6 +29,7 @@ import type {
 } from '../domain/core/federation-options.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import type { PackageJsonDependenciesBuilder } from '../domain/config/config-builders.contract.js';
+import type { SharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
 import type {
   ImportEdge,
   ModuleNavigator,
@@ -520,6 +521,20 @@ describe('normalizeFederationOptionsCore', () => {
 
       expect(Object.keys(first)).toEqual(['rxjs']);
       expect(Object.keys(second).sort()).toEqual(['rxjs', 'tslib']);
+    });
+
+    // A wrapper that calls get() itself, without the context, passes a rejected Promise; the build
+    // names the cause, and the rejection is handled (an unhandled one fails this spec).
+    it('throws for the Promise a get() without its context returns', async () => {
+      const io = createMemoryIo()
+        .setFile(path.join(WS, 'federation.config.js'), '')
+        .setFile(path.join(WS, 'package.json'), '{}');
+      const builder = helpersFor(io).fromPackageJson('package.json');
+      const shared = (builder.get as () => Promise<SharedDependenciesConfig>)();
+
+      await expect(
+        sharedOf(io, makeConfig({ shared: shared as unknown as SharedDependenciesConfig }))
+      ).rejects.toThrow("'shared' is a Promise");
     });
 
     it("calls a builder's get() once per normalize, with the root in its on-disk spelling", async () => {

@@ -27,6 +27,6 @@ export const sharedOf = async (
   shared: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig> | undefined,
   workspaceRoot: string
 ): Promise<SharedDependenciesConfig | undefined> =>
-  shared && 'get' in shared && typeof shared.get === 'function'
-    ? shared.get({ workspaceRoot })
+  typeof (shared as Partial<ConfigBuilder<unknown>> | undefined)?.get === 'function'
+    ? (shared as ConfigBuilder<SharedDependenciesConfig>).get({ workspaceRoot })
     : (shared as SharedDependenciesConfig | undefined);
