@@ -647,7 +647,8 @@ describe('normalizeFederationOptionsCore', () => {
     const TWO_ON_ONE = { '@org/ui': 'libs/ui/src/index.ts', '@legacy/ui': 'libs/ui/src/index.ts' };
     const SHARED_FILE_WARNING =
       "Shared mappings '@org/ui' and '@legacy/ui' both point at libs/ui/src/index.ts. A remote " +
-      'that imports both evaluates that file twice. Share one of them and put the other in `skip`.';
+      'that imports both evaluates that file twice. Share one of them and leave the other out ' +
+      'with fromTsConfig(...).skip([...]).';
 
     it.each([
       [false, ['@legacy/ui'], ['@org/ui', '@legacy/ui'], [SHARED_FILE_WARNING]],
@@ -1241,7 +1242,7 @@ describe('adapter externals', () => {
 
       expect(Object.keys(result.shared)).toEqual(['kept']);
       expect(warn).toHaveBeenCalledWith(
-        "'dev-client' is declared in shared but matches the external 'dev-client'; externals win, so it is not built or published. Add it to `skip` to silence this."
+        "'dev-client' is declared in shared but matches the external 'dev-client'; externals win, so it is not built or published. To silence this, leave it out with fromPackageJson(...).skip(['dev-client'])."
       );
     }
   );
@@ -1281,7 +1282,7 @@ describe('adapter externals', () => {
 
       expect(Object.keys(entryPoints(result))).toEqual(['@org/ui/card']);
       expect(warn).toHaveBeenCalledWith(
-        "'@org/ui/button' is declared in sharedMappings but matches the external '@org/ui/button'; externals win, so it is not built or published. Add it to `skip` to silence this."
+        "'@org/ui/button' is declared in sharedMappings but matches the external '@org/ui/button'; externals win, so it is not built or published. To silence this, leave it out with fromTsConfig(...).skip(['@org/ui/button'])."
       );
     }
   );

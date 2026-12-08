@@ -609,7 +609,8 @@ describe('characterisation: config forms', () => {
     expect(mappings).toEqual({ '@org/ui': published, '@legacy/ui': published });
     expect(warnings).toEqual([
       "Shared mappings '@org/ui' and '@legacy/ui' both point at libs/ui/src/index.ts. A remote " +
-        'that imports both evaluates that file twice. Share one of them and put the other in `skip`.',
+        'that imports both evaluates that file twice. Share one of them and leave the other out ' +
+        'with fromTsConfig(...).skip([...]).',
     ]);
   });
 
@@ -1934,7 +1935,7 @@ describe('characterisation: externals', () => {
     );
     expect(Object.keys(shared)).toEqual([]);
     expect(warnings).toContain(
-      "'both' is declared in shared but matches the external 'both'; externals win, so it is not built or published. Add it to `skip` to silence this."
+      "'both' is declared in shared but matches the external 'both'; externals win, so it is not built or published. To silence this, leave it out with fromPackageJson(...).skip(['both'])."
     );
   });
 
@@ -1967,7 +1968,7 @@ describe('characterisation: externals', () => {
       mappings: [],
     });
     expect(warnings).toContain(
-      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. Add it to `skip` to silence this."
+      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. To silence this, leave it out with fromTsConfig(...).skip(['@org/auth'])."
     );
   });
 });

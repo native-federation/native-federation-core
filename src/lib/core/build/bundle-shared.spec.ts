@@ -403,7 +403,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(hit.adapterData).toBeNull();
     });
 
-    // The package bundled fine, so the "add it to 'skip'" hint would send the user the wrong way.
+    // The package bundled fine, so the '.skip()' hint would send the user the wrong way.
     it('does not blame the package when cacheData fails', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
       const adapter = createFakeBuildAdapter({ io: mem });

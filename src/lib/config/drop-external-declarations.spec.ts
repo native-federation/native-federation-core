@@ -19,9 +19,26 @@ describe('dropExternalDeclarations', () => {
 
     expect(Object.keys(flattened(result.shared))).toEqual(['rxjs-extra', 'tslib']);
     expect(warn).toHaveBeenCalledWith(
-      "'rxjs/operators' is declared in shared but matches the external 'rxjs'; externals win, so it is not built or published. Add it to `skip` to silence this."
+      "'rxjs/operators' is declared in shared but matches the external 'rxjs'; externals win, so it is not built or published. To silence this, leave it out with fromPackageJson(...).skip(['rxjs'])."
     );
     expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  // `.skip` takes whole packages, so a subpath alone is excluded instead.
+  it('names an exclude for a subpath the externals cover without its package', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    const result = dropExternalDeclarations(['lib/sub'])({
+      shared: shared('lib', 'lib/sub'),
+      sharedMappings: {},
+    });
+
+    expect(Object.keys(flattened(result.shared))).toEqual(['lib']);
+    expect(warn.mock.calls).toEqual([
+      [
+        "'lib/sub' is declared in shared but matches the external 'lib/sub'; externals win, so it is not built or published. To silence this, exclude it with fromPackageJson(...).patch(['lib'], { secondaries: { exclude: ['sub'] } }).",
+      ],
+    ]);
   });
 
   it('drops a mapping a wildcard external matches, wildcard keys included', () => {
@@ -38,7 +55,7 @@ describe('dropExternalDeclarations', () => {
 
     expect(result.sharedMappings).toEqual({ '@other/ui': '/ws/libs/other/index.ts' });
     expect(warn).toHaveBeenCalledWith(
-      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. Add it to `skip` to silence this."
+      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. To silence this, leave it out with fromTsConfig(...).skip(['@org/auth'])."
     );
   });
 

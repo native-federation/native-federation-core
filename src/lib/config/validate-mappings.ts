@@ -112,7 +112,8 @@ export function warnSharedEntryPoints(
     logger.warn(
       `Shared mappings ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} ${all} ` +
         `point at ${toPosix(path.relative(workspaceRoot, entryPoint))}. A remote that imports ` +
-        `${imports} evaluates that file ${twice}. Share one of them and put the ${other} in \`skip\`.`
+        `${imports} evaluates that file ${twice}. Share one of them and leave the ${other} out ` +
+        'with fromTsConfig(...).skip([...]).'
     );
   }
 }

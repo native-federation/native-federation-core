@@ -32,7 +32,7 @@ export function getPackageInfo(
 
   logger.warn('No meta data found for shared lib ' + packageName);
   logger.warn(
-    "If you don't need this package, skip it in your federation.config.js or consider moving it into devDependencies in your package.json"
+    "If you don't need this package, leave it out with fromPackageJson(...).skip([...]) or move it into devDependencies in your package.json"
   );
   return null;
 }

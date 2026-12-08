@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import {
-  getPackageInfo,
-  findDepPackageJson,
-  installedVersions,
-} from './package-info.js';
+import { getPackageInfo, findDepPackageJson, installedVersions } from './package-info.js';
 import { createPackageJsonRepository } from '../io/package-json-repository.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { createMemoryIo } from '../io/__test-helpers__/memory-io.js';
@@ -56,7 +52,7 @@ describe('package-info facade (with injected repository)', () => {
     expect(getPackageInfo('react', own(empty, 'react'), empty, 'browser')).toBeNull();
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('No meta data found'));
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('federation.config.js'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('fromPackageJson(...).skip([...])'));
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('into devDependencies'));
     warn.mockRestore();
   });
