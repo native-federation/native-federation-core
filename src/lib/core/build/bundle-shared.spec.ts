@@ -1962,6 +1962,7 @@ describe('bundleSharedCore error notice', () => {
     );
 
     expect(output).toContain('Node.js package');
+    expect(output).toContain('leave it out with fromPackageJson(...).skip([...])');
     expect(output).not.toContain('Entry points of');
   });
 });

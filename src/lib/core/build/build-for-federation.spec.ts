@@ -149,6 +149,14 @@ describe('buildForFederation — dense shared records', () => {
     expect(info.shared.every(s => 'entries' in s && !('outFileName' in s))).toBe(true);
   });
 
+  it("names each builder's .skip() in the build-start notice", async () => {
+    const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
+    await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);
+
+    expect(notice).toHaveBeenCalledWith(expect.stringContaining("each builder's .skip([...])"));
+    notice.mockRestore();
+  });
+
   it('feeds the import map the flat cache', async () => {
     await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);
     const arg = vi.mocked(writeImportMapCore).mock.calls[0]![1];
