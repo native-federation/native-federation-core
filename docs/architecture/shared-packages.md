@@ -17,7 +17,7 @@
   `prune` optional, plus the package config fields. It is never looked up in `node_modules`, starts from the defaults table and publishes `~`
   on its `version`, floored. Any other field, `secondaries` and `packageJson` included, throws.
   `.custom(map)` adds entries; a later call wins per name. A key equal to or under a package the
-  calls and the top-level `skip` left throws, since one specifier would be published twice; a name
+  calls left throws, since one specifier would be published twice; a name
   they removed, a runtime package included, is fine.
 - `packageJson` on an `.override` or a hand-written key places that package outside
   `node_modules` (vendored, a prebuilt checkout): it is resolved from the workspace root, must
@@ -44,9 +44,10 @@
   `@softarc/native-federation-orchestrator`, `@softarc/native-federation-runtime`,
   `vanilla-native-federation`): they load before the import map. An `.override` adds one back
   without a word. Core has no other skip list; the walk leaves out what nothing imports.
-- `.skip()` and the top-level `skip` take package names; a RegExp or a function throws, naming the
-  migration guide. A package the top-level `skip` names is dropped before its entry points are
-  listed, its record and secondaries included, so its `include` is not checked.
+- `.skip()` takes package names; a RegExp or a function throws, naming the migration guide. A
+  top-level `skip`, `[]` included, throws in `withNativeFederation`, naming each builder's
+  `.skip()` (D46): the builder that declares a package is the one that leaves it out, and an entry
+  point is left out with `secondaries.exclude`.
 - A name in `.only`, `.patch` or `.override`, and a hand-written key, must match a dependency of a
   source `package.json` (the `projectPath` folders; the workspace root for a hand-written map), or
   normalize throws. `.skip` is never checked: removing what is absent is what it asks for.
@@ -193,6 +194,10 @@
   guess which packages an app never loads, one entry (`'tslib/'`) never matched, and a user could
   not undo it. The walk leaves out what nothing imports; only the runtime packages, which must load
   before the import map, stay out by default.
+- A top-level `skip` (4.x): one list of names, applied to both builders' output by key, so it
+  dropped a shared entry point beside `secondaries.exclude` and had to be applied again to mappings
+  after each wildcard expansion. Each builder's `.skip()` removes whole packages; `secondaries`
+  covers entry points.
 - `packageInfo` on a shared key (4.x): it pointed a dependency at a file but kept its package's
   name, version lookup and secondaries, so a reached one was never walked and a vendored package
   lost its `exports`. A bare file is a `custom` entry; a package outside `node_modules` keeps its
@@ -263,7 +268,7 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
 `src/lib/core/output/validate-bare-imports.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D7, D12, D13, D18, D21, D24,
-D27, D39, D41, D42, D43, D44, D45, D47, D48)
+D27, D39, D41, D42, D43, D44, D45, D46, D47, D48)
 Issues: core#104, core#120, core#169, core#233, core#234
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
@@ -278,7 +283,9 @@ adapter's `packageJson` folder (D43) → 5.0 `shared` is plain data read at buil
 `package.json` per package recorded in normalize, several folders in one `fromPackageJson()` call. Selection: `.only` calls unioned,
 an override bypassed every filter and skip, a patch on an overridden package was ignored, and a
 default skip list with RegExp and function entries dropped build and type packages (D5, D6, D13,
-D44) → 5.0 the calls apply in the order written; only the runtime packages are left out. Names: an
+D44) → 5.0 the calls apply in the order written; only the runtime packages are left out. A
+top-level `skip` dropped matching shared keys, entry points and mappings (D46) → 5.0 it throws;
+each builder's `.skip()` leaves a package out. Names: an
 unknown `.only` name was silent and an unknown `.patch` name warned, a hand-written key outside
 `dependencies` was shared as written, a raw literal defaulted to `singleton`/`strictVersion`
 `false`, and a missing `shared` shared every dependency (D2, D3, D18, D45) → 5.0 one name check,

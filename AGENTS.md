@@ -146,10 +146,8 @@ export default withNativeFederation({
     './Component': './src/Component.ts',
   },
 
-  // Share the package.json dependencies; read when the build starts
-  shared: fromPackageJson({ singleton: true, strictVersion: true }),
-
-  skip: ['some-lib'], // Skip sharing certain libs
+  // Share the package.json dependencies but some-lib; read when the build starts
+  shared: fromPackageJson({ singleton: true, strictVersion: true }).skip(['some-lib']),
 
   externals: ['host-sdk'], // Left as a bare import but never published; something else provides it
 
