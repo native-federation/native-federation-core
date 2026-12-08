@@ -641,6 +641,31 @@ describe('characterisation: config forms', () => {
     expect(outcome).toMatchObject({ throws: "Could not resolve 'ghost' from <ws>." });
   });
 
+  // Externals win (D41): the external keys are dropped before any package is looked up, so the
+  // host's package need not be installed.
+  intended(
+    'D54',
+    'a declared package an external covers builds uninstalled, with a warning',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: { ...app({ a: '^1.0.0', 'host-sdk': '^1.0.0' }), ...installed('a', '1.0.0') },
+          config: exposing(h => h.fromPackageJson('package.json', AUTO), {
+            externals: ['host-sdk'],
+          }),
+          scan: mainImports('a', 'host-sdk'),
+        })
+      );
+
+      expect(Object.keys(projection.shared)).toEqual(['a']);
+      expect(projection.warnings).toEqual([
+        "'host-sdk' is declared in shared but matches the external 'host-sdk'; externals win, so " +
+          "it is not built or published. To silence this, leave 'host-sdk' out of shared, e.g. " +
+          "with fromPackageJson(...).skip(['host-sdk']).",
+      ]);
+    }
+  );
+
   intended('D54', 'a hand-written key that is not installed throws', async () => {
     const outcome = await characterise({
       files: { ...app({ ghost: '^1.0.0' }) },

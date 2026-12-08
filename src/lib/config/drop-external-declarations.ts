@@ -5,11 +5,15 @@ import { subpathOf } from '../utils/normalize.js';
 
 type Declarations = Pick<UnresolvedFederationConfig, 'shared' | 'sharedMappings'>;
 
+export interface ExternalsDropper {
+  <T extends Declarations>(config: T): T;
+  // The declared `shared.packages`, before any package is looked up.
+  packages<C>(packages: Record<string, C>): Record<string, C>;
+}
+
 // Externals win over a declaration (see docs/architecture/externals.md). Applied again after
 // wildcard mappings expand, so the returned function warns once per name across calls.
-export function dropExternalDeclarations(
-  externals: readonly string[]
-): <T extends Declarations>(config: T) => T {
+export function dropExternalDeclarations(externals: readonly string[]): ExternalsDropper {
   const warned = new Set<string>();
   const isKept = (name: string, field: string, leaveOut: string): boolean => {
     const external = externals.find(pattern => matchesName(name, pattern));
@@ -32,7 +36,7 @@ export function dropExternalDeclarations(
     }
     return `exclude it with secondaries: { exclude: ['${subpathOf(key)}'] } on '${name}'`;
   };
-  return config => ({
+  const drop = <T extends Declarations>(config: T): T => ({
     ...config,
     shared: Object.fromEntries(
       Object.entries(config.shared).flatMap(([name, pkg]) => {
@@ -49,5 +53,13 @@ export function dropExternalDeclarations(
         isKept(name, 'sharedMappings', `leave it out with fromTsConfig(...).skip(['${name}'])`)
       )
     ),
+  });
+  return Object.assign(drop, {
+    packages: <C>(packages: Record<string, C>) =>
+      Object.fromEntries(
+        Object.entries(packages).filter(([name]) =>
+          isKept(name, 'shared', leaveOutShared(name, name, false))
+        )
+      ),
   });
 }

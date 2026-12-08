@@ -101,4 +101,20 @@ describe('dropExternalDeclarations', () => {
 
     expect(warn).toHaveBeenCalledTimes(1);
   });
+
+  // Normalize drops the declared packages before it looks any up, then the normalized config.
+  it('drops a declared package before the lookup, warning once across both steps', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const drop = dropExternalDeclarations(['@host/*']);
+
+    expect(drop.packages({ '@host/sdk': {}, rxjs: {} })).toEqual({ rxjs: {} });
+    drop({ shared: shared('@host/sdk'), sharedMappings: {} });
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      "'@host/sdk' is declared in shared but matches the external '@host/*'; externals win, so " +
+        "it is not built or published. To silence this, leave '@host/sdk' out of shared, e.g. " +
+        "with fromPackageJson(...).skip(['@host/sdk'])."
+    );
+  });
 });

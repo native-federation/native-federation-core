@@ -35,7 +35,8 @@ type SharedFields = Pick<DeclaredFederationConfig, 'chunks' | 'platform'> & {
 export function resolveSharedConfig(
   deps: ResolveSharedDeps,
   declared: SharedFields,
-  workspaceRoot: string
+  workspaceRoot: string,
+  withoutExternals: (packages: PackagesConfig) => PackagesConfig = packages => packages
 ): NormalizedSharedDependenciesConfig {
   const shared = declared.shared;
   if (shared === undefined || shared === null) {
@@ -44,7 +45,12 @@ export function resolveSharedConfig(
   }
   assertSharedShape(shared);
 
-  const { record, packageJsonOf } = readPackages(deps, shared.packages ?? {}, workspaceRoot);
+  // Before the lookup, so a declared package the host provides need not be installed.
+  const { record, packageJsonOf } = readPackages(
+    deps,
+    withoutExternals(shared.packages ?? {}),
+    workspaceRoot
+  );
   const listed = listEntryPoints(
     deps,
     { roots: record, packageJsonOf },

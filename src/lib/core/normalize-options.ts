@@ -45,7 +45,10 @@ import type {
 } from '../domain/config/dependency-config.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
-import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
+import {
+  dropExternalDeclarations,
+  type ExternalsDropper,
+} from '../config/drop-external-declarations.js';
 import { resolveSharedConfig } from '../config/resolve-shared.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
@@ -90,18 +93,21 @@ export async function normalizeFederationOptionsCore(
   const { declared: loaded, cacheFolder } = await loadDeclaredConfig(deps, paths);
   const declared = await fromBuilders(loaded, { workspaceRoot: paths.workspaceRoot });
   const providers = createProviderOpener(deps.io, options, paths, declared);
-  const shared = selectShared(deps, declared, paths);
+  // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
+  const externals = [...new Set([...declared.externals, ...(adapter?.externals ?? [])])];
+  // One dropper, so a name warns once whichever step drops it.
+  const withoutExternals = dropExternalDeclarations(externals);
+  const shared = selectShared(deps, declared, paths, withoutExternals);
   const selected = await selectMappings(deps.io, declared, shared, providers);
   const normalizedOptions = createNormalizedOptions(deps.io, options, paths, selected, cacheFolder);
 
-  // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
-  const externals = [...new Set([...selected.externals, ...(adapter?.externals ?? [])])];
   const config = await pruneToReached(
     deps,
     options,
     paths,
     selected,
     externals,
+    withoutExternals,
     providers,
     normalizedOptions.federationCache
   );
@@ -207,9 +213,10 @@ function createProviderOpener(
 function selectShared(
   deps: NormalizeDeps,
   declared: ReadFederationConfig,
-  { workspaceRoot }: RunPaths
+  { workspaceRoot }: RunPaths,
+  withoutExternals: ExternalsDropper
 ): NormalizedSharedDependenciesConfig {
-  return resolveSharedConfig(deps, declared, workspaceRoot);
+  return resolveSharedConfig(deps, declared, workspaceRoot, withoutExternals.packages);
 }
 
 async function selectMappings(
@@ -259,11 +266,11 @@ async function pruneToReached(
   { workspaceRoot }: RunPaths,
   selected: UnresolvedFederationConfig,
   externals: string[],
+  withoutExternals: ExternalsDropper,
   { openNavigator }: ProviderOpener,
   federationCache: FederationCache
 ): Promise<UnresolvedFederationConfig> {
   resolveEntryPoints(deps.io, workspaceRoot, options.entryPoints ?? []);
-  const withoutExternals = dropExternalDeclarations(externals);
   let config = withoutExternals(selected);
   const nothingShared =
     Object.keys(config.shared).length === 0 && Object.keys(config.sharedMappings).length === 0;
