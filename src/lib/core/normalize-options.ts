@@ -49,7 +49,11 @@ import {
   dropExternalDeclarations,
   type ExternalsDropper,
 } from '../config/drop-external-declarations.js';
-import { resolveSharedConfig } from '../config/resolve-shared.js';
+import {
+  assertBuiltShape,
+  assertNotPending,
+  resolveSharedConfig,
+} from '../config/resolve-shared.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
 
@@ -153,6 +157,7 @@ async function loadDeclaredConfig(
       `${fullConfigPath} has no default export; export the withNativeFederation() result as default`
     );
   }
+  assertNotPending(declared.shared);
   assertDeclaredByThisCore(fullConfigPath, declared);
 
   if (!declared.name) throw new Error(`Set \`name\` in ${fullConfigPath}`);
@@ -180,7 +185,9 @@ async function fromBuilders(
 ): Promise<ReadFederationConfig> {
   const shared = declared.shared as Partial<ConfigBuilder<SharedDependenciesConfig>> | undefined;
   if (typeof shared?.get !== 'function') return declared as ReadFederationConfig;
-  return { ...declared, shared: await shared.get(context) };
+  const value = await shared.get(context);
+  assertBuiltShape(value);
+  return { ...declared, shared: value };
 }
 
 interface ProviderOpener {

@@ -537,6 +537,35 @@ describe('normalizeFederationOptionsCore', () => {
       ).rejects.toThrow("'shared' is a Promise");
     });
 
+    // The Promise is checked first, so a config that fails another check still has its rejection
+    // handled (an unhandled one fails this spec).
+    it('throws for the Promise before any other check of the config', async () => {
+      const io = createMemoryIo()
+        .setFile(path.join(WS, 'federation.config.js'), '')
+        .setFile(path.join(WS, 'package.json'), '{}');
+      const builder = helpersFor(io).fromPackageJson('package.json');
+      const shared = (builder.get as () => Promise<SharedDependenciesConfig>)();
+
+      await expect(
+        sharedOf(
+          io,
+          makeConfig({ name: '', shared: shared as unknown as SharedDependenciesConfig })
+        )
+      ).rejects.toThrow("'shared' is a Promise");
+    });
+
+    // Anything with a `get` function is taken for a builder; what it resolves to must be the object.
+    it("throws for a get() that does not resolve to the object, such as a Map's", async () => {
+      const io = createMemoryIo().setFile(path.join(WS, 'federation.config.js'), '');
+
+      await expect(
+        sharedOf(io, makeConfig({ shared: new Map() as unknown as SharedDependenciesConfig }))
+      ).rejects.toThrow(
+        "'shared' has a get() that resolved to undefined; 'shared' takes { packages, custom } or " +
+          "a builder such as fromPackageJson('package.json')."
+      );
+    });
+
     it("calls a builder's get() once per normalize, with the root in its on-disk spelling", async () => {
       const misCased = path.resolve('/WS');
       const io = createMemoryIo()

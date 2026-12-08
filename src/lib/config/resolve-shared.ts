@@ -126,19 +126,34 @@ const SHARED_KEYS = new Set(['packages', 'custom']);
 const kindOf = (value: unknown): string =>
   Array.isArray(value)
     ? 'an array'
-    : typeof value === 'object'
-      ? `an instance of ${(value as object).constructor?.name ?? 'a class'}`
-      : `a ${typeof value}`;
+    : value === null || value === undefined
+      ? String(value)
+      : typeof value === 'object'
+        ? `an instance of ${(value as object).constructor?.name ?? 'a class'}`
+        : `a ${typeof value}`;
+
+// Checked as soon as the config loads, before any other check can throw: a Promise is what a
+// get() called in the config returns, and handling it here keeps its rejection from being reported
+// as unhandled.
+export function assertNotPending(shared: unknown): void {
+  if (typeof (shared as Partial<PromiseLike<unknown>> | undefined)?.then !== 'function') return;
+  (shared as PromiseLike<unknown>).then(undefined, () => undefined);
+  throw new Error(
+    "'shared' is a Promise, such as what fromPackageJson(...).get() returns. Leave .get() out; " +
+      'core calls it with the workspace root.'
+  );
+}
+
+// What a builder's get() resolved to; anything with a `get` function counts as a builder.
+export function assertBuiltShape(value: unknown): asserts value is SharedDependenciesConfig {
+  if (isPlainObject(value)) return;
+  throw new Error(
+    `'shared' has a get() that resolved to ${kindOf(value)}; 'shared' takes { packages, custom } ` +
+      "or a builder such as fromPackageJson('package.json')."
+  );
+}
 
 function assertSharedShape(shared: SharedDependenciesConfig): void {
-  if (typeof (shared as Partial<PromiseLike<unknown>>).then === 'function') {
-    // Handled here, so the rejection a get() without its context returns is not reported twice.
-    (shared as PromiseLike<unknown>).then(undefined, () => undefined);
-    throw new Error(
-      "'shared' is a Promise, such as what fromPackageJson(...).get() returns. Leave .get() out; " +
-        'core calls it with the workspace root.'
-    );
-  }
   if (!isPlainObject(shared)) {
     throw new Error(
       `'shared' takes { packages, custom } or a builder such as fromPackageJson('package.json'), ` +
