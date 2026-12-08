@@ -5,6 +5,7 @@ import type {
   FederationConfig,
   NormalizedSharedMappingConfigs,
   SharedMappingConfigs,
+  SharedMappingEntry,
 } from '../domain/config/federation-config.contract.js';
 import { removedInV5 } from './migration-guide.js';
 import { normalizeMappingConfig } from './mapping-utils.js';
@@ -12,7 +13,7 @@ import {
   assertMappingPackagePrefixes,
   assertNoConfigUnderMappingPackage,
 } from './validate-mappings.js';
-import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
+import type { WorkspaceMappingsBuilder } from '../domain/config/config-builders.contract.js';
 import { CHUNK_FILE_PREFIX, CHUNK_PREFIX } from '../domain/core/chunk.js';
 
 // Bumped by every change to the declared config's shape; normalize reads only this one.
@@ -36,8 +37,8 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
     prefixes
   );
 
-  // Data only: normalize reads the package.json files when the build starts.
-  const shared = fromBuilder(config.shared);
+  // Kept as written: normalize calls a builder's get() when the build starts.
+  const shared = config.shared;
 
   const normalized: DeclaredFederationConfig = {
     $version: DECLARED_CONFIG_VERSION,
@@ -68,11 +69,11 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
   return normalized;
 }
 
-// `shared` and `sharedMappings` hold data, never a function named `get`.
-function fromBuilder<T>(value: T | ConfigBuilder<T> | undefined): T | undefined {
-  return typeof (value as ConfigBuilder<T> | undefined)?.get === 'function'
-    ? (value as ConfigBuilder<T>).get()
-    : (value as T | undefined);
+// `sharedMappings` holds data, never a function named `get`.
+function fromBuilder(value: FederationConfig['sharedMappings']): SharedMappingEntry[] | undefined {
+  return typeof (value as Partial<WorkspaceMappingsBuilder> | undefined)?.get === 'function'
+    ? (value as WorkspaceMappingsBuilder).get()
+    : (value as SharedMappingEntry[] | undefined);
 }
 
 function normalizeExposes(exposes: FederationConfig['exposes']): Record<string, ExposeEntry> {

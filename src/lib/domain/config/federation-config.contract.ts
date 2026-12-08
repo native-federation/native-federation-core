@@ -5,7 +5,7 @@ import type {
   NormalizedSharedDependenciesConfig,
   SharedDependenciesConfig,
 } from './dependency-config.contract.js';
-import type { ConfigBuilder } from './config-builders.contract.js';
+import type { ConfigBuilder, WorkspaceMappingsBuilder } from './config-builders.contract.js';
 import type { ChunkNames } from '../core/chunk.js';
 
 export type ExposeEntry = { file: string; element?: string };
@@ -79,7 +79,7 @@ export interface FederationConfig {
   exposes?: Record<string, string | ExposeEntry>;
   shared?: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig>;
   platform?: 'browser' | 'node';
-  sharedMappings?: Array<SharedMappingEntry> | ConfigBuilder<Array<SharedMappingEntry>>;
+  sharedMappings?: Array<SharedMappingEntry> | Pick<WorkspaceMappingsBuilder, 'get'>;
   chunks?: boolean;
   // How core names chunks: `importPrefix` is the bare name they are imported under, `filePrefix`
   // what their file names start with.
@@ -120,7 +120,8 @@ export interface DeclaredFederationConfig extends Omit<
 > {
   /** The format `withNativeFederation` wrote; normalize reads only its own. */
   $version: string;
-  shared?: SharedDependenciesConfig;
+  // A builder until normalize calls its get().
+  shared?: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig>;
   sharedMappings: SharedMappingSelection;
   sharedMappingsConfig: NormalizedSharedMappingConfigs;
   sharedMappingPackages?: NormalizedSharedMappingPackages;

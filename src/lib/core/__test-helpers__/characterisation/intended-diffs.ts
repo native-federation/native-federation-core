@@ -65,9 +65,6 @@ export const INTENDED_DIFFS = {
   D17: {
     was: 'mapping `requiredVersion` is `~` on the library version, unfloored (mapping-record.ts mappingRequiredVersion)',
   },
-  D18: {
-    was: 'a hand-written `shared` key outside `dependencies` is shared as written',
-  },
   D19: {
     was: "`features.mappingVersion` sets a mapping's `strictVersion` (mapping-utils.ts normalizeMappingConfig)",
   },
@@ -135,7 +132,6 @@ export const INTENDED_DIFFS = {
   },
   D43: {
     was: "a declared package's version and entry were read from the adapter's `packageJson` folder, while the walk opened the install the workspace root sees (bundle-shared.ts, get-used-dependencies.ts findInstalledPackage); each package now has one package.json, resolved in normalize",
-    rows: ['M6'],
   },
   D44: {
     was: 'two `.only` calls union (share-utils.ts shareAllCore, the `filter` list)',

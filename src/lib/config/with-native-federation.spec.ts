@@ -60,16 +60,16 @@ describe('withNativeFederation', () => {
       .filter(([, value]) => typeof value === 'function')
       .map(([name]) => vi.spyOn(nodeIo, name as keyof typeof nodeIo));
 
-    withNativeFederation({ shared: fromPackageJson(), sharedMappings: [] });
+    withNativeFederation({ shared: fromPackageJson('package.json'), sharedMappings: [] });
 
     for (const call of calls) expect(call).not.toHaveBeenCalled();
   });
 
-  // Lets a config pass fromPackageJson(...) / mappingsFromWorkspace(...) without calling .get().
-  it('takes the data of a builder passed as shared', () => {
-    const builder = fromPackageJson({ singleton: true }).only(['react']);
+  // Normalize calls its get() when the build starts, with the workspace root.
+  it('keeps a builder passed as shared', () => {
+    const builder = fromPackageJson('package.json', { singleton: true }).only(['react']);
 
-    expect(withNativeFederation({ shared: builder }).shared).toEqual(builder.get());
+    expect(withNativeFederation({ shared: builder }).shared).toBe(builder);
   });
 
   it('passes plain shared data on as written', () => {

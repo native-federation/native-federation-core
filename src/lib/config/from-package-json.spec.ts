@@ -1,7 +1,28 @@
-import { describe, expect, it } from 'vitest';
-import { fromPackageJson, share, shareAll } from './from-package-json.js';
-import { withNativeFederation } from './with-native-federation.js';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { fromPackageJson, fromPackageJsonCore, share, shareAll } from './from-package-json.js';
+import { PACKAGE_DEFAULTS } from './select-packages.js';
 import { MIGRATION_GUIDE } from './migration-guide.js';
+import { logger } from '../utils/logger.js';
+import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+import type {
+  ConfigBuilder,
+  PackageJsonDependenciesBuilder,
+} from '../domain/config/config-builders.contract.js';
+import type {
+  DependencyConfig,
+  SharedDependenciesConfig,
+} from '../domain/config/dependency-config.contract.js';
+
+afterEach(() => vi.restoreAllMocks());
+
+const WS = path.resolve('/ws');
+const ctx = { workspaceRoot: WS };
+const PACKAGE_JSON = path.join(WS, 'package.json');
+
+type Chain = (builder: PackageJsonDependenciesBuilder) => PackageJsonDependenciesBuilder;
 
 const thrown = (run: () => unknown): string => {
   try {
@@ -12,84 +33,414 @@ const thrown = (run: () => unknown): string => {
   throw new Error('did not throw');
 };
 
-describe('fromPackageJson()', () => {
-  it('records its calls as plain data', () => {
-    const shared = fromPackageJson({ singleton: true }, 'apps/shell')
-      .only(['a'])
-      .skip(['b'])
-      .patch(['c'], { pool: 'p' })
-      .override({ d: { singleton: false } })
-      .get();
+// The root package.json declares these names, each at ^1.0.0.
+function declaring(names: string[], file = 'package.json'): MemoryIo {
+  return createMemoryIo().setFile(
+    path.join(WS, file),
+    JSON.stringify({ dependencies: Object.fromEntries(names.map(name => [name, '^1.0.0'])) })
+  );
+}
 
-    expect(shared).toEqual({
+const ABC = () => declaring(['a', 'b', 'c']);
+
+// The calls over a root package.json declaring `declared`.
+const packagesOf = async (
+  chain: Chain,
+  declared = ['a', 'b', 'c'],
+  base: Omit<DependencyConfig, 'packageJson'> = {}
+) =>
+  (await chain(fromPackageJsonCore(declaring(declared), 'package.json', base)).get(ctx)).packages!;
+
+const keysOf = async (chain: Chain, declared?: string[]) =>
+  Object.keys(await packagesOf(chain, declared));
+
+describe('fromPackageJson(from, base)', () => {
+  it('returns the config object from get(), with the declared range written in', async () => {
+    const shared = await fromPackageJsonCore(ABC(), 'package.json', { singleton: false })
+      .skip(['b'])
+      .patch(['c'], { pool: 'p', secondaries: { include: ['x'] } })
+      .override({ d: { requiredVersion: '^4.0.0', packageJson: 'vendor/d/package.json' } })
+      .get(ctx);
+
+    expect(shared).toStrictEqual({
       packages: {
-        base: { singleton: true },
-        ops: [
-          { kind: 'only', names: ['a'] },
-          { kind: 'skip', names: ['b'] },
-          { kind: 'patch', names: ['c'], cfg: { pool: 'p' } },
-          { kind: 'override', packages: { d: { singleton: false } } },
-        ],
-        projectPaths: ['apps/shell'],
+        a: { ...PACKAGE_DEFAULTS, singleton: false, requiredVersion: '^1.0.0' },
+        c: {
+          ...PACKAGE_DEFAULTS,
+          singleton: false,
+          requiredVersion: '^1.0.0',
+          pool: 'p',
+          secondaries: { include: ['x'] },
+        },
+        d: {
+          ...PACKAGE_DEFAULTS,
+          requiredVersion: '^4.0.0',
+          packageJson: 'vendor/d/package.json',
+        },
       },
       custom: {},
     });
-    expect(JSON.parse(JSON.stringify(shared))).toEqual(shared);
+    expect(JSON.parse(JSON.stringify(shared))).toStrictEqual(shared);
   });
 
   // The rest comes from the defaults table in normalize.
-  it('defaults to packages built per package, read from the workspace root', () => {
-    expect(fromPackageJson().get().packages).toEqual({
-      base: { build: 'package' },
-      ops: [],
-      projectPaths: ['.'],
+  it('builds per package without a base', async () => {
+    const shared = await fromPackageJsonCore(declaring(['a']), 'package.json').get(ctx);
+
+    expect(shared.packages).toStrictEqual({
+      a: { ...PACKAGE_DEFAULTS, build: 'package', requiredVersion: '^1.0.0' },
     });
   });
 
-  it('takes several projectPaths', () => {
-    expect(fromPackageJson({}, ['.', 'libs/a']).get().packages).toMatchObject({
-      projectPaths: ['.', 'libs/a'],
-    });
-  });
+  it('reads several files, the first declaring one winning, and warns on a mismatch', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const io = declaring(['a']).setFile(
+      path.join(WS, 'libs/x/package.json'),
+      JSON.stringify({ dependencies: { a: '~1.2.0', b: '^2.0.0' } })
+    );
 
-  it('throws for an empty projectPath list, which would share nothing', () => {
-    expect(() => fromPackageJson({}, [])).toThrow(
-      'fromPackageJson() got an empty projectPath list'
+    const { packages } = await fromPackageJsonCore(
+      io,
+      ['package.json', 'libs/x/package.json'],
+      {}
+    ).get(ctx);
+
+    expect([packages!['a']?.requiredVersion, packages!['b']?.requiredVersion]).toEqual([
+      '^1.0.0',
+      '^2.0.0',
+    ]);
+    expect(warn).toHaveBeenCalledWith(
+      `'a' is declared as '^1.0.0' in ${PACKAGE_JSON} and as '~1.2.0' in ` +
+        `${path.join(WS, 'libs/x/package.json')}; the first file that declares it wins.`
     );
   });
 
-  it('gives two chains from one base their own calls', () => {
-    const base = fromPackageJson();
-    const only = base.only(['a']);
-    const skip = base.skip(['b']);
+  it('reads a file relative to the workspace root, or an absolute one', async () => {
+    const io = declaring(['a'], 'apps/shell/package.json');
 
-    const ops = (builder: typeof base) =>
-      (builder.get().packages as { ops: Array<{ kind: string }> }).ops.map(op => op.kind);
-    expect([ops(base), ops(only), ops(skip)]).toEqual([[], ['only'], ['skip']]);
+    for (const from of ['apps/shell/package.json', path.join(WS, 'apps/shell/package.json')]) {
+      expect(Object.keys((await fromPackageJsonCore(io, from).get(ctx)).packages!)).toEqual(['a']);
+    }
   });
 
-  // .get() stays optional: withNativeFederation calls it.
-  it('declares the same config as its .get() result', () => {
-    const builder = fromPackageJson().only(['a']).override({ b: {} });
+  it('reads the files again on every get(), so a second build sees an edit', async () => {
+    const io = declaring(['a']);
+    const builder = fromPackageJsonCore(io, 'package.json');
 
-    expect(withNativeFederation({ shared: builder })).toEqual(
-      withNativeFederation({ shared: builder.get() })
+    const before = Object.keys((await builder.get(ctx)).packages!);
+    io.setFile(PACKAGE_JSON, JSON.stringify({ dependencies: { a: '1', b: '1' } }));
+    const after = Object.keys((await builder.get(ctx)).packages!);
+
+    expect([before, after]).toEqual([['a'], ['a', 'b']]);
+  });
+
+  it('gives two chains from one base their own calls', async () => {
+    const base = fromPackageJsonCore(ABC(), 'package.json');
+    const keys = async (builder: PackageJsonDependenciesBuilder) =>
+      Object.keys((await builder.get(ctx)).packages!);
+
+    expect([await keys(base), await keys(base.only(['a'])), await keys(base.skip(['b']))]).toEqual([
+      ['a', 'b', 'c'],
+      ['a'],
+      ['a', 'c'],
+    ]);
+  });
+
+  it('merges .custom calls, the later one winning per name', async () => {
+    const env = { entryPoint: 'env.js', version: '1.0.0' };
+    const shared = await fromPackageJsonCore(ABC(), 'package.json')
+      .custom({ env, flags: env })
+      .custom({ env: { ...env, version: '2.0.0' } })
+      .get(ctx);
+
+    expect(shared.custom).toEqual({ env: { ...env, version: '2.0.0' }, flags: env });
+  });
+
+  it('get() takes the workspace root and resolves to the config object', () => {
+    expectTypeOf<ConfigBuilder<SharedDependenciesConfig>['get']>().toEqualTypeOf<
+      (context: { workspaceRoot: string }) => Promise<SharedDependenciesConfig>
+    >();
+    expectTypeOf(
+      fromPackageJson('package.json').get
+    ).returns.resolves.toEqualTypeOf<SharedDependenciesConfig>();
+  });
+});
+
+describe('what fromPackageJson() throws', () => {
+  const untyped = fromPackageJson as (...args: unknown[]) => unknown;
+
+  it.each<[string, () => unknown]>([
+    ['no file', () => untyped()],
+    ['a cfg first', () => untyped({})],
+  ])('throws for %s, naming the v5 form', (_, run) => {
+    expect(run).toThrow(
+      "fromPackageJson(cfg) was removed in v5. Use fromPackageJson('package.json', cfg). " +
+        `See ${MIGRATION_GUIDE}#shared.`
+    );
+  });
+
+  it('throws for an empty list, which would share nothing', () => {
+    expect(() => fromPackageJson([])).toThrow('fromPackageJson([]) names no package.json');
+  });
+
+  it('throws for packageJson in the base cfg or a .patch, which would place many packages', () => {
+    const io = ABC();
+
+    expect(() =>
+      fromPackageJsonCore(io, 'package.json', { packageJson: 'x' } as DependencyConfig)
+    ).toThrow('The fromPackageJson() cfg sets packageJson');
+    expect(() =>
+      fromPackageJsonCore(io, 'package.json').patch(['a'], {
+        packageJson: 'x',
+      } as DependencyConfig)
+    ).toThrow('.patch() sets packageJson');
+  });
+
+  it('rejects a file that is not there, naming it', async () => {
+    await expect(fromPackageJsonCore(ABC(), 'apps/shel/package.json').get(ctx)).rejects.toThrow(
+      `Could not resolve '${path.join(WS, 'apps/shel/package.json')}'.`
+    );
+  });
+
+  it('rejects a get() without the workspace root, saying core calls it', async () => {
+    const builder = fromPackageJsonCore(ABC(), 'package.json');
+
+    await expect((builder.get as () => Promise<unknown>)()).rejects.toThrow(
+      'fromPackageJson(...).get() takes { workspaceRoot }. In a federation config, leave .get() ' +
+        'out; core calls it.'
+    );
+  });
+});
+
+describe('the calls, in the order written', () => {
+  it('starts from every declared name but the runtime packages', async () => {
+    const runtime = [
+      'es-module-shims',
+      '@softarc/native-federation-orchestrator',
+      '@softarc/native-federation-runtime',
+      'vanilla-native-federation',
+    ];
+
+    expect(await keysOf(builder => builder, ['a', ...runtime, 'b'])).toEqual(['a', 'b']);
+  });
+
+  it('narrows with every .only', async () => {
+    expect(await keysOf(builder => builder.only(['a', 'b']).only(['b', 'c']))).toEqual(['b']);
+  });
+
+  // Names are keys: a name covers itself and what sits under it at a `/`.
+  it('matches a name and the keys under it', async () => {
+    const declared = ['@angular/core', '@angular/common', '@angular-x/y', 'rxjs'];
+
+    expect(await keysOf(builder => builder.only(['@angular']), declared)).toEqual([
+      '@angular/core',
+      '@angular/common',
+    ]);
+    expect(await keysOf(builder => builder.only(['rxjs']), declared)).toEqual(['rxjs']);
+  });
+
+  it('removes with .skip', async () => {
+    expect(await keysOf(builder => builder.skip(['b']))).toEqual(['a', 'c']);
+  });
+
+  it('adds a name with .override, even one an earlier call removed', async () => {
+    expect(await keysOf(builder => builder.skip(['a']).override({ a: {} }))).toEqual([
+      'b',
+      'c',
+      'a',
+    ]);
+  });
+
+  it('removes an overridden name with a later .skip or .only', async () => {
+    expect(await keysOf(builder => builder.override({ a: {} }).skip(['a']))).toEqual(['b', 'c']);
+    expect(await keysOf(builder => builder.override({ a: {} }).only(['b']))).toEqual(['b']);
+  });
+
+  it('re-adds a runtime package with .override', async () => {
+    expect(
+      await keysOf(builder => builder.override({ 'es-module-shims': {} }), ['a', 'es-module-shims'])
+    ).toEqual(['a', 'es-module-shims']);
+  });
+
+  it('merges a .patch into the config the calls before it left', async () => {
+    const packages = await packagesOf(
+      builder => builder.override({ a: { singleton: false } }).patch(['a', 'b'], { pool: 'p' }),
+      ['a', 'b'],
+      { singleton: true }
+    );
+
+    expect(packages).toStrictEqual({
+      b: { ...PACKAGE_DEFAULTS, singleton: true, pool: 'p', requiredVersion: '^1.0.0' },
+      a: { ...PACKAGE_DEFAULTS, singleton: false, pool: 'p', requiredVersion: '^1.0.0' },
+    });
+  });
+
+  it('starts an .override over, dropping what a .patch set before it', async () => {
+    const packages = await packagesOf(builder =>
+      builder.patch(['a'], { pool: 'p' }).override({ a: { singleton: false } })
+    );
+
+    expect(packages['a']).toStrictEqual({
+      ...PACKAGE_DEFAULTS,
+      singleton: false,
+      requiredVersion: '^1.0.0',
+    });
+  });
+
+  it('never lets .only or .patch add a name', async () => {
+    expect(await keysOf(builder => builder.skip(['a']).only(['a', 'b']).patch(['a'], {}))).toEqual([
+      'b',
+    ]);
+  });
+
+  // Only `secondaries` merges deeply; an unset field is left out, so the output survives JSON.
+  it('merges secondaries of two .patch calls, leaving unset fields out', async () => {
+    const packages = await packagesOf(builder =>
+      builder
+        .patch(['a'], { secondaries: { prune: false, exclude: ['x'] } })
+        .patch(['a'], { secondaries: { exclude: ['y'] } })
+    );
+
+    expect(packages['a']!.secondaries).toStrictEqual({ prune: false, exclude: ['x', 'y'] });
+  });
+});
+
+describe('the declared range', () => {
+  it("is what 'auto' stands for", async () => {
+    const packages = await packagesOf(builder =>
+      builder.override({ b: { requiredVersion: 'auto' } })
+    );
+
+    expect([packages['a']!.requiredVersion, packages['b']!.requiredVersion]).toEqual([
+      '^1.0.0',
+      '^1.0.0',
+    ]);
+  });
+
+  it('is the version a { range } applies to, unless one is written', async () => {
+    const packages = await packagesOf(builder =>
+      builder
+        .patch(['a'], { requiredVersion: { range: '~' } })
+        .patch(['b'], { requiredVersion: { range: '~', version: '1.5.0' } })
+        .patch(['c'], { requiredVersion: { range: '~' }, version: '1.6.0' })
+    );
+
+    expect(packages['a']!.requiredVersion).toStrictEqual({ range: '~', version: '^1.0.0' });
+    expect(packages['b']!.requiredVersion).toStrictEqual({ range: '~', version: '1.5.0' });
+    expect(packages['c']!.requiredVersion).toStrictEqual({ range: '~' });
+  });
+
+  it("leaves 'auto' on a placed .override nothing declares", async () => {
+    const packages = await packagesOf(builder =>
+      builder.override({ vendor: { packageJson: 'vendor/package.json' } })
+    );
+
+    expect(packages['vendor']!.requiredVersion).toBe('auto');
+  });
+
+  it('leaves a written range alone', async () => {
+    const packages = await packagesOf(builder =>
+      builder.patch(['a'], { requiredVersion: '~1.2.0' })
+    );
+
+    expect(packages['a']!.requiredVersion).toBe('~1.2.0');
+  });
+});
+
+// Checked against what the package.json files declare, never against the current set.
+describe('the name check', () => {
+  const declared = ['a', 'p', '@angular/core', 'es-module-shims'];
+  const run = (chain: Chain) => packagesOf(chain, declared);
+
+  it.each<[string, Chain]>([
+    ['.only()', builder => builder.only(['a', 'ghost'])],
+    ['.patch()', builder => builder.patch(['ghost-*'], {})],
+    ['.override()', builder => builder.override({ ghost: {} })],
+  ])('rejects a name %s gives that matches no dependency', async (where, chain) => {
+    await expect(run(chain)).rejects.toThrow(
+      `${where} names '${where === '.patch()' ? 'ghost-*' : 'ghost'}', which the dependencies of ` +
+        `${PACKAGE_JSON} do not declare. Add it to those dependencies, or fix the name.`
+    );
+  });
+
+  it('names every unknown name once', async () => {
+    await expect(run(builder => builder.only(['x', 'a', 'y']))).rejects.toThrow(
+      `.only() names 'x', 'y', which the dependencies of ${PACKAGE_JSON} do not declare. Add them`
+    );
+  });
+
+  it('never checks .skip', async () => {
+    await expect(run(builder => builder.skip(['ghost']))).resolves.toBeDefined();
+  });
+
+  it.each<[string, Chain]>([
+    ['a bare scope', builder => builder.only(['@angular'])],
+    ['a runtime package', builder => builder.override({ 'es-module-shims': {} })],
+    [
+      'a name an earlier call removed',
+      builder => builder.skip(['a']).patch(['a'], {}).only(['a', 'p']),
+    ],
+    [
+      'a package a later .override places',
+      builder => builder.patch(['v'], {}).override({ v: { packageJson: 'v/package.json' } }),
+    ],
+  ])('accepts %s', async (_, chain) => {
+    await expect(run(chain)).resolves.toBeDefined();
+  });
+
+  // D58: a `*` is literal text, so it matches no key; `.skip` stays silent.
+  it.each<[string, Chain]>([
+    ['.only()', builder => builder.only(['@angular/*'])],
+    ['.patch()', builder => builder.patch(['@angular/*'], {})],
+  ])('rejects a * name in %s as a typo', async (where, chain) => {
+    await expect(run(chain)).rejects.toThrow(`${where} names '@angular/*', which the dependencies`);
+  });
+
+  it('skips nothing for a * name in .skip', async () => {
+    expect(Object.keys(await run(builder => builder.skip(['@angular/*'])))).toEqual([
+      'a',
+      'p',
+      '@angular/core',
+    ]);
+  });
+
+  it('checks an .override key as a package name', async () => {
+    await expect(run(builder => builder.override({ '@angular': {} }))).rejects.toThrow(
+      ".override() names '@angular'"
+    );
+  });
+
+  // A call names whole packages; an entry point is chosen with the package's secondaries.
+  it.each<[string, (builder: PackageJsonDependenciesBuilder) => unknown, string, string]>([
+    ['.only', builder => builder.only(['p/sub']), 'include', 'sub'],
+    ['.skip', builder => builder.skip(['p/sub']), 'exclude', 'sub'],
+    ['.patch', builder => builder.patch(['p/sub/*'], {}), 'include', 'sub/*'],
+    ['.override', builder => builder.override({ 'p/sub': {} }), 'include', 'sub'],
+  ])('throws at the call for a subpath in %s, naming secondaries', (call, chain, field, sub) => {
+    const message = thrown(() => chain(fromPackageJsonCore(declaring(declared), 'package.json')));
+
+    expect(message).toBe(
+      `A subpath in ${call}() ('p/${sub}') was removed in v5. Use secondaries: ` +
+        `{ ${field}: ['${sub}'] } on 'p'. See ${MIGRATION_GUIDE}#secondaries.`
     );
   });
 });
 
 describe('removed forms', () => {
   it.each([
-    ['shareAll()', () => shareAll({}), 'shared: fromPackageJson(cfg)', '#shared'],
+    ['shareAll()', () => shareAll({}), "shared: fromPackageJson('package.json', cfg)", '#shared'],
     [
       'share()',
       () => share({}),
-      'shared: fromPackageJson(cfg).only([...]).override({...})',
+      "shared: fromPackageJson('package.json', cfg).only([...]).override({...})",
       '#share',
     ],
     [
       'fromPackageJson().filter()',
-      () => (fromPackageJson() as unknown as { filter(p: string[]): unknown }).filter(['a']),
+      () =>
+        (fromPackageJson('package.json') as unknown as { filter(p: string[]): unknown }).filter([
+          'a',
+        ]),
       'fromPackageJson().only([...])',
       '#filter',
     ],
@@ -99,5 +450,29 @@ describe('removed forms', () => {
     expect(message).toContain(`${removed} was removed in v5`);
     expect(message).toContain(`Use ${form}.`);
     expect(message).toContain(`${MIGRATION_GUIDE}${anchor}`);
+  });
+});
+
+// The exported helper reads the real disk through nodeIo.
+describe('fromPackageJson on disk', () => {
+  it('reads a package.json under the workspace root', async () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nf-from-package-json-')));
+    try {
+      fs.mkdirSync(path.join(root, 'apps/shell'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'apps/shell/package.json'),
+        JSON.stringify({ dependencies: { rxjs: '~7.8.0' } })
+      );
+
+      const shared = await fromPackageJson('apps/shell/package.json', {}).get({
+        workspaceRoot: root,
+      });
+
+      expect(shared.packages).toStrictEqual({
+        rxjs: { ...PACKAGE_DEFAULTS, requiredVersion: '~7.8.0' },
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

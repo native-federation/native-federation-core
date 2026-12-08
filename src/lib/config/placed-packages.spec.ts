@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import { resolveSharedConfig } from './resolve-shared.js';
 import { withNativeFederation } from './with-native-federation.js';
-import { fromPackageJson } from './from-package-json.js';
 import { logger } from '../utils/logger.js';
 import { flattened } from './__test-helpers__/shared-packages.js';
+import { helpersFor, sharedOf, type ConfigHelpers } from './__test-helpers__/config-helpers.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
@@ -30,54 +30,61 @@ function workspace(dependencies: Record<string, string> = { a: '^1.0.0' }): Memo
     );
 }
 
-const resolve = (shared: FederationConfig['shared'], io = workspace()) =>
-  flattened(
+const resolve = async (
+  shared: FederationConfig['shared'] | ((h: ConfigHelpers) => FederationConfig['shared']),
+  io = workspace()
+) => {
+  const declared = withNativeFederation({
+    shared: typeof shared === 'function' ? shared(helpersFor(io)) : shared,
+  });
+  return flattened(
     resolveSharedConfig(
       { io, repo: createPackageJsonRepository(io) },
-      withNativeFederation({ shared }),
+      { ...declared, shared: await sharedOf(declared.shared, WS) },
       WS
     )
   );
+};
+
+const placing = (h: ConfigHelpers) =>
+  h.fromPackageJson('package.json').override({ lib: { packageJson: 'vendor/lib/package.json' } });
 
 describe('a package placed with packageJson', () => {
-  it('is shared from its own package.json, with its secondaries', () => {
-    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-    const result = resolve(
-      fromPackageJson().override({ lib: { packageJson: 'vendor/lib/package.json' } })
-    );
+  it('is shared from its own package.json, with its secondaries', async () => {
+    const result = await resolve(placing);
 
     expect(Object.keys(result).sort()).toEqual(['a', 'lib', 'lib/sub']);
     expect(result['lib']).toMatchObject({ packageJson: PLACED, requiredVersion: '~2.3.0' });
     expect(result['lib/sub']).toMatchObject({ packageJson: PLACED });
   });
 
-  it('needs no declaration, as an .override or a hand-written key', () => {
-    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  it('needs no declaration, as an .override or a hand-written key', async () => {
     const placed = { packageJson: 'vendor/lib/package.json' };
 
-    expect(() => resolve(fromPackageJson().override({ lib: placed }))).not.toThrow();
-    expect(resolve({ packages: { lib: placed } })['lib']).toMatchObject({ packageJson: PLACED });
+    await expect(resolve(placing)).resolves.toBeDefined();
+    expect((await resolve({ packages: { lib: placed } }))['lib']).toMatchObject({
+      packageJson: PLACED,
+    });
   });
 
-  // A hand-written key is shared as written (D26, D24) until sharing/05 and (b), so it does not
-  // claim a range taken from its own version.
-  it('as a hand-written key, publishes requiredVersion as written and does not warn', () => {
+  // D26: a hand-written key takes the one version path, so it publishes its own version floored.
+  it('as a hand-written key, publishes its own version floored to ~, without a warning', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    const result = resolve({ packages: { lib: { packageJson: 'vendor/lib/package.json' } } });
+    const result = await resolve({
+      packages: { lib: { packageJson: 'vendor/lib/package.json' } },
+    });
 
-    expect(result['lib']).toMatchObject({ packageJson: PLACED, requiredVersion: 'auto' });
+    expect(result['lib']).toMatchObject({ packageJson: PLACED, requiredVersion: '~2.3.0' });
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('can be named by a later .patch() and .only()', () => {
-    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-    const result = resolve(
-      fromPackageJson()
+  it('can be named by a later .patch() and .only()', async () => {
+    const result = await resolve(h =>
+      h
+        .fromPackageJson('package.json')
         .override({ '@org/a': { packageJson: 'vendor/lib/package.json' } })
-        .patch(['@org/*'], { build: 'pool', pool: 'org' })
+        .patch(['@org'], { build: 'pool', pool: 'org' })
         .only(['@org/a'])
     );
 
@@ -89,41 +96,32 @@ describe('a package placed with packageJson', () => {
   // the copy node_modules holds.
   it.each(['workspace:*', 'catalog:'])(
     'reads the version of a declared %s package from its placed package.json',
-    declaredAs => {
+    async declaredAs => {
       const io = workspace({ lib: declaredAs }).setFile(
         path.join(WS, 'node_modules/lib/package.json'),
         JSON.stringify({ version: '2.0.0' })
       );
 
-      const result = resolve(
-        fromPackageJson().override({ lib: { packageJson: 'vendor/lib/package.json' } }),
-        io
-      );
+      const result = await resolve(placing, io);
 
       expect(result['lib']).toMatchObject({ requiredVersion: '~2.3.0', packageJson: PLACED });
     }
   );
 
-  it('keeps the declared range of a declared package', () => {
-    const result = resolve(
-      fromPackageJson().override({ lib: { packageJson: 'vendor/lib/package.json' } }),
-      workspace({ lib: '^2.0.0' })
-    );
+  it('keeps the declared range of a declared package', async () => {
+    const result = await resolve(placing, workspace({ lib: '^2.0.0' }));
 
     expect(result['lib']).toMatchObject({ requiredVersion: '^2.0.0', packageJson: PLACED });
   });
 
-  it('warns once that no range is set when no dependencies list declares it', () => {
+  // F14-3: the docs state the default; nothing warns.
+  it('takes its own version floored to ~ when nothing declares it, without a warning', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    resolve(fromPackageJson().override({ lib: { packageJson: 'vendor/lib/package.json' } }));
+    const result = await resolve(placing);
 
-    expect(warn).toHaveBeenCalledOnce();
-    expect(warn).toHaveBeenCalledWith(
-      "Shared package 'lib' is placed with packageJson and no dependencies list declares it, so " +
-        'its required version is taken from its own version. Set requiredVersion to choose the ' +
-        'range.'
-    );
+    expect(result['lib']!.requiredVersion).toBe('~2.3.0');
+    expect(warn).not.toHaveBeenCalled();
   });
 
   // `{ range }` applies to the version itself, as it does to a protocol value's installed one.
@@ -131,14 +129,13 @@ describe('a package placed with packageJson', () => {
     ['version', { version: '2.0.0' }, '2.0.0'],
     ['requiredVersion', { requiredVersion: '^2.0.0' }, '^2.0.0'],
     ['requiredVersion.range', { requiredVersion: { range: '^' as const } }, '^2.3.4'],
-  ])('does not warn when %s is set', (_, cfg, requiredVersion) => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-    const result = resolve(
-      fromPackageJson().override({ lib: { packageJson: 'vendor/lib/package.json', ...cfg } })
+  ])('publishes what %s sets', async (_, cfg, requiredVersion) => {
+    const result = await resolve(h =>
+      h
+        .fromPackageJson('package.json')
+        .override({ lib: { packageJson: 'vendor/lib/package.json', ...cfg } })
     );
 
-    expect(warn).not.toHaveBeenCalled();
     expect(result['lib']!.requiredVersion).toBe(requiredVersion);
   });
 
@@ -146,26 +143,29 @@ describe('a package placed with packageJson', () => {
   describe('and then overridden again', () => {
     const placed = { packageJson: 'vendor/lib/package.json' };
 
-    it('is unplaced by a later .override, so an undeclared name fails the name check', () => {
-      expect(() =>
-        resolve(
-          fromPackageJson()
+    it('is unplaced by a later .override, so an undeclared name fails the name check', async () => {
+      await expect(
+        resolve(h =>
+          h
+            .fromPackageJson('package.json')
             .override({ lib: placed })
             .override({ lib: { singleton: false } })
         )
-      ).toThrow(".override() names 'lib', which the dependencies of");
+      ).rejects.toThrow(".override() names 'lib', which the dependencies of");
     });
 
-    it('is shared from node_modules when declared and installed', () => {
+    it('is shared from node_modules when declared and installed', async () => {
       const io = workspace({ lib: '^2.0.0' }).setFile(
         path.join(WS, 'node_modules/lib/package.json'),
         JSON.stringify({ version: '2.0.0' })
       );
 
-      const result = resolve(
-        fromPackageJson()
-          .override({ lib: placed })
-          .override({ lib: { singleton: false } }),
+      const result = await resolve(
+        h =>
+          h
+            .fromPackageJson('package.json')
+            .override({ lib: placed })
+            .override({ lib: { singleton: false } }),
         io
       );
 
@@ -175,11 +175,10 @@ describe('a package placed with packageJson', () => {
       });
     });
 
-    it('keeps the placement the later .override sets', () => {
-      vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-      const result = resolve(
-        fromPackageJson()
+    it('keeps the placement the later .override sets', async () => {
+      const result = await resolve(h =>
+        h
+          .fromPackageJson('package.json')
           .override({ lib: { singleton: false } })
           .override({ lib: placed })
       );
@@ -188,10 +187,14 @@ describe('a package placed with packageJson', () => {
     });
   });
 
-  it('throws when its package.json is not a file, naming the path', () => {
-    expect(() =>
-      resolve(fromPackageJson().override({ lib: { packageJson: 'vendor/gone/package.json' } }))
-    ).toThrow(
+  it('throws when its package.json is not a file, naming the path', async () => {
+    await expect(
+      resolve(h =>
+        h
+          .fromPackageJson('package.json')
+          .override({ lib: { packageJson: 'vendor/gone/package.json' } })
+      )
+    ).rejects.toThrow(
       `Shared package 'lib' sets packageJson 'vendor/gone/package.json', and ` +
         `${path.join(WS, 'vendor/gone/package.json')} is not a file.`
     );
@@ -201,23 +204,18 @@ describe('a package placed with packageJson', () => {
     const io = () =>
       workspace().setFile(PLACED, JSON.stringify({ name: 'lib', exports: { '.': './index.js' } }));
 
-    it('throws when no dependencies list declares it', () => {
-      expect(() =>
-        resolve(
-          fromPackageJson().override({ lib: { packageJson: 'vendor/lib/package.json' } }),
-          io()
-        )
-      ).toThrow(
-        `Shared package 'lib' is placed at ${PLACED}, which has no version, and no dependencies ` +
-          'list declares it. Set its version.'
+    it('throws without a version to take', async () => {
+      await expect(resolve(placing, io())).rejects.toThrow(
+        `Shared package 'lib' resolves to ${PLACED}, which has no version. Set its requiredVersion.`
       );
     });
 
-    it('takes the version it is given', () => {
-      const result = resolve(
-        fromPackageJson().override({
-          lib: { packageJson: 'vendor/lib/package.json', version: '1.0.0' },
-        }),
+    it('takes the version it is given', async () => {
+      const result = await resolve(
+        h =>
+          h.fromPackageJson('package.json').override({
+            lib: { packageJson: 'vendor/lib/package.json', version: '1.0.0' },
+          }),
         io()
       );
 
@@ -228,14 +226,18 @@ describe('a package placed with packageJson', () => {
   it.each([
     [
       '.patch()',
-      () => fromPackageJson().patch(['a'], { packageJson: 'vendor/lib/package.json' } as never),
+      (h: ConfigHelpers) =>
+        h
+          .fromPackageJson('package.json')
+          .patch(['a'], { packageJson: 'vendor/lib/package.json' } as never),
     ],
     [
       'The fromPackageJson() cfg',
-      () => fromPackageJson({ packageJson: 'vendor/lib/package.json' } as never),
+      (h: ConfigHelpers) =>
+        h.fromPackageJson('package.json', { packageJson: 'vendor/lib/package.json' } as never),
     ],
-  ])('throws in %s, which can name many packages', (where, shared) => {
-    expect(() => resolve(shared())).toThrow(
+  ])('throws in %s, which can name many packages', async (where, shared) => {
+    await expect(resolve(shared)).rejects.toThrow(
       `${where} sets packageJson, which places one package: set it in ` +
         '.override({ name: { packageJson } }) or on a shared.packages key.'
     );

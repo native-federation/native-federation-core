@@ -28,6 +28,7 @@ import type {
   NormalizedFederationOptions,
 } from '../domain/core/federation-options.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
+import type { PackageJsonDependenciesBuilder } from '../domain/config/config-builders.contract.js';
 import type {
   ImportEdge,
   ModuleNavigator,
@@ -36,7 +37,7 @@ import type {
 import type { SharedInfo } from '../domain/core/federation-info.contract.js';
 import { addSharedToCache } from './cache/federation-cache.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
-import { fromPackageJson } from '../config/from-package-json.js';
+import { helpersFor } from '../config/__test-helpers__/config-helpers.js';
 import { CHUNK_PREFIX } from '../domain/core/chunk.js';
 import { DECLARED_CONFIG_VERSION, withNativeFederation } from '../config/with-native-federation.js';
 import { mappingEntries } from '../config/mapping-utils.js';
@@ -123,12 +124,20 @@ function withAliases(io: MemoryIo, aliases: Record<string, string>, root = '/ws'
     .setFile(path.join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { paths } }));
 }
 
-// A hand-written `shared` key must be a dependency of the root package.json.
-const declaring = (io: MemoryIo, ...names: string[]): MemoryIo =>
-  io.setFile(
+// The root package.json declares each name, and each is installed: a `shared` key that is not
+// installed throws (D54).
+const declaring = (io: MemoryIo, ...names: string[]): MemoryIo => {
+  for (const name of names) {
+    io.setFile(
+      path.join('/ws/node_modules', name, 'package.json'),
+      JSON.stringify({ name, version: '1.0.0', main: 'index.js' })
+    );
+  }
+  return io.setFile(
     path.join('/ws', 'package.json'),
     JSON.stringify({ dependencies: Object.fromEntries(names.map(name => [name, '^1.0.0'])) })
   );
+};
 
 // A reached package must be installed to be published: an uninstalled one is 'unresolved'.
 const installing = (io: MemoryIo, ...names: string[]): MemoryIo => {
@@ -399,7 +408,7 @@ describe('normalizeFederationOptionsCore', () => {
       ).config.shared;
 
     // core#251: read against cwd, it would read another folder's dependencies.
-    it('reads a relative projectPath against the workspace root', async () => {
+    it('reads a relative file against the workspace root', async () => {
       const io = createMemoryIo()
         .setFile(path.join(WS, 'federation.config.js'), '')
         .setFile(path.join(WS, 'package.json'), '{}')
@@ -408,10 +417,11 @@ describe('normalizeFederationOptionsCore', () => {
           JSON.stringify({ dependencies: { rxjs: '^7.0.0' } })
         );
       installed(io, path.join(WS, 'node_modules/rxjs'), '7.8.1');
+      const { fromPackageJson } = helpersFor(io);
 
       const shared = await sharedOf(
         io,
-        makeConfig({ shared: fromPackageJson(AUTO, 'apps/shell').get() })
+        makeConfig({ shared: fromPackageJson('apps/shell/package.json', AUTO) })
       );
 
       expect(shared['rxjs']).toMatchObject({
@@ -420,7 +430,8 @@ describe('normalizeFederationOptionsCore', () => {
       });
     });
 
-    it('reads an absolute projectPath outside the workspace root', async () => {
+    // D53: the file only says what is declared; every package is looked up from the root.
+    it('reads an absolute file outside the workspace root, looking packages up from the root', async () => {
       const other = path.resolve('/other');
       const io = createMemoryIo()
         .setFile(path.join(WS, 'federation.config.js'), '')
@@ -429,17 +440,22 @@ describe('normalizeFederationOptionsCore', () => {
           JSON.stringify({ dependencies: { rxjs: '~7.5.0' } })
         );
       installed(io, path.join(other, 'node_modules/rxjs'), '7.5.2');
+      installed(io, path.join(WS, 'node_modules/rxjs'), '7.8.1');
+      const { fromPackageJson } = helpersFor(io);
 
-      const shared = await sharedOf(io, makeConfig({ shared: fromPackageJson(AUTO, other).get() }));
+      const shared = await sharedOf(
+        io,
+        makeConfig({ shared: fromPackageJson(path.join(other, 'package.json'), AUTO) })
+      );
 
       expect(shared['rxjs']).toMatchObject({
         requiredVersion: '~7.5.0',
-        packageJson: path.join(other, 'node_modules/rxjs/package.json'),
+        packageJson: path.join(WS, 'node_modules/rxjs/package.json'),
       });
     });
 
-    // Several remotes built in one process: nothing is read while a config evaluates, so nothing
-    // global can carry one build's root into the other.
+    // Several remotes built in one process: nothing is read while a config evaluates, and get()
+    // takes the root it reads against, so nothing global can carry one build's root into the other.
     it('gives two parallel normalizes on different roots their own dependencies', async () => {
       const io = createMemoryIo();
       for (const [root, range] of [
@@ -450,8 +466,9 @@ describe('normalizeFederationOptionsCore', () => {
           path.join(root, 'package.json'),
           JSON.stringify({ dependencies: { rxjs: range } })
         );
+        installed(io, path.join(root, 'node_modules/rxjs'), '1.0.0');
       }
-      const config = makeConfig({ shared: fromPackageJson(AUTO).get() });
+      const config = makeConfig({ shared: helpersFor(io).fromPackageJson('package.json', AUTO) });
 
       const [a, b] = await Promise.all([
         sharedOf(io, config, path.resolve('/a')),
@@ -472,17 +489,19 @@ describe('normalizeFederationOptionsCore', () => {
           path.join(WS, 'package.json'),
           JSON.stringify({ dependencies: { rxjs: '^7.0.0', other: '^1.0.0' } })
         );
-      const config = makeConfig({
-        shared: fromPackageJson(AUTO).only(['rxjs']).patch(['rxjs'], { singleton: false }).get(),
-      });
-      const before = JSON.stringify(config);
+      installed(io, path.join(WS, 'node_modules/rxjs'), '7.8.1');
+      const builder = helpersFor(io)
+        .fromPackageJson('package.json', AUTO)
+        .only(['rxjs'])
+        .patch(['rxjs'], { singleton: false });
+      const config = makeConfig({ shared: builder });
 
       const first = await sharedOf(io, config);
       const second = await sharedOf(io, config);
 
       expect(second).toEqual(first);
       expect(Object.keys(first)).toEqual(['rxjs']);
-      expect(JSON.stringify(config)).toBe(before);
+      expect(config.shared).toBe(builder);
     });
 
     // Watch mode normalizes again after a package.json edit; a cached read would miss it.
@@ -491,7 +510,9 @@ describe('normalizeFederationOptionsCore', () => {
       const io = createMemoryIo()
         .setFile(path.join(WS, 'federation.config.js'), '')
         .setFile(pkg, JSON.stringify({ dependencies: { rxjs: '^7.0.0' } }));
-      const config = makeConfig({ shared: fromPackageJson(AUTO).get() });
+      installed(io, path.join(WS, 'node_modules/rxjs'), '7.8.1');
+      installed(io, path.join(WS, 'node_modules/tslib'), '2.6.0');
+      const config = makeConfig({ shared: helpersFor(io).fromPackageJson('package.json', AUTO) });
 
       const first = await sharedOf(io, config);
       io.setFile(pkg, JSON.stringify({ dependencies: { rxjs: '^7.0.0', tslib: '^2.0.0' } }));
@@ -499,6 +520,66 @@ describe('normalizeFederationOptionsCore', () => {
 
       expect(Object.keys(first)).toEqual(['rxjs']);
       expect(Object.keys(second).sort()).toEqual(['rxjs', 'tslib']);
+    });
+
+    it("calls a builder's get() once per normalize, with the root in its on-disk spelling", async () => {
+      const misCased = path.resolve('/WS');
+      const io = createMemoryIo()
+        .setDiskCase(misCased, WS)
+        .setFile(path.join(WS, 'federation.config.js'), '');
+      const get = vi.fn(async () => ({ packages: {} }));
+
+      await sharedOf(io, makeConfig({ shared: { get } }), misCased);
+
+      expect(get.mock.calls).toEqual([[{ workspaceRoot: WS }]]);
+    });
+
+    // One path through normalize: a builder, what its get() returns, and the same object written
+    // by hand publish the same.
+    describe('a builder and the object it stands for', () => {
+      const io = () => {
+        const memory = createMemoryIo()
+          .setFile(path.join(WS, 'federation.config.js'), '')
+          .setFile(
+            path.join(WS, 'package.json'),
+            JSON.stringify({ dependencies: { rxjs: '~7.5.0', ws: 'workspace:*' } })
+          )
+          .setFile(
+            path.join(WS, 'vendor/lib/package.json'),
+            JSON.stringify({ name: 'lib', version: '2.3.4' })
+          );
+        installed(memory, path.join(WS, 'node_modules/rxjs'), '7.8.1');
+        return memory.setFile(
+          path.join(WS, 'node_modules/ws/package.json'),
+          JSON.stringify({ name: 'ws', version: '0.3.0' })
+        );
+      };
+
+      it.each<
+        [string, (builder: PackageJsonDependenciesBuilder) => PackageJsonDependenciesBuilder]
+      >([
+        ['a protocol value', builder => builder.only(['ws'])],
+        [
+          'a { range }',
+          builder => builder.only(['rxjs']).patch(['rxjs'], { requiredVersion: { range: '^' } }),
+        ],
+        [
+          'a placed .override',
+          builder => builder.only([]).override({ lib: { packageJson: 'vendor/lib/package.json' } }),
+        ],
+      ])('publishes the same for %s', async (_, chain) => {
+        const memory = io();
+        const builder = chain(helpersFor(memory).fromPackageJson('package.json', {}));
+        const written = await builder.get({ workspaceRoot: WS });
+        const literal = { packages: JSON.parse(JSON.stringify(written.packages)), custom: {} };
+
+        const [fromBuilder, fromGet, fromLiteral] = await Promise.all(
+          [builder, written, literal].map(shared => sharedOf(memory, makeConfig({ shared })))
+        );
+
+        expect(fromGet).toEqual(fromBuilder);
+        expect(fromLiteral).toEqual(fromBuilder);
+      });
     });
   });
 
@@ -855,7 +936,9 @@ describe('normalizeFederationOptionsCore', () => {
       {
         io,
         loadConfig: loaderFor(
-          makeConfig({ shared: fromPackageJson({ requiredVersion: '^1.0.0' }).get() })
+          makeConfig({
+            shared: helpersFor(io).fromPackageJson('package.json', { requiredVersion: '^1.0.0' }),
+          })
         ),
       },
       { ...baseOptions, workspaceRoot: MIS_CASED, cacheRoot }

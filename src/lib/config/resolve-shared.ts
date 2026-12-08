@@ -1,4 +1,3 @@
-import * as path from 'path';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import type {
@@ -8,35 +7,18 @@ import type {
   SharedEntryConfig,
   NormalizedSharedDependenciesConfig,
   PackagesConfig,
-  RecordedPackages,
   SharedDependenciesConfig,
 } from '../domain/config/dependency-config.contract.js';
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
 import { quotedList as listed } from '../utils/format-list.js';
-import { readDependencySources } from './dependency-sources.js';
-import {
-  packageJsonResolver,
-  sharePackages,
-  type DependencyLookup,
-  type PackageJsonOf,
-} from './share-utils.js';
-import {
-  assertDeclared,
-  assertWholePackages,
-  placesOrDeclares,
-  PACKAGE_DEFAULTS,
-  withPackageDefaults,
-  selectPackages,
-  type DeclaredDependencies,
-} from './select-packages.js';
-import { findPackageJson } from './project-paths.js';
+import { packageJsonResolver, sharePackages, type PackageJsonOf } from './share-utils.js';
+import { assertWholePackages, PACKAGE_DEFAULTS, withPackageDefaults } from './select-packages.js';
 import { removedInV5 } from './migration-guide.js';
 import { customEntries } from './custom-dependencies.js';
-import { assertNotPlacedMany, placedPackages } from './placed-packages.js';
+import { placedPackages } from './placed-packages.js';
 import { sharedEntries } from './shared-entries.js';
-import { toDiskCaseCore } from '../utils/disk-case.js';
-import { matchesWildcard, toPosix } from '../utils/path-patterns.js';
-import { listSecondaries, normalizeSecondaries } from './package-secondaries.js';
+import { toPosix } from '../utils/path-patterns.js';
+import { isPlainObject, listSecondaries, normalizeSecondaries } from './package-secondaries.js';
 import { logger } from '../utils/logger.js';
 import { normalizePackageName, sharedBundleOf } from '../utils/normalize.js';
 
@@ -45,9 +27,11 @@ interface ResolveSharedDeps {
   repo: PackageJsonRepository;
 }
 
-type SharedFields = Pick<DeclaredFederationConfig, 'shared' | 'chunks' | 'platform'>;
+// `shared` as the builder's get() resolved it.
+type SharedFields = Pick<DeclaredFederationConfig, 'chunks' | 'platform'> & {
+  shared?: SharedDependenciesConfig;
+};
 
-// Read when the build starts: the config only recorded what to read.
 export function resolveSharedConfig(
   deps: ResolveSharedDeps,
   declared: SharedFields,
@@ -60,15 +44,11 @@ export function resolveSharedConfig(
   }
   assertSharedShape(shared);
 
-  const { record, packageJsonOf, configs } = readPackages(
-    deps,
-    shared.packages ?? {},
-    workspaceRoot
-  );
+  const { record, packageJsonOf } = readPackages(deps, shared.packages ?? {}, workspaceRoot);
   const listed = listEntryPoints(
     deps,
     { roots: record, packageJsonOf },
-    secondariesOf(configs),
+    secondariesOf(Object.entries(record)),
     declared.platform
   );
   const packages = listed.map(({ name }) => name);
@@ -97,9 +77,6 @@ const secondariesOf = (configs: Iterable<[string, DependencyConfig]>): Policies 
     [...configs].map(([key, cfg]) => [key, normalizeSecondaries(key, cfg.secondaries)])
   );
 
-const isExcluded = (subpath: string, exclude: readonly string[]) =>
-  exclude.some(pattern => matchesWildcard(subpath, pattern));
-
 const DEFAULT_SECONDARIES: NormalizedSecondaries = { prune: true, include: [], exclude: [] };
 
 // A selected package with the entry points its policy lists, possibly none.
@@ -121,33 +98,21 @@ function listEntryPoints(
   platform: 'browser' | 'node' | undefined
 ): ListedPackage[] {
   return Object.entries(roots).map(([name, cfg]) => {
-    const packageJson = packageJsonOf(name) ?? undefined;
+    const packageJson = packageJsonOf(name)!;
     const { glob: _glob, ...secondaries } = policies[name]!;
-    if (!packageJson) assertNothingIncluded(name, secondaries.include);
-    const subpaths = packageJson
-      ? listSecondaries(name, packageJson, policies[name]!, {
-          io,
-          repo,
-          platform: cfg.platform ?? platform ?? 'browser',
-        })
-      : ['.'].filter(subpath => !isExcluded(subpath, secondaries.exclude));
+    const subpaths = listSecondaries(name, packageJson, policies[name]!, {
+      io,
+      repo,
+      platform: cfg.platform ?? platform ?? 'browser',
+    });
     return {
       name,
       cfg,
-      ...(packageJson && { packageJson }),
+      packageJson,
       entryPoints: subpaths.map(subpath => (subpath === '.' ? name : `${name}/${subpath}`)),
       secondaries,
     };
   });
-}
-
-// An include is an explicit request, so it cannot wait for the walk to reach the package.
-function assertNothingIncluded(name: string, include: readonly string[]): void {
-  if (include.length === 0) return;
-  throw new Error(
-    `secondaries.include of '${name}' names ${listed(include)}, which does not resolve: the ` +
-      `package is not installed. Install it, or remove the include.`
-  );
 }
 
 const SHARED_KEYS = new Set(['packages', 'custom']);
@@ -157,7 +122,7 @@ function assertSharedShape(shared: SharedDependenciesConfig): void {
   if (unknown.length > 0) {
     const removed = removedInV5(
       "A package map directly in 'shared'",
-      'shared: fromPackageJson(cfg), or move the map into shared.packages',
+      "shared: fromPackageJson('package.json', cfg), or move the map into shared.packages",
       'shared'
     );
     throw new Error(
@@ -165,86 +130,47 @@ function assertSharedShape(shared: SharedDependenciesConfig): void {
     );
   }
 
-  const packages = shared.packages as { get?: unknown; packages?: { ops?: unknown } } | undefined;
-  if (typeof packages?.get === 'function' || Array.isArray(packages?.packages?.ops)) {
+  if (typeof (shared.packages as { get?: unknown } | undefined)?.get === 'function') {
     throw new Error(
       `shared.packages holds a fromPackageJson() result, which already is { packages, custom }. ` +
         `Write shared: fromPackageJson(...).`
     );
   }
+  // Before any lookup, so a value of another shape is named for what it is.
+  for (const [key, cfg] of Object.entries(shared.packages ?? {})) {
+    if (!isPlainObject(cfg)) throw new Error(`shared.packages '${key}' must be a plain object.`);
+  }
 }
 
-const isRecorded = (packages: PackagesConfig): packages is RecordedPackages =>
-  Array.isArray(packages['ops']);
-
-// A hand-written map declares its packages at the workspace root.
+// Every key is looked up from the workspace root, or at its own package.json when placed.
 function readPackages(
   { io, repo }: ResolveSharedDeps,
   packages: PackagesConfig,
   workspaceRoot: string
-): {
-  record: Record<string, SharedEntryConfig>;
-  packageJsonOf: PackageJsonOf;
-  configs: Iterable<[string, DependencyConfig]>;
-} {
-  assertNoPackageInfo(configsOf(packages));
-  assertNoIncludeSecondaries(configsOf(packages));
-  if (!isRecorded(packages)) {
-    assertWholePackages(Object.keys(packages), 'shared.packages');
-    const sources = readDependencySources(repo, [{ folder: workspaceRoot }]);
-    const declared = declaredBy(sources, [workspaceRoot]);
-    const record = withDefaults(io, packages, declared);
-    const placed = placedPackages(io, Object.entries(record), workspaceRoot);
-    const lookup = { sources, fallback: workspaceRoot, placed };
-    return {
-      record,
-      packageJsonOf: packageJsonResolver(lookup, repo),
-      configs: Object.entries(record),
-    };
-  }
-
-  assertNotPlacedMany(packages.base, 'The fromPackageJson() cfg');
-  for (const op of packages.ops) {
-    if (op.kind === 'patch') assertNotPlacedMany(op.cfg, '.patch()');
-  }
-  const folders = packages.projectPaths.map(projectPath => ({
-    projectPath,
-    folder: toDiskCaseCore(io, path.resolve(workspaceRoot, projectPath)),
-  }));
-  const sources = readDependencySources(repo, folders);
-  const declared = declaredBy(
-    sources,
-    folders.map(({ folder }) => folder)
-  );
-  const selected = selectPackages(packages, declared);
-  const lookup: DependencyLookup = {
-    sources,
-    fallback: path.dirname(findPackageJson(io, folders[0]?.folder ?? workspaceRoot)),
-    placed: placedPackages(io, selected, workspaceRoot),
+): { record: Record<string, SharedEntryConfig>; packageJsonOf: PackageJsonOf } {
+  const configs = Object.values(packages);
+  assertNoPackageInfo(configs);
+  assertNoIncludeSecondaries(configs);
+  assertWholePackages(Object.keys(packages), 'shared.packages');
+  const selected = Object.entries(packages).map(([key, cfg]): [string, DependencyConfig] => [
+    toPosix(key),
+    withPackageDefaults(cfg),
+  ]);
+  const placed = placedPackages(io, selected, workspaceRoot);
+  const packageJsonOf = packageJsonResolver(workspaceRoot, placed, repo);
+  const installed = (key: string) => {
+    const packageJson = packageJsonOf(key);
+    if (packageJson) return packageJson;
+    throw new Error(`Could not resolve '${key}' from ${workspaceRoot}.`);
   };
-  const packageJsonOf = packageJsonResolver(lookup, repo);
-  return {
-    record: sharePackages(selected, { ...lookup, packageJsonOf }, repo),
-    packageJsonOf,
-    configs: selected,
-  };
-}
-
-function configsOf(packages: PackagesConfig): object[] {
-  if (!isRecorded(packages)) return Object.values(packages);
-  return [
-    packages.base,
-    ...packages.ops.flatMap(op =>
-      op.kind === 'patch' ? [op.cfg] : op.kind === 'override' ? Object.values(op.packages) : []
-    ),
-  ];
+  return { record: sharePackages(selected, installed, repo), packageJsonOf };
 }
 
 function assertNoPackageInfo(configs: object[]): void {
   if (configs.some(cfg => Object.hasOwn(cfg, 'packageInfo'))) {
     throw removedInV5(
       'packageInfo',
-      "a custom entry, fromPackageJson(cfg).custom({ 'name': { entryPoint, version } })",
+      "a custom entry, fromPackageJson('package.json', cfg).custom({ 'name': { entryPoint, version } })",
       'package-info'
     );
   }
@@ -257,35 +183,6 @@ function assertNoIncludeSecondaries(configs: object[]): void {
     'secondaries: { prune, glob, include, exclude }',
     'secondaries'
   );
-}
-
-const declaredBy = (
-  sources: ReadonlyMap<string, unknown>,
-  folders: string[]
-): DeclaredDependencies => ({
-  names: new Set(sources.keys()),
-  files: folders.map(folder => path.join(folder, 'package.json')),
-});
-
-function withDefaults(
-  io: FileReaderPort,
-  packages: Record<string, DependencyConfig>,
-  declared: DeclaredDependencies
-): Record<string, DependencyConfig> {
-  const keys = Object.keys(packages);
-  const unknown = keys.filter(
-    key => !placesOrDeclares(key.replace(/\\/g, '/'), packages[key]!, declared.names)
-  );
-  const [rootPackageJson] = declared.files;
-  if (unknown.length > 0 && rootPackageJson && !io.exists(rootPackageJson)) {
-    throw new Error(
-      `shared.packages names ${listed(unknown)}, and a hand-written map reads its dependencies ` +
-        `from ${rootPackageJson}, which does not exist. Add it, or place each package with ` +
-        `packageJson.`
-    );
-  }
-  assertDeclared(unknown, 'shared.packages', declared);
-  return Object.fromEntries(keys.map(key => [key, withPackageDefaults(packages[key]!)]));
 }
 
 // A package that `exclude` emptied stays, so the prune can record what reaches it.
@@ -312,7 +209,6 @@ function normalizeShared(
 
     const entry = cfg.prune === false ? { prune: false as const } : {};
     shared[toPosix(name)] = {
-      // Only a hand-written key arrives unresolved; it is shared as written until sharing/05 (D26).
       requiredVersion: typeof cfg.requiredVersion === 'string' ? cfg.requiredVersion : 'auto',
       singleton: cfg.singleton ?? PACKAGE_DEFAULTS.singleton,
       strictVersion: cfg.strictVersion ?? PACKAGE_DEFAULTS.strictVersion,

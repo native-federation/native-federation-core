@@ -105,10 +105,6 @@ export function publishedPackages(
       }
       const reachedSoFar = { entry: isReached, package: reachedPackages.has(name) };
       if (!isPublished(subpathOf(key), pkg.secondaries, reachedSoFar)) continue;
-      if (key === name && !pkg.packageJson) {
-        unpublished[key] = { reason: 'unresolved', importer: importerOf(key) };
-        continue;
-      }
       // The bundle-failure notice names what was published unreached.
       publish(name, key, isReached ? entry : { ...entry, prune: false });
     }

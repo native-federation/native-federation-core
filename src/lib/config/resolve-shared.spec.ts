@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import { resolveSharedConfig } from './resolve-shared.js';
 import { withNativeFederation } from './with-native-federation.js';
-import { fromPackageJson } from './from-package-json.js';
+import { helpersFor, sharedOf, type ConfigHelpers } from './__test-helpers__/config-helpers.js';
 import { MIGRATION_GUIDE } from './migration-guide.js';
 import { logger } from '../utils/logger.js';
 import { flattened } from './__test-helpers__/shared-packages.js';
@@ -17,20 +17,33 @@ import type {
 
 const WS = path.resolve('/ws');
 
-const resolveAt = (io: MemoryIo, config: FederationConfig) =>
-  flattened(
-    resolveSharedConfig(
-      { io, repo: createPackageJsonRepository(io) },
-      withNativeFederation(config),
-      WS
-    )
+type Shared = FederationConfig['shared'] | ((h: ConfigHelpers) => FederationConfig['shared']);
+type Config = Omit<FederationConfig, 'shared'> & { shared?: Shared };
+
+// The config as normalize reads it: a builder bound to the io, then its get().
+const resolveShared = async (io: MemoryIo, shared: Shared, config: Config = {}) => {
+  const declared = withNativeFederation({
+    ...config,
+    shared: typeof shared === 'function' ? shared(helpersFor(io)) : shared,
+  });
+  return resolveSharedConfig(
+    { io, repo: createPackageJsonRepository(io) },
+    { ...declared, shared: await sharedOf(declared.shared, WS) },
+    WS
   );
+};
+
+const resolveAt = async (io: MemoryIo, { shared, ...config }: Config) =>
+  flattened(await resolveShared(io, shared, config));
 
 // A config with a 4.x-style map, put where v5 reads it; the root package.json declares each key's
-// package, and nothing is installed.
-// `installed` installs a package with those `exports` subpaths, each a script.
+// package. Each is installed, with the `exports` subpaths `installed` lists, each a script; null
+// leaves it out.
 type Declaring = Omit<FederationConfig, 'shared'> & { shared?: Record<string, DependencyConfig> };
-const resolved = ({ shared, ...config }: Declaring, installed: Record<string, string[]> = {}) => {
+const resolved = (
+  { shared, ...config }: Declaring,
+  installed: Record<string, string[] | null> = {}
+) => {
   const keys = Object.keys(shared ?? {}).map(key =>
     inferPackageFromSecondary(key.replace(/\\/g, '/'))
   );
@@ -38,7 +51,9 @@ const resolved = ({ shared, ...config }: Declaring, installed: Record<string, st
     path.join(WS, 'package.json'),
     JSON.stringify({ dependencies: Object.fromEntries(keys.map(key => [key, '^1.0.0'])) })
   );
-  for (const [name, subpaths] of Object.entries(installed)) {
+  const packages = { ...Object.fromEntries(keys.map(key => [key, []])), ...installed };
+  for (const [name, subpaths] of Object.entries(packages)) {
+    if (!subpaths) continue;
     const exports = Object.fromEntries(
       ['.', ...subpaths].map(sub => [sub === '.' ? '.' : `./${sub}`, `./${sub}.js`])
     );
@@ -65,67 +80,80 @@ afterEach(() => vi.restoreAllMocks());
 describe('the shape of shared', () => {
   it.each([[{}], [{ packages: {} }], [{ custom: {} }], [{ packages: {}, custom: {} }]])(
     'accepts %j and shares nothing',
-    shared => {
-      expect(resolveAt(createMemoryIo(), { shared })).toEqual({});
+    async shared => {
+      expect(await resolveAt(createMemoryIo(), { shared })).toEqual({});
     }
   );
 
-  it('throws for a package map directly in shared, naming the v5 form and the guide', () => {
-    const run = () =>
-      resolveAt(createMemoryIo(), { shared: { rxjs: {} } as unknown as SharedDependenciesConfig });
+  it('throws for a package map directly in shared, naming the v5 form and the guide', async () => {
+    const run = resolveAt(createMemoryIo(), {
+      shared: { rxjs: {} } as unknown as SharedDependenciesConfig,
+    });
 
-    expect(run).toThrow("'shared' takes only 'packages' and 'custom', and has 'rxjs'.");
-    expect(run).toThrow('Use shared: fromPackageJson(cfg)');
-    expect(run).toThrow(`${MIGRATION_GUIDE}#shared`);
+    await expect(run).rejects.toThrow(
+      "'shared' takes only 'packages' and 'custom', and has 'rxjs'. A package map directly in " +
+        "'shared' was removed in v5. Use shared: fromPackageJson('package.json', cfg), or move " +
+        `the map into shared.packages. See ${MIGRATION_GUIDE}#shared.`
+    );
   });
 
   // fromPackageJson() already returns { packages, custom }.
-  it.each([
-    ['the builder', () => fromPackageJson()],
-    ['its data', () => fromPackageJson().get()],
-  ])('throws for %s nested in packages, naming shared: fromPackageJson(...)', (_, nested) => {
-    expect(() =>
-      resolveAt(createMemoryIo(), {
-        shared: { packages: nested() } as unknown as SharedDependenciesConfig,
+  it('throws for the builder nested in packages, naming shared: fromPackageJson(...)', async () => {
+    await expect(
+      resolveAt(workspace({ 'package.json': {} }), {
+        shared: h =>
+          ({ packages: h.fromPackageJson('package.json') }) as unknown as SharedDependenciesConfig,
       })
-    ).toThrow('Write shared: fromPackageJson(...).');
+    ).rejects.toThrow('Write shared: fromPackageJson(...).');
   });
 
-  it('throws for a recorded call it does not know, naming it', () => {
-    const shared = fromPackageJson().get();
-    (shared.packages as { ops: unknown[] }).ops.push({ kind: 'teleport' });
-
-    expect(() => resolveAt(workspace({ 'package.json': {} }), { shared })).toThrow(
-      "records a call this core does not know, 'teleport'"
-    );
+  // Checked before any lookup, so a next.2 recorded chain is named by its `ops`.
+  it.each([
+    ['a next.2 recorded chain', { base: {}, ops: [], projectPaths: ['.'] }, 'ops'],
+    ['a string', { rxjs: '^7.0.0' }, 'rxjs'],
+    ['null', { rxjs: null }, 'rxjs'],
+  ])('throws for %s in packages, naming the key', async (_, packages, key) => {
+    await expect(
+      resolveAt(createMemoryIo(), {
+        shared: { packages } as unknown as SharedDependenciesConfig,
+      })
+    ).rejects.toThrow(`shared.packages '${key}' must be a plain object.`);
   });
 });
 
-describe('a recorded fromPackageJson() chain', () => {
-  it('without shared, shares nothing, with an info line', () => {
+describe('a fromPackageJson() chain', () => {
+  it('without shared, shares nothing, with an info line', async () => {
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const io = workspace({ 'package.json': { dependencies: { a: '^1.0.0' } } });
 
-    expect(resolveAt(io, {})).toEqual({});
+    expect(await resolveAt(io, {})).toEqual({});
     expect(info).toHaveBeenCalledWith('Nothing is shared: the config has no shared.');
   });
 
-  it.each([
+  it.each<[string, Shared]>([
     ['{}', {}],
-    ['a chain that selects nothing', fromPackageJson().only(['a']).only(['b'])],
-  ])('warns once when %s shares nothing', (_, shared) => {
+    [
+      'a chain that selects nothing',
+      h => h.fromPackageJson('package.json').only(['a']).only(['b']),
+    ],
+  ])('warns once when %s shares nothing', async (_, shared) => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const io = workspace({ 'package.json': { dependencies: { a: '1', b: '1' } } });
 
-    expect(resolveAt(io, { shared })).toEqual({});
+    expect(await resolveAt(io, { shared })).toEqual({});
     expect(warn).toHaveBeenCalledOnce();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('shared selects no package'));
   });
 
-  it('builds every dependency per package without a base config', () => {
-    const io = workspace({ 'package.json': { dependencies: { a: '^1.0.0' } } });
+  it('builds every dependency per package without a base config', async () => {
+    const io = workspace({
+      'package.json': { dependencies: { a: '^1.0.0' } },
+      'node_modules/a/package.json': { version: '1.0.0' },
+    });
 
-    expect(resolveAt(io, { shared: fromPackageJson() })['a']).toMatchObject({
+    const shared = await resolveAt(io, { shared: h => h.fromPackageJson('package.json') });
+
+    expect(shared['a']).toMatchObject({
       singleton: true,
       strictVersion: true,
       requiredVersion: '^1.0.0',
@@ -133,47 +161,36 @@ describe('a recorded fromPackageJson() chain', () => {
     });
   });
 
-  it('selects with only(), as 4.x did', () => {
-    const io = workspace({ 'package.json': { dependencies: { a: '1', b: '1', '@o/c': '1' } } });
-
-    expect(
-      Object.keys(resolveAt(io, { shared: fromPackageJson(AUTO).only(['a', '@o/*']) }))
-    ).toEqual(['a', '@o/c']);
-  });
-
-  it('reads several projectPaths, the first declaring folder winning, and warns on a mismatch', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  it('selects with only(), as 4.x did', async () => {
     const io = workspace({
-      'package.json': { dependencies: { a: '^1.0.0' } },
-      'libs/x/package.json': { dependencies: { a: '~1.2.0', b: '^2.0.0' } },
+      'package.json': { dependencies: { a: '1', b: '1', '@o/c': '1' } },
+      'node_modules/a/package.json': { version: '1.0.0' },
+      'node_modules/@o/c/package.json': { version: '1.0.0' },
     });
 
-    const shared = resolveAt(io, { shared: fromPackageJson(AUTO, ['.', 'libs/x']) });
+    const shared = await resolveAt(io, {
+      shared: h => h.fromPackageJson('package.json', AUTO).only(['a', '@o']),
+    });
 
-    expect([shared['a']?.requiredVersion, shared['b']?.requiredVersion]).toEqual([
-      '^1.0.0',
-      '^2.0.0',
-    ]);
-    expect(warn).toHaveBeenCalledWith(
-      `'a' is declared as '^1.0.0' in ${path.join(WS, 'package.json')} and as '~1.2.0' in ` +
-        `${path.join(WS, 'libs/x/package.json')}; the first projectPath that declares it wins.`
-    );
+    expect(Object.keys(shared)).toEqual(['a', '@o/c']);
   });
 
-  // A typo in projectPath would otherwise share nothing, and the remote bundle its own copies.
-  it('throws for a projectPath folder without a package.json', () => {
+  // A typo in the file would otherwise share nothing, and the remote bundle its own copies.
+  it('throws for a file that is not there, naming it', async () => {
     const io = workspace({ 'package.json': { dependencies: { a: '^1.0.0' } } });
 
-    expect(() => resolveAt(io, { shared: fromPackageJson(AUTO, ['.', 'apps/shel']) })).toThrow(
-      `fromPackageJson() reads projectPath 'apps/shel', and ` +
-        `${path.join(WS, 'apps/shel/package.json')} does not exist.`
-    );
+    await expect(
+      resolveAt(io, {
+        shared: h => h.fromPackageJson(['package.json', 'apps/shel/package.json'], AUTO),
+      })
+    ).rejects.toThrow(`Could not resolve '${path.join(WS, 'apps/shel/package.json')}'.`);
   });
 });
 
-// F2(1): one package.json per package, resolved from the folder that declares it.
+// One package.json per package, looked up from the workspace root.
 describe("each package's package.json", () => {
-  it('is the install nearest the declaring folder, shared by its secondaries', () => {
+  // D53: a sub-project's own install is not read; pnpm without hoisting needs packageJson.
+  it('is the install the workspace root sees, shared by its secondaries', async () => {
     const exports = { '.': './index.js', './operators': './operators.js' };
     const io = workspace({
       'package.json': { dependencies: {} },
@@ -182,65 +199,55 @@ describe("each package's package.json", () => {
       'apps/shell/node_modules/rxjs/package.json': { version: '7.5.0', exports },
     });
 
-    const shared = resolveAt(io, { shared: fromPackageJson(AUTO, 'apps/shell') });
+    const shared = await resolveAt(io, {
+      shared: h => h.fromPackageJson('apps/shell/package.json', AUTO),
+    });
 
-    const own = path.join(WS, 'apps/shell/node_modules/rxjs/package.json');
+    const root = path.join(WS, 'node_modules/rxjs/package.json');
     expect([shared['rxjs']?.packageJson, shared['rxjs/operators']?.packageJson]).toEqual([
-      own,
-      own,
+      root,
+      root,
     ]);
   });
 
-  // Every other path normalize reads is in its on-disk spelling; this one must agree with them.
-  it('reads an absolute projectPath in its on-disk spelling', () => {
-    const misCased = path.resolve('/drive/app');
-    const onDisk = path.resolve('/DRIVE/app');
-    const io = createMemoryIo()
-      .setDiskCase(misCased, onDisk)
-      .setFile(path.join(onDisk, 'package.json'), JSON.stringify({ dependencies: { a: '1' } }))
-      .setFile(path.join(onDisk, 'node_modules/a/package.json'), '{"version":"1.0.0"}');
-
-    const shared = resolveAt(io, {
-      shared: fromPackageJson(AUTO, [misCased, 'x', '..'].join(path.sep)),
-    });
-
-    expect(shared['a']?.packageJson).toBe(path.join(onDisk, 'node_modules/a/package.json'));
-  });
-
-  it('is read from the workspace root for a hand-written map', () => {
+  it('is read from the workspace root for a hand-written map', async () => {
     const io = workspace({
       'package.json': { dependencies: { rxjs: '^7.0.0' } },
       'node_modules/rxjs/package.json': { version: '7.8.1' },
     });
 
-    expect(resolveAt(io, { shared: { packages: { rxjs: {} } } })['rxjs']?.packageJson).toBe(
+    expect((await resolveAt(io, { shared: { packages: { rxjs: {} } } }))['rxjs']?.packageJson).toBe(
       path.join(WS, 'node_modules/rxjs/package.json')
     );
   });
 
-  it('is absent for a declared package that is not installed', () => {
-    expect(resolved({ shared: { ghost: {} } })['ghost']).not.toHaveProperty('packageJson');
+  // D54: every key, imported or not, declared or hand-written.
+  it('throws for a package that is not installed', async () => {
+    await expect(resolved({ shared: { ghost: {} } }, { ghost: null })).rejects.toThrow(
+      `Could not resolve 'ghost' from ${WS}.`
+    );
   });
 });
 
 describe('normalizing shared', () => {
-  // requiredVersion stays the literal 'auto' until sharing/05 (D26).
-  it('normalizes a hand-written key with the defaults table', () => {
-    const result = resolved({ shared: { react: {} } });
+  // D26: a hand-written key takes the installed version, floored to ~, as a declared 'auto' would.
+  it('normalizes a hand-written key with the defaults table', async () => {
+    const result = await resolved({ shared: { react: {} } });
 
     expect(result['react']).toEqual({
-      requiredVersion: 'auto',
+      requiredVersion: '~1.0.0',
       singleton: true,
       strictVersion: true,
-      version: undefined,
+      version: '1.0.0',
       packageInfo: undefined,
       platform: 'browser',
       build: 'default',
+      packageJson: path.join(WS, 'node_modules/react/package.json'),
     });
   });
 
-  it('inherits the top-level platform when a shared entry omits one', () => {
-    const result = resolved({
+  it('inherits the top-level platform when a shared entry omits one', async () => {
+    const result = await resolved({
       platform: 'node',
       shared: { react: {} },
     });
@@ -248,9 +255,9 @@ describe('normalizing shared', () => {
     expect(result['react']!.platform).toBe('node');
   });
 
-  it('normalizes backslashes in shared keys to forward slashes', () => {
+  it('normalizes backslashes in shared keys to forward slashes', async () => {
     const config = { shared: { '@scope\\pkg': {} } } as unknown as Declaring;
-    const result = resolved(config);
+    const result = await resolved(config);
 
     expect(Object.keys(result)).toEqual(['@scope/pkg']);
   });
@@ -261,36 +268,39 @@ describe('normalizing shared', () => {
     it.each([
       [false, true],
       [true, false],
-    ])('warns when chunks: %s is set without build under global chunks: %s', (own, global) => {
+    ])(
+      'warns when chunks: %s is set without build under global chunks: %s',
+      async (own, global) => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+        const result = await resolved({ chunks: global, shared: { react: { chunks: own } } });
+
+        expect(warn).toHaveBeenCalledOnce();
+        expect(warn.mock.calls[0]![0]).toContain("'react'");
+        expect(result['react']!.chunks).toBeUndefined();
+      }
+    );
+
+    it('warns under the default global chunks, which is true', async () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      const result = resolved({ chunks: global, shared: { react: { chunks: own } } });
-
-      expect(warn).toHaveBeenCalledOnce();
-      expect(warn.mock.calls[0]![0]).toContain("'react'");
-      expect(result['react']!.chunks).toBeUndefined();
-    });
-
-    it('warns under the default global chunks, which is true', () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-      resolved({ shared: { rxjs: { singleton: true, chunks: false } } });
+      await resolved({ shared: { rxjs: { singleton: true, chunks: false } } });
 
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("'rxjs'"));
     });
 
-    it('does not warn when chunks matches the global value', () => {
+    it('does not warn when chunks matches the global value', async () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      resolved({ chunks: false, shared: { react: { chunks: false } } });
+      await resolved({ chunks: false, shared: { react: { chunks: false } } });
 
       expect(warn).not.toHaveBeenCalled();
     });
 
-    it('reports each package once, however many of its secondaries inherit the value', () => {
+    it('reports each package once, however many of its secondaries inherit the value', async () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      resolved(
+      await resolved(
         { shared: { '@angular/core': { chunks: false }, rxjs: { chunks: false } } },
         { '@angular/core': ['rxjs-interop'], rxjs: ['operators'] }
       );
@@ -300,10 +310,10 @@ describe('normalizing shared', () => {
       expect(warn.mock.calls[0]![0]).not.toContain('rxjs-interop');
     });
 
-    it('keeps chunks on an external with a bundle of its own', () => {
+    it('keeps chunks on an external with a bundle of its own', async () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      const result = resolved({
+      const result = await resolved({
         chunks: false,
         shared: { react: { chunks: true, build: 'package' } },
       });
@@ -313,26 +323,26 @@ describe('normalizing shared', () => {
     });
 
     // Unset is no vote, so the planner can tell it from a value that happens to equal the global.
-    it('leaves chunks unset on an external with a bundle of its own that does not set it', () => {
-      const result = resolved({ shared: { react: { build: 'package' } } });
+    it('leaves chunks unset on an external with a bundle of its own that does not set it', async () => {
+      const result = await resolved({ shared: { react: { build: 'package' } } });
 
       expect(result['react']).not.toHaveProperty('chunks');
     });
 
     // The direction the old check reset in place, which a frozen object turns into a TypeError.
-    it("does not write into the user's config", () => {
+    it("does not write into the user's config", async () => {
       vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const react = Object.freeze({ chunks: true });
 
-      expect(() => resolved({ chunks: false, shared: { react } })).not.toThrow();
+      await expect(resolved({ chunks: false, shared: { react } })).resolves.toBeDefined();
       expect(react.chunks).toBe(true);
     });
 
     // A normalized config passed back in carries build: 'default'; it is not a bundle of its own.
-    it("warns for an explicit build: 'default' like for no build", () => {
+    it("warns for an explicit build: 'default' like for no build", async () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      const result = resolved({
+      const result = await resolved({
         shared: { rxjs: { build: 'default', chunks: false } as unknown as DependencyConfig },
       });
 
@@ -340,10 +350,10 @@ describe('normalizing shared', () => {
       expect(result['rxjs']!.chunks).toBeUndefined();
     });
 
-    it("gives every entry point of a package bundle the package's chunks, without a warning", () => {
+    it("gives every entry point of a package bundle the package's chunks, without a warning", async () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      const result = resolved(
+      const result = await resolved(
         { shared: { '@org/ui': { build: 'package', chunks: false } } },
         { '@org/ui': ['button'] }
       );
@@ -352,10 +362,10 @@ describe('normalizing shared', () => {
       expect(warn).not.toHaveBeenCalled();
     });
 
-    it('warns when members of one pool disagree, naming the pool bundle', () => {
+    it('warns when members of one pool disagree, naming the pool bundle', async () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      resolved({
+      await resolved({
         shared: {
           libA: { build: 'pool', pool: 'p1', chunks: true },
           libB: { build: 'pool', pool: 'p1', chunks: false },
@@ -370,7 +380,7 @@ describe('normalizing shared', () => {
   // W15: config is per package, like an npm package, not per entry point.
   describe('one config per package', () => {
     // A package's entry points are listed from its exports, each with the package's config.
-    it('gives every listed entry point its package config, without a warning', () => {
+    it('gives every listed entry point its package config, without a warning', async () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const cfg = {
         singleton: false,
@@ -379,7 +389,7 @@ describe('normalizing shared', () => {
         pool: 'a',
       } as const;
 
-      const result = resolved(
+      const result = await resolved(
         { shared: { rxjs: cfg, tslib: { singleton: true } } },
         { rxjs: ['operators'] }
       );
@@ -395,30 +405,30 @@ describe('normalizing shared', () => {
     });
   });
 
-  it('passes a per-external shareScope through normalization', () => {
-    const result = resolved({
+  it('passes a per-external shareScope through normalization', async () => {
+    const result = await resolved({
       shared: { react: { shareScope: 'isolated' } },
     });
 
     expect(result['react']!.shareScope).toBe('isolated');
   });
 
-  it.each([undefined, '', '-'])("throws when build: 'pool' has pool: %j", pool => {
-    expect(() => resolved({ shared: { libA: { build: 'pool', pool } } })).toThrow(
+  it.each([undefined, '', '-'])("throws when build: 'pool' has pool: %j", async pool => {
+    await expect(resolved({ shared: { libA: { build: 'pool', pool } } })).rejects.toThrow(
       "Shared package 'libA' sets build: 'pool' without a pool."
     );
   });
 
-  it('passes a per-external pool through normalization', () => {
-    const result = resolved({
+  it('passes a per-external pool through normalization', async () => {
+    const result = await resolved({
       shared: { react: { pool: 'critical' } },
     });
 
     expect(result['react']!.pool).toBe('critical');
   });
 
-  it('omits pool when it is not configured', () => {
-    const result = resolved({
+  it('omits pool when it is not configured', async () => {
+    const result = await resolved({
       shared: { react: {} },
     });
 
@@ -426,8 +436,8 @@ describe('normalizing shared', () => {
     expect(result['react']).not.toHaveProperty('pool');
   });
 
-  it('normalizes preload to true when it is set', () => {
-    const result = resolved({
+  it('normalizes preload to true when it is set', async () => {
+    const result = await resolved({
       shared: { 'chart-lib': { preload: true } },
     });
 
@@ -435,8 +445,8 @@ describe('normalizing shared', () => {
   });
 
   // An explicit false and an absent flag must publish the same remoteEntry.json.
-  it.each([[{}], [{ preload: false }]])('omits preload when it is %j', sharedConfig => {
-    const result = resolved({
+  it.each([[{}], [{ preload: false }]])('omits preload when it is %j', async sharedConfig => {
+    const result = await resolved({
       shared: { 'chart-lib': sharedConfig },
     });
 
@@ -444,8 +454,8 @@ describe('normalizing shared', () => {
   });
 
   // preload is a package field: the main entry's value applies to every entry point.
-  it('sets preload on every entry point of a package whose main entry sets it', () => {
-    const result = resolved(
+  it('sets preload on every entry point of a package whose main entry sets it', async () => {
+    const result = await resolved(
       { shared: { 'chart-lib': { build: 'package', preload: true }, rxjs: {} } },
       { 'chart-lib': ['extras'] }
     );
@@ -458,10 +468,10 @@ describe('normalizing shared', () => {
   it.each([
     ['the combined bundle', {}],
     ['a pool bundle', { build: 'pool', pool: 'p1' }],
-  ] as const)('stays quiet about a preload package in %s', (_, cfg) => {
+  ] as const)('stays quiet about a preload package in %s', async (_, cfg) => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    resolved({ shared: { 'chart-lib': { ...cfg, preload: true } } });
+    await resolved({ shared: { 'chart-lib': { ...cfg, preload: true } } });
 
     expect(warn).not.toHaveBeenCalled();
   });
@@ -469,24 +479,38 @@ describe('normalizing shared', () => {
 
 describe('secondaries', () => {
   const declaring = () =>
-    workspace({ 'package.json': { dependencies: { rxjs: '^7.0.0', lib: '^1.0.0' } } });
+    workspace({
+      'package.json': { dependencies: { rxjs: '^7.0.0', lib: '^1.0.0' } },
+      'node_modules/rxjs/package.json': { version: '7.0.0' },
+      'node_modules/lib/package.json': { version: '1.0.0' },
+    });
+  const resolveFrom = (io: MemoryIo, shared: Shared) => resolveAt(io, { shared });
 
-  it.each<[string, FederationConfig['shared']]>([
-    ['the base cfg', fromPackageJson({ includeSecondaries: true } as DependencyConfig)],
+  it.each<[string, Shared]>([
+    [
+      'the base cfg',
+      h => h.fromPackageJson('package.json', { includeSecondaries: true } as DependencyConfig),
+    ],
     [
       'a .patch',
-      fromPackageJson().patch(['rxjs'], { includeSecondaries: false } as DependencyConfig),
+      h =>
+        h
+          .fromPackageJson('package.json')
+          .patch(['rxjs'], { includeSecondaries: false } as DependencyConfig),
     ],
     [
       'an .override',
-      fromPackageJson().override({ rxjs: { includeSecondaries: {} } as DependencyConfig }),
+      h =>
+        h
+          .fromPackageJson('package.json')
+          .override({ rxjs: { includeSecondaries: {} } as DependencyConfig }),
     ],
     [
       'a hand-written key',
       { packages: { rxjs: { includeSecondaries: true } as DependencyConfig } },
     ],
-  ])('throws for includeSecondaries in %s, naming secondaries and the guide', (_, shared) => {
-    expect(() => resolveAt(declaring(), { shared })).toThrow(
+  ])('throws for includeSecondaries in %s, naming secondaries and the guide', async (_, shared) => {
+    await expect(resolveFrom(declaring(), shared)).rejects.toThrow(
       'includeSecondaries was removed in v5. Use secondaries: { prune, glob, include, exclude }. ' +
         `See ${MIGRATION_GUIDE}#secondaries.`
     );
@@ -495,27 +519,28 @@ describe('secondaries', () => {
   // One message for every shape: the guide maps each 4.x shape to its secondaries.
   it.each([[{ keepAll: true }], [{ resolveGlob: true }], [{ keepAll: true, resolveGlob: true }]])(
     'throws the same message for includeSecondaries: %j',
-    includeSecondaries => {
-      const shared = fromPackageJson({ includeSecondaries } as DependencyConfig);
+    async includeSecondaries => {
+      const shared: Shared = h =>
+        h.fromPackageJson('package.json', { includeSecondaries } as DependencyConfig);
 
-      expect(() => resolveAt(declaring(), { shared })).toThrow(
+      await expect(resolveFrom(declaring(), shared)).rejects.toThrow(
         'includeSecondaries was removed in v5. Use secondaries: { prune, glob, include, exclude }. ' +
           `See ${MIGRATION_GUIDE}#secondaries.`
       );
     }
   );
 
-  it('throws for a subpath key in a hand-written map, naming secondaries.include', () => {
+  it('throws for a subpath key in a hand-written map, naming secondaries.include', async () => {
     const shared = { packages: { rxjs: {}, 'rxjs/operators': {} } };
 
-    expect(() => resolveAt(declaring(), { shared })).toThrow(
+    await expect(resolveFrom(declaring(), shared)).rejects.toThrow(
       "A subpath in shared.packages ('rxjs/operators') was removed in v5. Use secondaries: " +
         `{ include: ['operators'] } on 'rxjs'. See ${MIGRATION_GUIDE}#secondaries.`
     );
   });
 
   // D6: only secondaries merges deeply; prune replaces, include and exclude union.
-  it('merges secondaries of two .patch calls deeply', () => {
+  it('merges secondaries of two .patch calls deeply', async () => {
     const io = declaring().setFile(
       path.join(WS, 'node_modules/lib/package.json'),
       JSON.stringify({
@@ -524,15 +549,12 @@ describe('secondaries', () => {
       })
     );
 
-    const shared = resolveSharedConfig(
-      { io, repo: createPackageJsonRepository(io) },
-      withNativeFederation({
-        shared: fromPackageJson(AUTO)
-          .only(['lib'])
-          .patch(['lib'], { secondaries: { prune: false, exclude: ['a'], include: ['b'] } })
-          .patch(['lib'], { secondaries: { prune: true, exclude: ['c'] } }),
-      }),
-      WS
+    const shared = await resolveShared(io, h =>
+      h
+        .fromPackageJson('package.json', AUTO)
+        .only(['lib'])
+        .patch(['lib'], { secondaries: { prune: false, exclude: ['a'], include: ['b'] } })
+        .patch(['lib'], { secondaries: { prune: true, exclude: ['c'] } })
     );
 
     expect(shared['lib']!.secondaries).toEqual({
@@ -543,7 +565,7 @@ describe('secondaries', () => {
   });
 
   // D6, base cfg and glob: a later .patch keeps the base's glob and its excludes.
-  it('merges a .patch into the base cfg secondaries, keeping glob', () => {
+  it('merges a .patch into the base cfg secondaries, keeping glob', async () => {
     const io = declaring()
       .setFile(
         path.join(WS, 'node_modules/lib/package.json'),
@@ -554,67 +576,72 @@ describe('secondaries', () => {
       )
       .setFile(path.join(WS, 'node_modules/lib/w/x.js'), '');
 
-    const shared = resolveSharedConfig(
-      { io, repo: createPackageJsonRepository(io) },
-      withNativeFederation({
-        shared: fromPackageJson({ ...AUTO, secondaries: { glob: true, exclude: ['a'] } })
-          .only(['lib'])
-          .patch(['lib'], { secondaries: { prune: false } }),
-      }),
-      WS
+    const shared = await resolveShared(io, h =>
+      h
+        .fromPackageJson('package.json', { ...AUTO, secondaries: { glob: true, exclude: ['a'] } })
+        .only(['lib'])
+        .patch(['lib'], { secondaries: { prune: false } })
     );
 
     expect(Object.keys(flattened(shared))).toEqual(['lib', 'lib/w/x']);
     expect(shared['lib']!.secondaries).toEqual({ prune: false, include: [], exclude: ['a'] });
   });
 
-  it.each<[string, FederationConfig['shared']]>([
-    ['an array', fromPackageJson({ secondaries: [] as never })],
-    ['{ keepAll: true }', fromPackageJson({ secondaries: { keepAll: true } as never })],
-    ['a string include', fromPackageJson({ secondaries: { include: 'locales/de' as never } })],
+  it.each<[string, Shared]>([
+    ['an array', h => h.fromPackageJson('package.json', { secondaries: [] as never })],
+    [
+      '{ keepAll: true }',
+      h => h.fromPackageJson('package.json', { secondaries: { keepAll: true } as never }),
+    ],
+    [
+      'a string include',
+      h => h.fromPackageJson('package.json', { secondaries: { include: 'locales/de' as never } }),
+    ],
     [
       'a string patched over an object',
-      fromPackageJson({ secondaries: { include: ['a'] } }).patch(['lib'], {
-        secondaries: 'locales' as never,
-      }),
+      h =>
+        h
+          .fromPackageJson('package.json', { secondaries: { include: ['a'] } })
+          .patch(['lib'], { secondaries: 'locales' as never }),
     ],
     [
       'a string include patched over an array',
-      fromPackageJson({ secondaries: { include: ['a'] } }).patch(['lib'], {
-        secondaries: { include: 'b' as never },
-      }),
+      h =>
+        h
+          .fromPackageJson('package.json', { secondaries: { include: ['a'] } })
+          .patch(['lib'], { secondaries: { include: 'b' as never } }),
     ],
-  ])('throws for secondaries as %s, naming the package and the fields', (_, shared) => {
-    expect(() => resolveAt(declaring(), { shared })).toThrow(
+  ])('throws for secondaries as %s, naming the package and the fields', async (_, shared) => {
+    await expect(resolveFrom(declaring(), shared)).rejects.toThrow(
       /^Shared package '(lib|rxjs)' sets secondaries: .*; it takes \{ prune, glob, include, exclude \}/
     );
   });
 
-  // Nothing is installed: an include is an explicit request, so it throws before any walk.
-  it('throws for secondaries.include on a package that is not installed', () => {
-    const shared = fromPackageJson(AUTO).patch(['lib'], { secondaries: { include: ['sub'] } });
+  // An include is an explicit request, so it throws before any walk.
+  it('throws for a secondaries.include that does not resolve', async () => {
+    const shared: Shared = h =>
+      h.fromPackageJson('package.json', AUTO).patch(['lib'], { secondaries: { include: ['sub'] } });
 
-    expect(() => resolveAt(declaring(), { shared })).toThrow(
-      "secondaries.include of 'lib' names 'sub', which does not resolve: the package is not " +
-        'installed. Install it, or remove the include.'
+    await expect(resolveFrom(declaring(), shared)).rejects.toThrow(
+      `secondaries.include of 'lib' names 'sub', which does not resolve in ` +
+        `${path.join(WS, 'node_modules/lib/package.json')}. Name an entry point the package exports.`
     );
   });
 
   // The record and its policy survive, so the prune can record what reaches the package.
   it.each([[['.']], [['*', '.']]])(
     'keeps the record of a package exclude: %j leaves without an entry point',
-    exclude => {
+    async exclude => {
       const io = declaring().setFile(
         path.join(WS, 'node_modules/lib/package.json'),
         JSON.stringify({ version: '1.0.0', exports: { '.': './index.js' } })
       );
 
-      const shared = resolveSharedConfig(
-        { io, repo: createPackageJsonRepository(io) },
-        withNativeFederation({
-          shared: fromPackageJson(AUTO).only(['lib']).patch(['lib'], { secondaries: { exclude } }),
-        }),
-        WS
+      const shared = await resolveShared(io, h =>
+        h
+          .fromPackageJson('package.json', AUTO)
+          .only(['lib'])
+          .patch(['lib'], { secondaries: { exclude } })
       );
 
       expect(shared['lib']).toMatchObject({
@@ -625,7 +652,7 @@ describe('secondaries', () => {
   );
 
   // One record per package: its config and packageJson once, its entry points by specifier.
-  it('holds the normalized shared by package, a custom key as a package of its own', () => {
+  it('holds the normalized shared by package, a custom key as a package of its own', async () => {
     const packageJson = path.join(WS, 'node_modules/lib/package.json');
     const io = declaring()
       .setFile(
@@ -634,14 +661,11 @@ describe('secondaries', () => {
       )
       .setFile(path.join(WS, 'vendor/env.js'), '');
 
-    const shared = resolveSharedConfig(
-      { io, repo: createPackageJsonRepository(io) },
-      withNativeFederation({
-        shared: fromPackageJson(AUTO)
-          .only(['lib'])
-          .custom({ 'config/env': { entryPoint: 'vendor/env.js', version: '1.0.0' } }),
-      }),
-      WS
+    const shared = await resolveShared(io, h =>
+      h
+        .fromPackageJson('package.json', AUTO)
+        .only(['lib'])
+        .custom({ 'config/env': { entryPoint: 'vendor/env.js', version: '1.0.0' } })
     );
 
     expect(shared).toEqual({
@@ -677,35 +701,29 @@ describe('secondaries', () => {
       );
     const custom = { entryPoint: 'vendor/rxjs.js', version: '7.0.0' };
     const resolve = (io: MemoryIo, key: string) =>
-      resolveSharedConfig(
-        { io, repo: createPackageJsonRepository(io) },
-        withNativeFederation({
-          shared: fromPackageJson(AUTO)
-            .only(['rxjs'])
-            .custom({ [key]: custom }),
-        }),
-        WS
+      resolveShared(io, h =>
+        h
+          .fromPackageJson('package.json', AUTO)
+          .only(['rxjs'])
+          .custom({ [key]: custom })
       );
 
-    it('throws for a key equal to or under the record', () => {
-      expect(() => resolve(rxjs(), 'rxjs')).toThrow(
+    it('throws for a key equal to or under the record', async () => {
+      await expect(resolve(rxjs(), 'rxjs')).rejects.toThrow(
         "shared.custom 'rxjs' is the shared package 'rxjs'"
       );
-      expect(() => resolve(rxjs(), 'rxjs/operators')).toThrow(
+      await expect(resolve(rxjs(), 'rxjs/operators')).rejects.toThrow(
         "shared.custom 'rxjs/operators' is under the shared package 'rxjs'"
       );
     });
   });
 
-  it('lists the secondaries of a hand-written key too', () => {
+  it('lists the secondaries of a hand-written key too', async () => {
     const io = declaring().setFile(
       path.join(WS, 'node_modules/lib/package.json'),
       JSON.stringify({ version: '1.0.0', exports: { '.': './index.js', './a': './a.js' } })
     );
 
-    expect(Object.keys(resolveAt(io, { shared: { packages: { lib: {} } } }))).toEqual([
-      'lib',
-      'lib/a',
-    ]);
+    expect(Object.keys(await resolveFrom(io, { packages: { lib: {} } }))).toEqual(['lib', 'lib/a']);
   });
 });

@@ -17,7 +17,7 @@ import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { resolveSharedConfig } from '../../config/resolve-shared.js';
 import { withNativeFederation } from '../../config/with-native-federation.js';
-import { fromPackageJson } from '../../config/from-package-json.js';
+import { helpersFor } from '../../config/__test-helpers__/config-helpers.js';
 import { logger } from '../../utils/logger.js';
 import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
@@ -270,13 +270,10 @@ describe('getChecksumCore', () => {
   it('changes with the esm flag of a custom entry', () => {
     const custom = (esm: boolean) => {
       const memory = createMemoryIo().setFile('/ws/package.json', '{}');
+      const custom = { 'my-lib': { entryPoint: 'vendor/my-lib.js', version: '1.0.0', esm } };
       const shared = resolveSharedConfig(
         { io: memory, repo: createPackageJsonRepository(memory) },
-        withNativeFederation({
-          shared: {
-            custom: { 'my-lib': { entryPoint: 'vendor/my-lib.js', version: '1.0.0', esm } },
-          },
-        }),
+        { ...withNativeFederation({ shared: { custom } }), shared: { custom } },
         '/ws'
       );
       return sharedEntries(shared);
@@ -551,13 +548,18 @@ describe('a workspace at two roots', () => {
     mem.setFile(path.join(root, 'vendor/legacy.js'), 'export {};');
 
     const repo = createPackageJsonRepository(mem);
+    const declared = await helpersFor(mem)
+      .fromPackageJson('package.json', {
+        singleton: true,
+        strictVersion: true,
+        requiredVersion: 'auto',
+      })
+      .override({ bar: { packageJson: `${barAt}/package.json`, requiredVersion: '^1.0.0' } })
+      .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } })
+      .get({ workspaceRoot: root });
     const shared = resolveSharedConfig(
       { io: mem, repo },
-      withNativeFederation({
-        shared: fromPackageJson({ singleton: true, strictVersion: true, requiredVersion: 'auto' })
-          .override({ bar: { packageJson: `${barAt}/package.json`, requiredVersion: '^1.0.0' } })
-          .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } }),
-      }),
+      { ...withNativeFederation({ shared: declared }), shared: declared },
       root
     );
     expect(Object.keys(shared).sort()).toEqual(['bar', 'foo', 'legacy']);

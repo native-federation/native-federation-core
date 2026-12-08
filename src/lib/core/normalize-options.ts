@@ -39,7 +39,11 @@ import { resolveSharedMappingsCore } from '../config/mapped-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
 import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
-import type { NormalizedSharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
+import type {
+  NormalizedSharedDependenciesConfig,
+  SharedDependenciesConfig,
+} from '../domain/config/dependency-config.contract.js';
+import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
 import { resolveSharedConfig } from '../config/resolve-shared.js';
@@ -83,7 +87,8 @@ export async function normalizeFederationOptionsCore(
     repo: given.repo ?? createPackageJsonRepository(given.io),
   };
   const paths = resolveRunPaths(deps.io, options);
-  const { declared, cacheFolder } = await loadDeclaredConfig(deps, paths);
+  const { declared: loaded, cacheFolder } = await loadDeclaredConfig(deps, paths);
+  const declared = await fromBuilders(loaded, { workspaceRoot: paths.workspaceRoot });
   const providers = createProviderOpener(deps.io, options, paths, declared);
   const shared = selectShared(deps, declared, paths);
   const selected = await selectMappings(deps.io, declared, shared, providers);
@@ -156,6 +161,22 @@ async function loadDeclaredConfig(
   return { declared, cacheFolder };
 }
 
+// The declared config with the value each builder's get() resolves to.
+type ReadFederationConfig = Omit<DeclaredFederationConfig, 'shared'> & {
+  shared?: SharedDependenciesConfig;
+};
+
+// A new object: the loaded config is the config module's cached default export, and get() reads
+// the files as they are now.
+async function fromBuilders(
+  declared: DeclaredFederationConfig,
+  context: { workspaceRoot: string }
+): Promise<ReadFederationConfig> {
+  const shared = declared.shared as Partial<ConfigBuilder<SharedDependenciesConfig>> | undefined;
+  if (typeof shared?.get !== 'function') return declared as ReadFederationConfig;
+  return { ...declared, shared: await shared.get(context) };
+}
+
 interface ProviderOpener {
   context: ProviderContext;
   openNavigator(why: string): Promise<ModuleNavigator>;
@@ -166,7 +187,7 @@ function createProviderOpener(
   io: FileReaderPort,
   options: NFAdapterOptions,
   { workspaceRoot, tsConfig }: RunPaths,
-  declared: DeclaredFederationConfig
+  declared: ReadFederationConfig
 ): ProviderOpener {
   const context: ProviderContext = {
     workspaceRoot,
@@ -185,7 +206,7 @@ function createProviderOpener(
 
 function selectShared(
   deps: NormalizeDeps,
-  declared: DeclaredFederationConfig,
+  declared: ReadFederationConfig,
   { workspaceRoot }: RunPaths
 ): NormalizedSharedDependenciesConfig {
   return resolveSharedConfig(deps, declared, workspaceRoot);
@@ -193,7 +214,7 @@ function selectShared(
 
 async function selectMappings(
   io: FileReaderPort & GlobPort,
-  declared: DeclaredFederationConfig,
+  declared: ReadFederationConfig,
   shared: NormalizedSharedDependenciesConfig,
   { context: { aliasSource }, openNavigator }: ProviderOpener
 ): Promise<UnresolvedFederationConfig> {

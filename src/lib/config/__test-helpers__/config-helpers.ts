@@ -1,10 +1,15 @@
 // The config helpers a spec calls, bound to the spec's io, so a spec never reads the real disk by
-// mistake. Until the helpers take a file, `fromPackageJson(from, base)` reads the folder of `from`.
-import * as path from 'path';
-import type { IoPort } from '../../domain/utils/io-port.contract.js';
-import type { DependencyConfig } from '../../domain/config/dependency-config.contract.js';
-import type { PackageJsonDependenciesBuilder } from '../../domain/config/config-builders.contract.js';
-import { fromPackageJson } from '../from-package-json.js';
+// mistake.
+import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
+import type {
+  DependencyConfig,
+  SharedDependenciesConfig,
+} from '../../domain/config/dependency-config.contract.js';
+import type {
+  ConfigBuilder,
+  PackageJsonDependenciesBuilder,
+} from '../../domain/config/config-builders.contract.js';
+import { fromPackageJsonCore } from '../from-package-json.js';
 
 export interface ConfigHelpers {
   fromPackageJson(
@@ -13,10 +18,15 @@ export interface ConfigHelpers {
   ): PackageJsonDependenciesBuilder;
 }
 
-export const helpersFor = (_io: IoPort): ConfigHelpers => ({
-  fromPackageJson: (from, base) =>
-    fromPackageJson(
-      base,
-      [from].flat().map(file => path.dirname(file))
-    ),
+export const helpersFor = (io: FileReaderPort): ConfigHelpers => ({
+  fromPackageJson: (from, base) => fromPackageJsonCore(io, from, base),
 });
+
+// What normalize's get() step does to `shared`: a builder becomes the object it resolves to.
+export const sharedOf = async (
+  shared: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig> | undefined,
+  workspaceRoot: string
+): Promise<SharedDependenciesConfig | undefined> =>
+  shared && 'get' in shared && typeof shared.get === 'function'
+    ? shared.get({ workspaceRoot })
+    : (shared as SharedDependenciesConfig | undefined);

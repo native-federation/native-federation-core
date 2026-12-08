@@ -37,14 +37,6 @@ export function findAliasFileCore(io: FileReaderPort, workspaceRoot: string): st
   return null;
 }
 
-export function findPackageJson(io: FileReaderPort, folder: string): string {
-  const dir = nearestPackageJsonDir(io, folder);
-  if (dir) return path.join(dir, 'package.json');
-  throw new Error(
-    'no package.json found. Searched the following folder and all parents: ' + folder
-  );
-}
-
 function nearestPackageJsonDir(io: FileReaderPort, folder: string): string | undefined {
   for (let dir = folder; ; dir = path.dirname(dir)) {
     if (io.exists(path.join(dir, 'package.json'))) return dir;

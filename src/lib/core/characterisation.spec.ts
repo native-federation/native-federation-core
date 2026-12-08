@@ -509,7 +509,7 @@ describe('characterisation: config forms', () => {
     expect(projection.shared['rxjs']).toMatchObject({ bundle: 'browser-shared' });
   });
 
-  intended('D26', 'a hand-written key without requiredVersion publishes "auto"', async () => {
+  intended('D26', 'a hand-written key without requiredVersion publishes ~installed', async () => {
     const projection = projected(
       await characterise({
         files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
@@ -518,7 +518,10 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(projection.shared['rxjs']).toMatchObject({ requiredVersion: 'auto', version: '7.8.1' });
+    expect(projection.shared['rxjs']).toMatchObject({
+      requiredVersion: '~7.8.0',
+      version: '7.8.1',
+    });
   });
 
   // F14-14: the declared range is what `{ range }` applies to, with or without a written version.
@@ -540,7 +543,7 @@ describe('characterisation: config forms', () => {
     expect(outcome.shared['rxjs']).toMatchObject({ version });
   });
 
-  intended('D26', 'a hand-written protocol requiredVersion is published as written', async () => {
+  intended('D26', 'a hand-written protocol requiredVersion publishes ~installed', async () => {
     const outcome = built(
       await characterise({
         files: { ...app({ ws: 'workspace:*' }), ...installed('ws', '0.3.0') },
@@ -549,11 +552,12 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(outcome.projection.shared['ws']).toMatchObject({ requiredVersion: 'workspace:*' });
-    expect(outcome.shared['ws']?.version).toBeUndefined();
+    expect(outcome.projection.shared['ws']).toMatchObject({ requiredVersion: '~0.3.0' });
+    // The floor of 'workspace:*', as a declared protocol value gets: it holds no digit.
+    expect(outcome.shared['ws']).toMatchObject({ version: '' });
   });
 
-  intended('D26', 'a hand-written { range } publishes "auto"', async () => {
+  intended('D26', 'a hand-written { range } applies to the installed version', async () => {
     const outcome = built(
       await characterise({
         files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
@@ -562,11 +566,11 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: 'auto' });
-    expect(outcome.shared['rxjs']?.version).toBeUndefined();
+    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: '^7.8.1' });
+    expect(outcome.shared['rxjs']).toMatchObject({ version: '7.8.1' });
   });
 
-  intended('D26', 'a hand-written "auto" beside a version publishes "auto"', async () => {
+  intended('D26', 'a hand-written "auto" beside a version publishes that version', async () => {
     const outcome = built(
       await characterise({
         files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
@@ -577,28 +581,29 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: 'auto' });
+    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: '7.1.0' });
     expect(outcome.shared['rxjs']).toMatchObject({ version: '7.1.0' });
   });
 
-  intended('D26', 'a hand-written key installed without a version builds', async () => {
-    const outcome = built(
-      await characterise({
-        files: {
-          ...app({ rxjs: '^7.0.0' }),
-          'node_modules/rxjs/package.json': JSON.stringify({ name: 'rxjs', type: 'module' }),
-          'node_modules/rxjs/index.js': 'export {};',
-        },
-        config: exposing(() => ({ packages: { rxjs: {} } })),
-        scan: mainImports('rxjs'),
-      })
-    );
+  intended('D26', 'a hand-written key installed without a version throws', async () => {
+    const outcome = await characterise({
+      files: {
+        ...app({ rxjs: '^7.0.0' }),
+        'node_modules/rxjs/package.json': JSON.stringify({ name: 'rxjs', type: 'module' }),
+        'node_modules/rxjs/index.js': 'export {};',
+      },
+      config: exposing(() => ({ packages: { rxjs: {} } })),
+      scan: mainImports('rxjs'),
+    });
 
-    expect(outcome.shared['rxjs']).toMatchObject({ requiredVersion: 'auto' });
-    expect(outcome.projection.warnings).toContain('No meta data found for shared lib rxjs');
+    expect(outcome).toMatchObject({
+      throws:
+        "Shared package 'rxjs' resolves to <ws>/node_modules/rxjs/package.json, which has no " +
+        'version. Set its requiredVersion.',
+    });
   });
 
-  intended('D26', 'a fromPackageJson "auto" overwrites a written version', async () => {
+  intended('D26', 'a fromPackageJson "auto" keeps a written version', async () => {
     const outcome = built(
       await characterise({
         files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
@@ -608,10 +613,10 @@ describe('characterisation: config forms', () => {
     );
 
     expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: '^7.0.0' });
-    expect(outcome.shared['rxjs']).toMatchObject({ version: '7.0.0' });
+    expect(outcome.shared['rxjs']).toMatchObject({ version: '7.1.0' });
   });
 
-  intended('D26', 'a .patch with a string requiredVersion sets no version', async () => {
+  intended('D26', 'a .patch with a string requiredVersion sets its floor as version', async () => {
     const outcome = built(
       await characterise({
         files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
@@ -623,46 +628,40 @@ describe('characterisation: config forms', () => {
     );
 
     expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: '~7.8.0' });
-    expect(outcome.shared['rxjs']?.version).toBeUndefined();
+    expect(outcome.shared['rxjs']).toMatchObject({ version: '7.8.0' });
   });
 
-  intended('D54', 'a declared package that is not installed and not reached builds', async () => {
-    const outcome = built(
-      await characterise({
-        files: { ...app({ a: '^1.0.0', ghost: '^1.0.0' }), ...installed('a', '1.0.0') },
-        config: exposing(h => h.fromPackageJson('package.json', AUTO)),
-        scan: mainImports('a'),
-      })
-    );
+  intended('D54', 'a declared package that is not installed throws, reached or not', async () => {
+    const outcome = await characterise({
+      files: { ...app({ a: '^1.0.0', ghost: '^1.0.0' }), ...installed('a', '1.0.0') },
+      config: exposing(h => h.fromPackageJson('package.json', AUTO)),
+      scan: mainImports('a'),
+    });
 
-    expect(Object.keys(outcome.projection.shared)).toEqual(['a']);
+    expect(outcome).toMatchObject({ throws: "Could not resolve 'ghost' from <ws>." });
   });
 
-  intended('D54', 'a hand-written key that is not installed keeps its range', async () => {
-    const outcome = built(
-      await characterise({
-        files: { ...app({ ghost: '^1.0.0' }) },
-        config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } }), {
-          features: { ignoreUnusedDeps: false },
-        }),
-        scan: mainImports(),
-      })
-    );
+  intended('D54', 'a hand-written key that is not installed throws', async () => {
+    const outcome = await characterise({
+      files: { ...app({ ghost: '^1.0.0' }) },
+      config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } }), {
+        features: { ignoreUnusedDeps: false },
+      }),
+      scan: mainImports(),
+    });
 
-    expect(outcome.shared['ghost']).toMatchObject({ requiredVersion: '^1.0.0' });
+    expect(outcome).toMatchObject({ throws: "Could not resolve 'ghost' from <ws>." });
   });
 
-  // A spec that calls the exported helper instead of the row's reads past the memory io.
-  it('the exported fromPackageJson inside the harness reads through normalize', async () => {
-    const outcome = built(
-      await characterise({
-        files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
-        config: exposing(() => fromPackageJson(AUTO)),
-        scan: mainImports('rxjs'),
-      })
-    );
+  // A spec that calls the exported helper instead of the row's reads the real, empty folder.
+  it('the exported fromPackageJson inside the harness reads the real disk', async () => {
+    const outcome = await characterise({
+      files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+      config: exposing(() => fromPackageJson('package.json', AUTO)),
+      scan: mainImports('rxjs'),
+    });
 
-    expect(Object.keys(outcome.projection.shared)).toEqual(['rxjs']);
+    expect(outcome).toMatchObject({ throws: "Could not resolve '<ws>/package.json'." });
   });
 
   intended('D3', 'a missing shared shares nothing', async () => {
@@ -1002,44 +1001,51 @@ describe('characterisation: config forms', () => {
     scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
   }));
 
-  // M6: the app folder has its own rxjs, which imports `b`; the root's imports `a`.
-  intended('D43', 'M6, the walk opens a declared package where its version is read', async () => {
-    const projection = projected(
-      await characterise({
-        files: {
-          ...app({ rxjs: '^7.0.0' }),
-          'apps/shell/package.json': JSON.stringify({
-            name: 'shell-app',
-            version: '1.0.0',
-            dependencies: { rxjs: '~7.5.0', a: '^1.0.0', b: '^1.0.0' },
+  // M6: the app folder has its own rxjs, which imports `b`; the root's imports `a`. Every package is
+  // looked up from the workspace root, so the published range is one the root's rxjs does not
+  // satisfy: the cost of the pnpm Limit (shared-packages.md).
+  intended(
+    'D53',
+    'M6, a package declared in a sub-project is looked up from the root',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: {
+            ...app({ rxjs: '^7.0.0' }),
+            'apps/shell/package.json': JSON.stringify({
+              name: 'shell-app',
+              version: '1.0.0',
+              dependencies: { rxjs: '~7.5.0', a: '^1.0.0', b: '^1.0.0' },
+            }),
+            'apps/shell/src/main.ts': '',
+            ...installed('rxjs', '7.8.1', {}, { 'index.js': "import 'a';" }),
+            ...installed(
+              'rxjs',
+              '7.5.0',
+              {},
+              { 'index.js': "import 'b';" },
+              'apps/shell/node_modules/rxjs'
+            ),
+            ...installed('a', '1.0.0'),
+            ...installed('b', '1.0.0'),
+          },
+          config: h => ({
+            name: 'shell',
+            exposes: { './Main': './apps/shell/src/main.ts' },
+            shared: h.fromPackageJson('apps/shell/package.json', AUTO),
           }),
-          'apps/shell/src/main.ts': '',
-          ...installed('rxjs', '7.8.1', {}, { 'index.js': "import 'a';" }),
-          ...installed(
-            'rxjs',
-            '7.5.0',
-            {},
-            { 'index.js': "import 'b';" },
-            'apps/shell/node_modules/rxjs'
-          ),
-          ...installed('a', '1.0.0'),
-          ...installed('b', '1.0.0'),
-        },
-        config: h => ({
-          name: 'shell',
-          exposes: { './Main': './apps/shell/src/main.ts' },
-          shared: h.fromPackageJson('apps/shell/package.json', AUTO),
-        }),
-        scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
-      })
-    );
+          scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
+        })
+      );
 
-    expect(projection.shared['rxjs']).toMatchObject({
-      version: '7.5.0',
-      entry: 'apps/shell/node_modules/rxjs/index.js',
-    });
-    expect(Object.keys(projection.shared).sort()).toEqual(['b', 'rxjs']);
-  });
+      expect(projection.shared['rxjs']).toMatchObject({
+        version: '7.8.1',
+        entry: 'node_modules/rxjs/index.js',
+        requiredVersion: '~7.5.0',
+      });
+      expect(Object.keys(projection.shared).sort()).toEqual(['a', 'rxjs']);
+    }
+  );
 
   // Which package's chunks setting a pool takes depends on the order of the shared keys.
   snapshotRow(
@@ -1061,7 +1067,7 @@ describe('characterisation: config forms', () => {
     })
   );
 
-  intended('D27', 'one call with several folders: the first declaring folder wins', async () => {
+  intended('D27', 'one call with several files: the first declaring file wins', async () => {
     const projection = projected(
       await characterise({
         files: {
@@ -1083,7 +1089,7 @@ describe('characterisation: config forms', () => {
     expect(projection.shared['lodash']).toMatchObject({ requiredVersion: '^4.0.0' });
     expect(projection.warnings).toEqual([
       "'rxjs' is declared as '^7.8.0' in <ws>/package.json and as '~7.5.0' in " +
-        '<ws>/libs/a/package.json; the first projectPath that declares it wins.',
+        '<ws>/libs/a/package.json; the first file that declares it wins.',
     ]);
   });
 
@@ -1465,20 +1471,29 @@ describe('characterisation: selection calls', () => {
         scan: mainImports('@scope/a', 'b'),
       });
 
-    intended('D58', ".skip(['@scope/*']) removes the scope's packages", async () => {
+    intended('D58', ".skip(['@scope/*']) removes nothing, silently", async () => {
+      const outcome = projected(
+        await scoped(h => h.fromPackageJson('package.json', AUTO).skip(['@scope/*']))
+      );
+
+      expect(Object.keys(outcome.shared).sort()).toEqual(['@scope/a', 'b']);
+      expect(outcome.warnings).toEqual([]);
+    });
+
+    intended('D58', ".only(['@scope/*']) throws as a typo", async () => {
+      const outcome = await scoped(h => h.fromPackageJson('package.json', AUTO).only(['@scope/*']));
+
+      expect(outcome).toMatchObject({
+        throws: expect.stringContaining(".only() names '@scope/*', which the dependencies of"),
+      });
+    });
+
+    it(".skip(['@scope']) removes the scope's packages", async () => {
       const keys = await sharedKeys(
-        scoped(h => h.fromPackageJson('package.json', AUTO).skip(['@scope/*']))
+        scoped(h => h.fromPackageJson('package.json', AUTO).skip(['@scope']))
       );
 
       expect(keys).toEqual(['b']);
-    });
-
-    intended('D58', ".only(['@scope/*']) selects the scope's packages", async () => {
-      const keys = await sharedKeys(
-        scoped(h => h.fromPackageJson('package.json', AUTO).only(['@scope/*']))
-      );
-
-      expect(keys).toEqual(['@scope/a']);
     });
   });
 
@@ -1508,16 +1523,18 @@ describe('characterisation: selection calls', () => {
     });
   });
 
-  intended('D18', 'a hand-written key outside dependencies throws', async () => {
-    const outcome = await characterise({
-      files: { ...app({}), ...installed('ghost', '1.0.0') },
-      config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } })),
-      scan: mainImports('ghost'),
-    });
+  // A hand-written key is looked up from the workspace root, declared or not (4.x shared it as
+  // written).
+  it('a hand-written key outside dependencies is shared', async () => {
+    const projection = projected(
+      await characterise({
+        files: { ...app({}), ...installed('ghost', '1.0.0') },
+        config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } })),
+        scan: mainImports('ghost'),
+      })
+    );
 
-    expect(outcome).toMatchObject({
-      throws: expect.stringContaining("shared.packages names 'ghost', which the dependencies of"),
-    });
+    expect(projection.shared['ghost']).toMatchObject({ requiredVersion: '^1.0.0' });
   });
 });
 

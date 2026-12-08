@@ -296,37 +296,6 @@ describe('publishedPackages', () => {
     expect(result.unpublished['p/a']).toEqual({ reason: 'unexported', importer: 'src/main.ts' });
   });
 
-  it('records a reached package that is not installed', () => {
-    const result = publish(
-      ['ghost'],
-      { ghost: entry('ghost', { packageJson: undefined }) },
-      {
-        ghost: policy(),
-      }
-    );
-
-    expect(result.shared).toEqual({});
-    expect(result.unpublished['ghost']).toEqual({
-      reason: 'unresolved',
-      importer: 'src/main.ts',
-    });
-  });
-
-  // Only a secondary is imported, so the main entry is published unreached, yet it has no file.
-  it('records the main entry of a reached prune: false package that is not installed', () => {
-    const result = publish(
-      ['ghost/sub'],
-      { ghost: entry('ghost', { packageJson: undefined }) },
-      { ghost: policy({ prune: false }) }
-    );
-
-    expect(result.shared).toEqual({});
-    expect(result.unpublished).toEqual({
-      ghost: { reason: 'unresolved', importer: '' },
-      'ghost/sub': { reason: 'unresolved', importer: 'src/main.ts' },
-    });
-  });
-
   it('publishes an included entry nothing reaches', () => {
     const { shared } = publish(
       [],
