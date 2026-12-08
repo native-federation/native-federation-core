@@ -127,7 +127,7 @@ describe('listSecondaries', () => {
     expect(list(angularCommon(), { include: ['*'] })).toEqual(['.', 'http', 'testing', 'upgrade']);
   });
 
-  // INTENDED_DIFFS.D52: 4.x and earlier v5 prereleases listed the locales here without glob: true.
+  // INTENDED_DIFFS.D52: before D52 a pattern listed the locales here without glob: true.
   it('include: a pattern lists nothing, so a wildcard export stays unlisted without glob', () => {
     expect(list(angularCommon(), { include: ['locales/*'] })).toEqual([
       '.',
