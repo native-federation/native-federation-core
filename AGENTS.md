@@ -177,9 +177,8 @@ export default withNativeFederation({
   the main entry). `prune: false` publishes every explicit `exports` entry of a package something
   reaches; `glob` lists the files under its wildcard exports, and nothing else does; `include`
   publishes a path nothing reaches, and a `*` in it only matches what is listed; `exclude` always
-  wins. A reached entry point is published unless excluded. A `.patch`
-  merges it deeply. Any other key, `includeSecondaries` in any shape and a subpath key throw,
-  naming it. On a `sharedMappings`
+  wins. A reached entry point is published unless excluded. A `.patch` merges it deeply. Any other
+  key, `includeSecondaries` in any shape and a subpath key throw, naming it. On a `sharedMappings`
   entry `includeSecondaries` (`true` or `keepAll`) still exempts the mapping from pruning.
 - **`chunks`** / **`build`**: code splitting is a property of a bundle. On a shared package
   `chunks` only applies together with a `build`; `build: 'pool'` builds the packages of one `pool`
