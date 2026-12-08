@@ -18,7 +18,7 @@ export async function buildForFederation(
 ): Promise<FederationInfo> {
   // 1. Setup
   logger.info('Building federation artifacts');
-  logger.notice("Skip packages you don't want to share in your federation config");
+  logger.notice("Leave out what you don't want to share with each builder's .skip([...])");
   // Before any plan: the separate plans build in parallel.
   prepareCache(fedOptions.federationCache.cachePath);
 
