@@ -666,6 +666,21 @@ describe('characterisation: config forms', () => {
     }
   );
 
+  // The shape and subpath checks run over every key before externals drop any.
+  intended('D24', 'a subpath key an external covers still throws', async () => {
+    const outcome = await characterise({
+      files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+      config: exposing(() => ({ packages: { 'rxjs/operators': {} } }), {
+        externals: ['rxjs'],
+      }),
+      scan: mainImports('rxjs'),
+    });
+
+    expect(outcome).toMatchObject({
+      throws: expect.stringContaining("A subpath in shared.packages ('rxjs/operators')"),
+    });
+  });
+
   intended('D54', 'a hand-written key that is not installed throws', async () => {
     const outcome = await characterise({
       files: { ...app({ ghost: '^1.0.0' }) },

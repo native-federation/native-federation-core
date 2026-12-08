@@ -178,10 +178,14 @@ function assertSharedShape(shared: SharedDependenciesConfig): void {
         `Write shared: fromPackageJson(...).`
     );
   }
-  // Before any lookup, so a value of another shape is named for what it is.
-  for (const [key, cfg] of Object.entries(shared.packages ?? {})) {
+  // Over every key, before externals drop any and before any lookup.
+  const packages = shared.packages ?? {};
+  for (const [key, cfg] of Object.entries(packages)) {
     if (!isPlainObject(cfg)) throw new Error(`shared.packages '${key}' must be a plain object.`);
   }
+  assertNoPackageInfo(Object.values(packages));
+  assertNoIncludeSecondaries(Object.values(packages));
+  assertWholePackages(Object.keys(packages), 'shared.packages');
 }
 
 // Every key is looked up from the workspace root, or at its own package.json when placed.
@@ -190,10 +194,6 @@ function readPackages(
   packages: PackagesConfig,
   workspaceRoot: string
 ): { record: Record<string, SharedEntryConfig>; packageJsonOf: PackageJsonOf } {
-  const configs = Object.values(packages);
-  assertNoPackageInfo(configs);
-  assertNoIncludeSecondaries(configs);
-  assertWholePackages(Object.keys(packages), 'shared.packages');
   const selected = Object.entries(packages).map(([key, cfg]): [string, DependencyConfig] => [
     toPosix(key),
     withPackageDefaults(cfg),
