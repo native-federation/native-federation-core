@@ -144,7 +144,35 @@ function bindingIds(): (binding: ts.Symbol) => BindingId {
   };
 }
 
-function compilerHost(io: FileReaderPort): ts.CompilerHost {
+type ParseFile = (file: string, text: string) => ts.SourceFile;
+
+const parseFresh: ParseFile = (file, text) =>
+  ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+
+const isShareable = (sf: ts.SourceFile): boolean =>
+  (sf as { ambientModuleNames?: readonly string[] }).ambientModuleNames?.length === 0;
+
+// Parse and compiler options are fixed per resolver, so path plus text identifies a parsed file,
+// and TypeScript skips binding a bound one. Never a file declaring an ambient module: TS 5.0-5.2
+// keep its module resolutions on it and hand them back stale. A program fills the internal
+// `ambientModuleNames` in, and only a session building its program parses, so the cache turns
+// over there and a build that asks nothing keeps it.
+export function reuseParsedFiles(parse: ParseFile = parseFresh): () => ParseFile {
+  let lastParsed = new Map<string, ts.SourceFile>();
+  return () => {
+    let prior: Map<string, ts.SourceFile> | undefined;
+    return (file, text) => {
+      if (!prior) [prior, lastParsed] = [lastParsed, new Map()];
+      const old = prior.get(file);
+      prior.delete(file);
+      const parsed = old?.text === text && isShareable(old) ? old : parse(file, text);
+      lastParsed.set(file, parsed);
+      return parsed;
+    };
+  };
+}
+
+function compilerHost(io: FileReaderPort, parse: ParseFile = parseFresh): ts.CompilerHost {
   // The contract lets `readText` throw, and an escaping error fails the bundler's build.
   const readText = (file: string): string | undefined => {
     try {
@@ -159,9 +187,7 @@ function compilerHost(io: FileReaderPort): ts.CompilerHost {
   return {
     getSourceFile: file => {
       const text = readText(file);
-      return text === undefined
-        ? undefined
-        : ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+      return text === undefined ? undefined : parse(file, text);
     },
     writeFile: () => {},
     getCanonicalFileName: file => (caseSensitive ? file : file.toLowerCase()),
@@ -232,10 +258,11 @@ type AnalysisSession = ReturnType<typeof createAnalysisSession>;
 export function createAnalysisSession(
   io: FileReaderPort,
   roots: readonly string[],
-  aliases: AliasMap
+  aliases: AliasMap,
+  parse: ParseFile = parseFresh
 ) {
   const options: ts.CompilerOptions = { ...BASE_OPTIONS, paths: aliases as ts.MapLike<string[]> };
-  const host = compilerHost(io);
+  const host = compilerHost(io, parse);
   let program: ts.Program | undefined;
   const surfaces = new Map<string, Surface | null>();
   // One issuer per program: an id and its ~n suffix mean nothing outside the program it came from.
@@ -290,9 +317,11 @@ export function createMappingImportResolver(sharedMappings: PathToImport): Mappi
 
 export function createMappingImportResolverCore(
   sharedMappings: PathToImport,
-  io: FileReaderPort
+  io: FileReaderPort,
+  parse: ParseFile = parseFresh
 ): MappingImportResolver {
   const host = compilerHost(io);
+  const sessionParse = reuseParsedFiles(parse);
   const aliases: Record<string, string[]> = {};
   for (const [mappedPath, importName] of Object.entries(sharedMappings)) {
     (aliases[importName] ??= []).push(mappedPath);
@@ -340,7 +369,8 @@ export function createMappingImportResolverCore(
     const session = createAnalysisSession(
       io,
       mappings.map(m => m.entryPoint),
-      aliases
+      aliases,
+      sessionParse()
     );
     return { root, mappings, session };
   };

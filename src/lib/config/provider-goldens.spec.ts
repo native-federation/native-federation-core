@@ -15,9 +15,10 @@
 //   binding id could merge or split what compiler symbol identity keeps apart.
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
+import * as ts from 'typescript';
 import { readAliases } from './mapped-paths.js';
 import { parseImports } from './get-external-imports.js';
-import { createAnalysisSession } from './mapping-imports.js';
+import { createAnalysisSession, reuseParsedFiles } from './mapping-imports.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import type { BindingId, ImportEdge } from './discovery/provider-shapes.js';
@@ -521,13 +522,17 @@ describe('analysis golden', () => {
   // rewrite test of createMappingImportResolverCore: per entry, per target, the names of the
   // target's complete surface that the entry's surface binds to the same binding. Pairs that share
   // no name are left out.
-  function analysisOf({ files, roots, aliases = {} }: Fixture): unknown {
+  function analysisOf(
+    { files, roots, aliases = {} }: Fixture,
+    parse?: (file: string, text: string) => ts.SourceFile
+  ): unknown {
     const io = createMemoryIo();
     for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
     const session = createAnalysisSession(
       io,
       roots.map(f),
-      Object.fromEntries(Object.entries(aliases).map(([k, targets]) => [k, targets.map(f)]))
+      Object.fromEntries(Object.entries(aliases).map(([k, targets]) => [k, targets.map(f)])),
+      parse
     );
     const ordinals = new Map<BindingId, string>();
     const ordinal = (id: BindingId) => {
@@ -579,5 +584,21 @@ describe('analysis golden', () => {
       Object.entries(FIXTURES).map(([name, fixture]) => [name, analysisOf(fixture)])
     );
     await expect(canonical(golden)).toMatchFileSnapshot(`${GOLDENS}/analysis.json`);
+  });
+
+  // The second session runs on the files the first one parsed and bound, as a resolver does
+  // after reset(); every answer must come out the same.
+  it.each(Object.entries(FIXTURES))('%s: the same answers on reused files', (_name, fixture) => {
+    let parses = 0;
+    const nextParse = reuseParsedFiles((file, text) => {
+      parses++;
+      return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    });
+
+    const first = canonical(analysisOf(fixture, nextParse()));
+    const parsedFirst = parses;
+    expect(canonical(analysisOf(fixture, nextParse()))).toEqual(first);
+    // Only files declaring an ambient module are parsed again.
+    expect(parses - parsedFirst).toBeLessThan(Math.max(parsedFirst, 1));
   });
 });
