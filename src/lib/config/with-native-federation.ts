@@ -23,6 +23,14 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
       'shared-mappings'
     );
   }
+  if (config.features && Object.hasOwn(config.features, 'ignoreUnusedDeps')) {
+    throw removedInV5(
+      'features.ignoreUnusedDeps',
+      'the walk, which publishes what the starting files reach; secondaries.include or prune: ' +
+        'false publishes more',
+      'ignore-unused-deps'
+    );
+  }
 
   const chunks = config.chunks ?? true;
 
@@ -42,7 +50,6 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
     },
     externals: config.externals ?? [],
     features: {
-      ignoreUnusedDeps: config.features?.ignoreUnusedDeps ?? true,
       integrityHashes: config.features?.integrityHashes ?? false,
       strictImports: config.features?.strictImports ?? true,
     },

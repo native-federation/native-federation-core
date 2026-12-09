@@ -22,7 +22,6 @@ describe('withNativeFederation', () => {
       chunks: true,
       externals: [],
       features: {
-        ignoreUnusedDeps: true,
         integrityHashes: false,
       },
     });
@@ -152,13 +151,25 @@ describe('withNativeFederation', () => {
     );
   });
 
+  // The walk always decides what is published, so the switch that skipped it is gone.
+  it.each([true, false])('throws for features.ignoreUnusedDeps: %s', ignoreUnusedDeps => {
+    expect(() =>
+      withNativeFederation({
+        features: { ignoreUnusedDeps } as FederationConfig['features'],
+      })
+    ).toThrow(
+      'features.ignoreUnusedDeps was removed in v5. Use the walk, which publishes what the ' +
+        'starting files reach; secondaries.include or prune: false publishes more. See ' +
+        'https://native-federation.com/docs/v5/migration#ignore-unused-deps.'
+    );
+  });
+
   it('respects explicit feature flags', () => {
     const result = withNativeFederation({
       features: { integrityHashes: true },
     });
 
     expect(result.features).toEqual({
-      ignoreUnusedDeps: true,
       integrityHashes: true,
       strictImports: true,
     });

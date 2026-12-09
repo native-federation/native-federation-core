@@ -60,7 +60,6 @@ export interface FederationConfig {
   externals?: string[];
   shareScope?: string;
   features?: {
-    ignoreUnusedDeps?: boolean;
     integrityHashes?: boolean;
     strictImports?: boolean;
   };
@@ -78,7 +77,6 @@ export interface NormalizedFederationConfig {
   shareScope?: string;
   platform?: 'browser' | 'node';
   features: {
-    ignoreUnusedDeps: boolean;
     integrityHashes: boolean;
     strictImports: boolean;
   };

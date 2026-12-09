@@ -94,7 +94,6 @@ describe('getChecksumCore', () => {
   it('changes when any single feature flag flips', () => {
     const base = { react: ext('18') };
     const flags = {
-      ignoreUnusedDeps: false,
       integrityHashes: false,
     };
     const allOff = getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', flags);
@@ -115,14 +114,12 @@ describe('getChecksumCore', () => {
     const at = (flags: FeatureFlags) =>
       getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', flags);
 
-    expect(at({ ignoreUnusedDeps: true, strictImports: true })).toBe(
-      at({ ignoreUnusedDeps: true, strictImports: false })
+    expect(at({ integrityHashes: true, strictImports: true })).toBe(
+      at({ integrityHashes: true, strictImports: false })
     );
-    expect(at({ ignoreUnusedDeps: true })).toBe(
-      at({ ignoreUnusedDeps: true, strictImports: true })
-    );
-    expect(at({ ignoreUnusedDeps: false, strictImports: true })).not.toBe(
-      at({ ignoreUnusedDeps: true, strictImports: true })
+    expect(at({ integrityHashes: true })).toBe(at({ integrityHashes: true, strictImports: true }));
+    expect(at({ integrityHashes: false, strictImports: true })).not.toBe(
+      at({ integrityHashes: true, strictImports: true })
     );
   });
 
@@ -177,30 +174,14 @@ describe('getChecksumCore', () => {
     ).not.toBe(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0'));
   });
 
-  it('is independent of feature-flag key insertion order', () => {
-    const base = { react: ext('18') };
-    expect(
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
-        integrityHashes: true,
-        ignoreUnusedDeps: false,
-      })
-    ).toBe(
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
-        ignoreUnusedDeps: false,
-        integrityHashes: true,
-      })
-    );
-  });
-
   it('matches a hand-computed sha256', () => {
     const expected = crypto
       .createHash('sha256')
-      .update('deps:react@18:dev=0:builder=2.0.0:features=ignoreUnusedDeps=0,integrityHashes=1')
+      .update('deps:react@18:dev=0:builder=2.0.0:features=integrityHashes=1')
       .digest('hex');
     expect(
       getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {
         integrityHashes: true,
-        ignoreUnusedDeps: false,
       })
     ).toBe(expected);
   });
@@ -479,7 +460,6 @@ describe('getChecksumCore parity with bundleShared', () => {
       externals: ['host-sdk'],
       chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
       features: {
-        ignoreUnusedDeps: true,
         integrityHashes: false,
         strictImports: false,
       },
@@ -590,7 +570,6 @@ describe('a workspace at two roots', () => {
       externals: [],
       chunkNames: DEFAULT_CHUNK_NAMES,
       features: {
-        ignoreUnusedDeps: true,
         integrityHashes: false,
         strictImports: false,
       },

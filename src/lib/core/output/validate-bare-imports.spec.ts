@@ -57,7 +57,6 @@ function makeConfig({
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
-      ignoreUnusedDeps: true,
       integrityHashes: false,
       strictImports: false,
     },

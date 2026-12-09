@@ -16,7 +16,7 @@ import type { PackageJsonRepository } from '../domain/utils/package-json.contrac
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import { publishedPackages } from '../config/discovery/published-packages.js';
 import { versionMappingPackages } from '../config/mapping-version.js';
-import { listedMappings, warnUnlistedWildcards } from '../config/expand-mappings.js';
+import { listedMappings } from '../config/expand-mappings.js';
 import {
   publishedMappings,
   warnOnPublishedMappings,
@@ -264,62 +264,53 @@ async function pruneToReached(
   const withoutExternals = dropExternalDeclarations(externals);
   // Every set of mapping names drops what externals cover before anything reads it: the table,
   // the listing, each round's reached names and the published ones.
-  let config = withoutExternals(selected);
-  const nothingShared =
-    Object.keys(config.shared).length === 0 && Object.keys(config.sharedMappings).length === 0;
-  const listed = nothingShared
-    ? {}
-    : withoutExternals({
-        ...config,
-        sharedMappings: listedMappings(config.mappingPackages, lookup, {
-          io: deps.io,
-          workspaceRoot,
-        }),
-      }).sharedMappings;
-
-  if (nothingShared) {
-    logger.debug('Nothing is shared, skipping the used dependency scan.');
-  } else if (config.features.ignoreUnusedDeps) {
-    const walk = createWalk(
-      {
-        io: deps.io,
-        repo: deps.repo,
-        navigator: await openNavigator('Pruning unused shared dependencies'),
-      },
-      workspaceRoot,
-      options.entryPoints ?? [],
-      externals
-    );
-    const publish = (reached: ImportToPath) =>
-      publishedMappings(
-        withoutExternals({ ...config, sharedMappings: reached }).sharedMappings,
-        listed,
-        lookup
-      );
-    const walked = walk(config, publish);
-    const published = publishedPackages(walked, config.shared, { repo: deps.repo, externals });
-    federationCache.unpublished = published.unpublished;
-    const sharedMappings = publish(walked.mappings);
-    warnOnPublishedMappings(config.sharedMappings, sharedMappings, walked.mappingImports);
-    config = { ...config, shared: published.shared, sharedMappings };
-    logger.info('Removed unused dependencies.');
-  } else {
-    warnUnlistedWildcards(config.mappingPackages);
-    // Nothing is walked, so every listed entry counts as reached.
-    config.sharedMappings = publishedMappings(listed, listed, lookup);
+  const config = withoutExternals(selected);
+  if (Object.keys(config.shared).length === 0 && Object.keys(config.sharedMappings).length === 0) {
+    logger.debug('Nothing is shared, skipping the walk.');
+    return config;
   }
-  // Only a published mapping takes its name from shared; see docs/architecture/shared-mappings.md.
-  config = withoutExternals(config);
-  return {
+  const listed = withoutExternals({
     ...config,
-    shared: dropMappedShared(config.shared, Object.keys(config.sharedMappings), lookup),
+    sharedMappings: listedMappings(config.mappingPackages, lookup, {
+      io: deps.io,
+      workspaceRoot,
+    }),
+  }).sharedMappings;
+
+  const walk = createWalk(
+    {
+      io: deps.io,
+      repo: deps.repo,
+      navigator: await openNavigator('Pruning unused shared dependencies'),
+    },
+    workspaceRoot,
+    options.entryPoints ?? [],
+    externals
+  );
+  const publish = (reached: ImportToPath) =>
+    publishedMappings(
+      withoutExternals({ ...config, sharedMappings: reached }).sharedMappings,
+      listed,
+      lookup
+    );
+  const walked = walk(config, publish);
+  const published = publishedPackages(walked, config.shared, { repo: deps.repo, externals });
+  federationCache.unpublished = published.unpublished;
+  const sharedMappings = publish(walked.mappings);
+  warnOnPublishedMappings(config.sharedMappings, sharedMappings, walked.mappingImports);
+  logger.info('Removed unused dependencies.');
+  // Only a published mapping takes its name from shared; see docs/architecture/shared-mappings.md.
+  const pruned = withoutExternals({ ...config, shared: published.shared, sharedMappings });
+  return {
+    ...pruned,
+    shared: dropMappedShared(pruned.shared, Object.keys(pruned.sharedMappings), lookup),
   };
 }
 
-// The mapping import resolver needs both, also when no walk opened the navigator.
+// The mapping import resolver needs both; a published mapping means the walk opened the navigator.
 async function attachProviders(
   options: NFAdapterOptions,
-  { context, openNavigator, openedNavigator }: ProviderOpener,
+  { context, openedNavigator }: ProviderOpener,
   federationCache: FederationCache,
   config: UnresolvedFederationConfig
 ): Promise<void> {
@@ -329,7 +320,6 @@ async function attachProviders(
       'analysis',
       'Publishing a shared mapping'
     )(context);
-    await openNavigator('Publishing a shared mapping');
   }
   const navigator = openedNavigator();
   if (navigator) federationCache.navigator = await navigator;

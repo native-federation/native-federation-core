@@ -105,7 +105,6 @@ function makeConfig(): NormalizedFederationConfig {
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
-      ignoreUnusedDeps: false,
       integrityHashes: false,
       strictImports: false,
     },
@@ -599,32 +598,14 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(result.shared[0]).not.toHaveProperty('preload');
   });
 
-  // Node built-ins are added only where pruning is off, since then every secondary of a package is
-  // bundled, used or not, and one of them may import 'fs'.
+  // A shared bundle leaves bare what its bareImports name, and nothing else: no Node built-ins.
   it.each([
-    {
-      title: 'a browser bundle that keeps unused deps gets the Node built-ins',
-      platform: 'browser' as const,
-      ignoreUnusedDeps: false,
-      builtIns: true,
-    },
-    {
-      title: 'D8: a browser bundle that prunes unused deps gets no Node built-ins',
-      platform: 'browser' as const,
-      ignoreUnusedDeps: true,
-      builtIns: false,
-    },
-    {
-      title: 'a node bundle gets no Node built-ins',
-      platform: 'node' as const,
-      ignoreUnusedDeps: false,
-      builtIns: false,
-    },
-  ])('$title', async ({ platform, ignoreUnusedDeps, builtIns }) => {
+    { title: 'D8: a browser bundle gets no Node built-ins', platform: 'browser' as const },
+    { title: 'a node bundle gets no Node built-ins', platform: 'node' as const },
+  ])('$title', async ({ platform }) => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
     const config = makeConfig();
-    config.features.ignoreUnusedDeps = ignoreUnusedDeps;
 
     await bundleSharedCore(
       { io: mem, repo: emptyRepo, adapter },
@@ -647,10 +628,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     );
 
     const bareImports = adapter.calls.setup[0]!.options.bareImports;
-    expect(bareImports).toContain('rxjs');
-    for (const builtIn of ['fs', 'node:fs', 'path', 'node:path']) {
-      expect(bareImports.includes(builtIn)).toBe(builtIns);
-    }
+    expect(bareImports).toEqual(['rxjs']);
   });
 
   it('resolves an inferred package through the injected repository', async () => {
@@ -1901,10 +1879,7 @@ describe('bundleSharedCore error notice', () => {
     };
   }
 
-  async function failingBuild(
-    bundles: Record<string, FlatEntry>,
-    ignoreUnusedDeps: boolean
-  ): Promise<string> {
+  async function failingBuild(bundles: Record<string, FlatEntry>): Promise<string> {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter: NFBuildAdapter = {
       ...createFakeBuildAdapter({ io: mem }),
@@ -1913,7 +1888,6 @@ describe('bundleSharedCore error notice', () => {
       },
     };
     const config = makeConfig();
-    config.features.ignoreUnusedDeps = ignoreUnusedDeps;
     const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
     const sharedBundles = sharedEntries(clustered(bundles));
     vi.spyOn(logger, 'error').mockImplementation(() => undefined);
@@ -1935,14 +1909,11 @@ describe('bundleSharedCore error notice', () => {
   }
 
   it('names the packages with a secondary published unreached', async () => {
-    const output = await failingBuild(
-      {
-        '@pkg/browser': entry('@pkg/browser/index.js', true),
-        '@pkg/browser/animations': entry('@pkg/browser/animations.js', true),
-        rxjs: entry('rxjs/index.js'),
-      },
-      true
-    );
+    const output = await failingBuild({
+      '@pkg/browser': entry('@pkg/browser/index.js', true),
+      '@pkg/browser/animations': entry('@pkg/browser/animations.js', true),
+      rxjs: entry('rxjs/index.js'),
+    });
 
     expect(output).toContain(
       "Entry points of '@pkg/browser' are published though nothing imports them"
@@ -1952,27 +1923,9 @@ describe('bundleSharedCore error notice', () => {
     expect(output).toContain('Node.js package');
   });
 
-  // Nothing prunes secondaries then, so they are published the same way prune: false publishes them.
-  it('names every package with secondaries when ignoreUnusedDeps is off', async () => {
-    const output = await failingBuild(
-      {
-        '@pkg/browser': entry('@pkg/browser/index.js'),
-        '@pkg/browser/animations': entry('@pkg/browser/animations.js'),
-      },
-      false
-    );
-
-    expect(output).toContain(
-      "Entry points of '@pkg/browser' are published though nothing imports them"
-    );
-  });
-
   // An entry kept by `include` carries the same marker, the main entry ('.') too.
   it('names a package whose included main entry nothing imports', async () => {
-    const output = await failingBuild(
-      { '@pkg/testing': entry('@pkg/testing/index.js', true) },
-      true
-    );
+    const output = await failingBuild({ '@pkg/testing': entry('@pkg/testing/index.js', true) });
 
     expect(output).toContain(
       "Entry points of '@pkg/testing' are published though nothing imports them"
@@ -1980,14 +1933,11 @@ describe('bundleSharedCore error notice', () => {
   });
 
   it('shows only the Node.js notice when every published entry is imported', async () => {
-    const output = await failingBuild(
-      {
-        '@pkg/browser': entry('@pkg/browser/index.js'),
-        rxjs: entry('rxjs/index.js'),
-        'rxjs/operators': entry('rxjs/operators/index.js'),
-      },
-      true
-    );
+    const output = await failingBuild({
+      '@pkg/browser': entry('@pkg/browser/index.js'),
+      rxjs: entry('rxjs/index.js'),
+      'rxjs/operators': entry('rxjs/operators/index.js'),
+    });
 
     expect(output).toContain('Node.js package');
     expect(output).toContain('leave it out with fromPackageJson(...).skip([...])');

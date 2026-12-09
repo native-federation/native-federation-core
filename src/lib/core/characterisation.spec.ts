@@ -684,9 +684,7 @@ describe('characterisation: config forms', () => {
   intended('D54', 'a hand-written key that is not installed throws', async () => {
     const outcome = await characterise({
       files: { ...app({ ghost: '^1.0.0' }) },
-      config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } }), {
-        features: { ignoreUnusedDeps: false },
-      }),
+      config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } })),
       scan: mainImports(),
     });
 
@@ -784,7 +782,8 @@ describe('characterisation: config forms', () => {
     expect(projection.warnings).toEqual([]);
   });
 
-  // One library per paths key, each at libs/<last segment>/index.ts; nothing is pruned.
+  // One library per paths key, each at libs/<last segment>/index.ts; src/main.ts imports each by
+  // its key, so nothing is pruned.
   const libFile = (name: string) => `libs/${name.slice(name.lastIndexOf('/') + 1)}/index.ts`;
   const mappedLibraries = (
     names: string[],
@@ -805,8 +804,13 @@ describe('characterisation: config forms', () => {
     },
     config: exposing(
       () => undefined,
-      h => ({ sharedMappings: sharedMappings(h), features: { ignoreUnusedDeps: false } })
+      h => ({ sharedMappings: sharedMappings(h) })
     ),
+    scan: {
+      'src/main.ts': {
+        'src/main.ts': { files: Object.fromEntries(names.map(n => [libFile(n), n])) },
+      },
+    },
   });
 
   // 4.x published version: '' and requiredVersion: ''.
@@ -856,7 +860,7 @@ describe('characterisation: config forms', () => {
     const config = row.config;
     row.config = h => ({
       ...config(h),
-      features: { ignoreUnusedDeps: false, strictImports: false },
+      features: { strictImports: false },
     });
 
     expect(await characterise(row)).toMatchObject({
@@ -917,9 +921,12 @@ describe('characterisation: config forms', () => {
         },
         config: exposing(
           () => undefined,
+          // Each is published unreached.
           h => ({
-            sharedMappings: h.fromTsConfig('tsconfig.json'),
-            features: { ignoreUnusedDeps: false },
+            sharedMappings: h
+              .fromTsConfig('tsconfig.json')
+              .patch(['@org/ui'], { secondaries: { include: ['@org/ui'] } })
+              .patch(['@legacy/ui'], { secondaries: { include: ['@legacy/ui'] } }),
           })
         ),
       })
@@ -935,8 +942,7 @@ describe('characterisation: config forms', () => {
       paths: { '@org/ui/button': ['libs/other/button.ts'], '@org/ui/*': ['libs/ui/src/*'] },
       files: ['libs/other/button.ts', 'libs/ui/src/button.ts'],
       resolves: 'libs/other/button.ts',
-      // The expansion path: nothing is pruned.
-      config: { features: { ignoreUnusedDeps: false } },
+      // The reached path: src/main.ts imports it.
       keep: false,
     },
     {
@@ -946,12 +952,11 @@ describe('characterisation: config forms', () => {
       paths: { '@org/ui/*': ['libs/ui/src/*'], '@org/*': ['libs/*/index.ts'] },
       files: ['libs/ui/src/button.ts', 'libs/ui/button/index.ts'],
       resolves: 'libs/ui/src/button.ts',
-      // The pruning path: kept without being reached.
-      config: {},
+      // The included path: kept without being reached.
       keep: true,
     },
   ];
-  for (const { title, paths, files, resolves, config, keep } of twoKeyRows) {
+  for (const { title, paths, files, resolves, keep } of twoKeyRows) {
     for (const order of ['as listed', 'reversed']) {
       intended('D40', `${title}, keys ${order}`, async () => {
         const keys =
@@ -965,12 +970,16 @@ describe('characterisation: config forms', () => {
             config: exposing(
               () => undefined,
               h => ({
-                ...config,
                 sharedMappings: h.fromTsConfig('tsconfig.json').patch(Object.keys(keys), {
                   secondaries: { glob: true, ...(keep && { include: Object.keys(keys) }) },
                 }),
               })
             ),
+            ...(!keep && {
+              scan: {
+                'src/main.ts': { 'src/main.ts': { files: { [resolves]: '@org/ui/button' } } },
+              },
+            }),
           })
         );
 

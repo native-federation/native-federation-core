@@ -28,7 +28,6 @@ function writeConfig(config: Partial<DeclaredFederationConfig>) {
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
-      ignoreUnusedDeps: false,
       integrityHashes: false,
       strictImports: true,
     },
@@ -196,6 +195,13 @@ describe('federationBuilder: the mapping resolver across runs', () => {
     fs.writeFileSync(
       path.join(workspaceRoot, 'tsconfig.json'),
       JSON.stringify({ compilerOptions: { paths } })
+    );
+    // The exposed module imports every mapping, so the walk publishes them.
+    fs.writeFileSync(
+      path.join(workspaceRoot, 'src/home.ts'),
+      Object.keys(paths)
+        .map(key => `import '${key}';\n`)
+        .join('') + 'export const home = 1;\n'
     );
     // A written config holds data only: the object fromTsConfig would read from those paths.
     writeConfig({

@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { expandWildcardMapping, listedMappings, warnUnlistedWildcards } from './expand-mappings.js';
+import { expandWildcardMapping, listedMappings } from './expand-mappings.js';
 import { mappingEntryOf } from './select-mappings.js';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import { TWO_KEY_ORDERS } from './__test-helpers__/two-keys.js';
 import { matchMapping } from './match-mapping.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import { logger } from '../utils/logger.js';
 
 const WS = path.resolve('/ws');
 const abs = (p: string) => path.join(WS, p);
@@ -269,29 +268,5 @@ describe('listedMappings', () => {
 
     expect(listed()).toEqual({});
     expect(globFiles).not.toHaveBeenCalled();
-  });
-});
-
-describe('warnUnlistedWildcards', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('names the glob patch for a package whose * entries nothing lists', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-    warnUnlistedWildcards({
-      '@org/ui/*': { entries: { '@org/ui/*': 'libs/ui/*' } },
-      '@org/kit/*': { entries: { '@org/kit/*': 'libs/kit/*' }, secondaries: { glob: true } },
-      '@org/data': { entries: { '@org/data': 'libs/data/index.ts' } },
-    });
-
-    expect(warn.mock.calls).toEqual([
-      [
-        "Mapping package '@org/ui/*' publishes nothing of '@org/ui/*': with ignoreUnusedDeps: " +
-          'false nothing is walked, so only glob lists their matches. Add ' +
-          ".patch(['@org/ui/*'], { secondaries: { glob: true } }).",
-      ],
-    ]);
   });
 });

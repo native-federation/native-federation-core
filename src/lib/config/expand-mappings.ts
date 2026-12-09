@@ -7,7 +7,6 @@ import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import { isExcluded, type MappingLookup, moduleFileOf } from './select-mappings.js';
 import { normalizeSecondaries } from './package-secondaries.js';
-import { quotedList } from '../utils/format-list.js';
 import { isModuleFile, matchMapping } from './match-mapping.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { parseWildcard, toGlobPattern, toPosix } from '../utils/path-patterns.js';
@@ -98,17 +97,4 @@ export function listedMappings(
     }
   }
   return listed;
-}
-
-// Without the walk only `glob` names what a `*` entry yields.
-export function warnUnlistedWildcards(packages: Packages): void {
-  for (const [name, pkg] of Object.entries(packages)) {
-    const wildcards = Object.keys(pkg.entries).filter(key => key.includes('*'));
-    if (wildcards.length === 0 || pkg.secondaries?.glob) continue;
-    logger.warn(
-      `Mapping package '${name}' publishes nothing of ${quotedList(wildcards)}: with ` +
-        `ignoreUnusedDeps: false nothing is walked, so only glob lists their matches. Add ` +
-        `.patch(['${name}'], { secondaries: { glob: true } }).`
-    );
-  }
 }
