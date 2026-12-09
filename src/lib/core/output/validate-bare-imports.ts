@@ -155,7 +155,9 @@ function scanImports(
     return { specifiers: previous.specifiers, keep: previous };
 
   const specifiers = readBareImports(io, filePath, fileName);
-  return { specifiers, keep: { ...stampOf(stat), specifiers } };
+  // Each lexed specifier is a slice that keeps the whole file's text alive; kept, they need a copy.
+  const kept: string[] = JSON.parse(JSON.stringify(specifiers));
+  return { specifiers, keep: { ...stampOf(stat), specifiers: kept } };
 }
 
 function declaredSpecifiers(federationInfo: FederationInfo): Set<string> {
