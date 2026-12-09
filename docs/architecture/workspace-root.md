@@ -6,11 +6,13 @@
 
 - What a build writes and reads is resolved against `workspaceRoot`: the output path (which may
   also be absolute), exposed entry points, the `package.json` files `shared` reads, the tsconfig
-  used for shared mappings, and the scan for unused dependencies.
-- Core reads nothing while a config evaluates: `fromPackageJson(from)` keeps its file names, and
-  normalize calls the builder's `get({ workspaceRoot })` when the build starts, with the root in
-  its on-disk spelling. `get()` resolves each file against that root (an absolute one stays as
-  it is) and reads it then. Every shared package is looked up from `workspaceRoot`.
+  `fromTsConfig` reads, the `entries` paths of `sharedMappings`, and the scan for unused
+  dependencies.
+- Core reads nothing while a config evaluates: `fromPackageJson(from)` and `fromTsConfig(from)`
+  keep their file names, and normalize calls each builder's `get({ workspaceRoot })` when the
+  build starts, with the root in its on-disk spelling. `get()` resolves each file against that
+  root (an absolute one stays as it is) and reads it then. Every shared package is looked up from
+  `workspaceRoot`.
 - The context is passed, never global: two builds in one process each call `get()` with their own
   root. A config that awaits `get({ workspaceRoot })` itself reads the files while it evaluates;
   passed un-awaited, the Promise throws.
@@ -57,5 +59,6 @@ a process-global config context (workspace root, `packageJson`) that `share()`, 
 `inferProjectPath` read while a config evaluated, queued so parallel loads did not see each other's
 → 5.0 normalize reads every `projectPath` when the build starts; the context, `inferProjectPath`
 and the `packageJson` run option are gone → 5.0 `fromPackageJson(from)` names `package.json`
-files relative to the workspace root, read in the `get({ workspaceRoot })` normalize calls
+files relative to the workspace root, read in the `get({ workspaceRoot })` normalize calls → 5.0
+`fromTsConfig(from)` the same for the tsconfig whose `paths` it shares
 Related: [Shared mappings](shared-mappings.md)
