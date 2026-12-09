@@ -965,9 +965,7 @@ describe('normalizeFederationOptionsCore', () => {
       }).setFile(path.join('/ws', 'package.json'), '{}');
 
       await expect(normalizeUi(io)).rejects.toThrow(
-        "Shared mapping package '@org/ui' has no version: no package.json from libs/ui up to the " +
-          "workspace root sets one. Add a version to the library's package.json, or set it with " +
-          ".patch(['@org/ui'], { version })."
+        "- '@org/ui', read from libs/ui\nAdd a version to the workspace root package.json"
       );
     });
   });

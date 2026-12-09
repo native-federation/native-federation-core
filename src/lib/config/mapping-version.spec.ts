@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { getMappingVersionCore, versionMappingPackages } from './mapping-version.js';
+import { readMappingVersion, versionMappingPackages } from './mapping-version.js';
 import { resolveMappingPackages } from './mapping-utils.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../utils/logger.js';
@@ -11,26 +11,26 @@ import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('getMappingVersionCore', () => {
+describe('readMappingVersion', () => {
   it('returns the version from the nearest package.json walking up', () => {
     const io = createMemoryIo()
       .setFile('/ws/libs/shared/package.json', JSON.stringify({ version: '1.2.3' }))
       .setFile('/ws/libs/shared/src/lib/index.ts', '');
-    expect(getMappingVersionCore(io, '/ws/libs/shared/src/lib/index.ts', '/ws')).toBe('1.2.3');
+    expect(readMappingVersion(io, '/ws/libs/shared/src/lib/index.ts', '/ws')).toBe('1.2.3');
   });
 
   it('returns the version when package.json sits next to the entry file', () => {
     const io = createMemoryIo()
       .setFile('/ws/libs/shared/package.json', JSON.stringify({ version: '4.5.6' }))
       .setFile('/ws/libs/shared/index.ts', '');
-    expect(getMappingVersionCore(io, '/ws/libs/shared/index.ts', '/ws')).toBe('4.5.6');
+    expect(readMappingVersion(io, '/ws/libs/shared/index.ts', '/ws')).toBe('4.5.6');
   });
 
   it('falls back to the workspace package.json when no closer one is found', () => {
     const io = createMemoryIo()
       .setFile('/ws/package.json', JSON.stringify({ version: '9.9.9' }))
       .setFile('/ws/libs/shared/src/lib/index.ts', '');
-    expect(getMappingVersionCore(io, '/ws/libs/shared/src/lib/index.ts', '/ws')).toBe('9.9.9');
+    expect(readMappingVersion(io, '/ws/libs/shared/src/lib/index.ts', '/ws')).toBe('9.9.9');
   });
 
   it('skips a package.json without a version and keeps walking up', () => {
@@ -38,19 +38,19 @@ describe('getMappingVersionCore', () => {
       .setFile('/ws/libs/shared/package.json', JSON.stringify({ name: 'shared' }))
       .setFile('/ws/package.json', JSON.stringify({ version: '7.0.0' }))
       .setFile('/ws/libs/shared/src/index.ts', '');
-    expect(getMappingVersionCore(io, '/ws/libs/shared/src/index.ts', '/ws')).toBe('7.0.0');
+    expect(readMappingVersion(io, '/ws/libs/shared/src/index.ts', '/ws')).toBe('7.0.0');
   });
 
   it('returns "" when no package.json exists at or above the entry', () => {
     const io = createMemoryIo().setFile('/ws/libs/shared/src/index.ts', '');
-    expect(getMappingVersionCore(io, '/ws/libs/shared/src/index.ts', '/ws')).toBe('');
+    expect(readMappingVersion(io, '/ws/libs/shared/src/index.ts', '/ws')).toBe('');
   });
 
   it('does not walk above workspaceRoot', () => {
     const io = createMemoryIo()
       .setFile('/outer/package.json', JSON.stringify({ version: 'should-not-be-used' }))
       .setFile('/outer/ws/libs/shared/src/index.ts', '');
-    expect(getMappingVersionCore(io, '/outer/ws/libs/shared/src/index.ts', '/outer/ws')).toBe('');
+    expect(readMappingVersion(io, '/outer/ws/libs/shared/src/index.ts', '/outer/ws')).toBe('');
   });
 
   it('warns and returns "" when a present package.json is malformed', () => {
@@ -58,7 +58,7 @@ describe('getMappingVersionCore', () => {
     const io = createMemoryIo()
       .setFile('/ws/libs/shared/package.json', '{ not json')
       .setFile('/ws/libs/shared/src/index.ts', '');
-    expect(getMappingVersionCore(io, '/ws/libs/shared/src/index.ts', '/ws')).toBe('');
+    expect(readMappingVersion(io, '/ws/libs/shared/src/index.ts', '/ws')).toBe('');
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to parse'));
   });
 });
@@ -180,7 +180,7 @@ describe('versionMappingPackages', () => {
       );
 
       expect(() => version(io, lib, {}, { '@org/lib': cfg() })).toThrow(
-        "Shared mapping package '@org/lib' has no version"
+        "- '@org/lib', read from libs/lib\n"
       );
     });
 
@@ -200,13 +200,25 @@ describe('versionMappingPackages', () => {
     });
   });
 
-  it('throws when nothing up to the root has a version, naming the package and the fix', () => {
-    const io = createMemoryIo().setFile('/ws/package.json', JSON.stringify({ name: 'shell' }));
+  // One error for all of them: a root package.json without a version leaves every package bare.
+  it('throws once, listing every package without a version and the fixes', () => {
+    const io = createMemoryIo()
+      .setFile('/ws/package.json', JSON.stringify({ name: 'shell' }))
+      .setFile('/ws/libs/data/package.json', JSON.stringify({ version: '2.0.0' }));
 
-    expect(() => version(io, { '@org/ui': '/ws/libs/ui/src/index.ts' })).toThrow(
-      "Shared mapping package '@org/ui' has no version: no package.json from libs/ui/src up to " +
-        "the workspace root sets one. Add a version to the library's package.json, or set it " +
-        "with .patch(['@org/ui'], { version })."
+    expect(() =>
+      version(io, {
+        '@org/ui': '/ws/libs/ui/src/index.ts',
+        '@org/data': '/ws/libs/data/index.ts',
+        '@org/auth': '/ws/libs/auth/index.ts',
+      })
+    ).toThrow(
+      'These shared mapping packages have no version: no package.json from their library up to ' +
+        'the workspace root sets one.\n' +
+        "- '@org/ui', read from libs/ui/src\n" +
+        "- '@org/auth', read from libs/auth\n" +
+        'Add a version to the workspace root package.json, which covers all of them, or to each ' +
+        "library's, or set one with .patch(['@org/ui'], { version })."
     );
   });
 

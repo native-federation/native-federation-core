@@ -810,8 +810,9 @@ describe('characterisation: config forms', () => {
 
     expect(await characterise(row)).toMatchObject({
       throws:
-        "Shared mapping package '@org/ui' has no version: no package.json from libs/ui up to " +
-        "the workspace root sets one. Add a version to the library's package.json, or set it " +
+        'These shared mapping packages have no version: no package.json from their library up ' +
+        "to the workspace root sets one.\n- '@org/ui', read from libs/ui\nAdd a version to the " +
+        "workspace root package.json, which covers all of them, or to each library's, or set one " +
         "with .patch(['@org/ui'], { version }).",
     });
   });

@@ -12,12 +12,16 @@ export function versionMappingPackages(
   packages: Record<string, UnversionedMappingPackage>,
   workspaceRoot: string
 ): ResolvedMappingPackages {
-  return Object.fromEntries(
-    Object.entries(packages).map(([name, pkg]) => [
-      name,
-      { ...pkg, version: explicitVersion(pkg) || lookedUpVersion(io, name, pkg, workspaceRoot) },
-    ])
-  );
+  const versioned: ResolvedMappingPackages = {};
+  const versionless: Array<[name: string, folder: string]> = [];
+  for (const [name, pkg] of Object.entries(packages)) {
+    const file = sourceFile(name, pkg);
+    const version = explicitVersion(pkg) || readMappingVersion(io, file, workspaceRoot);
+    if (!version) versionless.push([name, relativeFolder(file, workspaceRoot)]);
+    versioned[name] = { ...pkg, version };
+  }
+  if (versionless.length > 0) throw versionlessError(versionless);
+  return versioned;
 }
 
 function explicitVersion(pkg: UnversionedMappingPackage): string | undefined {
@@ -27,25 +31,25 @@ function explicitVersion(pkg: UnversionedMappingPackage): string | undefined {
   return asked && asked !== 'auto' ? asked : pkg.version;
 }
 
-function lookedUpVersion(
-  io: FileReaderPort,
-  name: string,
-  pkg: UnversionedMappingPackage,
-  workspaceRoot: string
-): string {
-  const source = packageSources(Object.keys(pkg.entryPoints), () => name).get(name)!;
-  const file = pkg.entryPoints[source]!;
-  const version = getMappingVersionCore(io, file, workspaceRoot);
-  if (version) return version;
-  const folder = toPosix(path.relative(workspaceRoot, path.dirname(path.resolve(file)))) || '.';
-  throw new Error(
-    `Shared mapping package '${name}' has no version: no package.json from ${folder} up to the ` +
-      "workspace root sets one. Add a version to the library's package.json, or set it with " +
-      `.patch(['${name}'], { version }).`
+function sourceFile(name: string, pkg: UnversionedMappingPackage): string {
+  return pkg.entryPoints[packageSources(Object.keys(pkg.entryPoints), () => name).get(name)!]!;
+}
+
+function relativeFolder(file: string, workspaceRoot: string): string {
+  return toPosix(path.relative(workspaceRoot, path.dirname(path.resolve(file)))) || '.';
+}
+
+function versionlessError(versionless: Array<[name: string, folder: string]>): Error {
+  const lines = versionless.map(([name, folder]) => `- '${name}', read from ${folder}`);
+  return new Error(
+    'These shared mapping packages have no version: no package.json from their library up to ' +
+      `the workspace root sets one.\n${lines.join('\n')}\nAdd a version to the workspace root ` +
+      "package.json, which covers all of them, or to each library's, or set one with " +
+      `.patch(['${versionless[0]![0]}'], { version }).`
   );
 }
 
-export function getMappingVersionCore(
+export function readMappingVersion(
   io: FileReaderPort,
   fileName: string,
   workspaceRoot: string
@@ -60,7 +64,7 @@ export function getMappingVersionCore(
         const json = JSON.parse(io.readText(candidate));
         if (typeof json.version === 'string' && json.version) return json.version;
       } catch (err: unknown) {
-        logger.warn(`[getMappingVersion] Failed to parse ${candidate}: ${(err as Error).message}`);
+        logger.warn(`Failed to parse ${candidate}: ${(err as Error).message}`);
       }
     }
     const parent = path.dirname(dir);
