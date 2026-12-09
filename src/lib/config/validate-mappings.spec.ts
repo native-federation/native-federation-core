@@ -46,9 +46,10 @@ describe('isNonBarrelImport', () => {
 });
 
 describe('assertMappingNames', () => {
+  afterEach(() => vi.restoreAllMocks());
   const NOT_A_BARREL = 'is not a barrel: a dot in its last segment makes it a file path';
-  const SCHEME = "has a ':', which a URL reads as a scheme";
-  const PATH = "has an empty, '.' or '..' segment, which a URL reads as a path";
+  const SCHEME = "has a ':', which can make a URL read it as a scheme";
+  const PATH = "has an empty, '.' or '..' segment, which can make a URL read it as a path";
 
   // An import map keeps each of these a bare key, whatever npm would say about it.
   it('accepts any name a URL leaves bare, at any depth', () => {
@@ -88,7 +89,17 @@ describe('assertMappingNames', () => {
     expect(() => assertMappingNames(['@org/a.service', '@org/fine', 'x:/y.z'])).toThrow(
       'These sharedMappings names cannot be published:\n' +
         `- '@org/a.service' ${NOT_A_BARREL}.\n` +
-        `- 'x:/y.z' ${SCHEME}; ${NOT_A_BARREL}.`
+        `- 'x:/y.z' ${SCHEME}; ${NOT_A_BARREL}.\n` +
+        'Rename the tsconfig paths key, or leave it out of sharedMappings.'
+    );
+  });
+
+  // D22: 4.x cut the list at five.
+  it('lists more than five offenders, none cut', () => {
+    const names = Array.from({ length: 7 }, (_, i) => `@org/lib${i}.service`);
+
+    expect(() => assertMappingNames(names)).toThrow(
+      `${names.map(name => `- '${name}' ${NOT_A_BARREL}.`).join('\n')}\nRename`
     );
   });
 
@@ -97,7 +108,6 @@ describe('assertMappingNames', () => {
 
     expect(() => assertMappingNames(['@org/a.service'])).toThrow();
     expect(warn).not.toHaveBeenCalled();
-    vi.restoreAllMocks();
   });
 });
 

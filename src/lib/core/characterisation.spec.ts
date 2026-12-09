@@ -851,8 +851,9 @@ describe('characterisation: config forms', () => {
 
     expect(await characterise(row)).toMatchObject({
       throws:
-        "These sharedMappings names cannot be published:\n- '@org/a:utils' has a ':', which a " +
-        'URL reads as a scheme.',
+        "These sharedMappings names cannot be published:\n- '@org/a:utils' has a ':', which can " +
+        'make a URL read it as a scheme.\nRename the tsconfig paths key, or leave it out of ' +
+        'sharedMappings.',
     });
   });
 

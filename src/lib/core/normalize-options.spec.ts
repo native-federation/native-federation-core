@@ -938,7 +938,7 @@ describe('normalizeFederationOptionsCore', () => {
         { io, loadConfig: loaderFor(config) },
         { ...baseOptions, cacheRoot }
       )
-    ).rejects.toThrow("- '@org/a:utils' has a ':', which a URL reads as a scheme.");
+    ).rejects.toThrow("- '@org/a:utils' has a ':', which can make a URL read it as a scheme.");
   });
 
   // D19: versions are resolved here, once per normalize, not when the record is written.

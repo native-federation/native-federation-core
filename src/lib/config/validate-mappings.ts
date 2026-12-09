@@ -33,13 +33,11 @@ export function isNonBarrelImport(importName: string): boolean {
   return !IMPORTABLE_EXTENSIONS.has(lastSegment.slice(dotIndex + 1));
 }
 
-// Only what changes how a URL resolves the name: a ':' reads as a scheme, and an empty, '.' or
-// '..' segment as a path.
 const NAME_RULES: ReadonlyArray<(name: string) => string | undefined> = [
-  name => (name.includes(':') ? "has a ':', which a URL reads as a scheme" : undefined),
+  name => (name.includes(':') ? "has a ':', which can make a URL read it as a scheme" : undefined),
   name =>
     name.split('/').some(segment => segment === '' || segment === '.' || segment === '..')
-      ? "has an empty, '.' or '..' segment, which a URL reads as a path"
+      ? "has an empty, '.' or '..' segment, which can make a URL read it as a path"
       : undefined,
   name =>
     isNonBarrelImport(name)
@@ -51,12 +49,15 @@ const NAME_RULES: ReadonlyArray<(name: string) => string | undefined> = [
 // nobody asked to publish never fails here.
 export function assertMappingNames(specifiers: readonly string[]): void {
   const offences = specifiers.flatMap(name => {
-    const broken = NAME_RULES.map(rule => rule(name)).filter(rule => rule !== undefined);
+    const broken = NAME_RULES.flatMap(rule => rule(name) ?? []);
     return broken.length === 0 ? [] : [`- '${name}' ${broken.join('; ')}.`];
   });
   if (offences.length === 0) return;
 
-  throw new Error(`These sharedMappings names cannot be published:\n${offences.join('\n')}`);
+  throw new Error(
+    `These sharedMappings names cannot be published:\n${offences.join('\n')}\n` +
+      'Rename the tsconfig paths key, or leave it out of sharedMappings.'
+  );
 }
 
 // Each package is its own import map entry, so a file shared under two packages evaluates twice in

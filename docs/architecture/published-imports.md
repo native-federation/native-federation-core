@@ -6,10 +6,10 @@
 
 - Every bare import in the output resolves through the host's import map.
 - A published mapping name fails the build, whatever `strictImports` says, when it is not a
-  barrel (a dot in its last segment that is no file extension) or when a URL would not keep it a
-  bare key: a `:` (read as a scheme) or an empty, `.` or `..` segment (read as a path). One error
-  lists every offender with the rule it breaks. Any other name is published as written, npm-style
-  or not, `#`, spaces and case-only twins included.
+  barrel (a dot in its last segment that is no file extension), has a `:`, or has an empty, `.`
+  or `..` segment. One error lists every offender with the rule it breaks and says to rename the
+  paths key or leave it out. Any other name is published as written, npm-style or not, `#`,
+  spaces and case-only twins included.
 - After `remoteEntry.json` is assembled, core reads every script the build wrote and checks each
   bare import against what `remoteEntry.json` declares, the keys of its owners' chunk maps and
   `externals`, and each relative import, resolved against its importer, against the files the
@@ -45,9 +45,10 @@
   import, so the build is the only place that can catch it, and a runtime "failed to resolve
   module specifier" becomes a build-time message.
 - An import map does not resolve file-shaped specifiers reliably, hence barrels only. An import
-  map keeps a name bare unless it parses as a URL or starts like a path, so a `:` or a `.`, `..`
-  or empty segment is the only way a name stops being an import map key; that fails in the
-  browser, so `strictImports` cannot turn it into a warning. Core never writes a raw name into a
+  map keeps a name bare unless it parses as a URL or starts with `/`, `./` or `../`. A `:` or an
+  empty, `.` or `..` segment is what can put a name there; core refuses them anywhere in the
+  name, a safe superset that needs no URL parsing, and since a name that is no bare key fails in
+  the browser, `strictImports` cannot turn it into a warning. Core never writes a raw name into a
   file name, and a mapping is never published to npm, so neither disk nor npm rules apply.
 - An unresolved import fails by default because it fails in the browser as soon as the code that
   imports it runs. `strictImports: false` remains for an import that is resolved some other way,
