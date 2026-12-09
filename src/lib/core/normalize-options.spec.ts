@@ -836,16 +836,19 @@ describe('normalizeFederationOptionsCore', () => {
         expect(fromLiteral).toEqual(fromBuilder);
       });
 
-      it('publishes the same for a base singleton: true', async () => {
+      it('publishes the same for a base singleton: false', async () => {
         const [fromBuilder, fromLiteral] = await Promise.all([
           normalizeMappings({ '@org/ui': 'libs/ui/index.ts' }, io =>
-            helpersFor(io).fromTsConfig('tsconfig.json', { singleton: true })
+            helpersFor(io).fromTsConfig('tsconfig.json', { singleton: false })
           ),
           normalizeMappings({ '@org/ui': 'libs/ui/index.ts' }, () => ({
-            packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui/index.ts' } } },
+            packages: {
+              '@org/ui': { singleton: false, entries: { '@org/ui': 'libs/ui/index.ts' } },
+            },
           })),
         ]);
 
+        expect(fromBuilder.sharedMappings['@org/ui']).toMatchObject({ singleton: false });
         expect(fromLiteral).toEqual(fromBuilder);
       });
 

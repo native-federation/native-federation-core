@@ -1476,7 +1476,6 @@ describe('characterisation: config forms', () => {
   );
 });
 
-// What the fromPackageJson() calls select, one id per rule a2 changes.
 // What a fromTsConfig chain selects and groups. Each paths key maps one library, each library sets
 // no version, so the root package.json's 1.0.0 is every package's.
 describe('characterisation: mapping selection', () => {
@@ -1598,15 +1597,39 @@ describe('characterisation: mapping selection', () => {
     const outcome = await mapped(twoExact, reachedBoth, h =>
       h
         .fromTsConfig('tsconfig.json')
+        .patch(['@org/a'], { strictVersion: false })
         .patch(['@org/a'], { singleton: false })
-        .patch(['@org/a'], { singleton: true, strictVersion: false })
     );
 
     expect(projected(outcome).mappings['@org/a']).toMatchObject({
-      singleton: true,
+      singleton: false,
       strictVersion: false,
     });
   });
+
+  // 4.x: '@org' matched no key, and of overlapping patterns the first won.
+  it.each([
+    ['the scope first', ['@org', '@org/a'], { '@org/a': true, '@org/b': false }],
+    ['the key first', ['@org/a', '@org'], { '@org/a': false, '@org/b': false }],
+  ] as const)(
+    'D14: overlapping .patch names apply in call order, %s',
+    async (_, order, singleton) => {
+      expect(INTENDED_DIFFS.D14).toBeDefined();
+      const values: Record<string, boolean> = { '@org': false, '@org/a': true };
+      const outcome = await mapped(twoExact, reachedBoth, h =>
+        order.reduce(
+          (builder, name) => builder.patch([name], { singleton: values[name] }),
+          h.fromTsConfig('tsconfig.json')
+        )
+      );
+
+      const { mappings } = projected(outcome);
+      expect({
+        '@org/a': mappings['@org/a']?.singleton,
+        '@org/b': mappings['@org/b']?.singleton,
+      }).toEqual(singleton);
+    }
+  );
 
   // Names are keys, a `*` in them literal: 4.x selected the exact keys under it.
   intended('D34', ".only(['@org/*']) over exact keys is a typo", async () => {
@@ -1700,6 +1723,7 @@ describe('characterisation: mapping selection', () => {
   });
 });
 
+// What the fromPackageJson() calls select, one id per rule a2 changes.
 describe('characterisation: selection calls', () => {
   const three = (
     shared: (h: ConfigHelpers) => FederationConfig['shared'],

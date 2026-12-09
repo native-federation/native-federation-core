@@ -72,7 +72,7 @@ describe('mappingPackagesOf', () => {
       );
     });
 
-    it('of a value that is no plain object', () => {
+    it('of a package value that is no plain object', () => {
       expect(resolve({ packages: { '@org/ui': [] } })).toThrow(
         "sharedMappings.packages '@org/ui' must be a plain object."
       );

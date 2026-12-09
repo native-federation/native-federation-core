@@ -204,7 +204,7 @@ describe('fromTsConfig', () => {
     it('throws as a typo when it covers no paths key', async () => {
       await expect(read(workspace(UI), b => b.package('@org/data'))).rejects.toThrow(
         `fromTsConfig('tsconfig.json').package() names '@org/data', which no paths key in ` +
-          `${TSCONFIG} yields. Fix the name, or add a paths key for it; a name covers the keys under it at \'/\', and a \'*\' in it is literal.`
+          `${TSCONFIG} yields. Fix the name, or add a paths key for it; a name covers the keys under it at '/', and a '*' in it is literal.`
       );
     });
 
@@ -299,7 +299,7 @@ describe('fromTsConfig', () => {
           .get({ workspaceRoot: WS })
       ).rejects.toThrow(
         `fromTsConfig('tsconfig.json').patch() names '@org/uii', which no paths key in ` +
-          `${TSCONFIG} yields. Fix the name, or add a paths key for it; a name covers the keys under it at \'/\', and a \'*\' in it is literal.`
+          `${TSCONFIG} yields. Fix the name, or add a paths key for it; a name covers the keys under it at '/', and a '*' in it is literal.`
       );
     });
 

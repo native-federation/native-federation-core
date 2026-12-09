@@ -1454,6 +1454,30 @@ describe('getUsedDependenciesFactoryCore', () => {
       expect(used.internal).toEqual({});
     });
 
+    // A declaration is no module: the navigator maps it to its script, which the walk must read.
+    it('leaves a path naming a .d.ts to the navigator', () => {
+      const used = walk({ 'dist/ui/index.js': ['@org/ui'] }, ui('dist/ui/index.d.ts'), {
+        onDisk: ['dist/ui/index.d.ts'],
+        importingRxjs: ['dist/ui/index.js'],
+      });
+
+      expect([...used.external]).toEqual(['rxjs']);
+    });
+
+    // A relative import never resolves through the object, even beside a catch-all key.
+    it('leaves a relative specifier to the navigator', () => {
+      const used = walk(
+        { 'src/shared/x.ts': ['../shared/x'] },
+        { '*': { entries: { '*': 'libs/*' } } },
+        {
+          onDisk: ['shared/x.ts'],
+          importingRxjs: ['src/shared/x.ts'],
+        }
+      );
+
+      expect([...used.external]).toEqual(['rxjs']);
+    });
+
     it("maps a * entry's match through its path", () => {
       const used = walk(
         { 'libs/other/index.ts': ['@org/ui/button'] },
