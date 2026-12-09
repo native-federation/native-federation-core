@@ -19,8 +19,8 @@
 - **Built with raw esbuild** (`esbuild.config.mjs`) for JS, plus `tsc` for `.d.ts` declarations
 - Single package published from the repository root; managed with pnpm
 - Testing with Vitest, run in CI (`.github/workflows/verify.yml`)
-- `typescript` is a runtime dependency ranged `>=5.0.0 <7`, imported only by the TypeScript
-  provider in `src/lib/typescript`
+- `typescript` is a runtime dependency ranged `>=5.0.0 <7`, imported only in `src/lib/typescript`:
+  by the TypeScript providers, and by `fromTsConfig(...).get()`
   ([TypeScript dependency](docs/architecture/typescript-dependency.md))
 
 ## Repository Structure
@@ -209,7 +209,10 @@ export default withNativeFederation({
   `get({ workspaceRoot })`, which normalize calls, writes `{ packages }`, one package per `paths`
   key with its first target as `entries`. Its calls read like `fromPackageJson`'s: names are
   package keys, a `*` literal; `.only`, `.skip`, `.patch` in call order. A name inside a package
-  throws, naming the `.patch` exclude; one no paths key yields throws as a typo (`.skip` never).
+  throws, naming a paths key of its own, the package and the `.patch` exclude; `.package()` of a
+  name a `*` key yields throws, naming a paths key of its own (`.package()` groups keys, it does
+  not carve a library out of a `*` key). A name no paths key yields throws as a typo (`.skip`
+  never).
   `mappingsFromWorkspace()` and a `sharedMappings` array throw, naming it.
 - **`custom`**: `fromPackageJson('package.json').custom({ name: { entryPoint, version } })` shares
   one file with no package around it (`packageInfo` throws); `prune: false` publishes it unreached.

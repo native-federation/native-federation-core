@@ -25,8 +25,10 @@
   configs of the moved entries are dropped. An outer `.package` written later takes an inner one
   in; an inner one written later carves its entries out, again from the base.
 - A call takes whole packages: a name inside a package (a member, or a name a `*` entry yields)
-  throws, naming the package, a paths key of its own as the way to keep it apart, and
+  throws, naming a paths key of its own as the way to keep it apart, the package, and
   `.patch(['<package>'], { secondaries: { exclude: ['<name>', '<name>/*'] } })` to leave it out.
+  `.package()` groups paths keys; it does not carve a library out of a `*` key, so `.package()` of
+  a name a `*` key yields throws, naming a paths key of its own.
   A `.only`, `.patch` or `.package` name that no paths key yields throws as a typo, naming the
   tsconfig; `.skip` of such a name is silent. `.package` refuses a name that is no package name
   (`@org`, a `*`).
@@ -51,7 +53,7 @@
   `requiredVersion: { version }`), else the first `package.json` with a `version` from its source
   entry's file up to the workspace root. The source entry is the one named like the package, else
   the first listed. A package with neither fails the build, naming it and the `.patch` that sets
-  one: `.patch(['<package>'], { version })`, or the `*` key for a package one yields.
+  one: `.patch(['<package>'], { version })`, or the `*` key for a package one yields, written after any `.package()` that groups it.
   `strictVersion: false` only relaxes the runtime check. A record only reads the version.
 - A package of several entries has one config by construction, and its libraries publish the
   source entry's version, whatever their own `package.json` files say.
@@ -103,6 +105,9 @@
 - A hand-written literal packages key need not relate to its entries' names; it only names the
   bundle, the record and messages.
 - `.package` refuses a one-segment name; a hand-written object may use one (`'@org'`).
+- A catch-all `'*'` paths key yields every name, so beside it every name is inside package `'*'`
+  and `.skip` of an unknown name throws. Write `.skip(['*'])` first when the catch-all is not a
+  library to share.
 - Until each package lists what it publishes, any `include` keeps every entry of its package
   unreached, and `glob` expands its `*` entries.
 - Objects belong in one module that every remote's config imports. Remotes that group the same
