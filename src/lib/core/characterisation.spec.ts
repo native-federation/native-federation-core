@@ -28,7 +28,6 @@ import {
 import { densifyExternals } from './output/densify-externals.js';
 import type { ConfigHelpers } from '../config/__test-helpers__/config-helpers.js';
 import { fromPackageJson } from '../config/from-package-json.js';
-import { mappingsFromWorkspace } from '../config/mapping-utils.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 
@@ -82,13 +81,13 @@ function installed(
 const exposing =
   (
     shared: (h: ConfigHelpers) => FederationConfig['shared'],
-    extra: Partial<FederationConfig> = {}
+    extra: Partial<FederationConfig> | ((h: ConfigHelpers) => Partial<FederationConfig>) = {}
   ) =>
   (h: ConfigHelpers): FederationConfig => ({
     name: 'shell',
     exposes: { './Main': './src/main.ts' },
     shared: shared(h),
-    ...extra,
+    ...(typeof extra === 'function' ? extra(h) : extra),
   });
 
 // src/main.ts imports these packages and nothing else.
@@ -782,7 +781,7 @@ describe('characterisation: config forms', () => {
   const libFile = (name: string) => `libs/${name.slice(name.lastIndexOf('/') + 1)}/index.ts`;
   const mappedLibraries = (
     names: string[],
-    sharedMappings: FederationConfig['sharedMappings'],
+    sharedMappings: (h: ConfigHelpers) => FederationConfig['sharedMappings'],
     files: Files = {}
   ): Row => ({
     files: {
@@ -797,15 +796,15 @@ describe('characterisation: config forms', () => {
       ...Object.fromEntries(names.map(n => [libFile(n), 'export {};'])),
       ...files,
     },
-    config: exposing(() => undefined, {
-      sharedMappings,
-      features: { ignoreUnusedDeps: false },
-    }),
+    config: exposing(
+      () => undefined,
+      h => ({ sharedMappings: sharedMappings(h), features: { ignoreUnusedDeps: false } })
+    ),
   });
 
   // 4.x published version: '' and requiredVersion: ''.
   intended('D19', 'a library with no version up to the root throws, naming the fix', async () => {
-    const row = mappedLibraries(['@org/ui'], mappingsFromWorkspace());
+    const row = mappedLibraries(['@org/ui'], h => h.fromTsConfig('tsconfig.json'));
     row.files['package.json'] = JSON.stringify({ name: 'shell' });
 
     expect(await characterise(row)).toMatchObject({
@@ -821,9 +820,13 @@ describe('characterisation: config forms', () => {
   intended('D19', "requiredVersion: 'auto' on the base takes the ~ default", async () => {
     const { mappings } = projected(
       await characterise(
-        mappedLibraries(['@org/ui'], mappingsFromWorkspace({ requiredVersion: 'auto' }), {
-          'libs/ui/package.json': JSON.stringify({ name: '@org/ui', version: '1.2.3' }),
-        })
+        mappedLibraries(
+          ['@org/ui'],
+          h => h.fromTsConfig('tsconfig.json', { requiredVersion: 'auto' }),
+          {
+            'libs/ui/package.json': JSON.stringify({ name: '@org/ui', version: '1.2.3' }),
+          }
+        )
       )
     );
 
@@ -833,7 +836,7 @@ describe('characterisation: config forms', () => {
   // 4.x warned that '~app' does not follow npm package naming.
   intended('D22', 'a name npm would not publish is published without a warning', async () => {
     const { mappings, warnings } = projected(
-      await characterise(mappedLibraries(['~app/utils'], mappingsFromWorkspace()))
+      await characterise(mappedLibraries(['~app/utils'], h => h.fromTsConfig('tsconfig.json')))
     );
 
     expect(Object.keys(mappings)).toEqual(['~app/utils']);
@@ -842,7 +845,7 @@ describe('characterisation: config forms', () => {
 
   // 4.x published it; now one error, also with strictImports: false.
   intended('D22', "a name with a ':' fails the build whatever strictImports says", async () => {
-    const row = mappedLibraries(['@org/a:utils'], mappingsFromWorkspace());
+    const row = mappedLibraries(['@org/a:utils'], h => h.fromTsConfig('tsconfig.json'));
     const config = row.config;
     row.config = h => ({
       ...config(h),
@@ -861,9 +864,8 @@ describe('characterisation: config forms', () => {
   intended('D36', "build: 'package' bundles each mapping package apart", async () => {
     const { mappings } = projected(
       await characterise(
-        mappedLibraries(
-          ['@org/ui/a', '@org/ui/b'],
-          mappingsFromWorkspace().patch(['@org/ui/a', '@org/ui/b'], { build: 'package' })
+        mappedLibraries(['@org/ui/a', '@org/ui/b'], h =>
+          h.fromTsConfig('tsconfig.json').patch(['@org/ui/a', '@org/ui/b'], { build: 'package' })
         )
       )
     );
@@ -876,7 +878,9 @@ describe('characterisation: config forms', () => {
   intended('D38', 'preload on a mapping is published on its record', async () => {
     const { mappings } = projected(
       await characterise(
-        mappedLibraries(['@org/ui'], mappingsFromWorkspace().patch(['@org/ui'], { preload: true }))
+        mappedLibraries(['@org/ui'], h =>
+          h.fromTsConfig('tsconfig.json').patch(['@org/ui'], { preload: true })
+        )
       )
     );
 
@@ -903,7 +907,13 @@ describe('characterisation: config forms', () => {
           'libs/ui/package.json': JSON.stringify({ name: '@org/ui', version: '1.2.3' }),
           'libs/ui/src/index.ts': 'export {};',
         },
-        config: exposing(() => undefined, { features: { ignoreUnusedDeps: false } }),
+        config: exposing(
+          () => undefined,
+          h => ({
+            sharedMappings: h.fromTsConfig('tsconfig.json'),
+            features: { ignoreUnusedDeps: false },
+          })
+        ),
       })
     );
 
@@ -936,7 +946,9 @@ describe('characterisation: config forms', () => {
     },
     {
       title: 'the longer wildcard prefix beats the shorter',
-      paths: { '@org/ui/*': ['libs/ui/src/*'], '@org/*': ['libs/*'] },
+      // `'@org/*'` targets index.ts: with `libs/*` it would also publish `@org/ui/src/button` on the
+      // file `'@org/ui/*'` maps `@org/ui/button` to, and one file takes one specifier.
+      paths: { '@org/ui/*': ['libs/ui/src/*'], '@org/*': ['libs/*/index.ts'] },
       files: ['libs/ui/src/button.ts', 'libs/ui/button/index.ts'],
       resolves: 'libs/ui/src/button.ts',
       // The pruning path: kept without being reached.
@@ -949,7 +961,7 @@ describe('characterisation: config forms', () => {
       intended('D40', `${title}, keys ${order}`, async () => {
         const keys =
           order === 'as listed' ? paths : Object.fromEntries(Object.entries(paths).reverse());
-        const { mappings } = projected(
+        const { mappings, warnings } = projected(
           await characterise({
             files: {
               ...app({}, { 'tsconfig.json': JSON.stringify({ compilerOptions: { paths: keys } }) }),
@@ -963,6 +975,9 @@ describe('characterisation: config forms', () => {
         );
 
         expect(mappings['@org/ui/button']?.path).toBe(resolves);
+        expect(warnings).toEqual([]);
+        const published = Object.values(mappings).map(m => m.path);
+        expect(new Set(published).size).toBe(published.length);
       });
     }
   }
@@ -991,11 +1006,15 @@ describe('characterisation: config forms', () => {
       'libs/data/core/index.ts': 'export {};',
       'libs/data/http/index.ts': 'export {};',
     },
-    config: exposing(() => undefined, {
-      sharedMappings: mappingsFromWorkspace()
-        .patch(['@org/utils'], { build: 'separate' })
-        .package('@org/data'),
-    }),
+    config: exposing(
+      () => undefined,
+      h => ({
+        sharedMappings: h
+          .fromTsConfig('tsconfig.json')
+          .patch(['@org/utils'], { build: 'separate' })
+          .package('@org/data'),
+      })
+    ),
     scan: {
       'src/main.ts': {
         'src/main.ts': {
@@ -1458,6 +1477,200 @@ describe('characterisation: config forms', () => {
 });
 
 // What the fromPackageJson() calls select, one id per rule a2 changes.
+// What a fromTsConfig chain selects and groups. Each paths key maps one library, each library sets
+// no version, so the root package.json's 1.0.0 is every package's.
+describe('characterisation: mapping selection', () => {
+  const lib = (key: string) => `libs/${key.replace(/^@org\//, '').replace('*', 'x')}/index.ts`;
+  const mapped = (
+    paths: Record<string, string>,
+    reached: Record<string, string>,
+    sharedMappings: (h: ConfigHelpers) => FederationConfig['sharedMappings']
+  ) =>
+    characterise({
+      files: {
+        ...app(
+          {},
+          {
+            'tsconfig.json': JSON.stringify({
+              compilerOptions: {
+                paths: Object.fromEntries(Object.entries(paths).map(([k, t]) => [k, [t]])),
+              },
+            }),
+          }
+        ),
+        ...Object.fromEntries(
+          [...Object.values(paths), ...Object.keys(reached)]
+            .filter(file => !file.includes('*'))
+            .map(file => [file, 'export {};'])
+        ),
+      },
+      config: exposing(
+        () => undefined,
+        h => ({ sharedMappings: sharedMappings(h) })
+      ),
+      scan: { 'src/main.ts': { 'src/main.ts': { files: reached } } },
+    });
+  const packagesOf = (outcome: Outcome) => Object.fromEntries(built(outcome).mappingPackageOf);
+
+  const twoExact = { '@org/a': lib('@org/a'), '@org/b': lib('@org/b') };
+  const reachedBoth = { [lib('@org/a')]: '@org/a', [lib('@org/b')]: '@org/b' };
+
+  it('two exact keys are two packages', async () => {
+    const outcome = await mapped(twoExact, reachedBoth, h => h.fromTsConfig('tsconfig.json'));
+
+    expect(packagesOf(outcome)).toEqual({ '@org/a': '@org/a', '@org/b': '@org/b' });
+  });
+
+  it('a reached expansion of a * key is a package of its own', async () => {
+    const outcome = await mapped(
+      { '@org/ui/*': 'libs/ui/*/index.ts' },
+      { 'libs/ui/button/index.ts': '@org/ui/button' },
+      h => h.fromTsConfig('tsconfig.json')
+    );
+
+    expect(packagesOf(outcome)).toEqual({ '@org/ui/button': '@org/ui/button' });
+    expect(projected(outcome).mappings['@org/ui/button']).toMatchObject({
+      path: 'libs/ui/button/index.ts',
+    });
+  });
+
+  it('@org/ui and @org/ui/* are two keys, so two packages', async () => {
+    const outcome = await mapped(
+      { '@org/ui': 'libs/ui/index.ts', '@org/ui/*': 'libs/ui/*/index.ts' },
+      { 'libs/ui/index.ts': '@org/ui', 'libs/ui/button/index.ts': '@org/ui/button' },
+      h => h.fromTsConfig('tsconfig.json')
+    );
+
+    expect(packagesOf(outcome)).toEqual({
+      '@org/ui': '@org/ui',
+      '@org/ui/button': '@org/ui/button',
+    });
+  });
+
+  // Each @org/ui/<x> stays its own package through the catch-all (mapping-packages.md, Limits).
+  it('beside a catch-all, a reached @org/ui/internal is its own package', async () => {
+    const outcome = await mapped(
+      { '@org/ui': 'libs/ui/index.ts', '@org/*': 'libs/*/index.ts' },
+      { 'libs/ui/index.ts': '@org/ui', 'libs/ui/internal/index.ts': '@org/ui/internal' },
+      h => h.fromTsConfig('tsconfig.json')
+    );
+
+    expect(packagesOf(outcome)).toEqual({
+      '@org/ui': '@org/ui',
+      '@org/ui/internal': '@org/ui/internal',
+    });
+  });
+
+  it("a '*' key is kept by .only(['*'])", async () => {
+    const outcome = await mapped({ '*': 'libs/*/index.ts' }, { 'libs/kit/index.ts': 'kit' }, h =>
+      h.fromTsConfig('tsconfig.json').only(['*'])
+    );
+
+    expect(packagesOf(outcome)).toEqual({ kit: 'kit' });
+  });
+
+  it('an outer .package written first keeps an inner one apart', async () => {
+    const outcome = await mapped(
+      { '@org/ui/a': lib('@org/ui/a'), '@org/ui/forms/b': lib('@org/ui/forms/b') },
+      { [lib('@org/ui/a')]: '@org/ui/a', [lib('@org/ui/forms/b')]: '@org/ui/forms/b' },
+      h => h.fromTsConfig('tsconfig.json').package('@org/ui').package('@org/ui/forms')
+    );
+
+    expect(packagesOf(outcome)).toEqual({
+      '@org/ui/a': '@org/ui',
+      '@org/ui/forms/b': '@org/ui/forms',
+    });
+  });
+
+  intended('D14', 'an inner .package written first keeps its own package', async () => {
+    const outcome = await mapped(
+      { '@org/ui/a': lib('@org/ui/a'), '@org/ui/forms/b': lib('@org/ui/forms/b') },
+      { [lib('@org/ui/a')]: '@org/ui/a', [lib('@org/ui/forms/b')]: '@org/ui/forms/b' },
+      h => h.fromTsConfig('tsconfig.json').package('@org/ui/forms').package('@org/ui')
+    );
+
+    expect(packagesOf(outcome)).toEqual({
+      '@org/ui/a': '@org/ui',
+      '@org/ui/forms/b': '@org/ui/forms',
+    });
+  });
+
+  intended('D14', 'two .patch calls of one name: the first wins', async () => {
+    const outcome = await mapped(twoExact, reachedBoth, h =>
+      h
+        .fromTsConfig('tsconfig.json')
+        .patch(['@org/a'], { singleton: false })
+        .patch(['@org/a'], { singleton: true, strictVersion: false })
+    );
+
+    expect(projected(outcome).mappings['@org/a']).toMatchObject({
+      singleton: false,
+      strictVersion: true,
+    });
+  });
+
+  intended('D34', ".only(['@org/*']) selects the exact keys under it", async () => {
+    const outcome = await mapped(twoExact, reachedBoth, h =>
+      h.fromTsConfig('tsconfig.json').only(['@org/*'])
+    );
+
+    expect(packagesOf(outcome)).toEqual({ '@org/a': '@org/a', '@org/b': '@org/b' });
+  });
+
+  intended('D34', 'an .only name a * key yields selects nothing', async () => {
+    const outcome = await mapped(
+      { '@org/ui/*': 'libs/ui/*/index.ts' },
+      { 'libs/ui/table/index.ts': '@org/ui/table' },
+      h => h.fromTsConfig('tsconfig.json').only(['@org/ui/table'])
+    );
+
+    expect(packagesOf(outcome)).toEqual({});
+    expect(projected(outcome).warnings).toContainEqual(
+      expect.stringContaining("Shared mapping '@org/ui/table' matches no paths key")
+    );
+  });
+
+  intended('D34', 'an .only name inside a .package is accepted', async () => {
+    const outcome = await mapped(
+      { '@org/ui/table': lib('@org/ui/table'), '@org/ui/form': lib('@org/ui/form') },
+      { [lib('@org/ui/table')]: '@org/ui/table', [lib('@org/ui/form')]: '@org/ui/form' },
+      h => h.fromTsConfig('tsconfig.json').only(['@org/ui/table']).package('@org/ui')
+    );
+
+    expect(packagesOf(outcome)).toEqual({ '@org/ui/table': '@org/ui' });
+  });
+
+  intended('D44', 'two .only calls of mapping names union', async () => {
+    const outcome = await mapped(twoExact, reachedBoth, h =>
+      h.fromTsConfig('tsconfig.json').only(['@org/a']).only(['@org/b'])
+    );
+
+    expect(packagesOf(outcome)).toEqual({ '@org/a': '@org/a', '@org/b': '@org/b' });
+  });
+
+  intended('D45', 'an .only mapping name no paths key matches warns', async () => {
+    const outcome = await mapped(twoExact, reachedBoth, h =>
+      h.fromTsConfig('tsconfig.json').only(['@org/a', '@org/nope'])
+    );
+
+    expect(packagesOf(outcome)).toEqual({ '@org/a': '@org/a' });
+    expect(projected(outcome).warnings).toEqual([
+      "Shared mapping '@org/nope' matches no paths key in <ws>/tsconfig.json, so it is not shared.",
+    ]);
+  });
+
+  intended('D45', 'a .package that covers no paths key warns', async () => {
+    const outcome = await mapped(twoExact, reachedBoth, h =>
+      h.fromTsConfig('tsconfig.json').package('@org/nope')
+    );
+
+    expect(packagesOf(outcome)).toEqual({ '@org/a': '@org/a', '@org/b': '@org/b' });
+    expect(projected(outcome).warnings).toEqual([
+      "Shared mapping package '@org/nope' covers no tsconfig paths key.",
+    ]);
+  });
+});
+
 describe('characterisation: selection calls', () => {
   const three = (
     shared: (h: ConfigHelpers) => FederationConfig['shared'],
@@ -2112,7 +2325,10 @@ describe('characterisation: entry points scanned', () => {
             'libs/kit/index.ts': 'export type Kit = string;',
           }
         ),
-        config: exposing(() => undefined),
+        config: exposing(
+          () => undefined,
+          h => ({ sharedMappings: h.fromTsConfig('tsconfig.json') })
+        ),
         read: true,
       })
     );
@@ -2290,10 +2506,13 @@ describe('characterisation: externals', () => {
           ...installed('only-sdk', '1.0.0'),
           ...installed('unused', '1.0.0'),
         },
-        config: exposing(h => h.fromPackageJson('package.json', AUTO), {
-          sharedMappings: ['@org/auth'],
-          externals,
-        }),
+        config: exposing(
+          h => h.fromPackageJson('package.json', AUTO),
+          h => ({
+            sharedMappings: h.fromTsConfig('tsconfig.json').only(['@org/auth']),
+            externals,
+          })
+        ),
         read: true,
       })
     );
@@ -2349,10 +2568,13 @@ describe('characterisation: externals', () => {
           'libs/auth/src/index.ts': "import 'only-sdk';",
           ...installed('only-sdk', '1.0.0'),
         },
-        config: exposing(h => h.fromPackageJson('package.json', AUTO), {
-          sharedMappings: ['@org/auth'],
-          externals: ['@org/*'],
-        }),
+        config: exposing(
+          h => h.fromPackageJson('package.json', AUTO),
+          h => ({
+            sharedMappings: h.fromTsConfig('tsconfig.json').only(['@org/auth']),
+            externals: ['@org/*'],
+          })
+        ),
         read: true,
       })
     );
