@@ -61,13 +61,16 @@
   `secondaries`, and `entryPoints` as specifier -> file, the shape of the package's dense record in
   `remoteEntry.json`. Nothing in it but `entryPoints` is absolute, so output names do not depend
   on the workspace root.
-- Every mapping package has a version, resolved once in normalize: its explicit `version` (or
-  `requiredVersion: { version }`), else the first `package.json` with a `version` from its source
-  entry's file up to the workspace root. The source entry is the one named like the package, else
-  the first listed. A package with neither fails the build, naming it and the `.patch` that sets
-  one: `.patch(['<package>'], { version })`, or the `*` key for a package one yields, written
-  after any `.package()` that groups it. `strictVersion: false` only relaxes the runtime check. A
-  record only reads the version.
+- Every mapping package has a version, resolved once in normalize: `requiredVersion: { version }`,
+  else its explicit `version`, else the first `package.json` with a `version` from its source
+  entry's file up to the workspace root. Each must be an exact version, or the build fails,
+  naming the package. The source entry is the one named like the package, else the first listed.
+  A package with none fails the build, naming it and the `.patch` that sets one:
+  `.patch(['<package>'], { version })`, or the `*` key for a package one yields, written after
+  any `.package()` that groups it. `strictVersion: false` only relaxes the runtime check.
+- Its `requiredVersion` is resolved in normalize too, as a shared package's is (see
+  [Shared packages](shared-packages.md#versions)), with no declared range: `'auto'` takes `~` on
+  the version, floored (`1.2.3` gives `~1.2.0`, D17). A record only copies both.
 - A package of several entries has one config by construction, and its libraries publish the
   source entry's version, whatever their own `package.json` files say.
 
@@ -145,7 +148,7 @@ Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/mapping-bundle-plan.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/config/expand-mappings.spec.ts`, `src/lib/config/discovery/published-mappings.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D14, D34, D35, D44, D45, D59)
+`src/lib/core/characterisation.spec.ts` (D14, D17, D34, D35, D44, D45, D59)
 Issues: core#198, core#213, core#214, core#215
 History: core#206 per-mapping package field (closed) → core#208 `build: 'paths'` (4.9.0-next.1 only)
 → core#214 `.package(prefix, cfg)` → core#215 identity only, no own bundle → 5.0 only a
@@ -160,6 +163,8 @@ whose path has no `*` published the literal key → 5.0 it throws (D59). A liter
 as written, a folder or a missing path → 5.0 by the module it names, as the walk reads it. With
 `features.ignoreUnusedDeps: false` every listed entry was published unwalked and a `*` entry
 without `glob` published nothing → 5.0 the walk always decides what a mapping package publishes;
-`features.ignoreUnusedDeps` throws
+`features.ignoreUnusedDeps` throws. A record derived its range at write time, `~` unfloored, and
+took a range written as `version` as its version → 5.0 both resolve in normalize, the `~` floored,
+and the version must be exact (D17)
 Related: [Shared packages](shared-packages.md), [Shared mappings](shared-mappings.md),
 [Chunks](chunks.md)

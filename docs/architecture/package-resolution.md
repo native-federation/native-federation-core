@@ -24,8 +24,10 @@ listed under [Differences from Node](#differences-from-node).
   and the cache key read that file; a package without one throws in normalize (D54). The walk picks the install it reads as
   [Which install the walk reads](#which-install-the-walk-reads)
   describes.
-- `version` comes from the package root's `package.json`. Without one, the package is not
-  resolved. A secondary entry point gets the same version as its package.
+- `version` comes from the package root's `package.json`. Without one, the package still resolves
+  and the walk opens it (D64); a shared package without one throws in normalize unless
+  `requiredVersion: { version }` overrides it. A secondary entry point gets the same version as
+  its package.
 - The entry point is split into the package and a subpath: `rxjs` is `.`, `rxjs/operators` is
   `./operators`.
 

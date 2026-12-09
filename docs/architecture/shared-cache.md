@@ -14,10 +14,14 @@
   core does not check it, so `<cacheRoot>/<name>` must not be a source folder. An adapter keeps its
   own caches in a folder it names outside `<cacheRoot>/<name>`, keyed by what changes their format.
 - No switch turns the cache off. A wrong cache is fixed by deleting the cache folder.
-- The key covers everything that changes the bytes: the shared packages, their resolved
+- The key covers everything that changes the bytes: the shared packages, their installed
   versions and the `package.json` each is read from, the core version, the relevant config and
   flags, and an identity the adapter declares (`sharedCacheKey`, which `setBuildAdapter`
-  requires).
+  requires). A package's segment holds its installed version, or nothing for a custom entry
+  and a package pinned through `requiredVersion: { version }` whose `package.json` has none;
+  there is no fallback to a declared one. Every field a hit replays into `remoteEntry.json` joins
+  the key too: `version`, which `requiredVersion: { version }` can set apart from the installed
+  one, `requiredVersion`, `singleton`, `strictVersion`, `shareScope`, `pool` and `preload`.
 - One path rule: the normalized config holds absolute paths (`packageJson`, a custom entry's
   `entryPoint`, a globbed secondary's file, a mapping's alias target; an exposed file as given),
   and everything that feeds a hash uses their workspace-relative posix form: the key and the
@@ -86,6 +90,8 @@ History: folder named after `projectName` or `name`, `'shell'` when both are emp
 switch → 5.0 core creates the cache, the adapter passes `cacheRoot` → 5.0 each package's
 `package.json` joins the key, and leaves the config state the dev file names hash → 5.0 a
 package outside every `node_modules` is keyed on its content without being a symlink, so a
-placed one is too
+placed one is too. A key with no installed version fell back to its declared version, and the
+record's `version` was covered by the installed one → 5.0 no fallback; the record's `version`
+joins the key, since an override can set it apart
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)
