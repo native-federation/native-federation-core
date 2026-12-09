@@ -16,12 +16,12 @@ import type { PackageJsonRepository } from '../domain/utils/package-json.contrac
 import { pruneMappings } from '../config/remove-unused-deps.js';
 import { publishedPackages } from '../config/discovery/published-packages.js';
 import { versionMappingPackages } from '../config/mapping-version.js';
-import { expandOrDropWildcards } from '../config/expand-mappings.js';
+import { listedMappings, warnUnlistedWildcards } from '../config/expand-mappings.js';
+import { publishedMappings } from '../config/discovery/published-mappings.js';
 import { assertMappingNames } from '../config/validate-mappings.js';
 import {
   assertOneSpecifierPerFile,
   groupMappingPackages,
-  isExcluded,
   mappingEntryOf,
   mappingTable,
 } from '../config/select-mappings.js';
@@ -263,6 +263,16 @@ async function pruneToReached(
   let config = withoutExternals(selected);
   const nothingShared =
     Object.keys(config.shared).length === 0 && Object.keys(config.sharedMappings).length === 0;
+  const lookup = mappingEntryOf(config.mappingPackages);
+  const listed = nothingShared
+    ? {}
+    : withoutExternals({
+        ...config,
+        sharedMappings: listedMappings(config.sharedMappings, config.mappingPackages, lookup, {
+          io: deps.io,
+          workspaceRoot,
+        }),
+      }).sharedMappings;
 
   if (nothingShared) {
     logger.debug('Nothing is shared, skipping the used dependency scan.');
@@ -287,20 +297,13 @@ async function pruneToReached(
     config = pruneMappings(
       used,
       { ...config, shared: published.shared },
-      {
-        io: deps.io,
-        workspaceRoot,
-      }
+      publishedMappings(used.internal, listed, lookup)
     );
     logger.info('Removed unused dependencies.');
-    logger.debug(
-      'Keep everything with "ignoreUnusedDeps: false" (a * mapping then needs "secondaries: { glob: true }" to be expanded), or one mapping package with "secondaries: { include: [...] }".'
-    );
   } else {
-    config.sharedMappings = expandOrDropWildcards(config, {
-      io: deps.io,
-      workspaceRoot,
-    });
+    warnUnlistedWildcards(config.mappingPackages);
+    // Nothing is walked, so every listed entry counts as reached.
+    config.sharedMappings = publishedMappings(listed, listed, lookup);
   }
   // Expansion can name a mapping an external matches.
   return withoutExternals(config);
@@ -332,12 +335,7 @@ function finishMappings(
 ): NormalizedFederationConfig {
   const { mappingPackages, ...unresolved } = config;
   const lookup = mappingEntryOf(mappingPackages);
-  // Until each package lists what it publishes, `exclude` is read here.
-  const published = Object.fromEntries(
-    Object.entries(config.sharedMappings).filter(
-      ([specifier]) => !isExcluded(specifier, lookup(specifier)!.package)
-    )
-  );
+  const published = config.sharedMappings;
   // Whatever survived either branch is what remoteEntry.json will advertise.
   assertMappingNames(Object.keys(published));
   assertOneSpecifierPerFile(published, workspaceRoot);

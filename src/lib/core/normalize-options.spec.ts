@@ -866,6 +866,25 @@ describe('normalizeFederationOptionsCore', () => {
         expect(Object.keys(config.sharedMappings)).toEqual(['@app/shell']);
       });
 
+      // The shared output names hash the normalized packages (bundle-shared.ts hashedConfig),
+      // which hold no `secondaries`, so changing only what a package lists moves no name.
+      it("normalizes a change to only a mapping's secondaries to the same packages", async () => {
+        const [before, after] = await Promise.all([
+          normalizeMappings(ALIASES, io => allPaths(io).only(['@app/*']), PRUNED, IMPORTED),
+          normalizeMappings(
+            ALIASES,
+            io =>
+              allPaths(io)
+                .only(['@app/*'])
+                .patch(['@app/*'], { secondaries: { exclude: ['@app/gone'], prune: false } }),
+            PRUNED,
+            IMPORTED
+          ),
+        ]);
+
+        expect(after.sharedMappings).toEqual(before.sharedMappings);
+      });
+
       it('calls get() once per normalize', async () => {
         const get = vi.fn(async () => ({ packages: {} }));
 

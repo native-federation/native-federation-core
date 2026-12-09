@@ -87,14 +87,6 @@ function resolveTarget(io: FileReaderPort, libPath: string): string {
   return resolveModuleFile(io, libPath) ?? libPath;
 }
 
-// The interim reading of `secondaries` until each package lists what it publishes.
-export function packageOfEntry(packages: Packages): (entryKey: string) => MappingPackageConfig {
-  const owners = new Map(
-    Object.values(packages).flatMap(pkg => Object.keys(pkg.entries).map(key => [key, pkg]))
-  );
-  return entryKey => owners.get(entryKey)!;
-}
-
 export const isExcluded = (specifier: string, pkg: MappingPackageConfig): boolean =>
   (pkg.secondaries?.exclude ?? []).some(pattern => matchesWildcard(specifier, pattern));
 

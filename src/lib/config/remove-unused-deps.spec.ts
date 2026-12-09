@@ -1,30 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as path from 'path';
 import { pruneMappings } from './remove-unused-deps.js';
 import { logger } from '../utils/logger.js';
-import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
-import { TWO_KEY_ORDERS, TWO_KEYS } from './__test-helpers__/two-keys.js';
 
-// Each table key a package of its own; `kept` lists it in `include`, which keeps it unreached.
-const own = (table: Record<string, string>): UnresolvedFederationConfig['mappingPackages'] =>
-  Object.fromEntries(
-    Object.entries(table).map(([key, file]) => [key, { entries: { [key]: file } }])
-  );
-const kept = (key: string, glob = false): UnresolvedFederationConfig['mappingPackages'] => ({
-  [key]: { entries: { [key]: '' }, secondaries: { include: [key], ...(glob && { glob: true }) } },
-});
-
-const makeConfig = (
-  shared: UnresolvedFederationConfig['shared'],
-  overrides: Partial<UnresolvedFederationConfig> = {}
-): UnresolvedFederationConfig => ({
+const makeConfig = (sharedMappings: ImportToPath = {}): UnresolvedFederationConfig => ({
   name: 'app',
   exposes: {},
-  shared,
-  sharedMappings: {},
-  mappingPackages: own(overrides.sharedMappings ?? {}),
+  shared: {},
+  sharedMappings,
+  mappingPackages: {},
   chunks: true,
   externals: [],
   chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
@@ -33,245 +19,67 @@ const makeConfig = (
     integrityHashes: false,
     strictImports: false,
   },
-  ...overrides,
 });
 
-const WS = path.resolve('/ws');
+const used = (
+  internal: ImportToPath = {},
+  mappingImports?: ReadonlyMap<string, string>
+): UsedDependencies => ({ external: new Set(), internal, mappingImports });
 
-const run = (used: UsedDependencies, config: UnresolvedFederationConfig, io = createMemoryIo()) =>
-  pruneMappings(used, config, { io, workspaceRoot: WS });
+// What publishedMappings decided is the published set; by default what the walk reached.
+const run = (
+  usedDeps: UsedDependencies,
+  config: UnresolvedFederationConfig,
+  published: ImportToPath = usedDeps.internal
+) => pruneMappings(usedDeps, config, published);
 
 describe('pruneMappings', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it('replaces sharedMappings with the used internal mappings', () => {
-    const used: UsedDependencies = {
-      external: new Set(),
-      internal: { '@org/ui': '/ws/libs/ui/index.ts' },
-      internalKeys: new Map([['@org/ui', '@org/ui']]),
-    };
-    const config = makeConfig({});
-
-    const result = run(used, config);
+  it('replaces sharedMappings with the published set', () => {
+    const result = run(
+      used({ '@org/ui': '/ws/libs/ui/index.ts' }),
+      makeConfig({ '@org/ui': '/ws/libs/ui/index.ts', '@org/data': '/ws/libs/data/index.ts' })
+    );
 
     expect(result.sharedMappings).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
-  });
-
-  // Issue #100: a host that exposes almost nothing still has to advertise its catalog.
-  it('keeps a mapping its package includes, though the walk never reached it', () => {
-    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
-    const config = makeConfig(
-      {},
-      {
-        sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
-        mappingPackages: kept('@org/ui'),
-      }
-    );
-
-    const result = run(used, config);
-
-    expect(result.sharedMappings).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
-  });
-
-  it('still prunes a mapping its package does not include', () => {
-    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
-    const config = makeConfig(
-      {},
-      {
-        sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
-        mappingPackages: own({ '@org/ui': '' }),
-      }
-    );
-
-    const result = run(used, config);
-
-    expect(result.sharedMappings).toEqual({});
-  });
-
-  it('merges included mappings with the reachable ones', () => {
-    const used: UsedDependencies = {
-      external: new Set(),
-      internal: { '@org/reached': '/ws/libs/reached/index.ts' },
-      internalKeys: new Map([['@org/reached', '@org/reached']]),
-    };
-    const config = makeConfig(
-      {},
-      {
-        sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
-        mappingPackages: kept('@org/ui'),
-      }
-    );
-
-    const result = run(used, config);
-
-    expect(result.sharedMappings).toEqual({
-      '@org/ui': '/ws/libs/ui/index.ts',
-      '@org/reached': '/ws/libs/reached/index.ts',
-    });
-  });
-
-  // The whole point of glob: no reachability input at all, yet the catalog survives.
-  it('expands a wildcard mapping from disk when glob is set', () => {
-    const io = createMemoryIo()
-      .setFile(path.join(WS, 'libs/ui/button/index.ts'), '')
-      .setFile(path.join(WS, 'libs/ui/card/index.ts'), '');
-
-    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
-    const config = makeConfig(
-      {},
-      {
-        sharedMappings: { '@org/ui/*': path.join(WS, 'libs/ui/*/index.ts') },
-        mappingPackages: kept('@org/ui/*', true),
-      }
-    );
-
-    expect(run(used, config, io).sharedMappings).toEqual({
-      '@org/ui/button': path.join(WS, 'libs/ui/button/index.ts'),
-      '@org/ui/card': path.join(WS, 'libs/ui/card/index.ts'),
-    });
-  });
-
-  // D40: before, the later key won.
-  describe('one specifier from two kept keys', () => {
-    const keepAll = (keys: Readonly<Record<string, string>>) =>
-      makeConfig(
-        {},
-        {
-          sharedMappings: Object.fromEntries(
-            Object.entries(keys).map(([key, target]) => [key, path.join(WS, target)])
-          ),
-          mappingPackages: Object.assign({}, ...Object.keys(keys).map(key => kept(key, true))),
-        }
-      );
-    const ioWith = (files: readonly string[]) => {
-      const io = createMemoryIo();
-      for (const file of files) io.setFile(path.join(WS, file), '');
-      return io;
-    };
-    const unused: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
-
-    it.each(TWO_KEY_ORDERS)(
-      'keeps the file TypeScript resolves: %s',
-      (_, { files, keys, specifier, resolves }) => {
-        const result = run(unused, keepAll(keys), ioWith(files));
-        expect(result.sharedMappings[specifier]).toBe(path.join(WS, resolves));
-      }
-    );
-
-    // A reached entry no longer always wins: it ranks by the key the walk marked it through.
-    it('ranks a reached entry by the key it was marked through', () => {
-      const { files, keys } = TWO_KEYS['exact key vs wildcard'];
-      const used: UsedDependencies = {
-        external: new Set(),
-        internal: { '@org/ui/button': path.join(WS, 'libs/ui/src/button.ts') },
-        internalKeys: new Map([['@org/ui/button', '@org/ui/*']]),
-      };
-      const config = keepAll({ '@org/ui/button': keys['@org/ui/button'] });
-      const result = run(used, config, ioWith(files));
-      expect(result.sharedMappings['@org/ui/button']).toBe(path.join(WS, 'libs/other/button.ts'));
-    });
-  });
-
-  // The two sources are unioned, so reachability still contributes what expansion refused. That
-  // is the mechanic, not an endorsement: a non-barrel specifier like this one is rejected later
-  // by assertMappingNames — see normalize-options.spec.ts.
-  it('lets reachability add a deep import that expansion refused', () => {
-    const io = createMemoryIo()
-      .setFile(path.join(WS, 'libs/ui/button/index.ts'), '')
-      .setFile(path.join(WS, 'libs/ui/button/button.component.ts'), '');
-
-    const used: UsedDependencies = {
-      external: new Set(),
-      internal: {
-        '@org/ui/button/button.component': path.join(WS, 'libs/ui/button/button.component.ts'),
-      },
-      internalKeys: new Map([['@org/ui/button/button.component', '@org/ui/*']]),
-    };
-    const config = makeConfig(
-      {},
-      {
-        sharedMappings: { '@org/ui/*': path.join(WS, 'libs/ui/*') },
-        mappingPackages: kept('@org/ui/*', true),
-      }
-    );
-
-    expect(run(used, config, io).sharedMappings).toEqual({
-      '@org/ui/button': path.join(WS, 'libs/ui/button/index.ts'),
-      '@org/ui/button/button.component': path.join(WS, 'libs/ui/button/button.component.ts'),
-    });
-  });
-
-  it('warns when an expanded wildcard matches nothing on disk', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
-    const config = makeConfig(
-      {},
-      {
-        sharedMappings: { '@org/ui/*': path.join(WS, 'libs/ui/*/index.ts') },
-        mappingPackages: kept('@org/ui/*', true),
-      }
-    );
-
-    expect(run(used, config).sharedMappings).toEqual({});
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('matched no files'));
-  });
-
-  // Without glob there is nothing that can turn the pattern into entry points.
-  it('warns and prunes a wildcard mapping kept without glob', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
-    const config = makeConfig(
-      {},
-      {
-        sharedMappings: { '@org/ui/*': '/ws/libs/ui/*' },
-        mappingPackages: kept('@org/ui/*'),
-      }
-    );
-
-    const result = run(used, config);
-
-    expect(result.sharedMappings).toEqual({});
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('@org/ui/*'));
   });
 
   // angular-adapter#117 asked for exactly this signal: nine mappings, all pruned, nothing
   // failing. The spelling mismatch that is often the cause is reported from
   // resolveUsedMappings, which can name it — see get-used-dependencies.spec.ts.
   describe('all-mappings-pruned warning', () => {
-    const allPruned = /No shared mapping is reachable/;
+    const allPruned =
+      "No shared mapping is reachable from the entry points, so remoteEntry.json will ship without this workspace's libraries. To publish one anyway, list it in its package's secondaries.include.";
 
-    it('warns when a non-empty mapping set is pruned to nothing', () => {
+    it('warns when a non-empty mapping set is pruned to nothing, naming secondaries.include', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
-      const config = makeConfig({}, { sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' } });
 
-      expect(run(used, config).sharedMappings).toEqual({});
-      expect(warn).toHaveBeenCalledWith(expect.stringMatching(allPruned));
+      expect(run(used(), makeConfig({ '@org/ui': '/ws/libs/ui/index.ts' })).sharedMappings).toEqual(
+        {}
+      );
+      expect(warn).toHaveBeenCalledWith(allPruned);
     });
 
     it('stays quiet when the config declared no mappings to begin with', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
 
-      run(used, makeConfig({}));
+      run(used(), makeConfig());
 
-      expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(allPruned));
+      expect(warn).not.toHaveBeenCalled();
     });
 
-    it('stays quiet when at least one mapping survives', () => {
+    it('stays quiet when at least one mapping is published', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const used: UsedDependencies = {
-        external: new Set(),
-        internal: { '@org/reached': '/ws/libs/reached/index.ts' },
-        internalKeys: new Map([['@org/reached', '@org/reached']]),
-      };
-      const config = makeConfig({}, { sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' } });
 
-      run(used, config);
+      run(
+        used({ '@org/reached': '/ws/libs/reached/index.ts' }),
+        makeConfig({ '@org/ui': '/ws/libs/ui/index.ts' })
+      );
 
-      expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(allPruned));
+      expect(warn).not.toHaveBeenCalled();
     });
   });
 
@@ -283,14 +91,8 @@ describe('pruneMappings', () => {
 
     it('warns on a subpath of a reachable mapping, naming specifier and importer', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const used: UsedDependencies = {
-        external: new Set(),
-        internal: { '@org/ui': '/ws/libs/ui/index.ts' },
-        internalKeys: new Map([['@org/ui', '@org/ui']]),
-        mappingImports,
-      };
 
-      run(used, makeConfig({}));
+      run(used({ '@org/ui': '/ws/libs/ui/index.ts' }, mappingImports), makeConfig());
 
       expect(warn).toHaveBeenCalledOnce();
       expect(warn.mock.calls[0]?.[0]).toMatch(subpath);
@@ -299,24 +101,11 @@ describe('pruneMappings', () => {
       );
     });
 
-    // Nothing reaches @org/ui, but includeSecondaries publishes it anyway.
-    it('warns on a subpath of a mapping kept only by includeSecondaries', () => {
+    // Nothing reaches @org/ui, but its package's include publishes it anyway.
+    it('warns on a subpath of a mapping published unreached', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const used: UsedDependencies = {
-        external: new Set(),
-        internal: {},
-        internalKeys: new Map(),
-        mappingImports,
-      };
-      const config = makeConfig(
-        {},
-        {
-          sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
-          mappingPackages: kept('@org/ui'),
-        }
-      );
 
-      run(used, config);
+      run(used({}, mappingImports), makeConfig(), { '@org/ui': '/ws/libs/ui/index.ts' });
 
       expect(warn).toHaveBeenCalledWith(expect.stringMatching(subpath));
     });
@@ -324,44 +113,34 @@ describe('pruneMappings', () => {
     // An unshared mapping is not external, so the bundler inlines the subpath and it works.
     it('stays silent for a subpath of a mapping that is not shared', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const used: UsedDependencies = {
-        external: new Set(),
-        internal: {},
-        internalKeys: new Map(),
-        mappingImports,
-      };
 
-      run(used, makeConfig({}));
+      run(used({}, mappingImports), makeConfig());
 
       expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(subpath));
     });
 
     it('stays silent when a mapping is imported by its exact name', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const used: UsedDependencies = {
-        external: new Set(),
-        internal: {
-          '@org/ui': '/ws/libs/ui/index.ts',
-          '@org/ui/button': '/ws/libs/ui/button/index.ts',
-        },
-        internalKeys: new Map([
-          ['@org/ui', '@org/ui'],
-          ['@org/ui/button', '@org/ui/button'],
-        ]),
-        mappingImports: new Map([['@org/ui/button', 'libs/feature/index.ts']]),
-      };
 
-      run(used, makeConfig({}));
+      run(
+        used(
+          {
+            '@org/ui': '/ws/libs/ui/index.ts',
+            '@org/ui/button': '/ws/libs/ui/button/index.ts',
+          },
+          new Map([['@org/ui/button', 'libs/feature/index.ts']])
+        ),
+        makeConfig()
+      );
 
       expect(warn).not.toHaveBeenCalled();
     });
   });
 
   it('leaves the rest of the config untouched', () => {
-    const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
-    const config = makeConfig({});
+    const config = makeConfig();
 
-    const result = run(used, config);
+    const result = run(used(), config);
 
     expect(result.name).toBe('app');
     expect(result.features).toEqual(config.features);

@@ -11,7 +11,6 @@ import type {
   SharedMappingsConfig,
 } from '../domain/config/federation-config.contract.js';
 import { isModuleFile, isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
-import { mappingCollector } from './mapping-utils.js';
 import { isExcluded, type MappingLookup, mappingEntryOf } from './select-mappings.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
@@ -57,7 +56,8 @@ export function getUsedDependenciesFactoryCore(
       ...resolveEntryPoints(deps.io, workspaceRoot, entryPoints),
     ];
 
-    const mapped = mappedFiles(mappingEntryOf(config.mappingPackages), deps.io, workspaceRoot);
+    const lookup = mappingEntryOf(config.mappingPackages);
+    const mapped = mappedFiles(lookup, deps.io, workspaceRoot);
     const navigator = stopAtExternals(resolvingMappings(deps.navigator, mapped), externals);
     const workspace = walkImports(deps.io, navigator, entryFiles, {
       aliases: deps.navigator.aliases(),
@@ -78,7 +78,7 @@ export function getUsedDependenciesFactoryCore(
         externals
       ),
       importers,
-      ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, mapped),
+      ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, mapped, lookup),
     };
   };
 }
@@ -313,10 +313,11 @@ function resolveUsedMappings(
   workspace: WalkedImports,
   workspaceRoot: string,
   selected: ImportToPath,
-  mapped: (specifier: string) => MappedFile | null
-): Pick<UsedDependencies, 'internal' | 'internalKeys' | 'mappingImports'> {
+  mapped: (specifier: string) => MappedFile | null,
+  lookup: MappingLookup<unknown>
+): Pick<UsedDependencies, 'internal' | 'mappingImports'> {
   const sharedMappings = byPath(selected);
-  const usedMappings = mappingCollector(Object.keys(selected));
+  const usedMappings: ImportToPath = {};
   const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
   const caseOnlyMisses = new Set<string>();
   const specifiersInMappings = new Map<string, string>();
@@ -344,7 +345,9 @@ function resolveUsedMappings(
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
         // imported by specifier is another entry point that must be published (core#135).
         const bySpecifier = !isNonBarrelImport(match.specifier) && specifier === match.specifier;
-        if (!inMapping || bySpecifier) usedMappings.add(match.specifier, file, match.key);
+        // A file under a key TypeScript would not resolve the specifier through is not it.
+        const owned = lookup(match.specifier)?.key === match.key;
+        if (owned && (!inMapping || bySpecifier)) usedMappings[match.specifier] = file;
       } else if (!inMapping && matchesIgnoringCase(file)) caseOnlyMisses.add(file);
     }
   }
@@ -352,8 +355,7 @@ function resolveUsedMappings(
   warnOnCaseOnlyMisses(caseOnlyMisses);
 
   return {
-    internal: usedMappings.mappings,
-    internalKeys: usedMappings.keys,
+    internal: usedMappings,
     mappingImports: specifiersInMappings,
   };
 }

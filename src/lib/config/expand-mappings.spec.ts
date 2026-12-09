@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { expandOrDropWildcards, expandWildcardMapping } from './expand-mappings.js';
+import { expandWildcardMapping, listedMappings, warnUnlistedWildcards } from './expand-mappings.js';
+import { mappingEntryOf } from './select-mappings.js';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
-import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import { TWO_KEY_ORDERS } from './__test-helpers__/two-keys.js';
 import { matchMapping } from './match-mapping.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
@@ -56,7 +56,7 @@ describe('expandWildcardMapping', () => {
 
   // '**' is a globstar only on a segment of its own, so a prefix that stops mid-segment has to
   // be widened back to its directory before globbing: 'libs/ui-**' reads as 'libs/ui-*' and
-  // matches nothing a level down, which drops the mapping with a "matched no files" warning.
+  // matches nothing a level down, and a glob that lists nothing throws.
   it('expands a wildcard whose prefix stops mid-segment', () => {
     const io = createMemoryIo()
       .setFile(abs('libs/ui-button/src/index.ts'), '')
@@ -123,14 +123,13 @@ describe('expandWildcardMapping', () => {
     );
   });
 
-  it('warns when only implementation files matched', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  // The listing throws for it: a glob that names no entry lists nothing.
+  it('expands to nothing when only implementation files matched', () => {
     const io = createMemoryIo().setFile(abs('libs/ui/button/button.component.ts'), '');
 
     const result = expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS });
 
     expect(result).toEqual({});
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no entry points'));
   });
 
   // Inserted out of order: the memory port returns insertion order, so the winner is only
@@ -157,41 +156,137 @@ describe('expandWildcardMapping', () => {
 
     expect(Object.keys(result)).toEqual(['@org/ui/a-b', '@org/ui/a']);
   });
-
-  it('warns when the mapped path holds no wildcard to expand', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-    const result = expandWildcardMapping(abs('libs/ui/index.ts'), '@org/ui/*', {
-      io: createMemoryIo(),
-      workspaceRoot: WS,
-    });
-
-    expect(result).toEqual({});
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no wildcard'));
-  });
 });
 
-describe('expandOrDropWildcards', () => {
-  const expand = (keys: Record<string, string>, files: readonly string[]): ImportToPath => {
+describe('listedMappings', () => {
+  type Packages = UnresolvedFederationConfig['mappingPackages'];
+
+  const list = (packages: Packages, files: readonly string[] = []) => {
     const io = createMemoryIo();
     for (const file of files) io.setFile(abs(file), '');
-    const config = {
-      sharedMappings: Object.fromEntries(Object.entries(keys).map(([k, p]) => [k, abs(p)])),
-      mappingPackages: Object.fromEntries(
-        Object.entries(keys).map(([k, p]) => [
-          k,
-          { entries: { [k]: p }, secondaries: { glob: true } },
-        ])
-      ),
-    } as unknown as UnresolvedFederationConfig;
-    return expandOrDropWildcards(config, { io, workspaceRoot: WS });
+    const globFiles = vi.spyOn(io, 'globFiles');
+    const table = Object.fromEntries(
+      Object.values(packages).flatMap(pkg =>
+        Object.entries(pkg.entries).map(([key, entryPath]) => [key, abs(entryPath)])
+      )
+    );
+    const listed = () =>
+      listedMappings(table, packages, mappingEntryOf(packages), { io, workspaceRoot: WS });
+    return { listed, globFiles };
   };
+  const own = (keys: Readonly<Record<string, string>>, secondaries = {}): Packages =>
+    Object.fromEntries(
+      Object.entries(keys).map(([k, p]) => [k, { entries: { [k]: p }, secondaries }])
+    );
+
+  // An entry key is never checked against a file; the walk or the bundler names a missing one.
+  it('lists each literal entry key, and no * entry without glob', () => {
+    const { listed, globFiles } = list(
+      own({ '@org/ui': 'libs/ui/index.ts', '@org/feature/*': 'libs/feature/*/index.ts' }),
+      ['libs/feature/a/index.ts']
+    );
+
+    expect(listed()).toEqual({ '@org/ui': abs('libs/ui/index.ts') });
+    expect(globFiles).not.toHaveBeenCalled();
+  });
 
   // D40: before, the later key won.
   it.each(TWO_KEY_ORDERS)(
-    'publishes the file TypeScript resolves: %s',
+    'lists the file TypeScript resolves: %s',
     (_, { files, keys, specifier, resolves }) => {
-      expect(expand(keys, files)[specifier]).toBe(abs(resolves));
+      expect(list(own(keys, { glob: true }), files).listed()[specifier]).toBe(abs(resolves));
     }
   );
+
+  // D35: the owning '@org/ui/*' maps '@org/ui/src/button' to libs/ui/src/src/button, which TypeScript
+  // never resolves, so the candidate '@org/*' globbed is not listed and nothing warns.
+  it('drops a glob candidate whose owning entry names no file', () => {
+    const { listed } = list(
+      own({ '@org/ui/*': 'libs/ui/src/*', '@org/*': 'libs/*' }, { glob: true }),
+      ['libs/ui/src/button.ts']
+    );
+
+    expect(listed()).toEqual({ '@org/ui/button': abs('libs/ui/src/button.ts') });
+  });
+
+  it('throws when a glob over a * entry lists no file', () => {
+    const { listed } = list(own({ '@org/ui/*': 'libs/ui/*/index.ts' }, { glob: true }));
+
+    expect(listed).toThrow("Could not resolve '@org/ui/*' in mapping package '@org/ui/*'.");
+  });
+
+  // D35: a forced resolve through the entry, no read of the folder.
+  it('lists a literal include through its own * entry without a glob', () => {
+    const { listed, globFiles } = list(
+      own({ '@org/ui/*': 'libs/ui/*/index.ts' }, { include: ['@org/ui/icons/home'] }),
+      ['libs/ui/icons/home/index.ts']
+    );
+
+    expect(listed()).toEqual({ '@org/ui/icons/home': abs('libs/ui/icons/home/index.ts') });
+    expect(globFiles).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['names no file', own({ '@org/ui/*': 'libs/ui/*/index.ts' }, { include: ['@org/ui/nope'] })],
+    [
+      'another package yields',
+      {
+        '@org/ui': {
+          entries: { '@org/ui': 'libs/ui/index.ts' },
+          secondaries: { include: ['@org/data'] },
+        },
+        '@org/data': { entries: { '@org/data': 'libs/data/index.ts' } },
+      },
+    ],
+  ])('throws for a literal include its package cannot yield: it %s', (_, packages) => {
+    const { listed } = list(packages, ['libs/ui/index.ts', 'libs/data/index.ts']);
+
+    expect(listed).toThrow(
+      /^Could not resolve '@org\/(ui\/nope|data)' in mapping package '@org\/ui(\/\*)?'\.$/
+    );
+  });
+
+  // S06-R6
+  it('does not check an include an exclude matches', () => {
+    const { listed } = list(
+      own({ '@org/ui': 'libs/ui/index.ts' }, { include: ['@org/nope'], exclude: ['@org/nope'] })
+    );
+
+    expect(listed()).toEqual({ '@org/ui': abs('libs/ui/index.ts') });
+  });
+
+  // S06-R1: a * include filters what is listed or reached.
+  it('lists nothing for a * include', () => {
+    const { listed, globFiles } = list(
+      own({ '@org/ui/*': 'libs/ui/*/index.ts' }, { include: ['@org/ui/*'] }),
+      ['libs/ui/a/index.ts']
+    );
+
+    expect(listed()).toEqual({});
+    expect(globFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe('warnUnlistedWildcards', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('names the glob patch for a package whose * entries nothing lists', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    warnUnlistedWildcards({
+      '@org/ui/*': { entries: { '@org/ui/*': 'libs/ui/*' } },
+      '@org/kit/*': { entries: { '@org/kit/*': 'libs/kit/*' }, secondaries: { glob: true } },
+      '@org/data': { entries: { '@org/data': 'libs/data/index.ts' } },
+    });
+
+    expect(warn.mock.calls).toEqual([
+      [
+        "Mapping package '@org/ui/*' publishes nothing of '@org/ui/*': with ignoreUnusedDeps: " +
+          'false nothing is walked, so only glob lists their matches. Add ' +
+          ".patch(['@org/ui/*'], { secondaries: { glob: true } }).",
+      ],
+    ]);
+  });
 });

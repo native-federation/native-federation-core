@@ -1,16 +1,21 @@
 import * as path from 'path';
-import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
-import type { GlobPort } from '../domain/utils/io-port.contract.js';
+import type {
+  MappingPackageConfig,
+  SharedMappingsConfig,
+} from '../domain/config/federation-config.contract.js';
+import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
-import { type MappingCollector, mappingCollector } from './mapping-utils.js';
-import { packageOfEntry } from './select-mappings.js';
+import { isExcluded, type MappingLookup } from './select-mappings.js';
+import { normalizeSecondaries } from './package-secondaries.js';
+import { resolveModuleFile } from '../utils/module-file.js';
+import { quotedList } from '../utils/format-list.js';
 import { isModuleFile, matchMapping } from './match-mapping.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { parseWildcard, toGlobPattern, toPosix } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
 
 export interface MappingExpansionContext {
-  io: GlobPort;
+  io: FileReaderPort & GlobPort;
   workspaceRoot: string;
 }
 
@@ -20,10 +25,6 @@ export interface MappingExpansionContext {
  * down the pipeline would reject `@org/ui/node_modules/lodash`.
  */
 const IGNORED_DIRS = ['**/node_modules/**'];
-
-export function isWildcardMapping(mappedPath: string, mappedImport: string): boolean {
-  return mappedPath.includes('*') || mappedImport.includes('*');
-}
 
 /**
  * Turns a wildcard mapping into the concrete entry points it stands for. A path containing a
@@ -41,10 +42,6 @@ export function expandWildcardMapping(
   ctx: MappingExpansionContext
 ): ImportToPath {
   const pattern = parseWildcard(toPosix(path.relative(ctx.workspaceRoot, mappedPath)));
-  if (!pattern.hasWildcard) {
-    logger.warn(`Mapping '${mappedImport}' has no wildcard to expand and was not shared.`);
-    return {};
-  }
 
   // The port promises no order, and entry order decides the chunk bytes.
   const files = ctx.io
@@ -91,61 +88,63 @@ export function expandWildcardMapping(
     );
   }
 
-  if (Object.keys(expanded).length === 0) {
-    logger.warn(
-      notEntryPoints.length > 0
-        ? `Mapping '${mappedImport}' matched only implementation files, no entry points, and was not shared.`
-        : `Mapping '${mappedImport}' matched no files on disk and was not shared.`
-    );
-  }
-
   return expanded;
 }
 
-/**
- * The `ignoreUnusedDeps: false` path: nothing is pruned, but wildcard mappings still have to
- * become real entry points, and only `secondaries.glob` can do that here.
- */
-export function expandOrDropWildcards(
-  config: UnresolvedFederationConfig,
+type Packages = SharedMappingsConfig['packages'];
+
+// What each package lists, the way a shared package lists its `exports`: its literal entry keys,
+// with `glob` the matches of its `*` entries on disk, and each literal `include`, which must
+// resolve through an entry of its own. A `*` include lists nothing; it filters what is listed or
+// reached. See docs/architecture/mapping-packages.md.
+export function listedMappings(
+  table: ImportToPath,
+  packages: Packages,
+  lookup: MappingLookup<MappingPackageConfig>,
   ctx: MappingExpansionContext
 ): ImportToPath {
-  const result = mappingCollector(Object.keys(config.sharedMappings));
-  const packageOf = packageOfEntry(config.mappingPackages);
-  const dropped: string[] = [];
+  // The lookup decides the file: a glob match another entry owns is that entry's, and TypeScript
+  // never resolves it where its path names nothing.
+  const fileOf = (specifier: string) =>
+    resolveModuleFile(ctx.io, path.resolve(ctx.workspaceRoot, lookup(specifier)!.path));
+  const listed: ImportToPath = Object.fromEntries(
+    Object.entries(table).filter(([key]) => !key.includes('*'))
+  );
 
-  for (const [mappedImport, mappedPath] of Object.entries(config.sharedMappings)) {
-    if (!isWildcardMapping(mappedPath, mappedImport)) {
-      result.add(mappedImport, mappedPath, mappedImport);
-      continue;
+  for (const [name, pkg] of Object.entries(packages)) {
+    const notResolved = (specifier: string) =>
+      new Error(`Could not resolve '${specifier}' in mapping package '${name}'.`);
+    const { glob, include } = normalizeSecondaries(name, pkg.secondaries);
+
+    for (const [key, entryPath] of Object.entries(pkg.entries)) {
+      if (!glob || !key.includes('*')) continue;
+      const matches = expandWildcardMapping(path.resolve(ctx.workspaceRoot, entryPath), key, ctx);
+      if (Object.keys(matches).length === 0) throw notResolved(key);
+      for (const specifier of Object.keys(matches)) {
+        const file = fileOf(specifier);
+        if (file) listed[specifier] = file;
+      }
     }
 
-    if (packageOf(mappedImport).secondaries?.glob) {
-      addExpansion(result, mappedPath, mappedImport, ctx);
-      continue;
+    for (const specifier of include) {
+      if (specifier.includes('*') || isExcluded(specifier, pkg)) continue;
+      const file = lookup(specifier)?.packageKey === name ? fileOf(specifier) : null;
+      if (!file) throw notResolved(specifier);
+      listed[specifier] = file;
     }
-
-    dropped.push(mappedImport);
   }
-
-  if (dropped.length > 0) {
-    logger.warn(
-      `Sharing mapped paths with wildcards (*) needs either the ignoreUnusedDeps feature or 'secondaries: { glob: true }'. Dropped: ${dropped.join(', ')}.`
-    );
-  }
-
-  return result.mappings;
+  return listed;
 }
 
-export function addExpansion(
-  into: MappingCollector,
-  mappedPath: string,
-  mappedImport: string,
-  ctx: MappingExpansionContext
-): void {
-  for (const [specifier, file] of Object.entries(
-    expandWildcardMapping(mappedPath, mappedImport, ctx)
-  )) {
-    into.add(specifier, file, mappedImport);
+// Without the walk only `glob` names what a `*` entry yields.
+export function warnUnlistedWildcards(packages: Packages): void {
+  for (const [name, pkg] of Object.entries(packages)) {
+    const wildcards = Object.keys(pkg.entries).filter(key => key.includes('*'));
+    if (wildcards.length === 0 || pkg.secondaries?.glob) continue;
+    logger.warn(
+      `Mapping package '${name}' publishes nothing of ${quotedList(wildcards)}: with ` +
+        `ignoreUnusedDeps: false nothing is walked, so only glob lists their matches. Add ` +
+        `.patch(['${name}'], { secondaries: { glob: true } }).`
+    );
   }
 }
