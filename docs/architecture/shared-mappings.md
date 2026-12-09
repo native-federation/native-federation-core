@@ -8,8 +8,8 @@
   `shared`, not through mappings.
 - A library is a mapping or a shared package, never both: a mapping is source that still needs
   building, `shared` holds what is built. When a mapping is published, it takes its name from
-  `shared`, however `shared` declared it, and core warns once with the
-  `fromPackageJson(...).skip([...])` that silences it. A shared package goes when its name is a
+  `shared`, however `shared` declared it, and core warns once, naming the change that silences
+  it. A shared package goes when its name is a
   published mapping's or that mapping's package; a shared entry point when its key is a published
   mapping's. A mapping the walk prunes takes nothing, so the shared copy stays and nothing warns.
 - Every set of mapping names drops what an external matches before anything reads it: the entry
@@ -101,8 +101,9 @@
   `'@org/sdk/*'` paths key, and when only an installed package imports it, include it:
   `.patch(['@org/sdk/*'], { secondaries: { include: ['@org/sdk/internal'] } })`. A package's
   imports never reach a mapping.
-- The overlap shows only after the walk, so the shared package's `include` and `prune: false`
-  entries have been walked: what only they import can be shared.
+- The overlap shows only after the walk, and the walk reads the installed copy of a library a
+  mapping takes whenever anything reaches it (`include`, `prune: false`, or an installed package
+  that imports it): what only that copy imports can be shared.
 
 Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/config/resolve-mappings.spec.ts`, `src/lib/config/select-mappings.spec.ts`,
