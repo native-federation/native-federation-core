@@ -30,10 +30,7 @@ import { readMappings, mappingPackagesOf } from '../config/resolve-mappings.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
-import {
-  getUsedDependenciesFactoryCore,
-  resolveEntryPoints,
-} from '../config/get-used-dependencies.js';
+import { createWalk, resolveEntryPoints } from '../config/discovery/walk.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
@@ -281,7 +278,7 @@ async function pruneToReached(
   if (nothingShared) {
     logger.debug('Nothing is shared, skipping the used dependency scan.');
   } else if (config.features.ignoreUnusedDeps) {
-    const getUsedDeps = getUsedDependenciesFactoryCore(
+    const walk = createWalk(
       {
         io: deps.io,
         repo: deps.repo,
@@ -297,14 +294,14 @@ async function pruneToReached(
         listed,
         lookup
       );
-    const used = getUsedDeps(config, publish);
-    const published = publishedPackages(
-      { reached: used.external, importers: used.importers ?? new Map() },
-      config.shared,
-      { repo: deps.repo, externals }
-    );
+    const walked = walk(config, publish);
+    const published = publishedPackages(walked, config.shared, { repo: deps.repo, externals });
     federationCache.unpublished = published.unpublished;
-    config = pruneMappings(used, { ...config, shared: published.shared }, publish(used.internal));
+    config = pruneMappings(
+      walked,
+      { ...config, shared: published.shared },
+      publish(walked.mappings)
+    );
     logger.info('Removed unused dependencies.');
   } else {
     warnUnlistedWildcards(config.mappingPackages);

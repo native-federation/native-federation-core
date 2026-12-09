@@ -3,7 +3,7 @@ import { pruneMappings } from './remove-unused-deps.js';
 import { logger } from '../utils/logger.js';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
-import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
+import type { WalkResult } from './discovery/walk.js';
 
 const makeConfig = (sharedMappings: ImportToPath = {}): UnresolvedFederationConfig => ({
   name: 'app',
@@ -22,15 +22,15 @@ const makeConfig = (sharedMappings: ImportToPath = {}): UnresolvedFederationConf
 });
 
 const used = (
-  internal: ImportToPath = {},
-  mappingImports?: ReadonlyMap<string, string>
-): UsedDependencies => ({ external: new Set(), internal, mappingImports });
+  mappings: ImportToPath = {},
+  mappingImports: ReadonlyMap<string, string> = new Map()
+): WalkResult => ({ reached: new Set(), importers: new Map(), mappings, mappingImports });
 
 // What publishedMappings decided is the published set; by default what the walk reached.
 const run = (
-  usedDeps: UsedDependencies,
+  usedDeps: WalkResult,
   config: UnresolvedFederationConfig,
-  published: ImportToPath = usedDeps.internal
+  published: ImportToPath = usedDeps.mappings
 ) => pruneMappings(usedDeps, config, published);
 
 describe('pruneMappings', () => {
@@ -49,7 +49,7 @@ describe('pruneMappings', () => {
 
   // angular-adapter#117 asked for exactly this signal: nine mappings, all pruned, nothing
   // failing. The spelling mismatch that is often the cause is reported from
-  // resolveUsedMappings, which can name it — see get-used-dependencies.spec.ts.
+  // resolveUsedMappings, which can name it — see discovery/walk.spec.ts.
   describe('all-mappings-pruned warning', () => {
     const allPruned =
       "No shared mapping is reachable from the entry points, so remoteEntry.json will ship without this workspace's libraries. To publish one anyway, list it in its package's secondaries.include.";

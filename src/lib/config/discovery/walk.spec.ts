@@ -1,26 +1,22 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  getUsedDependenciesFactoryCore,
-  type UsedDependenciesDeps,
-} from './get-used-dependencies.js';
-import { clustered } from './__test-helpers__/shared-packages.js';
-import { isSharedMapping, matchMapping } from './match-mapping.js';
-import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
-import { logger } from '../utils/logger.js';
+import { createWalk, type WalkDeps } from './walk.js';
+import { clustered } from '../__test-helpers__/shared-packages.js';
+import { createMemoryIo, type MemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
+import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
+import { logger } from '../../utils/logger.js';
 import * as path from 'path';
 import {
   cannedNavigator,
   packagesOnly,
   sheriffTable,
   type SheriffFile,
-} from './__test-helpers__/canned-navigator.js';
-import { typescriptInstances } from '../typescript/__test-helpers__/typescript-providers.js';
-import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
-import type { ImportEdge } from '../domain/core/providers.contract.js';
-import { TWO_KEY_ORDERS } from './__test-helpers__/two-keys.js';
-import { mappingTable } from './select-mappings.js';
-import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
+} from '../__test-helpers__/canned-navigator.js';
+import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
+import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
+import type { ImportEdge } from '../../domain/core/providers.contract.js';
+import { TWO_KEY_ORDERS } from '../__test-helpers__/two-keys.js';
+import { mappingTable } from '../select-mappings.js';
+import type { MappingPackageConfig } from '../../domain/config/federation-config.contract.js';
 
 // The table normalize builds, with each key a package of its own.
 const mappingsOf = (table: Record<string, string>) => ({
@@ -39,7 +35,7 @@ const navigatorOver = (io: FileReaderPort, root: string, projectData: ProjectDat
     sheriffTable(root, projectData)
   );
 
-describe('getUsedDependenciesFactoryCore', () => {
+describe('createWalk', () => {
   // Build deps backed by memory-io: `projectData` is the workspace scan, canned the way the 4.x
   // rows canned sheriff's output, and `node_modules` holds package.json + entry files so the
   // package scan runs fs-free. Every scanned file also exists under `root`, because entry points
@@ -48,7 +44,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     projectData: ProjectData,
     files: Record<string, string> = {},
     root = '/ws'
-  ): UsedDependenciesDeps {
+  ): WalkDeps {
     const io = createMemoryIo();
     io.setFile('/ws/package.json', JSON.stringify({ name: 'app' }));
     // The files the canned scan resolves to exist too, as a mapped specifier resolves on disk.
@@ -74,7 +70,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       },
     } as unknown as ProjectData);
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       [],
@@ -84,8 +80,8 @@ describe('getUsedDependenciesFactoryCore', () => {
       ...mappingsOf({}),
     });
 
-    expect(used.external).toContain('rxjs');
-    expect(used.external).toContain('@angular/core');
+    expect(used.reached).toContain('rxjs');
+    expect(used.reached).toContain('@angular/core');
   });
 
   // D49: a root is a file published unreached; what it imports is reached, it is not.
@@ -98,7 +94,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       },
       'libs/data/index.ts': {},
     } as unknown as ProjectData);
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       [],
@@ -111,8 +107,8 @@ describe('getUsedDependenciesFactoryCore', () => {
       })
     );
 
-    expect(used.internal).toEqual({ '@org/data': '/ws/libs/data/index.ts' });
-    expect([...used.external]).toEqual(['rxjs']);
+    expect(used.mappings).toEqual({ '@org/data': '/ws/libs/data/index.ts' });
+    expect([...used.reached]).toEqual(['rxjs']);
   });
 
   // Each round walks only what the last one published; the package scan runs once, at the end.
@@ -150,10 +146,10 @@ describe('getUsedDependenciesFactoryCore', () => {
       ...('@org/x' in reached && { '@org/data': table['@org/data'] }),
     });
 
-    const used = getUsedDependenciesFactoryCore(deps, '/ws', [], [])(mappingsOf(table), publish);
+    const used = createWalk(deps, '/ws', [], [])(mappingsOf(table), publish);
 
     const reads = imports.mock.calls.map(([file]) => path.relative('/ws', file));
-    expect([...used.external].sort()).toEqual(['pkg-a', 'pkg-b']);
+    expect([...used.reached].sort()).toEqual(['pkg-a', 'pkg-b']);
     expect(reads.sort()).toEqual([
       'libs/data/index.ts',
       'libs/ui/index.ts',
@@ -178,7 +174,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       }
     );
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       [],
@@ -188,8 +184,8 @@ describe('getUsedDependenciesFactoryCore', () => {
       ...mappingsOf({}),
     });
 
-    expect(used.external).toContain('pkg-a');
-    expect(used.external).toContain('pkg-b');
+    expect(used.reached).toContain('pkg-a');
+    expect(used.reached).toContain('pkg-b');
   });
 
   it('records the first file or package folder that imports each package', () => {
@@ -207,7 +203,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       }
     );
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       [],
@@ -244,7 +240,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     );
     const packageJson = '/ws/node_modules/pkg-a/package.json';
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       [],
@@ -262,7 +258,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       }),
     });
 
-    expect([...used.external].sort()).toEqual(reached);
+    expect([...used.reached].sort()).toEqual(reached);
   });
 
   // An included entry is walked, but is not reached itself: else `prune: false` would count its
@@ -290,7 +286,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       );
       const packageJson = '/ws/node_modules/pkg-a/package.json';
 
-      const used = getUsedDependenciesFactoryCore(
+      const used = createWalk(
         deps,
         '/ws',
         [],
@@ -309,7 +305,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         }),
       });
 
-      expect([...used.external].sort()).toEqual(reached);
+      expect([...used.reached].sort()).toEqual(reached);
     }
   );
 
@@ -335,7 +331,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       }
     );
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       [],
@@ -357,7 +353,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       },
     });
 
-    expect([...used.external].sort()).toEqual(['pkg-b', 'vendor-ui/button']);
+    expect([...used.reached].sort()).toEqual(['pkg-b', 'vendor-ui/button']);
   });
 
   // `shared` is a plain object: a bare import named like an Object.prototype member is no package.
@@ -370,7 +366,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       },
     } as unknown as ProjectData);
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       [],
@@ -381,7 +377,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       shared: clustered({ rxjs: { platform: 'browser' } }),
     });
 
-    expect([...used.external].sort()).toEqual(['constructor', 'toString']);
+    expect([...used.reached].sort()).toEqual(['constructor', 'toString']);
   });
 
   // The external itself stays reached: the bundler leaves it bare and the check skips it.
@@ -402,7 +398,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         }
       );
 
-      const used = getUsedDependenciesFactoryCore(
+      const used = createWalk(
         deps,
         '/ws',
         [],
@@ -412,7 +408,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         ...mappingsOf({}),
       });
 
-      expect([...used.external]).toEqual(['pkg-a', ...reached]);
+      expect([...used.reached]).toEqual(['pkg-a', ...reached]);
     }
   );
 
@@ -437,15 +433,15 @@ describe('getUsedDependenciesFactoryCore', () => {
         'libs/auth/index.ts': {},
       });
 
-      const used = getUsedDependenciesFactoryCore(
+      const used = createWalk(
         deps,
         '/ws',
         ['src/main.ts'],
         externals
       )({ ...mappingsOf({ '@org/auth': '/ws/libs/auth/index.ts' }) });
 
-      expect([...used.external]).toEqual(external);
-      expect(used.internal).toEqual(internal);
+      expect([...used.reached]).toEqual(external);
+      expect(used.mappings).toEqual(internal);
     }
   );
 
@@ -470,15 +466,15 @@ describe('getUsedDependenciesFactoryCore', () => {
         'libs/auth/index.ts': {},
       });
 
-      const used = getUsedDependenciesFactoryCore(
+      const used = createWalk(
         deps,
         '/ws',
         ['src/main.ts'],
         externals
       )({ ...mappingsOf({ '@org/auth': '/ws/libs/auth/index.ts' }) });
 
-      expect([...used.external]).toEqual(external);
-      expect(used.internal).toEqual(internal);
+      expect([...used.reached]).toEqual(external);
+      expect(used.mappings).toEqual(internal);
     }
   );
 
@@ -517,7 +513,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       }
     );
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       [],
@@ -529,8 +525,8 @@ describe('getUsedDependenciesFactoryCore', () => {
       ...(platform && { platform }),
     });
 
-    expect(used.external).toContain(kept);
-    expect(used.external).not.toContain(missed);
+    expect(used.reached).toContain(kept);
+    expect(used.reached).not.toContain(missed);
   });
 
   it("scans a transitive dependency that is not shared through a node config's node condition", () => {
@@ -555,7 +551,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       }
     );
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       [],
@@ -569,8 +565,8 @@ describe('getUsedDependenciesFactoryCore', () => {
       platform: 'node',
     });
 
-    expect(used.external).toContain('node-only');
-    expect(used.external).not.toContain('browser-only');
+    expect(used.reached).toContain('node-only');
+    expect(used.reached).not.toContain('browser-only');
   });
 
   // A secondary that is not a key of its own opens at its package's recorded package.json, so it
@@ -591,7 +587,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       }
     );
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       [],
@@ -604,8 +600,8 @@ describe('getUsedDependenciesFactoryCore', () => {
       }),
     });
 
-    expect(used.external).toContain('node-only');
-    expect(used.external).not.toContain('browser-only');
+    expect(used.reached).toContain('node-only');
+    expect(used.reached).not.toContain('browser-only');
   });
 
   it('skips a package whose exports blocks the entry point, without a warning', () => {
@@ -625,7 +621,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       }
     );
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       [],
@@ -636,8 +632,8 @@ describe('getUsedDependenciesFactoryCore', () => {
       shared: {},
     });
 
-    expect(used.external).toContain('pkg/internal');
-    expect(used.external).not.toContain('leaked');
+    expect(used.reached).toContain('pkg/internal');
+    expect(used.reached).not.toContain('leaked');
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });
@@ -677,12 +673,12 @@ describe('getUsedDependenciesFactoryCore', () => {
       const projectData = {
         'src/main.ts': { imports: [], externalLibraries: ['a'], unresolvedImports: [] },
       } as unknown as ProjectData;
-      const deps: UsedDependenciesDeps = {
+      const deps: WalkDeps = {
         io,
         repo: createPackageJsonRepository(io),
         navigator: navigatorOver(io, '/ws', projectData),
       };
-      const used = getUsedDependenciesFactoryCore(
+      const used = createWalk(
         deps,
         '/ws',
         ['src/main.ts'],
@@ -701,7 +697,7 @@ describe('getUsedDependenciesFactoryCore', () => {
           )
         ),
       });
-      return [...used.external].sort();
+      return [...used.reached].sort();
     }
 
     it('reports what a dependency of a dependency imports (hoisted)', () => {
@@ -845,7 +841,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       },
     } as unknown as ProjectData);
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       [],
@@ -855,7 +851,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       ...mappingsOf({ '@org/ui/*': '/ws/libs/ui/*' }),
     });
 
-    expect(used.internal).toEqual({ '@org/ui/button': '/ws/libs/ui/button.ts' });
+    expect(used.mappings).toEqual({ '@org/ui/button': '/ws/libs/ui/button.ts' });
   });
 
   // Matching by path alone picks the later key on the file; the import names which one it uses.
@@ -872,7 +868,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       },
     } as unknown as ProjectData);
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       ['src/main.ts'],
@@ -881,7 +877,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       ...mappingsOf({ '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' }),
     });
 
-    expect(used.internal).toEqual(expected);
+    expect(used.mappings).toEqual(expected);
   });
 
   const mainImporting = (rawImports: Record<string, string[]>) =>
@@ -897,7 +893,7 @@ describe('getUsedDependenciesFactoryCore', () => {
   // Nothing names a key, so the path match decides: of two keys on one file, the later.
   it('marks the later key on a file a relative import reaches', () => {
     const deps = mainImporting({ 'libs/ui/index.ts': ['../libs/ui'] });
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       ['src/main.ts'],
@@ -905,13 +901,13 @@ describe('getUsedDependenciesFactoryCore', () => {
     )({
       ...mappingsOf({ '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' }),
     });
-    expect(used.internal).toEqual({ '@legacy/ui': '/ws/libs/ui/index.ts' });
+    expect(used.mappings).toEqual({ '@legacy/ui': '/ws/libs/ui/index.ts' });
   });
 
   // The import names '@org/ui', whose file is missing, so the navigator's file is what is used.
   it('does not mark a key by name when its path names nothing and the import resolved elsewhere', () => {
     const deps = mainImporting({ 'libs/legacy/index.ts': ['@org/ui'] });
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       ['src/main.ts'],
@@ -922,7 +918,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         '@legacy/ui': '/ws/libs/legacy/index.ts',
       }),
     });
-    expect(used.internal).toEqual({ '@legacy/ui': '/ws/libs/legacy/index.ts' });
+    expect(used.mappings).toEqual({ '@legacy/ui': '/ws/libs/legacy/index.ts' });
   });
 
   // The object wins over the navigator: both edges named '@org/ui' resolve to its file, so the
@@ -932,7 +928,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       'libs/legacy/index.ts': ['@org/ui'],
       'libs/ui/index.ts': ['@org/ui'],
     });
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       ['src/main.ts'],
@@ -943,7 +939,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         '@legacy/ui': '/ws/libs/legacy/index.ts',
       }),
     });
-    expect(used.internal).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
+    expect(used.mappings).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
   });
 
   // D40: the import by specifier resolves through the key TypeScript picks; a relative import of
@@ -968,7 +964,7 @@ describe('getUsedDependenciesFactoryCore', () => {
           },
         } as unknown as ProjectData);
 
-        const used = getUsedDependenciesFactoryCore(
+        const used = createWalk(
           deps,
           '/ws',
           ['src/main.ts'],
@@ -981,7 +977,7 @@ describe('getUsedDependenciesFactoryCore', () => {
           ),
         });
 
-        expect(used.internal[specifier]).toBe(path.join('/ws', resolves));
+        expect(used.mappings[specifier]).toBe(path.join('/ws', resolves));
       });
     }
   );
@@ -990,7 +986,7 @@ describe('getUsedDependenciesFactoryCore', () => {
   // the table's key order does not matter.
   describe('a mapping reached by path', () => {
     const reachedByPath = (keys: Readonly<Record<string, string>>, file: string) =>
-      getUsedDependenciesFactoryCore(
+      createWalk(
         makeDeps({
           'src/main.ts': {
             imports: [file],
@@ -1006,7 +1002,7 @@ describe('getUsedDependenciesFactoryCore', () => {
             Object.entries(keys).map(([key, target]) => [key, path.join('/ws', target)])
           )
         )
-      ).internal;
+      ).mappings;
 
     it('publishes a literal key whose file a catch-all listed first also covers', () => {
       expect(
@@ -1069,13 +1065,8 @@ describe('getUsedDependenciesFactoryCore', () => {
       } as unknown as ProjectData);
     }
 
-    const run = (deps: UsedDependenciesDeps) =>
-      getUsedDependenciesFactoryCore(
-        deps,
-        '/ws',
-        ['src/main.ts'],
-        []
-      )({ ...mappingsOf(sharedMappings) });
+    const run = (deps: WalkDeps) =>
+      createWalk(deps, '/ws', ['src/main.ts'], [])({ ...mappingsOf(sharedMappings) });
 
     it('keeps a mapping that only another mapping imports by specifier', () => {
       const used = run(
@@ -1085,7 +1076,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         })
       );
 
-      expect(used.internal).toEqual({
+      expect(used.mappings).toEqual({
         '@internal/kit': '/ws/libs/internal/src/kit/index.ts',
         '@internal/kit/sub': '/ws/libs/internal/src/kit/sub/index.ts',
       });
@@ -1097,7 +1088,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         kitFixture({ 'libs/internal/src/kit/sub/index.ts': ['./sub', '@internal/kit/sub'] })
       );
 
-      expect(used.internal['@internal/kit/sub']).toBe('/ws/libs/internal/src/kit/sub/index.ts');
+      expect(used.mappings['@internal/kit/sub']).toBe('/ws/libs/internal/src/kit/sub/index.ts');
     });
 
     // Relative imports are the lib's own implementation and are bundled into it. Counting them
@@ -1111,7 +1102,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         })
       );
 
-      expect(used.internal).toEqual({ '@internal/kit': '/ws/libs/internal/src/kit/index.ts' });
+      expect(used.mappings).toEqual({ '@internal/kit': '/ws/libs/internal/src/kit/index.ts' });
     });
 
     // A deep import through the alias names a file, not an entry point: publishing it would make
@@ -1124,7 +1115,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         })
       );
 
-      expect(used.internal).toEqual({ '@internal/kit': '/ws/libs/internal/src/kit/index.ts' });
+      expect(used.mappings).toEqual({ '@internal/kit': '/ws/libs/internal/src/kit/index.ts' });
       expect(used.mappingImports).toEqual(
         new Map([['@internal/kit/sub/widget.component', 'libs/internal/src/kit/index.ts']])
       );
@@ -1197,7 +1188,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         ])
       );
 
-      expect(run(deps).internal).toEqual({});
+      expect(run(deps).mappings).toEqual({});
     });
 
     it('does not report imports from outside a mapping', () => {
@@ -1227,7 +1218,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         },
       } as unknown as ProjectData);
 
-      const used = getUsedDependenciesFactoryCore(
+      const used = createWalk(
         deps,
         '/ws',
         ['src/main.ts'],
@@ -1236,7 +1227,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         ...mappingsOf({ '@org/feature': '/ws/libs/feature', '@org/ui': '/ws/libs/ui' }),
       });
 
-      expect(used.internal).toEqual({
+      expect(used.mappings).toEqual({
         '@org/feature': '/ws/libs/feature/index.ts',
         '@org/ui': '/ws/libs/ui/index.ts',
       });
@@ -1272,7 +1263,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         workspaceRoot
       );
 
-      return getUsedDependenciesFactoryCore(
+      return createWalk(
         deps,
         workspaceRoot,
         [],
@@ -1290,7 +1281,7 @@ describe('getUsedDependenciesFactoryCore', () => {
 
       const used = runWith({ '@org/ui/*': 'C:/ws/libs/ui/*' });
 
-      expect(used.internal).toEqual({});
+      expect(used.mappings).toEqual({});
       expect(warn).toHaveBeenCalledWith(expect.stringMatching(caseOnly));
     });
 
@@ -1313,7 +1304,7 @@ describe('getUsedDependenciesFactoryCore', () => {
 
       const used = runWith({ '@org/unrelated/*': 'c:/ws/libs/unrelated/*' });
 
-      expect(used.internal).toEqual({});
+      expect(used.mappings).toEqual({});
       expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(caseOnly));
     });
 
@@ -1322,7 +1313,7 @@ describe('getUsedDependenciesFactoryCore', () => {
 
       const used = runWith({ '@org/ui/*': path.join('c:/ws', 'libs/ui') + '/*' });
 
-      expect(Object.keys(used.internal)).toHaveLength(1);
+      expect(Object.keys(used.mappings)).toHaveLength(1);
       expect(warn).not.toHaveBeenCalledWith(expect.stringMatching(caseOnly));
     });
   });
@@ -1332,7 +1323,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       'src/main.ts': { imports: [], externalLibraries: ['rxjs'], unresolvedImports: [] },
     } as unknown as ProjectData);
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       ['src/main.ts'],
@@ -1341,7 +1332,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       ...mappingsOf({}),
     });
 
-    expect(used.external).toContain('rxjs');
+    expect(used.reached).toContain('rxjs');
   });
 
   // A cwd root resolved mappings against the wrong folder whenever the build ran from elsewhere.
@@ -1350,7 +1341,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     const imports = vi.fn(() => []);
     deps.navigator = { ...deps.navigator, imports };
 
-    getUsedDependenciesFactoryCore(
+    createWalk(
       deps,
       '/ws',
       [],
@@ -1369,7 +1360,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     const imports = vi.fn(() => []);
     deps.navigator = { ...deps.navigator, imports };
 
-    getUsedDependenciesFactoryCore(
+    createWalk(
       deps,
       '/ws',
       [],
@@ -1395,7 +1386,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     const imports = vi.fn(() => []);
     deps.navigator = { ...deps.navigator, imports };
 
-    getUsedDependenciesFactoryCore(
+    createWalk(
       deps,
       '/ws',
       [],
@@ -1412,7 +1403,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     const deps = makeDeps({} as ProjectData);
 
     expect(() =>
-      getUsedDependenciesFactoryCore(
+      createWalk(
         deps,
         '/ws',
         [],
@@ -1426,9 +1417,7 @@ describe('getUsedDependenciesFactoryCore', () => {
 
   it('throws with nothing to walk from: no exposes, no entryPoints, nothing published unreached', () => {
     const deps = makeDeps({} as ProjectData);
-    expect(() =>
-      getUsedDependenciesFactoryCore(deps, '/ws', [], [])({ ...mappingsOf({}) })
-    ).toThrow(
+    expect(() => createWalk(deps, '/ws', [], [])({ ...mappingsOf({}) })).toThrow(
       'No file to find the used shared packages from: expose a module in the federation config, ' +
         'pass the adapter option `entryPoints`, or list an entry in `secondaries.include`.'
     );
@@ -1440,7 +1429,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       'src/other.ts': { imports: [], externalLibraries: ['b'], unresolvedImports: [] },
     } as unknown as ProjectData);
 
-    const used = getUsedDependenciesFactoryCore(
+    const used = createWalk(
       deps,
       '/ws',
       ['src/other.ts'],
@@ -1450,7 +1439,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       ...mappingsOf({}),
     });
 
-    expect([...used.external]).toEqual(['a', 'b']);
+    expect([...used.reached]).toEqual(['a', 'b']);
   });
 
   // An adapter that guesses its entry file must hear about a wrong guess, exposes or not.
@@ -1460,7 +1449,7 @@ describe('getUsedDependenciesFactoryCore', () => {
     } as unknown as ProjectData);
 
     expect(() =>
-      getUsedDependenciesFactoryCore(
+      createWalk(
         deps,
         '/ws',
         ['src/main.ts'],
@@ -1498,7 +1487,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         } as unknown as ProjectData,
         Object.fromEntries(onDisk.map(file => [at(file), '']))
       );
-      return getUsedDependenciesFactoryCore(
+      return createWalk(
         deps,
         ROOT,
         ['src/main.ts'],
@@ -1515,8 +1504,8 @@ describe('getUsedDependenciesFactoryCore', () => {
         importingRxjs: ['libs/ui/index.ts'],
       });
 
-      expect(used.internal).toEqual({ '@org/ui': at('libs/ui/index.ts') });
-      expect([...used.external]).toEqual(['rxjs']);
+      expect(used.mappings).toEqual({ '@org/ui': at('libs/ui/index.ts') });
+      expect([...used.reached]).toEqual(['rxjs']);
     });
 
     // TypeScript falls back past a missing target; the import is then no mapping (a Limit).
@@ -1525,8 +1514,8 @@ describe('getUsedDependenciesFactoryCore', () => {
         importingRxjs: ['libs/ui/index.ts'],
       });
 
-      expect(used.internal).toEqual({});
-      expect([...used.external]).toEqual(['rxjs']);
+      expect(used.mappings).toEqual({});
+      expect([...used.reached]).toEqual(['rxjs']);
     });
 
     // So it is bundled into its importer from the file the bundler's tsconfig gives.
@@ -1542,8 +1531,8 @@ describe('getUsedDependenciesFactoryCore', () => {
         importingRxjs: ['vendor/legacy.ts'],
       });
 
-      expect(used.internal).toEqual({});
-      expect([...used.external]).toEqual(['rxjs']);
+      expect(used.mappings).toEqual({});
+      expect([...used.reached]).toEqual(['rxjs']);
     });
 
     it('lets an external win over the object', () => {
@@ -1553,9 +1542,9 @@ describe('getUsedDependenciesFactoryCore', () => {
         externals: ['@org/ui'],
       });
 
-      expect(used.internal).toEqual({});
+      expect(used.mappings).toEqual({});
       // The walk stops at it: `rxjs`, which only its file imports, is not reached.
-      expect([...used.external]).toEqual(['@org/ui']);
+      expect([...used.reached]).toEqual(['@org/ui']);
     });
 
     it.each([
@@ -1566,7 +1555,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         onDisk: ['libs/ui/index.ts'],
       });
 
-      expect(used.internal).toEqual({ '@org/ui': at('libs/ui/index.ts') });
+      expect(used.mappings).toEqual({ '@org/ui': at('libs/ui/index.ts') });
     });
 
     // Unlike TypeScript, a module file lookup does not read `.js` as `.ts`: the navigator answers.
@@ -1575,7 +1564,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         onDisk: ['libs/ui/index.ts'],
       });
 
-      expect(used.internal).toEqual({});
+      expect(used.mappings).toEqual({});
     });
 
     // A declaration is no module: the navigator maps it to its script, which the walk must read.
@@ -1585,7 +1574,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         importingRxjs: ['dist/ui/index.js'],
       });
 
-      expect([...used.external]).toEqual(['rxjs']);
+      expect([...used.reached]).toEqual(['rxjs']);
     });
 
     // A relative import never resolves through the object, even beside a catch-all key.
@@ -1599,7 +1588,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         }
       );
 
-      expect([...used.external]).toEqual(['rxjs']);
+      expect([...used.reached]).toEqual(['rxjs']);
     });
 
     it("maps a * entry's match through its path", () => {
@@ -1609,7 +1598,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         { onDisk: ['libs/ui/button/index.ts'] }
       );
 
-      expect(used.internal).toEqual({ '@org/ui/button': at('libs/ui/button/index.ts') });
+      expect(used.mappings).toEqual({ '@org/ui/button': at('libs/ui/button/index.ts') });
     });
 
     // An unshared alias to a mapping's file still counts it through the path table, which is what
@@ -1619,49 +1608,13 @@ describe('getUsedDependenciesFactoryCore', () => {
         onDisk: ['libs/ui/index.ts'],
       });
 
-      expect(used.internal).toEqual({ '@org/ui': at('libs/ui/index.ts') });
+      expect(used.mappings).toEqual({ '@org/ui': at('libs/ui/index.ts') });
     });
 
     it('does nothing for a key nothing imports', () => {
       const used = walk({}, ui('libs/ui/index.ts'), { onDisk: ['libs/ui/index.ts'] });
 
-      expect(used.internal).toEqual({});
+      expect(used.mappings).toEqual({});
     });
-  });
-});
-
-describe('isSharedMapping', () => {
-  it('matches a wildcard mapping by prefix', () => {
-    expect(isSharedMapping('/ws/libs/ui/button.ts', { '/ws/libs/ui/*': '@org/ui/*' })).toBe(true);
-    expect(isSharedMapping('/ws/libs/data/x.ts', { '/ws/libs/ui/*': '@org/ui/*' })).toBe(false);
-  });
-
-  it('matches an exact (non-wildcard) mapping or a file under it', () => {
-    const mapping = { '/ws/libs/ui': '@org/ui' };
-    expect(isSharedMapping('/ws/libs/ui', mapping)).toBe(true);
-    expect(isSharedMapping('/ws/libs/ui/button.ts', mapping)).toBe(true);
-    expect(isSharedMapping('/ws/libs/uikit', mapping)).toBe(false);
-  });
-});
-
-describe('matchMapping', () => {
-  it('captures the wildcard segment and strips the extension', () => {
-    expect(matchMapping('/ws/libs/ui/button.ts', { '/ws/libs/ui/*': '@org/ui/*' })).toBe(
-      '@org/ui/button'
-    );
-  });
-
-  it('captures using the first suffix occurrence after the prefix', () => {
-    expect(matchMapping('/ws/libs/ui/index.ts', { '/ws/libs/*/index.ts': '@org/*' })).toBe(
-      '@org/ui'
-    );
-  });
-
-  it('resolves a barrel (index) file to its directory mapping', () => {
-    expect(matchMapping('/ws/libs/ui/index.ts', { '/ws/libs/ui': '@org/ui' })).toBe('@org/ui');
-  });
-
-  it('returns null when nothing matches', () => {
-    expect(matchMapping('/ws/other/x.ts', { '/ws/libs/ui/*': '@org/ui/*' })).toBeNull();
   });
 });

@@ -1,40 +1,51 @@
-import { resolveInstalledPackageInfo } from '../utils/package/entry-point-resolver.js';
-import { NOT_EXPORTED } from '../utils/package/exports-resolver.js';
-import { inferPackageFromSecondary, normalize } from '../utils/normalize.js';
-import { type PackageJsonRepository } from '../domain/utils/package-json.contract.js';
-import { type FileReaderPort } from '../domain/utils/io-port.contract.js';
-import { type ImportToPath, type PathToImport } from '../domain/utils/mapped-path.contract.js';
-import { type UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
+import { resolveInstalledPackageInfo } from '../../utils/package/entry-point-resolver.js';
+import { NOT_EXPORTED } from '../../utils/package/exports-resolver.js';
+import { inferPackageFromSecondary, normalize } from '../../utils/normalize.js';
+import { type PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
+import { type FileReaderPort } from '../../domain/utils/io-port.contract.js';
+import { type ImportToPath, type PathToImport } from '../../domain/utils/mapped-path.contract.js';
 import type {
   ExposeEntry,
   MappingPackageConfig,
   SharedMappingsConfig,
-} from '../domain/config/federation-config.contract.js';
-import { isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
-import { isExcluded, type MappingLookup, mappingEntryOf, moduleFileOf } from './select-mappings.js';
-import { matchesName, toPosix } from '../utils/path-patterns.js';
-import { isNonBarrelImport } from './validate-mappings.js';
-import { logger } from '../utils/logger.js';
-import { sharedPackage } from './shared-entries.js';
-import { resolveModuleFile } from '../utils/module-file.js';
+} from '../../domain/config/federation-config.contract.js';
+import { isSharedMapping, matchMapping, matchMappingKey } from '../match-mapping.js';
+import {
+  isExcluded,
+  type MappingLookup,
+  mappingEntryOf,
+  moduleFileOf,
+} from '../select-mappings.js';
+import { matchesName, toPosix } from '../../utils/path-patterns.js';
+import { isNonBarrelImport } from '../validate-mappings.js';
+import { logger } from '../../utils/logger.js';
+import { sharedPackage } from '../shared-entries.js';
+import { resolveModuleFile } from '../../utils/module-file.js';
 import * as path from 'path';
 import type {
   ImportEdge,
   ModuleNavigator,
   ResolveScope,
-} from '../domain/core/providers.contract.js';
-import { packagesOf, walkImports, type WalkedImports } from './discovery/walk-imports.js';
-import { isBare } from '../utils/bare-specifier.js';
-import { alwaysPublished } from './discovery/published-packages.js';
-import type { NormalizedSharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
+} from '../../domain/core/providers.contract.js';
+import { packagesOf, walkImports, type WalkedImports } from './walk-imports.js';
+import { isBare } from '../../utils/bare-specifier.js';
+import { alwaysPublished, type Discovery } from './published-packages.js';
+import type { NormalizedSharedDependenciesConfig } from '../../domain/config/dependency-config.contract.js';
 
-export interface UsedDependenciesDeps {
+export interface WalkDeps {
   io: FileReaderPort;
   repo: PackageJsonRepository;
   navigator: ModuleNavigator;
 }
 
-type UsedDependenciesConfig = {
+// What the walk reached: the packages (`reached`, `importers`), the mapping names and the bare
+// specifiers each mapping file imports, with the first file that imports each.
+export interface WalkResult extends Discovery {
+  mappings: ImportToPath;
+  mappingImports: ReadonlyMap<string, string>;
+}
+
+type WalkConfig = {
   name?: string;
   exposes?: Record<string, ExposeEntry>;
   sharedMappings: ImportToPath;
@@ -43,15 +54,12 @@ type UsedDependenciesConfig = {
   platform?: 'browser' | 'node';
 };
 
-export function getUsedDependenciesFactoryCore(
-  deps: UsedDependenciesDeps,
+export function createWalk(
+  deps: WalkDeps,
   workspaceRoot: string,
   entryPoints: readonly string[],
   externals: readonly string[]
-): (
-  config: UsedDependenciesConfig,
-  publish?: (reached: ImportToPath) => ImportToPath
-) => UsedDependencies {
+): (config: WalkConfig, publish?: (reached: ImportToPath) => ImportToPath) => WalkResult {
   // `publish` names the mappings published of what is reached so far. What it publishes that the
   // walk has not read is walked too, until nothing new is published; only then are the packages
   // scanned, once.
@@ -85,9 +93,9 @@ export function getUsedDependenciesFactoryCore(
     walkImports(deps.io, navigator, [...entryFiles, ...roots], scope, workspace);
     let mappings = resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, mapped);
     for (
-      let fresh = freshRoots(publish(mappings.internal));
+      let fresh = freshRoots(publish(mappings.mappings));
       fresh.length > 0;
-      fresh = freshRoots(publish(mappings.internal))
+      fresh = freshRoots(publish(mappings.mappings))
     ) {
       roots.push(...fresh);
       walkImports(deps.io, navigator, fresh, scope, workspace);
@@ -97,7 +105,7 @@ export function getUsedDependenciesFactoryCore(
 
     const importers = importersOf(workspace, workspaceRoot);
     return {
-      external: addTransientDeps(
+      reached: addTransientDeps(
         packagesOf(workspace),
         seeds,
         { workspaceRoot, shared, importers },
@@ -106,7 +114,7 @@ export function getUsedDependenciesFactoryCore(
         externals
       ),
       importers,
-      internal: mappings.internal,
+      mappings: mappings.mappings,
       mappingImports: mappings.mappingImports,
     };
   };
@@ -223,7 +231,7 @@ function addTransientDeps(
   packages: Iterable<string>,
   seeds: readonly string[],
   { workspaceRoot, shared, importers }: WalkScope,
-  deps: UsedDependenciesDeps,
+  deps: WalkDeps,
   configPlatform: 'browser' | 'node',
   externals: readonly string[]
 ) {
@@ -290,7 +298,7 @@ interface OpenedEntry {
 }
 
 // A custom entry names its file instead of a package to resolve.
-function configuredFile(entryPoint: string, deps: UsedDependenciesDeps): OpenedEntry | null {
+function configuredFile(entryPoint: string, deps: WalkDeps): OpenedEntry | null {
   if (!deps.io.exists(entryPoint)) return null;
   return { entryPoint, directory: path.dirname(deps.io.realpath(entryPoint)) };
 }
@@ -300,7 +308,7 @@ function findInstalledPackage(
   importer: string | undefined,
   workspaceRoot: string,
   platform: 'browser' | 'node',
-  deps: UsedDependenciesDeps
+  deps: WalkDeps
 ): OpenedEntry | null {
   const root = normalize(workspaceRoot, true);
   for (const from of importer ? [importer, root] : [root]) {
@@ -316,7 +324,7 @@ function openPackage(
   name: string,
   pkgJsonPath: string | null,
   platform: 'browser' | 'node',
-  deps: UsedDependenciesDeps
+  deps: WalkDeps
 ): OpenedEntry | null {
   if (!pkgJsonPath) return null;
   const info = resolveInstalledPackageInfo(deps.repo, name, pkgJsonPath, platform);
@@ -337,7 +345,7 @@ function resolveUsedMappings(
   workspaceRoot: string,
   selected: ImportToPath,
   mapped: (specifier: string) => string | null
-): Pick<UsedDependencies, 'internal' | 'mappingImports'> & { caseOnlyMisses: Set<string> } {
+): Pick<WalkResult, 'mappings' | 'mappingImports'> & { caseOnlyMisses: Set<string> } {
   const sharedMappings = byPath(selected);
   const usedMappings: ImportToPath = {};
   const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
@@ -374,7 +382,7 @@ function resolveUsedMappings(
   }
 
   return {
-    internal: usedMappings,
+    mappings: usedMappings,
     mappingImports: specifiersInMappings,
     caseOnlyMisses,
   };
