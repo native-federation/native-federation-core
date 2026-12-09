@@ -13,7 +13,9 @@
 - The check reads the files in the output directory, so cached bundles are covered too, and it
   never passes a file it could not read.
 - A rebuild reads again only the scripts whose mtime, ctime or size changed; what each file
-  imports is remembered on the federation cache, what resolves is decided on every build.
+  imports is remembered on the federation cache, what resolves is decided on every build. A
+  stamp under two seconds old is not kept, since a second write within the same clock tick
+  would leave it unchanged.
 
 ## Why
 
@@ -30,8 +32,10 @@
 
 - Only ES module imports with a literal specifier are read; CommonJS `require` and computed URLs
   are not checked.
-- A script rewritten with the same size within one tick of the filesystem clock is not read
-  again. A symlinked script is read on every build, since its stamp would be the link's.
+- The saving is for scripts a rebuild leaves untouched, mostly the shared bundles. An adapter
+  that rewrites a file on every build gets a new stamp each time, even for the same bytes.
+- On a filesystem without a real ctime (FAT), a copy that keeps the mtime and the size is not
+  read again. A symlinked script is read on every build, since its stamp would be the link's.
 
 Enforced by: `src/lib/core/output/validate-bare-imports.spec.ts`,
 `src/lib/config/validate-mappings.spec.ts`
