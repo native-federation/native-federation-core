@@ -228,6 +228,23 @@ describe('planMappingBundles', () => {
       ]);
     });
 
+    // A bundle name keeps only letters and digits, so two packages can spell one name.
+    it('names the rename when two packages spell one bundle name and disagree', () => {
+      const cfg = config(
+        { '@org/ui/kit': './libs/a', '@org/ui-kit': './libs/b' },
+        {
+          '@org/ui/kit': mappingCfg({ build: 'package', chunks: true }),
+          '@org/ui-kit': mappingCfg({ build: 'package', chunks: false }),
+        }
+      );
+
+      expect(() => planMappingBundles(cfg)).toThrow(
+        "are built in one bundle, 'mapping-org_ui_kit', which can only take one chunks setting. " +
+          'Set the same value, or rename one paths key: their names differ only in characters a ' +
+          'bundle name drops.'
+      );
+    });
+
     // Declared packages share the default bundle, so their values have to agree as well.
     it('rejects declared packages that disagree', () => {
       const cfg = config({ '@org/a': './libs/a', '@org/b': './libs/b' }, {}, true, {
