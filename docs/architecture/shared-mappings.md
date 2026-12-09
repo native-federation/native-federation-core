@@ -24,16 +24,20 @@
 - A mapping an external matches, its key or an entry point a wildcard expands to, is dropped
   with a warning and never published: externals win ([Externals](externals.md)).
 - A mapping is pruned like a shared package: one that nothing in the build reaches, directly or
-  through another mapping, is not published, unless its package keeps it. Only value imports reach
-  a mapping; one reached only by type imports is pruned
-  ([Shared packages](shared-packages.md)), and a type-only deep import inside a mapping does not
-  warn.
+  through another mapping, is not published, unless its package's `secondaries` publish it
+  ([Mapping packages](mapping-packages.md)). Only value imports reach a mapping; one reached only
+  by type imports is pruned ([Shared packages](shared-packages.md)), and a type-only deep import
+  inside a mapping does not warn.
+- Every published entry seeds the walk: what a mapping published unreached imports is reached, so
+  a package or mapping only it imports is shared. A build with nothing exposed and no
+  `entryPoints` needs something published unreached, mapping or shared, or it throws.
 - One file, one specifier: two published specifiers that map to one file fail the build, naming
   both and the file, also inside one package. TypeScript treats one file as one module, and a
   remote that imports both would evaluate it twice.
 - One specifier that two entries produce publishes the file TypeScript resolves it to: an exact
   key beats every wildcard, then the longest prefix before `*` wins, then the key listed first.
-  This holds for wildcard expansion, kept mappings and the reachability walk alike.
+  This holds for `glob`, `include` and the reachability walk alike: a `glob` match another entry
+  owns takes that entry's path, and is dropped silently when the path names nothing.
 
 ## Why
 
@@ -64,6 +68,8 @@
   both publish. The walk resolves a folder to its index, so with pruning on they throw.
 - A reached specifier whose path names nothing is not shared; the navigator resolves it and it is
   bundled.
+- An entry its package does not publish is inlined into what imports it, not kept bare
+  (`core/build/get-bare-imports.ts`).
 - A path spelled `.js` over a `.ts` file names nothing to core, which does not read `.js` as
   `.ts` the way TypeScript does; write the path as the file is named.
 - Of several tsconfig targets, `fromTsConfig` writes the first; TypeScript falls back to the next
@@ -74,7 +80,9 @@ Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/config/project-paths.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/config/validate-mappings.spec.ts`, `src/lib/config/get-used-dependencies.spec.ts`,
 `src/lib/config/expand-mappings.spec.ts`, `src/lib/config/remove-unused-deps.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D3, D37, D39, D40, D41),
+`src/lib/config/discovery/published-mappings.spec.ts`,
+`src/lib/config/discovery/walk-imports.spec.ts`,
+`src/lib/core/characterisation.spec.ts` (D3, D35, D37, D39, D40, D41, D49),
 `src/lib/typescript/tsconfig.spec.ts`, `src/entry-points.spec.ts`
 Issues: core#102, core#135, core#149, core#163
 History: two keys on one target, the later key wins and the earlier is never shared → 5.0 both
@@ -84,7 +92,8 @@ TypeScript resolves it to (D40). A mapping an external also matches is published
 win, the mapping is dropped with a warning. `sharedMappings` selected the alias file's keys by
 pattern, absent sharing every key and unmatched patterns warning → 5.0 `{ packages }` with
 explicit `entries`, absent sharing none (D3), no check against a tsconfig; the walk resolves
-mapped specifiers from it
+mapped specifiers from it. A mapping kept unreached was not walked, so what only it imported
+was inlined, and the no-seed check ignored it → 5.0 every published entry seeds the walk (D49)
 Related: [Workspace root](workspace-root.md), [Shared packages](shared-packages.md),
 [Published imports](published-imports.md), [Mapping packages](mapping-packages.md),
 [Mapping imports](mapping-imports.md), [TypeScript dependency](typescript-dependency.md)

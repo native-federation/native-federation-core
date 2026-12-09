@@ -97,7 +97,8 @@ See [Public API](docs/architecture/public-api.md).
 - `src/lib/config/select-mappings.ts` - The mapping lookup, table and package grouping
 - `src/lib/config/package-secondaries.ts` - Lists a shared package's entry points by its `secondaries`
 - `src/lib/config/discovery/published-packages.ts` - What the walk publishes of each shared package
-- `src/lib/config/remove-unused-deps.ts` - `pruneMappings`, the mapping half of the 4.x prune
+- `src/lib/config/discovery/published-mappings.ts` - What a mapping package publishes
+- `src/lib/config/remove-unused-deps.ts` - `pruneMappings`, the warnings of the mapping prune
 - `src/lib/utils/package/` - Resolves a shared entry point to the file it bundles
 - `src/lib/domain/core/providers.contract.ts` - The navigator and analysis contracts
 - `src/lib/config/discovery/walk-imports.ts` - The walk over the navigator's imports
@@ -189,8 +190,9 @@ export default withNativeFederation({
   `include` publishes a path nothing reaches: an exact path is listed, a `*` in it lists nothing and
   only matches what is listed; `exclude` always wins. A reached entry point is published unless
   excluded. A `.patch` merges it deeply. Any other key, `includeSecondaries` in any shape and a
-  subpath key throw, naming it. On a mapping package, until it lists what it publishes, any
-  `include` keeps all its entries and `glob` expands its `*` entries.
+  subpath key throw, naming it. A mapping package lists its literal entry keys, with `glob` the
+  matches of its `*` entries on disk; an exact `include` must resolve through an entry of its own
+  package. Every published entry seeds the walk.
 - **`chunks`** / **`build`**: code splitting is a property of a bundle. On a shared package
   `chunks` only applies together with a `build`; `build: 'pool'` builds the packages of one `pool`
   label in one bundle, so unshared code they share is split out once. A mapping gets its own
@@ -232,8 +234,9 @@ export default withNativeFederation({
 - **`chunkNames.filePrefix`**: what every chunk's file name starts with, `<filePrefix><hash>`;
   letters, digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
 - **`sharedMappings`**: `{ packages }`, each value a config plus `entries` (specifier or one-`*`
-  pattern -> path relative to the workspace root); it can be written by hand and needs no
-  tsconfig. The walk resolves mapped specifiers from it. Two published specifiers on one file
+  pattern -> path relative to the workspace root, a `*` key's path with a `*` too); it can be
+  written by hand and needs no tsconfig. The walk resolves mapped specifiers from it. Two
+  published specifiers on one file
   throw. A published name fails the build only when it is not a barrel, has a `:`, or has an
   empty, `.` or `..` segment; npm naming is not required.
 - **`fromTsConfig(...).package(name, cfg?)`**: moves every entry at or under `name` into one
