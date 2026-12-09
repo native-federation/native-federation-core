@@ -13,8 +13,8 @@
   published mapping's or that mapping's package; a shared entry point when its key is a published
   mapping's. A mapping the walk prunes takes nothing, so the shared copy stays and nothing warns.
 - Every set of mapping names drops what an external matches before anything reads it: the entry
-  keys and the listing before the walk, each round's reached names, and what is published. The
-  overlap runs after it, once, on what is published, so a name an external also matches gets only
+  keys and the listing before the walk, and each round's reached names. The overlap runs after
+  the walk, once, on what is published, so a name an external also matches gets only
   the externals warning.
 - `sharedMappings` is `{ packages }`, each package listing its `entries`: specifier (or a pattern
   with one `*`) -> path relative to the workspace root ([Mapping packages](mapping-packages.md)).

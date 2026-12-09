@@ -248,7 +248,7 @@ async function pruneToReached(
   const lookup = mappingEntryOf(selected.mappingPackages);
   const withoutExternals = dropExternalDeclarations(externals);
   // Every set of mapping names drops what externals cover before anything reads it: the table,
-  // the listing, each round's reached names and the published ones.
+  // the listing and each round's reached names.
   const config = withoutExternals(selected);
   if (Object.keys(config.shared).length === 0 && Object.keys(config.sharedMappings).length === 0) {
     logger.debug('Nothing is shared, skipping the walk.');
@@ -286,10 +286,10 @@ async function pruneToReached(
   warnOnPublishedMappings(config.sharedMappings, sharedMappings, walked.mappingImports);
   logger.info('Removed unused dependencies.');
   // Only a published mapping takes its name from shared; see docs/architecture/shared-mappings.md.
-  const pruned = withoutExternals({ ...config, shared: published.shared, sharedMappings });
   return {
-    ...pruned,
-    shared: dropMappedShared(pruned.shared, Object.keys(pruned.sharedMappings), lookup),
+    ...config,
+    shared: dropMappedShared(published.shared, Object.keys(sharedMappings), lookup),
+    sharedMappings,
   };
 }
 
