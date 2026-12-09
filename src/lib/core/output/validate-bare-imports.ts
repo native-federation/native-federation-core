@@ -11,6 +11,7 @@ import { isInSkipList } from '../../config/default-skip-list.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { readBareImports } from '../../utils/bare-specifier.js';
+import { sameStamp, stampOf } from '../../utils/file-stamp.js';
 import { matchesExternal } from '../../utils/path-patterns.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
@@ -22,12 +23,17 @@ interface UnresolvedImport {
   reason: string;
 }
 
+type ImportScans = NonNullable<FederationCache['importScans']>;
+type ImportScan = ImportScans[string];
+
 export interface BareImportScan {
   unresolved: UnresolvedImport[];
   unparsable: { fileName: string; error: string }[];
+  scans: ImportScans;
 }
 
-type BareImportsMemo = NonNullable<FederationCache['bareImports']>;
+// A younger stamp can share a clock tick with the next write (FAT ticks in 2 s): git's racy-index rule.
+const RACY_STAMP_MS = 2000;
 
 const reportedSpecifiers = new WeakMap<FederationCache, string>();
 
@@ -40,14 +46,16 @@ export function validateBareImports(
 ): void {
   const start = process.hrtime();
   const outputDir = resolveOutputPath(fedOptions);
-  const { unresolved, unparsable } = findUnresolvedImportsCore(
+  const { federationCache } = fedOptions;
+  const { unresolved, unparsable, scans } = findUnresolvedImportsCore(
     nodeIo,
     outputDir,
     files,
     config,
     federationInfo,
-    fedOptions.federationCache
+    federationCache.importScans
   );
+  federationCache.importScans = scans;
   logger.measure(start, 'Validated the bare imports of the published files.');
 
   const strict = config.features.strictImports;
@@ -95,11 +103,10 @@ export function findUnresolvedImportsCore(
   files: OutputFile[],
   config: NormalizedFederationConfig,
   federationInfo: FederationInfo,
-  memo?: Pick<FederationCache, 'bareImports'>
+  previousScans: ImportScans = {}
 ): BareImportScan {
   const declared = declaredSpecifiers(federationInfo);
-  const previous = memo?.bareImports ?? {};
-  const next: BareImportsMemo = {};
+  const scans: ImportScans = {};
   const importersBySpecifier = new Map<string, string[]>();
   const unparsable: BareImportScan['unparsable'] = [];
 
@@ -110,7 +117,9 @@ export function findUnresolvedImportsCore(
 
     let specifiers: string[];
     try {
-      specifiers = readMemoized(io, filePath, file.fileName, previous, next);
+      const scanned = scanImports(io, filePath, file.fileName, previousScans[filePath]);
+      specifiers = scanned.specifiers;
+      if (scanned.keep) scans[filePath] = scanned.keep;
     } catch (e) {
       unparsable.push({ fileName: file.fileName, error: (e as Error).message });
       continue;
@@ -126,8 +135,6 @@ export function findUnresolvedImportsCore(
     }
   }
 
-  if (memo) memo.bareImports = next;
-
   const unresolved = [...importersBySpecifier]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([specifier, importers]) => ({
@@ -135,34 +142,26 @@ export function findUnresolvedImportsCore(
       importers,
       reason: explain(specifier, config, declared),
     }));
-  return { unresolved, unparsable };
+  return { unresolved, unparsable, scans };
 }
 
 // Stat before reading: a write in between leaves an older stamp, which only misses next time.
-function readMemoized(
+function scanImports(
   io: FileReaderPort,
   filePath: string,
   fileName: string,
-  previous: Readonly<BareImportsMemo>,
-  next: BareImportsMemo
-): string[] {
+  previous: ImportScan | undefined
+): { specifiers: string[]; keep?: ImportScan } {
   const stat = io.stat(filePath);
-  if (!stat || stat.isSymbolicLink) return readBareImports(io, filePath, fileName);
-
-  const hit = previous[filePath];
-  if (
-    hit &&
-    hit.mtimeMs === stat.mtimeMs &&
-    hit.ctimeMs === stat.ctimeMs &&
-    hit.size === stat.size
-  ) {
-    next[filePath] = hit;
-    return hit.specifiers;
-  }
+  if (!stat || stat.isSymbolicLink) return { specifiers: readBareImports(io, filePath, fileName) };
+  if (previous && sameStamp(previous, stat))
+    return { specifiers: previous.specifiers, keep: previous };
 
   const specifiers = readBareImports(io, filePath, fileName);
-  next[filePath] = { mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, size: stat.size, specifiers };
-  return specifiers;
+  if (Date.now() - Math.max(stat.mtimeMs, stat.ctimeMs ?? 0) < RACY_STAMP_MS) return { specifiers };
+  // Each lexed specifier is a slice that keeps the whole file's text alive; kept, they need a copy.
+  const kept: string[] = JSON.parse(JSON.stringify(specifiers));
+  return { specifiers, keep: { ...stampOf(stat), specifiers: kept } };
 }
 
 function declaredSpecifiers(federationInfo: FederationInfo): Set<string> {
