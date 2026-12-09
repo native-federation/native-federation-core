@@ -2280,7 +2280,7 @@ describe('characterisation: mapping publishing', () => {
   );
 });
 
-// A library both a mapping and a shared package (SM5).
+// A library both a mapping and a shared package (SM5): the mapping takes it.
 describe('characterisation: mapping overlap', () => {
   // Each lib in `libs` is a workspace library under `paths` and also installed, declared
   // `workspace:*`. src/main.ts imports `imports` and `b`; the installed `b` imports each lib, and a
@@ -2295,6 +2295,7 @@ describe('characterisation: mapping overlap', () => {
       files = Object.values(paths).filter(file => !file.includes('*')),
       scan = {},
       externals,
+      extra = {},
     }: {
       shared?: (h: ConfigHelpers) => FederationConfig['shared'];
       sharedMappings?: (h: ConfigHelpers) => FederationConfig['sharedMappings'];
@@ -2303,6 +2304,7 @@ describe('characterisation: mapping overlap', () => {
       files?: string[];
       scan?: Record<string, { files?: Record<string, string>; packages?: string[] }>;
       externals?: string[];
+      extra?: Files;
     } = {}
   ): Row => ({
     files: {
@@ -2324,6 +2326,7 @@ describe('characterisation: mapping overlap', () => {
         { 'index.js': libs.map(lib => `import '${lib}';`).join('\n') }
       ),
       ...Object.fromEntries(files.map(file => [file, 'export {};'])),
+      ...extra,
     },
     config: h => ({
       name: 'shell',
@@ -2332,16 +2335,24 @@ describe('characterisation: mapping overlap', () => {
       sharedMappings: sharedMappings(h),
       ...(externals && { externals }),
     }),
-    scan: { 'src/main.ts': { 'src/main.ts': { packages: [...imports, 'b'] }, ...scan } },
+    scan: {
+      'src/main.ts': {
+        ...scan,
+        'src/main.ts': { packages: [...imports, 'b'], ...scan['src/main.ts'] },
+      },
+    },
   });
   const published = (outcome: Outcome) => ({
     shared: Object.keys(projected(outcome).shared).sort(),
     mappings: Object.keys(projected(outcome).mappings).sort(),
   });
   const SDK = { '@org/sdk': 'libs/sdk/index.ts' };
+  const taken = (name: string, leaveOut = `fromPackageJson(...).skip(['${name}'])`) =>
+    `'${name}' is both a shared mapping and a shared package, so it is built from source as a ` +
+    `mapping. Remove it from shared (${leaveOut}) to silence this.`;
 
-  // Every form that names a shared package names the lib.
-  const forms: [string, (h: ConfigHelpers) => FederationConfig['shared']][] = [
+  // Every form that names a shared package names the lib. 4.x published both.
+  const forms: [string, (h: ConfigHelpers) => FederationConfig['shared'], string?][] = [
     ['an implicit dependency', h => h.fromPackageJson('package.json', AUTO)],
     ['.only', h => h.fromPackageJson('package.json', AUTO).only(['@org/sdk', 'b'])],
     [
@@ -2358,45 +2369,213 @@ describe('characterisation: mapping overlap', () => {
           .custom({
             '@org/sdk': { entryPoint: 'node_modules/@org/sdk/index.js', version: '2.0.0' },
           }),
+      // `.skip()` never removes a custom key.
+      'its .custom() key',
     ],
   ];
+  for (const [form, shared, leaveOut] of forms) {
+    // Dropped before the walk and seen again after it, so this also pins one warning per name.
+    intended('D50', `a workspace:* lib also aliased, as ${form}, is the mapping's`, async () => {
+      const outcome = await characterise(overlapping(SDK, { shared }));
 
-  it.each(forms)('a workspace:* lib also aliased, as %s, publishes both', async (_form, shared) => {
-    const outcome = await characterise(overlapping(SDK, { shared }));
+      expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/sdk'] });
+      expect(projected(outcome).warnings).toEqual([taken('@org/sdk', leaveOut)]);
+    });
+  }
 
-    expect(published(outcome)).toEqual({ shared: ['@org/sdk', 'b'], mappings: ['@org/sdk'] });
+  it('fromPackageJson(...).skip() of the lib silences it', async () => {
+    const outcome = await characterise(
+      overlapping(SDK, { shared: h => h.fromPackageJson('package.json', AUTO).skip(['@org/sdk']) })
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/sdk'] });
     expect(projected(outcome).warnings).toEqual([]);
   });
 
-  it('a shared package grouping a mapping by .package publishes both, exact key', async () => {
+  it('a lib the mappings skip stays shared, silently', async () => {
     const outcome = await characterise(
       overlapping(
-        { '@org/ui/button': 'libs/ui/button/index.ts' },
+        { ...SDK, '@org/ui': 'libs/ui/index.ts' },
         {
-          sharedMappings: h => h.fromTsConfig('tsconfig.json').package('@org/ui'),
-          libs: ['@org/ui'],
-          imports: ['@org/ui/button'],
+          sharedMappings: h => h.fromTsConfig('tsconfig.json').skip(['@org/sdk']),
+          imports: ['@org/sdk', '@org/ui'],
         }
       )
     );
 
-    expect(published(outcome)).toEqual({ shared: ['@org/ui', 'b'], mappings: ['@org/ui/button'] });
+    expect(published(outcome)).toEqual({ shared: ['@org/sdk', 'b'], mappings: ['@org/ui'] });
+    expect(projected(outcome).warnings).toEqual([]);
   });
 
-  it('a shared package grouping a mapping by .package publishes both, reached match', async () => {
+  // The walk leaves an excluded name to the navigator; the canned scan has it resolve the bare
+  // specifier to the install.
+  it.each([
+    ['reached', {}],
+    ['listed by glob', { glob: true }],
+  ])('a %s match its package excludes stays shared, silently', async (_how, secondaries) => {
     const outcome = await characterise(
       overlapping(
-        { '@org/ui/*': 'libs/ui/*/index.ts' },
+        { '@org/*': 'libs/*/index.ts' },
         {
+          sharedMappings: h =>
+            h.fromTsConfig('tsconfig.json').patch(['@org/*'], {
+              secondaries: { ...secondaries, exclude: ['@org/sdk', '@org/sdk/*'] },
+            }),
+          imports: ['@org/sdk', '@org/ui'],
+          files: ['libs/sdk/index.ts', 'libs/ui/index.ts'],
+        }
+      )
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['@org/sdk', 'b'], mappings: ['@org/ui'] });
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
+  it('a lib also external gets only the externals warning', async () => {
+    const outcome = await characterise(overlapping(SDK, { externals: ['@org/sdk'] }));
+
+    expect(published(outcome)).toEqual({ shared: ['b'], mappings: [] });
+    expect(projected(outcome).warnings.filter(w => w.includes('both a shared mapping'))).toEqual(
+      []
+    );
+    expect(projected(outcome).warnings).toContain(
+      "'@org/sdk' is declared in shared but matches the external '@org/sdk'; externals win, so it is not built or published. To silence this, leave '@org/sdk' out of shared, e.g. with fromPackageJson(...).skip(['@org/sdk'])."
+    );
+  });
+
+  // A mapping's package overlaps too: before the walk for an exact key, after it for a match of
+  // a `*` key, which names no library until one is reached.
+  it.each([
+    ['an exact key', { '@org/ui/button': 'libs/ui/button/index.ts' }],
+    ['a reached match', { '@org/ui/*': 'libs/ui/*/index.ts' }],
+  ])(
+    "D50: a shared package a mapping's .package names, as %s, is the mapping's",
+    async (_how, paths) => {
+      expect(INTENDED_DIFFS.D50).toBeDefined();
+      const outcome = await characterise(
+        overlapping(paths, {
           sharedMappings: h => h.fromTsConfig('tsconfig.json').package('@org/ui'),
           libs: ['@org/ui'],
           imports: ['@org/ui/button'],
           files: ['libs/ui/button/index.ts'],
+        })
+      );
+
+      expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/ui/button'] });
+      expect(projected(outcome).warnings).toEqual([taken('@org/ui')]);
+    }
+  );
+
+  // The path names no libs/sdk, so the walk resolves @org/sdk to the install.
+  it("a '@org/*' key with no file for an installed lib leaves it shared, silently", async () => {
+    const outcome = await characterise(
+      overlapping(
+        { '@org/*': 'libs/*/index.ts' },
+        { imports: ['@org/sdk', '@org/ui'], files: ['libs/ui/index.ts'] }
+      )
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['@org/sdk', 'b'], mappings: ['@org/ui'] });
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
+  // review §4.13: one config through selection, secondaries, versions and the overlap.
+  describe('end to end', () => {
+    const paths = {
+      '@org/ui/*': 'libs/ui/*/index.ts',
+      '@org/auth': 'libs/auth/index.ts',
+      '@org/data/core': 'libs/data/core/index.ts',
+      '@org/data/http': 'libs/data/http/index.ts',
+    };
+    const files = ['button', 'legacy', 'icons']
+      .map(lib => `libs/ui/${lib}/index.ts`)
+      .concat('libs/auth/index.ts', 'libs/data/core/index.ts', 'libs/data/http/index.ts');
+    const endToEnd = (
+      sharedMappings: (h: ConfigHelpers) => FederationConfig['sharedMappings'],
+      extra: Files = {}
+    ) =>
+      overlapping(paths, {
+        sharedMappings,
+        libs: ['@org/auth'],
+        imports: ['@org/ui/button', '@org/auth', '@org/data/core'],
+        files,
+        // The navigator resolves the excluded name through the bundler's tsconfig.
+        scan: { 'src/main.ts': { files: { 'libs/ui/legacy/index.ts': '@org/ui/legacy' } } },
+        extra,
+      });
+    const mappings = (h: ConfigHelpers) =>
+      h
+        .fromTsConfig('tsconfig.json')
+        .package('@org/data', { version: '3.0.0' })
+        .patch(['@org/ui/*'], {
+          secondaries: {
+            exclude: ['@org/ui/legacy', '@org/ui/legacy/*'],
+            include: ['@org/ui/icons'],
+          },
+        });
+
+    intended('D50', 'one config publishes what each rule says', async () => {
+      const outcome = await characterise(endToEnd(mappings));
+
+      expect(published(outcome)).toEqual({
+        shared: ['b'],
+        mappings: ['@org/auth', '@org/data/core', '@org/ui/button', '@org/ui/icons'],
+      });
+      expect(Object.fromEntries(built(outcome).mappingPackageOf)).toEqual({
+        '@org/auth': '@org/auth',
+        '@org/data/core': '@org/data',
+        '@org/ui/button': '@org/ui/button',
+        '@org/ui/icons': '@org/ui/icons',
+      });
+      expect(projected(outcome).mappings['@org/data/core']?.version).toBe('3.0.0');
+      expect(projected(outcome).warnings).toEqual([taken('@org/auth')]);
+    });
+
+    it('a match with no version names its * key', async () => {
+      const outcome = await characterise(
+        endToEnd(mappings, {
+          'package.json': JSON.stringify({
+            name: 'shell',
+            dependencies: { '@org/auth': 'workspace:*', b: '^1.0.0' },
+          }),
+          'libs/auth/package.json': JSON.stringify({ name: '@org/auth', version: '2.0.0' }),
+        })
+      );
+
+      expect(outcome).toMatchObject({ throws: expect.stringContaining(".patch(['@org/ui/*'], {") });
+    });
+
+    it('.skip of a name inside the * key throws', async () => {
+      const outcome = await characterise(
+        endToEnd(h => h.fromTsConfig('tsconfig.json').skip(['@org/ui/legacy']))
+      );
+
+      expect(outcome).toMatchObject({
+        throws: expect.stringContaining("exclude: ['@org/ui/legacy', '@org/ui/legacy/*']"),
+      });
+    });
+  });
+
+  // PR 3 review L4: a name the walk reaches by path goes through externals before it reaches its
+  // package, so a group reached only through an external match publishes nothing.
+  it('a reached match an external covers does not reach its prune: false group', async () => {
+    const outcome = await characterise(
+      overlapping(
+        { '@org/ui/*': 'libs/ui/*/index.ts' },
+        {
+          sharedMappings: h =>
+            h
+              .fromTsConfig('tsconfig.json')
+              .package('@org/ui', { secondaries: { glob: true, prune: false } }),
+          libs: [],
+          files: ['libs/ui/button/index.ts', 'libs/ui/legacy/index.ts'],
+          externals: ['@org/ui/legacy'],
+          scan: { 'src/main.ts': { files: { 'libs/ui/legacy/index.ts': './legacy' } } },
         }
       )
     );
 
-    expect(published(outcome)).toEqual({ shared: ['@org/ui', 'b'], mappings: ['@org/ui/button'] });
+    expect(published(outcome).mappings).toEqual([]);
   });
 });
 

@@ -73,7 +73,7 @@ export function dropExternalDeclarations(
 }
 
 // A record goes once `keeps` leaves it no entry point and refuses its own name.
-function keptShared(
+export function keptShared(
   shared: NormalizedSharedDependenciesConfig,
   keeps: (key: string, name: string, custom: boolean) => boolean
 ): NormalizedSharedDependenciesConfig {

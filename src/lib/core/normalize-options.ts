@@ -50,6 +50,7 @@ import type {
 } from '../domain/config/dependency-config.contract.js';
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
+import { dropMappedShared } from '../config/drop-mapped-shared.js';
 import { readShared, resolveSharedConfig } from '../config/resolve-shared.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
@@ -260,20 +261,28 @@ async function pruneToReached(
   federationCache: FederationCache
 ): Promise<UnresolvedFederationConfig> {
   resolveEntryPoints(deps.io, workspaceRoot, options.entryPoints ?? []);
+  const lookup = mappingEntryOf(selected.mappingPackages);
   const withoutExternals = dropExternalDeclarations(externals);
-  let config = withoutExternals(selected);
+  const withoutMappedShared = dropMappedShared(lookup);
+  // Every set of mapping names passes it before anything reads it: the table, the listing, each
+  // round's reached names and the published ones; see docs/architecture/shared-mappings.md.
+  const settle = (names: UnresolvedFederationConfig) =>
+    withoutMappedShared(withoutExternals(names));
+  let config = settle(selected);
   const nothingShared =
     Object.keys(config.shared).length === 0 && Object.keys(config.sharedMappings).length === 0;
-  const lookup = mappingEntryOf(config.mappingPackages);
-  const listed = nothingShared
-    ? {}
-    : withoutExternals({
-        ...config,
-        sharedMappings: listedMappings(config.mappingPackages, lookup, {
-          io: deps.io,
-          workspaceRoot,
-        }),
-      }).sharedMappings;
+  let listed: ImportToPath = {};
+  if (!nothingShared) {
+    const listing = settle({
+      ...config,
+      sharedMappings: listedMappings(config.mappingPackages, lookup, {
+        io: deps.io,
+        workspaceRoot,
+      }),
+    });
+    listed = listing.sharedMappings;
+    config = { ...config, shared: listing.shared };
+  }
 
   if (nothingShared) {
     logger.debug('Nothing is shared, skipping the used dependency scan.');
@@ -288,7 +297,12 @@ async function pruneToReached(
       options.entryPoints ?? [],
       externals
     );
-    const publish = (reached: ImportToPath) => publishedMappings(reached, listed, lookup);
+    const publish = (reached: ImportToPath) =>
+      publishedMappings(
+        settle({ ...config, sharedMappings: reached }).sharedMappings,
+        listed,
+        lookup
+      );
     const used = getUsedDeps(config, publish);
     const published = publishedPackages(
       { reached: used.external, importers: used.importers ?? new Map() },
@@ -303,8 +317,7 @@ async function pruneToReached(
     // Nothing is walked, so every listed entry counts as reached.
     config.sharedMappings = publishedMappings(listed, listed, lookup);
   }
-  // Expansion can name a mapping an external matches.
-  return withoutExternals(config);
+  return settle(config);
 }
 
 // The mapping import resolver needs both, also when no walk opened the navigator.
