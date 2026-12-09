@@ -26,7 +26,7 @@ export const INTENDED_DIFFS = {
     was: 'an override is shared whatever a later `.skip` or `.only` says (share-utils.ts shareAllCore); a `.skip` before it never removed it, and still does not',
   },
   D6: {
-    was: 'a patch on an overridden key is ignored, whatever the call order (share-utils.ts applyPatches; a2 applies calls in order); patches merge shallow (the deep merge of `secondaries` is (b)\'s)',
+    was: "a patch on an overridden key is ignored, whatever the call order (share-utils.ts applyPatches; a2 applies calls in order); patches merge shallow (the deep merge of `secondaries` is (b)'s)",
   },
   D7: {
     was: 'secondaries of a package without `exports` crawled by readDir (secondaries.ts _findSecondaries)',
@@ -117,6 +117,9 @@ export const INTENDED_DIFFS = {
   D34: {
     was: "mapping selection matched tsconfig keys by pattern: `.only(['@org/*'])` selected the exact keys under it, a name a `*` key yields (`.only(['@org/ui/table'])` over `'@org/ui/*'`) selected nothing with a warning, and a name inside a declared `.package` was accepted (mapping-utils.ts mappingsFromWorkspace, mapped-paths.ts mapAliases)",
   },
+  D35: {
+    was: "a mapping was kept unreached through its package's `include`, which kept every literal entry of the package whatever it named; a `*` entry was kept only with `glob`, else it warned and was pruned; a glob candidate another key owns kept the glob's file (remove-unused-deps.ts keptMappings, expand-mappings.ts expandOrDropWildcards)",
+  },
   D36: {
     was: "`build: 'package'` bundled an ungrouped mapping under the npm-style name its specifier implies, so `@org/ui/a` and `@org/ui/b` shared one bundle (mapping-bundle-plan.ts bundleNameFor)",
   },
@@ -159,6 +162,9 @@ export const INTENDED_DIFFS = {
     was: "bareImports listed each published entry point, so a package whose main entry was not published (unreached, or `exclude: ['.']`) had no name there and the bundler inlined its main entry; a package `exclude` emptied had no record and no name (get-bare-imports.ts getBareImports, resolve-shared.ts normalizeShared)",
     rows: ['R1', 'R5', 'E2', 'E3', 'E4', 'E5'],
   },
+  D49: {
+    was: 'a mapping published unreached was not walked, so a package only it imports was inlined, and the no-seed throw ignored what is published unreached, mapping or shared (get-used-dependencies.ts getUsedDependenciesFactoryCore)',
+  },
   D52: {
     was: 'a `*` include listed the files under each wildcard export its text before the `*` reaches, without `glob: true` (package-secondaries.ts listSecondaries)',
   },
@@ -171,6 +177,9 @@ export const INTENDED_DIFFS = {
   },
   D58: {
     was: 'a fromPackageJson call name with one `*` matched package keys as a pattern (select-packages.ts matchesAny, coversDeclared)',
+  },
+  D59: {
+    was: "a `*` mapping key whose path has no `*` published the literal key ('@org/*'), which no import matches (resolve-mappings.ts assertEntries)",
   },
 } satisfies Record<string, IntendedDiff>;
 
