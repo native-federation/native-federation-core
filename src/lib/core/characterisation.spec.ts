@@ -778,6 +778,111 @@ describe('characterisation: config forms', () => {
     });
   });
 
+  // One library per paths key, each at libs/<last segment>/index.ts; nothing is pruned.
+  const libFile = (name: string) => `libs/${name.slice(name.lastIndexOf('/') + 1)}/index.ts`;
+  const mappedLibraries = (
+    names: string[],
+    sharedMappings: FederationConfig['sharedMappings'],
+    files: Files = {}
+  ): Row => ({
+    files: {
+      ...app(
+        {},
+        {
+          'tsconfig.json': JSON.stringify({
+            compilerOptions: { paths: Object.fromEntries(names.map(n => [n, [libFile(n)]])) },
+          }),
+        }
+      ),
+      ...Object.fromEntries(names.map(n => [libFile(n), 'export {};'])),
+      ...files,
+    },
+    config: exposing(() => undefined, {
+      sharedMappings,
+      features: { ignoreUnusedDeps: false },
+    }),
+  });
+
+  // 4.x published version: '' and requiredVersion: ''.
+  intended('D19', 'a library with no version up to the root throws, naming the fix', async () => {
+    const row = mappedLibraries(['@org/ui'], mappingsFromWorkspace());
+    row.files['package.json'] = JSON.stringify({ name: 'shell' });
+
+    expect(await characterise(row)).toMatchObject({
+      throws:
+        'These shared mapping packages have no version: no package.json from their library up ' +
+        "to the workspace root sets one.\n- '@org/ui', read from libs/ui\nAdd a version to the " +
+        "workspace root package.json, which covers all of them, or to each library's, or set one " +
+        "with .patch(['@org/ui'], { version }).",
+    });
+  });
+
+  // 4.x published the literal "auto".
+  intended('D19', "requiredVersion: 'auto' on the base takes the ~ default", async () => {
+    const { mappings } = projected(
+      await characterise(
+        mappedLibraries(['@org/ui'], mappingsFromWorkspace({ requiredVersion: 'auto' }), {
+          'libs/ui/package.json': JSON.stringify({ name: '@org/ui', version: '1.2.3' }),
+        })
+      )
+    );
+
+    expect(mappings['@org/ui']).toMatchObject({ version: '1.2.3', requiredVersion: '~1.2.3' });
+  });
+
+  // 4.x warned that '~app' does not follow npm package naming.
+  intended('D22', 'a name npm would not publish is published without a warning', async () => {
+    const { mappings, warnings } = projected(
+      await characterise(mappedLibraries(['~app/utils'], mappingsFromWorkspace()))
+    );
+
+    expect(Object.keys(mappings)).toEqual(['~app/utils']);
+    expect(warnings).toEqual([]);
+  });
+
+  // 4.x published it; now one error, also with strictImports: false.
+  intended('D22', "a name with a ':' fails the build whatever strictImports says", async () => {
+    const row = mappedLibraries(['@org/a:utils'], mappingsFromWorkspace());
+    const config = row.config;
+    row.config = h => ({
+      ...config(h),
+      features: { ignoreUnusedDeps: false, strictImports: false },
+    });
+
+    expect(await characterise(row)).toMatchObject({
+      throws:
+        "These sharedMappings names cannot be published:\n- '@org/a:utils' has a ':', which can " +
+        'make a URL read it as a scheme.\nRename the tsconfig paths key, or leave it out of ' +
+        'sharedMappings.',
+    });
+  });
+
+  // 4.x bundled both in 'mapping-org_ui', the npm-style name.
+  intended('D36', "build: 'package' bundles each mapping package apart", async () => {
+    const { mappings } = projected(
+      await characterise(
+        mappedLibraries(
+          ['@org/ui/a', '@org/ui/b'],
+          mappingsFromWorkspace().patch(['@org/ui/a', '@org/ui/b'], { build: 'package' })
+        )
+      )
+    );
+
+    expect(mappings['@org/ui/a']?.bundle).toBe('mapping-org_ui_a');
+    expect(mappings['@org/ui/b']?.bundle).toBe('mapping-org_ui_b');
+  });
+
+  // 4.x dropped it without a word.
+  intended('D38', 'preload on a mapping is published on its record', async () => {
+    const { mappings } = projected(
+      await characterise(
+        mappedLibraries(['@org/ui'], mappingsFromWorkspace().patch(['@org/ui'], { preload: true }))
+      )
+    );
+
+    expect(mappings['@org/ui']).toMatchObject({ preload: true });
+  });
+
   intended('D37', 'two keys on one file publish both, with a warning', async () => {
     const { mappings, warnings } = projected(
       await characterise({

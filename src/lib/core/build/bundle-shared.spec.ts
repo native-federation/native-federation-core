@@ -105,7 +105,6 @@ function makeConfig(): NormalizedFederationConfig {
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
-      mappingVersion: false,
       ignoreUnusedDeps: false,
       integrityHashes: false,
       strictImports: false,
@@ -1018,6 +1017,37 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
 
     expect(adapter.calls.setup).toHaveLength(1);
+  });
+
+  // The checksum never reads sharedMappings, so a mapping's version cannot move the shared cache
+  // key.
+  it("re-uses the cached shared bundle when only a mapping's version changed", async () => {
+    const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+    const withMappingAt = async (version: string) => {
+      const adapter = createFakeBuildAdapter({ io: mem });
+      await bundleSharedCore(
+        { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+        fooWith(),
+        {
+          ...makeConfig(),
+          sharedMappings: mappingPackages(
+            { '@org/a': '/ws/libs/a/index.ts' },
+            {
+              sharedMappingsConfig: { '@org/a': { singleton: true, strictVersion: true, version } },
+            }
+          ),
+        },
+        makeFedOptions(),
+        [],
+        BUILD_OPTIONS
+      );
+      return adapter;
+    };
+
+    await withMappingAt('1.0.0');
+    const adapter = await withMappingAt('1.0.1');
+
+    expect(adapter.calls.setup).toHaveLength(0);
   });
 
   // A cached bundle holds its chunk imports already rewritten under the prefix.

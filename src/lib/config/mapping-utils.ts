@@ -16,8 +16,11 @@ const ALL = '*';
 
 type DeclaredMappingTables = Pick<
   DeclaredFederationConfig,
-  'sharedMappingsConfig' | 'sharedMappingPackages' | 'features'
+  'sharedMappingsConfig' | 'sharedMappingPackages'
 >;
+
+export type UnversionedMappingPackage = Omit<ResolvedMappingPackage, 'version'> &
+  Pick<NormalizedMappingConfig, 'version'>;
 
 /**
  * Sugar over the `sharedMappings` array form: `get()` returns entries that could equally
@@ -122,10 +125,7 @@ export function mappingCollector(keyOrder: readonly string[]): MappingCollector 
  * `pruneMappings` reads; `resolveGlob` is lifted out because it steers wildcard expansion, not
  * secondary entry points.
  */
-export function normalizeMappingConfig(
-  cfg: MappingConfigInput,
-  mappingVersion: boolean
-): NormalizedMappingConfig {
+export function normalizeMappingConfig(cfg: MappingConfigInput): NormalizedMappingConfig {
   const includeSecondaries =
     typeof cfg.includeSecondaries === 'object'
       ? !!cfg.includeSecondaries.keepAll
@@ -133,13 +133,14 @@ export function normalizeMappingConfig(
 
   return {
     singleton: cfg.singleton ?? true,
-    strictVersion: cfg.strictVersion ?? mappingVersion,
+    strictVersion: cfg.strictVersion ?? true,
     ...(cfg.build && { build: cfg.build }),
     ...(cfg.chunks !== undefined && { chunks: cfg.chunks }),
     ...(cfg.requiredVersion !== undefined && { requiredVersion: cfg.requiredVersion }),
     ...(cfg.version !== undefined && { version: cfg.version }),
     ...(cfg.shareScope && { shareScope: cfg.shareScope }),
     ...(cfg.pool && { pool: cfg.pool }),
+    ...(cfg.preload && { preload: true as const }),
     ...(includeSecondaries !== undefined && { includeSecondaries }),
     ...(typeof cfg.includeSecondaries === 'object' &&
       cfg.includeSecondaries.resolveGlob && { resolveGlob: true }),
@@ -165,7 +166,7 @@ export function resolveMappingConfig(
     if (matchesWildcard(importName, pattern)) return mappingConfig;
   }
 
-  return normalizeMappingConfig({}, config.features.mappingVersion);
+  return normalizeMappingConfig({});
 }
 
 // The longest declared prefix the import is, or sits under at a '/'.
@@ -187,9 +188,9 @@ export function declaredPackageOf(
 export function resolveMappingPackages(
   mappings: ImportToPath,
   declared: DeclaredMappingTables
-): ResolvedMappingPackages {
+): Record<string, UnversionedMappingPackage> {
   const prefixes = Object.keys(declared.sharedMappingPackages ?? {});
-  const packages: ResolvedMappingPackages = {};
+  const packages: Record<string, UnversionedMappingPackage> = {};
   for (const [specifier, entryPoint] of Object.entries(mappings)) {
     const declaredName = declaredPackageOf(specifier, prefixes);
     const name = declaredName ?? specifier;

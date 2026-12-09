@@ -6,7 +6,6 @@ import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { AliasMap } from '../domain/core/providers.contract.js';
 import type {
-  NormalizedFederationConfig,
   SharedMappingConfigs,
   SharedMappingEntry,
 } from '../domain/config/federation-config.contract.js';
@@ -92,12 +91,11 @@ describe('mapAliases', () => {
 
     const { paths, configs, packages } = readMappings(io, TSCONFIG, entries);
     const normalized = (c: SharedMappingConfigs) =>
-      Object.fromEntries(Object.entries(c).map(([k, v]) => [k, normalizeMappingConfig(v, true)]));
+      Object.fromEntries(Object.entries(c).map(([k, v]) => [k, normalizeMappingConfig(v)]));
     const pool = (importName: string) =>
       resolveMappingConfig(importName, {
         sharedMappingsConfig: normalized(configs),
         sharedMappingPackages: normalized(packages),
-        features: { mappingVersion: true } as NormalizedFederationConfig['features'],
       }).pool;
 
     expect(Object.keys(paths).sort()).toEqual(['@org/lib', '@org/lib/testing', '@org/library']);

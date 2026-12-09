@@ -159,7 +159,6 @@ export default withNativeFederation({
   chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' }, // Chunk import and file names (defaults)
 
   features: {
-    mappingVersion: true, // Use versions for shared mappings, is now opt-out
     strictImports: true, // Default: a full build fails on a bare import remoteEntry.json does not declare; rebuilds warn
   },
 });
@@ -201,8 +200,8 @@ export default withNativeFederation({
   one file with no package around it (`packageInfo` throws); `prune: false` publishes it unreached.
 - **`packageJson`**: on an `.override` or a hand-written key, places that package outside
   `node_modules` by its package.json; in `.patch()` or the base cfg it throws.
-- **`preload`**: on a shared package, asks the runtime to fetch it, with the `initial` chunks its
-  record lists, once the import map is in place, before anything imports it.
+- **`preload`**: on a shared package or a mapping, asks the runtime to fetch it, with the `initial`
+  chunks its record lists, once the import map is in place, before anything imports it.
 - **`externals`**: specifiers left bare and never published; something else provides them. The walk
   stops at them, so what only an external imports is not shared. Externals win: a name also in
   `shared` or `sharedMappings` is not built or published, and core warns. They never cover a
@@ -214,8 +213,9 @@ export default withNativeFederation({
   it, such as an external `@x/*` with prefix `@x`; a broad wildcard (`@*`, `*`) is fine.
 - **`chunkNames.filePrefix`**: what every chunk's file name starts with, `<filePrefix><hash>`;
   letters, digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
-- **`sharedMappings`**: patterns over the tsconfig `paths` the build compiles with; only barrel
-  specifiers can be published.
+- **`sharedMappings`**: patterns over the tsconfig `paths` the build compiles with. A published
+  name fails the build only when it is not a barrel, has a `:`, or has an empty, `.` or `..`
+  segment; npm naming is not required.
 - **`mappingsFromWorkspace().package(prefix, cfg?)`**: declares a mapping package (one config, one
   version).
 

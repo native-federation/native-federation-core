@@ -1,11 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  assertBarrelMappings,
+  assertMappingNames,
   assertMappingPackagePrefixes,
   assertNoConfigUnderMappingPackage,
   isNonBarrelImport,
-  isNpmStylePackage,
-  warnNonNpmMappingNames,
   warnUnmatchedMappingPackages,
   warnSharedEntryPoints,
   warnUnmatchedMappingPatterns,
@@ -39,100 +37,77 @@ describe('isNonBarrelImport', () => {
     expect(isNonBarrelImport('@org/ui/button?raw')).toBe(false);
     expect(isNonBarrelImport('@org/ui/button.component?raw')).toBe(true);
   });
-});
 
-describe('assertBarrelMappings', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it('passes a barrel-only mapping set', () => {
-    expect(() => assertBarrelMappings(['@org/ui'])).not.toThrow();
-  });
-
-  it('throws and names every offender', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-    expect(() => assertBarrelMappings(['@org/ui', '@org/ui/button/button.component'])).toThrow(
-      /'@org\/ui\/button\/button\.component'/
-    );
-
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Only barrel imports can be shared'));
-  });
-
-  // Same declarative sentence whatever the count or the source of the mapping.
-  it('states the rule and lists the offenders', () => {
-    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-    expect(() => assertBarrelMappings(['@org/a.service'])).toThrow(
-      "Invalid 'shared mappings' config. Only barrel imports can be shared as a sharedMapping: '@org/a.service'."
-    );
-
-    expect(() => assertBarrelMappings(['@org/a.service', '@org/b.service'])).toThrow(
-      "Invalid 'shared mappings' config. Only barrel imports can be shared as a sharedMapping: '@org/a.service', '@org/b.service'."
-    );
-  });
-
-  // A shareAll workspace can produce a lot of these; the warnings still list every one.
-  it('truncates a long offender list but warns about each', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const specifiers = Array.from({ length: 8 }, (_, i) => `@org/lib${i}.service`);
-
-    expect(() => assertBarrelMappings(specifiers)).toThrow(/and 3 more\.$/);
-    expect(warn).toHaveBeenCalledTimes(8);
+  // A '#'-prefixed name is a whole name; cutting at index 0 left nothing to judge.
+  it('judges a name that starts with #', () => {
+    expect(isNonBarrelImport('#app/helper.service')).toBe(true);
+    expect(isNonBarrelImport('#app/utils')).toBe(false);
   });
 });
 
-describe('isNpmStylePackage', () => {
-  it('accepts plain and scoped package names, with or without a subpath', () => {
-    expect(
-      ['shared', '@org/ui', '@org/ui/button', 'my-lib/feature', '@org/ui.v2', '@org/*'].filter(
-        name => !isNpmStylePackage(name)
-      )
-    ).toEqual([]);
-  });
+describe('assertMappingNames', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const NOT_A_BARREL = 'is not a barrel: a dot in its last segment makes it a file path';
+  const SCHEME = "has a ':', which can make a URL read it as a scheme";
+  const PATH = "has an empty, '.' or '..' segment, which can make a URL read it as a path";
 
-  it('rejects names npm would not publish', () => {
-    expect(
-      [
+  // An import map keeps each of these a bare key, whatever npm would say about it.
+  it('accepts any name a URL leaves bare, at any depth', () => {
+    expect(() =>
+      assertMappingNames([
         '@shared',
         '~app/utils',
-        '#internal',
-        '@Org/ui',
-        'Shared',
+        'Ui',
+        '@org/ui/button/icons/arrow',
         '_private',
-        '.hidden',
         '@/utils',
-      ].filter(isNpmStylePackage)
-    ).toEqual([]);
+        '@org/ui/button.js',
+        '#app/utils',
+        '@org/my lib',
+        '@org/100%',
+        '@org/ui?raw',
+        '@org/ui',
+        '@org/UI',
+      ])
+    ).not.toThrow();
   });
-});
 
-describe('warnNonNpmMappingNames', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it.each([
+    ['@org/ui/button.component', NOT_A_BARREL],
+    ['c:/ui', SCHEME],
+    ['@org/a:b', SCHEME],
+    ['@org//ui', PATH],
+    ['@org/./ui', PATH],
+    ['@org/../ui', PATH],
+    ['@org/ui/', PATH],
+    ['/ui', PATH],
+  ])('fails %s, naming its rule', (name, rule) => {
+    expect(() => assertMappingNames(['@org/fine', name])).toThrow(`- '${name}' ${rule}.`);
   });
 
-  it('stays quiet for npm-style names', () => {
+  it('lists every offender and every rule it breaks in one message', () => {
+    expect(() => assertMappingNames(['@org/a.service', '@org/fine', 'x:/y.z'])).toThrow(
+      'These sharedMappings names cannot be published:\n' +
+        `- '@org/a.service' ${NOT_A_BARREL}.\n` +
+        `- 'x:/y.z' ${SCHEME}; ${NOT_A_BARREL}.\n` +
+        'Rename the tsconfig paths key, or leave it out of sharedMappings.'
+    );
+  });
+
+  // D22: 4.x cut the list at five.
+  it('lists more than five offenders, none cut', () => {
+    const names = Array.from({ length: 7 }, (_, i) => `@org/lib${i}.service`);
+
+    expect(() => assertMappingNames(names)).toThrow(
+      `${names.map(name => `- '${name}' ${NOT_A_BARREL}.`).join('\n')}\nRename`
+    );
+  });
+
+  it('warns about nothing', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    warnNonNpmMappingNames(['@org/ui'], []);
+
+    expect(() => assertMappingNames(['@org/a.service'])).toThrow();
     expect(warn).not.toHaveBeenCalled();
-  });
-
-  // Secondaries of one offending package collapse into a single warning.
-  it('warns once per offending package', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    warnNonNpmMappingNames(['~app/a', '~app/b', '@org/ui'], []);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'~app'"));
-  });
-
-  // A declaration names the package, so core does not have to infer it from the name.
-  it('stays quiet for mappings under a declared package', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    warnNonNpmMappingNames(['~app/a', '~app/b', '#internal/ui', '~other/x'], ['~app', '#internal']);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("'~other'"));
   });
 });
 

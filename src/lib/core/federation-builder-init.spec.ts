@@ -30,7 +30,6 @@ function writeConfig(config: Partial<DeclaredFederationConfig>) {
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
-      mappingVersion: false,
       ignoreUnusedDeps: false,
       integrityHashes: false,
       strictImports: true,
@@ -174,6 +173,7 @@ describe('federationBuilder: the mapping resolver across runs', () => {
     fs.mkdirSync(path.join(workspaceRoot, 'src'));
     fs.mkdirSync(path.join(workspaceRoot, 'libs/ui'), { recursive: true });
     fs.writeFileSync(path.join(workspaceRoot, 'src/home.ts'), 'export const home = 1;\n');
+    fs.writeFileSync(path.join(workspaceRoot, 'libs/ui/package.json'), '{"version":"1.0.0"}');
     fs.writeFileSync(path.join(workspaceRoot, 'libs/ui/index.ts'), `export * from './a';\n`);
     fs.writeFileSync(path.join(workspaceRoot, 'libs/ui/a.ts'), 'export class A {}\n');
     fs.writeFileSync(path.join(workspaceRoot, 'libs/ui/b.ts'), 'export class B {}\n');

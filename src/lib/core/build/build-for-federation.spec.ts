@@ -97,7 +97,6 @@ function makeConfig(): NormalizedFederationConfig {
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
-      mappingVersion: false,
       ignoreUnusedDeps: false,
       integrityHashes: false,
       strictImports: false,

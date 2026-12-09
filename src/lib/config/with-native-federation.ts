@@ -24,9 +24,16 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
   if (Object.hasOwn(config, 'skip')) {
     throw removedInV5('Top-level skip', "each builder's .skip([...])", 'skip-list');
   }
+  if (config.features && Object.hasOwn(config.features, 'mappingVersion')) {
+    throw removedInV5(
+      'features.mappingVersion',
+      "a version in the library's package.json, or .patch([name], { version }); strictVersion: " +
+        'false only relaxes the check',
+      'shared-mappings'
+    );
+  }
 
   const chunks = config.chunks ?? true;
-  const mappingVersion = config.features?.mappingVersion ?? true;
 
   const { selection, configs, packages } = declareSharedMappings(
     fromBuilder(config.sharedMappings)
@@ -47,7 +54,7 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
     exposes: normalizeExposes(config.exposes),
     ...(shared && { shared }),
     sharedMappings: selection,
-    sharedMappingsConfig: normalizeMappingConfigs(configs, mappingVersion),
+    sharedMappingsConfig: normalizeMappingConfigs(configs),
     chunks,
     chunkNames: {
       importPrefix: config.chunkNames?.importPrefix ?? CHUNK_PREFIX,
@@ -55,7 +62,6 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
     },
     externals: config.externals ?? [],
     features: {
-      mappingVersion,
       ignoreUnusedDeps: config.features?.ignoreUnusedDeps ?? true,
       integrityHashes: config.features?.integrityHashes ?? false,
       strictImports: config.features?.strictImports ?? true,
@@ -63,7 +69,7 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
     ...(config.shareScope && { shareScope: config.shareScope }),
     ...(config.platform && { platform: config.platform }),
     ...(prefixes.length > 0 && {
-      sharedMappingPackages: normalizeMappingConfigs(packages, mappingVersion),
+      sharedMappingPackages: normalizeMappingConfigs(packages),
     }),
   };
 
@@ -100,10 +106,7 @@ function normalizeExposes(exposes: FederationConfig['exposes']): Record<string, 
 
 const MAPPING_BUILDS = new Set([undefined, 'separate', 'package']);
 
-function normalizeMappingConfigs(
-  configs: SharedMappingConfigs,
-  mappingVersion: boolean
-): NormalizedSharedMappingConfigs {
+function normalizeMappingConfigs(configs: SharedMappingConfigs): NormalizedSharedMappingConfigs {
   return Object.entries(configs).reduce(
     (acc, [pattern, cfg]) => {
       if (!MAPPING_BUILDS.has(cfg.build)) {
@@ -114,7 +117,7 @@ function normalizeMappingConfigs(
         );
       }
 
-      acc[pattern] = normalizeMappingConfig(cfg, mappingVersion);
+      acc[pattern] = normalizeMappingConfig(cfg);
       return acc;
     },
     Object.create(null) as NormalizedSharedMappingConfigs

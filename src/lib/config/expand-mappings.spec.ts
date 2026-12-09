@@ -181,7 +181,6 @@ describe('expandOrDropWildcards', () => {
       sharedMappingsConfig: Object.fromEntries(
         wildcards.map(k => [k, { singleton: true, strictVersion: true, resolveGlob: true }])
       ),
-      features: { mappingVersion: false },
     } as unknown as UnresolvedFederationConfig;
     return expandOrDropWildcards(config, { io, workspaceRoot: WS });
   };

@@ -73,7 +73,8 @@
 - The bundle an entry point is built in never splits a shared package's record: the record's map
   covers the chunks of every bundle its entries are built in. A declared mapping package is built
   in one bundle and publishes one record (see [Mapping packages](mapping-packages.md)).
-- A shared package that sets `preload` preloads the `initial` chunks of its own record.
+- A shared package or a mapping that sets `preload` preloads the `initial` chunks of its own
+  record.
 
 ## Why
 

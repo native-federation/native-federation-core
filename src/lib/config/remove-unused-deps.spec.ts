@@ -20,7 +20,6 @@ const makeConfig = (
   externals: [],
   chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
   features: {
-    mappingVersion: true,
     ignoreUnusedDeps: true,
     integrityHashes: false,
     strictImports: false,
@@ -192,7 +191,7 @@ describe('pruneMappings', () => {
 
   // The two sources are unioned, so reachability still contributes what expansion refused. That
   // is the mechanic, not an endorsement: a non-barrel specifier like this one is rejected later
-  // by assertBarrelMappings — see normalize-options.spec.ts.
+  // by assertMappingNames — see normalize-options.spec.ts.
   it('lets reachability add a deep import that expansion refused', () => {
     const io = createMemoryIo()
       .setFile(path.join(WS, 'libs/ui/button/index.ts'), '')

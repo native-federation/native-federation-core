@@ -15,12 +15,9 @@ import type { PackageJsonRepository } from '../domain/utils/package-json.contrac
 import { pruneMappings } from '../config/remove-unused-deps.js';
 import { publishedPackages } from '../config/discovery/published-packages.js';
 import { resolveMappingPackages } from '../config/mapping-utils.js';
+import { versionMappingPackages } from '../config/mapping-version.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
-import {
-  assertBarrelMappings,
-  warnNonNpmMappingNames,
-  warnSharedEntryPoints,
-} from '../config/validate-mappings.js';
+import { assertMappingNames, warnSharedEntryPoints } from '../config/validate-mappings.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
@@ -106,7 +103,7 @@ export async function normalizeFederationOptionsCore(
   );
   await attachProviders(options, providers, normalizedOptions.federationCache, config);
 
-  const resolved = finishMappings(config, paths.workspaceRoot);
+  const resolved = finishMappings(deps.io, config, paths.workspaceRoot);
   // After expansion, which can turn a broad key such as `@*` into a name under the prefix; before
   // the adapter's externals merge, so a collision names where the name came from.
   assertNoImportPrefixCollision(resolved, adapter?.externals ?? []);
@@ -317,13 +314,12 @@ async function attachProviders(
 }
 
 function finishMappings(
+  io: FileReaderPort,
   config: UnresolvedFederationConfig,
   workspaceRoot: string
 ): NormalizedFederationConfig {
   // Whatever survived either branch is what remoteEntry.json will advertise.
-  const specifiers = Object.keys(config.sharedMappings);
-  assertBarrelMappings(specifiers);
-  warnNonNpmMappingNames(specifiers, Object.keys(config.sharedMappingPackages ?? {}));
+  assertMappingNames(Object.keys(config.sharedMappings));
 
   // By name: a spread gets no excess-property check, and the normalized config is hashed.
   const {
@@ -333,7 +329,11 @@ function finishMappings(
   } = config;
   const resolved: NormalizedFederationConfig = {
     ...unresolved,
-    sharedMappings: resolveMappingPackages(config.sharedMappings, config),
+    sharedMappings: versionMappingPackages(
+      io,
+      resolveMappingPackages(config.sharedMappings, config),
+      workspaceRoot
+    ),
   };
   warnSharedEntryPoints(resolved.sharedMappings, workspaceRoot);
   return resolved;

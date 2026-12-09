@@ -66,7 +66,7 @@ export const INTENDED_DIFFS = {
     was: 'mapping `requiredVersion` is `~` on the library version, unfloored (mapping-record.ts mappingRequiredVersion)',
   },
   D19: {
-    was: "`features.mappingVersion` sets a mapping's `strictVersion` (mapping-utils.ts normalizeMappingConfig)",
+    was: "`features.mappingVersion` sets a mapping's `strictVersion` (mapping-utils.ts normalizeMappingConfig); a library with no `package.json` version up to the root published `version: ''`, `requiredVersion: ''`, and a mapping with `requiredVersion: 'auto'` published the literal `\"auto\"` (mapping-record.ts mappingRecord, mappingRequiredVersion)",
   },
   D20: {
     was: 'two alias-file lookup orders, cwd first (project-paths.ts findMappingsTsConfigCore, findRootTsConfigCore; core#156); a relative `tsConfig` is also tried against cwd; a missing `tsConfig` warns and falls back; no `package.json` above either base throws',
@@ -76,7 +76,7 @@ export const INTENDED_DIFFS = {
     rows: ['C3'],
   },
   D22: {
-    was: 'a non-npm mapping name warns, whatever `strictImports` says',
+    was: "a non-npm mapping name warns, whatever `strictImports` says; a name with a ':' or an empty, '.' or '..' segment was published, and only a non-barrel name failed, warning once per offender and listing five (validate-mappings.ts assertBarrelMappings, warnNonNpmMappingNames)",
   },
   D23: {
     was: 'a user `version` is a fallback behind the installed version (share-utils.ts shareCore, shared-record.ts sharedPackageInfos); with `requiredVersion` set, that stays the range',
@@ -114,8 +114,14 @@ export const INTENDED_DIFFS = {
   D33: {
     was: "an asset specifier in a package file (`import 'pkg/x.css'`) marks a package shared with includeSecondaries: { keepAll: true } used (get-external-imports.ts getExternalImportsCore, remove-unused-deps.ts removeUnusedDeps)",
   },
+  D36: {
+    was: "`build: 'package'` bundled an ungrouped mapping under the npm-style name its specifier implies, so `@org/ui/a` and `@org/ui/b` shared one bundle (mapping-bundle-plan.ts bundleNameFor)",
+  },
   D37: {
     was: 'two alias keys on one target: the later key won and the earlier was never shared (mapped-paths.ts mapAliases)',
+  },
+  D38: {
+    was: '`preload` on a mapping was dropped silently (mapping-utils.ts normalizeMappingConfig, mapping-record.ts mappingRecord)',
   },
   D39: {
     was: 'type edges are followed and mark packages and mappings used (walk-imports.ts walkImports, packagesOf; get-used-dependencies.ts resolveUsedMappings)',
