@@ -19,6 +19,8 @@ import { typescriptInstances } from '../typescript/__test-helpers__/typescript-p
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { ImportEdge } from '../domain/core/providers.contract.js';
 import { TWO_KEY_ORDERS } from './__test-helpers__/two-keys.js';
+import { mappingTable } from './select-mappings.js';
+import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
 
 // sheriff's ProjectData, as the 4.x rows canned it.
 type ProjectData = Record<string, SheriffFile>;
@@ -1327,6 +1329,139 @@ describe('getUsedDependenciesFactoryCore', () => {
         sharedMappings: {},
       })
     ).toThrow("Entry point 'src/main.ts' (adapter option `entryPoints`) does not exist");
+  });
+
+  // The object is authoritative for a mapped specifier: the walk reads the file the bundle builds.
+  describe('mapped specifiers resolve from the sharedMappings object', () => {
+    const ROOT = path.resolve('/ws');
+    const at = (rel: string) => path.join(ROOT, rel);
+
+    // src/main.ts imports each specifier, which the canned navigator resolves to `file`; the files
+    // listed import `rxjs`, so reaching one shows in `external`.
+    const walk = (
+      edges: Record<string, string[]>,
+      packages: Record<string, MappingPackageConfig>,
+      { onDisk = [] as string[], importingRxjs = [] as string[], externals = [] as string[] } = {}
+    ) => {
+      const deps = makeDeps(
+        {
+          'src/main.ts': {
+            imports: Object.keys(edges),
+            rawImports: edges,
+            externalLibraries: [],
+            unresolvedImports: [],
+          },
+          ...Object.fromEntries(
+            importingRxjs.map(file => [file, { imports: [], externalLibraries: ['rxjs'] }])
+          ),
+        } as unknown as ProjectData,
+        Object.fromEntries(onDisk.map(file => [at(file), '']))
+      );
+      return getUsedDependenciesFactoryCore(
+        deps,
+        ROOT,
+        ['src/main.ts'],
+        externals
+      )({ sharedMappings: mappingTable(deps.io, packages, ROOT), mappingPackages: packages });
+    };
+    const ui = (target: string, extra: Partial<MappingPackageConfig> = {}) => ({
+      '@org/ui': { entries: { '@org/ui': target }, ...extra },
+    });
+
+    it("takes the object's path over the one the navigator resolves", () => {
+      const used = walk({ 'libs/legacy/index.ts': ['@org/ui'] }, ui('libs/ui/index.ts'), {
+        onDisk: ['libs/ui/index.ts'],
+        importingRxjs: ['libs/ui/index.ts'],
+      });
+
+      expect(used.internal).toEqual({ '@org/ui': at('libs/ui/index.ts') });
+      expect([...used.external]).toEqual(['rxjs']);
+    });
+
+    // TypeScript falls back past a missing target; the import is then no mapping (a Limit).
+    it('leaves a specifier whose path names nothing to the navigator, unshared', () => {
+      const used = walk({ 'libs/ui/index.ts': ['@org/ui'] }, ui('libs/missing.ts'), {
+        importingRxjs: ['libs/ui/index.ts'],
+      });
+
+      expect(used.internal).toEqual({});
+      expect([...used.external]).toEqual(['rxjs']);
+    });
+
+    // So it is bundled into its importer from the file the bundler's tsconfig gives.
+    it('leaves a specifier its package excludes to the navigator', () => {
+      const packages = {
+        '@org/*': {
+          entries: { '@org/*': 'libs/*/index.ts' },
+          secondaries: { exclude: ['@org/legacy'] },
+        },
+      };
+      const used = walk({ 'vendor/legacy.ts': ['@org/legacy'] }, packages, {
+        onDisk: ['libs/legacy/index.ts'],
+        importingRxjs: ['vendor/legacy.ts'],
+      });
+
+      expect(used.internal).toEqual({});
+      expect([...used.external]).toEqual(['rxjs']);
+    });
+
+    it('lets an external win over the object', () => {
+      const used = walk({ 'libs/ui/index.ts': ['@org/ui'] }, ui('libs/ui/index.ts'), {
+        onDisk: ['libs/ui/index.ts'],
+        importingRxjs: ['libs/ui/index.ts'],
+        externals: ['@org/ui'],
+      });
+
+      expect(used.internal).toEqual({});
+      // The walk stops at it: `rxjs`, which only its file imports, is not reached.
+      expect([...used.external]).toEqual(['@org/ui']);
+    });
+
+    it.each([
+      ['an extensionless path', 'libs/ui/index'],
+      ['a folder', 'libs/ui'],
+    ])('resolves %s like an import', (_, target) => {
+      const used = walk({ 'libs/other/index.ts': ['@org/ui'] }, ui(target), {
+        onDisk: ['libs/ui/index.ts'],
+      });
+
+      expect(used.internal).toEqual({ '@org/ui': at('libs/ui/index.ts') });
+    });
+
+    // Unlike TypeScript, a module file lookup does not read `.js` as `.ts`: the navigator answers.
+    it('leaves a path spelled .js over a .ts file to the navigator', () => {
+      const used = walk({ 'libs/other/index.ts': ['@org/ui'] }, ui('libs/ui/index.js'), {
+        onDisk: ['libs/ui/index.ts'],
+      });
+
+      expect(used.internal).toEqual({});
+    });
+
+    it("maps a * entry's match through its path", () => {
+      const used = walk(
+        { 'libs/other/index.ts': ['@org/ui/button'] },
+        { '@org/ui/*': { entries: { '@org/ui/*': 'libs/ui/*/index.ts' } } },
+        { onDisk: ['libs/ui/button/index.ts'] }
+      );
+
+      expect(used.internal).toEqual({ '@org/ui/button': at('libs/ui/button/index.ts') });
+    });
+
+    // An unshared alias to a mapping's file still counts it through the path table, which is what
+    // lets that file evaluate twice (mapping-imports.md, Limits).
+    it('counts a mapping file reached through an unshared alias', () => {
+      const used = walk({ 'libs/ui/index.ts': ['@alias/ui'] }, ui('libs/ui/index.ts'), {
+        onDisk: ['libs/ui/index.ts'],
+      });
+
+      expect(used.internal).toEqual({ '@org/ui': at('libs/ui/index.ts') });
+    });
+
+    it('does nothing for a key nothing imports', () => {
+      const used = walk({}, ui('libs/ui/index.ts'), { onDisk: ['libs/ui/index.ts'] });
+
+      expect(used.internal).toEqual({});
+    });
   });
 });
 

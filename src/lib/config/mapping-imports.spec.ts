@@ -53,6 +53,18 @@ describe('createMappingImportResolverCore', () => {
     expect(resolve(f('libs/ui/src/badge.component'), APP)).toBe('@myorg/ui');
   });
 
+  // Limit (mapping-imports.md): the resolver rewrites onto the object's file only. A hand-written
+  // path that differs from the bundler's tsconfig target leaves an import of that target bundled.
+  it("rewrites onto the object's file and declines the tsconfig target beside it", () => {
+    const io = lib(`export * from './ui.module'; export * from './badge.component';`)
+      .setFile(f('libs/legacy-ui/index.ts'), `export * from './badge.component';`)
+      .setFile(f('libs/legacy-ui/badge.component.ts'), `export class BadgeComponent {}`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+
+    expect(resolve(f('libs/ui/src/index'), APP)).toBe('@myorg/ui');
+    expect(resolve(f('libs/legacy-ui/badge.component'), APP)).toBeNull();
+  });
+
   // A provider may cache for the lifetime of one scope (R3), so each resolver generation gets its
   // own: shared within a run, new after reset(). The session's alias-bearing scope is not counted.
   it('resolves through one scope per run and a new one after reset()', () => {

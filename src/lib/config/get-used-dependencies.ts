@@ -5,10 +5,14 @@ import { type PackageJsonRepository } from '../domain/utils/package-json.contrac
 import { type FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { type ImportToPath, type PathToImport } from '../domain/utils/mapped-path.contract.js';
 import { type UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
-import { type ExposeEntry } from '../domain/config/federation-config.contract.js';
+import type {
+  ExposeEntry,
+  MappingPackageConfig,
+  SharedMappingsConfig,
+} from '../domain/config/federation-config.contract.js';
 import { isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
 import { mappingCollector } from './mapping-utils.js';
-import { type MappingLookup, mappingLookup } from './select-mappings.js';
+import { isExcluded, type MappingLookup, mappingLookup } from './select-mappings.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
@@ -31,6 +35,7 @@ type UsedDependenciesConfig = {
   name?: string;
   exposes?: Record<string, ExposeEntry>;
   sharedMappings: ImportToPath;
+  mappingPackages?: SharedMappingsConfig['packages'];
   shared?: NormalizedSharedDependenciesConfig;
   platform?: 'browser' | 'node';
 };
@@ -52,7 +57,13 @@ export function getUsedDependenciesFactoryCore(
       ...resolveEntryPoints(deps.io, workspaceRoot, entryPoints),
     ];
 
-    const workspace = walkImports(deps.io, stopAtExternals(deps.navigator, externals), entryFiles, {
+    const navigator = resolvingMappings(
+      deps.navigator,
+      mappingLookup(config.mappingPackages ?? {}),
+      deps.io,
+      workspaceRoot
+    );
+    const workspace = walkImports(deps.io, stopAtExternals(navigator, externals), entryFiles, {
       aliases: deps.navigator.aliases(),
     });
 
@@ -91,6 +102,32 @@ function stopAtExternals(
       navigator
         .imports(file, scope)
         .map(edge => (edge.file && isExternal(edge.specifier) ? { ...edge, file: null } : edge)),
+  };
+}
+
+// A mapped specifier resolves to its entry's path, so the walk reads what the bundles build. One
+// its package excludes, or whose path names nothing, is the navigator's, as TypeScript falls back
+// past a missing `paths` target. See docs/architecture/shared-mappings.md.
+function resolvingMappings(
+  navigator: ModuleNavigator,
+  lookup: MappingLookup<MappingPackageConfig>,
+  io: FileReaderPort,
+  workspaceRoot: string
+): ModuleNavigator {
+  const mapped = (specifier: string): string | null => {
+    const match = isBare(specifier) ? lookup(specifier) : undefined;
+    if (!match || isExcluded(specifier, match.package)) return null;
+    return resolveModuleFile(io, path.resolve(workspaceRoot, match.path));
+  };
+  return {
+    ...navigator,
+    resolve: (specifier, fromFile, scope) =>
+      mapped(specifier) ?? navigator.resolve(specifier, fromFile, scope),
+    imports: (file, scope) =>
+      navigator.imports(file, scope).map(edge => {
+        const target = mapped(edge.specifier);
+        return target ? { ...edge, file: target } : edge;
+      }),
   };
 }
 

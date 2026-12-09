@@ -871,6 +871,28 @@ describe('normalizeFederationOptionsCore', () => {
       });
     });
 
+    // F14-28: the object needs no tsconfig; the walk resolves its specifiers from it.
+    it('builds a hand-written object with no tsconfig and no alias file', async () => {
+      const io = createMemoryIo()
+        .setFile(CONFIG_PATH, '')
+        .setFile(path.join('/ws', 'package.json'), JSON.stringify({ version: '1.0.0' }))
+        .setFile(path.join('/ws', 'libs/ui/index.ts'), '');
+      // Without a tsconfig the navigator resolves no alias: the edge has no file.
+      const { navigator } = scanning(io, { '@org/ui': null });
+      vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      const config = makeConfig({
+        sharedMappings: { packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui' } } } },
+        features: { ...makeConfig().features, ignoreUnusedDeps: true },
+      });
+
+      const result = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(config) },
+        { ...baseOptions, cacheRoot, navigator }
+      );
+
+      expect(entryPoints(result.config)).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
+    });
+
     // F14-30 (a): `.patch` takes the * key; the name a match publishes under would throw there.
     it('names the * key a versionless match of it is published from', async () => {
       const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), {
