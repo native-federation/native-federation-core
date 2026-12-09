@@ -1019,8 +1019,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(adapter.calls.setup).toHaveLength(1);
   });
 
-  // The checksum never reads sharedMappings, so a mapping library's version (in its package.json,
-  // or set in the config) cannot move the shared cache key.
+  // The checksum never reads sharedMappings, so a mapping's version cannot move the shared cache
+  // key.
   it("re-uses the cached shared bundle when only a mapping's version changed", async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const withMappingAt = async (version: string) => {

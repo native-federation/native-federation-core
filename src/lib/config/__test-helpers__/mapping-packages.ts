@@ -14,9 +14,12 @@ type MappingTables = Partial<
   Pick<DeclaredFederationConfig, 'sharedMappingsConfig' | 'sharedMappingPackages'>
 >;
 
-// Where the version step reads: the fixture's own files, or one package.json at the disk root, so
-// every entry point, wherever it sits, finds that version.
-export type VersionSource = { io: FileReaderPort; workspaceRoot: string } | { version: string };
+// Where the version step reads; by default one package.json at the disk root, at 1.0.0, so every
+// entry point, wherever it sits, finds a version.
+export interface VersionSource {
+  io: FileReaderPort;
+  workspaceRoot: string;
+}
 
 // Fixtures build packages through the production steps, never by hand: hand-written records drift
 // from their defaults, their package rule and their version lookup. An explicit version goes in the
@@ -24,9 +27,8 @@ export type VersionSource = { io: FileReaderPort; workspaceRoot: string } | { ve
 export function mappingPackages(
   mappings: ImportToPath,
   { sharedMappingsConfig = {}, sharedMappingPackages }: MappingTables = {},
-  source: VersionSource = { version: '1.0.0' }
+  { io, workspaceRoot }: VersionSource = atDiskRoot()
 ): ResolvedMappingPackages {
-  const { io, workspaceRoot } = 'version' in source ? atDiskRoot(source.version) : source;
   return versionMappingPackages(
     io,
     resolveMappingPackages(mappings, { sharedMappingsConfig, sharedMappingPackages }),
@@ -34,8 +36,8 @@ export function mappingPackages(
   );
 }
 
-function atDiskRoot(version: string): { io: FileReaderPort; workspaceRoot: string } {
+function atDiskRoot(): VersionSource {
   const root = path.parse(process.cwd()).root;
-  const io = createMemoryIo().setFile(path.join(root, 'package.json'), JSON.stringify({ version }));
+  const io = createMemoryIo().setFile(path.join(root, 'package.json'), '{"version":"1.0.0"}');
   return { io, workspaceRoot: root };
 }

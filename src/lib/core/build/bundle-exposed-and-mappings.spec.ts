@@ -1749,9 +1749,11 @@ describe('mapping output with declared packages', () => {
     ]);
   });
 
-  // The config is one per package by construction, but each entry point reads its version from its
-  // own package.json. The user clustered them into one package, so it publishes one version (W15).
+  // The user clustered the libraries into one package, so it publishes one version: normalize reads
+  // it once, from the source entry (D19).
   describe('versions', () => {
+    afterEach(() => vi.restoreAllMocks());
+
     async function buildVersions(testingPackageJson: string) {
       const io = createMemoryIo()
         .setFile('/ws/libs/lib/package.json', JSON.stringify({ version: '1.0.0' }))

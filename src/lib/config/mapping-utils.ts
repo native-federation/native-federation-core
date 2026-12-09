@@ -19,7 +19,6 @@ type DeclaredMappingTables = Pick<
   'sharedMappingsConfig' | 'sharedMappingPackages'
 >;
 
-// A package before normalize resolves its version; see `versionMappingPackages`.
 export type UnversionedMappingPackage = Omit<ResolvedMappingPackage, 'version'> &
   Pick<NormalizedMappingConfig, 'version'>;
 

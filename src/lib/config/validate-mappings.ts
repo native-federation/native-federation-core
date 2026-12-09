@@ -89,7 +89,6 @@ export function warnSharedEntryPoints(
   }
 }
 
-// At least as deep as the name rule, so a declared package is never coarser than it.
 export function assertMappingPackagePrefixes(prefixes: readonly string[]): void {
   for (const prefix of prefixes) {
     const segments = prefix.split('/');

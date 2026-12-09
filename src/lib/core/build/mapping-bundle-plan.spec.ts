@@ -61,36 +61,16 @@ describe('planMappingBundles', () => {
     ]);
   });
 
-  // A wildcard mapping is expanded before this runs, and each expansion is a package of its own
-  // (D36): until a declared package takes `build`, 'package' bundles them apart, as 'separate' does.
-  it("bundles each mapping package apart under 'package' and each entry under 'separate'", () => {
+  // A wildcard mapping is expanded before this runs, and each expansion is a package of its own.
+  // D36: 4.x bundled both under the npm-style name '@org/ui'; until a declared package takes
+  // `build`, 'package' bundles them apart, as 'separate' does.
+  it.each(['package', 'separate'] as const)("bundles each expansion apart under '%s'", build => {
     const expanded = { '@org/ui/button': './libs/ui/button', '@org/ui/card': './libs/ui/card' };
-
-    expect(
-      planMappingBundles(config(expanded, { '@org/ui/*': mappingCfg({ build: 'package' }) })).map(
-        p => p.bundleName
-      )
-    ).toEqual(['mapping-org_ui_button', 'mapping-org_ui_card']);
-
-    expect(
-      planMappingBundles(config(expanded, { '@org/ui/*': mappingCfg({ build: 'separate' }) })).map(
-        p => p.bundleName
-      )
-    ).toEqual(['mapping-org_ui_button', 'mapping-org_ui_card']);
-  });
-
-  // D36: 4.x bundled both under the npm-style name '@org/ui'.
-  it("names a 'package' bundle after the mapping's package, not its npm-style name", () => {
-    const plans = plan(
-      config(
-        { '@org/ui/a': './libs/a', '@org/ui/b': './libs/b' },
-        { '@org/ui/*': mappingCfg({ build: 'package' }) }
-      )
-    );
+    const plans = plan(config(expanded, { '@org/ui/*': mappingCfg({ build }) }));
 
     expect(plans.map(p => [p.bundleName, Object.keys(p.entries)])).toEqual([
-      ['mapping-org_ui_a', ['@org/ui/a']],
-      ['mapping-org_ui_b', ['@org/ui/b']],
+      ['mapping-org_ui_button', ['@org/ui/button']],
+      ['mapping-org_ui_card', ['@org/ui/card']],
     ]);
   });
 
