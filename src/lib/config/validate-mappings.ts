@@ -22,7 +22,8 @@ const MAX_LISTED = 5;
 export function isNonBarrelImport(importName: string): boolean {
   if (!importName.includes('.')) return false;
 
-  const queryIndex = importName.search(/[?#]/);
+  // A leading '#' starts a subpath-import name, not a fragment.
+  const queryIndex = importName.search(/(?<!^)[?#]/);
   const sanitized = queryIndex >= 0 ? importName.slice(0, queryIndex) : importName;
 
   const lastSegment = sanitized.slice(sanitized.lastIndexOf('/') + 1);

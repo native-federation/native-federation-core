@@ -37,6 +37,12 @@ describe('isNonBarrelImport', () => {
     expect(isNonBarrelImport('@org/ui/button?raw')).toBe(false);
     expect(isNonBarrelImport('@org/ui/button.component?raw')).toBe(true);
   });
+
+  // A '#'-prefixed name is a whole name; cutting at index 0 left nothing to judge.
+  it('judges a name that starts with #', () => {
+    expect(isNonBarrelImport('#app/helper.service')).toBe(true);
+    expect(isNonBarrelImport('#app/utils')).toBe(false);
+  });
 });
 
 describe('assertMappingNames', () => {
