@@ -30,14 +30,18 @@
   inside a mapping does not warn.
 - Every published entry seeds the walk: what a mapping published unreached imports is reached, so
   a package or mapping only it imports is shared. A build with nothing exposed and no
-  `entryPoints` needs something published unreached, mapping or shared, or it throws.
+  `entryPoints` needs something published unreached, mapping or shared, or it throws. Each round
+  walks only the files the last one published; the package scan runs once, on the final walk.
 - One file, one specifier: two published specifiers that map to one file fail the build, naming
   both and the file, also inside one package. TypeScript treats one file as one module, and a
   remote that imports both would evaluate it twice.
 - One specifier that two entries produce publishes the file TypeScript resolves it to: an exact
   key beats every wildcard, then the longest prefix before `*` wins, then the key listed first.
   This holds for `glob`, `include` and the reachability walk alike: a `glob` match another entry
-  owns takes that entry's path, and is dropped silently when the path names nothing.
+  owns takes that entry's path, and is dropped silently when the path names nothing. A file the
+  walk reaches by path (a relative import, an unshared alias) counts for a name only when that
+  name resolves to it, so a file only a weaker key names is not published, whatever the key
+  order.
 
 ## Why
 
@@ -88,7 +92,8 @@ Issues: core#102, core#135, core#149, core#163
 History: two keys on one target, the later key wins and the earlier is never shared → 5.0 both
 are published, with a warning when they sit in different packages → 5.0 two specifiers on one
 file fail the build (D37). One specifier from two keys, the later key wins → 5.0 the file
-TypeScript resolves it to (D40). A mapping an external also matches is published → 5.0 externals
+TypeScript resolves it to (D40); a file reached by path under a weaker key no longer
+publishes the name that key spells there. A mapping an external also matches is published → 5.0 externals
 win, the mapping is dropped with a warning. `sharedMappings` selected the alias file's keys by
 pattern, absent sharing every key and unmatched patterns warning → 5.0 `{ packages }` with
 explicit `entries`, absent sharing none (D3), no check against a tsconfig; the walk resolves
