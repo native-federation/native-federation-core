@@ -15,7 +15,7 @@
   each named and resolved by the one lookup. An exact `include` is a forced resolve: the lookup
   must give it an entry of its own package whose path names a file, else "Could not resolve
   '<name>' in mapping package '<package>'."; a `glob` over a `*` entry that lists no entry point
-  (no file, or only names that keep a dot) throws, naming the index file or dropping `glob` as the
+  (no file, or only non-barrel files) throws, naming the index file or dropping `glob` as the
   way out. An `include` with a `*` lists nothing; it only matches what is listed or reached. An
   `include` an `exclude` matches is not resolved. With `ignoreUnusedDeps: false` every listed
   entry is published, and a `*` entry without `glob` publishes nothing, with a warning.

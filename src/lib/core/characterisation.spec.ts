@@ -2204,7 +2204,7 @@ describe('characterisation: mapping publishing', () => {
     expect(outcome).toMatchObject({
       throws:
         "'@org/ui/*' in mapping package '@org/ui/*' lists no entry point: glob found no module " +
-        'its path names, or only files whose names keep a dot. Give the library an index file, ' +
+        'its path names, or only non-barrel files. Give the library an index file, ' +
         "or drop glob from '@org/ui/*'.",
     });
   });

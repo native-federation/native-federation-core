@@ -115,7 +115,7 @@ export function listedMappings(
       if (Object.keys(matches).length === 0) {
         throw new Error(
           `'${key}' in mapping package '${name}' lists no entry point: glob found no module its ` +
-            `path names, or only files whose names keep a dot. Give the library an index file, ` +
+            `path names, or only non-barrel files. Give the library an index file, ` +
             `or drop glob from '${name}'.`
         );
       }
