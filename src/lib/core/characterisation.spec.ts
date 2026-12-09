@@ -2280,6 +2280,126 @@ describe('characterisation: mapping publishing', () => {
   );
 });
 
+// A library both a mapping and a shared package (SM5).
+describe('characterisation: mapping overlap', () => {
+  // Each lib in `libs` is a workspace library under `paths` and also installed, declared
+  // `workspace:*`. src/main.ts imports `imports` and `b`; the installed `b` imports each lib, and a
+  // package walk has no aliases, so it reaches the built copy while src/main.ts reaches the source.
+  const overlapping = (
+    paths: Record<string, string>,
+    {
+      shared = h => h.fromPackageJson('package.json', AUTO),
+      sharedMappings = h => h.fromTsConfig('tsconfig.json'),
+      libs = ['@org/sdk'],
+      imports = libs,
+      files = Object.values(paths).filter(file => !file.includes('*')),
+      scan = {},
+      externals,
+    }: {
+      shared?: (h: ConfigHelpers) => FederationConfig['shared'];
+      sharedMappings?: (h: ConfigHelpers) => FederationConfig['sharedMappings'];
+      libs?: string[];
+      imports?: string[];
+      files?: string[];
+      scan?: Record<string, { files?: Record<string, string>; packages?: string[] }>;
+      externals?: string[];
+    } = {}
+  ): Row => ({
+    files: {
+      ...app(
+        { ...Object.fromEntries(libs.map(lib => [lib, 'workspace:*'])), b: '^1.0.0' },
+        {
+          'tsconfig.json': JSON.stringify({
+            compilerOptions: {
+              paths: Object.fromEntries(Object.entries(paths).map(([k, t]) => [k, [t]])),
+            },
+          }),
+        }
+      ),
+      ...Object.assign({}, ...libs.map(lib => installed(lib, '2.0.0'))),
+      ...installed(
+        'b',
+        '1.0.0',
+        {},
+        { 'index.js': libs.map(lib => `import '${lib}';`).join('\n') }
+      ),
+      ...Object.fromEntries(files.map(file => [file, 'export {};'])),
+    },
+    config: h => ({
+      name: 'shell',
+      exposes: { './Main': './src/main.ts' },
+      shared: shared(h),
+      sharedMappings: sharedMappings(h),
+      ...(externals && { externals }),
+    }),
+    scan: { 'src/main.ts': { 'src/main.ts': { packages: [...imports, 'b'] }, ...scan } },
+  });
+  const published = (outcome: Outcome) => ({
+    shared: Object.keys(projected(outcome).shared).sort(),
+    mappings: Object.keys(projected(outcome).mappings).sort(),
+  });
+  const SDK = { '@org/sdk': 'libs/sdk/index.ts' };
+
+  // Every form that names a shared package names the lib.
+  const forms: [string, (h: ConfigHelpers) => FederationConfig['shared']][] = [
+    ['an implicit dependency', h => h.fromPackageJson('package.json', AUTO)],
+    ['.only', h => h.fromPackageJson('package.json', AUTO).only(['@org/sdk', 'b'])],
+    [
+      '.patch',
+      h => h.fromPackageJson('package.json', AUTO).patch(['@org/sdk'], { singleton: false }),
+    ],
+    ['.override', h => h.fromPackageJson('package.json', AUTO).override({ '@org/sdk': AUTO })],
+    [
+      'a custom key',
+      h =>
+        h
+          .fromPackageJson('package.json', AUTO)
+          .skip(['@org/sdk'])
+          .custom({
+            '@org/sdk': { entryPoint: 'node_modules/@org/sdk/index.js', version: '2.0.0' },
+          }),
+    ],
+  ];
+
+  it.each(forms)('a workspace:* lib also aliased, as %s, publishes both', async (_form, shared) => {
+    const outcome = await characterise(overlapping(SDK, { shared }));
+
+    expect(published(outcome)).toEqual({ shared: ['@org/sdk', 'b'], mappings: ['@org/sdk'] });
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
+  it('a shared package grouping a mapping by .package publishes both, exact key', async () => {
+    const outcome = await characterise(
+      overlapping(
+        { '@org/ui/button': 'libs/ui/button/index.ts' },
+        {
+          sharedMappings: h => h.fromTsConfig('tsconfig.json').package('@org/ui'),
+          libs: ['@org/ui'],
+          imports: ['@org/ui/button'],
+        }
+      )
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['@org/ui', 'b'], mappings: ['@org/ui/button'] });
+  });
+
+  it('a shared package grouping a mapping by .package publishes both, reached match', async () => {
+    const outcome = await characterise(
+      overlapping(
+        { '@org/ui/*': 'libs/ui/*/index.ts' },
+        {
+          sharedMappings: h => h.fromTsConfig('tsconfig.json').package('@org/ui'),
+          libs: ['@org/ui'],
+          imports: ['@org/ui/button'],
+          files: ['libs/ui/button/index.ts'],
+        }
+      )
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['@org/ui', 'b'], mappings: ['@org/ui/button'] });
+  });
+});
+
 // What the fromPackageJson() calls select, one id per rule a2 changes.
 describe('characterisation: selection calls', () => {
   const three = (

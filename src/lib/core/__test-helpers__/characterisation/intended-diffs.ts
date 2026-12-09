@@ -165,6 +165,9 @@ export const INTENDED_DIFFS = {
   D49: {
     was: 'a mapping published unreached was not walked, so a package only it imports was inlined, and the no-seed throw ignored what is published unreached, mapping or shared (get-used-dependencies.ts getUsedDependenciesFactoryCore)',
   },
+  D50: {
+    was: 'a library both a mapping and a shared package published both, with no warning; nothing compared the two (normalize-options.ts pruneToReached)',
+  },
   D52: {
     was: 'a `*` include listed the files under each wildcard export its text before the `*` reaches, without `glob: true` (package-secondaries.ts listSecondaries)',
   },
