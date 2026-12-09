@@ -25,7 +25,8 @@
   configs of the moved entries are dropped. An outer `.package` written later takes an inner one
   in; an inner one written later carves its entries out, again from the base.
 - A call takes whole packages: a name inside a package (a member, or a name a `*` entry yields)
-  throws, naming `.patch(['<package>'], { secondaries: { exclude: ['<name>', '<name>/*'] } })`.
+  throws, naming the package, a paths key of its own as the way to keep it apart, and
+  `.patch(['<package>'], { secondaries: { exclude: ['<name>', '<name>/*'] } })` to leave it out.
   A `.only`, `.patch` or `.package` name that no paths key yields throws as a typo, naming the
   tsconfig; `.skip` of such a name is silent. `.package` refuses a name that is no package name
   (`@org`, a `*`).
