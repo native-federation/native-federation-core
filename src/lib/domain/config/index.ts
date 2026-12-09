@@ -8,11 +8,12 @@ export type {
 export type {
   ConfigBuilder,
   PackageJsonDependenciesBuilder,
-  WorkspaceMappingsBuilder,
+  TsConfigMappingsBuilder,
 } from './config-builders.contract.js';
 export type {
   FederationConfig,
   MappingConfigInput,
+  MappingPackageConfig,
   SharedMappingEntry,
-  SharedMappingPackageEntry,
+  SharedMappingsConfig,
 } from './federation-config.contract.js';

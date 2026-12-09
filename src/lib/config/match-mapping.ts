@@ -25,7 +25,7 @@ export function isSharedMapping(filePath: string, sharedMappings: PathToImport):
 
 /**
  * The single rule that turns a file into the import specifier it is shared under. Both the
- * reachability walk and the `resolveGlob` expansion go through here, so an entry point cannot
+ * reachability walk and the `glob` expansion go through here, so an entry point cannot
  * end up advertised under a name the other side would not have produced.
  */
 export function matchMapping(filePath: string, sharedMappings: PathToImport): string | null {

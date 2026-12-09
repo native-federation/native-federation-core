@@ -1,4 +1,5 @@
 import {
+  type FixturePackages,
   mappingPackages,
   type VersionSource,
 } from '../../config/__test-helpers__/mapping-packages.js';
@@ -12,10 +13,8 @@ import { logger } from '../../utils/logger.js';
 import { integrityForFileCore } from '../../utils/hash.js';
 import { assembleFederationInfo } from './assemble-federation-info.js';
 import type {
-  DeclaredFederationConfig,
   NormalizedFederationConfig,
-  NormalizedMappingConfig,
-  ResolvedMappingPackages,
+  NormalizedSharedMappingsConfig,
 } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
@@ -72,28 +71,22 @@ const hashed = (stem: string) =>
   expect.stringMatching(new RegExp(`^${escaped(stem)}\\.[\\w-]{10}\\.js$`));
 
 // `versions` is where normalize's version step reads; by default every library is at 1.0.0.
-type MappingFixture = Partial<
-  Pick<DeclaredFederationConfig, 'sharedMappingsConfig' | 'sharedMappingPackages'>
-> & { sharedMappings?: ImportToPath; versions?: VersionSource };
+interface MappingFixture {
+  sharedMappings?: ImportToPath;
+  packages?: FixturePackages;
+  versions?: VersionSource;
+}
 
-// For a spec's config builder: takes the selection and tables as a fixture writes them.
+// For a spec's config builder: takes the mappings and packages as a fixture writes them.
 function withMappingEntries<T extends Pick<NormalizedFederationConfig, 'features'>>({
   sharedMappings = {},
-  sharedMappingsConfig,
-  sharedMappingPackages,
+  packages,
   versions,
   ...config
 }: T & MappingFixture): Omit<T, keyof MappingFixture> & {
-  sharedMappings: ResolvedMappingPackages;
+  sharedMappings: NormalizedSharedMappingsConfig;
 } {
-  return {
-    ...config,
-    sharedMappings: mappingPackages(
-      sharedMappings,
-      { sharedMappingsConfig, sharedMappingPackages },
-      versions
-    ),
-  };
+  return { ...config, sharedMappings: mappingPackages(sharedMappings, packages, versions) };
 }
 
 type ConfigOverrides = Partial<Omit<NormalizedFederationConfig, 'sharedMappings'>> & MappingFixture;
@@ -169,7 +162,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
           '@org/c/x': './libs/c/x',
           '@org/c/y': './libs/c/y',
         },
-        sharedMappingsConfig: {
+        packages: {
           '@org/b': { singleton: true, strictVersion: false, build: 'separate' },
           '@org/c/*': { singleton: true, strictVersion: false, build: 'package' },
         },
@@ -238,7 +231,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         'two mappings in different bundles',
         {
           sharedMappings: { '@org/a-b/x': './libs/a', '@org/a/b-x': './libs/b' },
-          sharedMappingsConfig: { '@org/a-b/x': pkg, '@org/a/b-x': pkg },
+          packages: { '@org/a-b/x': pkg, '@org/a/b-x': pkg },
         },
         ['_org_a_b_x.js', '_org_a_b_x_2.js'],
       ],
@@ -580,13 +573,12 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   it('applies a configured mapping override', async () => {
     const config = makeConfig({
       sharedMappings: { foo: './libs/foo' },
-      sharedMappingsConfig: {
+      packages: {
         foo: {
           singleton: false,
           strictVersion: true,
           version: '2.1.0',
           shareScope: 'custom',
-          pool: 'p1',
         },
       },
     });
@@ -606,62 +598,13 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       // derived from the explicit version, since requiredVersion was not set
       requiredVersion: '~2.1.0',
       shareScope: 'custom',
-      pool: 'p1',
     });
-  });
-
-  // Each record is the specifier's own: keyed by file, both would carry one package's config.
-  it('gives two specifiers on one file in different packages their own output and config', async () => {
-    const config = makeConfig({
-      sharedMappings: { '@org/ui': './libs/ui/index.ts', '@legacy/ui': './libs/ui/index.ts' },
-      sharedMappingsConfig: {
-        '@legacy/ui': { singleton: false, strictVersion: false, pool: 'legacy' },
-        '@org/ui': { singleton: true, strictVersion: true },
-      },
-    });
-    const adapter = createFakeBuildAdapter();
-
-    const result = await bundleExposedAndMappingsCore(
-      onDisk(adapter),
-      config,
-      makeFedOptions(),
-      []
-    );
-
-    expect(adapter.calls.setup[0]!.options.entryPoints).toEqual([
-      { fileName: './libs/ui/index.ts', outName: '_legacy_ui.js' },
-      { fileName: './libs/ui/index.ts', outName: '_org_ui.js' },
-    ]);
-    expect(
-      result.mappings.map(({ packageName, outFileName, singleton, strictVersion, pool }) => ({
-        packageName,
-        outFileName,
-        singleton,
-        strictVersion,
-        pool,
-      }))
-    ).toEqual([
-      {
-        packageName: '@org/ui',
-        outFileName: '_org_ui.js',
-        singleton: true,
-        strictVersion: true,
-        pool: undefined,
-      },
-      {
-        packageName: '@legacy/ui',
-        outFileName: '_legacy_ui.js',
-        singleton: false,
-        strictVersion: false,
-        pool: 'legacy',
-      },
-    ]);
   });
 
   it('lets an explicit requiredVersion win over the derived one', async () => {
     const config = makeConfig({
       sharedMappings: { foo: './libs/foo' },
-      sharedMappingsConfig: {
+      packages: {
         foo: { singleton: true, strictVersion: true, version: '2.1.0', requiredVersion: '^2.0.0' },
       },
     });
@@ -677,10 +620,10 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   });
 
   describe('requiredVersion as a range format', () => {
-    async function mappingFor(cfg: Partial<NormalizedMappingConfig>) {
+    async function mappingFor(cfg: FixturePackages[string]) {
       const config = makeConfig({
         sharedMappings: { foo: './libs/foo' },
-        sharedMappingsConfig: { foo: { singleton: true, strictVersion: true, ...cfg } },
+        packages: { foo: { singleton: true, strictVersion: true, ...cfg } },
       });
 
       const result = await bundleExposedAndMappingsCore(
@@ -797,7 +740,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   it('matches a resolved mapping import against its wildcard pattern', async () => {
     const config = makeConfig({
       sharedMappings: { '@org/ui/button': './libs/ui/button' },
-      sharedMappingsConfig: { '@org/ui/*': { singleton: false, strictVersion: false } },
+      packages: { '@org/ui/*': { singleton: false, strictVersion: false } },
     });
 
     const result = await bundleExposedAndMappingsCore(
@@ -974,7 +917,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' } },
       sharedMappings: { '@org/a': './libs/a', '@org/b': './libs/b' },
-      sharedMappingsConfig: {
+      packages: {
         '@org/a': { singleton: true, strictVersion: false, build: 'separate' },
       },
       chunks: true,
@@ -1003,7 +946,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       chunks: true,
       exposes: { './Comp': { file: './src/comp.ts' } },
       sharedMappings: { '@org/a': './libs/a', '@org/b': './libs/b' },
-      sharedMappingsConfig: {
+      packages: {
         '@org/a': { singleton: true, strictVersion: false, build: 'separate', chunks: false },
       },
     });
@@ -1026,7 +969,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' } },
       sharedMappings: { foo: './libs/foo' },
-      sharedMappingsConfig: { foo: { singleton: true, strictVersion: false, chunks: true } },
+      packages: { foo: { singleton: true, strictVersion: false, chunks: true } },
       chunks: false,
     });
     const adapter = createFakeBuildAdapter({
@@ -1445,7 +1388,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       makeConfig({
         exposes: { './Comp': { file: './src/comp.ts' } },
         sharedMappings: { '@org/a': '/ws/libs/a/index.ts', '@org/b': '/ws/libs/b/index.ts' },
-        sharedMappingsConfig: {
+        packages: {
           '@org/b': { singleton: true, strictVersion: false, build: 'separate' },
         },
       });
@@ -1546,8 +1489,8 @@ describe('mapping output without declared packages', () => {
         '@org/c/x': './libs/c/x',
         '@org/c/y': './libs/c/y',
       },
-      sharedMappingsConfig: {
-        '@org/b': { ...cfg, build: 'separate' },
+      packages: {
+        '@org/b': { ...cfg, build: 'separate', entries: { '@org/b': './libs/b' } },
         '@org/c/*': { ...cfg, build: 'package' },
       },
     });
@@ -1626,29 +1569,6 @@ describe('mapping output for undeclared mappings that differ', () => {
     return { info, warn };
   }
 
-  it('publishes each with its own config, without a warning', async () => {
-    const { info, warn } = await build(
-      makeConfig({
-        sharedMappings: {
-          '@org/ui/table': './libs/ui/table',
-          '@org/ui/button': './libs/ui/button',
-        },
-        sharedMappingsConfig: {
-          '@org/ui/button': { singleton: false, strictVersion: false, pool: 'b' },
-          '*': { singleton: true, strictVersion: false, pool: 'a' },
-        },
-      })
-    );
-
-    expect(
-      info.shared.map(s => [s.packageName, s.singleton, s.pool, Object.keys(s.entries)])
-    ).toEqual([
-      ['@org/ui/table', true, 'a', ['@org/ui/table']],
-      ['@org/ui/button', false, 'b', ['@org/ui/button']],
-    ]);
-    expect(warn).not.toHaveBeenCalled();
-  });
-
   it('publishes each at the version of its own library', async () => {
     const io = createMemoryIo()
       .setFile('/ws/libs/ui/table/package.json', JSON.stringify({ version: '1.2.3' }))
@@ -1677,7 +1597,7 @@ describe('mapping output for undeclared mappings that differ', () => {
 // End to end through bundling and remoteEntry.json assembly; `@org/lib` is #213's Nx layout, an
 // exact tsconfig key per entry point joined by one declaration.
 describe('mapping output with declared packages', () => {
-  const pkg: NormalizedMappingConfig = { singleton: true, strictVersion: false };
+  const pkg = { singleton: true, strictVersion: false };
   const config = () =>
     makeConfig({
       chunks: true,
@@ -1688,11 +1608,11 @@ describe('mapping output with declared packages', () => {
         '@org/lib/testing': './libs/lib/testing',
         '@org/library': './libs/library',
       },
-      sharedMappingsConfig: { '*': pkg },
-      sharedMappingPackages: {
+      packages: {
         '@shared/components/table': pkg,
         '@shared/components/collapse': pkg,
         '@org/lib': pkg,
+        '@org/library': pkg,
       },
     });
 
@@ -1766,7 +1686,7 @@ describe('mapping output with declared packages', () => {
           '@org/lib': '/ws/libs/lib/index.ts',
           '@org/lib/testing': '/ws/libs/lib/testing/index.ts',
         },
-        sharedMappingPackages: { '@org/lib': pkg },
+        packages: { '@org/lib': pkg },
         versions: { io, workspaceRoot: '/ws' },
       });
       const fedOptions = makeFedOptions({ dev: false, workspaceRoot: '/ws' });

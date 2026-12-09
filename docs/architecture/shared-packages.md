@@ -90,8 +90,9 @@
   does a reached package the prune publishes nothing of. A custom key is a package of its own,
   named by its key, also when it reads like a subpath of an npm name: it is not an entry point of
   that package.
-- Only a `.package()` declaration groups mappings into one package; every other mapping is a
-  package of its own (see [Mapping packages](mapping-packages.md)).
+- A mapping package is what its `entries` list in `sharedMappings.packages`; `fromTsConfig` gives
+  every paths key a package of its own, and `.package()` groups entries (see
+  [Mapping packages](mapping-packages.md)).
 - The version each entry point reads from its own `package.json` is a fact about the record, not
   config, so `remoteEntry.json` assembly aligns it the same way, silently: the record publishes
   the main entry's `version` and `requiredVersion`, else the first published entry point's, in

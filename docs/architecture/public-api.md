@@ -7,8 +7,9 @@
 - The package exports six entry points: `.` (the build API), `./config` (for federation
   configs), `./domain` (types and contracts), `./internal`, `./internal/browser` and
   `./typescript` (the providers an adapter passes as `navigator` and `analysis`).
-- `./typescript` is opt-in: it is the only entry point that loads TypeScript, and only when an
-  adapter calls one of its factories (see [TypeScript dependency](typescript-dependency.md)).
+- `./typescript` is opt-in: its factories load TypeScript once an adapter calls them. The only
+  other export that loads it is `./config`'s `fromTsConfig`, in the `get()` normalize awaits;
+  importing an entry point loads none (see [TypeScript dependency](typescript-dependency.md)).
 - `./internal` and `./internal/browser` are for adapters and the runtime, not app configs, and may
   change between minor versions, never stable within a major. A consumer of either pins core to a
   minor version (`~`).
@@ -24,7 +25,8 @@
   keeps an alias: an old name fails to compile. The adapter's cache key, which a JS adapter
   bypasses the types for, fails loudly at registration: `setBuildAdapter` rejects an adapter that
   sets `externalsCacheKey` instead of `sharedCacheKey`.
-- A removed config helper a config calls (`shareAll()`, `share()`, `fromPackageJson().filter()`)
+- A removed config helper a config calls (`shareAll()`, `share()`, `fromPackageJson().filter()`,
+  `mappingsFromWorkspace()`)
   stays as a stub that throws, naming what replaces it and its anchor in the v5 migration guide. A
   removed export that is not such a call (`inferProjectPath`, the constant `DEFAULT_SKIP_LIST`)
   fails at link time instead; the release note names it.

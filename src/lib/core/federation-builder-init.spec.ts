@@ -24,8 +24,6 @@ function writeConfig(config: Partial<DeclaredFederationConfig>) {
     name: 'mfe1',
     exposes: { './Home': { file: './src/home.ts' } },
     shared: {},
-    sharedMappings: { patterns: [] },
-    sharedMappingsConfig: {},
     chunks: false,
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
@@ -199,7 +197,14 @@ describe('federationBuilder: the mapping resolver across runs', () => {
       path.join(workspaceRoot, 'tsconfig.json'),
       JSON.stringify({ compilerOptions: { paths } })
     );
-    writeConfig({ sharedMappings: { patterns: null } });
+    // A written config holds data only: the object fromTsConfig would read from those paths.
+    writeConfig({
+      sharedMappings: {
+        packages: Object.fromEntries(
+          Object.entries(paths).map(([key, [target]]) => [key, { entries: { [key]: target! } }])
+        ),
+      },
+    });
     const { federationBuilder } = await import('./federation-builder.js');
     const adapter = createFakeBuildAdapter({ io: nodeIo });
     const fb = await federationBuilder.init({

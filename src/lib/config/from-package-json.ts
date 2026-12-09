@@ -18,6 +18,7 @@ import {
   matchesAny,
   patched,
   withPackageDefaults,
+  workspaceRootOf,
 } from './select-packages.js';
 
 // Only the default sets `build`; see docs/architecture/shared-packages.md (Rejected).
@@ -152,7 +153,7 @@ function read(
   steps: readonly Step[],
   context: { workspaceRoot: string } | undefined
 ): PackagesConfig {
-  const workspaceRoot = workspaceRootOf(context);
+  const workspaceRoot = workspaceRootOf(context, 'fromPackageJson');
   const absolute = files.map(file => path.resolve(workspaceRoot, file));
   const sources = readDependencySources(io, absolute);
   const cfg = withPackageDefaults(base);
@@ -163,14 +164,6 @@ function read(
   assertNamesDeclared(steps, packages, { names: new Set(sources.keys()), files: absolute });
   return Object.fromEntries(
     [...packages].map(([key, entry]) => [key, withDeclaredRange(entry, sources.get(key))])
-  );
-}
-
-function workspaceRootOf(context: { workspaceRoot: string } | undefined): string {
-  if (typeof context?.workspaceRoot === 'string') return context.workspaceRoot;
-  throw new Error(
-    'fromPackageJson(...).get() takes { workspaceRoot }. In a federation config, leave .get() ' +
-      'out; core calls it.'
   );
 }
 

@@ -70,7 +70,9 @@ export function dropExternalDeclarations(
         isKept(
           name,
           'sharedMappings',
-          () => `leave it out with fromTsConfig(...).skip(['${name}'])`
+          () =>
+            "leave it out of sharedMappings: skip its paths key, or exclude it in its package's " +
+            'secondaries'
         )
       )
     ),

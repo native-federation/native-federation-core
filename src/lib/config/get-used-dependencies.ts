@@ -5,9 +5,14 @@ import { type PackageJsonRepository } from '../domain/utils/package-json.contrac
 import { type FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { type ImportToPath, type PathToImport } from '../domain/utils/mapped-path.contract.js';
 import { type UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
-import { type ExposeEntry } from '../domain/config/federation-config.contract.js';
-import { isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
-import { keyPrecedence, mappingCollector } from './mapping-utils.js';
+import type {
+  ExposeEntry,
+  MappingPackageConfig,
+  SharedMappingsConfig,
+} from '../domain/config/federation-config.contract.js';
+import { isModuleFile, isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
+import { mappingCollector } from './mapping-utils.js';
+import { isExcluded, type MappingLookup, mappingEntryOf } from './select-mappings.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
@@ -30,6 +35,7 @@ type UsedDependenciesConfig = {
   name?: string;
   exposes?: Record<string, ExposeEntry>;
   sharedMappings: ImportToPath;
+  mappingPackages: SharedMappingsConfig['packages'];
   shared?: NormalizedSharedDependenciesConfig;
   platform?: 'browser' | 'node';
 };
@@ -51,7 +57,9 @@ export function getUsedDependenciesFactoryCore(
       ...resolveEntryPoints(deps.io, workspaceRoot, entryPoints),
     ];
 
-    const workspace = walkImports(deps.io, stopAtExternals(deps.navigator, externals), entryFiles, {
+    const mapped = mappedFiles(mappingEntryOf(config.mappingPackages), deps.io, workspaceRoot);
+    const navigator = stopAtExternals(resolvingMappings(deps.navigator, mapped), externals);
+    const workspace = walkImports(deps.io, navigator, entryFiles, {
       aliases: deps.navigator.aliases(),
     });
 
@@ -70,7 +78,7 @@ export function getUsedDependenciesFactoryCore(
         externals
       ),
       importers,
-      ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings),
+      ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, mapped),
     };
   };
 }
@@ -90,6 +98,47 @@ function stopAtExternals(
       navigator
         .imports(file, scope)
         .map(edge => (edge.file && isExternal(edge.specifier) ? { ...edge, file: null } : edge)),
+  };
+}
+
+interface MappedFile {
+  file: string;
+  key: string;
+}
+
+// A mapped specifier resolves to its entry's path, so the walk reads what the bundles build. One
+// its package excludes, or whose path names no module (a declaration included), is the
+// navigator's, as TypeScript falls back past a missing `paths` target. Memoised: the answer
+// depends on the specifier alone. See docs/architecture/shared-mappings.md.
+function mappedFiles(
+  lookup: MappingLookup<MappingPackageConfig>,
+  io: FileReaderPort,
+  workspaceRoot: string
+): (specifier: string) => MappedFile | null {
+  const known = new Map<string, MappedFile | null>();
+  const resolve = (specifier: string): MappedFile | null => {
+    const match = isBare(specifier) ? lookup(specifier) : undefined;
+    if (!match || isExcluded(specifier, match.package)) return null;
+    const file = resolveModuleFile(io, path.resolve(workspaceRoot, match.path));
+    return file && isModuleFile(file) ? { file, key: match.key } : null;
+  };
+  return specifier => {
+    if (!known.has(specifier)) known.set(specifier, resolve(specifier));
+    return known.get(specifier)!;
+  };
+}
+
+function resolvingMappings(
+  navigator: ModuleNavigator,
+  mapped: (specifier: string) => MappedFile | null
+): ModuleNavigator {
+  return {
+    ...navigator,
+    imports: (file, scope) =>
+      navigator.imports(file, scope).map(edge => {
+        const target = mapped(edge.specifier)?.file;
+        return target ? { ...edge, file: target } : edge;
+      }),
   };
 }
 
@@ -263,11 +312,11 @@ function byPath(mappings: ImportToPath): PathToImport {
 function resolveUsedMappings(
   workspace: WalkedImports,
   workspaceRoot: string,
-  selected: ImportToPath
+  selected: ImportToPath,
+  mapped: (specifier: string) => MappedFile | null
 ): Pick<UsedDependencies, 'internal' | 'internalKeys' | 'mappingImports'> {
   const sharedMappings = byPath(selected);
   const usedMappings = mappingCollector(Object.keys(selected));
-  const outranks = keyPrecedence(Object.keys(selected));
   const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
   const caseOnlyMisses = new Set<string>();
   const specifiersInMappings = new Map<string, string>();
@@ -286,8 +335,11 @@ function resolveUsedMappings(
 
     for (const { specifier, file, kind } of edges) {
       if (!file || kind !== 'value') continue;
-      const own = isBare(specifier) ? ownKey(specifier, file, selected, outranks) : null;
-      const match = own ? { specifier, key: own } : matchMappingKey(file, sharedMappings);
+      // By the specifier it resolved through, else by path: of two keys on one file, path alone
+      // picks one.
+      const own = mapped(specifier);
+      const match =
+        own?.file === file ? { specifier, key: own.key } : matchMappingKey(file, sharedMappings);
       if (match) {
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
         // imported by specifier is another entry point that must be published (core#135).
@@ -304,23 +356,6 @@ function resolveUsedMappings(
     internalKeys: usedMappings.keys,
     mappingImports: specifiersInMappings,
   };
-}
-
-// The key an import by specifier resolved through, by TypeScript's precedence, when it maps the
-// imported file under that specifier. Matching by path alone picks one of two keys on one file.
-function ownKey(
-  specifier: string,
-  file: string,
-  selected: ImportToPath,
-  outranks: (key: string, other: string) => boolean
-): string | null {
-  let best: string | undefined;
-  for (const key of Object.keys(selected)) {
-    if (!(key.includes('*') ? matchesName(specifier, key) : specifier === key)) continue;
-    if (best === undefined || outranks(key, best)) best = key;
-  }
-  if (best === undefined) return null;
-  return matchMapping(file, { [selected[best]!]: best }) === specifier ? best : null;
 }
 
 /**

@@ -27,9 +27,10 @@
 - When it cannot prove that, it declines, and the file stays inlined: duplication, never
   breakage. A decline is not an error; the resolver reports when the entry point does not carry
   the file, so the library author can export it.
-- A file shared under two specifiers rewrites to one: the one in a declared `.package()` (the
-  package's `declared` flag, whatever its name or number of entry points), else the first in
-  code-unit order. Every specifier still resolves inside the session.
+- One file has one specifier: normalize lets no two published specifiers share a file
+  ([Shared mappings](shared-mappings.md)), so the rewrite needs no tie-break.
+- It rewrites onto the file the `sharedMappings` object maps a specifier to, which is the file the
+  mapping bundle builds.
 
 ## Why
 
@@ -57,6 +58,8 @@ Recorded so they are not proposed again:
   workspace-wide change to how libraries are built and consumed.
 - Publishing the deep file itself: ruled out by the barrel rule in
   [Published imports](published-imports.md).
+- A tie-break between two specifiers on one file (the one in a declared `.package()`, else the
+  first in code-unit order): normalize throws for two specifiers on one file instead.
 - Adapters building the resolver themselves (`createMappingImportResolver` in `./internal`, from
   the `mappedPaths` setup received) and calling its `reset()` where a build starts: every adapter
   carried the wiring, and a missed reset answered from stale barrels without a word.
@@ -69,6 +72,10 @@ Recorded so they are not proposed again:
 - A "does not re-export" warning prints once per run, whichever bundle met the import first.
 - A resolver taken once from `fb.createMappingImportResolver()` and kept answers from stale
   barrels.
+- A hand-written path that differs from the bundler's tsconfig target: a deep import into the
+  tsconfig's file is declined and stays inlined.
+- An unshared tsconfig alias to a mapping's file reaches it under another name, which can evaluate
+  it twice.
 
 Enforced by: `src/lib/config/mapping-imports.spec.ts`, `src/lib/typescript/analysis.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
@@ -76,6 +83,6 @@ Enforced by: `src/lib/config/mapping-imports.spec.ts`, `src/lib/typescript/analy
 Issues: core#122, core#133, core#134, core#227
 History: core#124 resolver plus pre-compiled mappings (closed, split) → core#133 resolver that
 checks each binding → core#227 resolves symlinked directories → 5.0 core passes the resolver and
-owns its lifetime
+owns its lifetime → 5.0 one specifier per file, no tie-break
 Related: [Shared mappings](shared-mappings.md), [Published imports](published-imports.md),
 [Build adapter](build-adapter.md)

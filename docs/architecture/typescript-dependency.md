@@ -5,9 +5,10 @@
 ## Rules
 
 - `typescript` is a regular dependency with a wide range, `>=5.0.0 <7`.
-- Only the TypeScript provider in `src/lib/typescript` imports it, behind the opt-in
-  `./typescript` entry point, and only once an adapter calls one of its factories. Every other
-  entry point loads without it.
+- Only `src/lib/typescript` imports it: the providers behind the opt-in `./typescript` entry point,
+  once an adapter calls one of their factories, and `fromTsConfig` from `./config`, once normalize
+  awaits its `get()`. Every entry point loads without it, and calling `fromTsConfig(...)` in a
+  config loads nothing.
 - 5.0 is the lowest version that has the module resolution core relies on. TypeScript 7 ships
   without the JS API.
 - CI runs the typecheck and the suite a second time with the lowest version of the range
@@ -43,5 +44,5 @@ Enforced by: `.github/workflows/verify.yml`, `eslint.config.mts`, `src/entry-poi
 Issues: core#133, core#158, core#229
 History: core#133 runtime dependency at ~6.0.0 (peer range rejected) → core#158 range >=5.0.0 <7 →
 core#229 floor installed in CI, not aliased → 5.0 only the `./typescript` provider imports it
-(core#163)
+(core#163) → 5.0 `fromTsConfig(...).get()` loads it too
 Related: [Shared mappings](shared-mappings.md), [Public API](public-api.md)

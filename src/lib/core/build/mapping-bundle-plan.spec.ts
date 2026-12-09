@@ -1,27 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { planMappingBundles } from './mapping-bundle-plan.js';
-import type {
-  NormalizedFederationConfig,
-  NormalizedMappingConfig,
-} from '../../domain/config/federation-config.contract.js';
+import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
-import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
+import {
+  type FixturePackages,
+  mappingPackages,
+} from '../../config/__test-helpers__/mapping-packages.js';
 
-function mappingCfg(overrides: Partial<NormalizedMappingConfig> = {}): NormalizedMappingConfig {
+type MappingCfg = FixturePackages[string];
+
+function mappingCfg(overrides: MappingCfg = {}): MappingCfg {
   return { singleton: true, strictVersion: false, ...overrides };
 }
 
 function config(
   sharedMappings: ImportToPath,
-  sharedMappingsConfig: Record<string, NormalizedMappingConfig> = {},
-  chunks = true,
-  sharedMappingPackages?: Record<string, NormalizedMappingConfig>
+  packages: FixturePackages = {},
+  chunks = true
 ): NormalizedFederationConfig {
   return {
-    sharedMappings: mappingPackages(sharedMappings, {
-      sharedMappingsConfig,
-      sharedMappingPackages,
-    }),
+    sharedMappings: mappingPackages(sharedMappings, packages),
     chunks,
   } as NormalizedFederationConfig;
 }
@@ -62,8 +60,7 @@ describe('planMappingBundles', () => {
   });
 
   // A wildcard mapping is expanded before this runs, and each expansion is a package of its own.
-  // D36: 4.x bundled both under the npm-style name '@org/ui'; until a declared package takes
-  // `build`, 'package' bundles them apart, as 'separate' does.
+  // D36: 4.x bundled both under the npm-style name '@org/ui'.
   it.each(['package', 'separate'] as const)("bundles each expansion apart under '%s'", build => {
     const expanded = { '@org/ui/button': './libs/ui/button', '@org/ui/card': './libs/ui/card' };
     const plans = plan(config(expanded, { '@org/ui/*': mappingCfg({ build }) }));
@@ -74,31 +71,21 @@ describe('planMappingBundles', () => {
     ]);
   });
 
-  // A declaration says which entry points form one package; it selects no bundle, so declared
-  // packages are bundled like any other mapping without a build.
-  describe('declared packages', () => {
-    const declared = (
-      sharedMappings: ImportToPath,
-      prefixes: string[],
-      sharedMappingsConfig: Record<string, NormalizedMappingConfig> = {}
-    ): NormalizedFederationConfig =>
-      config(
-        sharedMappings,
-        sharedMappingsConfig,
-        true,
-        Object.fromEntries(prefixes.map(p => [p, mappingCfg()]))
-      );
+  // A package with several entries, as `.package()` or a hand-written object makes one.
+  describe('packages of several entries', () => {
+    const grouped = (sharedMappings: ImportToPath, packages: FixturePackages) =>
+      config(sharedMappings, packages);
 
-    // #213: Nx gives every entry point an exact key; the declaration joins them.
-    it('bundles single- and multi-entry packages together in the default bundle', () => {
-      const cfg = declared(
+    // #213: Nx gives every entry point an exact key; the package joins them.
+    it('bundles them with the other mappings when they set no build', () => {
+      const cfg = grouped(
         {
           '@org/lib': './libs/lib',
           '@org/lib/testing': './libs/lib/testing',
           '@shared/utils': './libs/utils',
           '@org/other': './libs/other',
         },
-        ['@org/lib', '@shared/utils']
+        { '@org/lib': mappingCfg(), '@shared/utils': mappingCfg() }
       );
 
       expect(plan(cfg)).toEqual([
@@ -115,26 +102,31 @@ describe('planMappingBundles', () => {
       ]);
     });
 
-    // The package's config outranks every pattern, so a build that would reach the mapping
-    // through a pattern does not apply to it.
-    it('ignores pattern builds for declared mappings and keeps them for the rest', () => {
-      const cfg = declared(
-        {
-          '@org/a': './libs/a',
-          '@org/ui/button': './libs/ui/button',
-          '@shared/forms': './libs/forms',
-          '@shared/forms/input': './libs/forms/input',
-        },
-        ['@shared/forms'],
-        { '@org/ui/*': mappingCfg({ build: 'package' }), '*': mappingCfg({ build: 'separate' }) }
+    // The helper refuses .package('@org'); a hand-written object may group a scope.
+    it("bundles a package's entries in one bundle under build: 'package'", () => {
+      const cfg = grouped(
+        { '@org/x': './libs/x', '@org/y': './libs/y' },
+        { '@org': mappingCfg({ build: 'package' }) }
       );
 
-      expect(
-        planMappingBundles(cfg).map(p => [p.bundleName, p.entries.map(e => e.specifier)])
-      ).toEqual([
-        ['mapping-org_a', ['@org/a']],
-        ['mapping-org_ui_button', ['@org/ui/button']],
-        ['mapping-bundle', ['@shared/forms', '@shared/forms/input']],
+      expect(plan(cfg)).toEqual([
+        {
+          bundleName: 'mapping-org',
+          chunks: true,
+          entries: { '@org/x': './libs/x', '@org/y': './libs/y' },
+        },
+      ]);
+    });
+
+    it("bundles each entry apart under build: 'separate'", () => {
+      const cfg = grouped(
+        { '@org/x': './libs/x', '@org/y': './libs/y' },
+        { '@org': mappingCfg({ build: 'separate' }) }
+      );
+
+      expect(planMappingBundles(cfg).map(p => p.bundleName)).toEqual([
+        'mapping-org_x',
+        'mapping-org_y',
       ]);
     });
   });
@@ -225,14 +217,16 @@ describe('planMappingBundles', () => {
       );
     });
 
-    // Declared packages share the default bundle, so their values have to agree as well.
-    it('rejects declared packages that disagree', () => {
-      const cfg = config({ '@org/a': './libs/a', '@org/b': './libs/b' }, {}, true, {
-        '@org/a': mappingCfg({ chunks: false }),
-        '@org/b': mappingCfg({ chunks: true }),
-      });
+    // Packages of several entries share the default bundle, so their values have to agree too.
+    it('rejects packages of several entries that disagree', () => {
+      const cfg = config(
+        { '@org/a/x': './libs/a/x', '@org/a/y': './libs/a/y', '@org/b/x': './libs/b/x' },
+        { '@org/a': mappingCfg({ chunks: false }), '@org/b': mappingCfg({ chunks: true }) }
+      );
 
-      expect(() => planMappingBundles(cfg)).toThrow(/'@org\/a' \(chunks: false\) and '@org\/b'/);
+      expect(() => planMappingBundles(cfg)).toThrow(
+        /'@org\/a\/x' \(chunks: false\) and '@org\/b\/x'/
+      );
     });
   });
 

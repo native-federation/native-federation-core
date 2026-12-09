@@ -19,8 +19,8 @@
 - **Built with raw esbuild** (`esbuild.config.mjs`) for JS, plus `tsc` for `.d.ts` declarations
 - Single package published from the repository root; managed with pnpm
 - Testing with Vitest, run in CI (`.github/workflows/verify.yml`)
-- `typescript` is a runtime dependency ranged `>=5.0.0 <7`, imported only by the TypeScript
-  provider in `src/lib/typescript`
+- `typescript` is a runtime dependency ranged `>=5.0.0 <7`, imported only in `src/lib/typescript`:
+  by the TypeScript providers, and by `fromTsConfig(...).get()`
   ([TypeScript dependency](docs/architecture/typescript-dependency.md))
 
 ## Repository Structure
@@ -59,13 +59,13 @@ write into `dist/` with `rootDir: src`, so JS and types land side by side.
 ### Package exports (via `package.json` exports)
 
 - `.` - Main build API: `federationBuilder`, `buildForFederation`, etc.
-- `./config` - Configuration utilities: `withNativeFederation`, `fromPackageJson`, `mappingsFromWorkspace`
+- `./config` - Configuration utilities: `withNativeFederation`, `fromPackageJson`, `fromTsConfig`
 - `./domain` - Type definitions and contracts (browser-safe)
 - `./internal` - Adapter-facing helpers (`matchesName`, the file watcher, `toDiskCase`); not
   for app configs, may change between minors
 - `./internal/browser` - The browser-safe subset of `./internal`
-- `./typescript` - The TypeScript providers adapters pass as `navigator` and `analysis`; the only
-  entry point that loads TypeScript
+- `./typescript` - The TypeScript providers adapters pass as `navigator` and `analysis`; besides
+  `fromTsConfig(...).get()`, the only code that loads TypeScript
 
 See [Public API](docs/architecture/public-api.md).
 
@@ -92,13 +92,16 @@ See [Public API](docs/architecture/public-api.md).
 - `src/lib/config/with-native-federation.ts` - Configuration normalization
 - `src/lib/config/from-package-json.ts` - the `fromPackageJson()` builder
 - `src/lib/config/resolve-shared.ts` - Reads `shared` in normalize
+- `src/lib/typescript/from-ts-config.ts` - the `fromTsConfig()` builder, exported from `./config`
+- `src/lib/config/resolve-mappings.ts` - Reads and checks `sharedMappings` in normalize
+- `src/lib/config/select-mappings.ts` - The mapping lookup, table and package grouping
 - `src/lib/config/package-secondaries.ts` - Lists a shared package's entry points by its `secondaries`
 - `src/lib/config/discovery/published-packages.ts` - What the walk publishes of each shared package
 - `src/lib/config/remove-unused-deps.ts` - `pruneMappings`, the mapping half of the 4.x prune
 - `src/lib/utils/package/` - Resolves a shared entry point to the file it bundles
 - `src/lib/domain/core/providers.contract.ts` - The navigator and analysis contracts
 - `src/lib/config/discovery/walk-imports.ts` - The walk over the navigator's imports
-- `src/lib/typescript/` - The TypeScript providers behind `./typescript`
+- `src/lib/typescript/` - The TypeScript providers behind `./typescript`, and `fromTsConfig`
 
 ## Architecture
 
@@ -136,7 +139,11 @@ the [Glossary](docs/glossary.md).
 ### `federation.config.mjs` Structure
 
 ```javascript
-import { withNativeFederation, fromPackageJson } from '@softarc/native-federation/config';
+import {
+  withNativeFederation,
+  fromPackageJson,
+  fromTsConfig,
+} from '@softarc/native-federation/config';
 
 export default withNativeFederation({
   name: 'mfe1', // Application name
@@ -152,7 +159,9 @@ export default withNativeFederation({
 
   externals: ['host-sdk'], // Left as a bare import but never published; something else provides it
 
-  sharedMappings: ['@my-org/*'], // Share monorepo libs matching a pattern (omit to share all)
+  // One mapping package per tsconfig paths key, but @my-org/ui's entries as one package; read when
+  // the build starts (omit to share no mapping)
+  sharedMappings: fromTsConfig('tsconfig.json').package('@my-org/ui'),
 
   chunks: true, // Enable code-splitting (default: true)
 
@@ -170,16 +179,18 @@ export default withNativeFederation({
   (a hand-written or placed key), `~` on the installed version, floored. Every key is looked up
   from the workspace root, and one that is not installed throws.
 - **`singleton`** / **`strictVersion`**: one instance of a dependency / throw on a version mismatch.
-- Config is per package: a shared package is one key, and its entry points take its config. Only
-  `.package()` groups mappings ([Shared packages](docs/architecture/shared-packages.md)).
+- Config is per package: a shared package is one key, and its entry points take its config. A
+  mapping package is one key of `sharedMappings.packages`, and its `entries` take its config
+  ([Shared packages](docs/architecture/shared-packages.md),
+  [Mapping packages](docs/architecture/mapping-packages.md)).
 - **`secondaries`**: `{ prune, glob, include, exclude }`, paths relative to the package (`'.'` is
-  the main entry). `prune: false` publishes every explicit `exports` entry of a package something
-  reaches; `glob` lists the files under its wildcard exports; `include` publishes a path nothing
-  reaches: an exact path is listed, a `*` in it lists nothing and only matches what is listed;
-  `exclude` always wins. A reached entry point is published unless excluded. A `.patch` merges it
-  deeply. Any other key, `includeSecondaries` in any shape and a subpath key throw, naming it. On a
-  `sharedMappings` entry `includeSecondaries` (`true` or `keepAll`) still exempts the mapping from
-  pruning.
+  the main entry); on a mapping package, full names. `prune: false` publishes every explicit
+  `exports` entry of a package something reaches; `glob` lists the files under its wildcard exports;
+  `include` publishes a path nothing reaches: an exact path is listed, a `*` in it lists nothing and
+  only matches what is listed; `exclude` always wins. A reached entry point is published unless
+  excluded. A `.patch` merges it deeply. Any other key, `includeSecondaries` in any shape and a
+  subpath key throw, naming it. On a mapping package, until it lists what it publishes, any
+  `include` keeps all its entries and `glob` expands its `*` entries.
 - **`chunks`** / **`build`**: code splitting is a property of a bundle. On a shared package
   `chunks` only applies together with a `build`; `build: 'pool'` builds the packages of one `pool`
   label in one bundle, so unshared code they share is split out once. A mapping gets its own
@@ -194,8 +205,15 @@ export default withNativeFederation({
   in it is literal. A name in `.only`, `.patch` or `.override` that matches no dependency of the
   files throws (`.skip` never). A call names whole packages: a subpath in it throws, naming
   `secondaries`. `.filter()` throws, naming `.only`.
-- **`mappingsFromWorkspace()`**: `.only(patterns)` narrows, and `.filter()` is the same method;
-  calls of both union. `.patch()` emits first-match-wins entries.
+- **`fromTsConfig(from, base?)`**: `from` names one tsconfig relative to the workspace root; its
+  `get({ workspaceRoot })`, which normalize calls, writes `{ packages }`, one package per `paths`
+  key with its first target as `entries`. Its calls read like `fromPackageJson`'s: names are
+  package keys, a `*` literal; `.only`, `.skip`, `.patch` in call order. A name inside a package
+  throws, naming a paths key of its own, the package and the `.patch` exclude; `.package()` of a
+  name a `*` key yields throws, naming a paths key of its own (`.package()` groups keys, it does
+  not carve a library out of a `*` key). A name no paths key yields throws as a typo (`.skip`
+  never).
+  `mappingsFromWorkspace()` and a `sharedMappings` array throw, naming it.
 - **`custom`**: `fromPackageJson('package.json').custom({ name: { entryPoint, version } })` shares
   one file with no package around it (`packageInfo` throws); `prune: false` publishes it unreached.
 - **`packageJson`**: on an `.override` or a hand-written key, places that package outside
@@ -213,11 +231,13 @@ export default withNativeFederation({
   it, such as an external `@x/*` with prefix `@x`; a broad wildcard (`@*`, `*`) is fine.
 - **`chunkNames.filePrefix`**: what every chunk's file name starts with, `<filePrefix><hash>`;
   letters, digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
-- **`sharedMappings`**: patterns over the tsconfig `paths` the build compiles with. A published
-  name fails the build only when it is not a barrel, has a `:`, or has an empty, `.` or `..`
-  segment; npm naming is not required.
-- **`mappingsFromWorkspace().package(prefix, cfg?)`**: declares a mapping package (one config, one
-  version).
+- **`sharedMappings`**: `{ packages }`, each value a config plus `entries` (specifier or one-`*`
+  pattern -> path relative to the workspace root); it can be written by hand and needs no
+  tsconfig. The walk resolves mapped specifiers from it. Two published specifiers on one file
+  throw. A published name fails the build only when it is not a barrel, has a `:`, or has an
+  empty, `.` or `..` segment; npm naming is not required.
+- **`fromTsConfig(...).package(name, cfg?)`**: moves every entry at or under `name` into one
+  mapping package (one config, one version), from the base in call order; it may set `build`.
 
 ## Writing an adapter
 

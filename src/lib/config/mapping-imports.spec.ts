@@ -53,62 +53,16 @@ describe('createMappingImportResolverCore', () => {
     expect(resolve(f('libs/ui/src/badge.component'), APP)).toBe('@myorg/ui');
   });
 
-  // One file, two specifiers: the rewrite picks one, by the tie-break in mapping-imports.md.
-  describe('a file shared under two specifiers', () => {
-    const BARREL = f('libs/ui/src/index.ts');
-    const resolveWith = (sharedMappings: ReturnType<typeof mappingPackages>) => {
-      const io = lib(`export * from './ui.module'; export * from './badge.component';`);
-      const { navigator, analysis } = typescriptInstances(io);
-      return resolverOn(sharedMappings, io, navigator, analysis);
-    };
+  // Limit (mapping-imports.md): the resolver rewrites onto the object's file only. A hand-written
+  // path that differs from the bundler's tsconfig target leaves an import of that target bundled.
+  it("rewrites onto the object's file and declines the tsconfig target beside it", () => {
+    const io = lib(`export * from './ui.module'; export * from './badge.component';`)
+      .setFile(f('libs/legacy-ui/index.ts'), `export * from './badge.component';`)
+      .setFile(f('libs/legacy-ui/badge.component.ts'), `export class BadgeComponent {}`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
 
-    const PKG = { singleton: true, strictVersion: true };
-    const bothOrders = ([a, b]: [string, string]): Array<[string, string[]]> => [
-      ['as listed', [a, b]],
-      ['reversed', [b, a]],
-    ];
-    const onBarrel = (specifiers: readonly string[], packages?: Record<string, typeof PKG>) =>
-      mappingPackages(Object.fromEntries(specifiers.map(s => [s, BARREL])), {
-        sharedMappingPackages: packages,
-      });
-    const rewrite = (sharedMappings: ReturnType<typeof mappingPackages>) =>
-      resolveWith(sharedMappings)(f('libs/ui/src/badge.component'), APP);
-
-    // Declared by a .package() its specifier sits under.
-    it.each(bothOrders(['@a/ui', '@zed/ui/core']))(
-      'rewrites to the specifier in a declared package (%s)',
-      (_, specifiers) => {
-        expect(rewrite(onBarrel(specifiers, { '@zed/ui': PKG }))).toBe('@zed/ui/core');
-      }
-    );
-
-    // Declared by a .package() named as the specifier, with more entry points.
-    it.each(bothOrders(['@a/ui', '@org/ui']))(
-      'rewrites to a package named as its specifier that has more entry points (%s)',
-      (_, specifiers) => {
-        const sharedMappings = mappingPackages(
-          { ...Object.fromEntries(specifiers.map(s => [s, BARREL])), '@org/ui/x': f('libs/x.ts') },
-          { sharedMappingPackages: { '@org/ui': PKG } }
-        );
-        expect(rewrite(sharedMappings)).toBe('@org/ui');
-      }
-    );
-
-    // Declared by its .package() alone: named as its specifier, one entry point left after pruning.
-    it.each(bothOrders(['@alpha/ui', '@zeta/lib']))(
-      'rewrites to a declared package of one entry named as its specifier (%s)',
-      (_, specifiers) => {
-        expect(rewrite(onBarrel(specifiers, { '@zeta/lib': PKG }))).toBe('@zeta/lib');
-      }
-    );
-
-    // Not insertion order and not locale order: locale order would pick '@myorg/ui'.
-    it.each(bothOrders(['@myorg/ui', '@Zed/ui']))(
-      'rewrites to the first in code-unit order without one (%s)',
-      (_, specifiers) => {
-        expect(rewrite(onBarrel(specifiers))).toBe('@Zed/ui');
-      }
-    );
+    expect(resolve(f('libs/ui/src/index'), APP)).toBe('@myorg/ui');
+    expect(resolve(f('libs/legacy-ui/badge.component'), APP)).toBeNull();
   });
 
   // A provider may cache for the lifetime of one scope (R3), so each resolver generation gets its

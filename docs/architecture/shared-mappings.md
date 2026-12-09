@@ -4,68 +4,87 @@
 
 ## Rules
 
-- A mapping is a monorepo library shared through tsconfig `paths`. Libraries from `node_modules`
-  go through `shared`, not through mappings.
-- Mappings come from the `paths` of the alias file core picks ([Workspace root](workspace-root.md)
-  says which), read by the navigator the adapter passes. The `./typescript` navigator reads it
-  with TypeScript's own API, so `extends` and `baseUrl` mean exactly what they mean to the
-  compiler.
-- `withNativeFederation` only records the selection; the `paths` are read and matched while the
-  options are normalized. `./config` therefore loads no TypeScript.
-- A `paths` target may be a file, a folder (its index file is the entry point) or a file without
-  its extension, which is resolved the way a module import is; a folder is never narrowed to its
-  index file.
-- `sharedMappings` selects from those keys by pattern, optionally with per-mapping settings;
-  leaving it out shares every key, and an empty list shares none.
+- A mapping is a monorepo library shared by specifier. Libraries from `node_modules` go through
+  `shared`, not through mappings.
+- `sharedMappings` is `{ packages }`, each package listing its `entries`: specifier (or a pattern
+  with one `*`) -> path relative to the workspace root ([Mapping packages](mapping-packages.md)).
+  It can be written by hand and needs no tsconfig. Leaving it out shares no mapping, with one info
+  line; an array, the 4.x form, throws naming `fromTsConfig`.
+- `fromTsConfig('tsconfig.json', base)` writes it from a tsconfig's `paths`, read with
+  TypeScript's own API in the `get({ workspaceRoot })` normalize calls, so `extends` and `baseUrl`
+  mean what they mean to the compiler. `withNativeFederation` keeps the builder, so a config
+  reads no file and `./config` loads no TypeScript while it evaluates.
+- The walk resolves a mapped specifier from the object: the lookup's entry path, resolved the way a
+  module import is (a file, a file without its extension, or a folder's index file). The navigator
+  resolves everything else: relative imports, installed packages and unshared aliases. A
+  specifier its package excludes, or whose path names nothing, is the navigator's too, so it is
+  bundled into its importer from the file the bundler's tsconfig gives.
+- In the mapping table a folder path stays a folder, so everything under it counts as part of the
+  mapping.
 - A mapping an external matches, its key or an entry point a wildcard expands to, is dropped
   with a warning and never published: externals win ([Externals](externals.md)).
 - A mapping is pruned like a shared package: one that nothing in the build reaches, directly or
-  through another mapping, is not published, unless the config keeps it. Only value imports reach
+  through another mapping, is not published, unless its package keeps it. Only value imports reach
   a mapping; one reached only by type imports is pruned
   ([Shared packages](shared-packages.md)), and a type-only deep import inside a mapping does not
   warn.
-- Each selected key is an entry of its own. Normalize resolves every entry's package once, after
-  pruning and wildcard expansion, so an expanded entry resolves by its own name, and holds the
-  mappings by package: one config per package, with its entries as specifier -> file
-  ([Mapping packages](mapping-packages.md)).
-- Two keys on one target are two entries, and both are published. When they sit in different
-  packages, normalize warns once per file: a remote that imports both evaluates the file twice.
-  Targets are compared as normalize holds them, so a folder and its index file are two files.
-  Two specifiers of one package on one file stay quiet, but with `chunks: false` each inlines the
-  file, so a remote that imports both evaluates it twice ([Chunks](chunks.md), Limits).
-- One specifier that two keys produce publishes the file TypeScript resolves it to: an exact key
-  beats every wildcard, then the longest prefix before `*` wins, then the key listed first. This
-  holds for wildcard expansion, kept mappings and the reachability walk alike.
-- A pattern that selects nothing, or a tsconfig without the expected `paths`, is reported rather
-  than publishing no mappings silently.
-- Without a tsconfig there are no mappings; a `sharedMappings` pattern is then reported as
-  selecting nothing.
+- One file, one specifier: two published specifiers that map to one file fail the build, naming
+  both and the file, also inside one package. TypeScript treats one file as one module, and a
+  remote that imports both would evaluate it twice.
+- One specifier that two entries produce publishes the file TypeScript resolves it to: an exact
+  key beats every wildcard, then the longest prefix before `*` wins, then the key listed first.
+  This holds for wildcard expansion, kept mappings and the reachability walk alike.
 
 ## Why
 
 - Monorepo libraries are not installed packages, so there is no `package.json` dependency to
-  share. If core reads `paths` from a different file, or interprets them differently than the
-  compiler does, the build still succeeds but a library is bundled into the app as well as
-  shared, and runs twice at runtime.
+  share. If the walk resolves a mapping to one file and the bundle builds another, the build
+  still succeeds but a library is bundled into the app as well as shared, and runs twice at
+  runtime. Resolving mapped specifiers from the object makes the walk and the bundles read one
+  source.
+
+## Rejected
+
+- Selecting the alias file's `paths` keys by pattern (4.x `sharedMappings: ['@org/*']`), absent
+  sharing every key: what a remote published changed with any edit to the build's tsconfig, and
+  a pattern that matched nothing only warned.
+- Checking the object against a tsconfig (the alias-key check planned in core#149): the object
+  is the source, and a key nothing imports does nothing.
+- Merging the object into the navigator's aliases: TypeScript's precedence would let a longer
+  unshared tsconfig key win over an object entry.
 
 ## Limits
 
-- Changing the `paths` of the build's tsconfig changes what a remote publishes.
-- Of several targets, core reads the first; TypeScript falls back to the next when the first does
-  not resolve. Put the target to publish first. A specifier that exists only under a later target
-  is not shared and is bundled into the app. Pinned in `mapped-paths.spec.ts`.
+- A hand-written path that differs from the adapter's tsconfig target makes core publish the
+  object's file, while an unshared import of the tsconfig's file is bundled.
+- An unshared alias to a mapping's file still counts the file as that mapping, so it can be
+  evaluated twice ([Mapping imports](mapping-imports.md)).
+- The one-file check compares paths as normalize holds them, so a folder and its index file are
+  two files: with `ignoreUnusedDeps: false`, a key on `libs/ui` and another on `libs/ui/index.ts`
+  both publish. The walk resolves a folder to its index, so with pruning on they throw.
+- A reached specifier whose path names nothing is not shared; the navigator resolves it and it is
+  bundled.
+- A path spelled `.js` over a `.ts` file names nothing to core, which does not read `.js` as
+  `.ts` the way TypeScript does; write the path as the file is named.
+- Of several tsconfig targets, `fromTsConfig` writes the first; TypeScript falls back to the next
+  when the first does not resolve. Put the target to publish first.
 
-Enforced by: `src/lib/config/project-paths.spec.ts`, `src/lib/config/mapped-paths.spec.ts`,
-`src/lib/config/declared-mappings.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
-`src/lib/config/mapping-utils.spec.ts`, `src/lib/config/validate-mappings.spec.ts`,
-`src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/expand-mappings.spec.ts`,
-`src/lib/config/remove-unused-deps.spec.ts`, `src/lib/core/characterisation.spec.ts` (D37, D39, D40, D41),
+Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
+`src/lib/config/resolve-mappings.spec.ts`, `src/lib/config/select-mappings.spec.ts`,
+`src/lib/config/project-paths.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
+`src/lib/config/validate-mappings.spec.ts`, `src/lib/config/get-used-dependencies.spec.ts`,
+`src/lib/config/expand-mappings.spec.ts`, `src/lib/config/remove-unused-deps.spec.ts`,
+`src/lib/core/characterisation.spec.ts` (D3, D37, D39, D40, D41),
 `src/lib/typescript/tsconfig.spec.ts`, `src/entry-points.spec.ts`
 Issues: core#102, core#135, core#149, core#163
 History: two keys on one target, the later key wins and the earlier is never shared → 5.0 both
-are published, with a warning when they sit in different packages (D37). One specifier from two
-keys, the later key wins → 5.0 the file TypeScript resolves it to (D40). A mapping an external
-also matches is published → 5.0 externals win, the mapping is dropped with a warning
+are published, with a warning when they sit in different packages → 5.0 two specifiers on one
+file fail the build (D37). One specifier from two keys, the later key wins → 5.0 the file
+TypeScript resolves it to (D40). A mapping an external also matches is published → 5.0 externals
+win, the mapping is dropped with a warning. `sharedMappings` selected the alias file's keys by
+pattern, absent sharing every key and unmatched patterns warning → 5.0 `{ packages }` with
+explicit `entries`, absent sharing none (D3), no check against a tsconfig; the walk resolves
+mapped specifiers from it
 Related: [Workspace root](workspace-root.md), [Shared packages](shared-packages.md),
 [Published imports](published-imports.md), [Mapping packages](mapping-packages.md),
 [Mapping imports](mapping-imports.md), [TypeScript dependency](typescript-dependency.md)

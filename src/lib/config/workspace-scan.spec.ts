@@ -41,7 +41,12 @@ describe('workspace scan on a real disk', () => {
       root,
       entries,
       []
-    )({ sharedMappings });
+    )({
+      sharedMappings,
+      mappingPackages: Object.fromEntries(
+        Object.entries(sharedMappings).map(([key, file]) => [key, { entries: { [key]: file } }])
+      ),
+    });
 
   // Installed (pkg-a) and missing (missing-pkg) packages both count.
   it('D32: collects packages from static and dynamic imports, and from require()', () => {

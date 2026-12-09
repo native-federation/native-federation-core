@@ -54,7 +54,7 @@ export const INTENDED_DIFFS = {
     rows: ['C4'],
   },
   D14: {
-    was: 'mapping config: first matching pattern wins (mapping-utils.ts resolveMappingConfig); npm-style name is the package',
+    was: 'mapping config: the first matching pattern wins, so of two `.patch` calls of one name the first applies (mapping-utils.ts resolveMappingConfig); the longest declared `.package` prefix is the package whatever the call order, and its config outranks every pattern (mapping-utils.ts declaredPackageOf)',
   },
   D15: {
     was: "an exact `requiredVersion: '17.3.5'` is the required range as written; the record `version` is the installed one",
@@ -114,6 +114,9 @@ export const INTENDED_DIFFS = {
   D33: {
     was: "an asset specifier in a package file (`import 'pkg/x.css'`) marks a package shared with includeSecondaries: { keepAll: true } used (get-external-imports.ts getExternalImportsCore, remove-unused-deps.ts removeUnusedDeps)",
   },
+  D34: {
+    was: "mapping selection matched tsconfig keys by pattern: `.only(['@org/*'])` selected the exact keys under it, a name a `*` key yields (`.only(['@org/ui/table'])` over `'@org/ui/*'`) selected nothing with a warning, and a name inside a declared `.package` was accepted (mapping-utils.ts mappingsFromWorkspace, mapped-paths.ts mapAliases)",
+  },
   D36: {
     was: "`build: 'package'` bundled an ungrouped mapping under the npm-style name its specifier implies, so `@org/ui/a` and `@org/ui/b` shared one bundle (mapping-bundle-plan.ts bundleNameFor)",
   },
@@ -140,10 +143,10 @@ export const INTENDED_DIFFS = {
     was: "a declared package's version and entry were read from the adapter's `packageJson` folder, while the walk opened the install the workspace root sees (bundle-shared.ts, get-used-dependencies.ts findInstalledPackage); each package now has one package.json, resolved in normalize",
   },
   D44: {
-    was: 'two `.only` calls union (share-utils.ts shareAllCore, the `filter` list)',
+    was: 'two `.only` calls union (share-utils.ts shareAllCore, the `filter` list; mapping-utils.ts mappingsFromWorkspace, the selection)',
   },
   D45: {
-    was: 'a `.patch` name that matches no dependency warns and an unknown `.only` name is silent (share-utils.ts applyPatches, shareAllCore)',
+    was: 'a `.patch` name that matches no dependency warns and an unknown `.only` name is silent (share-utils.ts applyPatches, shareAllCore); an unknown mapping `.only` name and a mapping `.package` covering no paths key warned (validate-mappings.ts warnUnmatchedMappingPatterns, warnUnmatchedMappingPackages)',
   },
   D46: {
     was: 'a top-level `skip` drops matching shared keys and mappings (resolve-shared.ts normalizeShared, mapping-utils.ts withoutSkippedMappings); the not-exported hint said to skip the entry point (package-info.ts getPackageInfo)',

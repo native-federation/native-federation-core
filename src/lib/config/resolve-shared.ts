@@ -13,7 +13,12 @@ import type { DeclaredFederationConfig } from '../domain/config/federation-confi
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { quotedList as listed } from '../utils/format-list.js';
 import { packageJsonResolver, sharePackages } from './share-utils.js';
-import { assertWholePackages, PACKAGE_DEFAULTS, withPackageDefaults } from './select-packages.js';
+import {
+  assertWholePackages,
+  PACKAGE_DEFAULTS,
+  readBuilder,
+  withPackageDefaults,
+} from './select-packages.js';
 import { removedInV5 } from './migration-guide.js';
 import { customEntries } from './custom-dependencies.js';
 import { dropExternalPackages } from './drop-external-declarations.js';
@@ -29,23 +34,16 @@ interface ResolveSharedDeps {
   repo: PackageJsonRepository;
 }
 
-// What normalize reads: a builder's get() result, else `shared` as written. Anything with a `get`
-// function is taken for a builder, a Map too; the shape check sees the rest.
-export async function readShared(
+export const readShared = (
   shared: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig> | undefined,
   context: { workspaceRoot: string }
-): Promise<SharedDependenciesConfig | undefined> {
-  const builder = shared as Partial<ConfigBuilder<SharedDependenciesConfig>> | undefined;
-  if (typeof builder?.get !== 'function') return shared as SharedDependenciesConfig | undefined;
-  const value = await builder.get(context);
-  if (value === undefined || value === null) {
-    throw new Error(
-      `'shared' has a get() that resolved to ${value}; 'shared' takes { packages, custom } or a ` +
-        "builder such as fromPackageJson('package.json')."
-    );
-  }
-  return value;
-}
+): Promise<SharedDependenciesConfig | undefined> =>
+  readBuilder(
+    shared,
+    context,
+    'shared',
+    "{ packages, custom } or a builder such as fromPackageJson('package.json')"
+  );
 
 // `shared` as the builder's get() resolved it.
 type SharedFields = Pick<DeclaredFederationConfig, 'chunks' | 'platform'> & {
@@ -144,7 +142,7 @@ function listEntryPoints(
 
 const SHARED_KEYS = new Set(['packages', 'custom']);
 
-const kindOf = (value: unknown): string =>
+export const kindOf = (value: unknown): string =>
   Array.isArray(value)
     ? 'an array'
     : value === null || value === undefined
@@ -226,7 +224,7 @@ function assertNoPackageInfo(configs: object[]): void {
   }
 }
 
-function assertNoIncludeSecondaries(configs: object[]): void {
+export function assertNoIncludeSecondaries(configs: object[]): void {
   if (!configs.some(cfg => Object.hasOwn(cfg, 'includeSecondaries'))) return;
   throw removedInV5(
     'includeSecondaries',

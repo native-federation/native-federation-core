@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 
-// Only ./typescript loads TypeScript, and only when an adapter calls its factories. The federation
-// config imports ./config while it evaluates; tsconfig `paths` are read later, by the navigator.
+// TypeScript loads only when an adapter calls a ./typescript factory, or when normalize awaits
+// fromTsConfig(...).get(). The federation config imports ./config while it evaluates.
 const loaded = vi.hoisted(() => ({ typescript: false }));
 vi.mock('typescript', () => {
   loaded.typescript = true;
@@ -20,11 +20,25 @@ it.each([
   expect(loaded.typescript).toBe(false);
 });
 
+it('calls fromTsConfig() without TypeScript', async () => {
+  const { fromTsConfig } = await import('./config.js');
+  fromTsConfig('tsconfig.json', { singleton: true }).only(['@org/ui']).package('@org/ui');
+  expect(loaded.typescript).toBe(false);
+});
+
 // Guards the mock itself: loading TypeScript trips it here, as it would in the rows above.
 it('loads TypeScript once an adapter calls a ./typescript factory', async () => {
   const { typescriptNavigator } = await import('./typescript.js');
   await expect(
     typescriptNavigator({ workspaceRoot: '/', aliasSource: null, tsConfig: null })
   ).rejects.toThrow();
+  expect(loaded.typescript).toBe(true);
+});
+
+// The guard row above loaded it, so the flag is reset first.
+it('loads TypeScript once normalize awaits fromTsConfig(...).get()', async () => {
+  loaded.typescript = false;
+  const { fromTsConfig } = await import('./config.js');
+  await expect(fromTsConfig('tsconfig.json').get({ workspaceRoot: '/' })).rejects.toThrow();
   expect(loaded.typescript).toBe(true);
 });

@@ -1,18 +1,26 @@
 import path from 'path';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
-import type { ResolvedMappingPackages } from '../domain/config/federation-config.contract.js';
-import type { UnversionedMappingPackage } from './mapping-utils.js';
+import type {
+  NormalizedMappingPackage,
+  NormalizedSharedMappingsConfig,
+} from '../domain/config/federation-config.contract.js';
 import { packageSources } from './package-config.js';
 import { logger } from '../utils/logger.js';
 import { toPosix } from '../utils/path-patterns.js';
+
+export type UnversionedMappingPackage = Omit<NormalizedMappingPackage, 'version'> & {
+  version?: string;
+};
 
 // Once per normalize, so every entry of a package publishes one version and a record only reads it.
 export function versionMappingPackages(
   io: FileReaderPort,
   packages: Record<string, UnversionedMappingPackage>,
-  workspaceRoot: string
-): ResolvedMappingPackages {
-  const versioned: ResolvedMappingPackages = {};
+  workspaceRoot: string,
+  // The name a `.patch` takes, which for a match of a `*` key is that key.
+  patchName: (name: string) => string
+): NormalizedSharedMappingsConfig {
+  const versioned: NormalizedSharedMappingsConfig = {};
   const versionless: Array<[name: string, folder: string]> = [];
   for (const [name, pkg] of Object.entries(packages)) {
     const file = sourceFile(name, pkg);
@@ -20,7 +28,7 @@ export function versionMappingPackages(
     if (!version) versionless.push([name, relativeFolder(file, workspaceRoot)]);
     versioned[name] = { ...pkg, version };
   }
-  if (versionless.length > 0) throw versionlessError(versionless);
+  if (versionless.length > 0) throw versionlessError(versionless, patchName(versionless[0]![0]));
   return versioned;
 }
 
@@ -39,13 +47,16 @@ function relativeFolder(file: string, workspaceRoot: string): string {
   return toPosix(path.relative(workspaceRoot, path.dirname(path.resolve(file)))) || '.';
 }
 
-function versionlessError(versionless: Array<[name: string, folder: string]>): Error {
+function versionlessError(
+  versionless: Array<[name: string, folder: string]>,
+  patchName: string
+): Error {
   const lines = versionless.map(([name, folder]) => `- '${name}', read from ${folder}`);
   return new Error(
     'These shared mapping packages have no version: no package.json from their library up to ' +
       `the workspace root sets one.\n${lines.join('\n')}\nAdd a version to the workspace root ` +
       "package.json, which covers all of them, or to each library's, or set one with " +
-      `.patch(['${versionless[0]![0]}'], { version }).`
+      `.patch(['${patchName}'], { version }), written after any .package() that groups it.`
   );
 }
 

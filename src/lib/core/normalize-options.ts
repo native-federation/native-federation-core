@@ -1,6 +1,7 @@
 import type {
   DeclaredFederationConfig,
   NormalizedFederationConfig,
+  SharedMappingsConfig,
   UnresolvedFederationConfig,
 } from '../domain/config/federation-config.contract.js';
 import type {
@@ -14,10 +15,17 @@ import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { pruneMappings } from '../config/remove-unused-deps.js';
 import { publishedPackages } from '../config/discovery/published-packages.js';
-import { resolveMappingPackages } from '../config/mapping-utils.js';
 import { versionMappingPackages } from '../config/mapping-version.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
-import { assertMappingNames, warnSharedEntryPoints } from '../config/validate-mappings.js';
+import { assertMappingNames } from '../config/validate-mappings.js';
+import {
+  assertOneSpecifierPerFile,
+  groupMappingPackages,
+  isExcluded,
+  mappingEntryOf,
+  mappingTable,
+} from '../config/select-mappings.js';
+import { readMappings, mappingPackagesOf } from '../config/resolve-mappings.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
@@ -32,7 +40,6 @@ import { toDiskCaseCore } from '../utils/disk-case.js';
 import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-names.js';
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
-import { resolveSharedMappingsCore } from '../config/mapped-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
 import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
@@ -89,7 +96,7 @@ export async function normalizeFederationOptionsCore(
   // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
   const externals = [...new Set([...declared.externals, ...(adapter?.externals ?? [])])];
   const shared = resolveSharedConfig(deps, declared, paths.workspaceRoot, externals);
-  const selected = await selectMappings(deps.io, declared, shared, providers);
+  const selected = selectMappings(deps.io, declared, shared, paths.workspaceRoot);
   const normalizedOptions = createNormalizedOptions(deps.io, options, paths, selected, cacheFolder);
 
   const config = await pruneToReached(
@@ -158,8 +165,9 @@ async function loadDeclaredConfig(
 }
 
 // The declared config with the value each builder's get() resolves to.
-type ReadFederationConfig = Omit<DeclaredFederationConfig, 'shared'> & {
+type ReadFederationConfig = Omit<DeclaredFederationConfig, 'shared' | 'sharedMappings'> & {
   shared?: SharedDependenciesConfig;
+  sharedMappings?: SharedMappingsConfig;
 };
 
 // A new object: the loaded config is the config module's cached default export, and get() reads
@@ -168,7 +176,11 @@ async function fromBuilders(
   declared: DeclaredFederationConfig,
   context: { workspaceRoot: string }
 ): Promise<ReadFederationConfig> {
-  return { ...declared, shared: await readShared(declared.shared, context) };
+  return {
+    ...declared,
+    shared: await readShared(declared.shared, context),
+    sharedMappings: await readMappings(declared.sharedMappings, context),
+  };
 }
 
 interface ProviderOpener {
@@ -198,22 +210,20 @@ function createProviderOpener(
   };
 }
 
-async function selectMappings(
-  io: FileReaderPort & GlobPort,
+function selectMappings(
+  io: FileReaderPort,
   declared: ReadFederationConfig,
   shared: NormalizedSharedDependenciesConfig,
-  { context: { aliasSource }, openNavigator }: ProviderOpener
-): Promise<UnresolvedFederationConfig> {
-  const aliases =
-    aliasSource && declared.sharedMappings.patterns?.length !== 0
-      ? (await openNavigator(`Reading the tsconfig paths of ${aliasSource}`)).aliases()
-      : {};
+  workspaceRoot: string
+): UnresolvedFederationConfig {
+  const mappingPackages = mappingPackagesOf(declared.sharedMappings);
   // A new object: the loaded config is the config module's cached default export.
-  const { $version: _version, shared: _declared, ...fields } = declared;
+  const { $version: _version, shared: _declared, sharedMappings: _mappings, ...fields } = declared;
   return {
     ...fields,
     shared,
-    sharedMappings: resolveSharedMappingsCore(io, declared, aliases, aliasSource),
+    sharedMappings: mappingTable(io, mappingPackages, workspaceRoot),
+    mappingPackages,
   };
 }
 
@@ -284,7 +294,7 @@ async function pruneToReached(
     );
     logger.info('Removed unused dependencies.');
     logger.debug(
-      'Keep everything with "ignoreUnusedDeps: false" (wildcard (*) mappings then need globbing enabled separately with "includeSecondaries: {resolveGlob: true}" to be resolved), or one mapping with "includeSecondaries: {keepAll: true}".'
+      'Keep everything with "ignoreUnusedDeps: false" (a * mapping then needs "secondaries: { glob: true }" to be expanded), or one mapping package with "secondaries: { include: [...] }".'
     );
   } else {
     config.sharedMappings = expandOrDropWildcards(config, {
@@ -296,9 +306,10 @@ async function pruneToReached(
   return withoutExternals(config);
 }
 
+// The mapping import resolver needs both, also when no walk opened the navigator.
 async function attachProviders(
   options: NFAdapterOptions,
-  { context, openedNavigator }: ProviderOpener,
+  { context, openNavigator, openedNavigator }: ProviderOpener,
   federationCache: FederationCache,
   config: UnresolvedFederationConfig
 ): Promise<void> {
@@ -308,6 +319,7 @@ async function attachProviders(
       'analysis',
       'Publishing a shared mapping'
     )(context);
+    await openNavigator('Publishing a shared mapping');
   }
   const navigator = openedNavigator();
   if (navigator) federationCache.navigator = await navigator;
@@ -318,25 +330,28 @@ function finishMappings(
   config: UnresolvedFederationConfig,
   workspaceRoot: string
 ): NormalizedFederationConfig {
+  const { mappingPackages, ...unresolved } = config;
+  const lookup = mappingEntryOf(mappingPackages);
+  // Until each package lists what it publishes, `exclude` is read here.
+  const published = Object.fromEntries(
+    Object.entries(config.sharedMappings).filter(
+      ([specifier]) => !isExcluded(specifier, lookup(specifier)!.package)
+    )
+  );
   // Whatever survived either branch is what remoteEntry.json will advertise.
-  assertMappingNames(Object.keys(config.sharedMappings));
+  assertMappingNames(Object.keys(published));
+  assertOneSpecifierPerFile(published, workspaceRoot);
 
-  // By name: a spread gets no excess-property check, and the normalized config is hashed.
-  const {
-    sharedMappingsConfig: _configs,
-    sharedMappingPackages: _packages,
-    ...unresolved
-  } = config;
-  const resolved: NormalizedFederationConfig = {
+  const packages = groupMappingPackages(published, lookup);
+  return {
     ...unresolved,
     sharedMappings: versionMappingPackages(
       io,
-      resolveMappingPackages(config.sharedMappings, config),
-      workspaceRoot
+      packages,
+      workspaceRoot,
+      name => lookup(Object.keys(packages[name]!.entryPoints)[0]!)!.packageKey
     ),
   };
-  warnSharedEntryPoints(resolved.sharedMappings, workspaceRoot);
-  return resolved;
 }
 
 // Core deletes `<cacheRoot>/<name>` when its version changes; at or above the workspace root that

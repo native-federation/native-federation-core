@@ -85,7 +85,7 @@ describe('dropExternalDeclarations', () => {
 
     expect(result.sharedMappings).toEqual({ '@other/ui': '/ws/libs/other/index.ts' });
     expect(warn).toHaveBeenCalledWith(
-      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. To silence this, leave it out with fromTsConfig(...).skip(['@org/auth'])."
+      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. To silence this, leave it out of sharedMappings: skip its paths key, or exclude it in its package's secondaries."
     );
   });
 

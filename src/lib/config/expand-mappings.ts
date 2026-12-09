@@ -2,7 +2,8 @@ import * as path from 'path';
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { GlobPort } from '../domain/utils/io-port.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
-import { type MappingCollector, mappingCollector, resolveMappingConfig } from './mapping-utils.js';
+import { type MappingCollector, mappingCollector } from './mapping-utils.js';
+import { packageOfEntry } from './select-mappings.js';
 import { isModuleFile, matchMapping } from './match-mapping.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { parseWildcard, toGlobPattern, toPosix } from '../utils/path-patterns.js';
@@ -103,13 +104,14 @@ export function expandWildcardMapping(
 
 /**
  * The `ignoreUnusedDeps: false` path: nothing is pruned, but wildcard mappings still have to
- * become real entry points, and only `resolveGlob` can do that here.
+ * become real entry points, and only `secondaries.glob` can do that here.
  */
 export function expandOrDropWildcards(
   config: UnresolvedFederationConfig,
   ctx: MappingExpansionContext
 ): ImportToPath {
   const result = mappingCollector(Object.keys(config.sharedMappings));
+  const packageOf = packageOfEntry(config.mappingPackages);
   const dropped: string[] = [];
 
   for (const [mappedImport, mappedPath] of Object.entries(config.sharedMappings)) {
@@ -118,8 +120,7 @@ export function expandOrDropWildcards(
       continue;
     }
 
-    const mappingConfig = resolveMappingConfig(mappedImport, config);
-    if (mappingConfig.resolveGlob) {
+    if (packageOf(mappedImport).secondaries?.glob) {
       addExpansion(result, mappedPath, mappedImport, ctx);
       continue;
     }
@@ -129,7 +130,7 @@ export function expandOrDropWildcards(
 
   if (dropped.length > 0) {
     logger.warn(
-      `Sharing mapped paths with wildcards (*) needs either the ignoreUnusedDeps feature or 'includeSecondaries: { resolveGlob: true }'. Dropped: ${dropped.join(', ')}.`
+      `Sharing mapped paths with wildcards (*) needs either the ignoreUnusedDeps feature or 'secondaries: { glob: true }'. Dropped: ${dropped.join(', ')}.`
     );
   }
 
