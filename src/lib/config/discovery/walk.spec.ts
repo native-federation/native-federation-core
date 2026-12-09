@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createWalk, type WalkDeps } from './walk.js';
+import { walk, type WalkDeps, type WalkInput } from './walk.js';
 import { clustered } from '../__test-helpers__/shared-packages.js';
 import { createMemoryIo, type MemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
@@ -15,7 +15,7 @@ import { typescriptInstances } from '../../typescript/__test-helpers__/typescrip
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { ImportEdge } from '../../domain/core/providers.contract.js';
 import { TWO_KEY_ORDERS } from '../__test-helpers__/two-keys.js';
-import { mappingTable } from '../select-mappings.js';
+import { mappingEntryOf, mappingTable } from '../select-mappings.js';
 import type { MappingPackageConfig } from '../../domain/config/federation-config.contract.js';
 
 // The table normalize builds, with each key a package of its own.
@@ -26,6 +26,35 @@ const mappingsOf = (table: Record<string, string>) => ({
   ),
 });
 
+// Run facts first, then the config with its declared packages; nothing shared or published
+// unless a row passes it.
+const walkWith =
+  (
+    deps: WalkDeps,
+    workspaceRoot: string,
+    entryPoints: readonly string[],
+    externals: readonly string[]
+  ) =>
+  (
+    config: Pick<WalkInput, 'exposes' | 'sharedMappings' | 'platform'> & {
+      mappingPackages: Record<string, MappingPackageConfig>;
+      shared?: WalkInput['shared'];
+    },
+    publish: (reached: Record<string, string>) => Record<string, string> = () => ({})
+  ) =>
+    walk(
+      deps,
+      {
+        shared: {},
+        ...config,
+        workspaceRoot,
+        entryPoints,
+        externals,
+        lookup: mappingEntryOf(config.mappingPackages),
+      },
+      publish
+    );
+
 // sheriff's ProjectData, as the 4.x rows canned it.
 type ProjectData = Record<string, SheriffFile>;
 
@@ -35,7 +64,7 @@ const navigatorOver = (io: FileReaderPort, root: string, projectData: ProjectDat
     sheriffTable(root, projectData)
   );
 
-describe('createWalk', () => {
+describe('walk', () => {
   // Build deps backed by memory-io: `projectData` is the workspace scan, canned the way the 4.x
   // rows canned sheriff's output, and `node_modules` holds package.json + entry files so the
   // package scan runs fs-free. Every scanned file also exists under `root`, because entry points
@@ -70,7 +99,7 @@ describe('createWalk', () => {
       },
     } as unknown as ProjectData);
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       [],
@@ -94,7 +123,7 @@ describe('createWalk', () => {
       },
       'libs/data/index.ts': {},
     } as unknown as ProjectData);
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       [],
@@ -146,7 +175,7 @@ describe('createWalk', () => {
       ...('@org/x' in reached && { '@org/data': table['@org/data'] }),
     });
 
-    const used = createWalk(deps, '/ws', [], [])(mappingsOf(table), publish);
+    const used = walkWith(deps, '/ws', [], [])(mappingsOf(table), publish);
 
     const reads = imports.mock.calls.map(([file]) => path.relative('/ws', file));
     expect([...used.reached].sort()).toEqual(['pkg-a', 'pkg-b']);
@@ -174,7 +203,7 @@ describe('createWalk', () => {
       }
     );
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       [],
@@ -203,7 +232,7 @@ describe('createWalk', () => {
       }
     );
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       [],
@@ -240,7 +269,7 @@ describe('createWalk', () => {
     );
     const packageJson = '/ws/node_modules/pkg-a/package.json';
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       [],
@@ -286,7 +315,7 @@ describe('createWalk', () => {
       );
       const packageJson = '/ws/node_modules/pkg-a/package.json';
 
-      const used = createWalk(
+      const used = walkWith(
         deps,
         '/ws',
         [],
@@ -331,7 +360,7 @@ describe('createWalk', () => {
       }
     );
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       [],
@@ -366,7 +395,7 @@ describe('createWalk', () => {
       },
     } as unknown as ProjectData);
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       [],
@@ -398,7 +427,7 @@ describe('createWalk', () => {
         }
       );
 
-      const used = createWalk(
+      const used = walkWith(
         deps,
         '/ws',
         [],
@@ -433,7 +462,7 @@ describe('createWalk', () => {
         'libs/auth/index.ts': {},
       });
 
-      const used = createWalk(
+      const used = walkWith(
         deps,
         '/ws',
         ['src/main.ts'],
@@ -466,7 +495,7 @@ describe('createWalk', () => {
         'libs/auth/index.ts': {},
       });
 
-      const used = createWalk(
+      const used = walkWith(
         deps,
         '/ws',
         ['src/main.ts'],
@@ -513,7 +542,7 @@ describe('createWalk', () => {
       }
     );
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       [],
@@ -551,7 +580,7 @@ describe('createWalk', () => {
       }
     );
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       [],
@@ -587,7 +616,7 @@ describe('createWalk', () => {
       }
     );
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       [],
@@ -621,7 +650,7 @@ describe('createWalk', () => {
       }
     );
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       [],
@@ -678,7 +707,7 @@ describe('createWalk', () => {
         repo: createPackageJsonRepository(io),
         navigator: navigatorOver(io, '/ws', projectData),
       };
-      const used = createWalk(
+      const used = walkWith(
         deps,
         '/ws',
         ['src/main.ts'],
@@ -841,7 +870,7 @@ describe('createWalk', () => {
       },
     } as unknown as ProjectData);
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       [],
@@ -868,7 +897,7 @@ describe('createWalk', () => {
       },
     } as unknown as ProjectData);
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       ['src/main.ts'],
@@ -893,7 +922,7 @@ describe('createWalk', () => {
   // Nothing names a key, so the path match decides: of two keys on one file, the later.
   it('marks the later key on a file a relative import reaches', () => {
     const deps = mainImporting({ 'libs/ui/index.ts': ['../libs/ui'] });
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       ['src/main.ts'],
@@ -907,7 +936,7 @@ describe('createWalk', () => {
   // The import names '@org/ui', whose file is missing, so the navigator's file is what is used.
   it('does not mark a key by name when its path names nothing and the import resolved elsewhere', () => {
     const deps = mainImporting({ 'libs/legacy/index.ts': ['@org/ui'] });
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       ['src/main.ts'],
@@ -928,7 +957,7 @@ describe('createWalk', () => {
       'libs/legacy/index.ts': ['@org/ui'],
       'libs/ui/index.ts': ['@org/ui'],
     });
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       ['src/main.ts'],
@@ -964,7 +993,7 @@ describe('createWalk', () => {
           },
         } as unknown as ProjectData);
 
-        const used = createWalk(
+        const used = walkWith(
           deps,
           '/ws',
           ['src/main.ts'],
@@ -986,7 +1015,7 @@ describe('createWalk', () => {
   // the table's key order does not matter.
   describe('a mapping reached by path', () => {
     const reachedByPath = (keys: Readonly<Record<string, string>>, file: string) =>
-      createWalk(
+      walkWith(
         makeDeps({
           'src/main.ts': {
             imports: [file],
@@ -1066,7 +1095,7 @@ describe('createWalk', () => {
     }
 
     const run = (deps: WalkDeps) =>
-      createWalk(deps, '/ws', ['src/main.ts'], [])({ ...mappingsOf(sharedMappings) });
+      walkWith(deps, '/ws', ['src/main.ts'], [])({ ...mappingsOf(sharedMappings) });
 
     it('keeps a mapping that only another mapping imports by specifier', () => {
       const used = run(
@@ -1218,7 +1247,7 @@ describe('createWalk', () => {
         },
       } as unknown as ProjectData);
 
-      const used = createWalk(
+      const used = walkWith(
         deps,
         '/ws',
         ['src/main.ts'],
@@ -1263,7 +1292,7 @@ describe('createWalk', () => {
         workspaceRoot
       );
 
-      return createWalk(
+      return walkWith(
         deps,
         workspaceRoot,
         [],
@@ -1323,7 +1352,7 @@ describe('createWalk', () => {
       'src/main.ts': { imports: [], externalLibraries: ['rxjs'], unresolvedImports: [] },
     } as unknown as ProjectData);
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       ['src/main.ts'],
@@ -1341,7 +1370,7 @@ describe('createWalk', () => {
     const imports = vi.fn(() => []);
     deps.navigator = { ...deps.navigator, imports };
 
-    createWalk(
+    walkWith(
       deps,
       '/ws',
       [],
@@ -1360,7 +1389,7 @@ describe('createWalk', () => {
     const imports = vi.fn(() => []);
     deps.navigator = { ...deps.navigator, imports };
 
-    createWalk(
+    walkWith(
       deps,
       '/ws',
       [],
@@ -1386,7 +1415,7 @@ describe('createWalk', () => {
     const imports = vi.fn(() => []);
     deps.navigator = { ...deps.navigator, imports };
 
-    createWalk(
+    walkWith(
       deps,
       '/ws',
       [],
@@ -1403,7 +1432,7 @@ describe('createWalk', () => {
     const deps = makeDeps({} as ProjectData);
 
     expect(() =>
-      createWalk(
+      walkWith(
         deps,
         '/ws',
         [],
@@ -1417,7 +1446,7 @@ describe('createWalk', () => {
 
   it('throws with nothing to walk from: no exposes, no entryPoints, nothing published unreached', () => {
     const deps = makeDeps({} as ProjectData);
-    expect(() => createWalk(deps, '/ws', [], [])({ ...mappingsOf({}) })).toThrow(
+    expect(() => walkWith(deps, '/ws', [], [])({ ...mappingsOf({}) })).toThrow(
       'No file to find the used shared packages from: expose a module in the federation config, ' +
         'pass the adapter option `entryPoints`, or list an entry in `secondaries.include`.'
     );
@@ -1429,7 +1458,7 @@ describe('createWalk', () => {
       'src/other.ts': { imports: [], externalLibraries: ['b'], unresolvedImports: [] },
     } as unknown as ProjectData);
 
-    const used = createWalk(
+    const used = walkWith(
       deps,
       '/ws',
       ['src/other.ts'],
@@ -1449,7 +1478,7 @@ describe('createWalk', () => {
     } as unknown as ProjectData);
 
     expect(() =>
-      createWalk(
+      walkWith(
         deps,
         '/ws',
         ['src/main.ts'],
@@ -1487,7 +1516,7 @@ describe('createWalk', () => {
         } as unknown as ProjectData,
         Object.fromEntries(onDisk.map(file => [at(file), '']))
       );
-      return createWalk(
+      return walkWith(
         deps,
         ROOT,
         ['src/main.ts'],

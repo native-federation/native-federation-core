@@ -7,15 +7,9 @@ import { type ImportToPath, type PathToImport } from '../../domain/utils/mapped-
 import type {
   ExposeEntry,
   MappingPackageConfig,
-  SharedMappingsConfig,
 } from '../../domain/config/federation-config.contract.js';
 import { isSharedMapping, matchMapping, matchMappingKey } from '../match-mapping.js';
-import {
-  isExcluded,
-  type MappingLookup,
-  mappingEntryOf,
-  moduleFileOf,
-} from '../select-mappings.js';
+import { isExcluded, type MappingLookup, moduleFileOf } from '../select-mappings.js';
 import { matchesName, toPosix } from '../../utils/path-patterns.js';
 import { isNonBarrelImport } from '../validate-mappings.js';
 import { logger } from '../../utils/logger.js';
@@ -45,78 +39,73 @@ export interface WalkResult extends Discovery {
   mappingImports: ReadonlyMap<string, string>;
 }
 
-type WalkConfig = {
-  name?: string;
+// The run facts the walk starts from, and the part of the config it reads.
+export interface WalkInput {
+  workspaceRoot: string;
+  entryPoints: readonly string[];
+  externals: readonly string[];
   exposes?: Record<string, ExposeEntry>;
   sharedMappings: ImportToPath;
-  mappingPackages: SharedMappingsConfig['packages'];
-  shared?: NormalizedSharedDependenciesConfig;
+  lookup: MappingLookup<MappingPackageConfig>;
+  shared: NormalizedSharedDependenciesConfig;
   platform?: 'browser' | 'node';
-};
+}
 
-export function createWalk(
+// `publish` names the mappings published of what is reached so far. What it publishes that the
+// walk has not read is walked too, until nothing new is published; only then are the packages
+// scanned, once.
+export function walk(
   deps: WalkDeps,
-  workspaceRoot: string,
-  entryPoints: readonly string[],
-  externals: readonly string[]
-): (config: WalkConfig, publish?: (reached: ImportToPath) => ImportToPath) => WalkResult {
-  // `publish` names the mappings published of what is reached so far. What it publishes that the
-  // walk has not read is walked too, until nothing new is published; only then are the packages
-  // scanned, once.
-  return (config, publish = () => ({})) => {
-    const shared = config.shared ?? {};
-    // An entry published unreached is walked too, so what it imports is reached; it is not
-    // reached itself, or `prune: false` would publish its whole package.
-    const seeds = alwaysPublished(shared);
-    const mapped = mappedFiles(mappingEntryOf(config.mappingPackages), deps.io, workspaceRoot);
-    const navigator = stopAtExternals(resolvingMappings(deps.navigator, mapped), externals);
-    const scope = { aliases: deps.navigator.aliases() };
-    const workspace = new Map<string, readonly ImportEdge[]>();
-    const roots: string[] = [];
-    const freshRoots = (published: ImportToPath) =>
-      Object.values(published)
-        .map(file => resolveModuleFile(deps.io, file))
-        .filter((file): file is string => !!file && !workspace.has(file) && !roots.includes(file));
+  input: WalkInput,
+  publish: (reached: ImportToPath) => ImportToPath
+): WalkResult {
+  const { workspaceRoot, entryPoints, externals, shared } = input;
+  // An entry published unreached is walked too, so what it imports is reached; it is not
+  // reached itself, or `prune: false` would publish its whole package.
+  const seeds = alwaysPublished(shared);
+  const mapped = mappedFiles(input.lookup, deps.io, workspaceRoot);
+  const navigator = stopAtExternals(resolvingMappings(deps.navigator, mapped), externals);
+  const scope = { aliases: deps.navigator.aliases() };
+  const workspace = new Map<string, readonly ImportEdge[]>();
+  const freshRoots = (published: ImportToPath) =>
+    Object.values(published)
+      .map(file => resolveModuleFile(deps.io, file))
+      .filter((file): file is string => !!file && !workspace.has(file));
 
-    roots.push(...freshRoots(publish({})));
-    const exposed = Object.values(config.exposes ?? {}).map(e => e.file);
-    if (exposed.length + entryPoints.length + roots.length + seeds.length === 0)
-      throw new Error(
-        'No file to find the used shared packages from: expose a module in the federation config, ' +
-          'pass the adapter option `entryPoints`, or list an entry in `secondaries.include`.'
-      );
-    const entryFiles = [
-      ...exposed.map(file => resolveEntryPoint(deps.io, workspaceRoot, file, 'exposes')),
-      ...resolveEntryPoints(deps.io, workspaceRoot, entryPoints),
-    ];
+  const publishedRoots = freshRoots(publish({}));
+  const exposed = Object.values(input.exposes ?? {}).map(e => e.file);
+  if (exposed.length + entryPoints.length + publishedRoots.length + seeds.length === 0)
+    throw new Error(
+      'No file to find the used shared packages from: expose a module in the federation config, ' +
+        'pass the adapter option `entryPoints`, or list an entry in `secondaries.include`.'
+    );
 
-    walkImports(deps.io, navigator, [...entryFiles, ...roots], scope, workspace);
-    let mappings = resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, mapped);
-    for (
-      let fresh = freshRoots(publish(mappings.mappings));
-      fresh.length > 0;
-      fresh = freshRoots(publish(mappings.mappings))
-    ) {
-      roots.push(...fresh);
-      walkImports(deps.io, navigator, fresh, scope, workspace);
-      mappings = resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, mapped);
-    }
-    warnOnCaseOnlyMisses(mappings.caseOnlyMisses);
+  let roots = [
+    ...exposed.map(file => resolveEntryPoint(deps.io, workspaceRoot, file, 'exposes')),
+    ...resolveEntryPoints(deps.io, workspaceRoot, entryPoints),
+    ...publishedRoots,
+  ];
+  let mappings;
+  do {
+    walkImports(deps.io, navigator, roots, scope, workspace);
+    mappings = resolveUsedMappings(workspace, workspaceRoot, input.sharedMappings, mapped);
+    roots = freshRoots(publish(mappings.mappings));
+  } while (roots.length > 0);
+  warnOnCaseOnlyMisses(mappings.caseOnlyMisses);
 
-    const importers = importersOf(workspace, workspaceRoot);
-    return {
-      reached: addTransientDeps(
-        packagesOf(workspace),
-        seeds,
-        { workspaceRoot, shared, importers },
-        deps,
-        config.platform ?? 'browser',
-        externals
-      ),
-      importers,
-      mappings: mappings.mappings,
-      mappingImports: mappings.mappingImports,
-    };
+  const importers = importersOf(workspace, workspaceRoot);
+  return {
+    reached: addTransientDeps(
+      packagesOf(workspace),
+      seeds,
+      { workspaceRoot, shared, importers },
+      deps,
+      input.platform ?? 'browser',
+      externals
+    ),
+    importers,
+    mappings: mappings.mappings,
+    mappingImports: mappings.mappingImports,
   };
 }
 

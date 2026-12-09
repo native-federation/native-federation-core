@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createWalk } from './walk.js';
+import { walk } from './walk.js';
+import { mappingEntryOf } from '../select-mappings.js';
 import { createTypescriptNavigator } from '../../typescript/navigator.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { sharedPackageJsonRepository } from '../../utils/package/package-info.js';
@@ -28,7 +29,7 @@ describe('workspace scan on a real disk', () => {
   afterAll(() => dispose());
 
   const scan = (...entries: string[]) =>
-    createWalk(
+    walk(
       {
         io: nodeIo,
         repo: sharedPackageJsonRepository,
@@ -38,15 +39,20 @@ describe('workspace scan on a real disk', () => {
           tsConfig: null,
         }),
       },
-      root,
-      entries,
-      []
-    )({
-      sharedMappings,
-      mappingPackages: Object.fromEntries(
-        Object.entries(sharedMappings).map(([key, file]) => [key, { entries: { [key]: file } }])
-      ),
-    });
+      {
+        workspaceRoot: root,
+        entryPoints: entries,
+        externals: [],
+        sharedMappings,
+        lookup: mappingEntryOf(
+          Object.fromEntries(
+            Object.entries(sharedMappings).map(([key, file]) => [key, { entries: { [key]: file } }])
+          )
+        ),
+        shared: {},
+      },
+      () => ({})
+    );
 
   // Installed (pkg-a) and missing (missing-pkg) packages both count.
   it('D32: collects packages from static and dynamic imports, and from require()', () => {

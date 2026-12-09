@@ -32,7 +32,7 @@ import { readMappings, mappingPackagesOf } from '../config/resolve-mappings.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
-import { createWalk, resolveEntryPoints } from '../config/discovery/walk.js';
+import { resolveEntryPoints, walk } from '../config/discovery/walk.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
@@ -276,23 +276,18 @@ async function pruneToReached(
     }),
   }).sharedMappings;
 
-  const walk = createWalk(
-    {
-      io: deps.io,
-      repo: deps.repo,
-      navigator: await openNavigator('Pruning unused shared dependencies'),
-    },
-    workspaceRoot,
-    options.entryPoints ?? [],
-    externals
-  );
+  const navigator = await openNavigator('Pruning unused shared dependencies');
   const publish = (reached: ImportToPath) =>
     publishedMappings(
       withoutExternals({ ...config, sharedMappings: reached }).sharedMappings,
       listed,
       lookup
     );
-  const walked = walk(config, publish);
+  const walked = walk(
+    { io: deps.io, repo: deps.repo, navigator },
+    { ...config, workspaceRoot, entryPoints: options.entryPoints ?? [], externals, lookup },
+    publish
+  );
   const published = publishedPackages(walked, config.shared, { repo: deps.repo, externals });
   federationCache.unpublished = published.unpublished;
   const sharedMappings = publish(walked.mappings);
