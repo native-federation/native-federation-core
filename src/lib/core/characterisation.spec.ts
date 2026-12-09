@@ -1903,7 +1903,8 @@ describe('characterisation: mapping publishing', () => {
     expect(outcome).toMatchObject({
       throws:
         'No file to find the used shared packages from: expose a module in the federation ' +
-        'config, or pass the adapter option `entryPoints`.',
+        'config, pass the adapter option `entryPoints`, or list an entry in ' +
+        '`secondaries.include`.',
     });
   });
 
@@ -2169,7 +2170,7 @@ describe('characterisation: mapping publishing', () => {
   });
 
   // 4.x, with keepAll and resolveGlob, warned that the wildcard matched no files.
-  intended('D35', 'a glob over a * entry whose path lists no file throws', async () => {
+  intended('D35', 'a glob over a * entry that lists no entry point throws', async () => {
     const outcome = await characterise(
       publishing({ '@org/ui/*': 'libs/ui/*/index.ts' }, [], h =>
         h.fromTsConfig('tsconfig.json').patch(['@org/ui/*'], { secondaries: { glob: true } })
@@ -2177,7 +2178,10 @@ describe('characterisation: mapping publishing', () => {
     );
 
     expect(outcome).toMatchObject({
-      throws: "Could not resolve '@org/ui/*' in mapping package '@org/ui/*'.",
+      throws:
+        "'@org/ui/*' in mapping package '@org/ui/*' lists no entry point: glob found no module " +
+        'its path names, or only files whose names keep a dot. Give the library an index file, ' +
+        "or drop glob from '@org/ui/*'.",
     });
   });
 

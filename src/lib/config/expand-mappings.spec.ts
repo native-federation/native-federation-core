@@ -209,10 +209,18 @@ describe('listedMappings', () => {
     expect(listed()).toEqual({ '@org/ui/button': abs('libs/ui/src/button.ts') });
   });
 
-  it('throws when a glob over a * entry lists no file', () => {
-    const { listed } = list(own({ '@org/ui/*': 'libs/ui/*/index.ts' }, { glob: true }));
+  // One message for both: nothing on disk, or only files whose names are no entry point.
+  it.each([
+    ['no file', 'libs/ui/*/index.ts', []],
+    ['only implementation files', 'libs/ui/*', ['libs/ui/button/button.component.ts']],
+  ])('throws when a glob over a * entry finds %s', (_, entryPath, files) => {
+    const { listed } = list(own({ '@org/ui/*': entryPath }, { glob: true }), files);
 
-    expect(listed).toThrow("Could not resolve '@org/ui/*' in mapping package '@org/ui/*'.");
+    expect(listed).toThrow(
+      "'@org/ui/*' in mapping package '@org/ui/*' lists no entry point: glob found no module its " +
+        'path names, or only files whose names keep a dot. Give the library an index file, or ' +
+        "drop glob from '@org/ui/*'."
+    );
   });
 
   // D35: a forced resolve through the entry, no read of the folder.

@@ -119,7 +119,13 @@ export function listedMappings(
     for (const [key, entryPath] of Object.entries(pkg.entries)) {
       if (!glob || !key.includes('*')) continue;
       const matches = expandWildcardMapping(path.resolve(ctx.workspaceRoot, entryPath), key, ctx);
-      if (Object.keys(matches).length === 0) throw notResolved(key);
+      if (Object.keys(matches).length === 0) {
+        throw new Error(
+          `'${key}' in mapping package '${name}' lists no entry point: glob found no module its ` +
+            `path names, or only files whose names keep a dot. Give the library an index file, ` +
+            `or drop glob from '${name}'.`
+        );
+      }
       for (const specifier of Object.keys(matches)) {
         const file = fileOf(specifier);
         if (file) listed[specifier] = file;

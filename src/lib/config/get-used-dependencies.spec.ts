@@ -160,15 +160,6 @@ describe('getUsedDependenciesFactoryCore', () => {
     ]);
   });
 
-  it('throws with nothing to walk from: no exposes, no entryPoints, no roots, no shared seed', () => {
-    const run = getUsedDependenciesFactoryCore(makeDeps({}), '/ws', [], []);
-
-    expect(() => run(mappingsOf({}))).toThrow(
-      'No file to find the used shared packages from: expose a module in the federation config, ' +
-        'or pass the adapter option `entryPoints`.'
-    );
-  });
-
   it('discovers transient peer deps through the injected repo + io', () => {
     const deps = makeDeps(
       {
@@ -1430,11 +1421,14 @@ describe('getUsedDependenciesFactoryCore', () => {
     ).toThrow(/Entry point 'src\/missing' \(exposes\) does not exist/);
   });
 
-  it('throws when neither exposes nor adapter entry points are available', () => {
+  it('throws with nothing to walk from: no exposes, no entryPoints, nothing published unreached', () => {
     const deps = makeDeps({} as ProjectData);
     expect(() =>
       getUsedDependenciesFactoryCore(deps, '/ws', [], [])({ ...mappingsOf({}) })
-    ).toThrow(/expose a module in the federation config, or pass the adapter option `entryPoints`/);
+    ).toThrow(
+      'No file to find the used shared packages from: expose a module in the federation config, ' +
+        'pass the adapter option `entryPoints`, or list an entry in `secondaries.include`.'
+    );
   });
 
   it('walks the adapter entry points next to exposes', () => {

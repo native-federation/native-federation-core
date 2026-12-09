@@ -74,7 +74,8 @@ export function getUsedDependenciesFactoryCore(
     const exposed = Object.values(config.exposes ?? {}).map(e => e.file);
     if (exposed.length + entryPoints.length + roots.length + seeds.length === 0)
       throw new Error(
-        'No file to find the used shared packages from: expose a module in the federation config, or pass the adapter option `entryPoints`.'
+        'No file to find the used shared packages from: expose a module in the federation config, ' +
+          'pass the adapter option `entryPoints`, or list an entry in `secondaries.include`.'
       );
     const entryFiles = [
       ...exposed.map(file => resolveEntryPoint(deps.io, workspaceRoot, file, 'exposes')),
