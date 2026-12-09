@@ -53,8 +53,9 @@
   `requiredVersion: { version }`), else the first `package.json` with a `version` from its source
   entry's file up to the workspace root. The source entry is the one named like the package, else
   the first listed. A package with neither fails the build, naming it and the `.patch` that sets
-  one: `.patch(['<package>'], { version })`, or the `*` key for a package one yields, written after any `.package()` that groups it.
-  `strictVersion: false` only relaxes the runtime check. A record only reads the version.
+  one: `.patch(['<package>'], { version })`, or the `*` key for a package one yields, written
+  after any `.package()` that groups it. `strictVersion: false` only relaxes the runtime check. A
+  record only reads the version.
 - A package of several entries has one config by construction, and its libraries publish the
   source entry's version, whatever their own `package.json` files say.
 
