@@ -22,6 +22,7 @@ export function versionMappingPackages(
 
 function explicitVersion(pkg: UnversionedMappingPackage): string | undefined {
   const required = pkg.requiredVersion;
+  // A JS config can pass null, which typeof calls an object.
   const asked = typeof required === 'object' ? required?.version : undefined;
   return asked && asked !== 'auto' ? asked : pkg.version;
 }

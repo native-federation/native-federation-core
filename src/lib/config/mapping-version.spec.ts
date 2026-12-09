@@ -118,6 +118,21 @@ describe('versionMappingPackages', () => {
     expect(isFile).not.toHaveBeenCalled();
   });
 
+  // An empty version cannot be negotiated, so a written one reads the disk like a missing one.
+  it.each([
+    ['version', cfg({ version: '' })],
+    ['requiredVersion: { version }', cfg({ requiredVersion: { version: '' } })],
+  ])('reads the disk for an empty %s', (_label, config) => {
+    const io = createMemoryIo().setFile(
+      '/ws/libs/ui/package.json',
+      JSON.stringify({ version: '1.2.3' })
+    );
+
+    expect(
+      versions(version(io, { '@org/ui': '/ws/libs/ui/index.ts' }, { '@org/ui': config }))
+    ).toEqual({ '@org/ui': '1.2.3' });
+  });
+
   it("reads the disk for requiredVersion: { version: 'auto' }", () => {
     const io = createMemoryIo().setFile(
       '/ws/libs/ui/package.json',
