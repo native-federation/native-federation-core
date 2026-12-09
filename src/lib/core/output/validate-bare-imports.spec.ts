@@ -14,6 +14,7 @@ import type { FederationCache } from '../../domain/core/federation-cache.contrac
 import { prepareSkipList } from '../../config/default-skip-list.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../../utils/logger.js';
+import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { findUnresolvedImportsCore, validateBareImports } from './validate-bare-imports.js';
 
 const OUT = path.resolve('/ws/dist');
@@ -779,6 +780,18 @@ describe('validateBareImports', () => {
         /strictImports/
       );
       expect(error).toHaveBeenCalledTimes(2);
+    });
+
+    // Without the cache passed through, every spec above passes and nothing is remembered.
+    it('does not read an unchanged file again', () => {
+      quiet();
+      const { config, fedOptions, fedInfo, files } = setup(false);
+      validateBareImports(config, fedOptions, fedInfo, files, FULL);
+      const readText = vi.spyOn(nodeIo, 'readText');
+
+      validateBareImports(config, fedOptions, fedInfo, files, REBUILD);
+
+      expect(readText).not.toHaveBeenCalled();
     });
 
     it('keeps the reported findings per federation cache', () => {
