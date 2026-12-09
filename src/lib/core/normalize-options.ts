@@ -312,7 +312,11 @@ async function pruneToReached(
     config.sharedMappings = publishedMappings(listed, listed, lookup);
   }
   // Only a published mapping takes its name from shared; see docs/architecture/shared-mappings.md.
-  return dropMappedShared(withoutExternals(config), lookup);
+  config = withoutExternals(config);
+  return {
+    ...config,
+    shared: dropMappedShared(config.shared, Object.keys(config.sharedMappings), lookup),
+  };
 }
 
 // The mapping import resolver needs both, also when no walk opened the navigator.

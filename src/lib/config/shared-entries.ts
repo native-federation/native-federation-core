@@ -10,6 +10,23 @@ export const sharedPackage = (
   name: string
 ): NormalizedSharedPackage | undefined => (Object.hasOwn(shared, name) ? shared[name] : undefined);
 
+// A record goes once `keeps` leaves it no entry point and refuses its own name.
+export function keptShared(
+  shared: NormalizedSharedDependenciesConfig,
+  keeps: (key: string, name: string, custom: boolean) => boolean
+): NormalizedSharedDependenciesConfig {
+  return Object.fromEntries(
+    Object.entries(shared).flatMap(([name, pkg]) => {
+      const custom = !!pkg.packageInfo;
+      const entryPoints = Object.entries(pkg.entryPoints).filter(([key]) =>
+        keeps(key, name, custom)
+      );
+      if (entryPoints.length === 0 && !keeps(name, name, custom)) return [];
+      return [[name, { ...pkg, entryPoints: Object.fromEntries(entryPoints) }]];
+    })
+  );
+}
+
 export function sharedEntries(
   shared: NormalizedSharedDependenciesConfig
 ): Record<string, SharedEntry> {
