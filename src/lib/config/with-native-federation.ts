@@ -26,8 +26,7 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
   if (config.features && Object.hasOwn(config.features, 'ignoreUnusedDeps')) {
     throw removedInV5(
       'features.ignoreUnusedDeps',
-      'the walk, which publishes what the starting files reach; secondaries.include or prune: ' +
-        'false publishes more',
+      'secondaries.include to publish what nothing imports',
       'ignore-unused-deps'
     );
   }

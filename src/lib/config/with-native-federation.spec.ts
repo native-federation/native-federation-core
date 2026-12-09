@@ -158,9 +158,8 @@ describe('withNativeFederation', () => {
         features: { ignoreUnusedDeps } as FederationConfig['features'],
       })
     ).toThrow(
-      'features.ignoreUnusedDeps was removed in v5. Use the walk, which publishes what the ' +
-        'starting files reach; secondaries.include or prune: false publishes more. See ' +
-        'https://native-federation.com/docs/v5/migration#ignore-unused-deps.'
+      'features.ignoreUnusedDeps was removed in v5. Use secondaries.include to publish what ' +
+        'nothing imports. See https://native-federation.com/docs/v5/migration#ignore-unused-deps.'
     );
   });
 
