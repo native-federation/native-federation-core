@@ -134,10 +134,11 @@ describe('getChecksumCore', () => {
     ).not.toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {}));
   });
 
-  // These six reach remoteEntry.json via buildResult, and a cache hit replays the recorded
+  // These seven reach remoteEntry.json via buildResult, and a cache hit replays the recorded
   // shared records verbatim — so each has to invalidate or the runtime gets stale negotiation
   // metadata.
   describe.each([
+    ['version', { version: '18.0.0' }, { version: '17.0.0' }],
     ['requiredVersion', { requiredVersion: '^2.0.0' }, { requiredVersion: '>=2.0.0' }],
     ['singleton', { singleton: true }, { singleton: false }],
     ['strictVersion', { strictVersion: true }, { strictVersion: false }],
@@ -174,15 +175,27 @@ describe('getChecksumCore', () => {
     ).not.toBe(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0'));
   });
 
+  // The installed version names the bytes; the record's version is a shared-info field.
   it('matches a hand-computed sha256', () => {
     const expected = crypto
       .createHash('sha256')
-      .update('deps:react@18:dev=0:builder=2.0.0:features=integrityHashes=1')
+      .update(
+        'deps:react~18.0.0!["18.0.0",null,null,null,null,null,null]:dev=0:builder=2.0.0:' +
+          'features=integrityHashes=1'
+      )
       .digest('hex');
     expect(
-      getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {
-        integrityHashes: true,
-      })
+      getChecksumCore(
+        io,
+        '/ws',
+        { react: ext('18.0.0') },
+        DEFAULT_CHUNK_NAMES,
+        '0',
+        '2.0.0',
+        { integrityHashes: true },
+        {},
+        { react: '18.0.0' }
+      )
     ).toBe(expected);
   });
 
@@ -208,33 +221,31 @@ describe('getChecksumCore', () => {
     );
   });
 
-  // The bug this guards: with shareAll the declared version is absent from `shared`, so the
-  // installed version is the only thing that can distinguish two builds.
-  it('changes when the installed version changes and the declared one does not', () => {
-    const base = { react: ext() };
-    expect(
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '', {}, {}, { react: '18.0.0' })
-    ).not.toBe(
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '', {}, {}, { react: '18.0.8' })
-    );
+  // The bug this guards: a cached record's version once stayed put while the install moved.
+  it('changes when the installed version changes under one record version', () => {
+    const base = { react: ext('18.0.0') };
+    const at = (installed: string) =>
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '', {}, {}, { react: installed });
+
+    expect(at('18.0.0')).not.toBe(at('18.0.8'));
   });
 
-  // One slot, but a distinct sigil per source: a key that goes from unresolvable-with-a-declared
-  // range to actually installed at that same string must still invalidate.
-  it('distinguishes a declared version from the same string as an installed one', () => {
-    expect(getChecksumCore(io, '/ws', { react: ext('18.0.0') }, DEFAULT_CHUNK_NAMES, '0')).not.toBe(
+  // requiredVersion: { version } overrides the record's version; the install stays the same.
+  it('changes when only the override changes', () => {
+    const at = (version: string) =>
       getChecksumCore(
         io,
         '/ws',
-        { react: ext() },
+        { react: { ...ext(version), requiredVersion: '~18.0.0' } },
         DEFAULT_CHUNK_NAMES,
         '0',
         '',
         {},
         {},
-        { react: '18.0.0' }
-      )
-    );
+        { react: '18.0.8' }
+      );
+
+    expect(at('18.0.0')).not.toBe(at('18.0.5'));
   });
 
   // A configured packageInfo replaces resolution, so a pinned version cannot tell two entry points
