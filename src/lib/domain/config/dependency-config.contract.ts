@@ -9,6 +9,16 @@ export interface AutoRequiredOptions {
   range?: 'exact' | '^' | '~' | 'minor' | 'patch';
 }
 
+// see docs/architecture/shared-packages.md
+export interface RequiredVersionOptions {
+  // Overrides the provided version: the range derives from it and the record publishes it.
+  version?: string;
+  // Default '~'.
+  range?: 'exact' | '^' | '~';
+  // Default true: zeroes the parts the range lets float.
+  floor?: boolean;
+}
+
 export interface DependencyConfig {
   singleton?: boolean;
   strictVersion?: boolean;
