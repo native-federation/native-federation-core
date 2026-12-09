@@ -10,9 +10,11 @@ import type {
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedExternalConfig } from '../../domain/config/external-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { FederationCache } from '../../domain/core/federation-cache.contract.js';
 import { prepareSkipList } from '../../config/default-skip-list.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../../utils/logger.js';
+import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { findUnresolvedImportsCore, validateBareImports } from './validate-bare-imports.js';
 
 const OUT = path.resolve('/ws/dist');
@@ -482,6 +484,103 @@ describe('findUnresolvedImportsCore', () => {
     expect(unresolved).toEqual([]);
     expect(unparsable).toEqual([{ fileName: 'a.js', error: expect.any(String) }]);
   });
+
+  // core#300: a watch rebuild leaves the shared bundles alone, so lexing them again is wasted.
+  describe('across builds', () => {
+    type Memo = Pick<FederationCache, 'bareImports'>;
+    const scan = (
+      io: ReturnType<typeof createMemoryIo>,
+      memo: Memo,
+      files: OutputFile[],
+      config = makeConfig()
+    ) => findUnresolvedImportsCore(io, OUT, files, config, info(), memo);
+
+    const lexed = (readText: { mock: { calls: unknown[][] } }) =>
+      readText.mock.calls.map(([file]) => path.basename(file as string));
+
+    function twoFiles() {
+      const io = createMemoryIo()
+        .setFile(out('a.js'), `import "x";`)
+        .setFile(out('b.js'), `import "y";`)
+        .setMtime(out('a.js'), 1)
+        .setMtime(out('b.js'), 1);
+      return { io, memo: {} as Memo, files: browser('a.js', 'b.js') };
+    }
+
+    it('reads an unchanged file once and reports the same findings', () => {
+      const { io, memo, files } = twoFiles();
+      const first = scan(io, memo, files);
+      const readText = vi.spyOn(io, 'readText');
+
+      expect(scan(io, memo, files)).toEqual(first);
+      expect(readText).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['mtime', (io: ReturnType<typeof createMemoryIo>) => io.setMtime(out('a.js'), 2)],
+      ['ctime', (io: ReturnType<typeof createMemoryIo>) => io.setCtime(out('a.js'), 2)],
+      // Same mtime: memory IO keeps it across writes, as a coarse filesystem clock would.
+      ['size', (io: ReturnType<typeof createMemoryIo>) => io.setFile(out('a.js'), `import "xx";`)],
+    ])('reads a file again when its %s changes', (_, change) => {
+      const { io, memo, files } = twoFiles();
+      scan(io, memo, files);
+      change(io);
+      const readText = vi.spyOn(io, 'readText');
+
+      scan(io, memo, files);
+
+      expect(lexed(readText)).toEqual(['a.js']);
+    });
+
+    it('reports what an edited file imports now', () => {
+      const { io, memo, files } = twoFiles();
+      scan(io, memo, files);
+      io.setFile(out('a.js'), `import "z";`).setMtime(out('a.js'), 2);
+
+      const specifiers = scan(io, memo, files).unresolved.map(u => u.specifier);
+
+      expect(specifiers).toEqual(['y', 'z']);
+    });
+
+    // Chunks are named after their content, so merging would grow the memo all session.
+    it('keeps only the files of the last build', () => {
+      const { io, memo, files } = twoFiles();
+      scan(io, memo, files);
+      scan(io, memo, browser('b.js'));
+
+      expect(Object.keys(memo.bareImports!)).toEqual([out('b.js')]);
+    });
+
+    // Only the lexing is remembered: what resolves depends on the config of each build.
+    it('applies the current externals to a remembered file', () => {
+      const { io, memo, files } = twoFiles();
+      expect(scan(io, memo, files, makeConfig({ externals: ['x'] })).unresolved).toHaveLength(1);
+
+      expect(scan(io, memo, files).unresolved.map(u => u.specifier)).toEqual(['x', 'y']);
+    });
+
+    it('reports a file the lexer cannot parse on every build', () => {
+      const io = createMemoryIo().setFile(out('a.js'), 'import "x"; )');
+      const memo: Memo = {};
+      scan(io, memo, browser('a.js'));
+
+      expect(scan(io, memo, browser('a.js')).unparsable).toHaveLength(1);
+    });
+
+    // lstat stamps the link, not the file it points at.
+    it('reads a symlinked file on every build', () => {
+      const io = createMemoryIo()
+        .setFile('/elsewhere/a.js', `import "x";`)
+        .setSymlink(out('a.js'), '/elsewhere/a.js');
+      const memo: Memo = {};
+      scan(io, memo, browser('a.js'));
+      const readText = vi.spyOn(io, 'readText');
+
+      scan(io, memo, browser('a.js'));
+
+      expect(lexed(readText)).toEqual(['a.js']);
+    });
+  });
 });
 
 describe('validateBareImports', () => {
@@ -681,6 +780,18 @@ describe('validateBareImports', () => {
         /strictImports/
       );
       expect(error).toHaveBeenCalledTimes(2);
+    });
+
+    // Without the cache passed through, every spec above passes and nothing is remembered.
+    it('does not read an unchanged file again', () => {
+      quiet();
+      const { config, fedOptions, fedInfo, files } = setup(false);
+      validateBareImports(config, fedOptions, fedInfo, files, FULL);
+      const readText = vi.spyOn(nodeIo, 'readText');
+
+      validateBareImports(config, fedOptions, fedInfo, files, REBUILD);
+
+      expect(readText).not.toHaveBeenCalled();
     });
 
     it('keeps the reported findings per federation cache', () => {

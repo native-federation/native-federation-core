@@ -12,6 +12,8 @@
   default and fails the build with `features.strictImports`.
 - The check reads the files in the output directory, so cached bundles are covered too, and it
   never passes a file it could not read.
+- A rebuild reads again only the scripts whose mtime, ctime or size changed; what each file
+  imports is remembered on the federation cache, what resolves is decided on every build.
 
 ## Why
 
@@ -28,10 +30,12 @@
 
 - Only ES module imports with a literal specifier are read; CommonJS `require` and computed URLs
   are not checked.
+- A script rewritten with the same size within one tick of the filesystem clock is not read
+  again. A symlinked script is read on every build, since its stamp would be the link's.
 
 Enforced by: `src/lib/core/output/validate-bare-imports.spec.ts`,
 `src/lib/config/validate-mappings.spec.ts`
-Issues: core#30, core#168, core#172, core#186, vitejs/vite#21036
+Issues: core#30, core#168, core#172, core#186, core#300, vitejs/vite#21036
 Related: [Externals](externals.md), [Shared packages](shared-packages.md),
 [Shared mappings](shared-mappings.md), [Output files](output-files.md),
 [Mapping imports](mapping-imports.md)
