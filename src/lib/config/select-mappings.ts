@@ -65,7 +65,7 @@ export function mappingEntryOf<P extends { entries: Record<string, string> }>(
   };
 }
 
-// Entry key -> its absolute path, in package order; the walk and the prune read mappings from it.
+// Entry key -> its absolute path, in package order; the walk and the listing read mappings from it.
 export function mappingTable(
   io: FileReaderPort,
   packages: Packages,

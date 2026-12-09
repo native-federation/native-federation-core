@@ -284,7 +284,6 @@ async function pruneToReached(
   federationCache.unpublished = published.unpublished;
   const sharedMappings = publish(walked.mappings);
   warnOnPublishedMappings(config.sharedMappings, sharedMappings, walked.mappingImports);
-  logger.info('Removed unused dependencies.');
   // Only a published mapping takes its name from shared; see docs/architecture/shared-mappings.md.
   return {
     ...config,
@@ -315,12 +314,11 @@ function finishMappings(
 ): NormalizedFederationConfig {
   const { mappingPackages, ...unresolved } = config;
   const lookup = mappingEntryOf(mappingPackages);
-  const published = config.sharedMappings;
   // What survived the walk is what remoteEntry.json will advertise.
-  assertMappingNames(Object.keys(published));
-  assertOneSpecifierPerFile(published, workspaceRoot);
+  assertMappingNames(Object.keys(config.sharedMappings));
+  assertOneSpecifierPerFile(config.sharedMappings, workspaceRoot);
 
-  const packages = groupMappingPackages(published, lookup);
+  const packages = groupMappingPackages(config.sharedMappings, lookup);
   return {
     ...unresolved,
     sharedMappings: versionMappingPackages(

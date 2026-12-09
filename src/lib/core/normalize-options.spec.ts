@@ -650,7 +650,6 @@ describe('normalizeFederationOptionsCore', () => {
       ),
       'keep'
     );
-    const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const config = makeConfig({
       // Only the keys matter to the prune.
       shared: { packages: { keep: {}, drop: {} } },
@@ -670,8 +669,6 @@ describe('normalizeFederationOptionsCore', () => {
     expect(imports).toHaveBeenCalledWith(ENTRY, expect.anything());
     expect(Object.keys(result.config.shared)).toEqual(['keep']);
     expect(entryPoints(result.config)).toEqual({ '@org/ui/x': '/ws/libs/ui/x.ts' });
-    expect(info).toHaveBeenCalled();
-    info.mockRestore();
   });
 
   it('skips the walk when nothing is shared', async () => {
