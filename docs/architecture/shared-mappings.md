@@ -89,16 +89,16 @@ Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D3, D35, D37, D39, D40, D41, D49),
 `src/lib/typescript/tsconfig.spec.ts`, `src/entry-points.spec.ts`
 Issues: core#102, core#135, core#149, core#163
-History: two keys on one target, the later key wins and the earlier is never shared → 5.0 both
-are published, with a warning when they sit in different packages → 5.0 two specifiers on one
-file fail the build (D37). One specifier from two keys, the later key wins → 5.0 the file
-TypeScript resolves it to (D40); a file reached by path under a weaker key no longer
-publishes the name that key spells there. A mapping an external also matches is published → 5.0
-externals win, the mapping is dropped with a warning. `sharedMappings` selected the alias file's keys by
-pattern, absent sharing every key and unmatched patterns warning → 5.0 `{ packages }` with
-explicit `entries`, absent sharing none (D3), no check against a tsconfig; the walk resolves
-mapped specifiers from it. A mapping kept unreached was not walked, so what only it imported
-was inlined, and the no-seed check ignored it → 5.0 every published entry seeds the walk (D49)
+History: two keys on one target, the later key wins and the earlier is never shared → 5.0 both are
+published, with a warning when they sit in different packages → 5.0 two specifiers on one file fail
+the build (D37). One specifier from two keys, the later key wins → 5.0 the file TypeScript resolves
+it to (D40); a file reached by path under a weaker key no longer publishes the name that key spells
+there. A mapping an external also matches is published → 5.0 externals win, the mapping is dropped
+with a warning. `sharedMappings` selected the alias file's keys by pattern, absent sharing every key
+and unmatched patterns warning → 5.0 `{ packages }` with explicit `entries`, absent sharing none
+(D3), no check against a tsconfig; the walk resolves mapped specifiers from it. A mapping kept
+unreached was not walked, so what only it imported was inlined, and the no-seed check ignored it →
+5.0 every published entry seeds the walk (D49)
 Related: [Workspace root](workspace-root.md), [Shared packages](shared-packages.md),
 [Published imports](published-imports.md), [Mapping packages](mapping-packages.md),
 [Mapping imports](mapping-imports.md), [TypeScript dependency](typescript-dependency.md)
