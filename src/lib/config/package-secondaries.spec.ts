@@ -128,7 +128,7 @@ describe('listSecondaries', () => {
   });
 
   // INTENDED_DIFFS.D52: before D52 a pattern listed the locales here without glob: true.
-  it('include: a pattern lists nothing, so a wildcard export stays unlisted without glob', () => {
+  it('D52: include: a pattern lists nothing, so a wildcard export stays unlisted without glob', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
     expect(list(angularCommon(), { include: ['locales/*'] })).toEqual([
