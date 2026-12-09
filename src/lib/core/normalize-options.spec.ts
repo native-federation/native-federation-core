@@ -913,7 +913,8 @@ describe('normalizeFederationOptionsCore', () => {
       ).rejects.toThrow(
         "- '@org/ui/button', read from libs/ui/button\n" +
           'Add a version to the workspace root package.json, which covers all of them, or to ' +
-          "each library's, or set one with .patch(['@org/ui/*'], { version })."
+          "each library's, or set one with .patch(['@org/ui/*'], { version }), written after " +
+          'any .package() that groups it.'
       );
     });
 

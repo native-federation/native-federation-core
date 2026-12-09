@@ -323,7 +323,8 @@ describe('fromTsConfig', () => {
   describe('a name inside a package', () => {
     const inside = (verb: string, name: string, pkg: string) =>
       `fromTsConfig('tsconfig.json').${verb}() names '${name}', which is inside mapping package ` +
-      `'${pkg}'; a call takes whole packages. To leave it out: .patch(['${pkg}'], ` +
+      `'${pkg}'; a call takes whole packages: name '${pkg}', or give the library a paths key of ` +
+      `its own. To leave it out: .patch(['${pkg}'], ` +
       `{ secondaries: { exclude: ['${name}', '${name}/*'] } }).`;
 
     it.each([

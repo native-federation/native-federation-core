@@ -156,7 +156,8 @@ function assertWholePackages(step: Step, packages: Packages, from: string): void
     if (owner === undefined) continue;
     throw new Error(
       `fromTsConfig('${from}').${step.verb}() names '${name}', which is inside mapping package ` +
-        `'${owner}'; a call takes whole packages. To leave it out: .patch(['${owner}'], ` +
+        `'${owner}'; a call takes whole packages: name '${owner}', or give the library a paths key ` +
+        `of its own. To leave it out: .patch(['${owner}'], ` +
         `{ secondaries: { exclude: ['${name}', '${name}/*'] } }).`
     );
   }

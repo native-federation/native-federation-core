@@ -223,7 +223,8 @@ describe('versionMappingPackages', () => {
         "- '@org/ui', read from libs/ui/src\n" +
         "- '@org/auth', read from libs/auth\n" +
         'Add a version to the workspace root package.json, which covers all of them, or to each ' +
-        "library's, or set one with .patch(['@org/ui'], { version })."
+        "library's, or set one with .patch(['@org/ui'], { version }), written after any " +
+        '.package() that groups it.'
     );
   });
 
@@ -247,7 +248,7 @@ describe('versionMappingPackages', () => {
         '/ws',
         () => Object.keys(packages)[0]!
       )
-    ).toThrow(".patch(['@org/ui/*'], { version }).");
+    ).toThrow(".patch(['@org/ui/*'], { version }), written after");
   });
 
   it('keeps strictVersion: false, which only relaxes the runtime check', () => {

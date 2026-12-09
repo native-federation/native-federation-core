@@ -56,6 +56,12 @@ describe('resolveMappingsConfig', () => {
       );
     });
 
+    it.each([[[]], ['x']])('of packages that are %j, not a map', packages => {
+      expect(resolve({ packages })).toThrow(
+        'sharedMappings.packages maps a package name to its config, and is '
+      );
+    });
+
     it('of a builder nested in packages', () => {
       expect(resolve({ packages: { get: () => ({}) } })).toThrow(
         'sharedMappings.packages holds a fromTsConfig() result, which already is { packages }. ' +

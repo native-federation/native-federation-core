@@ -79,7 +79,7 @@ function keptMappings(
     // A wildcard is a pattern, not an entry point: unexpanded, the bundler gets a path with '*'.
     if (!secondaries.glob) {
       logger.warn(
-        `Mapping '${mappedImport}' includes secondaries, but a * mapping needs 'secondaries: { glob: true }' to be expanded, and will be pruned.`
+        `Mapping '${mappedImport}' includes secondaries, but a * mapping needs 'secondaries: { glob: true }' to keep entries nothing imports; only imported ones are published.`
       );
       continue;
     }

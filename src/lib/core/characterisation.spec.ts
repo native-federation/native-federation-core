@@ -815,7 +815,7 @@ describe('characterisation: config forms', () => {
         'These shared mapping packages have no version: no package.json from their library up ' +
         "to the workspace root sets one.\n- '@org/ui', read from libs/ui\nAdd a version to the " +
         "workspace root package.json, which covers all of them, or to each library's, or set one " +
-        "with .patch(['@org/ui'], { version }).",
+        "with .patch(['@org/ui'], { version }), written after any .package() that groups it.",
     });
   });
 
@@ -1628,7 +1628,8 @@ describe('characterisation: mapping selection', () => {
     expect(outcome).toMatchObject({
       throws:
         "fromTsConfig('tsconfig.json').only() names '@org/ui/table', which is inside mapping " +
-        "package '@org/ui/*'; a call takes whole packages. To leave it out: " +
+        "package '@org/ui/*'; a call takes whole packages: name '@org/ui/*', or give the library " +
+        'a paths key of its own. To leave it out: ' +
         ".patch(['@org/ui/*'], { secondaries: { exclude: ['@org/ui/table', '@org/ui/table/*'] } }).",
     });
   });
