@@ -93,8 +93,8 @@ History: two keys on one target, the later key wins and the earlier is never sha
 are published, with a warning when they sit in different packages → 5.0 two specifiers on one
 file fail the build (D37). One specifier from two keys, the later key wins → 5.0 the file
 TypeScript resolves it to (D40); a file reached by path under a weaker key no longer
-publishes the name that key spells there. A mapping an external also matches is published → 5.0 externals
-win, the mapping is dropped with a warning. `sharedMappings` selected the alias file's keys by
+publishes the name that key spells there. A mapping an external also matches is published → 5.0
+externals win, the mapping is dropped with a warning. `sharedMappings` selected the alias file's keys by
 pattern, absent sharing every key and unmatched patterns warning → 5.0 `{ packages }` with
 explicit `entries`, absent sharing none (D3), no check against a tsconfig; the walk resolves
 mapped specifiers from it. A mapping kept unreached was not walked, so what only it imported
