@@ -121,6 +121,13 @@ function assertEntries(where: string, entries: unknown): void {
     );
   }
   for (const [key, target] of Object.entries(entries as Record<string, string>)) {
+    if (stars(key) === 1 && stars(target) === 0) {
+      throw new Error(
+        `${where} maps the pattern '${key}' to one file, '${target}', for every name it ` +
+          `matches. Give the file a key without '*', or leave the pattern out with ` +
+          `fromTsConfig(...).skip(['${key}']).`
+      );
+    }
     if (stars(key) > 1 || stars(target) > stars(key)) {
       throw new Error(
         `${where} maps '${key}' to '${target}'. A key takes at most one '*', and its path ` +

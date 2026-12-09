@@ -1875,7 +1875,8 @@ describe('characterisation: mapping publishing', () => {
     });
   });
 
-  it('a * key whose path has no * publishes the literal key', async () => {
+  // 4.x published the literal '@org/*', which no import matches.
+  intended('D59', 'a * key whose path has no * throws, naming an exact key', async () => {
     const outcome = await characterise(
       publishing(
         { '@org/*': 'libs/all.ts' },
@@ -1887,7 +1888,12 @@ describe('characterisation: mapping publishing', () => {
       )
     );
 
-    expect(keysOf(outcome)).toEqual(['@org/*']);
+    expect(outcome).toMatchObject({
+      throws:
+        "Shared mapping package '@org/*' maps the pattern '@org/*' to one file, 'libs/all.ts', " +
+        "for every name it matches. Give the file a key without '*', or leave the pattern out " +
+        "with fromTsConfig(...).skip(['@org/*']).",
+    });
   });
 });
 
