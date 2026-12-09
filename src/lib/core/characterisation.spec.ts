@@ -2426,6 +2426,33 @@ describe('characterisation: mapping overlap', () => {
     expect(projected(outcome).warnings).toEqual([]);
   });
 
+  // A Limit: the mapping takes the whole package, so a subpath no mapping names is published by
+  // nothing. The mapping's name still covers it in bareImports, so the subpath stays bare and
+  // strictImports fails the full build; a '@org/sdk/*' paths key maps it.
+  intended('D50', 'a subpath of a lib the mapping takes stays bare and unpublished', async () => {
+    const outcome = await characterise(
+      overlapping(SDK, {
+        extra: {
+          ...installed(
+            '@org/sdk',
+            '2.0.0',
+            {
+              exports: { '.': './index.js', './internal': './internal.js' },
+            },
+            { 'internal.js': 'export {};' }
+          ),
+          'node_modules/b/index.js': "import '@org/sdk/internal';",
+        },
+      })
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/sdk'] });
+    expect(built(outcome).records.map(r => r.packageName)).not.toContain('@org/sdk/internal');
+    expect(built(outcome).bareImports).toContain('@org/sdk');
+  });
+
+  // The canned scan resolves the unmapped bare specifier to the install; a real navigator follows
+  // the tsconfig alias to source (the S06-3 Limit in shared-mappings.md).
   it('a lib the mappings skip stays shared, silently', async () => {
     const outcome = await characterise(
       overlapping(
