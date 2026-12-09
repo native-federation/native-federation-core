@@ -2452,6 +2452,56 @@ describe('characterisation: mapping overlap', () => {
     expect(built(outcome).bareImports).toContain('@org/sdk');
   });
 
+  // A paths key on a subpath of an installed package takes only that entry point; the warning
+  // names the exclude that silences it.
+  const subpathKey = (shared: (h: ConfigHelpers) => FederationConfig['shared']) =>
+    overlapping(
+      { '@org/x/y': 'libs/x/y/index.ts' },
+      {
+        shared,
+        libs: [],
+        imports: ['@org/x/y'],
+        extra: {
+          ...installed(
+            '@org/x',
+            '2.0.0',
+            { exports: { '.': './index.js', './y': './y.js' } },
+            { 'y.js': 'export {};' }
+          ),
+          'package.json': JSON.stringify({
+            name: 'shell',
+            version: '1.0.0',
+            dependencies: { '@org/x': 'workspace:*', b: '^1.0.0' },
+          }),
+          'node_modules/b/index.js': "import '@org/x';\nimport '@org/x/y';",
+        },
+      }
+    );
+
+  intended('D50', 'a mapped subpath of a shared package names an exclude', async () => {
+    const outcome = await characterise(subpathKey(h => h.fromPackageJson('package.json', AUTO)));
+
+    expect(built(outcome).records.map(r => r.packageName).sort()).toEqual(['@org/x', 'b']);
+    expect(published(outcome).mappings).toEqual(['@org/x/y']);
+    expect(projected(outcome).warnings).toEqual([
+      taken('@org/x/y', "secondaries: { exclude: ['y'] } on '@org/x'"),
+    ]);
+  });
+
+  it('the exclude it names silences it', async () => {
+    const outcome = await characterise(
+      subpathKey(h =>
+        h
+          .fromPackageJson('package.json', AUTO)
+          .patch(['@org/x'], { secondaries: { exclude: ['y'] } })
+      )
+    );
+
+    expect(built(outcome).records.map(r => r.packageName).sort()).toEqual(['@org/x', 'b']);
+    expect(published(outcome).mappings).toEqual(['@org/x/y']);
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
   // The canned scan resolves the unmapped bare specifier to the install; a real navigator follows
   // the tsconfig alias to source (the S06-3 Limit in shared-mappings.md).
   it('a lib the mappings skip stays shared, silently', async () => {
