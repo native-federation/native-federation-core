@@ -41,7 +41,7 @@ import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-na
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
-import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.contract.js';
+import type { ProviderContext } from '../domain/core/providers.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import type {
   NormalizedSharedDependenciesConfig,
@@ -92,7 +92,7 @@ export async function normalizeFederationOptionsCore(
   const paths = resolveRunPaths(deps.io, options);
   const { declared: loaded, cacheFolder } = await loadDeclaredConfig(deps, paths);
   const declared = await fromBuilders(loaded, { workspaceRoot: paths.workspaceRoot });
-  const providers = createProviderOpener(deps.io, options, paths, declared);
+  const context = providerContext(deps.io, paths, declared);
   // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
   const externals = [...new Set([...declared.externals, ...(adapter?.externals ?? [])])];
   const shared = resolveSharedConfig(deps, declared, paths.workspaceRoot, externals);
@@ -105,10 +105,10 @@ export async function normalizeFederationOptionsCore(
     paths,
     selected,
     externals,
-    providers,
+    context,
     normalizedOptions.federationCache
   );
-  await attachProviders(options, providers, normalizedOptions.federationCache, config);
+  await attachAnalysis(options, context, normalizedOptions.federationCache, config);
 
   const resolved = finishMappings(deps.io, config, paths.workspaceRoot);
   // After expansion, which can turn a broad key such as `@*` into a name under the prefix; before
@@ -183,30 +183,16 @@ async function fromBuilders(
   };
 }
 
-interface ProviderOpener {
-  context: ProviderContext;
-  openNavigator(why: string): Promise<ModuleNavigator>;
-  openedNavigator(): Promise<ModuleNavigator> | undefined;
-}
-
-function createProviderOpener(
+function providerContext(
   io: FileReaderPort,
-  options: NFAdapterOptions,
   { workspaceRoot, tsConfig }: RunPaths,
   declared: ReadFederationConfig
-): ProviderOpener {
-  const context: ProviderContext = {
+): ProviderContext {
+  return {
     workspaceRoot,
     aliasSource: tsConfig ?? findAliasFileCore(io, workspaceRoot),
     tsConfig,
     platform: declared.platform ?? 'browser',
-  };
-  // Opened at its first use and at most once, so a build that needs none passes none.
-  let navigator: Promise<ModuleNavigator> | undefined;
-  return {
-    context,
-    openNavigator: why => (navigator ??= requireProvider(options, 'navigator', why)(context)),
-    openedNavigator: () => navigator,
   };
 }
 
@@ -255,7 +241,7 @@ async function pruneToReached(
   { workspaceRoot }: RunPaths,
   selected: UnresolvedFederationConfig,
   externals: string[],
-  { openNavigator }: ProviderOpener,
+  context: ProviderContext,
   federationCache: FederationCache
 ): Promise<UnresolvedFederationConfig> {
   resolveEntryPoints(deps.io, workspaceRoot, options.entryPoints ?? []);
@@ -276,7 +262,13 @@ async function pruneToReached(
     }),
   }).sharedMappings;
 
-  const navigator = await openNavigator('Pruning unused shared dependencies');
+  // Opened only here, so a build that shares nothing passes none.
+  const navigator = await requireProvider(
+    options,
+    'navigator',
+    'Walking imports to find what is published'
+  )(context);
+  federationCache.navigator = navigator;
   const publish = (reached: ImportToPath) =>
     publishedMappings(
       withoutExternals({ ...config, sharedMappings: reached }).sharedMappings,
@@ -301,22 +293,19 @@ async function pruneToReached(
   };
 }
 
-// The mapping import resolver needs both; a published mapping means the walk opened the navigator.
-async function attachProviders(
+// The mapping import resolver needs it, beside the navigator the walk opened.
+async function attachAnalysis(
   options: NFAdapterOptions,
-  { context, openedNavigator }: ProviderOpener,
+  context: ProviderContext,
   federationCache: FederationCache,
   config: UnresolvedFederationConfig
 ): Promise<void> {
-  if (Object.keys(config.sharedMappings).length > 0) {
-    federationCache.analysis = await requireProvider(
-      options,
-      'analysis',
-      'Publishing a shared mapping'
-    )(context);
-  }
-  const navigator = openedNavigator();
-  if (navigator) federationCache.navigator = await navigator;
+  if (Object.keys(config.sharedMappings).length === 0) return;
+  federationCache.analysis = await requireProvider(
+    options,
+    'analysis',
+    'Publishing a shared mapping'
+  )(context);
 }
 
 function finishMappings(

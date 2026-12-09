@@ -1832,7 +1832,7 @@ describe('providers', () => {
     const { analysis } = typescriptFactories(io);
     const run = () => normalizeWith(io, { sharedMappings: allPaths(io) }, { analysis });
     await expect(run()).rejects.toThrow(
-      'Pruning unused shared dependencies needs NFAdapterOptions.navigator, and the adapter ' +
+      'Walking imports to find what is published needs NFAdapterOptions.navigator, and the adapter ' +
         'passed none.'
     );
     await expect(run()).rejects.toThrow(
@@ -1845,7 +1845,7 @@ describe('providers', () => {
       packages: { pkg: { singleton: true, strictVersion: true, requiredVersion: '^1.0.0' } },
     };
     await expect(normalizeWith(declaring(createMemoryIo(), 'pkg'), { shared })).rejects.toThrow(
-      'Pruning unused shared dependencies needs NFAdapterOptions.navigator'
+      'Walking imports to find what is published needs NFAdapterOptions.navigator'
     );
   });
 
