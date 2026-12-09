@@ -37,14 +37,18 @@ Recorded so they are not proposed again:
   workspace-wide change to how libraries are built and consumed.
 - Publishing the deep file itself: ruled out by the barrel rule in
   [Published imports](published-imports.md).
+- Passing the last program as `oldProgram`: with every file unchanged, TypeScript keeps the old
+  module resolutions unless the host reports them invalid, which needs a file watcher, and core
+  reads through an `IoPort` with none. A file added beside a directory index would go unseen.
 
 ## Limits
 
 - An adapter that does not use the resolver keeps the duplication.
-- Cost: a TypeScript program over the mappings, built once per build.
+- Cost: a TypeScript program over the mappings, built once per build. Files unchanged since the
+  last program are not parsed or bound again, except those declaring an ambient module.
 
 Enforced by: `src/lib/config/mapping-imports.spec.ts`
-Issues: core#122, core#133, core#134, core#227
+Issues: core#122, core#133, core#134, core#227, core#299
 History: core#124 resolver plus pre-compiled mappings (closed, split) → core#133 resolver that
 checks each binding → core#227 resolves symlinked directories
 Related: [Shared mappings](shared-mappings.md), [Published imports](published-imports.md)
