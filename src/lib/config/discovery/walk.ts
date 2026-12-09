@@ -406,7 +406,7 @@ function createCaseInsensitiveMatcher(sharedMappings: PathToImport): (filePath: 
 /**
  * A case-only hit means one directory spelled two ways: the workspace root (see
  * utils/disk-case.ts), or a mis-cased tsconfig `paths` value that TypeScript resolves anyway on a
- * case-insensitive filesystem. `pruneMappings` covers all-pruned; only this sees a partial one.
+ * case-insensitive filesystem. `warnOnPublishedMappings` covers all-pruned; only this sees a partial one.
  */
 function warnOnCaseOnlyMisses(misses: ReadonlySet<string>): void {
   if (misses.size === 0) return;

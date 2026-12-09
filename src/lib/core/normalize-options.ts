@@ -14,11 +14,13 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
-import { pruneMappings } from '../config/remove-unused-deps.js';
 import { publishedPackages } from '../config/discovery/published-packages.js';
 import { versionMappingPackages } from '../config/mapping-version.js';
 import { listedMappings, warnUnlistedWildcards } from '../config/expand-mappings.js';
-import { publishedMappings } from '../config/discovery/published-mappings.js';
+import {
+  publishedMappings,
+  warnOnPublishedMappings,
+} from '../config/discovery/published-mappings.js';
 import { assertMappingNames } from '../config/validate-mappings.js';
 import {
   assertOneSpecifierPerFile,
@@ -297,11 +299,9 @@ async function pruneToReached(
     const walked = walk(config, publish);
     const published = publishedPackages(walked, config.shared, { repo: deps.repo, externals });
     federationCache.unpublished = published.unpublished;
-    config = pruneMappings(
-      walked,
-      { ...config, shared: published.shared },
-      publish(walked.mappings)
-    );
+    const sharedMappings = publish(walked.mappings);
+    warnOnPublishedMappings(config.sharedMappings, sharedMappings, walked.mappingImports);
+    config = { ...config, shared: published.shared, sharedMappings };
     logger.info('Removed unused dependencies.');
   } else {
     warnUnlistedWildcards(config.mappingPackages);
