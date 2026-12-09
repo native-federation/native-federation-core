@@ -11,6 +11,7 @@ import { isInSkipList } from '../../config/default-skip-list.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { readBareImports } from '../../utils/bare-specifier.js';
+import { sameStamp, stampOf } from '../../utils/file-stamp.js';
 import { matchesExternal } from '../../utils/path-patterns.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
@@ -150,18 +151,13 @@ function readMemoized(
   if (!stat || stat.isSymbolicLink) return readBareImports(io, filePath, fileName);
 
   const hit = previous[filePath];
-  if (
-    hit &&
-    hit.mtimeMs === stat.mtimeMs &&
-    hit.ctimeMs === stat.ctimeMs &&
-    hit.size === stat.size
-  ) {
+  if (hit && sameStamp(hit, stat)) {
     next[filePath] = hit;
     return hit.specifiers;
   }
 
   const specifiers = readBareImports(io, filePath, fileName);
-  next[filePath] = { mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, size: stat.size, specifiers };
+  next[filePath] = { ...stampOf(stat), specifiers };
   return specifiers;
 }
 
