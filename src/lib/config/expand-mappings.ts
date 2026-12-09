@@ -93,18 +93,13 @@ export function expandWildcardMapping(
 
 type Packages = SharedMappingsConfig['packages'];
 
-// What each package lists, the way a shared package lists its `exports`: its literal entry keys,
-// with `glob` the matches of its `*` entries on disk, and each literal `include`, which must
-// resolve through an entry of its own. A `*` include lists nothing; it filters what is listed or
-// reached. See docs/architecture/mapping-packages.md.
+// What each package lists; see docs/architecture/mapping-packages.md.
 export function listedMappings(
   table: ImportToPath,
   packages: Packages,
   lookup: MappingLookup<MappingPackageConfig>,
   ctx: MappingExpansionContext
 ): ImportToPath {
-  // The lookup decides the file: a glob match another entry owns is that entry's, and TypeScript
-  // never resolves it where its path names nothing.
   const fileOf = (specifier: string) =>
     resolveModuleFile(ctx.io, path.resolve(ctx.workspaceRoot, lookup(specifier)!.path));
   const listed: ImportToPath = Object.fromEntries(
@@ -112,8 +107,6 @@ export function listedMappings(
   );
 
   for (const [name, pkg] of Object.entries(packages)) {
-    const notResolved = (specifier: string) =>
-      new Error(`Could not resolve '${specifier}' in mapping package '${name}'.`);
     const { glob, include } = normalizeSecondaries(name, pkg.secondaries);
 
     for (const [key, entryPath] of Object.entries(pkg.entries)) {
@@ -135,7 +128,7 @@ export function listedMappings(
     for (const specifier of include) {
       if (specifier.includes('*') || isExcluded(specifier, pkg)) continue;
       const file = lookup(specifier)?.packageKey === name ? fileOf(specifier) : null;
-      if (!file) throw notResolved(specifier);
+      if (!file) throw new Error(`Could not resolve '${specifier}' in mapping package '${name}'.`);
       listed[specifier] = file;
     }
   }

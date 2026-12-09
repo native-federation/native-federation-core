@@ -94,7 +94,6 @@
   the list, and a `*` entry kept without `glob` warned and was pruned.
 - Reading a `*` key's folder whenever its bare name is included: a second listing trigger beside
   `glob`.
-
 - `mappingsFromWorkspace()` and the 4.x array (`'@org/*'`, `[patterns, cfg]`, `{ package }`):
   patterns selected tsconfig keys, the first matching pattern's config won, and a declared
   `.package()` prefix was the package whatever the call order. It throws, naming `fromTsConfig`.
