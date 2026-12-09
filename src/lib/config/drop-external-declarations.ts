@@ -1,4 +1,5 @@
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
+import type { NormalizedSharedDependenciesConfig } from '../domain/config/dependency-config.contract.js';
 import { matchesName } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
 import { subpathOf } from '../utils/normalize.js';
@@ -54,16 +55,8 @@ export function dropExternalDeclarations(
       : `exclude it with secondaries: { exclude: ['${subpathOf(key)}'] } on '${name}'`;
   return config => ({
     ...config,
-    shared: Object.fromEntries(
-      Object.entries(config.shared).flatMap(([name, pkg]) => {
-        const custom = !!pkg.packageInfo;
-        const entryPoints = Object.entries(pkg.entryPoints).filter(([key]) =>
-          isKept(key, 'shared', leaveOutShared(name, key, custom))
-        );
-        if (entryPoints.length === 0 && !isKept(name, 'shared', leaveOutShared(name, name, custom)))
-          return [];
-        return [[name, { ...pkg, entryPoints: Object.fromEntries(entryPoints) }]];
-      })
+    shared: keptShared(config.shared, (key, name, custom) =>
+      isKept(key, 'shared', leaveOutShared(name, key, custom))
     ),
     sharedMappings: Object.fromEntries(
       Object.entries(config.sharedMappings).filter(([name]) =>
@@ -77,4 +70,21 @@ export function dropExternalDeclarations(
       )
     ),
   });
+}
+
+// A record goes once `keeps` leaves it no entry point and refuses its own name.
+function keptShared(
+  shared: NormalizedSharedDependenciesConfig,
+  keeps: (key: string, name: string, custom: boolean) => boolean
+): NormalizedSharedDependenciesConfig {
+  return Object.fromEntries(
+    Object.entries(shared).flatMap(([name, pkg]) => {
+      const custom = !!pkg.packageInfo;
+      const entryPoints = Object.entries(pkg.entryPoints).filter(([key]) =>
+        keeps(key, name, custom)
+      );
+      if (entryPoints.length === 0 && !keeps(name, name, custom)) return [];
+      return [[name, { ...pkg, entryPoints: Object.fromEntries(entryPoints) }]];
+    })
+  );
 }
