@@ -157,6 +157,9 @@ keys; `.package()` in call order from the base, and it may set `build`; `mapping
 throws → 5.0 a package publishes what its `secondaries` list, by the shared rule; `glob` lists
 its `*` entries' matches and an exact `include` resolves through its own entry (D35). A `*` key
 whose path has no `*` published the literal key → 5.0 it throws (D59). A literal entry was listed
-as written, a folder or a missing path → 5.0 by the module it names, as the walk reads it
+as written, a folder or a missing path → 5.0 by the module it names, as the walk reads it. With
+`features.ignoreUnusedDeps: false` every listed entry was published unwalked and a `*` entry
+without `glob` published nothing → 5.0 the walk always decides what a mapping package publishes;
+`features.ignoreUnusedDeps` throws
 Related: [Shared packages](shared-packages.md), [Shared mappings](shared-mappings.md),
 [Chunks](chunks.md)

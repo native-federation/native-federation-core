@@ -332,7 +332,7 @@ function finishMappings(
   const { mappingPackages, ...unresolved } = config;
   const lookup = mappingEntryOf(mappingPackages);
   const published = config.sharedMappings;
-  // Whatever survived either branch is what remoteEntry.json will advertise.
+  // What survived the walk is what remoteEntry.json will advertise.
   assertMappingNames(Object.keys(published));
   assertOneSpecifierPerFile(published, workspaceRoot);
 

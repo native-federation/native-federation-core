@@ -674,7 +674,7 @@ describe('normalizeFederationOptionsCore', () => {
     info.mockRestore();
   });
 
-  it('skips the used dependency scan when nothing is shared', async () => {
+  it('skips the walk when nothing is shared', async () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const { navigator } = scanning(io);
     const config = makeConfig({});
@@ -1006,7 +1006,8 @@ describe('normalizeFederationOptionsCore', () => {
   });
 
   // The rule is "would it be published in remoteEntry.json?". Reachability puts a deep import
-  // there, so it throws; the two tests after this cover the paths that never publish one.
+  // there, so it throws; the two tests after this cover a pruned one, which is never published,
+  // and one an include publishes, which throws too.
   it('throws when a reachability-resolved mapping is not a barrel import', async () => {
     const io = withAliases(
       createMemoryIo()
