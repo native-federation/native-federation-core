@@ -889,6 +889,9 @@ describe('normalizeFederationOptionsCore', () => {
         ]);
 
         expect(after.sharedMappings).toEqual(before.sharedMappings);
+        for (const pkg of Object.values(after.sharedMappings)) {
+          expect(pkg).not.toHaveProperty('secondaries');
+        }
       });
 
       it('calls get() once per normalize', async () => {

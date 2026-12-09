@@ -2050,6 +2050,30 @@ describe('characterisation: mapping publishing', () => {
       expect(keysOf(outcome)).toEqual(['@org/ui', '@org/ui/button']);
     });
 
+    // Review A1: exclude runs before roots are taken, so an excluded match is never a seed.
+    it('a group with prune: false neither publishes nor walks an excluded match', async () => {
+      const outcome = await characterise(
+        publishing(
+          group,
+          [...groupFiles, 'libs/ui/legacy/index.ts'],
+          h =>
+            h.fromTsConfig('tsconfig.json').package('@org/ui', {
+              secondaries: { glob: true, prune: false, exclude: ['@org/ui/legacy'] },
+            }),
+          {
+            scan: {
+              ...reachedButton.scan,
+              'libs/ui/legacy/index.ts': { packages: ['a'] },
+            },
+            shared: h => h.fromPackageJson('package.json', AUTO),
+          }
+        )
+      );
+
+      expect(keysOf(outcome)).toEqual(['@org/ui', '@org/ui/button', '@org/ui/card']);
+      expect(Object.keys(projected(outcome).shared)).toEqual([]);
+    });
+
     it('a group with prune: false and nothing reached publishes nothing', async () => {
       const outcome = await characterise(
         publishing(group, groupFiles, h =>
