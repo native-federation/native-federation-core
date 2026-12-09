@@ -1,7 +1,7 @@
 // Planned changes to what core shares and publishes, each named by an id and today's behaviour
 // (`was`). The PR that makes a change updates the rows it touches and cites the id; any other change
 // to a characterisation snapshot is a bug. Prunes less is fine when cited, prunes more never is, but
-// for D33, D39, D41 and D52.
+// for D33, D35, D39, D41, D52 and D59.
 // Code sites are named by file and symbol, which survive line drift.
 export interface IntendedDiff {
   was: string;
@@ -118,7 +118,7 @@ export const INTENDED_DIFFS = {
     was: "mapping selection matched tsconfig keys by pattern: `.only(['@org/*'])` selected the exact keys under it, a name a `*` key yields (`.only(['@org/ui/table'])` over `'@org/ui/*'`) selected nothing with a warning, and a name inside a declared `.package` was accepted (mapping-utils.ts mappingsFromWorkspace, mapped-paths.ts mapAliases)",
   },
   D35: {
-    was: "a mapping was kept unreached through its package's `include`, which kept every literal entry of the package whatever it named; a `*` entry was kept only with `glob`, else it warned and was pruned; a glob candidate another key owns kept the glob's file (remove-unused-deps.ts keptMappings, expand-mappings.ts expandOrDropWildcards)",
+    was: "an entry under a wildcard key was kept unreached only with `includeSecondaries: { keepAll, resolveGlob }`, and `keepAll` without `resolveGlob` warned and pruned it; a glob candidate another key owns kept the glob's file (remove-unused-deps.ts keptMappings, expand-mappings.ts expandOrDropWildcards)",
   },
   D36: {
     was: "`build: 'package'` bundled an ungrouped mapping under the npm-style name its specifier implies, so `@org/ui/a` and `@org/ui/b` shared one bundle (mapping-bundle-plan.ts bundleNameFor)",

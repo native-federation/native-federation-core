@@ -1838,57 +1838,66 @@ describe('characterisation: mapping publishing', () => {
   );
 
   // A published entry that imports another mapping by name needs it published (core#135).
-  it('prune: false publishes a group whole, and what its unreached entries import', async () => {
-    const outcome = await characterise(
-      publishing(
-        {
-          '@org/ui/a': 'libs/ui/a/index.ts',
-          '@org/ui/b': 'libs/ui/b/index.ts',
-          '@org/data': 'libs/data/index.ts',
-        },
-        ['libs/ui/a/index.ts', 'libs/ui/b/index.ts', 'libs/data/index.ts'],
-        h => h.fromTsConfig('tsconfig.json').package('@org/ui', { secondaries: { prune: false } }),
-        {
-          scan: {
-            'src/main.ts': { files: { 'libs/ui/a/index.ts': '@org/ui/a' } },
-            'libs/ui/b/index.ts': { files: { 'libs/data/index.ts': '@org/data' } },
+  intended(
+    'D49',
+    'prune: false publishes a group whole, and what its unreached entries import',
+    async () => {
+      const outcome = await characterise(
+        publishing(
+          {
+            '@org/ui/a': 'libs/ui/a/index.ts',
+            '@org/ui/b': 'libs/ui/b/index.ts',
+            '@org/data': 'libs/data/index.ts',
           },
-        }
-      )
-    );
+          ['libs/ui/a/index.ts', 'libs/ui/b/index.ts', 'libs/data/index.ts'],
+          h =>
+            h.fromTsConfig('tsconfig.json').package('@org/ui', { secondaries: { prune: false } }),
+          {
+            scan: {
+              'src/main.ts': { files: { 'libs/ui/a/index.ts': '@org/ui/a' } },
+              'libs/ui/b/index.ts': { files: { 'libs/data/index.ts': '@org/data' } },
+            },
+          }
+        )
+      );
 
-    expect(keysOf(outcome)).toEqual(['@org/data', '@org/ui/a', '@org/ui/b']);
-  });
+      expect(keysOf(outcome)).toEqual(['@org/data', '@org/ui/a', '@org/ui/b']);
+    }
+  );
 
   // Each round walks what the last one published: x/b, then y/b, which imports x/b again.
-  it('prune: false groups that import each other end, publishing both whole', async () => {
-    const lib = (name: string) => `libs/${name}/index.ts`;
-    const outcome = await characterise(
-      publishing(
-        Object.fromEntries(['x/a', 'x/b', 'y/a', 'y/b'].map(n => [`@org/${n}`, lib(n)])),
-        ['x/a', 'x/b', 'y/a', 'y/b'].map(lib),
-        h =>
-          h
-            .fromTsConfig('tsconfig.json')
-            .package('@org/x', { secondaries: { prune: false } })
-            .package('@org/y', { secondaries: { prune: false } }),
-        {
-          scan: {
-            'src/main.ts': { files: { [lib('x/a')]: '@org/x/a' } },
-            [lib('x/b')]: { files: { [lib('y/a')]: '@org/y/a' } },
-            [lib('y/b')]: { files: { [lib('x/b')]: '@org/x/b' } },
-          },
-        }
-      )
-    );
+  intended(
+    'D49',
+    'prune: false groups that import each other end, publishing both whole',
+    async () => {
+      const lib = (name: string) => `libs/${name}/index.ts`;
+      const outcome = await characterise(
+        publishing(
+          Object.fromEntries(['x/a', 'x/b', 'y/a', 'y/b'].map(n => [`@org/${n}`, lib(n)])),
+          ['x/a', 'x/b', 'y/a', 'y/b'].map(lib),
+          h =>
+            h
+              .fromTsConfig('tsconfig.json')
+              .package('@org/x', { secondaries: { prune: false } })
+              .package('@org/y', { secondaries: { prune: false } }),
+          {
+            scan: {
+              'src/main.ts': { files: { [lib('x/a')]: '@org/x/a' } },
+              [lib('x/b')]: { files: { [lib('y/a')]: '@org/y/a' } },
+              [lib('y/b')]: { files: { [lib('x/b')]: '@org/x/b' } },
+            },
+          }
+        )
+      );
 
-    expect(packagesOf(outcome)).toEqual({
-      '@org/x/a': '@org/x',
-      '@org/x/b': '@org/x',
-      '@org/y/a': '@org/y',
-      '@org/y/b': '@org/y',
-    });
-  });
+      expect(packagesOf(outcome)).toEqual({
+        '@org/x/a': '@org/x',
+        '@org/x/b': '@org/x',
+        '@org/y/a': '@org/y',
+        '@org/y/b': '@org/y',
+      });
+    }
+  );
 
   it('a host with nothing exposed and nothing published unreached throws', async () => {
     const outcome = await characterise(
@@ -2074,6 +2083,28 @@ describe('characterisation: mapping publishing', () => {
       expect(Object.keys(projected(outcome).shared)).toEqual([]);
     });
 
+    // Excluded, the import is the navigator's: the walk's guard counts no name for its file, so
+    // the group is not reached.
+    it('a group with prune: false reached only through an excluded match publishes nothing', async () => {
+      const outcome = await characterise(
+        publishing(
+          group,
+          [...groupFiles, 'libs/ui/legacy/index.ts'],
+          h =>
+            h.fromTsConfig('tsconfig.json').package('@org/ui', {
+              secondaries: { glob: true, prune: false, exclude: ['@org/ui/legacy'] },
+            }),
+          {
+            scan: {
+              'src/main.ts': { files: { 'libs/ui/legacy/index.ts': '@org/ui/legacy' } },
+            },
+          }
+        )
+      );
+
+      expect(keysOf(outcome)).toEqual([]);
+    });
+
     it('a group with prune: false and nothing reached publishes nothing', async () => {
       const outcome = await characterise(
         publishing(group, groupFiles, h =>
@@ -2229,6 +2260,24 @@ describe('characterisation: mapping publishing', () => {
         "with fromTsConfig(...).skip(['@org/*']).",
     });
   });
+
+  // The D59 message's own way out.
+  intended(
+    'D59',
+    "a * key whose path has no * builds once .skip(['@org/*']) leaves it out",
+    async () => {
+      const outcome = await characterise(
+        publishing(
+          { '@org/*': 'libs/all.ts' },
+          ['libs/all.ts'],
+          h => h.fromTsConfig('tsconfig.json').skip(['@org/*']),
+          { scan: { 'src/main.ts': { files: { 'libs/all.ts': '@org/foo' } } } }
+        )
+      );
+
+      expect(keysOf(outcome)).toEqual([]);
+    }
+  );
 });
 
 // What the fromPackageJson() calls select, one id per rule a2 changes.

@@ -125,16 +125,17 @@ describe('getUsedDependenciesFactoryCore', () => {
           externalLibraries: ['pkg-a'],
         },
         'libs/x/index.ts': {},
-        'libs/data/index.ts': { externalLibraries: ['pkg-a'] },
+        'libs/data/index.ts': { externalLibraries: ['pkg-b'] },
       } as unknown as ProjectData,
-      {
-        '/ws/node_modules/pkg-a/package.json': JSON.stringify({
-          name: 'pkg-a',
-          version: '1.0.0',
-          main: 'index.js',
-        }),
-        '/ws/node_modules/pkg-a/index.js': '',
-      }
+      Object.fromEntries(
+        ['pkg-a', 'pkg-b'].flatMap(name => [
+          [
+            `/ws/node_modules/${name}/package.json`,
+            JSON.stringify({ name, version: '1.0.0', main: 'index.js' }),
+          ],
+          [`/ws/node_modules/${name}/index.js`, ''],
+        ])
+      )
     );
     const imports = vi.spyOn(deps.navigator, 'imports');
     const table = {
@@ -142,7 +143,8 @@ describe('getUsedDependenciesFactoryCore', () => {
       '@org/x': '/ws/libs/x/index.ts',
       '@org/data': '/ws/libs/data/index.ts',
     };
-    // Round 1 walks ui, which reaches x; round 2 walks data, which x being reached publishes.
+    // Round 1 walks ui, which reaches x and pkg-a; round 2 walks data, which x being reached
+    // publishes, and data alone reaches pkg-b.
     const publish = (reached: Record<string, string>) => ({
       '@org/ui': table['@org/ui'],
       ...('@org/x' in reached && { '@org/data': table['@org/data'] }),
@@ -151,12 +153,13 @@ describe('getUsedDependenciesFactoryCore', () => {
     const used = getUsedDependenciesFactoryCore(deps, '/ws', [], [])(mappingsOf(table), publish);
 
     const reads = imports.mock.calls.map(([file]) => path.relative('/ws', file));
-    expect([...used.external]).toEqual(['pkg-a']);
+    expect([...used.external].sort()).toEqual(['pkg-a', 'pkg-b']);
     expect(reads.sort()).toEqual([
       'libs/data/index.ts',
       'libs/ui/index.ts',
       'libs/x/index.ts',
       'node_modules/pkg-a/index.js',
+      'node_modules/pkg-b/index.js',
     ]);
   });
 
