@@ -221,7 +221,10 @@ function explain(
     .map(e => e.specifier)
     .find(m => specifier.startsWith(m + '/'));
   if (mapping) {
-    return `Import the shared mapping '${mapping}' itself, not a subpath.`;
+    return (
+      `Import the shared mapping '${mapping}' itself, not a subpath, or give the subpath a ` +
+      'paths key of its own and publish it.'
+    );
   }
 
   // A shared root decides before the built-in check: 'process/browser' with 'process' shared is a

@@ -2428,7 +2428,8 @@ describe('characterisation: mapping overlap', () => {
 
   // A Limit: the mapping takes the whole package, so a subpath no mapping names is published by
   // nothing. The mapping's name still covers it in bareImports, so the subpath stays bare and
-  // strictImports fails the full build; a '@org/sdk/*' paths key maps it.
+  // strictImports fails the full build. A '@org/sdk/*' paths key maps it; since only the installed
+  // b imports it here, an include on that key publishes it too.
   intended('D50', 'a subpath of a lib the mapping takes stays bare and unpublished', async () => {
     const outcome = await characterise(
       overlapping(SDK, {

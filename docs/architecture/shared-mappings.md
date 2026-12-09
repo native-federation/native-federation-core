@@ -98,7 +98,9 @@
 - A published mapping takes the whole shared package, so a subpath no mapping names
   (`@org/sdk/internal` beside a `'@org/sdk'` key) is published by nothing; the mapping's name
   keeps it bare and `strictImports` fails the build on it. Map it too, for example with a
-  `'@org/sdk/*'` paths key.
+  `'@org/sdk/*'` paths key, and when only an installed package imports it, include it:
+  `.patch(['@org/sdk/*'], { secondaries: { include: ['@org/sdk/internal'] } })`. A package's
+  imports never reach a mapping.
 - The overlap shows only after the walk, so the shared package's `include` and `prune: false`
   entries have been walked: what only they import can be shared.
 
