@@ -129,13 +129,12 @@
   import (an explicit key, or a wildcard export whose target file exists), else normalize throws.
   A pattern matches the listed entry points only; it lists nothing, so a wildcard export's files
   need `glob: true` (`{ glob: true, include: ['locales/*'] }`, D52). A pattern that matches
-  nothing is a verbose note. `exclude` always wins and is never an error; an `include` path an
-  `exclude` matches is not checked.
-  Every listed entry point takes its
-  package's config. `.patch` merges `secondaries` deeply: `prune` and `glob` replace, `include`
-  and `exclude` union, the base cfg's value included. `secondaries` is a plain object with no keys
-  but those four, `prune` and `glob` booleans, `include` and `exclude` arrays of strings; anything
-  else throws, naming the package.
+  nothing warns, naming `glob: true`. `exclude` always wins and is never an error; an `include`
+  path an `exclude` matches is not checked. Every listed entry point takes its package's config.
+  `.patch` merges `secondaries` deeply: `prune` and `glob` replace, `include` and `exclude` union,
+  the base cfg's value included. `secondaries` is a plain object with no keys but those four,
+  `prune` and `glob` booleans, `include` and `exclude` arrays of strings; anything else throws,
+  naming the package.
 - With `ignoreUnusedDeps` (the default), the walk decides what is published. A reached entry
   point is published unless excluded, listed or not (a subpath under a wildcard export, or of a
   package without `exports`, D21); an `include`d one is published unreached; with

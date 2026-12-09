@@ -90,7 +90,7 @@ export function listSecondaries(
   }
   for (const pattern of included.filter(pattern => pattern.includes('*'))) {
     if (![...listed].some(subpath => matchesWildcard(subpath, pattern))) {
-      logger.verbose(
+      logger.warn(
         `secondaries.include of '${name}' has '${pattern}', which matches no listed entry point ` +
           `(glob: true lists the files under a wildcard export).`
       );
