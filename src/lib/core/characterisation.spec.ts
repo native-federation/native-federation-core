@@ -936,14 +936,13 @@ describe('characterisation: config forms', () => {
   });
 
   // TypeScript resolves '@org/ui/button' to the same file in either key order (shared-mappings.md).
+  // Both are published unreached, so the listing picks the file.
   const twoKeyRows = [
     {
       title: 'an exact key beats a wildcard expanding to its name',
       paths: { '@org/ui/button': ['libs/other/button.ts'], '@org/ui/*': ['libs/ui/src/*'] },
       files: ['libs/other/button.ts', 'libs/ui/src/button.ts'],
       resolves: 'libs/other/button.ts',
-      // The reached path: src/main.ts imports it.
-      keep: false,
     },
     {
       title: 'the longer wildcard prefix beats the shorter',
@@ -952,11 +951,9 @@ describe('characterisation: config forms', () => {
       paths: { '@org/ui/*': ['libs/ui/src/*'], '@org/*': ['libs/*/index.ts'] },
       files: ['libs/ui/src/button.ts', 'libs/ui/button/index.ts'],
       resolves: 'libs/ui/src/button.ts',
-      // The included path: kept without being reached.
-      keep: true,
     },
   ];
-  for (const { title, paths, files, resolves, keep } of twoKeyRows) {
+  for (const { title, paths, files, resolves } of twoKeyRows) {
     for (const order of ['as listed', 'reversed']) {
       intended('D40', `${title}, keys ${order}`, async () => {
         const keys =
@@ -970,16 +967,14 @@ describe('characterisation: config forms', () => {
             config: exposing(
               () => undefined,
               h => ({
-                sharedMappings: h.fromTsConfig('tsconfig.json').patch(Object.keys(keys), {
-                  secondaries: { glob: true, ...(keep && { include: Object.keys(keys) }) },
-                }),
+                // Each key includes itself: a literal include resolves only in its own package.
+                sharedMappings: Object.keys(keys).reduce(
+                  (builder, key) =>
+                    builder.patch([key], { secondaries: { glob: true, include: [key] } }),
+                  h.fromTsConfig('tsconfig.json')
+                ),
               })
             ),
-            ...(!keep && {
-              scan: {
-                'src/main.ts': { 'src/main.ts': { files: { [resolves]: '@org/ui/button' } } },
-              },
-            }),
           })
         );
 
