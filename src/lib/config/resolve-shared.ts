@@ -189,8 +189,7 @@ function assertSharedShape(shared: SharedDependenciesConfig): void {
   for (const [key, cfg] of Object.entries(packages)) {
     if (!isPlainObject(cfg)) throw new Error(`shared.packages '${key}' must be a plain object.`);
   }
-  assertNoPackageInfo(Object.values(packages));
-  assertNoIncludeSecondaries(Object.values(packages));
+  assertNoRemovedFields(Object.values(packages));
   assertWholePackages(Object.keys(packages), 'shared.packages');
 }
 
@@ -214,23 +213,34 @@ function readPackages(
   return { record: sharePackages(selected, installed, repo), packageJsonOf: installed };
 }
 
-function assertNoPackageInfo(configs: object[]): void {
-  if (configs.some(cfg => Object.hasOwn(cfg, 'packageInfo'))) {
-    throw removedInV5(
-      'packageInfo',
-      "a custom entry, fromPackageJson('package.json', cfg).custom({ 'name': { entryPoint, version } })",
-      'package-info'
-    );
-  }
-}
-
-export function assertNoIncludeSecondaries(configs: object[]): void {
-  if (!configs.some(cfg => Object.hasOwn(cfg, 'includeSecondaries'))) return;
-  throw removedInV5(
+const REMOVED_FIELDS: Record<string, Parameters<typeof removedInV5>> = {
+  packageInfo: [
+    'packageInfo',
+    "a custom entry, fromPackageJson('package.json', cfg).custom({ 'name': { entryPoint, version } })",
+    'package-info',
+  ],
+  version: [
+    'version on a shared package',
+    'requiredVersion for the range, or requiredVersion: { version } to override the installed ' +
+      'version',
+    'version',
+  ],
+  includeSecondaries: [
     'includeSecondaries',
     'secondaries: { prune, glob, include, exclude }',
-    'secondaries'
-  );
+    'secondaries',
+  ],
+};
+
+export function assertNoRemovedFields(
+  configs: object[],
+  fields: readonly string[] = Object.keys(REMOVED_FIELDS)
+): void {
+  for (const field of fields) {
+    if (configs.some(cfg => (cfg as Record<string, unknown>)[field] !== undefined)) {
+      throw removedInV5(...REMOVED_FIELDS[field]!);
+    }
+  }
 }
 
 // A package that `exclude` emptied stays, so the prune can record what reaches it.
@@ -257,7 +267,7 @@ function normalizeShared(
 
     const entry = cfg.prune === false ? { prune: false as const } : {};
     shared[toPosix(name)] = {
-      requiredVersion: typeof cfg.requiredVersion === 'string' ? cfg.requiredVersion : 'auto',
+      requiredVersion: cfg.requiredVersion,
       singleton: cfg.singleton ?? PACKAGE_DEFAULTS.singleton,
       strictVersion: cfg.strictVersion ?? PACKAGE_DEFAULTS.strictVersion,
       version: cfg.version,

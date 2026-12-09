@@ -254,11 +254,14 @@ describe('resolvePackageInfo', () => {
     });
   });
 
-  it('returns null and logs a debug message when no version is present', () => {
-    const debug = vi.spyOn(logger, 'debug').mockImplementation(() => undefined);
+  // Normalize already threw for a shared package without one, unless an override pins it; the
+  // walk opens it too (D64).
+  it("resolves a package without a version, with version ''", () => {
     const repo = repoWith({ main: './index.js' });
-    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')).toBeNull();
-    expect(debug).toHaveBeenCalledWith(expect.stringContaining('No version'));
+    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')).toMatchObject({
+      entryPoint: nm('pkg/index.js'),
+      version: '',
+    });
   });
 
   // A single probe of one candidate root: a miss is expected, so it must not warn.

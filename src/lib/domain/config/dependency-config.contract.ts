@@ -1,19 +1,17 @@
-export interface AutoRequiredOptions {
-  version?: 'auto' | string;
-  /** Controls how the resolved package.json version is emitted.
-   * - 'exact' => "1.2.3"
-   * - '^' | '~' => '^1.2.3' or '~1.2.3'
-   * - 'minor' => maps to '^' (allow minor bumps)
-   * - 'patch' => maps to '~' (allow patch bumps)
-   */
-  range?: 'exact' | '^' | '~' | 'minor' | 'patch';
+// see docs/architecture/shared-packages.md
+export interface RequiredVersionOptions {
+  // Overrides the provided version: the range derives from it and the record publishes it.
+  version?: string;
+  // Default '~'.
+  range?: 'exact' | '^' | '~';
+  // Default true: zeroes the parts the range lets float.
+  floor?: boolean;
 }
 
 export interface DependencyConfig {
   singleton?: boolean;
   strictVersion?: boolean;
-  requiredVersion?: string | AutoRequiredOptions;
-  version?: string;
+  requiredVersion?: string | RequiredVersionOptions;
   // Which entry points besides the main one are published; see SecondariesConfig.
   secondaries?: SecondariesConfig;
   platform?: 'browser' | 'node';
@@ -43,7 +41,7 @@ export interface SecondariesConfig {
 // A file with no package around it, published under its key; it is never looked up in node_modules.
 export interface CustomDependencyConfig extends Omit<
   DependencyConfig,
-  'requiredVersion' | 'version' | 'secondaries' | 'packageJson'
+  'requiredVersion' | 'secondaries' | 'packageJson'
 > {
   entryPoint: string;
   version: string;
@@ -52,8 +50,10 @@ export interface CustomDependencyConfig extends Omit<
   prune?: boolean;
 }
 
-// A shared key's config before normalize: a custom entry names its file.
-export type SharedEntryConfig = DependencyConfig & {
+// A shared key's config with its versions resolved: a custom entry names its file.
+export type SharedEntryConfig = Omit<DependencyConfig, 'requiredVersion'> & {
+  requiredVersion: string;
+  version: string;
   packageInfo?: { entryPoint: string; version: string; esm?: boolean };
   prune?: false;
 };
@@ -71,7 +71,8 @@ export interface NormalizedDependencyConfig {
   singleton: boolean;
   strictVersion: boolean;
   requiredVersion: string;
-  version?: string;
+  // The override, else the installed version; a custom entry's own.
+  version: string;
   shareScope?: string;
   pool?: string;
   preload?: true;

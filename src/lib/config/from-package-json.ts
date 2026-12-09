@@ -1,4 +1,5 @@
 import * as path from 'path';
+import semver from 'semver';
 import type { PackageJsonDependenciesBuilder } from '../domain/config/config-builders.contract.js';
 import type {
   CustomDependencyConfig,
@@ -167,20 +168,15 @@ function read(
   );
 }
 
-// What `'auto'` and `{ range }` stand for; normalize reads no project package.json.
+// What `'auto'` stands for when semver reads the declared value; normalize reads no project
+// package.json. A protocol value (`workspace:*`) and '' stay 'auto': the installed version's `~`.
 function withDeclaredRange(
   cfg: DependencyConfig,
   source: DependencySource | undefined
 ): DependencyConfig {
-  const { requiredVersion } = cfg;
-  if (!source) return cfg;
-  if (requiredVersion === 'auto' || requiredVersion === '') {
-    return { ...cfg, requiredVersion: source.range };
-  }
-  if (typeof requiredVersion !== 'object') return cfg;
-  const written = requiredVersion.version ?? cfg.version;
-  if (written && written !== 'auto') return cfg;
-  return { ...cfg, requiredVersion: { ...requiredVersion, version: source.range } };
+  const declared = source?.range.trim();
+  if (cfg.requiredVersion !== 'auto' || !declared || !semver.validRange(declared)) return cfg;
+  return { ...cfg, requiredVersion: declared };
 }
 
 interface DeclaredDependencies {

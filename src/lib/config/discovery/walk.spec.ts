@@ -373,6 +373,7 @@ describe('walk', () => {
           singleton: true,
           strictVersion: true,
           requiredVersion: '^1.0.0',
+          version: '1.0.0',
           build: 'default',
           platform: 'browser',
           packageJson: '/ws/vendor/node_modules/vendor-ui/package.json',
@@ -736,6 +737,20 @@ describe('walk', () => {
       setPackage(io, '/ws/node_modules/c', ['d']);
 
       expect(scan(io)).toEqual(['a', 'b', 'c', 'd']);
+    });
+
+    // D64: a package.json without a version (a private workspace library, a link) was not opened,
+    // so what it imports went unreported.
+    it('reports what a package without a version imports', () => {
+      const io = createMemoryIo();
+      io.setFile(
+        '/ws/node_modules/a/package.json',
+        JSON.stringify({ name: 'a', main: 'index.js' })
+      );
+      io.setFile('/ws/node_modules/a/index.js', "import 'b';");
+      setPackage(io, '/ws/node_modules/b', []);
+
+      expect(scan(io)).toEqual(['a', 'b']);
     });
 
     // The app declares `a` and `c`; `b` is only `a`'s dependency, so it is not reachable from

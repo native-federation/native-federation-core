@@ -102,7 +102,8 @@ describe('a custom entry', () => {
     'throws for version %s, which is no exact version',
     version => {
       expect(() => custom({ 'my-lib': { ...LIB, version } })).toThrow(
-        `shared.custom 'my-lib' sets version '${version}'; a custom entry needs an exact semver version`
+        `shared.custom 'my-lib' sets version "${version}", which is not an exact version. A ` +
+          "custom entry needs one, such as '1.4.2'."
       );
     }
   );
@@ -122,7 +123,7 @@ describe('a custom entry', () => {
   ])('throws for a key %s a shared package', async (_, key) => {
     const run = resolveBuilt(
       h => h.fromPackageJson('package.json').custom({ [key]: LIB }),
-      workspace({ rxjs: '^7.0.0' })
+      workspace({ rxjs: '^1.0.0' })
     );
 
     await expect(run).rejects.toThrow(

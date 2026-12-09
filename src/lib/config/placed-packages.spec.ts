@@ -125,19 +125,34 @@ describe('a package placed with packageJson', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  // `{ range }` applies to the version itself, as it does to a protocol value's installed one.
+  // `{ range }` applies to its own version, 2.3.4, floored.
   it.each([
-    ['version', { version: '2.0.0' }, '2.0.0'],
-    ['requiredVersion', { requiredVersion: '^2.0.0' }, '^2.0.0'],
-    ['requiredVersion.range', { requiredVersion: { range: '^' as const } }, '^2.3.4'],
-  ])('publishes what %s sets', async (_, cfg, requiredVersion) => {
+    ['requiredVersion', { requiredVersion: '^2.0.0' }, '2.3.4', '^2.0.0'],
+    ['requiredVersion.range', { requiredVersion: { range: '^' as const } }, '2.3.4', '^2.0.0'],
+    [
+      'requiredVersion.version',
+      { requiredVersion: { version: '2.0.0', range: 'exact' as const } },
+      '2.0.0',
+      '2.0.0',
+    ],
+  ])('publishes what %s sets', async (_, cfg, version, requiredVersion) => {
     const result = await resolve(h =>
       h
         .fromPackageJson('package.json')
         .override({ lib: { packageJson: 'vendor/lib/package.json', ...cfg } })
     );
 
-    expect(result['lib']!.requiredVersion).toBe(requiredVersion);
+    expect(result['lib']).toMatchObject({ version, requiredVersion });
+  });
+
+  it('throws for a version beside packageJson, naming requiredVersion', async () => {
+    await expect(
+      resolve(h =>
+        h.fromPackageJson('package.json').override({
+          lib: { packageJson: 'vendor/lib/package.json', version: '2.0.0' } as never,
+        })
+      )
+    ).rejects.toThrow('version on a shared package was removed in v5. Use requiredVersion');
   });
 
   // The calls reduce to one result, and placement is read from it, not from the calls.
@@ -205,22 +220,28 @@ describe('a package placed with packageJson', () => {
     const io = () =>
       workspace().setFile(PLACED, JSON.stringify({ name: 'lib', exports: { '.': './index.js' } }));
 
-    it('throws without a version to take', async () => {
+    it('throws without a version to take, naming the override', async () => {
       await expect(resolve(placing, io())).rejects.toThrow(
-        `Shared package 'lib' resolves to ${PLACED}, which has no version. Set its requiredVersion.`
+        `Shared package 'lib' resolves to ${PLACED}, which has no exact version. Add one, or set ` +
+          'requiredVersion: { version }.'
       );
     });
 
-    it('takes the version it is given', async () => {
+    // 4.x passed normalize with a version here, then dropped the record, which read none.
+    it('takes the version requiredVersion: { version } overrides it with', async () => {
       const result = await resolve(
         h =>
           h.fromPackageJson('package.json').override({
-            lib: { packageJson: 'vendor/lib/package.json', version: '1.0.0' },
+            lib: { packageJson: 'vendor/lib/package.json', requiredVersion: { version: '1.0.0' } },
           }),
         io()
       );
 
-      expect(result['lib']).toMatchObject({ requiredVersion: '1.0.0', packageJson: PLACED });
+      expect(result['lib']).toMatchObject({
+        version: '1.0.0',
+        requiredVersion: '~1.0.0',
+        packageJson: PLACED,
+      });
     });
   });
 

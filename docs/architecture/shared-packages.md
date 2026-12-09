@@ -8,7 +8,8 @@
   whole package name to its config; no call history, no functions. `fromPackageJson(from, base?)`
   is a builder around that object: `withNativeFederation` keeps it and reads nothing; normalize
   calls `get({ workspaceRoot })` when the build starts, and only then does it read its files,
-  replay its calls and return the object, with the declared range written into `requiredVersion`.
+  replay its calls and return the object, with each declared range semver reads written into
+  `requiredVersion`.
   A builder, what its `get()` returns and the same object written by hand take one path through
   normalize. A Promise as `shared` (what a `get()` called in the config returns) throws first in
   `withNativeFederation`, naming `.get()` as the cause. In normalize, one shape check runs before
@@ -93,13 +94,7 @@
 - A mapping package is what its `entries` list in `sharedMappings.packages`; `fromTsConfig` gives
   every paths key a package of its own, and `.package()` groups entries (see
   [Mapping packages](mapping-packages.md)).
-- The version each entry point reads from its own `package.json` is a fact about the record, not
-  config, so `remoteEntry.json` assembly aligns it the same way, silently: the record publishes
-  the main entry's `version` and `requiredVersion`, else the first published entry point's, in
-  build order.
 - Only packages of one pool can disagree on `chunks`; the first one listed wins, with a warning.
-- It has one version for all its entry points: the installed one, unless the config pins a
-  version. The declared range is a last resort, with a warning.
 - Every input form starts from one defaults table: `singleton: true`, `strictVersion: true`,
   `requiredVersion: 'auto'`. The base cfg of `fromPackageJson()` fills on top of it for every
   dependency; an `.override` and a hand-written key each start from the table alone. A field set
@@ -107,15 +102,6 @@
   resolves its `requiredVersion` and `version` one way, whichever call put it there or whether
   it was written by hand (D26).
   `fromPackageJson()` without a base also sets `build: 'package'`; a passed base has no `build`.
-- `get()` writes the declared range where the config says `'auto'`, and into a `{ range }` with
-  no version written. In normalize, a `requiredVersion` string is kept when semver reads it; a
-  value it cannot read (`catalog:`, `workspace:`, `npm:`, `file:`, a dist-tag) publishes `~` on the
-  installed version, floored (`17.3.5` → `~17.3.0`; a prerelease keeps its tag, `~18.0.0-rc.1`).
-  With no valid `version` in its `package.json`, that value is kept. `'auto'` with nothing
-  declared (a hand-written or placed key) takes the written `version`, else `~` on the installed
-  version, floored; `{ range }` applies to the written version, else the installed one. A
-  `package.json` without a version throws when one of those needs it. A written `version` is
-  kept; else `version` is the floor of what the range was taken from.
 - An `.override` starts the package it names over from the defaults and adds it if absent; it never
   touches another package whose name starts with it.
 - Which file an entry point bundles follows the package's `exports` and its `platform`: see
@@ -184,13 +170,50 @@
   anything imports it. Other packages built in the same bundle are not fetched with it. Like the
   rest of the package config, it comes from the package's main entry.
 
+### Versions
+
+- `requiredVersion` is the one version input, and it gives the record both fields: `version`, what
+  this build provides, and `requiredVersion`, the range it accepts. A package has one of each for
+  all its entry points, resolved once in normalize. `version` directly on a shared package throws,
+  naming `requiredVersion` (D23).
+- `version` is the installed one, read from the package's recorded `package.json` as semver
+  normalizes it, unless `requiredVersion: { version }` overrides it; the record then publishes the
+  override (D63). A `package.json` without a version throws, naming the override, which builds such
+  a package. The declared range is never a version.
+- `requiredVersion` is one of:
+  - `'auto'`, the default: the declared range when semver reads it (`get()` writes it in), else `~`
+    on the version, floored. A protocol value (`catalog:`, `workspace:`, `npm:`, `file:`) and a
+    key nothing declares take the `~`.
+  - A semver range, kept as written (trimmed). An exact string (`'17.3.5'`) is an exact range,
+    not an override.
+  - `{ version, range, floor }`: a range derived from the version. `range` is `'exact'`, `'^'` or
+    `'~'` (the default); `floor` (default `true`) zeroes the parts the range lets float: 17.3.5
+    gives `~17.3.0` and `^17.0.0`, 0.14.2 `^0.14.0`, 0.0.7 `^0.0.7`, and with `floor: false`
+    `~17.3.5` and `^17.3.5`. A prerelease keeps its tag (`~18.0.0-rc.1`). `version` unset, `''`
+    or `'auto'` is the installed version; anything but an exact version throws. `{ range }`
+    derives from the installed version, never the declared range (D60).
+- Every range, written, declared or derived, must admit the record's `version` under plain
+  `semver.satisfies`, as the runtime checks it, or the build fails, naming the key, the version
+  and the range (D16). A range derived from an override always does.
+- A string semver cannot read (`'workspace:*'`, `'latest'`, `''`) throws, naming the key (D62), and
+  so do `range: 'minor'` and `'patch'`, naming `'^'` and `'~'`.
+- A later `.patch` replaces `requiredVersion` whole, as it does every field but `secondaries`: a
+  later object drops an earlier override, and `{ floor: false }` after `{ range: '^' }` gives `~`.
+- A `custom` entry publishes its own `version`, normalized as semver reads it (`v1.2.3` gives
+  `1.2.3`, D65), with `~` on it, floored. Mapping packages resolve theirs the same way (see
+  [Mapping packages](mapping-packages.md)).
+
 ## Why
 
 - The runtime serves a shared singleton package as a whole, at one version. A remote that
   publishes the entry points of one package at different versions, or with different settings,
   runs its own copy of the whole package next to the shared one, with no error.
-- A shared package's version names the bytes in its file. A declared mapping package publishes
-  one version for all its libraries instead (see [Mapping packages](mapping-packages.md)).
+- A shared package's version names the bytes in its file, unless the config overrides it. A
+  declared mapping package publishes one version for all its libraries instead (see
+  [Mapping packages](mapping-packages.md)).
+- A record whose range its own version fails is broken at runtime, so the build fails first.
+- A derived range names the release line the build was made against, not the patch it happened
+  to install, so remotes that installed different patches still share.
 - Publishing every entry point of every dependency makes `remoteEntry.json` and the shared
   bundles far larger than what the app uses.
 - Fetching a package before it is used is speculative, so it is opt-in per package: the remote
@@ -232,9 +255,10 @@
   name, version lookup and secondaries, so a reached one was never walked and a vendored package
   lost its `exports`. A bare file is a `custom` entry; a package outside `node_modules` keeps its
   package.json through `packageJson`.
-- Pinning the version of a vendored copy of an installed package, else publishing it as the
-  installed one (4.x): a vendored copy is placed with `packageJson`, keeps its own `exports` and
-  secondaries, and is read for its own version.
+- `version` as the version input with `requiredVersion` as a deprecated alias (proposed for
+  5.0): with both set, one silently wins, so the 4.x pair `{ version, requiredVersion }`
+  would publish something else with no warning. A removed field throws instead.
+- `range: 'minor'` and `'patch'`: two names for `'^'` and `'~'`, and `'minor'` is wrong for 0.x.
 - Publishing without the walk (`features.ignoreUnusedDeps: false`, 4.x): every declared package
   and every listed entry point was published and built, so a browser bundle needed the Node
   built-ins left bare for the entry points only Node loads, and a mapping's `*` entry published
@@ -291,8 +315,11 @@
   4.x.
 - Every package is looked up from the workspace root. With pnpm and no hoisting, a dependency
   that sits only in a sub-project's `node_modules` is not installed there: hoist it (for example
-  `public-hoist-pattern`), or `.override` it with `packageJson`. A range a sub-project declares is
-  published as declared, even when the root's install does not satisfy it.
+  `public-hoist-pattern`), or `.override` it with `packageJson`. A range a sub-project declares
+  that the root's install does not satisfy fails the build (D16); `requiredVersion: { range: '~' }`
+  derives one from the root's install instead.
+- An override comes with a derived range only: a pinned version with an arbitrary range has no
+  form. Write the range alone to keep the installed version.
 - A prefix name such as `'lodash*'` has no bare equivalent; list the packages.
 - A `custom` entry is keyed on its `version` and where its `entryPoint` lies, not on the file's
   content, and no watch set covers it, as with 4.x `packageInfo`: after an edit to the file, the
@@ -310,8 +337,10 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/discovery/walk.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
 `src/lib/core/output/validate-bare-imports.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D7, D12, D13, D21, D24, D26,
-D27, D39, D41, D42, D43, D44, D45, D46, D47, D48, D53, D54, D58)
+`src/lib/config/required-version.spec.ts`, `src/lib/core/cache/cache-persistence.spec.ts`,
+`src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D7, D12, D13, D16, D21, D23, D24,
+D26, D27, D39, D41, D42, D43, D44, D45, D46, D47, D48, D53, D54, D58, D60, D61, D62, D63, D64,
+D65)
 Issues: core#104, core#120, core#169, core#233, core#234, core#245
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
@@ -349,6 +378,16 @@ one plain object; every key is looked up from the workspace root and takes one v
 one that is not installed throws (D26, D53, D54); call names are keys, `*` literal (D58). The
 walk: `features.ignoreUnusedDeps: false` skipped it and published every declared package, with
 the Node built-ins left bare in a browser shared bundle (D8) → 5.0 the walk always runs, and the
-flag throws
+flag throws. Versions: a written `version` was a fallback behind the installed one, and
+`requiredVersion: { version }` reached only the range; `{ range }` applied to the declared range,
+unfloored; a value semver cannot read published `~` on the installed version, and `''` meant
+`'auto'`; a protocol value over an install without a version was published as the range; a range
+was published whether or not the version satisfied it; the declared range was a last resort for
+the version, with a warning; a pinned version for a vendored copy was rejected in favour of
+`packageJson`; each entry point's record read its version from its own `package.json`, aligned to
+the main entry's at assembly; a custom entry published its version as written (D16, D23, D60,
+D61, D62, D63, D65) → 5.0 `requiredVersion` is the one input, its `{ version }` overrides the
+record's version, every range must admit it, and a package has one version for all its entry
+points
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)

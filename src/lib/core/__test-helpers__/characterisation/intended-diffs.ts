@@ -43,7 +43,7 @@ export const INTENDED_DIFFS = {
     rows: ['R7'],
   },
   D11: {
-    was: '`{ range }` applies to the declared range (share-utils.ts shareAllCore and shareCore, publishedRequiredVersion); protocol values already fall back to the installed version',
+    was: '`{ range }` applies to the declared range (share-utils.ts shareAllCore and shareCore, publishedRequiredVersion); protocol values already fall back to the installed version. Done as D60',
     rows: ['C7'],
   },
   D12: {
@@ -56,6 +56,7 @@ export const INTENDED_DIFFS = {
   D14: {
     was: 'mapping config: the first matching pattern wins, so of two `.patch` calls of one name the first applies (mapping-utils.ts resolveMappingConfig); the longest declared `.package` prefix is the package whatever the call order, and its config outranks every pattern (mapping-utils.ts declaredPackageOf)',
   },
+  // Dropped by S05-1: an exact string stays an exact range; only `requiredVersion: { version }` pins.
   D15: {
     was: "an exact `requiredVersion: '17.3.5'` is the required range as written; the record `version` is the installed one",
   },
@@ -64,6 +65,7 @@ export const INTENDED_DIFFS = {
   },
   D17: {
     was: 'mapping `requiredVersion` is `~` on the library version, unfloored (mapping-record.ts mappingRequiredVersion)',
+    rows: ['C1'],
   },
   D19: {
     was: "`features.mappingVersion` sets a mapping's `strictVersion` (mapping-utils.ts normalizeMappingConfig); a library with no `package.json` version up to the root published `version: ''`, `requiredVersion: ''`, and a mapping with `requiredVersion: 'auto'` published the literal `\"auto\"` (mapping-record.ts mappingRecord, mappingRequiredVersion)",
@@ -79,7 +81,7 @@ export const INTENDED_DIFFS = {
     was: "a non-npm mapping name warns, whatever `strictImports` says; a name with a ':' or an empty, '.' or '..' segment was published, and only a non-barrel name failed, warning once per offender and listing five (validate-mappings.ts assertBarrelMappings, warnNonNpmMappingNames)",
   },
   D23: {
-    was: 'a user `version` is a fallback behind the installed version (share-utils.ts shareCore, shared-record.ts sharedPackageInfos); with `requiredVersion` set, that stays the range',
+    was: 'a user `version` on a shared package is a fallback behind the installed version (share-utils.ts shareCore, shared-record.ts sharedPackageInfos); with `requiredVersion` set, that stays the range. v5: it throws, naming `requiredVersion`',
   },
   D24: {
     was: "a hand-written subpath key of a `dependencies` package (`'rxjs/operators'`, `share({ '@angular/common/http' })`) is shared as its own entry",
@@ -183,6 +185,24 @@ export const INTENDED_DIFFS = {
   },
   D59: {
     was: "a `*` mapping key whose path has no `*` published the literal key ('@org/*'), which no import matches (resolve-mappings.ts assertEntries)",
+  },
+  D60: {
+    was: '`{ range }` applies to the declared range when there is one, else to the installed version, unfloored (from-package-json.ts withDeclaredRange, version-lookup.ts applyAutoRequiredOptions)',
+  },
+  D61: {
+    was: 'a protocol value declared over an install without a version is published as the range (version-lookup.ts publishedRequiredVersion)',
+  },
+  D62: {
+    was: "a hand-written `requiredVersion` semver cannot read (`'workspace:*'`, `'latest'`) publishes `~` on the installed version, and `''` means `'auto'` (share-utils.ts withVersions); a mapping's top-level `version` of `null`, `''` or `'auto'` (even next to an override) read the library's or was published, and so was a library version that is not exact (mapping-version.ts explicitVersion)",
+  },
+  D63: {
+    was: "the record's `version` is always the installed one; `requiredVersion: { version }` reaches only the range (shared-record.ts buildResult)",
+  },
+  D64: {
+    was: 'a package without a package.json version was not walked, so a package only it imports was pruned (entry-point-resolver.ts resolveInstalledPackageInfo)',
+  },
+  D65: {
+    was: "a custom entry published its version as written ('v1.4.2') (custom-dependencies.ts customEntries)",
   },
 } satisfies Record<string, IntendedDiff>;
 

@@ -318,18 +318,31 @@ describe('the declared range', () => {
     ]);
   });
 
-  it('is the version a { range } applies to, unless one is written', async () => {
+  // F14-14 filled `{ range }` with the declared range; it now applies to the installed version.
+  it('leaves { range } alone', async () => {
     const packages = await packagesOf(builder =>
       builder
         .patch(['a'], { requiredVersion: { range: '~' } })
         .patch(['b'], { requiredVersion: { range: '~', version: '1.5.0' } })
-        .patch(['c'], { requiredVersion: { range: '~' }, version: '1.6.0' })
     );
 
-    expect(packages['a']!.requiredVersion).toStrictEqual({ range: '~', version: '^1.0.0' });
+    expect(packages['a']!.requiredVersion).toStrictEqual({ range: '~' });
     expect(packages['b']!.requiredVersion).toStrictEqual({ range: '~', version: '1.5.0' });
-    expect(packages['c']!.requiredVersion).toStrictEqual({ range: '~' });
   });
+
+  // Normalize then takes '~' on the installed version, as groundwork/07 did for a protocol value.
+  it.each(['workspace:*', 'catalog:', 'npm:real@^1.0.0', 'file:../a', 'latest', ''])(
+    "leaves 'auto' for a declared %j semver cannot read",
+    async declared => {
+      const io = createMemoryIo().setFile(
+        path.join(WS, 'package.json'),
+        JSON.stringify({ dependencies: { a: declared } })
+      );
+      const shared = await fromPackageJsonCore(io, 'package.json').get(ctx);
+
+      expect(shared.packages!['a']!.requiredVersion).toBe('auto');
+    }
+  );
 
   it("leaves 'auto' on a placed .override nothing declares", async () => {
     const packages = await packagesOf(builder =>

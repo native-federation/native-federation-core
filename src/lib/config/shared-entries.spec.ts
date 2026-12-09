@@ -6,6 +6,7 @@ const config = {
   singleton: true,
   strictVersion: true,
   requiredVersion: '^1.0.0',
+  version: '1.0.0',
   build: 'default',
   platform: 'browser',
 } as const;

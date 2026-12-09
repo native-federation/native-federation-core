@@ -176,9 +176,15 @@ export default withNativeFederation({
 
 ### Option notes
 
-- **`requiredVersion: 'auto'`**: `fromPackageJson` writes the declared range; with none declared
-  (a hand-written or placed key), `~` on the installed version, floored. Every key is looked up
-  from the workspace root, and one that is not installed throws.
+- **`requiredVersion`**: the one version input; it gives the record its `version` and its range.
+  `'auto'` (default): `fromPackageJson` writes the declared range when semver reads it; otherwise
+  (a protocol value, an undeclared or hand-written key), `~` on the installed version, floored. A
+  semver range stays as written. `{ version, range, floor }` derives the range (`'exact'`, `'^'`,
+  `'~'` default; `floor` default `true`: `^17.0.0`, `~17.3.0`); its `version` overrides the
+  installed one and is published as the record's. Every range must admit the record's version,
+  or the build fails. `version` on a shared package, a non-semver string, `''` and
+  `range: 'minor'`/`'patch'` throw. A mapping's `version` is exact, what the library provides.
+  Every key is looked up from the workspace root, and one that is not installed throws.
 - **`singleton`** / **`strictVersion`**: one instance of a dependency / throw on a version mismatch.
 - Config is per package: a shared package is one key, and its entry points take its config. A
   mapping package is one key of `sharedMappings.packages`, and its `entries` take its config

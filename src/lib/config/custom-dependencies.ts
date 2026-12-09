@@ -1,5 +1,4 @@
 import * as path from 'path';
-import semver from 'semver';
 import type {
   CustomDependencyConfig,
   SharedEntryConfig,
@@ -7,7 +6,7 @@ import type {
 import { matchesName } from '../utils/path-patterns.js';
 import { quotedList } from '../utils/format-list.js';
 import { withPackageDefaults } from './select-packages.js';
-import { flooredTilde } from './version-lookup.js';
+import { derivedRange, exactVersion } from './required-version.js';
 
 const CUSTOM_FIELDS = new Set([
   'entryPoint',
@@ -33,10 +32,15 @@ export function customEntries(
   return Object.fromEntries(
     Object.entries(custom).map(([key, cfg]) => {
       assertCustomEntry(key, cfg, packages);
-      const { entryPoint, version, esm, prune, ...rest } = cfg;
+      const { entryPoint, esm, prune, ...rest } = cfg;
+      const version = exactVersion(
+        `shared.custom '${key}' sets version`,
+        cfg.version,
+        "A custom entry needs one, such as '1.4.2'."
+      );
       const entry: SharedEntryConfig = {
         ...withPackageDefaults(rest),
-        requiredVersion: flooredTilde(version),
+        requiredVersion: derivedRange(version, '~', true),
         version,
         packageInfo: { entryPoint: path.resolve(workspaceRoot, entryPoint), version, esm: !!esm },
         ...(prune === false && { prune }),
@@ -63,12 +67,6 @@ function assertCustomEntry(
     if (typeof cfg[field] !== 'string' || !cfg[field]) {
       throw new Error(`shared.custom '${key}' needs ${field}.`);
     }
-  }
-  if (!semver.valid(cfg.version)) {
-    throw new Error(
-      `shared.custom '${key}' sets version '${cfg.version}'; a custom entry needs an exact ` +
-        `semver version, such as '1.4.2'.`
-    );
   }
   const owner = packages.find(name => matchesName(key, name));
   if (owner) {

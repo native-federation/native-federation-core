@@ -644,6 +644,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         singleton: true,
         strictVersion: false,
         requiredVersion: '^2.0.0',
+        version: '2.0.0',
         chunks: false,
         platform: 'browser',
         build: 'default',
@@ -683,6 +684,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           singleton: true,
           strictVersion: false,
           requiredVersion: '^2.0.0',
+          version: '2.0.0',
           chunks: false,
           // Disagrees with the bundle on purpose: the bundle's platform decides.
           platform: platform === 'node' ? 'browser' : 'node',
@@ -891,6 +893,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       singleton: true,
       strictVersion: false,
       requiredVersion: '^2.0.0',
+      version: '2.0.0',
       chunks: false,
       platform: 'browser',
       build: 'default',
@@ -924,34 +927,41 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     return { adapter, result };
   };
 
-  // All three config styles must invalidate on an installed-version bump. `shareAll` and
-  // `requiredVersion: 'auto'` leave `version` unset; an explicit range pins it to something that
-  // stays constant across the bump — which is exactly how the stale bundle used to survive.
-  const CONFIG_STYLES: Array<[string, Record<string, SharedEntry>]> = [
-    ['shareAll (no declared version)', fooWith()],
-    ["share + requiredVersion 'auto'", fooWith({ requiredVersion: 'auto' })],
-    ['share + explicit declared range', fooWith({ version: '^2.0.0' })],
+  // Both styles rebuild on an installed-version bump, since the bytes follow the install.
+  // Normalize gives the record the installed version unless requiredVersion: { version } pins it.
+  const CONFIG_STYLES: Array<[string, (installed: string) => string]> = [
+    ['unpinned', installed => installed],
+    // Pinned apart from both installs, so a hit that replayed the installed version would fail.
+    ['pinned 1.9.0', () => '1.9.0'],
   ];
 
-  describe.each(CONFIG_STYLES)('installed-version invalidation — %s', (_label, sharedBundles) => {
+  describe.each(CONFIG_STYLES)('installed-version invalidation, %s', (_label, recordVersion) => {
+    const at = (installed: string) => fooWith({ version: recordVersion(installed) });
+
     it('re-uses the cached shared bundle when the installed version is unchanged', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      await cachedBuild(mem, '2.0.0', sharedBundles);
-      const { adapter, result } = await cachedBuild(mem, '2.0.0', sharedBundles);
+      await cachedBuild(mem, '2.0.0', at('2.0.0'));
+      const { adapter, result } = await cachedBuild(mem, '2.0.0', at('2.0.0'));
 
       expect(adapter.calls.setup).toHaveLength(0);
-      expect(result.shared[0]).toMatchObject({ packageName: 'foo', version: '2.0.0' });
+      expect(result.shared[0]).toMatchObject({
+        packageName: 'foo',
+        version: recordVersion('2.0.0'),
+      });
     });
 
-    it('rebuilds when the installed version changed under an unchanged config', async () => {
+    it('rebuilds when the installed version changed, keeping a pinned record', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      await cachedBuild(mem, '2.0.0', sharedBundles);
-      const { adapter, result } = await cachedBuild(mem, '2.0.1', sharedBundles);
+      await cachedBuild(mem, '2.0.0', at('2.0.0'));
+      const { adapter, result } = await cachedBuild(mem, '2.0.1', at('2.0.1'));
 
       expect(adapter.calls.setup).toHaveLength(1);
-      expect(result.shared[0]).toMatchObject({ packageName: 'foo', version: '2.0.1' });
+      expect(result.shared[0]).toMatchObject({
+        packageName: 'foo',
+        version: recordVersion('2.0.1'),
+      });
     });
   });
 
@@ -1221,11 +1231,12 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   // core#233: a custom entry always carries its own version, so the installed one moves nothing.
   describe('record version of a custom entry', () => {
     const custom = fooWith({
-      version: '2.0.0',
+      version: '1.9.0',
+      packageJson: undefined,
       packageInfo: { entryPoint: 'foo/locale.js', esm: true, version: '1.9.0' },
     });
 
-    it('keeps the packageInfo.version and ignores the installed one', async () => {
+    it('keeps its own version and reads no install', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
       await cachedBuild(mem, '2.3.4', custom);
@@ -1867,6 +1878,7 @@ describe('bundleSharedCore error notice', () => {
       singleton: true,
       strictVersion: false,
       requiredVersion: '^1.0.0',
+      version: '1.0.0',
       chunks: false,
       platform: 'browser',
       build: 'default',

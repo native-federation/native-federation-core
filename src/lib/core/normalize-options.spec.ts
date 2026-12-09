@@ -466,7 +466,7 @@ describe('normalizeFederationOptionsCore', () => {
         .setFile(path.join(WS, 'federation.config.js'), '')
         .setFile(
           path.join(other, 'package.json'),
-          JSON.stringify({ dependencies: { rxjs: '~7.5.0' } })
+          JSON.stringify({ dependencies: { rxjs: '^7.5.0' } })
         );
       installed(io, path.join(other, 'node_modules/rxjs'), '7.5.2');
       installed(io, path.join(WS, 'node_modules/rxjs'), '7.8.1');
@@ -478,7 +478,8 @@ describe('normalizeFederationOptionsCore', () => {
       );
 
       expect(shared['rxjs']).toMatchObject({
-        requiredVersion: '~7.5.0',
+        requiredVersion: '^7.5.0',
+        version: '7.8.1',
         packageJson: path.join(WS, 'node_modules/rxjs/package.json'),
       });
     });
@@ -487,15 +488,15 @@ describe('normalizeFederationOptionsCore', () => {
     // takes the root it reads against, so nothing global can carry one build's root into the other.
     it('gives two parallel normalizes on different roots their own dependencies', async () => {
       const io = createMemoryIo();
-      for (const [root, range] of [
-        ['/a', '^1.0.0'],
-        ['/b', '^2.0.0'],
+      for (const [root, range, version] of [
+        ['/a', '^1.0.0', '1.0.0'],
+        ['/b', '^2.0.0', '2.0.0'],
       ] as const) {
         io.setFile(path.join(root, 'federation.config.js'), '').setFile(
           path.join(root, 'package.json'),
           JSON.stringify({ dependencies: { rxjs: range } })
         );
-        installed(io, path.join(root, 'node_modules/rxjs'), '1.0.0');
+        installed(io, path.join(root, 'node_modules/rxjs'), version);
       }
       const config = makeConfig({ shared: helpersFor(io).fromPackageJson('package.json', AUTO) });
 
@@ -586,7 +587,7 @@ describe('normalizeFederationOptionsCore', () => {
           .setFile(path.join(WS, 'federation.config.js'), '')
           .setFile(
             path.join(WS, 'package.json'),
-            JSON.stringify({ dependencies: { rxjs: '~7.5.0', ws: 'workspace:*' } })
+            JSON.stringify({ dependencies: { rxjs: '~7.5.0', ws: 'workspace:*', exact: '1.0.0' } })
           )
           .setFile(
             path.join(WS, 'vendor/lib/package.json'),
@@ -594,11 +595,12 @@ describe('normalizeFederationOptionsCore', () => {
           )
           .setFile(path.join(WS, 'vendor/lib/index.js'), '');
         installed(memory, path.join(WS, 'node_modules/rxjs'), '7.8.1');
+        installed(memory, path.join(WS, 'node_modules/exact'), '1.0.0');
         return installed(memory, path.join(WS, 'node_modules/ws'), '0.3.0');
       };
 
-      // The hand-written side is what a user would write: `{ range }` spells the declared range as
-      // its version, which is what the builder writes in.
+      // The hand-written side is what a user would write: the builder writes in only a declared
+      // range semver reads, and `{ range }` never reads it.
       it.each<
         [
           string,
@@ -606,15 +608,16 @@ describe('normalizeFederationOptionsCore', () => {
           Record<string, DependencyConfig>,
         ]
       >([
+        ['a protocol value', builder => builder.only(['ws']), { ws: {} }],
         [
-          'a protocol value',
-          builder => builder.only(['ws']),
-          { ws: { requiredVersion: 'workspace:*' } },
+          'a declared exact version',
+          builder => builder.only(['exact']),
+          { exact: { requiredVersion: '1.0.0' } },
         ],
         [
           'a { range }',
           builder => builder.only(['rxjs']).patch(['rxjs'], { requiredVersion: { range: '^' } }),
-          { rxjs: { requiredVersion: { range: '^', version: '~7.5.0' } } },
+          { rxjs: { requiredVersion: { range: '^' } } },
         ],
         [
           'a placed .override',
@@ -765,6 +768,7 @@ describe('normalizeFederationOptionsCore', () => {
         '@org/lib': {
           ...pkg,
           version: '1.0.0',
+          requiredVersion: '~1.0.0',
           entryPoints: {
             '@org/lib': file('libs/lib/index.ts'),
             '@org/lib/testing': file('libs/lib/testing/index.ts'),
@@ -773,6 +777,7 @@ describe('normalizeFederationOptionsCore', () => {
         '@org/ui': {
           ...patch,
           version: '1.0.0',
+          requiredVersion: '~1.0.0',
           entryPoints: { '@org/ui': file('libs/ui/index.ts') },
         },
       });

@@ -82,7 +82,7 @@ export interface Built {
   mappingPackageOf: ReadonlyMap<string, string>;
   bareImports: string[];
   unpublished: Readonly<Record<string, Unpublished>>;
-  // The normalized shared config, for the fields no record carries (its `version`).
+  // The normalized shared config, before the build turns it into records.
   shared: NormalizedSharedDependenciesConfig;
 }
 

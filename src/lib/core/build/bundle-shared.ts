@@ -1,6 +1,10 @@
 import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import { sharedPackageJsonRepository, type PackageInfo } from '../../utils/package/package-info.js';
+import {
+  installedVersions,
+  sharedPackageJsonRepository,
+  type PackageInfo,
+} from '../../utils/package/package-info.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import type {
   IntegrityMap,
@@ -11,7 +15,7 @@ import type { HashPort, IoPort } from '../../domain/utils/io-port.contract.js';
 import { type NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import { buildResult, resolveSharedVersions, sharedPackageInfos } from './shared-record.js';
+import { buildResult, sharedPackageInfos } from './shared-record.js';
 import type { ChunkNames } from '../../domain/core/chunk.js';
 import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
 import { renameByContentCore } from './rename-by-content.js';
@@ -100,7 +104,7 @@ export async function bundleSharedCore(
 
   const contentSignals = linkedContentSignals(sharedBundles, deps.io);
 
-  const resolvedVersions = resolveSharedVersions(sharedBundles, deps.repo);
+  const resolvedVersions = installedVersions(sharedBundles, deps.repo);
 
   const checksum = getChecksumCore(
     deps.io,

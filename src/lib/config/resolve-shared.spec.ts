@@ -436,7 +436,7 @@ describe('normalizing shared', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const cfg = {
         singleton: false,
-        requiredVersion: '^7.0.0',
+        requiredVersion: '^1.0.0',
         build: 'pool',
         pool: 'a',
       } as const;

@@ -30,7 +30,7 @@ exports[`characterisation: config forms > C1: mappings with a build of their own
     "@org/ui": {
       "bundle": "mapping-bundle",
       "path": "libs/ui/src/index.ts",
-      "requiredVersion": "~1.2.3",
+      "requiredVersion": "~1.2.0",
       "singleton": true,
       "strictVersion": true,
       "version": "1.2.3",

@@ -576,7 +576,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         foo: {
           singleton: false,
           strictVersion: true,
-          version: '2.1.0',
+          version: '2.1.3',
           shareScope: 'custom',
         },
       },
@@ -593,8 +593,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       packageName: 'foo',
       singleton: false,
       strictVersion: true,
-      version: '2.1.0',
-      // derived from the explicit version, since requiredVersion was not set
+      version: '2.1.3',
+      // Derived from the explicit version, floored (D17).
       requiredVersion: '~2.1.0',
       shareScope: 'custom',
     });
@@ -604,7 +604,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({
       sharedMappings: { foo: './libs/foo' },
       packages: {
-        foo: { singleton: true, strictVersion: true, version: '2.1.0', requiredVersion: '^2.0.0' },
+        foo: { singleton: true, strictVersion: true, version: '2.1.3', requiredVersion: '^2.0.0' },
       },
     });
 
@@ -615,14 +615,25 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       []
     );
 
-    expect(result.mappings[0]).toMatchObject({ requiredVersion: '^2.0.0', version: '2.1.0' });
+    expect(result.mappings[0]).toMatchObject({ requiredVersion: '^2.0.0', version: '2.1.3' });
   });
 
+  // Normalize resolves both fields (required-version.ts); the record copies them. The base is
+  // 2.1.3, not x.y.0, so a floored range differs from an unfloored one.
   describe('requiredVersion as a range format', () => {
-    async function mappingFor(cfg: FixturePackages[string]) {
+    async function mappingFor(cfg: FixturePackages[string], library = '2.1.3') {
+      const root = path.parse(process.cwd()).root;
+      const versions = {
+        io: createMemoryIo().setFile(
+          path.join(root, 'package.json'),
+          JSON.stringify({ version: library })
+        ),
+        workspaceRoot: root,
+      };
       const config = makeConfig({
         sharedMappings: { foo: './libs/foo' },
         packages: { foo: { singleton: true, strictVersion: true, ...cfg } },
+        versions,
       });
 
       const result = await bundleExposedAndMappingsCore(
@@ -634,104 +645,96 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       return result.mappings[0]!;
     }
 
-    it('formats the version with the requested range', async () => {
-      expect(await mappingFor({ version: '2.1.0', requiredVersion: { range: '^' } })).toMatchObject(
-        {
-          requiredVersion: '^2.1.0',
-          version: '2.1.0',
-        }
-      );
+    // D17: 4.x published '~2.1.3'.
+    it.each([
+      ['unset', {}, '~2.1.0'],
+      ["'auto'", { requiredVersion: 'auto' }, '~2.1.0'],
+      ['{}', { requiredVersion: {} }, '~2.1.0'],
+      ["{ range: '^' }", { requiredVersion: { range: '^' as const } }, '^2.0.0'],
+      ["{ range: 'exact' }", { requiredVersion: { range: 'exact' as const } }, '2.1.3'],
+      [
+        "{ range: '^', floor: false }",
+        { requiredVersion: { range: '^' as const, floor: false } },
+        '^2.1.3',
+      ],
+      ["'^2.0.0'", { requiredVersion: '^2.0.0' }, '^2.0.0'],
+      ["'>=1.0.0 <3.0.0'", { requiredVersion: '>=1.0.0 <3.0.0' }, '>=1.0.0 <3.0.0'],
+    ])('derives %s from the library version', async (_, cfg, requiredVersion) => {
+      expect(await mappingFor(cfg)).toMatchObject({ requiredVersion, version: '2.1.3' });
     });
 
-    it('drops the prefix for an exact range', async () => {
-      expect(
-        await mappingFor({ version: '2.1.0', requiredVersion: { range: 'exact' } })
-      ).toMatchObject({ requiredVersion: '2.1.0' });
-    });
-
-    it("maps 'minor' to ^ and 'patch' to ~", async () => {
-      const minor = await mappingFor({ version: '2.1.0', requiredVersion: { range: 'minor' } });
-      const patch = await mappingFor({ version: '2.1.0', requiredVersion: { range: 'patch' } });
-
-      expect(minor.requiredVersion).toBe('^2.1.0');
-      expect(patch.requiredVersion).toBe('~2.1.0');
-    });
-
-    // The one place mappings differ from a shared package, whose baseline is the raw spec.
-    it('keeps the ~ default when no range is named', async () => {
-      expect(await mappingFor({ version: '2.1.0', requiredVersion: {} })).toMatchObject({
-        requiredVersion: '~2.1.0',
+    it('takes an explicit version over the library one', async () => {
+      expect(await mappingFor({ version: '3.0.0' })).toMatchObject({
+        requiredVersion: '~3.0.0',
+        version: '3.0.0',
       });
     });
 
-    it('lets the version inside requiredVersion drive both fields', async () => {
-      expect(
-        await mappingFor({ version: '2.1.0', requiredVersion: { version: '3.0.0', range: '^' } })
-      ).toMatchObject({ requiredVersion: '^3.0.0', version: '3.0.0' });
+    it.each([
+      [
+        'beside a version',
+        { version: '2.1.3', requiredVersion: { version: '3.0.0', range: '^' as const } },
+      ],
+      ['alone', { requiredVersion: { version: '3.0.0', range: '^' as const } }],
+    ])('lets the version inside requiredVersion drive both fields, %s', async (_, cfg) => {
+      expect(await mappingFor(cfg)).toMatchObject({ requiredVersion: '^3.0.0', version: '3.0.0' });
     });
 
-    it("falls back to the configured version when the object asks for 'auto'", async () => {
-      expect(
-        await mappingFor({ version: '2.1.0', requiredVersion: { version: 'auto', range: '^' } })
-      ).toMatchObject({ requiredVersion: '^2.1.0', version: '2.1.0' });
+    it.each(['auto', ''])("reads requiredVersion: { version: '%s' } as unset", async version => {
+      expect(await mappingFor({ requiredVersion: { version, range: '^' } })).toMatchObject({
+        requiredVersion: '^2.0.0',
+        version: '2.1.3',
+      });
     });
 
     it('keeps a prerelease tag attached', async () => {
-      expect(
-        await mappingFor({ version: '2.1.0-next.1', requiredVersion: { range: '^' } })
-      ).toMatchObject({ requiredVersion: '^2.1.0-next.1' });
-    });
-
-    // A prerelease with a dash inside the tag, or build metadata after it, must still reach
-    // the formatter -- falling through would turn the ~ default into an exact pin.
-    it('keeps the default ~ on an awkward prerelease tag', async () => {
-      expect(await mappingFor({ version: '1.0.0-rc-1' })).toMatchObject({
-        requiredVersion: '~1.0.0-rc-1',
+      expect(await mappingFor({}, '2.1.0-next.1')).toMatchObject({
+        requiredVersion: '~2.1.0-next.1',
+        version: '2.1.0-next.1',
       });
-      expect(await mappingFor({ version: '1.0.0-beta.1+sha' })).toMatchObject({
-        requiredVersion: '~1.0.0-beta.1+sha',
+      expect(await mappingFor({ requiredVersion: { range: '^' } }, '1.0.0-rc-1')).toMatchObject({
+        requiredVersion: '^1.0.0-rc-1',
       });
     });
 
-    // federation.config.js is plain JS, so null gets past the types.
-    it('treats a null requiredVersion as absent', async () => {
-      expect(
-        await mappingFor({ version: '2.1.0', requiredVersion: null as unknown as undefined })
-      ).toMatchObject({ requiredVersion: '~2.1.0', version: '2.1.0' });
+    // D16: 4.x published a range the version fails.
+    it('throws for a range the version fails, naming the package', async () => {
+      await expect(mappingFor({ requiredVersion: '^3.0.0' })).rejects.toThrow(
+        "'foo' requires '^3.0.0', which its version 2.1.3 does not satisfy."
+      );
     });
 
-    it('ignores an empty version inside the object', async () => {
-      expect(
-        await mappingFor({ version: '2.1.0', requiredVersion: { version: '', range: '^' } })
-      ).toMatchObject({ requiredVersion: '^2.1.0', version: '2.1.0' });
+    // 4.x published the range as the record's version.
+    it('throws for a version that is not exact, naming the package', async () => {
+      await expect(mappingFor({ version: '^2.0.0' })).rejects.toThrow(
+        `Shared mapping package 'foo' has version "^2.0.0", which is not an exact version.`
+      );
     });
 
-    it('leaves a multi-comparator range alone', async () => {
-      expect(
-        await mappingFor({ version: '>=1.0.0 <2.0.0', requiredVersion: { range: '^' } })
-      ).toMatchObject({ requiredVersion: '>=1.0.0 <2.0.0' });
+    // D62: 4.x read '' as 'auto'.
+    it.each(['', 'workspace:*', 'latest'])(
+      'throws for requiredVersion %j',
+      async requiredVersion => {
+        await expect(mappingFor({ requiredVersion })).rejects.toThrow(
+          `'foo' sets requiredVersion ${JSON.stringify(requiredVersion)}, which is not a semver range.`
+        );
+      }
+    );
+
+    // D62: federation.config.js is plain JS, so null gets past the types; 4.x read it as unset.
+    it('throws for a null requiredVersion', async () => {
+      await expect(mappingFor({ requiredVersion: null as unknown as undefined })).rejects.toThrow(
+        "'foo' sets requiredVersion to null"
+      );
     });
 
-    // The fixture's version step finds 1.0.0 for every library.
-    it('applies the range to the version normalize resolved', async () => {
-      expect(await mappingFor({ requiredVersion: { range: '^' } })).toMatchObject({
-        requiredVersion: '^1.0.0',
-        version: '1.0.0',
-      });
-    });
-
-    // D19: 4.x published the literal "auto", and '' as written.
-    it.each(['auto', ''])("reads requiredVersion: '%s' as the ~ default", async requiredVersion => {
-      expect(await mappingFor({ version: '2.1.0', requiredVersion })).toMatchObject({
-        requiredVersion: '~2.1.0',
-        version: '2.1.0',
-      });
-    });
-
-    it('still takes a literal string verbatim', async () => {
-      expect(
-        await mappingFor({ version: '2.1.0', requiredVersion: '>=1.0.0 <3.0.0' })
-      ).toMatchObject({ requiredVersion: '>=1.0.0 <3.0.0' });
+    it.each([
+      ['minor', '^'],
+      ['patch', '~'],
+    ])("throws for range: '%s', naming '%s'", async (range, renamed) => {
+      await expect(mappingFor({ requiredVersion: { range } as never })).rejects.toThrow(
+        `requiredVersion: { range: '${range}' } was removed in v5. Use range: '${renamed}'.`
+      );
     });
   });
 

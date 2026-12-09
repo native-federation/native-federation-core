@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { densifyExternals } from './densify-externals.js';
 import type { SharedInfo, DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
-import { alignPackageVersions } from './align-package-versions.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 
 function flat(
@@ -18,15 +17,6 @@ function flat(
     outFileName,
     ...overrides,
   };
-}
-
-// The build path for shared externals: config is aligned per package when it is read, the version
-// here, then grouping.
-function densify(shared: SharedInfo[]): DenseSharedInfo[] {
-  return densifyExternals(
-    alignPackageVersions(shared, inferPackageFromSecondary),
-    inferPackageFromSecondary
-  );
 }
 
 describe('densifyExternals', () => {
@@ -72,39 +62,10 @@ describe('densifyExternals', () => {
     });
   });
 
-  // W15: each entry point reads its version from its own package.json; the main entry's wins.
-  it("publishes one record with the main entry's version when entry points diverge", () => {
-    const result = densify([
-      flat('@angular/common/http', 'common-http.js', { version: '9.9.9' }),
-      flat('@angular/common', 'common.js', { version: '1.2.3' }),
-    ]);
-
-    expect(result).toEqual([
-      expect.objectContaining({
-        packageName: '@angular/common',
-        version: '1.2.3',
-        entries: { '@angular/common/http': 'common-http.js', '@angular/common': 'common.js' },
-      }),
-    ]);
-  });
-
-  it('takes the requiredVersion with the version', () => {
-    const result = densify([
-      flat('@org/lib', 'lib.js', { requiredVersion: '~1.0.0', version: '1.0.0' }),
-      flat('@org/lib/testing', 'testing.js', { requiredVersion: '~2.0.0', version: '2.0.0' }),
-    ]);
-
-    expect(result.map(r => [r.requiredVersion, r.version, Object.keys(r.entries)])).toEqual([
-      ['~1.0.0', '1.0.0', ['@org/lib', '@org/lib/testing']],
-    ]);
-  });
-
-  it('passes entry points with one version through unchanged', () => {
+  it('passes entry points with one version through as one record', () => {
     const shared = [flat('rxjs', 'rxjs.js'), flat('rxjs/operators', 'rxjs-operators.js')];
-    const aligned = alignPackageVersions(shared, inferPackageFromSecondary);
 
-    expect(aligned).toEqual(shared);
-    expect(densifyExternals(aligned, inferPackageFromSecondary)).toHaveLength(1);
+    expect(densifyExternals(shared, inferPackageFromSecondary)).toHaveLength(1);
   });
 
   // Guards the denylist: a field the densifier does not know about must not be silently merged.
@@ -165,18 +126,6 @@ describe('densifyExternals', () => {
     expect(result.map(d => [d.packageName, Object.keys(d.entries)])).toEqual([
       ['@shared/components/table', ['@shared/components/table', '@shared/components/table/row']],
       ['@shared/components/collapse', ['@shared/components/collapse']],
-    ]);
-  });
-
-  // Without a main entry, the first listed entry point configures the package.
-  it('takes a package version from its first entry point', () => {
-    const shared = [
-      flat('@org/ui/table', 'table.js'),
-      flat('@org/ui/button', 'button.js', { version: '2.0.0' }),
-    ];
-
-    expect(densify(shared).map(d => [d.packageName, d.version, Object.keys(d.entries)])).toEqual([
-      ['@org/ui', '1.2.3', ['@org/ui/table', '@org/ui/button']],
     ]);
   });
 

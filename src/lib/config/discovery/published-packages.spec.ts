@@ -29,6 +29,7 @@ const entry = (name: string, overrides: Partial<SharedEntry> = {}): SharedEntry 
   singleton: true,
   strictVersion: true,
   requiredVersion: '^1.0.0',
+  version: '1.0.0',
   platform: 'browser',
   build: 'default',
   packageJson: pkgJson(name.split('/')[0]!),

@@ -42,8 +42,9 @@ const featureState = (features: FeatureFlags): string =>
 // Fields `buildResult` copies from the config straight into SharedInfo, so they ship in
 // remoteEntry.json. A cache hit replays the recorded shared records verbatim, so a change to any
 // of them must miss — otherwise the runtime negotiates versions against stale metadata. `version`
-// is covered by the version segment of the key.
+// is here too, since an override can differ from the installed version the key's segment names.
 const SHARED_INFO_FIELDS = [
+  'version',
   'requiredVersion',
   'singleton',
   'strictVersion',
@@ -103,9 +104,7 @@ export const getChecksumCore = (
   features: FeatureFlags = {},
   // Per-key content signal, set only for symlinked deps; empty map => version-only hash.
   contentSignals: Record<string, string> = {},
-  // Per-key installed version — the only version that can change the bundled bytes, so it wins
-  // outright. An omitted map falls back to the declared range for every key, reproducing the
-  // pre-installed-version checksum byte for byte.
+  // Per-key installed version: the one that names the bundled bytes.
   resolvedVersions: Record<string, string> = {},
   adapterKey?: SharedCacheKey,
   externals: readonly string[] = [],
@@ -116,9 +115,7 @@ export const getChecksumCore = (
     .sort()
     .reduce((clean, name) => {
       const installed = resolvedVersions[name];
-      const declared = shared[name]!.version;
-
-      const version = installed ? `~${installed}` : declared ? `@${declared}` : '';
+      const version = installed ? `~${installed}` : '';
       const signal = contentSignals[name] ? `#${contentSignals[name]}` : '';
       return (
         clean +
