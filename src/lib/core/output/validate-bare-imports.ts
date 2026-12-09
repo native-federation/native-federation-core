@@ -32,6 +32,9 @@ export interface BareImportScan {
   scans: ImportScans;
 }
 
+// A younger stamp can share a clock tick with the next write (FAT ticks in 2 s): git's racy-index rule.
+const RACY_STAMP_MS = 2000;
+
 const reportedSpecifiers = new WeakMap<FederationCache, string>();
 
 export function validateBareImports(
@@ -155,6 +158,7 @@ function scanImports(
     return { specifiers: previous.specifiers, keep: previous };
 
   const specifiers = readBareImports(io, filePath, fileName);
+  if (Date.now() - Math.max(stat.mtimeMs, stat.ctimeMs ?? 0) < RACY_STAMP_MS) return { specifiers };
   // Each lexed specifier is a slice that keeps the whole file's text alive; kept, they need a copy.
   const kept: string[] = JSON.parse(JSON.stringify(specifiers));
   return { specifiers, keep: { ...stampOf(stat), specifiers: kept } };

@@ -585,6 +585,22 @@ describe('findUnresolvedImportsCore', () => {
 
       expect(lexed(readText)).toEqual(['a.js']);
     });
+
+    // Two writes within one clock tick leave the same stamp, so a fresh stamp proves nothing yet.
+    it.each([
+      ['mtime', (io: ReturnType<typeof createMemoryIo>) => io.setMtime(out('a.js'), Date.now())],
+      // A copy that keeps the source's mtime still gets a new ctime.
+      ['ctime', (io: ReturnType<typeof createMemoryIo>) => io.setCtime(out('a.js'), Date.now())],
+    ])('reads a file with a %s under two seconds old again', (_, freshen) => {
+      const { io, cache, files } = twoFiles();
+      freshen(io);
+      scan(io, cache, files);
+      const readText = vi.spyOn(io, 'readText');
+
+      scan(io, cache, files);
+
+      expect(lexed(readText)).toEqual(['a.js']);
+    });
   });
 });
 
@@ -593,6 +609,7 @@ describe('validateBareImports', () => {
   const workspaceRoots: string[] = [];
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
     for (const root of workspaceRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -791,6 +808,9 @@ describe('validateBareImports', () => {
     it('does not read an unchanged file again', () => {
       quiet();
       const { config, fedOptions, fedInfo, files } = setup(false);
+      // setup() just wrote the file; a stamp is only kept once it is older than a clock tick.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.now() + 5000);
       validateBareImports(config, fedOptions, fedInfo, files, FULL);
       const readText = vi.spyOn(nodeIo, 'readText');
 
