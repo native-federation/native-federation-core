@@ -886,6 +886,25 @@ describe('characterisation: config forms', () => {
   });
 
   // 4.x dropped it without a word.
+  // The warning reads what is published, not what is reached: @org/ui is only included.
+  it('warns on a subpath of a mapping published unreached', async () => {
+    const row = mappedLibraries(['@org/ui', '@org/feature'], h =>
+      h.fromTsConfig('tsconfig.json').patch(['@org/ui'], { secondaries: { include: ['@org/ui'] } })
+    );
+    row.scan = {
+      'src/main.ts': {
+        'src/main.ts': { files: { 'libs/feature/index.ts': '@org/feature' } },
+        'libs/feature/index.ts': { packages: ['@org/ui/button.js'] },
+      },
+    };
+
+    expect(projected(await characterise(row)).warnings).toContain(
+      "'libs/feature/index.ts' imports '@org/ui/button.js', a subpath of the shared mapping " +
+        "'@org/ui'. The bundler keeps it external, but the import map cannot resolve it. Import a " +
+        'mapping by its exact name instead.'
+    );
+  });
+
   intended('D38', 'preload on a mapping is published on its record', async () => {
     const { mappings } = projected(
       await characterise(
