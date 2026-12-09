@@ -7,14 +7,15 @@
 - A mapping is a monorepo library shared by specifier. Libraries from `node_modules` go through
   `shared`, not through mappings.
 - A library is a mapping or a shared package, never both: a mapping is source that still needs
-  building, `shared` holds what is built. On an overlap the mapping takes the name, however
-  `shared` declared it, and core warns once with the `fromPackageJson(...).skip([...])` that
-  silences it. A shared package goes when its name is a mapping's or a mapping's package; a
-  shared entry point when its key is a mapping's. Names compare as text: a `*` key names nothing
-  until a match of it is listed or reached, and a name its package excludes is no mapping.
-- Normalize runs one step on every set of mapping names before anything reads it: the entry
-  keys and the listing before the walk, each round's reached names, and what is published.
-  Externals drop first, so a name an external also matches gets only the externals warning.
+  building, `shared` holds what is built. When a mapping is published, it takes its name from
+  `shared`, however `shared` declared it, and core warns once with the
+  `fromPackageJson(...).skip([...])` that silences it. A shared package goes when its name is a
+  published mapping's or that mapping's package; a shared entry point when its key is a published
+  mapping's. A mapping the walk prunes takes nothing, so the shared copy stays and nothing warns.
+- Every set of mapping names drops what an external matches before anything reads it: the entry
+  keys and the listing before the walk, each round's reached names, and what is published. The
+  overlap runs after it, once, on what is published, so a name an external also matches gets only
+  the externals warning.
 - `sharedMappings` is `{ packages }`, each package listing its `entries`: specifier (or a pattern
   with one `*`) -> path relative to the workspace root ([Mapping packages](mapping-packages.md)).
   It can be written by hand and needs no tsconfig. Leaving it out shares no mapping, with one info
@@ -69,6 +70,8 @@
   is the source, and a key nothing imports does nothing.
 - Merging the object into the navigator's aliases: TypeScript's precedence would let a longer
   unshared tsconfig key win over an object entry.
+- Taking the name from `shared` before the walk for every literal entry key: a key nothing
+  imports is pruned, so neither copy was published and the warning said it was built from source.
 - Keeping aliases into `node_modules` out of the mappings, or stopping the walk at shared names,
   so an overlap resolves to the built copy: more rules for a config mistake that one warning
   names. Advising a mapping `.skip()` on an overlap: the walk follows an unshared alias to source
@@ -92,8 +95,8 @@
   becomes a mapping and takes the name from `shared`. Whether the install is hoisted or linked
   changes what the walk counts ([Shared packages](shared-packages.md), Limits). Remove the alias
   to share the built copy.
-- An overlap through a match of a `*` key shows only after the walk, so the shared package's
-  `include` and `prune: false` entries have been walked: what only they import can be shared.
+- The overlap shows only after the walk, so the shared package's `include` and `prune: false`
+  entries have been walked: what only they import can be shared.
 
 Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/config/resolve-mappings.spec.ts`, `src/lib/config/select-mappings.spec.ts`,

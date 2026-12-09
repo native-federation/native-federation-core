@@ -238,8 +238,8 @@ export default withNativeFederation({
   written by hand and needs no tsconfig. The walk resolves mapped specifiers from it. Two
   published specifiers on one file
   throw. A published name fails the build only when it is not a barrel, has a `:`, or has an
-  empty, `.` or `..` segment; npm naming is not required. A name also in `shared` is the
-  mapping's: `shared` drops it, and core warns.
+  empty, `.` or `..` segment; npm naming is not required. A published mapping also in `shared`
+  takes the name: `shared` drops it, and core warns.
 - **`fromTsConfig(...).package(name, cfg?)`**: moves every entry at or under `name` into one
   mapping package (one config, one version), from the base in call order; it may set `build`.
 
