@@ -17,13 +17,13 @@ export function mappingRecord(pkg: ResolvedMappingPackage): MappingRecord {
   };
 }
 
-// '~' stays the default range for a mapping; see README 'Configuring shared mappings'.
+// '~' stays the default range for a mapping; see README 'Configuring shared mappings'. An empty
+// string means 'auto', as for a shared package.
 function mappingRequiredVersion(
   cfg: string | AutoRequiredOptions | undefined,
   version: string
 ): string {
-  if (typeof cfg === 'string') {
-    return cfg === 'auto' ? applyAutoRequiredOptions(version, { range: '~' }) : cfg;
-  }
-  return applyAutoRequiredOptions(version, { range: cfg?.range ?? '~' });
+  if (typeof cfg === 'string' && cfg !== 'auto' && cfg !== '') return cfg;
+  const range = typeof cfg === 'object' ? cfg?.range : undefined;
+  return applyAutoRequiredOptions(version, { range: range ?? '~' });
 }

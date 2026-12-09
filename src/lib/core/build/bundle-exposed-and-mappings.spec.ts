@@ -778,9 +778,9 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       });
     });
 
-    // D19: 4.x published the literal "auto".
-    it("reads requiredVersion: 'auto' as the ~ default", async () => {
-      expect(await mappingFor({ version: '2.1.0', requiredVersion: 'auto' })).toMatchObject({
+    // D19: 4.x published the literal "auto", and '' as written.
+    it.each(['auto', ''])("reads requiredVersion: '%s' as the ~ default", async requiredVersion => {
+      expect(await mappingFor({ version: '2.1.0', requiredVersion })).toMatchObject({
         requiredVersion: '~2.1.0',
         version: '2.1.0',
       });
