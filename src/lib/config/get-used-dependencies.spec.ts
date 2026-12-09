@@ -89,7 +89,7 @@ describe('getUsedDependenciesFactoryCore', () => {
   });
 
   // D49: a root is a file published unreached; what it imports is reached, it is not.
-  it('walks roots without marking them reached', () => {
+  it('walks what publish names without marking it reached', () => {
     const deps = makeDeps({
       'libs/ui/index.ts': {
         imports: ['libs/data/index.ts'],
@@ -103,12 +103,61 @@ describe('getUsedDependenciesFactoryCore', () => {
       '/ws',
       [],
       []
-    )(mappingsOf({ '@org/ui': '/ws/libs/ui/index.ts', '@org/data': '/ws/libs/data/index.ts' }), [
-      '/ws/libs/ui/index.ts',
-    ]);
+    )(
+      mappingsOf({ '@org/ui': '/ws/libs/ui/index.ts', '@org/data': '/ws/libs/data/index.ts' }),
+      reached => ({
+        '@org/ui': '/ws/libs/ui/index.ts',
+        ...reached,
+      })
+    );
 
     expect(used.internal).toEqual({ '@org/data': '/ws/libs/data/index.ts' });
     expect([...used.external]).toEqual(['rxjs']);
+  });
+
+  // Each round walks only what the last one published; the package scan runs once, at the end.
+  it('reads each file once across rounds, packages included', () => {
+    const deps = makeDeps(
+      {
+        'libs/ui/index.ts': {
+          imports: ['libs/x/index.ts'],
+          rawImports: { 'libs/x/index.ts': ['@org/x'] },
+          externalLibraries: ['pkg-a'],
+        },
+        'libs/x/index.ts': {},
+        'libs/data/index.ts': { externalLibraries: ['pkg-a'] },
+      } as unknown as ProjectData,
+      {
+        '/ws/node_modules/pkg-a/package.json': JSON.stringify({
+          name: 'pkg-a',
+          version: '1.0.0',
+          main: 'index.js',
+        }),
+        '/ws/node_modules/pkg-a/index.js': '',
+      }
+    );
+    const imports = vi.spyOn(deps.navigator, 'imports');
+    const table = {
+      '@org/ui': '/ws/libs/ui/index.ts',
+      '@org/x': '/ws/libs/x/index.ts',
+      '@org/data': '/ws/libs/data/index.ts',
+    };
+    // Round 1 walks ui, which reaches x; round 2 walks data, which x being reached publishes.
+    const publish = (reached: Record<string, string>) => ({
+      '@org/ui': table['@org/ui'],
+      ...('@org/x' in reached && { '@org/data': table['@org/data'] }),
+    });
+
+    const used = getUsedDependenciesFactoryCore(deps, '/ws', [], [])(mappingsOf(table), publish);
+
+    const reads = imports.mock.calls.map(([file]) => path.relative('/ws', file));
+    expect([...used.external]).toEqual(['pkg-a']);
+    expect(reads.sort()).toEqual([
+      'libs/data/index.ts',
+      'libs/ui/index.ts',
+      'libs/x/index.ts',
+      'node_modules/pkg-a/index.js',
+    ]);
   });
 
   it('throws with nothing to walk from: no exposes, no entryPoints, no roots, no shared seed', () => {

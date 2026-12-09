@@ -42,12 +42,7 @@ import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-na
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
-import type {
-  ImportEdge,
-  ModuleNavigator,
-  ProviderContext,
-} from '../domain/core/providers.contract.js';
-import { resolveModuleFile } from '../utils/module-file.js';
+import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import type {
   NormalizedSharedDependenciesConfig,
@@ -293,29 +288,15 @@ async function pruneToReached(
       options.entryPoints ?? [],
       externals
     );
-    // Every published entry seeds the walk, so what one published unreached imports is reached;
-    // each round walks only the files the last one published.
-    const walked = new Map<string, readonly ImportEdge[]>();
-    const roots: string[] = [];
-    const freshRoots = (mappings: ImportToPath) =>
-      Object.values(mappings)
-        .map(file => resolveModuleFile(deps.io, file))
-        .filter((file): file is string => !!file && !walked.has(file) && !roots.includes(file));
-    roots.push(...freshRoots(publishedMappings({}, listed, lookup)));
-    let used = getUsedDeps(config, roots, walked);
-    let mappings = publishedMappings(used.internal, listed, lookup);
-    for (let fresh = freshRoots(mappings); fresh.length > 0; fresh = freshRoots(mappings)) {
-      roots.push(...fresh);
-      used = getUsedDeps(config, roots, walked);
-      mappings = publishedMappings(used.internal, listed, lookup);
-    }
+    const publish = (reached: ImportToPath) => publishedMappings(reached, listed, lookup);
+    const used = getUsedDeps(config, publish);
     const published = publishedPackages(
       { reached: used.external, importers: used.importers ?? new Map() },
       config.shared,
       { repo: deps.repo, externals }
     );
     federationCache.unpublished = published.unpublished;
-    config = pruneMappings(used, { ...config, shared: published.shared }, mappings);
+    config = pruneMappings(used, { ...config, shared: published.shared }, publish(used.internal));
     logger.info('Removed unused dependencies.');
   } else {
     warnUnlistedWildcards(config.mappingPackages);

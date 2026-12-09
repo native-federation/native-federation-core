@@ -50,16 +50,27 @@ export function getUsedDependenciesFactoryCore(
   externals: readonly string[]
 ): (
   config: UsedDependenciesConfig,
-  roots?: readonly string[],
-  walked?: Map<string, readonly ImportEdge[]>
+  publish?: (reached: ImportToPath) => ImportToPath
 ) => UsedDependencies {
-  // `roots`: the files of mapping entries published unreached; a call with `walked` walks only
-  // what that walk has not read.
-  return (config, roots = [], walked) => {
+  // `publish` names the mappings published of what is reached so far. What it publishes that the
+  // walk has not read is walked too, until nothing new is published; only then are the packages
+  // scanned, once.
+  return (config, publish = () => ({})) => {
     const shared = config.shared ?? {};
     // An entry published unreached is walked too, so what it imports is reached; it is not
     // reached itself, or `prune: false` would publish its whole package.
     const seeds = alwaysPublished(shared);
+    const mapped = mappedFiles(mappingEntryOf(config.mappingPackages), deps.io, workspaceRoot);
+    const navigator = stopAtExternals(resolvingMappings(deps.navigator, mapped), externals);
+    const scope = { aliases: deps.navigator.aliases() };
+    const workspace = new Map<string, readonly ImportEdge[]>();
+    const roots: string[] = [];
+    const freshRoots = (published: ImportToPath) =>
+      Object.values(published)
+        .map(file => resolveModuleFile(deps.io, file))
+        .filter((file): file is string => !!file && !workspace.has(file) && !roots.includes(file));
+
+    roots.push(...freshRoots(publish({})));
     const exposed = Object.values(config.exposes ?? {}).map(e => e.file);
     if (exposed.length + entryPoints.length + roots.length + seeds.length === 0)
       throw new Error(
@@ -68,18 +79,20 @@ export function getUsedDependenciesFactoryCore(
     const entryFiles = [
       ...exposed.map(file => resolveEntryPoint(deps.io, workspaceRoot, file, 'exposes')),
       ...resolveEntryPoints(deps.io, workspaceRoot, entryPoints),
-      ...roots,
     ];
 
-    const mapped = mappedFiles(mappingEntryOf(config.mappingPackages), deps.io, workspaceRoot);
-    const navigator = stopAtExternals(resolvingMappings(deps.navigator, mapped), externals);
-    const workspace = walkImports(
-      deps.io,
-      navigator,
-      entryFiles,
-      { aliases: deps.navigator.aliases() },
-      walked
-    );
+    walkImports(deps.io, navigator, [...entryFiles, ...roots], scope, workspace);
+    let mappings = resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, mapped);
+    for (
+      let fresh = freshRoots(publish(mappings.internal));
+      fresh.length > 0;
+      fresh = freshRoots(publish(mappings.internal))
+    ) {
+      roots.push(...fresh);
+      walkImports(deps.io, navigator, fresh, scope, workspace);
+      mappings = resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, mapped);
+    }
+    warnOnCaseOnlyMisses(mappings.caseOnlyMisses);
 
     const importers = importersOf(workspace, workspaceRoot);
     return {
@@ -92,7 +105,8 @@ export function getUsedDependenciesFactoryCore(
         externals
       ),
       importers,
-      ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, mapped),
+      internal: mappings.internal,
+      mappingImports: mappings.mappingImports,
     };
   };
 }
@@ -323,7 +337,7 @@ function resolveUsedMappings(
   workspaceRoot: string,
   selected: ImportToPath,
   mapped: (specifier: string) => string | null
-): Pick<UsedDependencies, 'internal' | 'mappingImports'> {
+): Pick<UsedDependencies, 'internal' | 'mappingImports'> & { caseOnlyMisses: Set<string> } {
   const sharedMappings = byPath(selected);
   const usedMappings: ImportToPath = {};
   const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
@@ -359,11 +373,10 @@ function resolveUsedMappings(
     }
   }
 
-  warnOnCaseOnlyMisses(caseOnlyMisses);
-
   return {
     internal: usedMappings,
     mappingImports: specifiersInMappings,
+    caseOnlyMisses,
   };
 }
 
