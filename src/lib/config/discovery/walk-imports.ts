@@ -12,14 +12,14 @@ export type WalkedImports = ReadonlyMap<string, readonly ImportEdge[]>;
 // Depth first, preorder: roots in order, edges in source order, one `seen` across roots. Only value
 // edges with a file are followed: the compile drops a type edge, so nothing behind it runs. A root
 // that does not exist is skipped, since the navigator answers an unreadable file and an import-free
-// one alike.
+// one alike. Given `walked`, it extends that walk and reads only files it does not hold yet.
 export function walkImports(
   io: FileReaderPort,
   navigator: ModuleNavigator,
   roots: readonly string[],
-  scope: ResolveScope
+  scope: ResolveScope,
+  walked = new Map<string, readonly ImportEdge[]>()
 ): WalkedImports {
-  const walked = new Map<string, readonly ImportEdge[]>();
   const stack = roots.filter(root => io.isFile(root)).reverse();
   while (stack.length > 0) {
     const file = stack.pop()!;

@@ -111,6 +111,42 @@ describe('walkImports', () => {
   const order = (walked: WalkedImports) =>
     [...walked.keys()].map(file => path.relative(ROOT, file).split(path.sep).join('/'));
 
+  // The normalize loop seeds the walk again with what the last round published.
+  it('extends a given walk, reading only the files it does not hold', () => {
+    const table = {
+      'main.ts': [edge('./shared', 'shared.ts')],
+      'shared.ts': [],
+      'seed.ts': [edge('./shared', 'shared.ts'), edge('./b', 'b.ts')],
+      'b.ts': [],
+    };
+    const io = createMemoryIo();
+    for (const file of Object.keys(table)) io.setFile(f(file), '');
+    const read: string[] = [];
+    const navigator: ModuleNavigator = {
+      aliases: () => ({}),
+      resolve: () => null,
+      imports: file => {
+        const name = path.relative(ROOT, file).split(path.sep).join('/');
+        read.push(name);
+        return table[name as keyof typeof table] ?? [];
+      },
+    };
+    const walked = new Map<string, readonly ImportEdge[]>();
+
+    walkImports(io, navigator, [f('main.ts')], { aliases: {} }, walked);
+    const extended = walkImports(
+      io,
+      navigator,
+      [f('main.ts'), f('seed.ts')],
+      { aliases: {} },
+      walked
+    );
+
+    expect(extended).toBe(walked);
+    expect(order(extended)).toEqual(['main.ts', 'shared.ts', 'seed.ts', 'b.ts']);
+    expect(read).toEqual(['main.ts', 'shared.ts', 'seed.ts', 'b.ts']);
+  });
+
   it('visits depth first, roots and edges in order, each file once', () => {
     const table = {
       'main.ts': [edge('./a', 'a.ts'), edge('./shared', 'shared.ts')],

@@ -1768,41 +1768,126 @@ describe('characterisation: mapping publishing', () => {
   const keysOf = (outcome: Outcome) => Object.keys(projected(outcome).mappings).sort();
   const packagesOf = (outcome: Outcome) => Object.fromEntries(built(outcome).mappingPackageOf);
 
-  // Seeds: what an entry published unreached imports.
-  it('an included mapping nothing reaches is published, and a package only it imports is inlined', async () => {
+  // Seeds: what an entry published unreached imports. 4.x and the interim never walked it.
+  intended(
+    'D49',
+    'an included mapping nothing reaches is walked, so a package only it imports is shared',
+    async () => {
+      const outcome = await characterise(
+        publishing(
+          { '@org/ui': 'libs/ui/index.ts' },
+          ['libs/ui/index.ts'],
+          h =>
+            h
+              .fromTsConfig('tsconfig.json')
+              .patch(['@org/ui'], { secondaries: { include: ['@org/ui'] } }),
+          {
+            scan: { 'libs/ui/index.ts': { packages: ['a'] } },
+            shared: h => h.fromPackageJson('package.json', AUTO),
+          }
+        )
+      );
+
+      expect(keysOf(outcome)).toEqual(['@org/ui']);
+      expect(Object.keys(projected(outcome).shared)).toEqual(['a']);
+    }
+  );
+
+  // 4.x threw: the no-seed check counted only exposes and entryPoints.
+  intended('D49', 'a host with nothing exposed and only an included mapping builds', async () => {
     const outcome = await characterise(
       publishing(
-        { '@org/ui': 'libs/ui/index.ts' },
-        ['libs/ui/index.ts'],
+        { '@org/ui': 'libs/ui/index.ts', '@org/data': 'libs/data/index.ts' },
+        ['libs/ui/index.ts', 'libs/data/index.ts'],
         h =>
           h
             .fromTsConfig('tsconfig.json')
             .patch(['@org/ui'], { secondaries: { include: ['@org/ui'] } }),
         {
-          scan: { 'libs/ui/index.ts': { packages: ['a'] } },
-          shared: h => h.fromPackageJson('package.json', AUTO),
+          exposes: false,
+          scan: { 'libs/ui/index.ts': { files: { 'libs/data/index.ts': '@org/data' } } },
         }
       )
     );
 
-    expect(keysOf(outcome)).toEqual(['@org/ui']);
-    expect(Object.keys(projected(outcome).shared)).toEqual([]);
+    expect(keysOf(outcome)).toEqual(['@org/data', '@org/ui']);
   });
 
-  it('a host with nothing exposed and only an included mapping throws', async () => {
+  intended(
+    'D49',
+    'a host with nothing exposed and only a shared entry included builds',
+    async () => {
+      const outcome = await characterise(
+        publishing(
+          { '@org/ui': 'libs/ui/index.ts' },
+          ['libs/ui/index.ts'],
+          h => h.fromTsConfig('tsconfig.json'),
+          {
+            exposes: false,
+            shared: h =>
+              h
+                .fromPackageJson('package.json', AUTO)
+                .patch(['a'], { secondaries: { include: ['.'] } }),
+          }
+        )
+      );
+
+      expect(Object.keys(projected(outcome).shared)).toEqual(['a']);
+      expect(keysOf(outcome)).toEqual([]);
+    }
+  );
+
+  // A published entry that imports another mapping by name needs it published (core#135).
+  it('prune: false publishes a group whole, and what its unreached entries import', async () => {
     const outcome = await characterise(
       publishing(
-        { '@org/ui': 'libs/ui/index.ts' },
-        ['libs/ui/index.ts'],
-        h =>
-          h
-            .fromTsConfig('tsconfig.json')
-            .patch(['@org/ui'], { secondaries: { include: ['@org/ui'] } }),
-        { exposes: false }
+        {
+          '@org/ui/a': 'libs/ui/a/index.ts',
+          '@org/ui/b': 'libs/ui/b/index.ts',
+          '@org/data': 'libs/data/index.ts',
+        },
+        ['libs/ui/a/index.ts', 'libs/ui/b/index.ts', 'libs/data/index.ts'],
+        h => h.fromTsConfig('tsconfig.json').package('@org/ui', { secondaries: { prune: false } }),
+        {
+          scan: {
+            'src/main.ts': { files: { 'libs/ui/a/index.ts': '@org/ui/a' } },
+            'libs/ui/b/index.ts': { files: { 'libs/data/index.ts': '@org/data' } },
+          },
+        }
       )
     );
 
-    expect(outcome).toMatchObject({ throws: expect.stringContaining('No file to find') });
+    expect(keysOf(outcome)).toEqual(['@org/data', '@org/ui/a', '@org/ui/b']);
+  });
+
+  // Each round walks what the last one published: x/b, then y/b, which imports x/b again.
+  it('prune: false groups that import each other end, publishing both whole', async () => {
+    const lib = (name: string) => `libs/${name}/index.ts`;
+    const outcome = await characterise(
+      publishing(
+        Object.fromEntries(['x/a', 'x/b', 'y/a', 'y/b'].map(n => [`@org/${n}`, lib(n)])),
+        ['x/a', 'x/b', 'y/a', 'y/b'].map(lib),
+        h =>
+          h
+            .fromTsConfig('tsconfig.json')
+            .package('@org/x', { secondaries: { prune: false } })
+            .package('@org/y', { secondaries: { prune: false } }),
+        {
+          scan: {
+            'src/main.ts': { files: { [lib('x/a')]: '@org/x/a' } },
+            [lib('x/b')]: { files: { [lib('y/a')]: '@org/y/a' } },
+            [lib('y/b')]: { files: { [lib('x/b')]: '@org/x/b' } },
+          },
+        }
+      )
+    );
+
+    expect(packagesOf(outcome)).toEqual({
+      '@org/x/a': '@org/x',
+      '@org/x/b': '@org/x',
+      '@org/y/a': '@org/y',
+      '@org/y/b': '@org/y',
+    });
   });
 
   it('a host with nothing exposed and nothing published unreached throws', async () => {

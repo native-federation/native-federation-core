@@ -18,7 +18,11 @@ import { logger } from '../utils/logger.js';
 import { sharedPackage } from './shared-entries.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import * as path from 'path';
-import type { ModuleNavigator, ResolveScope } from '../domain/core/providers.contract.js';
+import type {
+  ImportEdge,
+  ModuleNavigator,
+  ResolveScope,
+} from '../domain/core/providers.contract.js';
 import { packagesOf, walkImports, type WalkedImports } from './discovery/walk-imports.js';
 import { isBare } from '../utils/bare-specifier.js';
 import { alwaysPublished } from './discovery/published-packages.js';
@@ -44,30 +48,41 @@ export function getUsedDependenciesFactoryCore(
   workspaceRoot: string,
   entryPoints: readonly string[],
   externals: readonly string[]
-): (config: UsedDependenciesConfig) => UsedDependencies {
-  return config => {
+): (
+  config: UsedDependenciesConfig,
+  roots?: readonly string[],
+  walked?: Map<string, readonly ImportEdge[]>
+) => UsedDependencies {
+  // `roots`: the files of mapping entries published unreached; a call with `walked` walks only
+  // what that walk has not read.
+  return (config, roots = [], walked) => {
+    const shared = config.shared ?? {};
+    // An entry published unreached is walked too, so what it imports is reached; it is not
+    // reached itself, or `prune: false` would publish its whole package.
+    const seeds = alwaysPublished(shared);
     const exposed = Object.values(config.exposes ?? {}).map(e => e.file);
-    if (exposed.length < 1 && entryPoints.length < 1)
+    if (exposed.length + entryPoints.length + roots.length + seeds.length === 0)
       throw new Error(
         'No file to find the used shared packages from: expose a module in the federation config, or pass the adapter option `entryPoints`.'
       );
     const entryFiles = [
       ...exposed.map(file => resolveEntryPoint(deps.io, workspaceRoot, file, 'exposes')),
       ...resolveEntryPoints(deps.io, workspaceRoot, entryPoints),
+      ...roots,
     ];
 
     const lookup = mappingEntryOf(config.mappingPackages);
     const mapped = mappedFiles(lookup, deps.io, workspaceRoot);
     const navigator = stopAtExternals(resolvingMappings(deps.navigator, mapped), externals);
-    const workspace = walkImports(deps.io, navigator, entryFiles, {
-      aliases: deps.navigator.aliases(),
-    });
+    const workspace = walkImports(
+      deps.io,
+      navigator,
+      entryFiles,
+      { aliases: deps.navigator.aliases() },
+      walked
+    );
 
-    const shared = config.shared ?? {};
     const importers = importersOf(workspace, workspaceRoot);
-    // An entry published unreached is walked too, so what it imports is reached; it is not
-    // reached itself, or `prune: false` would publish its whole package.
-    const seeds = alwaysPublished(shared);
     return {
       external: addTransientDeps(
         packagesOf(workspace),

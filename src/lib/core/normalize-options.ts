@@ -13,6 +13,7 @@ import { pathToFileURL } from 'url';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
+import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import { pruneMappings } from '../config/remove-unused-deps.js';
 import { publishedPackages } from '../config/discovery/published-packages.js';
 import { versionMappingPackages } from '../config/mapping-version.js';
@@ -41,7 +42,12 @@ import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-na
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
-import type { ModuleNavigator, ProviderContext } from '../domain/core/providers.contract.js';
+import type {
+  ImportEdge,
+  ModuleNavigator,
+  ProviderContext,
+} from '../domain/core/providers.contract.js';
+import { resolveModuleFile } from '../utils/module-file.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import type {
   NormalizedSharedDependenciesConfig,
@@ -287,18 +293,29 @@ async function pruneToReached(
       options.entryPoints ?? [],
       externals
     );
-    const used = getUsedDeps(config);
+    // Every published entry seeds the walk, so what one published unreached imports is reached;
+    // each round walks only the files the last one published.
+    const walked = new Map<string, readonly ImportEdge[]>();
+    const roots: string[] = [];
+    const freshRoots = (mappings: ImportToPath) =>
+      Object.values(mappings)
+        .map(file => resolveModuleFile(deps.io, file))
+        .filter((file): file is string => !!file && !walked.has(file) && !roots.includes(file));
+    roots.push(...freshRoots(publishedMappings({}, listed, lookup)));
+    let used = getUsedDeps(config, roots, walked);
+    let mappings = publishedMappings(used.internal, listed, lookup);
+    for (let fresh = freshRoots(mappings); fresh.length > 0; fresh = freshRoots(mappings)) {
+      roots.push(...fresh);
+      used = getUsedDeps(config, roots, walked);
+      mappings = publishedMappings(used.internal, listed, lookup);
+    }
     const published = publishedPackages(
       { reached: used.external, importers: used.importers ?? new Map() },
       config.shared,
       { repo: deps.repo, externals }
     );
     federationCache.unpublished = published.unpublished;
-    config = pruneMappings(
-      used,
-      { ...config, shared: published.shared },
-      publishedMappings(used.internal, listed, lookup)
-    );
+    config = pruneMappings(used, { ...config, shared: published.shared }, mappings);
     logger.info('Removed unused dependencies.');
   } else {
     warnUnlistedWildcards(config.mappingPackages);

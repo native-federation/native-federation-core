@@ -88,6 +88,38 @@ describe('getUsedDependenciesFactoryCore', () => {
     expect(used.external).toContain('@angular/core');
   });
 
+  // D49: a root is a file published unreached; what it imports is reached, it is not.
+  it('walks roots without marking them reached', () => {
+    const deps = makeDeps({
+      'libs/ui/index.ts': {
+        imports: ['libs/data/index.ts'],
+        rawImports: { 'libs/data/index.ts': ['@org/data'] },
+        externalLibraries: ['rxjs'],
+      },
+      'libs/data/index.ts': {},
+    } as unknown as ProjectData);
+    const used = getUsedDependenciesFactoryCore(
+      deps,
+      '/ws',
+      [],
+      []
+    )(mappingsOf({ '@org/ui': '/ws/libs/ui/index.ts', '@org/data': '/ws/libs/data/index.ts' }), [
+      '/ws/libs/ui/index.ts',
+    ]);
+
+    expect(used.internal).toEqual({ '@org/data': '/ws/libs/data/index.ts' });
+    expect([...used.external]).toEqual(['rxjs']);
+  });
+
+  it('throws with nothing to walk from: no exposes, no entryPoints, no roots, no shared seed', () => {
+    const run = getUsedDependenciesFactoryCore(makeDeps({}), '/ws', [], []);
+
+    expect(() => run(mappingsOf({}))).toThrow(
+      'No file to find the used shared packages from: expose a module in the federation config, ' +
+        'or pass the adapter option `entryPoints`.'
+    );
+  });
+
   it('discovers transient peer deps through the injected repo + io', () => {
     const deps = makeDeps(
       {
