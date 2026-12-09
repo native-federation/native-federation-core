@@ -27,6 +27,8 @@ export interface BareImportScan {
   unparsable: { fileName: string; error: string }[];
 }
 
+type BareImportsMemo = NonNullable<FederationCache['bareImports']>;
+
 const reportedSpecifiers = new WeakMap<FederationCache, string>();
 
 export function validateBareImports(
@@ -43,7 +45,8 @@ export function validateBareImports(
     outputDir,
     files,
     config,
-    federationInfo
+    federationInfo,
+    fedOptions.federationCache
   );
   logger.measure(start, 'Validated the bare imports of the published files.');
 
@@ -91,9 +94,12 @@ export function findUnresolvedImportsCore(
   outputDir: string,
   files: OutputFile[],
   config: NormalizedFederationConfig,
-  federationInfo: FederationInfo
+  federationInfo: FederationInfo,
+  memo?: Pick<FederationCache, 'bareImports'>
 ): BareImportScan {
   const declared = declaredSpecifiers(federationInfo);
+  const previous = memo?.bareImports ?? {};
+  const next: BareImportsMemo = {};
   const importersBySpecifier = new Map<string, string[]>();
   const unparsable: BareImportScan['unparsable'] = [];
 
@@ -104,7 +110,7 @@ export function findUnresolvedImportsCore(
 
     let specifiers: string[];
     try {
-      specifiers = readBareImports(io, filePath, file.fileName);
+      specifiers = readMemoized(io, filePath, file.fileName, previous, next);
     } catch (e) {
       unparsable.push({ fileName: file.fileName, error: (e as Error).message });
       continue;
@@ -120,6 +126,8 @@ export function findUnresolvedImportsCore(
     }
   }
 
+  if (memo) memo.bareImports = next;
+
   const unresolved = [...importersBySpecifier]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([specifier, importers]) => ({
@@ -128,6 +136,33 @@ export function findUnresolvedImportsCore(
       reason: explain(specifier, config, declared),
     }));
   return { unresolved, unparsable };
+}
+
+// Stat before reading: a write in between leaves an older stamp, which only misses next time.
+function readMemoized(
+  io: FileReaderPort,
+  filePath: string,
+  fileName: string,
+  previous: Readonly<BareImportsMemo>,
+  next: BareImportsMemo
+): string[] {
+  const stat = io.stat(filePath);
+  if (!stat || stat.isSymbolicLink) return readBareImports(io, filePath, fileName);
+
+  const hit = previous[filePath];
+  if (
+    hit &&
+    hit.mtimeMs === stat.mtimeMs &&
+    hit.ctimeMs === stat.ctimeMs &&
+    hit.size === stat.size
+  ) {
+    next[filePath] = hit;
+    return hit.specifiers;
+  }
+
+  const specifiers = readBareImports(io, filePath, fileName);
+  next[filePath] = { mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, size: stat.size, specifiers };
+  return specifiers;
 }
 
 function declaredSpecifiers(federationInfo: FederationInfo): Set<string> {

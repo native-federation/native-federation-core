@@ -17,6 +17,12 @@ export type FederationCache<TBundlerCache = unknown> = {
   artifactFiles?: OutputFile[];
   // Core-owned: set while a shared bundle run is in flight, and left set when it fails.
   sharedRunIncomplete?: boolean;
+  // Core-owned: the bare imports of each published script by absolute path, with the stat stamp
+  // they were read at. Replaced on every build.
+  bareImports?: Record<
+    string,
+    { mtimeMs: number; ctimeMs?: number; size: number; specifiers: string[] }
+  >;
   bundlerCache: TBundlerCache;
   cachePath: string;
 };
