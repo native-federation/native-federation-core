@@ -179,7 +179,8 @@ export default withNativeFederation({
   reaches: an exact path is listed, a `*` in it lists nothing and only matches what is listed;
   `exclude` always wins. A reached entry point is published unless excluded. A `.patch` merges it
   deeply. Any other key, `includeSecondaries` in any shape and a subpath key throw, naming it. On a
-  `sharedMappings` entry `includeSecondaries` (`true` or `keepAll`) still exempts the mapping from pruning.
+  `sharedMappings` entry `includeSecondaries` (`true` or `keepAll`) still exempts the mapping from
+  pruning.
 - **`chunks`** / **`build`**: code splitting is a property of a bundle. On a shared package
   `chunks` only applies together with a `build`; `build: 'pool'` builds the packages of one `pool`
   label in one bundle, so unshared code they share is split out once. A mapping gets its own
