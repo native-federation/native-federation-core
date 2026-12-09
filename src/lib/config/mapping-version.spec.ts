@@ -123,15 +123,13 @@ describe('versionMappingPackages', () => {
     expect(isFile).not.toHaveBeenCalled();
   });
 
-  // An empty version cannot be negotiated, so a written one reads the disk like a missing one.
-  it.each([
-    ['version', cfg({ version: '' })],
-    ['requiredVersion: { version }', cfg({ requiredVersion: { version: '' } })],
-  ])('reads the disk for an empty %s', (_label, config) => {
+  // '' in the object means unset, as for a shared package's override.
+  it("reads the disk for requiredVersion: { version: '' }", () => {
     const io = createMemoryIo().setFile(
       '/ws/libs/ui/package.json',
       JSON.stringify({ version: '1.2.3' })
     );
+    const config = cfg({ requiredVersion: { version: '' } });
 
     expect(
       versions(version(io, { '@org/ui': '/ws/libs/ui/index.ts' }, { '@org/ui': config }))
@@ -149,6 +147,49 @@ describe('versionMappingPackages', () => {
       versions(version(io, { '@org/ui': '/ws/libs/ui/index.ts' }, { '@org/ui': config }))
     ).toEqual({ '@org/ui': '1.2.3' });
   });
+
+  // D17: the range is resolved here too, floored; 4.x derived '~1.2.3' at record time.
+  it("derives the floored ~ from the library's version", () => {
+    const io = createMemoryIo().setFile(
+      '/ws/libs/ui/package.json',
+      JSON.stringify({ version: '1.2.3' })
+    );
+
+    expect(version(io, { '@org/ui': '/ws/libs/ui/index.ts' })['@org/ui']).toMatchObject({
+      version: '1.2.3',
+      requiredVersion: '~1.2.0',
+    });
+  });
+
+  // D62: 4.x published a range written as the version as the record's version, read '' and
+  // 'auto' as unset, and published a library's '1.0' as it was. A top-level version is what the
+  // package provides, so only the object form reads 'auto' and '' as unset; it is checked even
+  // when requiredVersion: { version } overrides it. A JS config may pass null.
+  it.each([
+    ['a written version', cfg({ version: '^2.0.0' }), createMemoryIo()],
+    ["a written 'auto'", cfg({ version: 'auto' }), createMemoryIo()],
+    ["a written ''", cfg({ version: '' }), createMemoryIo()],
+    ['a written null', cfg({ version: null as unknown as string }), createMemoryIo()],
+    [
+      "a written 'auto' beside an override",
+      cfg({ version: 'auto', requiredVersion: { version: '1.0.0' } }),
+      createMemoryIo(),
+    ],
+    [
+      "the library's",
+      cfg(),
+      createMemoryIo().setFile('/ws/libs/ui/package.json', JSON.stringify({ version: '1.0' })),
+    ],
+  ])(
+    'throws for %s that is not exact, naming the package and where to fix it',
+    (_label, config, io) => {
+      expect(() =>
+        version(io, { '@org/ui': '/ws/libs/ui/index.ts' }, { '@org/ui': config })
+      ).toThrow(
+        /^Shared mapping package '@org\/ui' has version .*, which is not an exact version\. Set an exact version such as '1\.2\.3' in its package\.json or as version, or leave version out\.$/
+      );
+    }
+  );
 
   // The source entry is the one named like the package, else the first: packageSources' rule.
   describe('a declared package', () => {

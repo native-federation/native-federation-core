@@ -2,22 +2,7 @@ import * as path from 'path';
 import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
 import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
-import {
-  getPackageInfo,
-  installedVersions,
-  type PackageInfo,
-} from '../../utils/package/package-info.js';
-
-export function resolveSharedVersions(
-  sharedBundles: Record<string, SharedEntry>,
-  repo: PackageJsonRepository
-): Record<string, string> {
-  const resolvedVersions = installedVersions(sharedBundles, repo);
-  for (const [key, cfg] of Object.entries(sharedBundles)) {
-    if (cfg.packageInfo) resolvedVersions[key] = cfg.packageInfo.version;
-  }
-  return resolvedVersions;
-}
+import { getPackageInfo, type PackageInfo } from '../../utils/package/package-info.js';
 
 export function sharedPackageInfos(
   sharedBundles: Record<string, SharedEntry>,
@@ -54,7 +39,7 @@ export function buildResult(
       requiredVersion: shared?.requiredVersion,
       singleton: shared?.singleton,
       strictVersion: shared?.strictVersion,
-      version: pi.version,
+      version: shared?.version,
       ...(shared?.shareScope && { shareScope: shared.shareScope }),
       ...(shared?.pool && { pool: shared.pool }),
       ...(shared?.preload && { preload: true }),

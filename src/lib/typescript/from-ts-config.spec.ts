@@ -254,6 +254,16 @@ describe('fromTsConfig', () => {
       });
     });
 
+    it('replace requiredVersion whole over two .patch calls, as fromPackageJson does', async () => {
+      const result = await read(workspace({ '@app/*': 'apps/*' }), b =>
+        b
+          .patch(['@app/*'], { requiredVersion: { version: '2.0.0', range: '^' } })
+          .patch(['@app/*'], { requiredVersion: { floor: false } })
+      );
+
+      expect(result.packages['@app/*']!.requiredVersion).toStrictEqual({ floor: false });
+    });
+
     it('bring nothing back with a .package after an .only', async () => {
       const io = workspace({ '@org/ui/a': 'a.ts', '@org/ui/b': 'b.ts', '@org/ui/*': 'ui/*' });
 

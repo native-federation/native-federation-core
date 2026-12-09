@@ -187,6 +187,28 @@ describe('characterisation: testing rows R1-R10', () => {
     scan: mainImports('a'),
   }));
 
+  // 4.x and the earlier prereleases did not open `x`, whose package.json has no version (a
+  // private workspace library), so `b`, which only `x` imports, was pruned.
+  intended(
+    'D64',
+    'a package without a version is walked, so what it imports is shared',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: {
+            ...app({ b: '^1.0.0' }),
+            ...installed('x', '', { version: undefined }, { 'index.js': "import 'b';" }),
+            ...installed('b', '1.0.0'),
+          },
+          config: exposing(h => h.fromPackageJson('package.json', AUTO)),
+          scan: mainImports('x'),
+        })
+      );
+
+      expect(Object.keys(projection.shared)).toEqual(['b']);
+    }
+  );
+
   namedPackageRow(
     'R5',
     'a root reached only through its secondary',
@@ -524,66 +546,91 @@ describe('characterisation: config forms', () => {
     });
   });
 
-  // F14-14: the declared range is what `{ range }` applies to, with or without a written version.
-  it.each([
-    ['without a version', {}, '^7.5.0', '7.5.0'],
-    ['with a top-level version', { version: '7.0.0' }, '^7.0.0', '7.0.0'],
-  ])('a fromPackageJson { range } %s', async (_, extra, requiredVersion, version) => {
-    const outcome = built(
-      await characterise({
-        files: { ...app({ rxjs: '~7.5.0' }), ...installed('rxjs', '7.8.1') },
-        config: exposing(h =>
-          h.fromPackageJson('package.json', { ...AUTO, requiredVersion: { range: '^' }, ...extra })
-        ),
-        scan: mainImports('rxjs'),
-      })
-    );
+  // F14-14 applied `{ range }` to the declared '~7.5.0', giving '^7.5.0'.
+  intended(
+    'D60',
+    'a fromPackageJson { range } applies to the installed version, floored',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: { ...app({ rxjs: '~7.5.0' }), ...installed('rxjs', '7.8.1') },
+          config: exposing(h =>
+            h.fromPackageJson('package.json', { ...AUTO, requiredVersion: { range: '^' } })
+          ),
+          scan: mainImports('rxjs'),
+        })
+      );
 
-    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion });
-    expect(outcome.shared['rxjs']).toMatchObject({ version });
+      expect(projection.shared['rxjs']).toMatchObject({
+        requiredVersion: '^7.0.0',
+        version: '7.8.1',
+      });
+    }
+  );
+
+  // 4.x published '~0.3.0' for it, as for a declared protocol value.
+  intended('D62', 'a hand-written requiredVersion semver cannot read throws', async () => {
+    const outcome = await characterise({
+      files: { ...app({ ws: 'workspace:*' }), ...installed('ws', '0.3.0') },
+      config: exposing(() => ({ packages: { ws: { requiredVersion: 'workspace:*' } } })),
+      scan: mainImports('ws'),
+    });
+
+    expect(outcome).toMatchObject({
+      throws:
+        `'ws' sets requiredVersion "workspace:*", which is not a semver range. Write one such as ` +
+        "'^1.2.0', or 'auto'.",
+    });
   });
 
-  intended('D26', 'a hand-written protocol requiredVersion publishes ~installed', async () => {
-    const outcome = built(
-      await characterise({
-        files: { ...app({ ws: 'workspace:*' }), ...installed('ws', '0.3.0') },
-        config: exposing(() => ({ packages: { ws: { requiredVersion: 'workspace:*' } } })),
-        scan: mainImports('ws'),
-      })
-    );
+  // 4.x published '^7.8.1'.
+  intended(
+    'D60',
+    'a hand-written { range } applies to the installed version, floored',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+          config: exposing(() => ({ packages: { rxjs: { requiredVersion: { range: '^' } } } })),
+          scan: mainImports('rxjs'),
+        })
+      );
 
-    expect(outcome.projection.shared['ws']).toMatchObject({ requiredVersion: '~0.3.0' });
-    // The floor of 'workspace:*', as a declared protocol value gets: it holds no digit.
-    expect(outcome.shared['ws']).toMatchObject({ version: '' });
-  });
+      expect(projection.shared['rxjs']).toMatchObject({
+        requiredVersion: '^7.0.0',
+        version: '7.8.1',
+      });
+    }
+  );
 
-  intended('D26', 'a hand-written { range } applies to the installed version', async () => {
-    const outcome = built(
-      await characterise({
+  // 4.x published the version as the range: '7.1.0'.
+  const topLevelVersion: Array<[string, (h: ConfigHelpers) => FederationConfig['shared']]> = [
+    ['a hand-written key', () => ({ packages: { rxjs: { version: '7.1.0' } as never } })],
+    [
+      'the fromPackageJson cfg',
+      h => h.fromPackageJson('package.json', { version: '7.1.0' } as never),
+    ],
+    [
+      'a .patch',
+      h => h.fromPackageJson('package.json').patch(['rxjs'], { version: '7.1.0' } as never),
+    ],
+  ];
+  for (const [where, shared] of topLevelVersion) {
+    intended('D23', `version on ${where} throws, naming requiredVersion`, async () => {
+      const outcome = await characterise({
         files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
-        config: exposing(() => ({ packages: { rxjs: { requiredVersion: { range: '^' } } } })),
+        config: exposing(shared),
         scan: mainImports('rxjs'),
-      })
-    );
+      });
 
-    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: '^7.8.1' });
-    expect(outcome.shared['rxjs']).toMatchObject({ version: '7.8.1' });
-  });
-
-  intended('D26', 'a hand-written "auto" beside a version publishes that version', async () => {
-    const outcome = built(
-      await characterise({
-        files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
-        config: exposing(() => ({
-          packages: { rxjs: { requiredVersion: 'auto', version: '7.1.0' } },
-        })),
-        scan: mainImports('rxjs'),
-      })
-    );
-
-    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: '7.1.0' });
-    expect(outcome.shared['rxjs']).toMatchObject({ version: '7.1.0' });
-  });
+      expect(outcome).toMatchObject({
+        throws:
+          'version on a shared package was removed in v5. Use requiredVersion for the range, or ' +
+          'requiredVersion: { version } to override the installed version. See ' +
+          'https://native-federation.com/docs/v5/migration#version.',
+      });
+    });
+  }
 
   intended('D26', 'a hand-written key installed without a version throws', async () => {
     const outcome = await characterise({
@@ -599,36 +646,66 @@ describe('characterisation: config forms', () => {
     expect(outcome).toMatchObject({
       throws:
         "Shared package 'rxjs' resolves to <ws>/node_modules/rxjs/package.json, which has no " +
-        'version. Set its requiredVersion.',
+        'exact version. Add one, or set requiredVersion: { version }.',
     });
   });
 
-  intended('D26', 'a fromPackageJson "auto" keeps a written version', async () => {
-    const outcome = built(
-      await characterise({
-        files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
-        config: exposing(h => h.fromPackageJson('package.json', { ...AUTO, version: '7.1.0' })),
-        scan: mainImports('rxjs'),
-      })
-    );
+  // 4.x published the protocol value itself: 'workspace:*'.
+  intended('D61', 'a protocol value over an install without a version throws', async () => {
+    const outcome = await characterise({
+      files: {
+        ...app({ ws: 'workspace:*' }),
+        'node_modules/ws/package.json': JSON.stringify({ name: 'ws', type: 'module' }),
+        'node_modules/ws/index.js': 'export {};',
+      },
+      config: exposing(h => h.fromPackageJson('package.json', AUTO)),
+      scan: mainImports('ws'),
+    });
 
-    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: '^7.0.0' });
-    expect(outcome.shared['rxjs']).toMatchObject({ version: '7.1.0' });
+    expect(outcome).toMatchObject({
+      throws:
+        "Shared package 'ws' resolves to <ws>/node_modules/ws/package.json, which has no " +
+        'exact version. Add one, or set requiredVersion: { version }.',
+    });
   });
 
-  intended('D26', 'a .patch with a string requiredVersion sets its floor as version', async () => {
-    const outcome = built(
-      await characterise({
-        files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
-        config: exposing(h =>
-          h.fromPackageJson('package.json', AUTO).patch(['rxjs'], { requiredVersion: '~7.8.0' })
-        ),
-        scan: mainImports('rxjs'),
-      })
-    );
+  intended(
+    'D26',
+    'a .patch with a string requiredVersion publishes the installed version',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+          config: exposing(h =>
+            h.fromPackageJson('package.json', AUTO).patch(['rxjs'], { requiredVersion: '~7.8.0' })
+          ),
+          scan: mainImports('rxjs'),
+        })
+      );
 
-    expect(outcome.projection.shared['rxjs']).toMatchObject({ requiredVersion: '~7.8.0' });
-    expect(outcome.shared['rxjs']).toMatchObject({ version: '7.8.0' });
+      expect(projection.shared['rxjs']).toMatchObject({
+        requiredVersion: '~7.8.0',
+        version: '7.8.1',
+      });
+    }
+  );
+
+  // 4.x published a written range whether or not the installed version satisfied it.
+  intended('D16', 'a written range the installed version fails throws', async () => {
+    const outcome = await characterise({
+      files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+      config: exposing(h =>
+        h.fromPackageJson('package.json', AUTO).patch(['rxjs'], { requiredVersion: '^8.0.0' })
+      ),
+      scan: mainImports('rxjs'),
+    });
+
+    expect(outcome).toMatchObject({
+      throws:
+        "'rxjs' requires '^8.0.0', which its version 7.8.1 does not satisfy. Provide a version " +
+        'in that range, change the range, or derive one from the provided version with ' +
+        "requiredVersion: { range: '~' }.",
+    });
   });
 
   intended('D54', 'a declared package that is not installed throws, reached or not', async () => {
@@ -827,8 +904,8 @@ describe('characterisation: config forms', () => {
     });
   });
 
-  // 4.x published the literal "auto".
-  intended('D19', "requiredVersion: 'auto' on the base takes the ~ default", async () => {
+  // 4.x published the literal "auto" (D19), then the unfloored '~1.2.3'.
+  intended('D17', "requiredVersion: 'auto' on the base takes the floored ~ default", async () => {
     const { mappings } = projected(
       await characterise(
         mappedLibraries(
@@ -841,7 +918,7 @@ describe('characterisation: config forms', () => {
       )
     );
 
-    expect(mappings['@org/ui']).toMatchObject({ version: '1.2.3', requiredVersion: '~1.2.3' });
+    expect(mappings['@org/ui']).toMatchObject({ version: '1.2.3', requiredVersion: '~1.2.0' });
   });
 
   // 4.x warned that '~app' does not follow npm package naming.
@@ -1188,9 +1265,46 @@ describe('characterisation: config forms', () => {
     scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
   }));
 
-  // M6: the app folder has its own rxjs, which imports `b`; the root's imports `a`. Every package is
-  // looked up from the workspace root, so the published range is one the root's rxjs does not
-  // satisfy: the cost of the pnpm Limit (shared-packages.md).
+  // M6: the app folder has its own rxjs 7.5.0, the root's is 7.8.1. Every package is looked up from
+  // the workspace root (D53), whose rxjs fails the app's declared '~7.5.0': 4.x published that range
+  // anyway, the pnpm Limit in shared-packages.md.
+  intended('D16', 'M6, a declared range the root install fails throws', async () => {
+    const outcome = await characterise({
+      files: {
+        ...app({ rxjs: '^7.0.0' }),
+        'apps/shell/package.json': JSON.stringify({
+          name: 'shell-app',
+          version: '1.0.0',
+          dependencies: { rxjs: '~7.5.0', a: '^1.0.0', b: '^1.0.0' },
+        }),
+        'apps/shell/src/main.ts': '',
+        ...installed('rxjs', '7.8.1', {}, { 'index.js': "import 'a';" }),
+        ...installed(
+          'rxjs',
+          '7.5.0',
+          {},
+          { 'index.js': "import 'b';" },
+          'apps/shell/node_modules/rxjs'
+        ),
+        ...installed('a', '1.0.0'),
+        ...installed('b', '1.0.0'),
+      },
+      config: h => ({
+        name: 'shell',
+        exposes: { './Main': './apps/shell/src/main.ts' },
+        shared: h.fromPackageJson('apps/shell/package.json', AUTO),
+      }),
+      scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
+    });
+
+    expect(outcome).toMatchObject({
+      throws: expect.stringContaining(
+        "'rxjs' requires '~7.5.0', which its version 7.8.1 does not satisfy."
+      ),
+    });
+  });
+
+  // The same workspace with a range derived from the root install: what D53 looks up builds.
   intended(
     'D53',
     'M6, a package declared in a sub-project is looked up from the root',
@@ -1219,7 +1333,9 @@ describe('characterisation: config forms', () => {
           config: h => ({
             name: 'shell',
             exposes: { './Main': './apps/shell/src/main.ts' },
-            shared: h.fromPackageJson('apps/shell/package.json', AUTO),
+            shared: h
+              .fromPackageJson('apps/shell/package.json', AUTO)
+              .patch(['rxjs'], { requiredVersion: { range: '~' } }),
           }),
           scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
         })
@@ -1228,7 +1344,7 @@ describe('characterisation: config forms', () => {
       expect(projection.shared['rxjs']).toMatchObject({
         version: '7.8.1',
         entry: 'node_modules/rxjs/index.js',
-        requiredVersion: '~7.5.0',
+        requiredVersion: '~7.8.0',
       });
       expect(Object.keys(projection.shared).sort()).toEqual(['a', 'rxjs']);
     }
@@ -1297,7 +1413,9 @@ describe('characterisation: config forms', () => {
     scan: mainImports('cat', 'ws', 'alias', 'local'),
   }));
 
-  intended('D23', 'a declared version is a fallback behind the installed one', async () => {
+  // The 4.x pair { version: '17.0.0', requiredVersion: '^17.0.0' } published version 17.3.5, the
+  // installed one; the override is published as the record's version.
+  intended('D63', 'requiredVersion: { version } is published as the version', async () => {
     const projection = projected(
       await characterise({
         files: { ...app({ core: '^17.0.0' }), ...installed('core', '17.3.5') },
@@ -1309,8 +1427,7 @@ describe('characterisation: config forms', () => {
               core: {
                 singleton: true,
                 strictVersion: true,
-                version: '17.0.0',
-                requiredVersion: '^17.0.0',
+                requiredVersion: { version: '17.0.0', range: '^' },
               },
             })
         ),
@@ -1319,7 +1436,7 @@ describe('characterisation: config forms', () => {
     );
 
     expect(projection.shared['core']).toMatchObject({
-      version: '17.3.5',
+      version: '17.0.0',
       requiredVersion: '^17.0.0',
     });
   });
@@ -1458,6 +1575,26 @@ describe('characterisation: config forms', () => {
       ['config/flags', '2.0.0', false],
     ]);
     expect(outcome.projection.warnings).toEqual([]);
+  });
+
+  // 4.x and the earlier prereleases published 'v1.4.2' as written, with the range '~1.4.0'.
+  intended('D65', 'a custom entry publishes its version as semver normalizes it', async () => {
+    const projection = projected(
+      await characterise({
+        files: { ...app({}), 'vendor/env.js': 'export {};' },
+        config: exposing(h =>
+          h
+            .fromPackageJson('package.json', AUTO)
+            .custom({ 'config/env': { entryPoint: 'vendor/env.js', version: 'v1.4.2' } })
+        ),
+        scan: mainImports('config/env'),
+      })
+    );
+
+    expect(projection.shared['config/env']).toMatchObject({
+      version: '1.4.2',
+      requiredVersion: '~1.4.0',
+    });
   });
 
   const preloadedPool = (): Row => ({
@@ -3022,7 +3159,9 @@ describe('characterisation: placed packages', () => {
   });
 
   it('a placed package is reached and shared from its folder', async () => {
-    const projection = projected(await characterise(placed({ version: '2.3.4' }, 'lib')));
+    const projection = projected(
+      await characterise(placed({ requiredVersion: { range: 'exact' } }, 'lib'))
+    );
 
     expect(projection.shared['lib']).toMatchObject({
       entry: 'vendor/lib/index.js',
@@ -3032,12 +3171,41 @@ describe('characterisation: placed packages', () => {
     expect(projection.warnings).toEqual([]);
   });
 
+  // 4.x passed normalize with a version here, then dropped the record, which read none.
+  intended('D63', 'a placed package without a version builds through the override', async () => {
+    const projection = projected(
+      await characterise({
+        files: {
+          ...app({ a: '^1.0.0' }),
+          ...installed('a', '1.0.0'),
+          ...installed('lib', '', { version: undefined }, {}, 'vendor/lib'),
+        },
+        config: exposing(h =>
+          h.fromPackageJson('package.json', AUTO).override({
+            lib: {
+              ...AUTO,
+              packageJson: 'vendor/lib/package.json',
+              requiredVersion: { version: '1.0.0' },
+            },
+          })
+        ),
+        scan: mainImports('lib'),
+      })
+    );
+
+    expect(projection.shared['lib']).toMatchObject({
+      entry: 'vendor/lib/index.js',
+      version: '1.0.0',
+      requiredVersion: '~1.0.0',
+    });
+  });
+
   // 4.x shared only 'a' with includeSecondaries: false, which kept 'lib/sub' out.
   intended(
     'D21',
     'a reached secondary that is no key of its own opens at the placed package.json',
     async () => {
-      const projection = projected(await characterise(placed({ version: '2.3.4' }, 'lib/sub')));
+      const projection = projected(await characterise(placed({}, 'lib/sub')));
 
       expect(Object.keys(projection.shared).sort()).toEqual(['a', 'lib/sub']);
       expect(projection.shared['lib/sub']).toMatchObject({ entry: 'vendor/lib/sub.js' });

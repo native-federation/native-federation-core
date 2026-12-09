@@ -4,7 +4,7 @@ import type {
   DependencyConfig,
   SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
-import { flooredTilde, publishedRequiredVersion } from './version-lookup.js';
+import { resolveVersions } from './required-version.js';
 import semver from 'semver';
 import type { PlacedPackages } from './placed-packages.js';
 
@@ -38,44 +38,19 @@ export function sharePackages(
 
 function withVersions(
   key: string,
-  { requiredVersion, ...rest }: DependencyConfig,
+  { requiredVersion = 'auto', ...rest }: DependencyConfig,
   packageJson: string,
   repo: PackageJsonRepository
 ): SharedEntryConfig {
-  if (typeof requiredVersion === 'string' && requiredVersion !== 'auto' && requiredVersion !== '') {
-    return {
-      ...rest,
-      requiredVersion: publishedRequiredVersion(requiredVersion, packageJson, repo),
-      version: rest.version ?? requiredVersion.replace(/^\D*/, ''),
-    };
-  }
-
-  const range = typeof requiredVersion === 'object' ? requiredVersion.range : undefined;
-  const written = typeof requiredVersion === 'object' ? requiredVersion.version : undefined;
-  const explicit = written ?? rest.version;
-  const raw =
-    explicit && explicit !== 'auto' ? explicit : installedVersion(key, packageJson, repo, range);
   return {
     ...rest,
-    requiredVersion: publishedRequiredVersion(raw, packageJson, repo, range && { range }),
-    // The written or installed version's floor; only a fallback for the record's version.
-    version: raw.replace(/^\D*/, ''),
+    ...resolveVersions(key, requiredVersion, () => {
+      const own = semver.valid(repo.readJson(packageJson)['version']);
+      if (own) return own;
+      throw new Error(
+        `Shared package '${key}' resolves to ${packageJson}, which has no exact version. Add one, or ` +
+          `set requiredVersion: { version }.`
+      );
+    }),
   };
-}
-
-// With a range it takes the version as it is, as a protocol value does; without one, the floored `~`.
-function installedVersion(
-  key: string,
-  packageJson: string,
-  repo: PackageJsonRepository,
-  range: unknown
-): string {
-  const own = semver.valid(repo.readJson(packageJson)['version']);
-  if (!own) {
-    throw new Error(
-      `Shared package '${key}' resolves to ${packageJson}, which has no version. Set its ` +
-        `requiredVersion.`
-    );
-  }
-  return range ? own : flooredTilde(own);
 }

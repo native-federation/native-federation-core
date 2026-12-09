@@ -1,8 +1,8 @@
 export type {
-  AutoRequiredOptions,
   CustomDependencyConfig,
   DependencyConfig,
   PackagesConfig,
+  RequiredVersionOptions,
   SharedDependenciesConfig,
 } from './dependency-config.contract.js';
 export type {

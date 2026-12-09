@@ -22,6 +22,8 @@ export type MappingPackageConfig = Omit<
   'platform' | 'packageJson' | 'pool' | 'build'
 > & {
   build?: 'separate' | 'package';
+  // Exact: what the library provides, instead of its package.json version.
+  version?: string;
   entries: Record<string, string>;
 };
 
@@ -34,12 +36,13 @@ export interface SharedMappingsConfig {
 // but `entryPoints`.
 export type NormalizedMappingPackage = Omit<
   MappingPackageConfig,
-  'entries' | 'secondaries' | 'singleton' | 'strictVersion' | 'version'
+  'entries' | 'secondaries' | 'singleton' | 'strictVersion' | 'version' | 'requiredVersion'
 > & {
   singleton: boolean;
   strictVersion: boolean;
   // The explicit one, else the first package.json version from the source entry up to the root.
   version: string;
+  requiredVersion: string;
   // Specifier -> its file, or the folder a path names.
   entryPoints: Record<string, string>;
 };

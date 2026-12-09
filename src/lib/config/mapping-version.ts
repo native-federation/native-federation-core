@@ -4,12 +4,18 @@ import type {
   NormalizedMappingPackage,
   NormalizedSharedMappingsConfig,
 } from '../domain/config/federation-config.contract.js';
+import type { RequiredVersionOptions } from '../domain/config/dependency-config.contract.js';
 import { packageSources } from './package-config.js';
+import { exactVersion, pinOf, resolveVersions } from './required-version.js';
 import { logger } from '../utils/logger.js';
 import { toPosix } from '../utils/path-patterns.js';
 
-export type UnversionedMappingPackage = Omit<NormalizedMappingPackage, 'version'> & {
+export type UnversionedMappingPackage = Omit<
+  NormalizedMappingPackage,
+  'version' | 'requiredVersion'
+> & {
   version?: string;
+  requiredVersion?: string | RequiredVersionOptions;
 };
 
 // Once per normalize, so every entry of a package publishes one version and a record only reads it.
@@ -22,24 +28,38 @@ export function versionMappingPackages(
 ): NormalizedSharedMappingsConfig {
   const versioned: NormalizedSharedMappingsConfig = {};
   const versionless: Array<[name: string, folder: string]> = [];
-  for (const [name, pkg] of Object.entries(packages)) {
+  for (const [name, { requiredVersion = 'auto', version, ...pkg }] of Object.entries(packages)) {
     const file = sourceFile(name, pkg);
-    const version = explicitVersion(pkg) || readMappingVersion(io, file, workspaceRoot);
-    if (!version) versionless.push([name, relativeFolder(file, workspaceRoot)]);
-    versioned[name] = { ...pkg, version };
+    // A written version is checked even when an override wins over it.
+    const written = version === undefined ? undefined : exactMappingVersion(name, version);
+    const provided =
+      pinOf(name, requiredVersion) ?? written ?? libraryVersion(name, io, file, workspaceRoot);
+    if (!provided) versionless.push([name, relativeFolder(file, workspaceRoot)]);
+    else versioned[name] = { ...pkg, ...resolveVersions(name, requiredVersion, () => provided) };
   }
   if (versionless.length > 0) throw versionlessError(versionless, patchName(versionless[0]![0]));
   return versioned;
 }
 
-function explicitVersion(pkg: UnversionedMappingPackage): string | undefined {
-  const required = pkg.requiredVersion;
-  // A JS config can pass null, which typeof calls an object.
-  const asked = typeof required === 'object' ? required?.version : undefined;
-  return asked && asked !== 'auto' ? asked : pkg.version;
+const exactMappingVersion = (name: string, value: unknown): string =>
+  exactVersion(
+    `Shared mapping package '${name}' has version`,
+    value,
+    "Set an exact version such as '1.2.3' in its package.json or as version, or leave version out."
+  );
+
+// '' when no package.json up to the root sets one: the versionless error lists it.
+function libraryVersion(
+  name: string,
+  io: FileReaderPort,
+  file: string,
+  workspaceRoot: string
+): string {
+  const read = readMappingVersion(io, file, workspaceRoot);
+  return read && exactMappingVersion(name, read);
 }
 
-function sourceFile(name: string, pkg: UnversionedMappingPackage): string {
+function sourceFile(name: string, pkg: Pick<UnversionedMappingPackage, 'entryPoints'>): string {
   return pkg.entryPoints[packageSources(Object.keys(pkg.entryPoints), () => name).get(name)!]!;
 }
 

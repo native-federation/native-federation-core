@@ -99,13 +99,8 @@ export function resolveInstalledPackageInfo(
   const mainPkgPath = path.dirname(mainPkgJsonPath);
   const mainPkgJson = repo.readJson(mainPkgJsonPath);
 
-  const version = mainPkgJson['version'] as string;
+  const version = (mainPkgJson['version'] as string | undefined) ?? '';
   const esm = mainPkgJson['type'] === 'module';
-
-  if (!version) {
-    logger.debug('No version found for ' + packageName + ' in ' + mainPkgPath);
-    return null;
-  }
 
   const pathToSecondary = path.relative(mainPkgName, packageName);
   const relSecondaryPath = !pathToSecondary ? '.' : './' + pathToSecondary.replace(/\\/g, '/');

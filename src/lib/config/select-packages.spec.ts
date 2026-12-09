@@ -21,8 +21,10 @@ afterEach(() => vi.restoreAllMocks());
 const WS = path.resolve('/ws');
 const AUTO = { singleton: true, strictVersion: true, requiredVersion: 'auto' } as const;
 const NO_SECONDARIES = { ...AUTO } as const;
+type RequiredVersion = DependencyConfig['requiredVersion'];
 
-// Every dependency is installed at 1.0.0 unless `installed` says otherwise or leaves it out (null).
+// Every dependency is installed at the lowest version its range admits (1.0.0 for a value semver
+// cannot read) unless `installed` says otherwise or leaves it out (null).
 function workspace(
   dependencies: Record<string, string>,
   installed: Record<string, object | null> = {}
@@ -32,7 +34,12 @@ function workspace(
     JSON.stringify({ dependencies })
   );
   const manifests = {
-    ...Object.fromEntries(Object.keys(dependencies).map(name => [name, { version: '1.0.0' }])),
+    ...Object.fromEntries(
+      Object.entries(dependencies).map(([name, range]) => [
+        name,
+        { version: (semver.validRange(range) && semver.minVersion(range)?.version) || '1.0.0' },
+      ])
+    ),
     ...installed,
   };
   for (const [name, manifest] of Object.entries(manifests)) {
@@ -140,13 +147,13 @@ describe('versions and secondaries of what the calls select', () => {
         .fromPackageJson('package.json', { singleton: true })
         .skip(['skipme'])
         .override({
-          overridden: { singleton: false, requiredVersion: '~3.1.0' },
+          overridden: { singleton: false, requiredVersion: '~3.0.0' },
         })
     );
 
     expect(Object.keys(result).sort()).toEqual(['mylib', 'overridden']);
     expect(result['mylib']).toMatchObject({ singleton: true, requiredVersion: '^1.2.3' });
-    expect(result['overridden']).toMatchObject({ singleton: false, requiredVersion: '~3.1.0' });
+    expect(result['overridden']).toMatchObject({ singleton: false, requiredVersion: '~3.0.0' });
   });
 
   it('narrows the declared packages to those .only names', async () => {
@@ -166,7 +173,7 @@ describe('versions and secondaries of what the calls select', () => {
       h
         .fromPackageJson('package.json', { singleton: true })
         .only(['mylib'])
-        .override({ overridden: { singleton: false, requiredVersion: '~3.1.0' } })
+        .override({ overridden: { singleton: false, requiredVersion: '~3.0.0' } })
     );
 
     expect(Object.keys(result).sort()).toEqual(['mylib', 'overridden']);
@@ -239,7 +246,7 @@ describe('versions and secondaries of what the calls select', () => {
       h
         .fromPackageJson('package.json', { singleton: true })
         .override({
-          overridden: { singleton: false, requiredVersion: '~3.1.0' },
+          overridden: { singleton: false, requiredVersion: '~3.0.0' },
         })
         .patch(['overridden'], { strictVersion: true })
     );
@@ -247,7 +254,7 @@ describe('versions and secondaries of what the calls select', () => {
     expect(result['overridden']).toMatchObject({
       singleton: false,
       strictVersion: true,
-      requiredVersion: '~3.1.0',
+      requiredVersion: '~3.0.0',
     });
   });
 
@@ -256,7 +263,7 @@ describe('versions and secondaries of what the calls select', () => {
     const reactDeps = () =>
       workspace({ react: '^19.0.0', 'react-dom': '^19.0.0', 'react-router': '^7.0.0' });
     const reactOverride = {
-      react: { singleton: false, requiredVersion: '~19.1.0' },
+      react: { singleton: false, requiredVersion: '~19.0.0' },
     };
 
     it('keeps packages whose name starts with the override key', async () => {
@@ -265,7 +272,7 @@ describe('versions and secondaries of what the calls select', () => {
       );
 
       expect(Object.keys(result).sort()).toEqual(['react', 'react-dom', 'react-router']);
-      expect(result['react']).toMatchObject({ singleton: false, requiredVersion: '~19.1.0' });
+      expect(result['react']).toMatchObject({ singleton: false, requiredVersion: '~19.0.0' });
       expect(result['react-dom']).toMatchObject({ singleton: true, requiredVersion: '^19.0.0' });
       expect(result['react-router']).toMatchObject({ singleton: true, requiredVersion: '^7.0.0' });
     });
@@ -375,10 +382,11 @@ describe('versions and secondaries of what the calls select', () => {
 
     const overrideRange = async (
       declared: string,
-      requiredVersion: DependencyConfig['requiredVersion']
+      requiredVersion: DependencyConfig['requiredVersion'],
+      installed = '1.2.3'
     ) =>
       (
-        await resolve(workspace({ mylib: declared }), h =>
+        await resolve(workspace({ mylib: declared }, { mylib: { version: installed } }), h =>
           h
             .fromPackageJson('package.json', AUTO)
             .only(['mylib'])
@@ -386,41 +394,81 @@ describe('versions and secondaries of what the calls select', () => {
         )
       )['mylib']!;
 
-    it('applies a caret range to an exact declared version', async () => {
-      expect(await overrideRange('1.2.3', { range: '^' })).toMatchObject({
-        requiredVersion: '^1.2.3',
+    // D60: 4.x applied { range } to the declared range, unfloored ('^1.2.3').
+    it.each([
+      [{ range: '^' as const }, '^1.0.0'],
+      [{ range: '~' as const }, '~1.2.0'],
+      [{ range: 'exact' as const }, '1.2.3'],
+      [{ range: '^' as const, floor: false }, '^1.2.3'],
+    ])('derives %j from the installed version', async (cfg, requiredVersion) => {
+      expect(await overrideRange('^1.2.3', cfg)).toMatchObject({
+        requiredVersion,
         version: '1.2.3',
       });
     });
 
-    it('applies a tilde range to an exact declared version', async () => {
-      expect(await overrideRange('1.2.3', { range: '~' })).toMatchObject({
-        requiredVersion: '~1.2.3',
-        version: '1.2.3',
-      });
-    });
-
-    it('maps minor to caret and patch to tilde', async () => {
-      expect((await overrideRange('1.2.3', { range: 'minor' })).requiredVersion).toBe('^1.2.3');
-      expect((await overrideRange('1.2.3', { range: 'patch' })).requiredVersion).toBe('~1.2.3');
-    });
-
-    it('replaces the prefix of a declared range', async () => {
-      expect((await overrideRange('^1.2.3', { range: '~' })).requiredVersion).toBe('~1.2.3');
-    });
-
-    // Same regex as the mapping path: a dash inside the prerelease tag must not defeat it.
-    it('applies the range over a prerelease with build metadata', async () => {
-      expect((await overrideRange('1.0.0-beta.1+sha', { range: '^' })).requiredVersion).toBe(
-        '^1.0.0-beta.1+sha'
-      );
-    });
-
-    it('leaves a complex range alone', async () => {
+    it("ignores the declared range, which 'auto' alone reads", async () => {
       expect((await overrideRange('>=1.0.0 <2.0.0', { range: '^' })).requiredVersion).toBe(
-        '>=1.0.0 <2.0.0'
+        '^1.0.0'
       );
     });
+
+    // semver.valid drops the build metadata; the prerelease keeps its tag.
+    it('derives from an installed prerelease with build metadata', async () => {
+      expect(
+        await overrideRange('^1.0.0-beta.0', { range: '^' }, '1.0.0-beta.1+sha')
+      ).toMatchObject({ requiredVersion: '^1.0.0-beta.1', version: '1.0.0-beta.1' });
+    });
+
+    it.each([
+      ['minor', '^'],
+      ['patch', '~'],
+    ])("throws for range: '%s', naming '%s'", async (range, renamed) => {
+      await expect(overrideRange('1.2.3', { range } as never)).rejects.toThrow(
+        `requiredVersion: { range: '${range}' } was removed in v5. Use range: '${renamed}'. See ` +
+          `${MIGRATION_GUIDE}#version.`
+      );
+    });
+  });
+});
+
+// A later .patch replaces requiredVersion whole, as every field but secondaries; an .override
+// starts the package over from the defaults.
+describe('a requiredVersion set twice', () => {
+  const io = () => workspace({ mylib: '^1.2.0' }, { mylib: { version: '1.2.3' } });
+
+  it.each<[string, RequiredVersion, RequiredVersion, string, string]>([
+    ['drops the earlier range', { range: '^' }, { floor: false }, '1.2.3', '~1.2.3'],
+    ['drops an earlier override', { version: '1.0.0' }, { range: '^' }, '1.2.3', '^1.0.0'],
+    ['takes a later string', { range: '^' }, '~1.2.0', '1.2.3', '~1.2.0'],
+  ])('by a later .patch %s', async (_, first, second, version, requiredVersion) => {
+    const result = await resolve(io(), h =>
+      h
+        .fromPackageJson('package.json', AUTO)
+        .patch(['mylib'], { requiredVersion: first })
+        .patch(['mylib'], { requiredVersion: second })
+    );
+
+    expect(result['mylib']).toMatchObject({ version, requiredVersion });
+  });
+
+  // undefined is unset, as in the builders, so the removed-field check lets it pass.
+  it('takes a hand-written version: undefined as unset', async () => {
+    const result = await resolve(io(), () => ({
+      packages: { mylib: { version: undefined } as DependencyConfig },
+    }));
+
+    expect(result['mylib']).toMatchObject({ version: '1.2.3', requiredVersion: '~1.2.0' });
+  });
+
+  it('by an .override starts over from the defaults, not the base cfg', async () => {
+    const result = await resolve(io(), h =>
+      h
+        .fromPackageJson('package.json', { requiredVersion: { range: '^' } })
+        .override({ mylib: { requiredVersion: { floor: false } } })
+    );
+
+    expect(result['mylib']).toMatchObject({ version: '1.2.3', requiredVersion: '~1.2.3' });
   });
 });
 
@@ -483,15 +531,16 @@ describe('a declared value that is not a semver range', () => {
     ).toBe('~17.3.0');
   });
 
-  it('applies { range } to the installed version, without the floor', async () => {
+  // D60: 4.x left it unfloored, '^1.4.2'.
+  it('applies { range } to the installed version, floored', async () => {
     const dependencies = { mylib: 'workspace:^1.2.0' };
     const installed = { mylib: { version: '1.4.2' } };
 
     expect((await fromBase(dependencies, installed, { range: '^' })).requiredVersion).toBe(
-      '^1.4.2'
+      '^1.0.0'
     );
     expect((await fromOverride(dependencies, installed, { range: '^' })).requiredVersion).toBe(
-      '^1.4.2'
+      '^1.0.0'
     );
   });
 
@@ -501,11 +550,18 @@ describe('a declared value that is not a semver range', () => {
     ).toBe('^17.0.0');
   });
 
-  // Common for a workspace:* link.
-  it('keeps the declared value when the installed package.json has no version', async () => {
+  // D61: common for a workspace:* link; 4.x published 'workspace:*'.
+  it('throws when the installed package.json has no version, naming the override', async () => {
+    await expect(fromBase({ mylib: 'workspace:*' }, { mylib: { name: 'mylib' } })).rejects.toThrow(
+      `Shared package 'mylib' resolves to ${path.join(WS, 'node_modules/mylib/package.json')}, ` +
+        'which has no exact version. Add one, or set requiredVersion: { version }.'
+    );
+  });
+
+  it('builds it through requiredVersion: { version }', async () => {
     expect(
-      (await fromBase({ mylib: 'workspace:*' }, { mylib: { name: 'mylib' } })).requiredVersion
-    ).toBe('workspace:*');
+      await fromBase({ mylib: 'workspace:*' }, { mylib: { name: 'mylib' } }, { version: '1.0.0' })
+    ).toMatchObject({ version: '1.0.0', requiredVersion: '~1.0.0' });
   });
 
   // D54: every key is looked up from the workspace root.
@@ -515,16 +571,14 @@ describe('a declared value that is not a semver range', () => {
     );
   });
 
-  it('applies { range } to an explicit version instead of the installed one', async () => {
+  it('applies { range } to an override instead of the installed version', async () => {
     expect(
-      (
-        await fromBase(
-          { mylib: 'catalog:' },
-          { mylib: { version: '17.3.5' } },
-          { range: '^', version: '2.0.0' }
-        )
-      ).requiredVersion
-    ).toBe('^2.0.0');
+      await fromBase(
+        { mylib: 'catalog:' },
+        { mylib: { version: '17.3.5' } },
+        { range: '^', version: '2.0.0' }
+      )
+    ).toMatchObject({ version: '2.0.0', requiredVersion: '^2.0.0' });
   });
 
   it('leaves a requiredVersion the user wrote untouched', async () => {

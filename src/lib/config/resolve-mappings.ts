@@ -5,7 +5,7 @@ import type {
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { removedInV5 } from './migration-guide.js';
 import { readBuilder } from './select-packages.js';
-import { assertNoIncludeSecondaries, kindOf } from './resolve-shared.js';
+import { assertNoRemovedFields, kindOf } from './resolve-shared.js';
 import { isPlainObject, normalizeSecondaries } from './package-secondaries.js';
 import { quotedList } from '../utils/format-list.js';
 import { logger } from '../utils/logger.js';
@@ -89,7 +89,7 @@ function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
       `${where} sets ${refused}, which a mapping does not take: ${REFUSED[refused]}.`
     );
   }
-  assertNoIncludeSecondaries([pkg]);
+  assertNoRemovedFields([pkg], ['includeSecondaries']);
   if (![undefined, 'separate', 'package'].includes(pkg.build)) {
     throw new Error(
       `${where} sets build: '${pkg.build}'; a mapping takes 'separate' or 'package'. To build ` +
