@@ -6,6 +6,15 @@
 
 - A mapping is a monorepo library shared by specifier. Libraries from `node_modules` go through
   `shared`, not through mappings.
+- A library is a mapping or a shared package, never both: a mapping is source that still needs
+  building, `shared` holds what is built. On an overlap the mapping takes the name, however
+  `shared` declared it, and core warns once with the `fromPackageJson(...).skip([...])` that
+  silences it. A shared package goes when its name is a mapping's or a mapping's package; a
+  shared entry point when its key is a mapping's. Names compare as text: a `*` key names nothing
+  until a match of it is listed or reached, and a name its package excludes is no mapping.
+- Normalize runs one step on every set of mapping names before anything reads it: the entry
+  keys and the listing before the walk, each round's reached names, and what is published.
+  Externals drop first, so a name an external also matches gets only the externals warning.
 - `sharedMappings` is `{ packages }`, each package listing its `entries`: specifier (or a pattern
   with one `*`) -> path relative to the workspace root ([Mapping packages](mapping-packages.md)).
   It can be written by hand and needs no tsconfig. Leaving it out shares no mapping, with one info
@@ -60,6 +69,10 @@
   is the source, and a key nothing imports does nothing.
 - Merging the object into the navigator's aliases: TypeScript's precedence would let a longer
   unshared tsconfig key win over an object entry.
+- Keeping aliases into `node_modules` out of the mappings, or stopping the walk at shared names,
+  so an overlap resolves to the built copy: more rules for a config mistake that one warning
+  names. Advising a mapping `.skip()` on an overlap: the walk follows an unshared alias to source
+  anyway.
 
 ## Limits
 
@@ -75,6 +88,12 @@
   `.ts` the way TypeScript does; write the path as the file is named.
 - Of several tsconfig targets, `fromTsConfig` writes the first; TypeScript falls back to the next
   when the first does not resolve. Put the target to publish first.
+- An alias of an installed or built package is walked as source; under `fromTsConfig(...)` it
+  becomes a mapping and takes the name from `shared`. Whether the install is hoisted or linked
+  changes what the walk counts ([Shared packages](shared-packages.md), Limits). Remove the alias
+  to share the built copy.
+- An overlap through a match of a `*` key shows only after the walk, so the shared package's
+  `include` and `prune: false` entries have been walked: what only they import can be shared.
 
 Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/config/resolve-mappings.spec.ts`, `src/lib/config/select-mappings.spec.ts`,
@@ -82,8 +101,8 @@ Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/config/validate-mappings.spec.ts`, `src/lib/config/get-used-dependencies.spec.ts`,
 `src/lib/config/expand-mappings.spec.ts`, `src/lib/config/remove-unused-deps.spec.ts`,
 `src/lib/config/discovery/published-mappings.spec.ts`,
-`src/lib/config/discovery/walk-imports.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D3, D35, D37, D39, D40, D41, D49),
+`src/lib/config/discovery/walk-imports.spec.ts`, `src/lib/config/drop-mapped-shared.spec.ts`,
+`src/lib/core/characterisation.spec.ts` (D3, D35, D37, D39, D40, D41, D49, D50),
 `src/lib/typescript/tsconfig.spec.ts`, `src/entry-points.spec.ts`
 Issues: core#102, core#135, core#149, core#163
 History: two keys on one target, the later key wins and the earlier is never shared → 5.0 both are
@@ -95,7 +114,8 @@ with a warning. `sharedMappings` selected the alias file's keys by pattern, abse
 and unmatched patterns warning → 5.0 `{ packages }` with explicit `entries`, absent sharing none
 (D3), no check against a tsconfig; the walk resolves mapped specifiers from it. A mapping kept
 unreached was not walked, so what only it imported was inlined, and the no-seed check ignored it →
-5.0 every published entry seeds the walk (D49)
+5.0 every published entry seeds the walk (D49). A library both a mapping and a shared package
+published both → 5.0 the mapping takes it, with a warning (D50).
 Related: [Workspace root](workspace-root.md), [Shared packages](shared-packages.md),
 [Published imports](published-imports.md), [Mapping packages](mapping-packages.md),
 [Mapping imports](mapping-imports.md), [TypeScript dependency](typescript-dependency.md)
