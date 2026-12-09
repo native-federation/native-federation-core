@@ -32,48 +32,30 @@ export function isNonBarrelImport(importName: string): boolean {
   return !IMPORTABLE_EXTENSIONS.has(lastSegment.slice(dotIndex + 1));
 }
 
-// A name is an import map key and part of a bundle's file name, so only what breaks either fails.
+// Only what changes how a URL resolves the name: a ':' reads as a scheme, and an empty, '.' or
+// '..' segment as a path.
 const NAME_RULES: ReadonlyArray<(name: string) => string | undefined> = [
-  name => {
-    const reserved = /[ #?%:\\*<>|"]/.exec(name)?.[0];
-    return reserved === undefined ? undefined : `has a reserved character ('${reserved}')`;
-  },
+  name => (name.includes(':') ? "has a ':', which a URL reads as a scheme" : undefined),
   name =>
     name.split('/').some(segment => segment === '' || segment === '.' || segment === '..')
-      ? "has an empty, '.' or '..' segment"
+      ? "has an empty, '.' or '..' segment, which a URL reads as a path"
       : undefined,
   name =>
     isNonBarrelImport(name)
-      ? 'is not a barrel: a dot in its last segment makes it a file path, which an import map ' +
-        'does not resolve'
+      ? 'is not a barrel: a dot in its last segment makes it a file path'
       : undefined,
 ];
 
 // Runs on the final mapping set, which is exactly what remoteEntry.json advertises, so a name
 // nobody asked to publish never fails here.
 export function assertMappingNames(specifiers: readonly string[]): void {
-  const byFoldedCase = new Map<string, string[]>();
-  for (const name of specifiers) {
-    const folded = name.toLowerCase();
-    byFoldedCase.set(folded, [...(byFoldedCase.get(folded) ?? []), name]);
-  }
-
   const offences = specifiers.flatMap(name => {
-    const broken = NAME_RULES.map(rule => rule(name)).filter(
-      (rule): rule is string => rule !== undefined
-    );
-    const others = byFoldedCase.get(name.toLowerCase())!.filter(other => other !== name);
-    if (others.length > 0) {
-      broken.push(`differs from ${others.map(o => `'${o}'`).join(', ')} only in case`);
-    }
+    const broken = NAME_RULES.map(rule => rule(name)).filter(rule => rule !== undefined);
     return broken.length === 0 ? [] : [`- '${name}' ${broken.join('; ')}.`];
   });
   if (offences.length === 0) return;
 
-  throw new Error(
-    'These sharedMappings names cannot be published, since each is an import map key and part ' +
-      `of a file name:\n${offences.join('\n')}`
-  );
+  throw new Error(`These sharedMappings names cannot be published:\n${offences.join('\n')}`);
 }
 
 // Each package is its own import map entry, so a file shared under two packages evaluates twice in

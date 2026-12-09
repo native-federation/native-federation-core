@@ -839,6 +839,22 @@ describe('characterisation: config forms', () => {
     expect(warnings).toEqual([]);
   });
 
+  // 4.x published it; now one error, also with strictImports: false.
+  intended('D22', "a name with a ':' fails the build whatever strictImports says", async () => {
+    const row = mappedLibraries(['@org/a:utils'], mappingsFromWorkspace());
+    const config = row.config;
+    row.config = h => ({
+      ...config(h),
+      features: { ignoreUnusedDeps: false, strictImports: false },
+    });
+
+    expect(await characterise(row)).toMatchObject({
+      throws:
+        "These sharedMappings names cannot be published:\n- '@org/a:utils' has a ':', which a " +
+        'URL reads as a scheme.',
+    });
+  });
+
   // 4.x bundled both in 'mapping-org_ui', the npm-style name.
   intended('D36', "build: 'package' bundles each mapping package apart", async () => {
     const { mappings } = projected(

@@ -5,12 +5,11 @@
 ## Rules
 
 - Every bare import in the output resolves through the host's import map.
-- A published mapping name fails the build, whatever `strictImports` says, when it cannot be an
-  import map key and part of a file name: a dot in its last segment that is no file extension
-  (a file path, not a barrel), a reserved character (space, `#`, `?`, `%`, `:`, `\`, `*`, `<`,
-  `>`, `|`, `"`), an empty, `.` or `..` segment, or another published name that differs only in
-  case. One error lists every offender with the rule it breaks. Any other name is published as
-  written, npm-style or not.
+- A published mapping name fails the build, whatever `strictImports` says, when it is not a
+  barrel (a dot in its last segment that is no file extension) or when a URL would not keep it a
+  bare key: a `:` (read as a scheme) or an empty, `.` or `..` segment (read as a path). One error
+  lists every offender with the rule it breaks. Any other name is published as written, npm-style
+  or not, `#`, spaces and case-only twins included.
 - After `remoteEntry.json` is assembled, core reads every script the build wrote and checks each
   bare import against what `remoteEntry.json` declares, the keys of its owners' chunk maps and
   `externals`, and each relative import, resolved against its importer, against the files the
@@ -45,10 +44,11 @@
 - The runtime builds the import map from `remoteEntry.json` alone, never from what the files
   import, so the build is the only place that can catch it, and a runtime "failed to resolve
   module specifier" becomes a build-time message.
-- An import map does not resolve file-shaped specifiers reliably, hence barrels only. The other
-  name rules are what an import map key or a file name on a case-insensitive disk cannot hold;
-  each fails in the browser or on disk, so `strictImports` cannot turn it into a warning. A
-  mapping is never published to npm, so npm's naming rules do not apply.
+- An import map does not resolve file-shaped specifiers reliably, hence barrels only. An import
+  map keeps a name bare unless it parses as a URL or starts like a path, so a `:` or a `.`, `..`
+  or empty segment is the only way a name stops being an import map key; that fails in the
+  browser, so `strictImports` cannot turn it into a warning. Core never writes a raw name into a
+  file name, and a mapping is never published to npm, so neither disk nor npm rules apply.
 - An unresolved import fails by default because it fails in the browser as soon as the code that
   imports it runs. `strictImports: false` remains for an import that is resolved some other way,
   or a lazy import on a path that is never taken.
@@ -76,7 +76,6 @@
   such as an unpublished subpath of a shared package, built fine and failed in the browser.
 - A strict rebuild that fails (4.x): watch mode stopped on an import the next restart would report
   anyway.
-
 - A warning for a mapping name npm would not publish (4.x): such a name works in an import map,
   and the warning only kept `build: 'package'`'s npm-style grouping sound.
 
@@ -92,8 +91,8 @@ History: core#168 checked, warns; `features.strictImports` fails → 5.0 unliste
 unscannable files fail every full build → 5.0 a dangling relative import fails every full build →
 5.0 `strictImports` on by default and for full builds only; every rebuild warns. An unpublished
 subpath named `keepAll` → 5.0 the reason the walk recorded, or `secondaries.include`. Mapping
-names: barrels only, a warning for a non-npm name → 5.0 one error for any name that breaks a URL or
-a file name, no npm rule
+names: barrels only, a warning for a non-npm name → 5.0 one error for a non-barrel name or one a URL
+does not keep bare, no npm rule
 Related: [Externals](externals.md), [Shared packages](shared-packages.md),
 [Shared mappings](shared-mappings.md), [Output files](output-files.md),
 [Mapping imports](mapping-imports.md)

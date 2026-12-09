@@ -40,8 +40,12 @@ describe('isNonBarrelImport', () => {
 });
 
 describe('assertMappingNames', () => {
-  // None of these breaks an import map key or a file name, whatever npm would say about it.
-  it('accepts any name that works as a URL and a file name, at any depth', () => {
+  const NOT_A_BARREL = 'is not a barrel: a dot in its last segment makes it a file path';
+  const SCHEME = "has a ':', which a URL reads as a scheme";
+  const PATH = "has an empty, '.' or '..' segment, which a URL reads as a path";
+
+  // An import map keeps each of these a bare key, whatever npm would say about it.
+  it('accepts any name a URL leaves bare, at any depth', () => {
     expect(() =>
       assertMappingNames([
         '@shared',
@@ -51,50 +55,34 @@ describe('assertMappingNames', () => {
         '_private',
         '@/utils',
         '@org/ui/button.js',
+        '#app/utils',
+        '@org/my lib',
+        '@org/100%',
+        '@org/ui?raw',
+        '@org/ui',
+        '@org/UI',
       ])
     ).not.toThrow();
   });
 
   it.each([
-    [
-      '@org/ui/button.component',
-      'is not a barrel: a dot in its last segment makes it a file path, which an import map does not resolve',
-    ],
-    ['@org/my lib', "has a reserved character (' ')"],
-    ['#internal/ui', "has a reserved character ('#')"],
-    ['@org/ui?raw', "has a reserved character ('?')"],
-    ['@org/100%', "has a reserved character ('%')"],
-    ['c:/ui', "has a reserved character (':')"],
-    ['@org\\ui', "has a reserved character ('\\')"],
-    ['@org/*', "has a reserved character ('*')"],
-    ['@org/<ui>', "has a reserved character ('<')"],
-    ['@org/a|b', "has a reserved character ('|')"],
-    ['@org/"ui"', "has a reserved character ('\"')"],
-    ['@org//ui', "has an empty, '.' or '..' segment"],
-    ['@org/./ui', "has an empty, '.' or '..' segment"],
-    ['@org/../ui', "has an empty, '.' or '..' segment"],
-    ['@org/ui/', "has an empty, '.' or '..' segment"],
+    ['@org/ui/button.component', NOT_A_BARREL],
+    ['c:/ui', SCHEME],
+    ['@org/a:b', SCHEME],
+    ['@org//ui', PATH],
+    ['@org/./ui', PATH],
+    ['@org/../ui', PATH],
+    ['@org/ui/', PATH],
+    ['/ui', PATH],
   ])('fails %s, naming its rule', (name, rule) => {
     expect(() => assertMappingNames(['@org/fine', name])).toThrow(`- '${name}' ${rule}.`);
   });
 
-  // On a case-insensitive disk the two bundles would be one file.
-  it('fails two names that differ only in case, naming each', () => {
-    expect(() => assertMappingNames(['@org/ui', '@org/UI'])).toThrow(
-      "- '@org/ui' differs from '@org/UI' only in case.\n- '@org/UI' differs from '@org/ui' only in case."
-    );
-  });
-
   it('lists every offender and every rule it breaks in one message', () => {
-    expect(() =>
-      assertMappingNames(['@org/a.service', '@org/fine', '@org/my lib/x.y', '@org/B', '@org/b'])
-    ).toThrow(
-      'These sharedMappings names cannot be published, since each is an import map key and part ' +
-        'of a file name:\n' +
-        "- '@org/a.service' is not a barrel: a dot in its last segment makes it a file path, which an import map does not resolve.\n" +
-        "- '@org/my lib/x.y' has a reserved character (' '); is not a barrel: a dot in its last segment makes it a file path, which an import map does not resolve.\n" +
-        "- '@org/B' differs from '@org/b' only in case.\n" +
-        "- '@org/b' differs from '@org/B' only in case."
+    expect(() => assertMappingNames(['@org/a.service', '@org/fine', 'x:/y.z'])).toThrow(
+      'These sharedMappings names cannot be published:\n' +
+        `- '@org/a.service' ${NOT_A_BARREL}.\n` +
+        `- 'x:/y.z' ${SCHEME}; ${NOT_A_BARREL}.`
     );
   });
 

@@ -76,7 +76,7 @@ export const INTENDED_DIFFS = {
     rows: ['C3'],
   },
   D22: {
-    was: 'a non-npm mapping name warns, whatever `strictImports` says',
+    was: "a non-npm mapping name warns, whatever `strictImports` says; a name with a ':' or an empty, '.' or '..' segment was published, and only a non-barrel name failed, warning once per offender and listing five (validate-mappings.ts assertBarrelMappings, warnNonNpmMappingNames)",
   },
   D23: {
     was: 'a user `version` is a fallback behind the installed version (share-utils.ts shareCore, shared-record.ts sharedPackageInfos); with `requiredVersion` set, that stays the range',

@@ -213,8 +213,8 @@ export default withNativeFederation({
 - **`chunkNames.filePrefix`**: what every chunk's file name starts with, `<filePrefix><hash>`;
   letters, digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
 - **`sharedMappings`**: patterns over the tsconfig `paths` the build compiles with. A published
-  name fails the build only when it breaks a URL or a file name (not a barrel, a reserved
-  character, an empty, `.` or `..` segment, a case-only twin); npm naming is not required.
+  name fails the build only when it is not a barrel, has a `:`, or has an empty, `.` or `..`
+  segment; npm naming is not required.
 - **`mappingsFromWorkspace().package(prefix, cfg?)`**: declares a mapping package (one config, one
   version).
 

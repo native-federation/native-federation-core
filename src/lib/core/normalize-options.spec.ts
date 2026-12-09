@@ -877,7 +877,7 @@ describe('normalizeFederationOptionsCore', () => {
       )
     ).rejects.toThrow(
       "- '@org/ui/button/button.component' is not a barrel: a dot in its last segment makes it " +
-        'a file path, which an import map does not resolve.'
+        'a file path.'
     );
   });
 
@@ -923,10 +923,10 @@ describe('normalizeFederationOptionsCore', () => {
     vi.restoreAllMocks();
   });
 
-  // A broken name fails in the browser or on disk, so strictImports cannot turn it into a warning.
+  // A broken name fails in the browser, so strictImports cannot turn it into a warning.
   it('throws for a name that breaks a URL whatever strictImports says', async () => {
     const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), {
-      '#app/utils': 'libs/utils/index.ts',
+      '@org/a:utils': 'libs/utils/index.ts',
     });
     const config = makeConfig({
       sharedMappings: { patterns: null },
@@ -938,7 +938,7 @@ describe('normalizeFederationOptionsCore', () => {
         { io, loadConfig: loaderFor(config) },
         { ...baseOptions, cacheRoot }
       )
-    ).rejects.toThrow("- '#app/utils' has a reserved character ('#').");
+    ).rejects.toThrow("- '@org/a:utils' has a ':', which a URL reads as a scheme.");
   });
 
   // D19: versions are resolved here, once per normalize, not when the record is written.

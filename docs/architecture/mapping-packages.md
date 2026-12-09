@@ -9,7 +9,8 @@
   and the longest prefix wins.
 - Every other mapping is a package of its own, with its own config, version and record, published
   under its own import name whatever that name looks like: npm-style or not, it fails the build
-  only when it breaks a URL or a file name (see [Published imports](published-imports.md)).
+  only when it is not a barrel or a URL would not keep it a bare key (see
+  [Published imports](published-imports.md)).
 - A declaration is identity only: it does not change how or where the mappings are bundled.
 - `build: 'package'` builds a mapping package in a bundle of its own, named after the package. An
   undeclared mapping is a package of its own, so for it `'package'` bundles like `'separate'`;
