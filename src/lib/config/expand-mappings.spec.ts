@@ -28,21 +28,17 @@ describe('expandWildcardMapping', () => {
     const mappedPath = abs('libs/ui/*');
     const result = expandWildcardMapping(mappedPath, '@org/ui/*', { io, workspaceRoot: WS });
 
-    expect(result).toEqual({
-      '@org/ui/button': abs('libs/ui/button/index.ts'),
-      '@org/ui/card': abs('libs/ui/card/index.ts'),
-    });
-
-    for (const [importName, file] of Object.entries(result)) {
-      expect(matchMapping(file, { [mappedPath]: '@org/ui/*' })).toBe(importName);
-    }
+    expect(result).toEqual(['@org/ui/button', '@org/ui/card']);
+    expect(matchMapping(abs('libs/ui/button/index.ts'), { [mappedPath]: '@org/ui/*' })).toBe(
+      '@org/ui/button'
+    );
   });
 
   it('strips the extension from a non-barrel module', () => {
     const io = createMemoryIo().setFile(abs('libs/ui/button.ts'), '');
 
     expect(expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS })).toEqual(
-      { '@org/ui/button': abs('libs/ui/button.ts') }
+      ['@org/ui/button']
     );
   });
 
@@ -51,7 +47,7 @@ describe('expandWildcardMapping', () => {
 
     expect(
       expandWildcardMapping(abs('libs/ui/*/src/index.ts'), '@org/ui/*', { io, workspaceRoot: WS })
-    ).toEqual({ '@org/ui/button': abs('libs/ui/button/src/index.ts') });
+    ).toEqual(['@org/ui/button']);
   });
 
   // '**' is a globstar only on a segment of its own, so a prefix that stops mid-segment has to
@@ -65,10 +61,7 @@ describe('expandWildcardMapping', () => {
 
     expect(
       expandWildcardMapping(abs('libs/ui-*/src/index.ts'), '@org/ui-*', { io, workspaceRoot: WS })
-    ).toEqual({
-      '@org/ui-button': abs('libs/ui-button/src/index.ts'),
-      '@org/ui-card': abs('libs/ui-card/src/index.ts'),
-    });
+    ).toEqual(['@org/ui-button', '@org/ui-card']);
   });
 
   // The widened glob reaches further than the mapping does, so matchMapping still has to be
@@ -80,7 +73,7 @@ describe('expandWildcardMapping', () => {
 
     expect(
       expandWildcardMapping(abs('libs/ui-*/src/index.ts'), '@org/ui-*', { io, workspaceRoot: WS })
-    ).toEqual({ '@org/ui-button': abs('libs/ui-button/src/index.ts') });
+    ).toEqual(['@org/ui-button']);
   });
 
   // Installed packages are modules with barrel-shaped specifiers, so nothing downstream would
@@ -91,7 +84,7 @@ describe('expandWildcardMapping', () => {
       .setFile(abs('libs/ui/node_modules/lodash/index.js'), '');
 
     expect(expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS })).toEqual(
-      { '@org/ui/button': abs('libs/ui/button/index.ts') }
+      ['@org/ui/button']
     );
   });
 
@@ -105,7 +98,7 @@ describe('expandWildcardMapping', () => {
       .setFile(abs('libs/ui/button/index.d.ts'), '');
 
     expect(expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS })).toEqual(
-      { '@org/ui/button': abs('libs/ui/button/index.ts') }
+      ['@org/ui/button']
     );
   });
 
@@ -119,7 +112,7 @@ describe('expandWildcardMapping', () => {
       .setFile(abs('libs/ui/card.service.ts'), '');
 
     expect(expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS })).toEqual(
-      { '@org/ui/button': abs('libs/ui/button/index.ts') }
+      ['@org/ui/button']
     );
   });
 
@@ -129,21 +122,7 @@ describe('expandWildcardMapping', () => {
 
     const result = expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS });
 
-    expect(result).toEqual({});
-  });
-
-  // Inserted out of order: the memory port returns insertion order, so the winner is only
-  // stable if expandWildcardMapping sorts ('.' sorts before '/').
-  it('keeps the first of two files resolving to the same import, and warns', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const io = createMemoryIo()
-      .setFile(abs('libs/ui/button/index.ts'), '')
-      .setFile(abs('libs/ui/button.ts'), '');
-
-    const result = expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS });
-
-    expect(result).toEqual({ '@org/ui/button': abs('libs/ui/button.ts') });
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('duplicate imports'));
+    expect(result).toEqual([]);
   });
 
   // File paths, not import names: 'a-b/index.ts' < 'a/index.ts', but '@org/ui/a' < '@org/ui/a-b'.
@@ -154,7 +133,7 @@ describe('expandWildcardMapping', () => {
 
     const result = expandWildcardMapping(abs('libs/ui/*'), '@org/ui/*', { io, workspaceRoot: WS });
 
-    expect(Object.keys(result)).toEqual(['@org/ui/a-b', '@org/ui/a']);
+    expect(result).toEqual(['@org/ui/a-b', '@org/ui/a']);
   });
 });
 
@@ -165,13 +144,8 @@ describe('listedMappings', () => {
     const io = createMemoryIo();
     for (const file of files) io.setFile(abs(file), '');
     const globFiles = vi.spyOn(io, 'globFiles');
-    const table = Object.fromEntries(
-      Object.values(packages).flatMap(pkg =>
-        Object.entries(pkg.entries).map(([key, entryPath]) => [key, abs(entryPath)])
-      )
-    );
     const listed = () =>
-      listedMappings(table, packages, mappingEntryOf(packages), { io, workspaceRoot: WS });
+      listedMappings(packages, mappingEntryOf(packages), { io, workspaceRoot: WS });
     return { listed, globFiles };
   };
   const own = (keys: Readonly<Record<string, string>>, secondaries = {}): Packages =>
@@ -179,15 +153,37 @@ describe('listedMappings', () => {
       Object.entries(keys).map(([k, p]) => [k, { entries: { [k]: p }, secondaries }])
     );
 
-  // An entry key is never checked against a file; the walk or the bundler names a missing one.
   it('lists each literal entry key, and no * entry without glob', () => {
     const { listed, globFiles } = list(
       own({ '@org/ui': 'libs/ui/index.ts', '@org/feature/*': 'libs/feature/*/index.ts' }),
-      ['libs/feature/a/index.ts']
+      ['libs/ui/index.ts', 'libs/feature/a/index.ts']
     );
 
     expect(listed()).toEqual({ '@org/ui': abs('libs/ui/index.ts') });
     expect(globFiles).not.toHaveBeenCalled();
+  });
+
+  // The walk's rule: a folder lists its index file; a missing path or a declaration lists nothing.
+  it('lists a literal entry by the module it names, and leaves out one that names none', () => {
+    const { listed } = list(
+      own({
+        '@org/ui': 'libs/ui',
+        '@org/gone': 'libs/gone/index.ts',
+        '@org/types': 'dist/types/index.d.ts',
+      }),
+      ['libs/ui/index.ts', 'dist/types/index.d.ts']
+    );
+
+    expect(listed()).toEqual({ '@org/ui': abs('libs/ui/index.ts') });
+  });
+
+  it('throws for an exact include whose entry names a declaration only', () => {
+    const { listed } = list(
+      own({ '@org/types': 'dist/types/index.d.ts' }, { include: ['@org/types'] }),
+      ['dist/types/index.d.ts']
+    );
+
+    expect(listed).toThrow("Could not resolve '@org/types' in mapping package '@org/types'.");
   });
 
   // D40: before, the later key won.
@@ -257,7 +253,8 @@ describe('listedMappings', () => {
   // S06-R6
   it('does not check an include an exclude matches', () => {
     const { listed } = list(
-      own({ '@org/ui': 'libs/ui/index.ts' }, { include: ['@org/nope'], exclude: ['@org/nope'] })
+      own({ '@org/ui': 'libs/ui/index.ts' }, { include: ['@org/nope'], exclude: ['@org/nope'] }),
+      ['libs/ui/index.ts']
     );
 
     expect(listed()).toEqual({ '@org/ui': abs('libs/ui/index.ts') });

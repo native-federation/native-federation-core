@@ -9,6 +9,7 @@ import type { UnversionedMappingPackage } from './mapping-version.js';
 import { keyPrecedence } from './mapping-utils.js';
 import { definedFields } from './select-packages.js';
 import { resolveModuleFile } from '../utils/module-file.js';
+import { isModuleFile } from './match-mapping.js';
 import {
   captureWildcard,
   matchesName,
@@ -85,6 +86,17 @@ export function mappingTable(
 function resolveTarget(io: FileReaderPort, libPath: string): string {
   if (libPath.includes('*') || io.isDirectory(libPath)) return libPath;
   return resolveModuleFile(io, libPath) ?? libPath;
+}
+
+// The module an entry path names, as the walk and the listing both read it: a file, the file
+// without its extension or a folder's index; a declaration names none.
+export function moduleFileOf(
+  io: FileReaderPort,
+  workspaceRoot: string,
+  entryPath: string
+): string | null {
+  const file = resolveModuleFile(io, path.resolve(workspaceRoot, entryPath));
+  return file && isModuleFile(file) ? file : null;
 }
 
 export const isExcluded = (specifier: string, pkg: MappingPackageConfig): boolean =>

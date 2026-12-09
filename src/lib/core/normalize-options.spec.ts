@@ -120,8 +120,13 @@ const entryPoints = ({ sharedMappings }: Pick<NormalizedFederationConfig, 'share
 const allPaths = (io: MemoryIo) => helpersFor(io).fromTsConfig('tsconfig.json');
 
 // The alias file the lookup finds for a workspace at `root`: `paths` key -> its one target.
+// A target that names a module file exists, as a published mapping names a module on disk.
 function withAliases(io: MemoryIo, aliases: Record<string, string>, root = '/ws'): MemoryIo {
   const paths = Object.fromEntries(Object.entries(aliases).map(([key, to]) => [key, [to]]));
+  for (const to of Object.values(aliases)) {
+    const file = path.join(root, to);
+    if (!to.includes('*') && /\.[cm]?[jt]sx?$/.test(to) && !io.exists(file)) io.setFile(file, '');
+  }
   return io
     .setFile(path.join(root, 'package.json'), JSON.stringify({ version: '1.0.0' }))
     .setFile(path.join(root, 'tsconfig.json'), JSON.stringify({ compilerOptions: { paths } }));
@@ -1014,7 +1019,7 @@ describe('normalizeFederationOptionsCore', () => {
   it('drops wildcard shared mappings and warns when ignoreUnusedDeps is off', async () => {
     const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), {
       'lib/a/*': 'a/*',
-      'lib/b': 'b',
+      'lib/b': 'b.ts',
     });
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const config = makeConfig({ sharedMappings: allPaths(io) });
@@ -1024,7 +1029,7 @@ describe('normalizeFederationOptionsCore', () => {
       { ...baseOptions, cacheRoot }
     );
 
-    expect(entryPoints(result.config)).toEqual({ 'lib/b': path.join('/ws', 'b') });
+    expect(entryPoints(result.config)).toEqual({ 'lib/b': path.join('/ws', 'b.ts') });
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });
@@ -1312,10 +1317,12 @@ describe('shared mappings from fromTsConfig', () => {
   // C08-4: what the build compiles with, so it goes ahead of any root tsconfig.
   it('reads the tsConfig against the workspace root and passes it on absolute', async () => {
     const tsConfig = path.join('/ws', 'apps/shell/tsconfig.app.json');
-    const io = withAliases(createMemoryIo(), { '@org/root': 'libs/root/index.ts' }).setFile(
-      tsConfig,
-      JSON.stringify({ compilerOptions: { paths: { '@org/app': ['src/index.ts'] } } })
-    );
+    const io = withAliases(createMemoryIo(), { '@org/root': 'libs/root/index.ts' })
+      .setFile(
+        tsConfig,
+        JSON.stringify({ compilerOptions: { paths: { '@org/app': ['src/index.ts'] } } })
+      )
+      .setFile(path.join('/ws', 'apps/shell/src/index.ts'), '');
 
     const result = await normalizeDeclared(
       io,
@@ -1421,6 +1428,7 @@ describe('alias lookup', () => {
   // The alias keys of the navigator normalize opens; a mapping that survives makes it open one.
   async function sharedAliases(io: MemoryIo, cwd: string, tsConfig?: string) {
     stubbedCwd.path = path.join(ROOT, cwd);
+    io.setFile(path.join(ROOT, 'ws', 'probe.ts'), '');
     let opened: ModuleNavigator | undefined;
     await normalizeFederationOptionsCore(
       {

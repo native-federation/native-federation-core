@@ -9,16 +9,17 @@
   same `*`. A package is what its `entries` list: membership is explicit, the counterpart of
   `exports` for an npm package. `secondaries` (full names) says which of them it publishes.
 - A package publishes by the rule of a shared package: a reached entry is published, `exclude`
-  always wins, an `include` is published unreached, and `prune: false` publishes every listed
-  entry once one is reached. It lists its literal entry keys (as a shared package lists `'.'`,
-  never checked against a file) and, with `glob: true`, the matches of its `*` entries on disk,
-  each named and resolved by the one lookup. An exact `include` is a forced resolve: the lookup
-  must give it an entry of its own package whose path names a file, else "Could not resolve
-  '<name>' in mapping package '<package>'."; a `glob` over a `*` entry that lists no entry point
-  (no file, or only non-barrel files) throws, naming the index file or dropping `glob` as the
-  way out. An `include` with a `*` lists nothing; it only matches what is listed or reached. An
-  `include` an `exclude` matches is not resolved. With `ignoreUnusedDeps: false` every listed
-  entry is published, and a `*` entry without `glob` publishes nothing, with a warning.
+  always wins, an `include` is published unreached, and `prune: false` publishes every listed entry
+  once one is reached. It lists its literal entry keys and, with `glob: true`, the matches of its
+  `*` entries on disk, each named by the one lookup and read by the walk's rule: the module its path
+  names (a file, the file without its extension, or a folder's index). An entry that names no
+  module, a missing path or a declaration, is left out. An exact `include` is a forced resolve: the
+  lookup must give it an entry of its own package that names a module, else "Could not resolve
+  '<name>' in mapping package '<package>'."; a `glob` over a `*` entry that lists no entry point (no
+  file, or only non-barrel files) throws, naming the index file or dropping `glob` as the way out.
+  An `include` with a `*` lists nothing; it only matches what is listed or reached. An `include` an
+  `exclude` matches is not resolved. With `ignoreUnusedDeps: false` every listed entry is published,
+  and a `*` entry without `glob` publishes nothing, with a warning.
 - A literal packages key is one package, with one config and one version, whatever its entries
   are named. A `*` packages key is exhaustive: every specifier one of its entries yields is a
   package of its own, with the key's config.
@@ -156,6 +157,7 @@ mapping package has a version, resolved in normalize; `features.mappingVersion` 
 keys; `.package()` in call order from the base, and it may set `build`; `mappingsFromWorkspace`
 throws → 5.0 a package publishes what its `secondaries` list, by the shared rule; `glob` lists
 its `*` entries' matches and an exact `include` resolves through its own entry (D35). A `*` key
-whose path has no `*` published the literal key → 5.0 it throws (D59)
+whose path has no `*` published the literal key → 5.0 it throws (D59). A literal entry was listed
+as written, a folder or a missing path → 5.0 by the module it names, as the walk reads it
 Related: [Shared packages](shared-packages.md), [Shared mappings](shared-mappings.md),
 [Chunks](chunks.md)

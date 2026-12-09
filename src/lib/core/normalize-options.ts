@@ -269,7 +269,7 @@ async function pruneToReached(
     ? {}
     : withoutExternals({
         ...config,
-        sharedMappings: listedMappings(config.sharedMappings, config.mappingPackages, lookup, {
+        sharedMappings: listedMappings(config.mappingPackages, lookup, {
           io: deps.io,
           workspaceRoot,
         }),

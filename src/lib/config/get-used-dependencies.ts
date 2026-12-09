@@ -10,8 +10,8 @@ import type {
   MappingPackageConfig,
   SharedMappingsConfig,
 } from '../domain/config/federation-config.contract.js';
-import { isModuleFile, isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
-import { isExcluded, type MappingLookup, mappingEntryOf } from './select-mappings.js';
+import { isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
+import { isExcluded, type MappingLookup, mappingEntryOf, moduleFileOf } from './select-mappings.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
@@ -143,8 +143,7 @@ function mappedFiles(
   const resolve = (specifier: string): string | null => {
     const match = isBare(specifier) ? lookup(specifier) : undefined;
     if (!match || isExcluded(specifier, match.package)) return null;
-    const file = resolveModuleFile(io, path.resolve(workspaceRoot, match.path));
-    return file && isModuleFile(file) ? file : null;
+    return moduleFileOf(io, workspaceRoot, match.path);
   };
   return specifier => {
     if (!known.has(specifier)) known.set(specifier, resolve(specifier));

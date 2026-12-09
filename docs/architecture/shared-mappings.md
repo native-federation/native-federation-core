@@ -67,9 +67,6 @@
   object's file, while an unshared import of the tsconfig's file is bundled.
 - An unshared alias to a mapping's file still counts the file as that mapping, so it can be
   evaluated twice ([Mapping imports](mapping-imports.md)).
-- The one-file check compares paths as normalize holds them, so a folder and its index file are
-  two files: with `ignoreUnusedDeps: false`, a key on `libs/ui` and another on `libs/ui/index.ts`
-  both publish. The walk resolves a folder to its index, so with pruning on they throw.
 - A reached specifier whose path names nothing is not shared; the navigator resolves it and it is
   bundled.
 - An entry its package does not publish is inlined into what imports it, not kept bare
