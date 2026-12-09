@@ -99,7 +99,10 @@ describe('fromTsConfig', () => {
     });
 
     it('throws for a file that does not exist, naming it', async () => {
-      await expect(read(createMemoryIo())).rejects.toThrow(`Could not resolve '${TSCONFIG}'.`);
+      await expect(read(createMemoryIo())).rejects.toThrow(
+        `fromTsConfig('tsconfig.json') reads ${TSCONFIG}, which does not exist; name the ` +
+          `tsconfig relative to the workspace root (${WS}).`
+      );
     });
 
     it('reads the file again on every get()', async () => {
@@ -201,7 +204,7 @@ describe('fromTsConfig', () => {
     it('throws as a typo when it covers no paths key', async () => {
       await expect(read(workspace(UI), b => b.package('@org/data'))).rejects.toThrow(
         `fromTsConfig('tsconfig.json').package() names '@org/data', which no paths key in ` +
-          `${TSCONFIG} yields.`
+          `${TSCONFIG} yields. Fix the name, or add a paths key for it; a name covers the keys under it at \'/\', and a \'*\' in it is literal.`
       );
     });
 
@@ -296,7 +299,7 @@ describe('fromTsConfig', () => {
           .get({ workspaceRoot: WS })
       ).rejects.toThrow(
         `fromTsConfig('tsconfig.json').patch() names '@org/uii', which no paths key in ` +
-          `${TSCONFIG} yields.`
+          `${TSCONFIG} yields. Fix the name, or add a paths key for it; a name covers the keys under it at \'/\', and a \'*\' in it is literal.`
       );
     });
 
@@ -314,15 +317,20 @@ describe('fromTsConfig', () => {
         await keysOf(read(io, b => b.skip(['@a']).patch(['@a'], { singleton: false })))
       ).toEqual({ '@b': ['@b'] });
     });
+
+    it('take a name a * key yields after an earlier call removed that key', async () => {
+      const io = workspace({ '@org/*': 'libs/*', '@org/a': 'a.ts' });
+
+      expect(await keysOf(read(io, b => b.skip(['@org/*']).only(['@org/ui'])))).toEqual({});
+    });
   });
 
   // A call takes whole packages; a name inside one points at the package's `secondaries`.
   describe('a name inside a package', () => {
     const inside = (verb: string, name: string, pkg: string) =>
       `fromTsConfig('tsconfig.json').${verb}() names '${name}', which is inside mapping package ` +
-      `'${pkg}'; a call takes whole packages: name '${pkg}', or give the library a paths key of ` +
-      `its own. To leave it out: .patch(['${pkg}'], ` +
-      `{ secondaries: { exclude: ['${name}', '${name}/*'] } }).`;
+      `'${pkg}'. Give the library a paths key of its own, or name '${pkg}'. To leave it out: ` +
+      `.patch(['${pkg}'], { secondaries: { exclude: ['${name}', '${name}/*'] } }).`;
 
     it.each([
       ['only', (b: ReturnType<typeof fromTsConfigCore>) => b.only(['@org/data/core'])],
@@ -346,20 +354,36 @@ describe('fromTsConfig', () => {
       }
     );
 
-    it.each([['only'], ['skip'], ['patch'], ['package']] as const)(
+    it.each([['only'], ['skip'], ['patch']] as const)(
       'throws for a name a * entry yields in .%s()',
       async verb => {
         const call = (b: ReturnType<typeof fromTsConfigCore>) =>
-          verb === 'patch' ? b.patch(['@org/ui/table'], {}) : b[verb](['@org/ui/table'] as never);
-        const chain =
-          verb === 'package'
-            ? (b: ReturnType<typeof fromTsConfigCore>) => b.package('@org/ui/table')
-            : call;
-        await expect(read(workspace({ '@org/ui/*': 'libs/ui/*' }), chain)).rejects.toThrow(
+          verb === 'patch' ? b.patch(['@org/ui/table'], {}) : b[verb](['@org/ui/table']);
+        await expect(read(workspace({ '@org/ui/*': 'libs/ui/*' }), call)).rejects.toThrow(
           inside(verb, '@org/ui/table', '@org/ui/*')
         );
       }
     );
+
+    // `.package` groups keys; it cannot carve one library out of a `*` key.
+    it('throws for .package() of a name a * entry yields, naming a paths key of its own', async () => {
+      await expect(
+        read(workspace({ '@org/*': 'libs/*' }), b => b.package('@org/data', { version: '3.0.0' }))
+      ).rejects.toThrow(
+        "fromTsConfig('tsconfig.json').package() names '@org/data', which the paths key '@org/*' " +
+          'already makes a package of its own. .package() groups several paths keys into one ' +
+          "package. To configure '@org/data' on its own, give it a paths key of its own in " +
+          'tsconfig.json.'
+      );
+    });
+
+    // A name covers what sits under it at a `/`, so a prefix of a member is inside too.
+    it('throws for a name over members of another package', async () => {
+      const io = workspace({ '@org/ui/forms/a': 'a.ts', '@org/ui/b': 'b.ts' });
+      await expect(
+        read(io, b => b.package('@org/ui').patch(['@org/ui/forms'], { singleton: false }))
+      ).rejects.toThrow(inside('patch', '@org/ui/forms', '@org/ui'));
+    });
   });
 
   // F14-29 (a), a Limit: `.skip` removes a key, not what a remaining `*` entry yields.
@@ -437,7 +461,7 @@ describe('fromTsConfig', () => {
     it('for .filter(), naming .only()', () => {
       const builder = fromTsConfig('tsconfig.json') as unknown as { filter(n: string[]): unknown };
       expect(() => builder.filter(['@a'])).toThrow(
-        "fromTsConfig().filter() was removed in v5. Use fromTsConfig('tsconfig.json').only([...])."
+        "mappingsFromWorkspace().filter() was removed in v5. Use fromTsConfig('tsconfig.json').only([...])."
       );
     });
 

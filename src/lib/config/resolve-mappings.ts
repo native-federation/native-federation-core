@@ -25,13 +25,12 @@ export const readMappings = (
   );
 
 // One path for the helper's output and a hand-written object; nothing here reads a tsconfig.
-export function resolveMappingsConfig(sharedMappings: SharedMappingsConfig | undefined): Packages {
-  if (sharedMappings === undefined || sharedMappings === null) {
-    logger.info('No mapping is shared: the config has no sharedMappings.');
-    return {};
+export function mappingPackagesOf(sharedMappings: SharedMappingsConfig | undefined): Packages {
+  if (sharedMappings !== undefined && sharedMappings !== null) assertMappingsShape(sharedMappings);
+  const packages = sharedMappings?.packages ?? {};
+  if (Object.keys(packages).length === 0) {
+    logger.info('No mapping is shared: sharedMappings lists no packages.');
   }
-  assertMappingsShape(sharedMappings);
-  const packages = sharedMappings.packages ?? {};
   for (const [name, pkg] of Object.entries(packages)) assertMappingPackage(name, pkg);
   assertEntryKeysUnique(packages);
   return packages;
@@ -52,12 +51,6 @@ function assertMappingsShape(sharedMappings: SharedMappingsConfig): void {
     );
   }
   const unknown = Object.keys(sharedMappings).filter(key => key !== 'packages');
-  if (unknown.includes('entries')) {
-    throw new Error(
-      "'sharedMappings' has a top-level 'entries'; each package lists its own: " +
-        "sharedMappings.packages['<name>'].entries."
-    );
-  }
   if (unknown.length > 0) {
     throw new Error(`'sharedMappings' takes only 'packages', and has ${quotedList(unknown)}.`);
   }
@@ -81,7 +74,9 @@ const REFUSED: Record<string, string> = {
   entryPoint: 'its files are its entries',
   packageInfo: 'its files are its entries',
   packageJson: "its version comes from its library's package.json, or from version",
-  pool: 'fromTsConfig(...).package() builds mappings in one bundle',
+  pool:
+    "mappings without build share one bundle already; .package('<library>', { build: 'package' }) " +
+    'gives a group a bundle of its own',
 };
 
 function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
@@ -98,7 +93,7 @@ function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
   if (![undefined, 'separate', 'package'].includes(pkg.build)) {
     throw new Error(
       `${where} sets build: '${pkg.build}'; a mapping takes 'separate' or 'package'. To build ` +
-        "several in one bundle, group them with fromTsConfig(...).package('<library>')."
+        "several in a bundle of their own, group them with .package('<library>', { build: 'package' })."
     );
   }
   assertEntries(where, pkg.entries);
@@ -126,7 +121,7 @@ function assertEntries(where: string, entries: unknown): void {
     );
   }
   for (const [key, target] of Object.entries(entries as Record<string, string>)) {
-    if (stars(key) > 1 || stars(target) > (stars(key) === 1 ? 1 : 0)) {
+    if (stars(key) > 1 || stars(target) > stars(key)) {
       throw new Error(
         `${where} maps '${key}' to '${target}'. A key takes at most one '*', and its path ` +
           'takes one only where the key has one.'

@@ -80,7 +80,7 @@ describe('assertMappingNames', () => {
       'These sharedMappings names cannot be published:\n' +
         `- '@org/a.service' ${NOT_A_BARREL}.\n` +
         `- 'x:/y.z' ${SCHEME}; ${NOT_A_BARREL}.\n` +
-        'Rename the tsconfig paths key, or leave it out of sharedMappings.'
+        'Rename it (its paths key or entry), or leave it out of sharedMappings.'
     );
   });
 

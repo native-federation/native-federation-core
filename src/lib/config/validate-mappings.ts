@@ -47,6 +47,6 @@ export function assertMappingNames(specifiers: readonly string[]): void {
 
   throw new Error(
     `These sharedMappings names cannot be published:\n${offences.join('\n')}\n` +
-      'Rename the tsconfig paths key, or leave it out of sharedMappings.'
+      'Rename it (its paths key or entry), or leave it out of sharedMappings.'
   );
 }

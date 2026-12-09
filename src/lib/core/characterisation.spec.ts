@@ -710,7 +710,11 @@ describe('characterisation: config forms', () => {
       config: exposing(() => undefined, { sharedMappings: fromTsConfig('tsconfig.json') }),
     });
 
-    expect(outcome).toMatchObject({ throws: "Could not resolve '<ws>/tsconfig.json'." });
+    expect(outcome).toMatchObject({
+      throws: expect.stringContaining(
+        "fromTsConfig('tsconfig.json') reads <ws>/tsconfig.json, which"
+      ),
+    });
   });
 
   intended('D3', 'a missing shared shares nothing', async () => {
@@ -858,8 +862,8 @@ describe('characterisation: config forms', () => {
     expect(await characterise(row)).toMatchObject({
       throws:
         "These sharedMappings names cannot be published:\n- '@org/a:utils' has a ':', which can " +
-        'make a URL read it as a scheme.\nRename the tsconfig paths key, or leave it out of ' +
-        'sharedMappings.',
+        'make a URL read it as a scheme.\nRename it (its paths key or entry), or leave it out ' +
+        'of sharedMappings.',
     });
   });
 
@@ -1613,7 +1617,7 @@ describe('characterisation: mapping selection', () => {
     expect(outcome).toMatchObject({
       throws:
         "fromTsConfig('tsconfig.json').only() names '@org/*', which no paths key in " +
-        '<ws>/tsconfig.json yields.',
+        "<ws>/tsconfig.json yields. Fix the name, or add a paths key for it; a name covers the keys under it at '/', and a '*' in it is literal.",
     });
   });
 
@@ -1628,8 +1632,8 @@ describe('characterisation: mapping selection', () => {
     expect(outcome).toMatchObject({
       throws:
         "fromTsConfig('tsconfig.json').only() names '@org/ui/table', which is inside mapping " +
-        "package '@org/ui/*'; a call takes whole packages: name '@org/ui/*', or give the library " +
-        'a paths key of its own. To leave it out: ' +
+        "package '@org/ui/*'. Give the library a paths key of its own, or name '@org/ui/*'. " +
+        'To leave it out: ' +
         ".patch(['@org/ui/*'], { secondaries: { exclude: ['@org/ui/table', '@org/ui/table/*'] } }).",
     });
   });
@@ -1678,7 +1682,7 @@ describe('characterisation: mapping selection', () => {
     expect(outcome).toMatchObject({
       throws:
         "fromTsConfig('tsconfig.json').only() names '@org/nope', which no paths key in " +
-        '<ws>/tsconfig.json yields.',
+        "<ws>/tsconfig.json yields. Fix the name, or add a paths key for it; a name covers the keys under it at '/', and a '*' in it is literal.",
     });
   });
 
@@ -1691,7 +1695,7 @@ describe('characterisation: mapping selection', () => {
     expect(outcome).toMatchObject({
       throws:
         "fromTsConfig('tsconfig.json').package() names '@org/nope', which no paths key in " +
-        '<ws>/tsconfig.json yields.',
+        "<ws>/tsconfig.json yields. Fix the name, or add a paths key for it; a name covers the keys under it at '/', and a '*' in it is literal.",
     });
   });
 });
@@ -2605,7 +2609,7 @@ describe('characterisation: externals', () => {
       mappings: [],
     });
     expect(warnings).toContain(
-      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. To silence this, leave it out with fromTsConfig(...).skip(['@org/auth'])."
+      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. To silence this, leave it out of sharedMappings: skip its paths key, or exclude it in its package's secondaries."
     );
   });
 });

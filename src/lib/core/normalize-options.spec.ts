@@ -1323,7 +1323,7 @@ describe('shared mappings from fromTsConfig', () => {
 
     expect(entryPoints(config)).toEqual({});
     expect(info.mock.calls.filter(([line]) => String(line).includes('sharedMappings'))).toEqual([
-      ['No mapping is shared: the config has no sharedMappings.'],
+      ['No mapping is shared: sharedMappings lists no packages.'],
     ]);
   });
 
@@ -1352,7 +1352,8 @@ describe('shared mappings from fromTsConfig', () => {
       const memory = io();
 
       await expect(normalizeDeclared(memory, { sharedMappings: allPaths(memory) })).rejects.toThrow(
-        `Could not resolve '${path.join('/ws', 'tsconfig.json')}'.`
+        `fromTsConfig('tsconfig.json') reads ${path.join('/ws', 'tsconfig.json')}, which does not ` +
+          `exist; name the tsconfig relative to the workspace root (${path.resolve('/ws')}).`
       );
     });
   });
@@ -1588,7 +1589,7 @@ describe('adapter externals', () => {
 
       expect(Object.keys(entryPoints(result))).toEqual(['@org/ui/card']);
       expect(warn).toHaveBeenCalledWith(
-        "'@org/ui/button' is declared in sharedMappings but matches the external '@org/ui/button'; externals win, so it is not built or published. To silence this, leave it out with fromTsConfig(...).skip(['@org/ui/button'])."
+        "'@org/ui/button' is declared in sharedMappings but matches the external '@org/ui/button'; externals win, so it is not built or published. To silence this, leave it out of sharedMappings: skip its paths key, or exclude it in its package's secondaries."
       );
     }
   );

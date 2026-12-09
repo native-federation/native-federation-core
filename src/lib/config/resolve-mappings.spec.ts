@@ -1,21 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readMappings, resolveMappingsConfig } from './resolve-mappings.js';
+import { readMappings, mappingPackagesOf } from './resolve-mappings.js';
 import { logger } from '../utils/logger.js';
 import type { SharedMappingsConfig } from '../domain/config/federation-config.contract.js';
 
 afterEach(() => vi.restoreAllMocks());
 
 const resolve = (value: unknown) => () =>
-  resolveMappingsConfig(value as SharedMappingsConfig | undefined);
+  mappingPackagesOf(value as SharedMappingsConfig | undefined);
 const one = (cfg: object) => resolve({ packages: { '@org/ui': cfg } });
 const ENTRIES = { entries: { '@org/ui': 'libs/ui/index.ts' } };
 
-describe('resolveMappingsConfig', () => {
-  it('shares no mapping without sharedMappings, with one info line', () => {
+describe('mappingPackagesOf', () => {
+  it.each([
+    ['absent', undefined],
+    ['{}', {}],
+    ['{ packages: {} }', { packages: {} }],
+  ])('shares no mapping when sharedMappings is %s, with one info line', (_, value) => {
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
 
-    expect(resolveMappingsConfig(undefined)).toEqual({});
-    expect(info.mock.calls).toEqual([['No mapping is shared: the config has no sharedMappings.']]);
+    expect(mappingPackagesOf(value as SharedMappingsConfig | undefined)).toEqual({});
+    expect(info.mock.calls).toEqual([['No mapping is shared: sharedMappings lists no packages.']]);
   });
 
   it('passes a valid object on as written', () => {
@@ -24,7 +28,7 @@ describe('resolveMappingsConfig', () => {
       '@app/*': { build: 'separate' as const, entries: { '@app/*': 'apps/*' } },
     };
 
-    expect(resolveMappingsConfig({ packages })).toBe(packages);
+    expect(mappingPackagesOf({ packages })).toBe(packages);
   });
 
   describe('throws for the shape', () => {
@@ -43,10 +47,9 @@ describe('resolveMappingsConfig', () => {
       );
     });
 
-    it('of a top-level entries, naming where it goes', () => {
+    it('of a top-level entries', () => {
       expect(resolve({ entries: {}, packages: {} })).toThrow(
-        "'sharedMappings' has a top-level 'entries'; each package lists its own: " +
-          "sharedMappings.packages['<name>'].entries."
+        "'sharedMappings' takes only 'packages', and has 'entries'."
       );
     });
 
@@ -82,7 +85,11 @@ describe('resolveMappingsConfig', () => {
       ['entryPoint', 'its files are its entries'],
       ['packageInfo', 'its files are its entries'],
       ['packageJson', "its version comes from its library's package.json, or from version"],
-      ['pool', 'fromTsConfig(...).package() builds mappings in one bundle'],
+      [
+        'pool',
+        "mappings without build share one bundle already; .package('<library>', " +
+          "{ build: 'package' }) gives a group a bundle of its own",
+      ],
     ])('%s', (field, why) => {
       expect(one({ ...ENTRIES, [field]: 'x' })).toThrow(
         `Shared mapping package '@org/ui' sets ${field}, which a mapping does not take: ${why}.`
@@ -98,8 +105,8 @@ describe('resolveMappingsConfig', () => {
     it.each([['default'], ['pool'], ['combined']])("build: '%s'", build => {
       expect(one({ ...ENTRIES, build })).toThrow(
         `Shared mapping package '@org/ui' sets build: '${build}'; a mapping takes 'separate' or ` +
-          "'package'. To build several in one bundle, group them with " +
-          "fromTsConfig(...).package('<library>')."
+          "'package'. To build several in a bundle of their own, group them with " +
+          ".package('<library>', { build: 'package' })."
       );
     });
   });

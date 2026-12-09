@@ -25,7 +25,7 @@ import {
   mappingEntryOf,
   mappingTable,
 } from '../config/select-mappings.js';
-import { readMappings, resolveMappingsConfig } from '../config/resolve-mappings.js';
+import { readMappings, mappingPackagesOf } from '../config/resolve-mappings.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
 import { getDefaultCachePath } from './cache/cache-persistence.js';
@@ -216,7 +216,7 @@ function selectMappings(
   shared: NormalizedSharedDependenciesConfig,
   workspaceRoot: string
 ): UnresolvedFederationConfig {
-  const mappingPackages = resolveMappingsConfig(declared.sharedMappings);
+  const mappingPackages = mappingPackagesOf(declared.sharedMappings);
   // A new object: the loaded config is the config module's cached default export.
   const { $version: _version, shared: _declared, sharedMappings: _mappings, ...fields } = declared;
   return {
