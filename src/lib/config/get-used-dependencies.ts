@@ -71,8 +71,7 @@ export function getUsedDependenciesFactoryCore(
       ...roots,
     ];
 
-    const lookup = mappingEntryOf(config.mappingPackages);
-    const mapped = mappedFiles(lookup, deps.io, workspaceRoot);
+    const mapped = mappedFiles(mappingEntryOf(config.mappingPackages), deps.io, workspaceRoot);
     const navigator = stopAtExternals(resolvingMappings(deps.navigator, mapped), externals);
     const workspace = walkImports(
       deps.io,
@@ -93,7 +92,7 @@ export function getUsedDependenciesFactoryCore(
         externals
       ),
       importers,
-      ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, mapped, lookup),
+      ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, mapped),
     };
   };
 }
@@ -116,11 +115,6 @@ function stopAtExternals(
   };
 }
 
-interface MappedFile {
-  file: string;
-  key: string;
-}
-
 // A mapped specifier resolves to its entry's path, so the walk reads what the bundles build. One
 // its package excludes, or whose path names no module (a declaration included), is the
 // navigator's, as TypeScript falls back past a missing `paths` target. Memoised: the answer
@@ -129,13 +123,13 @@ function mappedFiles(
   lookup: MappingLookup<MappingPackageConfig>,
   io: FileReaderPort,
   workspaceRoot: string
-): (specifier: string) => MappedFile | null {
-  const known = new Map<string, MappedFile | null>();
-  const resolve = (specifier: string): MappedFile | null => {
+): (specifier: string) => string | null {
+  const known = new Map<string, string | null>();
+  const resolve = (specifier: string): string | null => {
     const match = isBare(specifier) ? lookup(specifier) : undefined;
     if (!match || isExcluded(specifier, match.package)) return null;
     const file = resolveModuleFile(io, path.resolve(workspaceRoot, match.path));
-    return file && isModuleFile(file) ? { file, key: match.key } : null;
+    return file && isModuleFile(file) ? file : null;
   };
   return specifier => {
     if (!known.has(specifier)) known.set(specifier, resolve(specifier));
@@ -145,13 +139,13 @@ function mappedFiles(
 
 function resolvingMappings(
   navigator: ModuleNavigator,
-  mapped: (specifier: string) => MappedFile | null
+  mapped: (specifier: string) => string | null
 ): ModuleNavigator {
   return {
     ...navigator,
     imports: (file, scope) =>
       navigator.imports(file, scope).map(edge => {
-        const target = mapped(edge.specifier)?.file;
+        const target = mapped(edge.specifier);
         return target ? { ...edge, file: target } : edge;
       }),
   };
@@ -328,8 +322,7 @@ function resolveUsedMappings(
   workspace: WalkedImports,
   workspaceRoot: string,
   selected: ImportToPath,
-  mapped: (specifier: string) => MappedFile | null,
-  lookup: MappingLookup<unknown>
+  mapped: (specifier: string) => string | null
 ): Pick<UsedDependencies, 'internal' | 'mappingImports'> {
   const sharedMappings = byPath(selected);
   const usedMappings: ImportToPath = {};
@@ -353,16 +346,15 @@ function resolveUsedMappings(
       if (!file || kind !== 'value') continue;
       // By the specifier it resolved through, else by path: of two keys on one file, path alone
       // picks one.
-      const own = mapped(specifier);
-      const match =
-        own?.file === file ? { specifier, key: own.key } : matchMappingKey(file, sharedMappings);
-      if (match) {
+      const name =
+        mapped(specifier) === file ? specifier : matchMappingKey(file, sharedMappings)?.specifier;
+      if (name !== undefined) {
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
         // imported by specifier is another entry point that must be published (core#135).
-        const bySpecifier = !isNonBarrelImport(match.specifier) && specifier === match.specifier;
-        // A file under a key TypeScript would not resolve the specifier through is not it.
-        const owned = lookup(match.specifier)?.key === match.key;
-        if (owned && (!inMapping || bySpecifier)) usedMappings[match.specifier] = file;
+        const bySpecifier = !isNonBarrelImport(name) && specifier === name;
+        // A name counts only for the file it resolves to: TypeScript never falls back to a
+        // weaker key, so a file under one is not that name.
+        if (mapped(name) === file && (!inMapping || bySpecifier)) usedMappings[name] = file;
       } else if (!inMapping && matchesIgnoringCase(file)) caseOnlyMisses.add(file);
     }
   }

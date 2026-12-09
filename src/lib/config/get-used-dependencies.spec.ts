@@ -943,6 +943,48 @@ describe('getUsedDependenciesFactoryCore', () => {
     }
   );
 
+  // A file reached by path counts for the name it maps to only when that name resolves to it, so
+  // the table's key order does not matter.
+  describe('a mapping reached by path', () => {
+    const reachedByPath = (keys: Readonly<Record<string, string>>, file: string) =>
+      getUsedDependenciesFactoryCore(
+        makeDeps({
+          'src/main.ts': {
+            imports: [file],
+            rawImports: { [file]: ['./' + path.basename(file)] },
+          },
+        } as unknown as ProjectData),
+        '/ws',
+        ['src/main.ts'],
+        []
+      )(
+        mappingsOf(
+          Object.fromEntries(
+            Object.entries(keys).map(([key, target]) => [key, path.join('/ws', target)])
+          )
+        )
+      ).internal;
+
+    it('publishes a literal key whose file a catch-all listed first also covers', () => {
+      expect(
+        reachedByPath({ '@org/*': 'libs/*', '@org/ui': 'libs/ui/index.ts' }, 'libs/ui/index.ts')
+      ).toEqual({ '@org/ui': path.join('/ws', 'libs/ui/index.ts') });
+    });
+
+    // D40: TypeScript never falls back to the weaker key, so its file is not that name.
+    it.each(TWO_KEY_ORDERS)(
+      'publishes nothing for the file only the weaker key names: %s',
+      (_, { files, keys, resolves }) => {
+        expect(
+          reachedByPath(
+            keys,
+            files.find(f => f !== resolves)!
+          )
+        ).toEqual({});
+      }
+    );
+  });
+
   // core#135: a mapping reachable only through another mapping's barrel was pruned, while the
   // surviving barrel chunk still imported it, so the app failed to resolve the specifier.
   describe('mapping-to-mapping references', () => {
@@ -1168,11 +1210,13 @@ describe('getUsedDependenciesFactoryCore', () => {
       vi.restoreAllMocks();
     });
 
+    // Resolved, so 'c:/ws' is absolute on every platform, as a real root is; the case stays.
     function runWith(
       sharedMappings: Record<string, string>,
-      workspaceRoot = 'c:/ws',
+      root = 'c:/ws',
       imports = ['libs/ui/button.ts']
     ) {
+      const workspaceRoot = path.resolve(root);
       const deps = makeDeps(
         {
           'src/comp.ts': {
@@ -1192,7 +1236,9 @@ describe('getUsedDependenciesFactoryCore', () => {
         []
       )({
         exposes: { './Comp': { file: 'src/comp.ts' } },
-        ...mappingsOf(sharedMappings),
+        ...mappingsOf(
+          Object.fromEntries(Object.entries(sharedMappings).map(([k, v]) => [k, path.resolve(v)]))
+        ),
       });
     }
 

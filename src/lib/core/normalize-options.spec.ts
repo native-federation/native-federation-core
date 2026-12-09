@@ -620,7 +620,10 @@ describe('normalizeFederationOptionsCore', () => {
   it('prunes unused shared deps through the navigator when ignoreUnusedDeps is on', async () => {
     const io = installing(
       declaring(
-        withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), { '@org/ui/x': 'libs/ui/x.ts' }),
+        withAliases(
+          createMemoryIo().setFile(CONFIG_PATH, '').setFile(path.join('/ws', 'libs/ui/x.ts'), ''),
+          { '@org/ui/x': 'libs/ui/x.ts' }
+        ),
         'keep',
         'drop'
       ),
@@ -669,7 +672,10 @@ describe('normalizeFederationOptionsCore', () => {
   });
 
   it('still runs the scan when only shared mappings are configured', async () => {
-    const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), { '@org/ui/*': 'libs/ui/*' });
+    const io = withAliases(
+      createMemoryIo().setFile(CONFIG_PATH, '').setFile(path.join('/ws', 'libs/ui/x.ts'), ''),
+      { '@org/ui/*': 'libs/ui/*' }
+    );
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const { navigator, imports } = scanning(io, {
       '@org/ui/x': path.join('/ws', 'libs/ui/x.ts'),
@@ -921,7 +927,9 @@ describe('normalizeFederationOptionsCore', () => {
     it('names the * key a versionless match of it is published from', async () => {
       const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), {
         '@org/ui/*': 'libs/ui/*/index.ts',
-      }).setFile(path.join('/ws', 'package.json'), '{}');
+      })
+        .setFile(path.join('/ws', 'package.json'), '{}')
+        .setFile(path.join('/ws', 'libs/ui/button/index.ts'), '');
       const { navigator } = scanning(io, { '@org/ui/button': '/ws/libs/ui/button/index.ts' });
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const config = makeConfig({
@@ -1047,7 +1055,12 @@ describe('normalizeFederationOptionsCore', () => {
   // The rule is "would it be published in remoteEntry.json?". Reachability puts a deep import
   // there, so it throws; the two tests after this cover the paths that never publish one.
   it('throws when a reachability-resolved mapping is not a barrel import', async () => {
-    const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), { '@org/ui/*': 'libs/ui/*' });
+    const io = withAliases(
+      createMemoryIo()
+        .setFile(CONFIG_PATH, '')
+        .setFile(path.join('/ws', 'libs/ui/button/button.component.ts'), ''),
+      { '@org/ui/*': 'libs/ui/*' }
+    );
     vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
 
