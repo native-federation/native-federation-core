@@ -20,14 +20,13 @@
 - **Starting file**: a file the walk starts from: each module in `exposes` and each file in the
   adapter's `entryPoints`.
 - **The walk**: the import scan from the starting files over value imports, into workspace files and
-  installed packages, but never into an external. What it reaches is used; with
-  `ignoreUnusedDeps` (the default) the dependencies it does not reach are pruned.
+  installed packages, but never into an external. What it reaches is used; the dependencies it
+  does not reach are pruned.
 - **Bare import**: an import specifier that is neither relative nor absolute nor a URL, such as
   `rxjs` or `@org/ui`. In the browser only the import map resolves it.
 - **`bareImports`**: the list of names and patterns the bundler leaves bare: every dependency plus
   every external (`getBareImports`, `fb.bareImports`, `NFBundleOptions.bareImports`), read with
-  `matchesName`. Per bundle, a package's own bundle drops that package, and a browser shared
-  bundle adds the Node built-ins unless unused dependencies are pruned. Chunk imports are bare
+  `matchesName`. Per bundle, a package's own bundle drops that package. Chunk imports are bare
   imports in the output but never in the list.
 - **Published**: listed in `remoteEntry.json`, so the runtime adds it to the import map. Every bare
   import in the output must be published, be an external or be a listed chunk import. See

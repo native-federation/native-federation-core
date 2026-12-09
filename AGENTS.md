@@ -98,7 +98,7 @@ See [Public API](docs/architecture/public-api.md).
 - `src/lib/config/package-secondaries.ts` - Lists a shared package's entry points by its `secondaries`
 - `src/lib/config/discovery/published-packages.ts` - What the walk publishes of each shared package
 - `src/lib/config/discovery/published-mappings.ts` - What a mapping package publishes
-- `src/lib/config/remove-unused-deps.ts` - `pruneMappings`, the warnings of the mapping prune
+- `src/lib/config/discovery/walk.ts` - The walk from the starting files, `createWalk`
 - `src/lib/utils/package/` - Resolves a shared entry point to the file it bundles
 - `src/lib/domain/core/providers.contract.ts` - The navigator and analysis contracts
 - `src/lib/config/discovery/walk-imports.ts` - The walk over the navigator's imports

@@ -18,8 +18,7 @@
   '<name>' in mapping package '<package>'."; a `glob` over a `*` entry that lists no entry point (no
   file, or only non-barrel files) throws, naming the index file or dropping `glob` as the way out.
   An `include` with a `*` lists nothing; it only matches what is listed or reached. An `include` an
-  `exclude` matches is not resolved. With `ignoreUnusedDeps: false` every listed entry is published,
-  and a `*` entry without `glob` publishes nothing, with a warning.
+  `exclude` matches is not resolved.
 - A literal packages key is one package, with one config and one version, whatever its entries
   are named. A `*` packages key is exhaustive: every specifier one of its entries yields is a
   package of its own, with the key's config.

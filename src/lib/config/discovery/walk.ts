@@ -264,7 +264,7 @@ function addTransientDeps(
       }
     }
 
-    // see docs/architecture/package-resolution.md#which-install-the-unused-dependency-scan-reads
+    // see docs/architecture/package-resolution.md#which-install-the-walk-reads
     // A shared package opens at the package.json normalize recorded for it, with its platform.
     const found = custom
       ? configuredFile(custom.entryPoint, deps)
