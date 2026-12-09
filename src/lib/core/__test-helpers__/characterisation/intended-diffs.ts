@@ -1,7 +1,7 @@
 // Planned changes to what core shares and publishes, each named by an id and today's behaviour
 // (`was`). The PR that makes a change updates the rows it touches and cites the id; any other change
 // to a characterisation snapshot is a bug. Prunes less is fine when cited, prunes more never is, but
-// for D33, D35, D39, D41, D52 and D59.
+// for D33, D35, D39, D41, D50, D52 and D59.
 // Code sites are named by file and symbol, which survive line drift.
 export interface IntendedDiff {
   was: string;

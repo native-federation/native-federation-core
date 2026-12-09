@@ -885,7 +885,6 @@ describe('characterisation: config forms', () => {
     expect(mappings['@org/ui/b']?.bundle).toBe('mapping-org_ui_b');
   });
 
-  // 4.x dropped it without a word.
   // The warning reads what is published, not what is reached: @org/ui is only included.
   it('warns on a subpath of a mapping published unreached', async () => {
     const row = mappedLibraries(['@org/ui', '@org/feature'], h =>
@@ -905,6 +904,7 @@ describe('characterisation: config forms', () => {
     );
   });
 
+  // 4.x dropped it without a word.
   intended('D38', 'preload on a mapping is published on its record', async () => {
     const { mappings } = projected(
       await characterise(
