@@ -29,41 +29,6 @@ describe('getPkgFolder', () => {
 });
 
 describe('createPackageJsonRepository', () => {
-  it('collects package.json files from project up to workspace, nearest first', () => {
-    const io = createMemoryIo()
-      .setFile(abs('/ws/package.json'), JSON.stringify({ name: 'root' }))
-      .setFile(abs('/ws/libs/a/package.json'), JSON.stringify({ name: 'a' }));
-    const repo = createPackageJsonRepository(io);
-
-    const files = repo.getPackageJsonFiles(abs('/ws/libs/a'), abs('/ws'));
-    expect(files.map(f => f.content.name)).toEqual(['a', 'root']);
-  });
-
-  it('throws when workspace is not an ancestor of project', () => {
-    const repo = createPackageJsonRepository(createMemoryIo());
-    expect(() => repo.getPackageJsonFiles(abs('/other'), abs('/ws'))).toThrow(
-      /needs to be a parent/
-    );
-  });
-
-  it('caches results per (project, workspace) key', () => {
-    const io = createMemoryIo().setFile(abs('/ws/package.json'), JSON.stringify({ name: 'r' }));
-    const repo = createPackageJsonRepository(io);
-
-    const first = repo.getPackageJsonFiles(abs('/ws'), abs('/ws'));
-    const second = repo.getPackageJsonFiles(abs('/ws'), abs('/ws'));
-    expect(second).toBe(first);
-  });
-
-  it('does not leak cache state between repository instances', () => {
-    const io = createMemoryIo().setFile(abs('/ws/package.json'), JSON.stringify({ name: 'r' }));
-    const a = createPackageJsonRepository(io);
-    const b = createPackageJsonRepository(io);
-    expect(b.getPackageJsonFiles(abs('/ws'), abs('/ws'))).not.toBe(
-      a.getPackageJsonFiles(abs('/ws'), abs('/ws'))
-    );
-  });
-
   describe('findDepPackageJson', () => {
     it('finds a dependency in the nearest node_modules walking up', () => {
       const io = createMemoryIo().setFile(

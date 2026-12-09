@@ -88,7 +88,6 @@ const ROOT_PKG = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../
 const BUILD_OPTIONS = { platform: 'browser' as const, bundleName: 'shared', chunks: false };
 
 const emptyRepo: PackageJsonRepository = {
-  getPackageJsonFiles: () => [],
   findDepPackageJson: () => null,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   readJson: () => ({}) as any,
@@ -635,7 +634,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
     const repo: PackageJsonRepository = {
-      getPackageJsonFiles: () => [{ content: {}, directory: '/ws' }],
       findDepPackageJson: () => '/ws/node_modules/foo/package.json',
       readJson: () => ({ version: '2.0.0', type: 'module', module: './index.mjs' }),
       exists: () => false,
@@ -672,7 +670,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
       const adapter = createFakeBuildAdapter({ io: mem });
       const repo: PackageJsonRepository = {
-        getPackageJsonFiles: () => [{ content: {}, directory: '/ws' }],
         findDepPackageJson: () => '/ws/node_modules/foo/package.json',
         readJson: () => ({
           version: '2.0.0',
@@ -903,7 +900,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   });
 
   const repoAtVersion = (version: string): PackageJsonRepository => ({
-    getPackageJsonFiles: () => [{ content: {}, directory: '/ws' }],
     findDepPackageJson: () => '/ws/node_modules/foo/package.json',
     readJson: () => ({ version, type: 'module', module: './index.mjs' }),
     exists: () => false,
@@ -1158,7 +1154,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   // edit is noticed live, never whether the next build is correct.
   describe('linked-content invalidation', () => {
     const linkedAt = (dir: string): PackageJsonRepository => ({
-      getPackageJsonFiles: () => [{ content: {}, directory: '/ws' }],
       findDepPackageJson: () => `${dir}/package.json`,
       readJson: () => ({ version: '2.0.0', type: 'module', module: './index.mjs' }),
       exists: () => false,

@@ -85,7 +85,6 @@ export async function normalizeFederationOptionsCore(
   config: NormalizedFederationConfig;
   options: NormalizedFederationOptions;
 }> {
-  // A fresh repository per normalize: its package.json cache would hide an edit in watch mode.
   const deps: NormalizeDeps = {
     ...given,
     repo: given.repo ?? createPackageJsonRepository(given.io),
