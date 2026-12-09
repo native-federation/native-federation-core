@@ -17,8 +17,9 @@
 - **Chunk import**: a bare import under `chunkNames.importPrefix` (`@nf-internal` by default) that
   core writes for a split-out chunk. Only an owner's chunk map resolves it; no external covers it.
   See [Chunks](architecture/chunks.md).
-- **Starting file**: a file the walk starts from: each module in `exposes` and each file in the
-  adapter's `entryPoints`.
+- **Starting file**: a file the walk starts from: each module in `exposes`, each file in the
+  adapter's `entryPoints`, and each entry published unreached (an `include`, a custom
+  `prune: false`).
 - **The walk**: the import scan from the starting files over value imports, into workspace files and
   installed packages, but never into an external. What it reaches is used; the dependencies it
   does not reach are pruned.

@@ -142,7 +142,9 @@
   `prune: false` every listed entry point of a reached package is published. A package nothing
   reaches is dropped. Each entry point published unreached is a starting point of the walk, so
   what it imports is shared too; it does not count as reached itself, so an `include` never makes
-  `prune: false` publish the rest of a package nothing else reaches.
+  `prune: false` publish the rest of a package nothing else reaches. To publish every declared
+  package whether or not anything imports it, as `features.ignoreUnusedDeps: false` did in 4.x,
+  put `secondaries: { include: ['*'] }` in the base cfg: `'*'` matches every listed entry point.
 - A reached entry point that is not published is recorded on `FederationCache.unpublished`,
   outside every hash, with the first file or package folder that imports it and one reason:
   `excluded` (a `secondaries.exclude` forbids it), `unexported` (the package's `exports` does not
@@ -152,8 +154,9 @@
   its name, which covers its subpaths, also when its main entry is not published or `exclude`
   leaves it no entry point (D48).
 - The import scan starts from the exposed modules and every file in the adapter's `entryPoints`,
-  together; a starting file that does not exist throws, naming `entryPoints` when it comes from
-  there, also when nothing is shared. With neither, the walk throws.
+  together with every entry published unreached (an `include`, a custom `prune: false`, a
+  mapping's `include`); a starting file that does not exist throws, naming `entryPoints` when it
+  comes from there, also when nothing is shared. With none of these, the walk throws.
 - The import scan walks the navigator's value imports from those files, and from each package it
   reaches. A bare import resolves as the build's tsconfig resolves it (`baseUrl`, package.json
   `imports`), with the alias file's `paths`. One that resolves into an installed package, or not
@@ -235,7 +238,8 @@
 - Publishing without the walk (`features.ignoreUnusedDeps: false`, 4.x): every declared package
   and every listed entry point was published and built, so a browser bundle needed the Node
   built-ins left bare for the entry points only Node loads, and a mapping's `*` entry published
-  nothing. `secondaries.include` and `prune: false` publish what nothing reaches, per package.
+  nothing. `secondaries.include` publishes what nothing reaches, per package, or for every
+  package with `include: ['*']` in the base cfg.
 - Taking the version from the declared range in `package.json`: a range does not name the bytes,
   so an upgrade would keep serving old files under the old version.
 - One record per entry point (`features.denseExternals: false`, the 4.x default): a host could
