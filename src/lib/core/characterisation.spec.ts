@@ -2374,7 +2374,6 @@ describe('characterisation: mapping overlap', () => {
     ],
   ];
   for (const [form, shared, leaveOut] of forms) {
-    // Dropped before the walk and seen again after it, so this also pins one warning per name.
     intended('D50', `a workspace:* lib also aliased, as ${form}, is the mapping's`, async () => {
       const outcome = await characterise(overlapping(SDK, { shared }));
 
@@ -2382,6 +2381,41 @@ describe('characterisation: mapping overlap', () => {
       expect(projected(outcome).warnings).toEqual([taken('@org/sdk', leaveOut)]);
     });
   }
+
+  // A pruned mapping takes nothing: the shared copy stays, so the lib is still published once.
+  it.each([
+    [
+      'an include',
+      {
+        shared: (h: ConfigHelpers) =>
+          h
+            .fromPackageJson('package.json', AUTO)
+            .patch(['@org/sdk'], { secondaries: { include: ['.'] } }),
+      },
+    ],
+    ['an installed package importing it', {}],
+  ])('a mapping nothing imports leaves the lib shared, kept by %s, silently', async (_how, row) => {
+    const outcome = await characterise(
+      overlapping({ ...SDK, '@org/ui': 'libs/ui/index.ts' }, { ...row, imports: ['@org/ui'] })
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['@org/sdk', 'b'], mappings: ['@org/ui'] });
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
+  intended('D50', 'once source imports the lib, the mapping takes it from an include', async () => {
+    const outcome = await characterise(
+      overlapping(SDK, {
+        shared: h =>
+          h
+            .fromPackageJson('package.json', AUTO)
+            .patch(['@org/sdk'], { secondaries: { include: ['.'] } }),
+      })
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/sdk'] });
+    expect(projected(outcome).warnings).toEqual([taken('@org/sdk')]);
+  });
 
   it('fromPackageJson(...).skip() of the lib silences it', async () => {
     const outcome = await characterise(
@@ -2443,8 +2477,7 @@ describe('characterisation: mapping overlap', () => {
     );
   });
 
-  // A mapping's package overlaps too: before the walk for an exact key, after it for a match of
-  // a `*` key, which names no library until one is reached.
+  // A mapping's package overlaps too, for an exact key and for a reached match of a `*` key.
   it.each([
     ['an exact key', { '@org/ui/button': 'libs/ui/button/index.ts' }],
     ['a reached match', { '@org/ui/*': 'libs/ui/*/index.ts' }],

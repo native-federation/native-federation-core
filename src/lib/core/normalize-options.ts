@@ -263,26 +263,20 @@ async function pruneToReached(
   resolveEntryPoints(deps.io, workspaceRoot, options.entryPoints ?? []);
   const lookup = mappingEntryOf(selected.mappingPackages);
   const withoutExternals = dropExternalDeclarations(externals);
-  const withoutMappedShared = dropMappedShared(lookup);
-  // Every set of mapping names passes it before anything reads it: the table, the listing, each
-  // round's reached names and the published ones; see docs/architecture/shared-mappings.md.
-  const settle = (names: UnresolvedFederationConfig) =>
-    withoutMappedShared(withoutExternals(names));
-  let config = settle(selected);
+  // Every set of mapping names drops what externals cover before anything reads it: the table,
+  // the listing, each round's reached names and the published ones.
+  let config = withoutExternals(selected);
   const nothingShared =
     Object.keys(config.shared).length === 0 && Object.keys(config.sharedMappings).length === 0;
-  let listed: ImportToPath = {};
-  if (!nothingShared) {
-    const listing = settle({
-      ...config,
-      sharedMappings: listedMappings(config.mappingPackages, lookup, {
-        io: deps.io,
-        workspaceRoot,
-      }),
-    });
-    listed = listing.sharedMappings;
-    config = { ...config, shared: listing.shared };
-  }
+  const listed = nothingShared
+    ? {}
+    : withoutExternals({
+        ...config,
+        sharedMappings: listedMappings(config.mappingPackages, lookup, {
+          io: deps.io,
+          workspaceRoot,
+        }),
+      }).sharedMappings;
 
   if (nothingShared) {
     logger.debug('Nothing is shared, skipping the used dependency scan.');
@@ -299,7 +293,7 @@ async function pruneToReached(
     );
     const publish = (reached: ImportToPath) =>
       publishedMappings(
-        settle({ ...config, sharedMappings: reached }).sharedMappings,
+        withoutExternals({ ...config, sharedMappings: reached }).sharedMappings,
         listed,
         lookup
       );
@@ -317,7 +311,8 @@ async function pruneToReached(
     // Nothing is walked, so every listed entry counts as reached.
     config.sharedMappings = publishedMappings(listed, listed, lookup);
   }
-  return settle(config);
+  // Only a published mapping takes its name from shared; see docs/architecture/shared-mappings.md.
+  return dropMappedShared(withoutExternals(config), lookup);
 }
 
 // The mapping import resolver needs both, also when no walk opened the navigator.

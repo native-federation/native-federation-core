@@ -11,13 +11,10 @@ const shared = (...names: string[]) =>
 const PACKAGES: Record<string, MappingPackageConfig> = {
   '@org/sdk': { entries: { '@org/sdk': 'libs/sdk/index.ts' } },
   '@org/ui': { entries: { '@org/ui/button': 'libs/ui/button/index.ts' } },
-  '@org/*': {
-    entries: { '@org/*': 'libs/*/index.ts' },
-    secondaries: { exclude: ['@org/legacy'] },
-  },
+  '@org/*': { entries: { '@org/*': 'libs/*/index.ts' } },
 };
 
-const drop = () => dropMappedShared(mappingEntryOf(PACKAGES));
+const lookup = mappingEntryOf(PACKAGES);
 const mappings = (...names: string[]) =>
   Object.fromEntries(names.map(name => [name, `/ws/${name}.ts`]));
 
@@ -27,10 +24,13 @@ describe('dropMappedShared', () => {
   it('drops a shared package a mapping names, with one warning', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    const result = drop()({
-      shared: shared('@org/sdk', 'rxjs'),
-      sharedMappings: mappings('@org/sdk'),
-    });
+    const result = dropMappedShared(
+      {
+        shared: shared('@org/sdk', 'rxjs'),
+        sharedMappings: mappings('@org/sdk'),
+      },
+      lookup
+    );
 
     expect(Object.keys(result.shared)).toEqual(['rxjs']);
     expect(result.sharedMappings).toEqual(mappings('@org/sdk'));
@@ -45,10 +45,13 @@ describe('dropMappedShared', () => {
   it("drops a shared package named like a mapping's package, every entry point", () => {
     vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    const result = drop()({
-      shared: shared('@org/ui', '@org/ui/theme'),
-      sharedMappings: mappings('@org/ui/button'),
-    });
+    const result = dropMappedShared(
+      {
+        shared: shared('@org/ui', '@org/ui/theme'),
+        sharedMappings: mappings('@org/ui/button'),
+      },
+      lookup
+    );
 
     expect(result.shared).toEqual({});
   });
@@ -56,10 +59,13 @@ describe('dropMappedShared', () => {
   it('drops only the entry point a mapping names, naming an exclude', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    const result = drop()({
-      shared: shared('@org/x', '@org/x/y'),
-      sharedMappings: mappings('@org/x/y'),
-    });
+    const result = dropMappedShared(
+      {
+        shared: shared('@org/x', '@org/x/y'),
+        sharedMappings: mappings('@org/x/y'),
+      },
+      lookup
+    );
 
     expect(Object.keys(flattened(result.shared))).toEqual(['@org/x']);
     expect(warn).toHaveBeenCalledWith(
@@ -71,38 +77,30 @@ describe('dropMappedShared', () => {
   it('names .custom() for a custom key', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    drop()({
-      shared: clustered({
-        '@org/sdk': {
-          packageInfo: { entryPoint: '/ws/vendor/sdk.js', version: '1.0.0', esm: true },
-        } as FlatEntry,
-      }),
-      sharedMappings: mappings('@org/sdk'),
-    });
+    dropMappedShared(
+      {
+        shared: clustered({
+          '@org/sdk': {
+            packageInfo: { entryPoint: '/ws/vendor/sdk.js', version: '1.0.0', esm: true },
+          } as FlatEntry,
+        }),
+        sharedMappings: mappings('@org/sdk'),
+      },
+      lookup
+    );
 
     expect(warn).toHaveBeenCalledWith(
       "'@org/sdk' is both a shared mapping and a shared package, so it is built from source as a mapping. Remove it from shared (its .custom() key) to silence this."
     );
   });
 
-  it('compares no * key and no name its package excludes', () => {
+  it('warns once for a package whose every entry point it drops', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    const result = drop()({
-      shared: shared('@org/legacy', '@org/other'),
-      sharedMappings: { '@org/*': '/ws/libs/*/index.ts', ...mappings('@org/legacy') },
-    });
-
-    expect(Object.keys(result.shared)).toEqual(['@org/legacy', '@org/other']);
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it('warns once per name across calls', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const step = drop();
-
-    step({ shared: shared('@org/sdk'), sharedMappings: mappings('@org/sdk') });
-    step({ shared: shared('@org/sdk'), sharedMappings: mappings('@org/sdk') });
+    dropMappedShared(
+      { shared: shared('@org/ui', '@org/ui/theme'), sharedMappings: mappings('@org/ui/button') },
+      lookup
+    );
 
     expect(warn).toHaveBeenCalledTimes(1);
   });
