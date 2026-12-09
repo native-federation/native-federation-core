@@ -3,7 +3,7 @@ import * as path from 'path';
 import {
   assertOneSpecifierPerFile,
   groupMappingPackages,
-  mappingLookup,
+  mappingEntryOf,
   mappingTable,
 } from './select-mappings.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
@@ -12,9 +12,9 @@ import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 const ROOT = path.resolve('/ws');
 type Packages = Record<string, MappingPackageConfig>;
 
-describe('mappingLookup', () => {
+describe('mappingEntryOf', () => {
   const lookup = (packages: Packages, specifier: string) => {
-    const match = mappingLookup(packages)(specifier);
+    const match = mappingEntryOf(packages)(specifier);
     return match && { key: match.key, path: match.path, packageName: match.packageName };
   };
 
@@ -112,7 +112,7 @@ describe('mappingTable', () => {
 
 describe('groupMappingPackages', () => {
   const group = (mappings: Record<string, string>, packages: Packages) =>
-    groupMappingPackages(mappings, mappingLookup(packages));
+    groupMappingPackages(mappings, mappingEntryOf(packages));
 
   it('gives an entry of a literal key that package, with its config', () => {
     const packages = {

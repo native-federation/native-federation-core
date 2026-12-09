@@ -10,9 +10,9 @@ import type {
   MappingPackageConfig,
   SharedMappingsConfig,
 } from '../domain/config/federation-config.contract.js';
-import { isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
+import { isModuleFile, isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
 import { mappingCollector } from './mapping-utils.js';
-import { isExcluded, type MappingLookup, mappingLookup } from './select-mappings.js';
+import { isExcluded, type MappingLookup, mappingEntryOf } from './select-mappings.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
@@ -35,7 +35,7 @@ type UsedDependenciesConfig = {
   name?: string;
   exposes?: Record<string, ExposeEntry>;
   sharedMappings: ImportToPath;
-  mappingPackages?: SharedMappingsConfig['packages'];
+  mappingPackages: SharedMappingsConfig['packages'];
   shared?: NormalizedSharedDependenciesConfig;
   platform?: 'browser' | 'node';
 };
@@ -57,13 +57,9 @@ export function getUsedDependenciesFactoryCore(
       ...resolveEntryPoints(deps.io, workspaceRoot, entryPoints),
     ];
 
-    const navigator = resolvingMappings(
-      deps.navigator,
-      mappingLookup(config.mappingPackages ?? {}),
-      deps.io,
-      workspaceRoot
-    );
-    const workspace = walkImports(deps.io, stopAtExternals(navigator, externals), entryFiles, {
+    const mapped = mappedFiles(mappingEntryOf(config.mappingPackages), deps.io, workspaceRoot);
+    const navigator = stopAtExternals(resolvingMappings(deps.navigator, mapped), externals);
+    const workspace = walkImports(deps.io, navigator, entryFiles, {
       aliases: deps.navigator.aliases(),
     });
 
@@ -82,7 +78,7 @@ export function getUsedDependenciesFactoryCore(
         externals
       ),
       importers,
-      ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings),
+      ...resolveUsedMappings(workspace, workspaceRoot, config.sharedMappings, mapped),
     };
   };
 }
@@ -105,27 +101,42 @@ function stopAtExternals(
   };
 }
 
+interface MappedFile {
+  file: string;
+  key: string;
+}
+
 // A mapped specifier resolves to its entry's path, so the walk reads what the bundles build. One
-// its package excludes, or whose path names nothing, is the navigator's, as TypeScript falls back
-// past a missing `paths` target. See docs/architecture/shared-mappings.md.
-function resolvingMappings(
-  navigator: ModuleNavigator,
+// its package excludes, or whose path names no module (a declaration included), is the
+// navigator's, as TypeScript falls back past a missing `paths` target. Memoised: the answer
+// depends on the specifier alone. See docs/architecture/shared-mappings.md.
+function mappedFiles(
   lookup: MappingLookup<MappingPackageConfig>,
   io: FileReaderPort,
   workspaceRoot: string
-): ModuleNavigator {
-  const mapped = (specifier: string): string | null => {
+): (specifier: string) => MappedFile | null {
+  const known = new Map<string, MappedFile | null>();
+  const resolve = (specifier: string): MappedFile | null => {
     const match = isBare(specifier) ? lookup(specifier) : undefined;
     if (!match || isExcluded(specifier, match.package)) return null;
-    return resolveModuleFile(io, path.resolve(workspaceRoot, match.path));
+    const file = resolveModuleFile(io, path.resolve(workspaceRoot, match.path));
+    return file && isModuleFile(file) ? { file, key: match.key } : null;
   };
+  return specifier => {
+    if (!known.has(specifier)) known.set(specifier, resolve(specifier));
+    return known.get(specifier)!;
+  };
+}
+
+function resolvingMappings(
+  navigator: ModuleNavigator,
+  mapped: (specifier: string) => MappedFile | null
+): ModuleNavigator {
   return {
     ...navigator,
-    resolve: (specifier, fromFile, scope) =>
-      mapped(specifier) ?? navigator.resolve(specifier, fromFile, scope),
     imports: (file, scope) =>
       navigator.imports(file, scope).map(edge => {
-        const target = mapped(edge.specifier);
+        const target = mapped(edge.specifier)?.file;
         return target ? { ...edge, file: target } : edge;
       }),
   };
@@ -301,16 +312,11 @@ function byPath(mappings: ImportToPath): PathToImport {
 function resolveUsedMappings(
   workspace: WalkedImports,
   workspaceRoot: string,
-  selected: ImportToPath
+  selected: ImportToPath,
+  mapped: (specifier: string) => MappedFile | null
 ): Pick<UsedDependencies, 'internal' | 'internalKeys' | 'mappingImports'> {
   const sharedMappings = byPath(selected);
   const usedMappings = mappingCollector(Object.keys(selected));
-  // The table's keys are the entries of every package, in order, so its lookup is the packages'.
-  const lookup = mappingLookup(
-    Object.fromEntries(
-      Object.entries(selected).map(([key, file]) => [key, { entries: { [key]: file } }])
-    )
-  );
   const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
   const caseOnlyMisses = new Set<string>();
   const specifiersInMappings = new Map<string, string>();
@@ -329,8 +335,11 @@ function resolveUsedMappings(
 
     for (const { specifier, file, kind } of edges) {
       if (!file || kind !== 'value') continue;
-      const own = isBare(specifier) ? ownKey(specifier, file, selected, lookup) : null;
-      const match = own ? { specifier, key: own } : matchMappingKey(file, sharedMappings);
+      // By the specifier it resolved through, else by path: of two keys on one file, path alone
+      // picks one.
+      const own = mapped(specifier);
+      const match =
+        own?.file === file ? { specifier, key: own.key } : matchMappingKey(file, sharedMappings);
       if (match) {
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
         // imported by specifier is another entry point that must be published (core#135).
@@ -347,19 +356,6 @@ function resolveUsedMappings(
     internalKeys: usedMappings.keys,
     mappingImports: specifiersInMappings,
   };
-}
-
-// The key an import by specifier resolved through, when it maps the imported file under that
-// specifier. Matching by path alone picks one of two keys on one file.
-function ownKey(
-  specifier: string,
-  file: string,
-  selected: ImportToPath,
-  lookup: MappingLookup<unknown>
-): string | null {
-  const key = lookup(specifier)?.key;
-  if (key === undefined) return null;
-  return matchMapping(file, { [selected[key]!]: key }) === specifier ? key : null;
 }
 
 /**

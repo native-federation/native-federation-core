@@ -705,6 +705,8 @@ describe('normalizeFederationOptionsCore', () => {
       const edges = Array.isArray(imported)
         ? Object.fromEntries(imported.map(key => [key, file(aliases[key]!)]))
         : Object.fromEntries(Object.entries(imported).map(([key, to]) => [key, file(to)]));
+      // The libraries exist: the walk resolves a mapped specifier on disk.
+      for (const to of Object.values(edges)) if (!io.exists(to)) io.setFile(to, '');
       const { navigator } = scanning(io, edges);
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const config = makeConfig({ sharedMappings: mappings(io), ...overrides });

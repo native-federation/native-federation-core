@@ -6,12 +6,11 @@ import { fromTsConfig, fromTsConfigCore, mappingsFromWorkspace } from './from-ts
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
-import { isExcluded, mappingLookup } from '../config/select-mappings.js';
+import { isExcluded, mappingEntryOf } from '../config/select-mappings.js';
 import type { SharedMappingsConfig } from '../domain/config/federation-config.contract.js';
 
 const WS = path.resolve('/ws');
 const TSCONFIG = path.join(WS, 'tsconfig.json');
-const D = { singleton: true, strictVersion: true };
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -39,7 +38,7 @@ const keysOf = async (promise: Promise<SharedMappingsConfig>) =>
 
 // Which package a specifier publishes under, by the same lookup normalize builds.
 const packageOf = async (promise: Promise<SharedMappingsConfig>, specifier: string) =>
-  mappingLookup((await promise).packages)(specifier)?.packageName;
+  mappingEntryOf((await promise).packages)(specifier)?.packageName;
 
 const UI = { '@org/ui': 'libs/ui/index.ts', '@org/ui/*': 'libs/ui/*/index.ts' };
 const DATA = { '@org/data/core': 'libs/data/core.ts', '@org/data/http': 'libs/data/http.ts' };
@@ -51,9 +50,9 @@ describe('fromTsConfig', () => {
 
       expect(await read(io)).toStrictEqual({
         packages: {
-          '@org/ui': { ...D, entries: { '@org/ui': 'libs/ui/index.ts' } },
-          '@org/ui/*': { ...D, entries: { '@org/ui/*': 'libs/ui/*/index.ts' } },
-          '@app/x': { ...D, entries: { '@app/x': 'apps/x.ts' } },
+          '@org/ui': { entries: { '@org/ui': 'libs/ui/index.ts' } },
+          '@org/ui/*': { entries: { '@org/ui/*': 'libs/ui/*/index.ts' } },
+          '@app/x': { entries: { '@app/x': 'apps/x.ts' } },
         },
       });
     });
@@ -67,7 +66,6 @@ describe('fromTsConfig', () => {
 
       expect(result.packages['@org/ui/*']).toStrictEqual({
         singleton: false,
-        strictVersion: true,
         secondaries: { glob: true },
         entries: { '@org/ui/*': 'libs/ui/*/index.ts' },
       });
@@ -141,10 +139,9 @@ describe('fromTsConfig', () => {
 
       expect(result).toStrictEqual({
         packages: {
-          '@app': { singleton: false, strictVersion: true, entries: { '@app': 'app.ts' } },
+          '@app': { singleton: false, entries: { '@app': 'app.ts' } },
           '@org/data': {
             singleton: false,
-            strictVersion: true,
             version: '3.0.0',
             entries: DATA,
           },
@@ -179,8 +176,8 @@ describe('fromTsConfig', () => {
       );
 
       expect(result.packages).toStrictEqual({
-        '@org/ui': { ...D, version: '1.0.0', entries: { '@org/ui/a': 'a.ts' } },
-        '@org/ui/forms': { ...D, entries: { '@org/ui/forms/b': 'b.ts' } },
+        '@org/ui': { version: '1.0.0', entries: { '@org/ui/a': 'a.ts' } },
+        '@org/ui/forms': { entries: { '@org/ui/forms/b': 'b.ts' } },
       });
     });
 
@@ -382,7 +379,7 @@ describe('fromTsConfig', () => {
           .skip(['@org/ui'])
           .patch(['@org/*'], { secondaries: { exclude: ['@org/ui', '@org/ui/*'] } })
       );
-      const match = mappingLookup(packages)('@org/ui')!;
+      const match = mappingEntryOf(packages)('@org/ui')!;
 
       expect(isExcluded('@org/ui', match.package)).toBe(true);
       expect(isExcluded('@org/ui/x', match.package)).toBe(true);
@@ -489,7 +486,7 @@ describe('fromTsConfig', () => {
       );
 
       expect(await fromTsConfig('tsconfig.json').get({ workspaceRoot: root })).toStrictEqual({
-        packages: { '@org/ui': { ...D, entries: { '@org/ui': 'libs/ui/index.ts' } } },
+        packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui/index.ts' } } },
       });
       expect(nodeIo.isFile(path.join(root, 'tsconfig.json'))).toBe(true);
     } finally {

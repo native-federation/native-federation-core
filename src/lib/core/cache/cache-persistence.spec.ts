@@ -22,7 +22,11 @@ import type { SharedEntry } from '../../domain/config/dependency-config.contract
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 import { sharedEntries } from '../../config/shared-entries.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import { groupMappingPackages, mappingLookup, mappingTable } from '../../config/select-mappings.js';
+import {
+  groupMappingPackages,
+  mappingEntryOf,
+  mappingTable,
+} from '../../config/select-mappings.js';
 import { versionMappingPackages } from '../../config/mapping-version.js';
 
 const ext = (version?: string) => ({ version }) as SharedEntry;
@@ -527,8 +531,9 @@ describe('a workspace at two roots', () => {
     const io = createMemoryIo();
     return versionMappingPackages(
       io,
-      groupMappingPackages(mappingTable(io, packages, root), mappingLookup(packages)),
-      root
+      groupMappingPackages(mappingTable(io, packages, root), mappingEntryOf(packages)),
+      root,
+      name => name
     );
   };
 

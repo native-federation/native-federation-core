@@ -20,7 +20,7 @@ import {
 
 type Packages = SharedMappingsConfig['packages'];
 
-export const MAPPING_DEFAULTS = { singleton: true, strictVersion: true } as const;
+const MAPPING_DEFAULTS = { singleton: true, strictVersion: true } as const;
 
 interface MappingMatch<P> {
   // The entry key that matched, `*` kept.
@@ -37,7 +37,7 @@ export type MappingLookup<P> = (specifier: string) => MappingMatch<P> | undefine
 
 // TypeScript's `paths` rule over the entries of every package, as one `paths` map split into
 // packages; see docs/architecture/mapping-packages.md.
-export function mappingLookup<P extends { entries: Record<string, string> }>(
+export function mappingEntryOf<P extends { entries: Record<string, string> }>(
   packages: Record<string, P>
 ): MappingLookup<P> {
   const entries = Object.entries(packages).flatMap(([packageKey, pkg]) =>

@@ -22,6 +22,14 @@ import { TWO_KEY_ORDERS } from './__test-helpers__/two-keys.js';
 import { mappingTable } from './select-mappings.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
 
+// The table normalize builds, with each key a package of its own.
+const mappingsOf = (table: Record<string, string>) => ({
+  sharedMappings: table,
+  mappingPackages: Object.fromEntries(
+    Object.entries(table).map(([key, file]) => [key, { entries: { [key]: file } }])
+  ),
+});
+
 // sheriff's ProjectData, as the 4.x rows canned it.
 type ProjectData = Record<string, SheriffFile>;
 
@@ -43,7 +51,12 @@ describe('getUsedDependenciesFactoryCore', () => {
   ): UsedDependenciesDeps {
     const io = createMemoryIo();
     io.setFile('/ws/package.json', JSON.stringify({ name: 'app' }));
-    for (const p of Object.keys(projectData)) io.setFile(path.resolve(root, p), '');
+    // The files the canned scan resolves to exist too, as a mapped specifier resolves on disk.
+    for (const [p, info] of Object.entries(projectData)) {
+      for (const file of [p, ...(info.imports ?? [])]) {
+        if (!io.exists(path.resolve(root, file))) io.setFile(path.resolve(root, file), '');
+      }
+    }
     for (const [p, content] of Object.entries(files)) io.setFile(p, content);
     return {
       io,
@@ -68,7 +81,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
     });
 
     expect(used.external).toContain('rxjs');
@@ -97,7 +110,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
     });
 
     expect(used.external).toContain('pkg-a');
@@ -126,7 +139,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
     });
 
     expect(Object.fromEntries(used.importers ?? [])).toEqual({
@@ -163,7 +176,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
       shared: clustered({
         'pkg-a': {
           platform: 'browser',
@@ -209,7 +222,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         []
       )({
         exposes: { './Comp': { file: 'src/comp.ts' } },
-        sharedMappings: {},
+        ...mappingsOf({}),
         shared: clustered({
           'pkg-a': {
             platform: 'browser',
@@ -254,7 +267,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
       shared: {
         'vendor-ui': {
           singleton: true,
@@ -289,7 +302,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
       shared: clustered({ rxjs: { platform: 'browser' } }),
     });
 
@@ -321,7 +334,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         [external]
       )({
         exposes: { './Comp': { file: 'src/comp.ts' } },
-        sharedMappings: {},
+        ...mappingsOf({}),
       });
 
       expect([...used.external]).toEqual(['pkg-a', ...reached]);
@@ -354,7 +367,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         '/ws',
         ['src/main.ts'],
         externals
-      )({ sharedMappings: { '@org/auth': '/ws/libs/auth/index.ts' } });
+      )({ ...mappingsOf({ '@org/auth': '/ws/libs/auth/index.ts' }) });
 
       expect([...used.external]).toEqual(external);
       expect(used.internal).toEqual(internal);
@@ -387,7 +400,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         '/ws',
         ['src/main.ts'],
         externals
-      )({ sharedMappings: { '@org/auth': '/ws/libs/auth/index.ts' } });
+      )({ ...mappingsOf({ '@org/auth': '/ws/libs/auth/index.ts' }) });
 
       expect([...used.external]).toEqual(external);
       expect(used.internal).toEqual(internal);
@@ -436,7 +449,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
       shared: clustered(shared),
       ...(platform && { platform }),
     });
@@ -474,7 +487,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
       shared: clustered({
         srv: { platform: 'node', packageJson: '/ws/node_modules/srv/package.json' },
       }),
@@ -510,7 +523,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
       shared: clustered({
         pkg: { platform: 'node', packageJson: '/ws/node_modules/pkg/package.json' },
       }),
@@ -544,7 +557,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
       shared: {},
     });
 
@@ -600,7 +613,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         ['src/main.ts'],
         []
       )({
-        sharedMappings: {},
+        ...mappingsOf({}),
         shared: clustered(
           Object.fromEntries(
             shared.map(name => [
@@ -764,7 +777,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: { '@org/ui/*': '/ws/libs/ui/*' },
+      ...mappingsOf({ '@org/ui/*': '/ws/libs/ui/*' }),
     });
 
     expect(used.internal).toEqual({ '@org/ui/button': '/ws/libs/ui/button.ts' });
@@ -790,7 +803,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       ['src/main.ts'],
       []
     )({
-      sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' },
+      ...mappingsOf({ '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' }),
     });
 
     expect(used.internal).toEqual(expected);
@@ -815,13 +828,13 @@ describe('getUsedDependenciesFactoryCore', () => {
       ['src/main.ts'],
       []
     )({
-      sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' },
+      ...mappingsOf({ '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' }),
     });
     expect(used.internal).toEqual({ '@legacy/ui': '/ws/libs/ui/index.ts' });
   });
 
-  // The import names '@org/ui', but resolved elsewhere: the file it reached is what is used.
-  it('does not mark a key by name when its import resolved to another key', () => {
+  // The import names '@org/ui', whose file is missing, so the navigator's file is what is used.
+  it('does not mark a key by name when its path names nothing and the import resolved elsewhere', () => {
     const deps = mainImporting({ 'libs/legacy/index.ts': ['@org/ui'] });
     const used = getUsedDependenciesFactoryCore(
       deps,
@@ -829,17 +842,17 @@ describe('getUsedDependenciesFactoryCore', () => {
       ['src/main.ts'],
       []
     )({
-      sharedMappings: {
+      ...mappingsOf({
         '@org/ui': '/ws/libs/ui/index.ts',
         '@legacy/ui': '/ws/libs/legacy/index.ts',
-      },
+      }),
     });
     expect(used.internal).toEqual({ '@legacy/ui': '/ws/libs/legacy/index.ts' });
   });
 
-  // The winning key is remembered per specifier, the file check is not: an edge whose file the key
-  // does not map leaves a later edge of the same specifier free to mark it.
-  it('marks a key by name after an import of the same name resolved elsewhere', () => {
+  // The object wins over the navigator: both edges named '@org/ui' resolve to its file, so the
+  // file the navigator gave the first is not reached.
+  it('resolves every import of a mapped name from the object, whatever the navigator says', () => {
     const deps = mainImporting({
       'libs/legacy/index.ts': ['@org/ui'],
       'libs/ui/index.ts': ['@org/ui'],
@@ -850,15 +863,12 @@ describe('getUsedDependenciesFactoryCore', () => {
       ['src/main.ts'],
       []
     )({
-      sharedMappings: {
+      ...mappingsOf({
         '@org/ui': '/ws/libs/ui/index.ts',
         '@legacy/ui': '/ws/libs/legacy/index.ts',
-      },
+      }),
     });
-    expect(used.internal).toEqual({
-      '@org/ui': '/ws/libs/ui/index.ts',
-      '@legacy/ui': '/ws/libs/legacy/index.ts',
-    });
+    expect(used.internal).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
   });
 
   // D40: the import by specifier resolves through the key TypeScript picks; a relative import of
@@ -889,8 +899,10 @@ describe('getUsedDependenciesFactoryCore', () => {
           ['src/main.ts'],
           []
         )({
-          sharedMappings: Object.fromEntries(
-            Object.entries(keys).map(([key, target]) => [key, path.join('/ws', target)])
+          ...mappingsOf(
+            Object.fromEntries(
+              Object.entries(keys).map(([key, target]) => [key, path.join('/ws', target)])
+            )
           ),
         });
 
@@ -941,7 +953,12 @@ describe('getUsedDependenciesFactoryCore', () => {
     }
 
     const run = (deps: UsedDependenciesDeps) =>
-      getUsedDependenciesFactoryCore(deps, '/ws', ['src/main.ts'], [])({ sharedMappings });
+      getUsedDependenciesFactoryCore(
+        deps,
+        '/ws',
+        ['src/main.ts'],
+        []
+      )({ ...mappingsOf(sharedMappings) });
 
     it('keeps a mapping that only another mapping imports by specifier', () => {
       const used = run(
@@ -1099,7 +1116,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         ['src/main.ts'],
         []
       )({
-        sharedMappings: { '@org/feature': '/ws/libs/feature', '@org/ui': '/ws/libs/ui' },
+        ...mappingsOf({ '@org/feature': '/ws/libs/feature', '@org/ui': '/ws/libs/ui' }),
       });
 
       expect(used.internal).toEqual({
@@ -1143,7 +1160,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         []
       )({
         exposes: { './Comp': { file: 'src/comp.ts' } },
-        sharedMappings,
+        ...mappingsOf(sharedMappings),
       });
     }
 
@@ -1200,7 +1217,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       ['src/main.ts'],
       []
     )({
-      sharedMappings: {},
+      ...mappingsOf({}),
     });
 
     expect(used.external).toContain('rxjs');
@@ -1219,7 +1236,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
     });
 
     expect(imports).toHaveBeenCalledWith(path.join('/ws', 'src', 'comp.ts'), expect.anything());
@@ -1238,7 +1255,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: '/ws/src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
     });
 
     expect(imports).toHaveBeenCalledWith(path.join('/ws', 'src', 'comp.ts'), expect.anything());
@@ -1264,7 +1281,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file } },
-      sharedMappings: {},
+      ...mappingsOf({}),
     });
 
     expect(imports).toHaveBeenCalledWith(path.join('/ws', expected), expect.anything());
@@ -1281,7 +1298,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         []
       )({
         exposes: { './Comp': { file: 'src/missing' } },
-        sharedMappings: {},
+        ...mappingsOf({}),
       })
     ).toThrow(/Entry point 'src\/missing' \(exposes\) does not exist/);
   });
@@ -1289,7 +1306,7 @@ describe('getUsedDependenciesFactoryCore', () => {
   it('throws when neither exposes nor adapter entry points are available', () => {
     const deps = makeDeps({} as ProjectData);
     expect(() =>
-      getUsedDependenciesFactoryCore(deps, '/ws', [], [])({ sharedMappings: {} })
+      getUsedDependenciesFactoryCore(deps, '/ws', [], [])({ ...mappingsOf({}) })
     ).toThrow(/expose a module in the federation config, or pass the adapter option `entryPoints`/);
   });
 
@@ -1306,7 +1323,7 @@ describe('getUsedDependenciesFactoryCore', () => {
       []
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
-      sharedMappings: {},
+      ...mappingsOf({}),
     });
 
     expect([...used.external]).toEqual(['a', 'b']);
@@ -1326,7 +1343,7 @@ describe('getUsedDependenciesFactoryCore', () => {
         []
       )({
         exposes: { './Comp': { file: 'src/comp.ts' } },
-        sharedMappings: {},
+        ...mappingsOf({}),
       })
     ).toThrow("Entry point 'src/main.ts' (adapter option `entryPoints`) does not exist");
   });

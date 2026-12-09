@@ -1,4 +1,5 @@
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
+import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { toPosix } from '../utils/path-patterns.js';
 import { inferPackageFromSecondary, subpathOf } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
@@ -83,4 +84,21 @@ export function workspaceRootOf(
     `${helper}(...).get() takes { workspaceRoot }. In a federation config, leave .get() out; core ` +
       'calls it.'
   );
+}
+
+// What normalize reads: a builder's get() result, else the field as written. Anything with a `get`
+// function is taken for a builder, a Map too; the shape check sees the rest.
+export async function readBuilder<T>(
+  field: T | ConfigBuilder<T> | undefined,
+  context: { workspaceRoot: string },
+  name: string,
+  takes: string
+): Promise<T | undefined> {
+  const builder = field as Partial<ConfigBuilder<T>> | undefined;
+  if (typeof builder?.get !== 'function') return field as T | undefined;
+  const value = await builder.get(context);
+  if (value === undefined || value === null) {
+    throw new Error(`'${name}' has a get() that resolved to ${value}; '${name}' takes ${takes}.`);
+  }
+  return value;
 }

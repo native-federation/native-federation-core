@@ -8,7 +8,6 @@ import { logger } from '../utils/logger.js';
 import { quotedList } from '../utils/format-list.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { removedInV5 } from '../config/migration-guide.js';
-import { MAPPING_DEFAULTS } from '../config/select-mappings.js';
 import {
   assertSkipNames,
   definedFields,
@@ -48,7 +47,7 @@ export function fromTsConfigCore(
     );
   }
   assertNoEntries(base, 'The fromTsConfig() cfg');
-  return chain({ io, from, base: { ...MAPPING_DEFAULTS, ...definedFields(base) } }, []);
+  return chain({ io, from, base: definedFields(base) }, []);
 }
 
 // Every call returns a new builder, so two chains from one base never see each other's calls.

@@ -5,7 +5,7 @@ import type {
 } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import { groupMappingPackages, mappingLookup } from '../select-mappings.js';
+import { groupMappingPackages, mappingEntryOf } from '../select-mappings.js';
 import { versionMappingPackages } from '../mapping-version.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { matchesName } from '../../utils/path-patterns.js';
@@ -52,8 +52,9 @@ export function mappingPackages(
   };
   return versionMappingPackages(
     io,
-    groupMappingPackages(mappings, mappingLookup(declared)),
-    workspaceRoot
+    groupMappingPackages(mappings, mappingEntryOf(declared)),
+    workspaceRoot,
+    name => name
   );
 }
 

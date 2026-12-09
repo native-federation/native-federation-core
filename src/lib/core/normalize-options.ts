@@ -22,7 +22,7 @@ import {
   assertOneSpecifierPerFile,
   groupMappingPackages,
   isExcluded,
-  mappingLookup,
+  mappingEntryOf,
   mappingTable,
 } from '../config/select-mappings.js';
 import { readMappings, resolveMappingsConfig } from '../config/resolve-mappings.js';
@@ -331,7 +331,7 @@ function finishMappings(
   workspaceRoot: string
 ): NormalizedFederationConfig {
   const { mappingPackages, ...unresolved } = config;
-  const lookup = mappingLookup(mappingPackages);
+  const lookup = mappingEntryOf(mappingPackages);
   // Until each package lists what it publishes, `exclude` is read here.
   const published = Object.fromEntries(
     Object.entries(config.sharedMappings).filter(

@@ -18,7 +18,7 @@ export function versionMappingPackages(
   packages: Record<string, UnversionedMappingPackage>,
   workspaceRoot: string,
   // The name a `.patch` takes, which for a match of a `*` key is that key.
-  patchName: (name: string) => string = name => name
+  patchName: (name: string) => string
 ): NormalizedSharedMappingsConfig {
   const versioned: NormalizedSharedMappingsConfig = {};
   const versionless: Array<[name: string, folder: string]> = [];

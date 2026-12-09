@@ -4,6 +4,7 @@ import type {
 } from '../domain/config/federation-config.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { removedInV5 } from './migration-guide.js';
+import { readBuilder } from './select-packages.js';
 import { assertNoIncludeSecondaries, kindOf } from './resolve-shared.js';
 import { isPlainObject, normalizeSecondaries } from './package-secondaries.js';
 import { quotedList } from '../utils/format-list.js';
@@ -12,22 +13,16 @@ import { logger } from '../utils/logger.js';
 type Packages = SharedMappingsConfig['packages'];
 type Declared = SharedMappingsConfig | ConfigBuilder<SharedMappingsConfig> | undefined;
 
-// What normalize reads: a builder's get() result, else `sharedMappings` as written.
-export async function readMappings(
+export const readMappings = (
   sharedMappings: Declared,
   context: { workspaceRoot: string }
-): Promise<SharedMappingsConfig | undefined> {
-  const builder = sharedMappings as Partial<ConfigBuilder<SharedMappingsConfig>> | undefined;
-  if (typeof builder?.get !== 'function') return sharedMappings as SharedMappingsConfig | undefined;
-  const value = await builder.get(context);
-  if (value === undefined || value === null) {
-    throw new Error(
-      `'sharedMappings' has a get() that resolved to ${value}; 'sharedMappings' takes { packages } ` +
-        "or a builder such as fromTsConfig('tsconfig.json')."
-    );
-  }
-  return value;
-}
+): Promise<SharedMappingsConfig | undefined> =>
+  readBuilder(
+    sharedMappings,
+    context,
+    'sharedMappings',
+    "{ packages } or a builder such as fromTsConfig('tsconfig.json')"
+  );
 
 // One path for the helper's output and a hand-written object; nothing here reads a tsconfig.
 export function resolveMappingsConfig(sharedMappings: SharedMappingsConfig | undefined): Packages {
