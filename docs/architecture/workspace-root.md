@@ -6,8 +6,7 @@
 
 - What a build writes and reads is resolved against `workspaceRoot`: the output path (which may
   also be absolute), exposed entry points, the `package.json` files `shared` reads, the tsconfig
-  `fromTsConfig` reads, the `entries` paths of `sharedMappings`, and the scan for unused
-  dependencies.
+  `fromTsConfig` reads, the `entries` paths of `sharedMappings`, and the walk.
 - Core reads nothing while a config evaluates: `fromPackageJson(from)` and `fromTsConfig(from)`
   keep their file names, and normalize calls each builder's `get({ workspaceRoot })` when the
   build starts, with the root in its on-disk spelling. `get()` resolves each file against that

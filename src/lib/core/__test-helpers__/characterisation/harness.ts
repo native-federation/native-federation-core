@@ -13,7 +13,6 @@ import { getBareImports } from '../../build/get-bare-imports.js';
 import { planSharedBundles } from '../../build/shared-bundle-plan.js';
 import { planMappingBundles } from '../../build/mapping-bundle-plan.js';
 import { buildResult, sharedPackageInfos } from '../../build/shared-record.js';
-import { sharedBundleExternals } from '../../build/default-external-list.js';
 import { mappingRecord } from '../../build/mapping-record.js';
 import { createMemoryIo } from '../../../utils/io/__test-helpers__/memory-io.js';
 import { typescriptFactories } from '../../../typescript/__test-helpers__/typescript-providers.js';
@@ -170,11 +169,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
     projection.bundles[plan.bundleName] = {
       platform: plan.platform,
       chunks: plan.chunks,
-      externals: sharedBundleExternals(
-        plan.platform,
-        config.features.ignoreUnusedDeps,
-        plan.bareImports
-      ).sort(),
+      externals: [...plan.bareImports].sort(),
     };
   }
 

@@ -1,15 +1,16 @@
-// The unused-dependency scan on a real disk through the ./typescript navigator. Every other spec
+// The walk on a real disk through the ./typescript navigator. Every other spec
 // feeds a canned scan, so these rows are the only ones that pin what the walk reports and how core
 // reads it.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { getUsedDependenciesFactoryCore } from './get-used-dependencies.js';
-import { createTypescriptNavigator } from '../typescript/navigator.js';
-import { nodeIo } from '../utils/io/node-io-adapter.js';
-import { sharedPackageJsonRepository } from '../utils/package/package-info.js';
-import { writeSheriffWorkspace } from './__test-helpers__/sheriff-workspace.js';
+import { walk } from './walk.js';
+import { mappingEntryOf } from '../select-mappings.js';
+import { createTypescriptNavigator } from '../../typescript/navigator.js';
+import { nodeIo } from '../../utils/io/node-io-adapter.js';
+import { sharedPackageJsonRepository } from '../../utils/package/package-info.js';
+import { writeSheriffWorkspace } from '../__test-helpers__/sheriff-workspace.js';
 
 describe('workspace scan on a real disk', () => {
   let root: string;
@@ -28,7 +29,7 @@ describe('workspace scan on a real disk', () => {
   afterAll(() => dispose());
 
   const scan = (...entries: string[]) =>
-    getUsedDependenciesFactoryCore(
+    walk(
       {
         io: nodeIo,
         repo: sharedPackageJsonRepository,
@@ -38,19 +39,24 @@ describe('workspace scan on a real disk', () => {
           tsConfig: null,
         }),
       },
-      root,
-      entries,
-      []
-    )({
-      sharedMappings,
-      mappingPackages: Object.fromEntries(
-        Object.entries(sharedMappings).map(([key, file]) => [key, { entries: { [key]: file } }])
-      ),
-    });
+      {
+        workspaceRoot: root,
+        entryPoints: entries,
+        externals: [],
+        sharedMappings,
+        lookup: mappingEntryOf(
+          Object.fromEntries(
+            Object.entries(sharedMappings).map(([key, file]) => [key, { entries: { [key]: file } }])
+          )
+        ),
+        shared: {},
+      },
+      () => ({})
+    );
 
   // Installed (pkg-a) and missing (missing-pkg) packages both count.
   it('D32: collects packages from static and dynamic imports, and from require()', () => {
-    expect([...scan('src/main.ts').external]).toEqual([
+    expect([...scan('src/main.ts').reached]).toEqual([
       'pkg-a',
       'missing-pkg',
       'cjs-pkg',
@@ -61,7 +67,7 @@ describe('workspace scan on a real disk', () => {
 
   // `@org/kit` is reached by `import type` alone, and `@org/kit/sub` only from its files.
   it('D39: keeps a mapping reached by an alias, not one reached only by a type-only alias', () => {
-    expect(scan('src/main.ts').internal).toEqual({
+    expect(scan('src/main.ts').mappings).toEqual({
       '@org/ui': path.join(root, 'libs/ui/index.ts'),
     });
   });
@@ -71,7 +77,7 @@ describe('workspace scan on a real disk', () => {
   it('marks a mapping another mapping imports by its specifier', () => {
     const used = scan('src/main.ts', 'libs/kit/index.ts');
 
-    expect(used.internal).toEqual({
+    expect(used.mappings).toEqual({
       '@org/ui': path.join(root, 'libs/ui/index.ts'),
       '@org/kit/sub': path.join(root, 'libs/kit/sub/index.ts'),
     });
@@ -88,7 +94,7 @@ describe('workspace scan on a real disk', () => {
       ['@org/kit/theme.json', 'libs/ui/index.ts'],
       ['pkg-a/config.json', 'libs/ui/index.ts'],
     ]);
-    expect([...used.external].filter(s => /\.(json|css)$/.test(s))).toEqual([]);
+    expect([...used.reached].filter(s => /\.(json|css)$/.test(s))).toEqual([]);
   });
 
   // The per-entry results are merged in entry order; a file both entries reach keeps the place
@@ -97,7 +103,7 @@ describe('workspace scan on a real disk', () => {
     const both = scan('src/main.ts', 'src/other.ts');
     const otherFirst = scan('src/other.ts', 'src/main.ts');
 
-    expect([...both.external]).toEqual([
+    expect([...both.reached]).toEqual([
       'pkg-a',
       'missing-pkg',
       'cjs-pkg',
@@ -105,7 +111,7 @@ describe('workspace scan on a real disk', () => {
       'lazy-pkg',
       'other-pkg',
     ]);
-    expect([...otherFirst.external]).toEqual([
+    expect([...otherFirst.reached]).toEqual([
       'other-pkg',
       'shared-pkg',
       'pkg-a',

@@ -8,6 +8,17 @@
   a map of specifier (or a pattern with one `*`) to a path relative to the workspace root with the
   same `*`. A package is what its `entries` list: membership is explicit, the counterpart of
   `exports` for an npm package. `secondaries` (full names) says which of them it publishes.
+- A package publishes by the rule of a shared package: a reached entry is published, `exclude`
+  always wins, an `include` is published unreached, and `prune: false` publishes every listed entry
+  once one is reached. It lists its literal entry keys and, with `glob: true`, the matches of its
+  `*` entries on disk, each named by the one lookup and read by the walk's rule: the module its path
+  names (a file, the file without its extension, or a folder's index). An entry that names no
+  module, a missing path or a declaration, is left out. An exact `include` is a forced resolve: the
+  lookup must give it an entry of its own package that names a module, else "Could not resolve
+  '<name>' in mapping package '<package>'."; a `glob` over a `*` entry that lists no entry point (no
+  file, or only non-barrel files) throws, naming the index file or dropping `glob` as the way out.
+  An `include` with a `*` lists nothing; it only matches what is listed or reached. An `include` an
+  `exclude` matches is not resolved.
 - A literal packages key is one package, with one config and one version, whatever its entries
   are named. A `*` packages key is exhaustive: every specifier one of its entries yields is a
   package of its own, with the key's config.
@@ -33,7 +44,8 @@
   tsconfig; `.skip` of such a name is silent. `.package` refuses a name that is no package name
   (`@org`, a `*`).
 - Normalize checks the object, written by hand or by the helper, the same way and never against a
-  tsconfig: `entries` required and non-empty, at most one `*` per key and per path, one entry key
+  tsconfig: `entries` required and non-empty, at most one `*` per key and per path, a `*` key's
+  path with a `*` (else every name it matches would load one file), one entry key
   in one package only, no field a mapping cannot take (`platform`, `packageJson`, `pool`,
   `entryPoint`, `packageInfo`, `includeSecondaries`), `build` only `'separate'` or `'package'`.
 - Every mapping package publishes under its own name, npm-style or not; a name fails the build
@@ -69,11 +81,20 @@
   produce, so normalize has one path and no call history to replay.
 - Names as package keys make `fromTsConfig` read like `fromPackageJson`; a name inside a package
   would configure part of a unit that is published whole.
+- `secondaries` means on a mapping package what it means on a shared one, so one rule decides
+  both. Only `glob` reads the disk, so a build without it never globs a source tree; an exact
+  `include` names its file through the lookup instead. Published entries seed the walk, since one
+  that imports another mapping by name needs that mapping published too (core#135).
 - A record without a version cannot be negotiated by the runtime. Resolving it in normalize gives
   every entry of a package the same one and fails before anything is built.
 
 ## Rejected
 
+- `includeSecondaries: { keepAll, resolveGlob }` (4.x) and its interim reading on `secondaries`
+  (any `include` kept every entry of its package): a keep flag on the package instead of a name in
+  the list, and a `*` entry kept without `glob` warned and was pruned.
+- Reading a `*` key's folder whenever its bare name is included: a second listing trigger beside
+  `glob`.
 - `mappingsFromWorkspace()` and the 4.x array (`'@org/*'`, `[patterns, cfg]`, `{ package }`):
   patterns selected tsconfig keys, the first matching pattern's config won, and a declared
   `.package()` prefix was the package whatever the call order. It throws, naming `fromTsConfig`.
@@ -109,8 +130,10 @@
 - A catch-all `'*'` paths key yields every name, so beside it every name is inside package `'*'`
   and `.skip` of an unknown name throws. Write `.skip(['*'])` first when the catch-all is not a
   library to share.
-- Until each package lists what it publishes, any `include` keeps every entry of its package
-  unreached, and `glob` expands its `*` entries.
+- `prune` on a `*` package is inert: each match is a package of its own, reached only by itself.
+  `glob` on a package with no `*` entry lists nothing.
+- A literal `include` belongs on the package that yields it: on the base it is copied onto every
+  package and throws in each one that cannot yield it. Write it in `.patch(['<package>'], ...)`.
 - Objects belong in one module that every remote's config imports. Remotes that group the same
   library differently publish it differently, and core cannot detect that.
 - The version is read once per normalize, so in watch mode a library `package.json` version edit
@@ -121,7 +144,8 @@ Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/config/mapping-version.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/mapping-bundle-plan.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
-`src/lib/core/characterisation.spec.ts` (D14, D34, D44, D45)
+`src/lib/config/expand-mappings.spec.ts`, `src/lib/config/discovery/published-mappings.spec.ts`,
+`src/lib/core/characterisation.spec.ts` (D14, D34, D35, D44, D45, D59)
 Issues: core#198, core#213, core#214, core#215
 History: core#206 per-mapping package field (closed) → core#208 `build: 'paths'` (4.9.0-next.1 only)
 → core#214 `.package(prefix, cfg)` → core#215 identity only, no own bundle → 5.0 only a
@@ -130,6 +154,12 @@ declaration groups mappings; a declared package publishes one version instead of
 mapping package has a version, resolved in normalize; `features.mappingVersion` throws → 5.0
 `sharedMappings: { packages }` with explicit `entries`, built by `fromTsConfig`; names are package
 keys; `.package()` in call order from the base, and it may set `build`; `mappingsFromWorkspace`
-throws
+throws → 5.0 a package publishes what its `secondaries` list, by the shared rule; `glob` lists
+its `*` entries' matches and an exact `include` resolves through its own entry (D35). A `*` key
+whose path has no `*` published the literal key → 5.0 it throws (D59). A literal entry was listed
+as written, a folder or a missing path → 5.0 by the module it names, as the walk reads it. With
+`features.ignoreUnusedDeps: false` every listed entry was published unwalked and a `*` entry
+without `glob` published nothing → 5.0 the walk always decides what a mapping package publishes;
+`features.ignoreUnusedDeps` throws
 Related: [Shared packages](shared-packages.md), [Shared mappings](shared-mappings.md),
 [Chunks](chunks.md)

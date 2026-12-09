@@ -141,7 +141,6 @@ function makeConfig() {
     externals: [],
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
-      ignoreUnusedDeps: false,
       integrityHashes: false,
       // Fails the build on any bare import remoteEntry.json does not declare.
       strictImports: true,

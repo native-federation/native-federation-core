@@ -684,9 +684,7 @@ describe('characterisation: config forms', () => {
   intended('D54', 'a hand-written key that is not installed throws', async () => {
     const outcome = await characterise({
       files: { ...app({ ghost: '^1.0.0' }) },
-      config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } }), {
-        features: { ignoreUnusedDeps: false },
-      }),
+      config: exposing(() => ({ packages: { ghost: { ...AUTO, requiredVersion: '^1.0.0' } } })),
       scan: mainImports(),
     });
 
@@ -784,7 +782,8 @@ describe('characterisation: config forms', () => {
     expect(projection.warnings).toEqual([]);
   });
 
-  // One library per paths key, each at libs/<last segment>/index.ts; nothing is pruned.
+  // One library per paths key, each at libs/<last segment>/index.ts; src/main.ts imports each by
+  // its key, so nothing is pruned.
   const libFile = (name: string) => `libs/${name.slice(name.lastIndexOf('/') + 1)}/index.ts`;
   const mappedLibraries = (
     names: string[],
@@ -805,8 +804,13 @@ describe('characterisation: config forms', () => {
     },
     config: exposing(
       () => undefined,
-      h => ({ sharedMappings: sharedMappings(h), features: { ignoreUnusedDeps: false } })
+      h => ({ sharedMappings: sharedMappings(h) })
     ),
+    scan: {
+      'src/main.ts': {
+        'src/main.ts': { files: Object.fromEntries(names.map(n => [libFile(n), n])) },
+      },
+    },
   });
 
   // 4.x published version: '' and requiredVersion: ''.
@@ -856,7 +860,7 @@ describe('characterisation: config forms', () => {
     const config = row.config;
     row.config = h => ({
       ...config(h),
-      features: { ignoreUnusedDeps: false, strictImports: false },
+      features: { strictImports: false },
     });
 
     expect(await characterise(row)).toMatchObject({
@@ -879,6 +883,25 @@ describe('characterisation: config forms', () => {
 
     expect(mappings['@org/ui/a']?.bundle).toBe('mapping-org_ui_a');
     expect(mappings['@org/ui/b']?.bundle).toBe('mapping-org_ui_b');
+  });
+
+  // The warning reads what is published, not what is reached: @org/ui is only included.
+  it('warns on a subpath of a mapping published unreached', async () => {
+    const row = mappedLibraries(['@org/ui', '@org/feature'], h =>
+      h.fromTsConfig('tsconfig.json').patch(['@org/ui'], { secondaries: { include: ['@org/ui'] } })
+    );
+    row.scan = {
+      'src/main.ts': {
+        'src/main.ts': { files: { 'libs/feature/index.ts': '@org/feature' } },
+        'libs/feature/index.ts': { packages: ['@org/ui/button.js'] },
+      },
+    };
+
+    expect(projected(await characterise(row)).warnings).toContain(
+      "'libs/feature/index.ts' imports '@org/ui/button.js', a subpath of the shared mapping " +
+        "'@org/ui'. The bundler keeps it external, but the import map cannot resolve it. Import a " +
+        'mapping by its exact name instead.'
+    );
   });
 
   // 4.x dropped it without a word.
@@ -917,9 +940,12 @@ describe('characterisation: config forms', () => {
         },
         config: exposing(
           () => undefined,
+          // Each is published unreached.
           h => ({
-            sharedMappings: h.fromTsConfig('tsconfig.json'),
-            features: { ignoreUnusedDeps: false },
+            sharedMappings: h
+              .fromTsConfig('tsconfig.json')
+              .patch(['@org/ui'], { secondaries: { include: ['@org/ui'] } })
+              .patch(['@legacy/ui'], { secondaries: { include: ['@legacy/ui'] } }),
           })
         ),
       })
@@ -929,15 +955,13 @@ describe('characterisation: config forms', () => {
   });
 
   // TypeScript resolves '@org/ui/button' to the same file in either key order (shared-mappings.md).
+  // Both are published unreached, so the listing picks the file.
   const twoKeyRows = [
     {
       title: 'an exact key beats a wildcard expanding to its name',
       paths: { '@org/ui/button': ['libs/other/button.ts'], '@org/ui/*': ['libs/ui/src/*'] },
       files: ['libs/other/button.ts', 'libs/ui/src/button.ts'],
       resolves: 'libs/other/button.ts',
-      // The expansion path: nothing is pruned.
-      config: { features: { ignoreUnusedDeps: false } },
-      keep: false,
     },
     {
       title: 'the longer wildcard prefix beats the shorter',
@@ -946,12 +970,9 @@ describe('characterisation: config forms', () => {
       paths: { '@org/ui/*': ['libs/ui/src/*'], '@org/*': ['libs/*/index.ts'] },
       files: ['libs/ui/src/button.ts', 'libs/ui/button/index.ts'],
       resolves: 'libs/ui/src/button.ts',
-      // The pruning path: kept without being reached.
-      config: {},
-      keep: true,
     },
   ];
-  for (const { title, paths, files, resolves, config, keep } of twoKeyRows) {
+  for (const { title, paths, files, resolves } of twoKeyRows) {
     for (const order of ['as listed', 'reversed']) {
       intended('D40', `${title}, keys ${order}`, async () => {
         const keys =
@@ -965,10 +986,12 @@ describe('characterisation: config forms', () => {
             config: exposing(
               () => undefined,
               h => ({
-                ...config,
-                sharedMappings: h.fromTsConfig('tsconfig.json').patch(Object.keys(keys), {
-                  secondaries: { glob: true, ...(keep && { include: Object.keys(keys) }) },
-                }),
+                // Each key includes itself: a literal include resolves only in its own package.
+                sharedMappings: Object.keys(keys).reduce(
+                  (builder, key) =>
+                    builder.patch([key], { secondaries: { glob: true, include: [key] } }),
+                  h.fromTsConfig('tsconfig.json')
+                ),
               })
             ),
           })
@@ -1720,6 +1743,973 @@ describe('characterisation: mapping selection', () => {
         "fromTsConfig('tsconfig.json').package() names '@org/nope', which no paths key in " +
         "<ws>/tsconfig.json yields. Fix the name, or add a paths key for it; a name covers the keys under it at '/', and a '*' in it is literal.",
     });
+  });
+});
+
+describe('characterisation: mapping publishing', () => {
+  // `paths`: key -> its one target; `files`: workspace files, each an empty module; `scan`: file ->
+  // what it imports, so the canned walk reaches each file named under 'src/main.ts'.
+  const publishing = (
+    paths: Record<string, string>,
+    files: string[],
+    sharedMappings: (h: ConfigHelpers) => FederationConfig['sharedMappings'],
+    {
+      scan = {},
+      shared,
+      exposes = true,
+      extra = {},
+    }: {
+      scan?: Record<string, { files?: Record<string, string>; packages?: string[] }>;
+      shared?: (h: ConfigHelpers) => FederationConfig['shared'];
+      exposes?: boolean;
+      extra?: Files;
+    } = {}
+  ): Row => ({
+    files: {
+      ...app(
+        { a: '^1.0.0' },
+        {
+          'tsconfig.json': JSON.stringify({
+            compilerOptions: {
+              paths: Object.fromEntries(Object.entries(paths).map(([k, t]) => [k, [t]])),
+            },
+          }),
+        }
+      ),
+      ...installed('a', '1.0.0'),
+      ...Object.fromEntries(files.map(file => [file, 'export {};'])),
+      ...extra,
+    },
+    config: h => ({
+      name: 'shell',
+      ...(exposes && { exposes: { './Main': './src/main.ts' } }),
+      shared: shared?.(h),
+      sharedMappings: sharedMappings(h),
+    }),
+    scan: { 'src/main.ts': { 'src/main.ts': {}, ...scan } },
+  });
+  const keysOf = (outcome: Outcome) => Object.keys(projected(outcome).mappings).sort();
+  const packagesOf = (outcome: Outcome) => Object.fromEntries(built(outcome).mappingPackageOf);
+
+  // Seeds: what an entry published unreached imports. 4.x and the interim never walked it.
+  intended(
+    'D49',
+    'an included mapping nothing reaches is walked, so a package only it imports is shared',
+    async () => {
+      const outcome = await characterise(
+        publishing(
+          { '@org/ui': 'libs/ui/index.ts' },
+          ['libs/ui/index.ts'],
+          h =>
+            h
+              .fromTsConfig('tsconfig.json')
+              .patch(['@org/ui'], { secondaries: { include: ['@org/ui'] } }),
+          {
+            scan: { 'libs/ui/index.ts': { packages: ['a'] } },
+            shared: h => h.fromPackageJson('package.json', AUTO),
+          }
+        )
+      );
+
+      expect(keysOf(outcome)).toEqual(['@org/ui']);
+      expect(Object.keys(projected(outcome).shared)).toEqual(['a']);
+    }
+  );
+
+  // 4.x threw: the no-seed check counted only exposes and entryPoints.
+  intended('D49', 'a host with nothing exposed and only an included mapping builds', async () => {
+    const outcome = await characterise(
+      publishing(
+        { '@org/ui': 'libs/ui/index.ts', '@org/data': 'libs/data/index.ts' },
+        ['libs/ui/index.ts', 'libs/data/index.ts'],
+        h =>
+          h
+            .fromTsConfig('tsconfig.json')
+            .patch(['@org/ui'], { secondaries: { include: ['@org/ui'] } }),
+        {
+          exposes: false,
+          scan: { 'libs/ui/index.ts': { files: { 'libs/data/index.ts': '@org/data' } } },
+        }
+      )
+    );
+
+    expect(keysOf(outcome)).toEqual(['@org/data', '@org/ui']);
+  });
+
+  intended(
+    'D49',
+    'a host with nothing exposed and only a shared entry included builds',
+    async () => {
+      const outcome = await characterise(
+        publishing(
+          { '@org/ui': 'libs/ui/index.ts' },
+          ['libs/ui/index.ts'],
+          h => h.fromTsConfig('tsconfig.json'),
+          {
+            exposes: false,
+            shared: h =>
+              h
+                .fromPackageJson('package.json', AUTO)
+                .patch(['a'], { secondaries: { include: ['.'] } }),
+          }
+        )
+      );
+
+      expect(Object.keys(projected(outcome).shared)).toEqual(['a']);
+      expect(keysOf(outcome)).toEqual([]);
+    }
+  );
+
+  // A published entry that imports another mapping by name needs it published (core#135).
+  intended(
+    'D49',
+    'prune: false publishes a group whole, and what its unreached entries import',
+    async () => {
+      const outcome = await characterise(
+        publishing(
+          {
+            '@org/ui/a': 'libs/ui/a/index.ts',
+            '@org/ui/b': 'libs/ui/b/index.ts',
+            '@org/data': 'libs/data/index.ts',
+          },
+          ['libs/ui/a/index.ts', 'libs/ui/b/index.ts', 'libs/data/index.ts'],
+          h =>
+            h.fromTsConfig('tsconfig.json').package('@org/ui', { secondaries: { prune: false } }),
+          {
+            scan: {
+              'src/main.ts': { files: { 'libs/ui/a/index.ts': '@org/ui/a' } },
+              'libs/ui/b/index.ts': { files: { 'libs/data/index.ts': '@org/data' } },
+            },
+          }
+        )
+      );
+
+      expect(keysOf(outcome)).toEqual(['@org/data', '@org/ui/a', '@org/ui/b']);
+    }
+  );
+
+  // Each round walks what the last one published: x/b, then y/b, which imports x/b again.
+  intended(
+    'D49',
+    'prune: false groups that import each other end, publishing both whole',
+    async () => {
+      const lib = (name: string) => `libs/${name}/index.ts`;
+      const outcome = await characterise(
+        publishing(
+          Object.fromEntries(['x/a', 'x/b', 'y/a', 'y/b'].map(n => [`@org/${n}`, lib(n)])),
+          ['x/a', 'x/b', 'y/a', 'y/b'].map(lib),
+          h =>
+            h
+              .fromTsConfig('tsconfig.json')
+              .package('@org/x', { secondaries: { prune: false } })
+              .package('@org/y', { secondaries: { prune: false } }),
+          {
+            scan: {
+              'src/main.ts': { files: { [lib('x/a')]: '@org/x/a' } },
+              [lib('x/b')]: { files: { [lib('y/a')]: '@org/y/a' } },
+              [lib('y/b')]: { files: { [lib('x/b')]: '@org/x/b' } },
+            },
+          }
+        )
+      );
+
+      expect(packagesOf(outcome)).toEqual({
+        '@org/x/a': '@org/x',
+        '@org/x/b': '@org/x',
+        '@org/y/a': '@org/y',
+        '@org/y/b': '@org/y',
+      });
+    }
+  );
+
+  it('a host with nothing exposed and nothing published unreached throws', async () => {
+    const outcome = await characterise(
+      publishing(
+        { '@org/ui': 'libs/ui/index.ts' },
+        ['libs/ui/index.ts'],
+        h => h.fromTsConfig('tsconfig.json'),
+        { exposes: false }
+      )
+    );
+
+    expect(outcome).toMatchObject({
+      throws:
+        'No file to find the used shared packages from: expose a module in the federation ' +
+        'config, pass the adapter option `entryPoints`, or list an entry in ' +
+        '`secondaries.include`.',
+    });
+  });
+
+  // 4.x and the interim warned and pruned it: a * entry was kept only with glob.
+  intended('D35', 'a literal include on a * key publishes that match unreached', async () => {
+    const outcome = await characterise(
+      publishing(
+        { '@org/ui/*': 'libs/ui/*/index.ts' },
+        ['libs/ui/icons/home/index.ts', 'libs/ui/card/index.ts'],
+        h =>
+          h
+            .fromTsConfig('tsconfig.json')
+            .patch(['@org/ui/*'], { secondaries: { include: ['@org/ui/icons/home'] } })
+      )
+    );
+
+    expect(keysOf(outcome)).toEqual(['@org/ui/icons/home']);
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
+  // S06-R1: a * include filters what is listed or reached, and lists nothing. The interim warned.
+  intended('D35', 'a * include without glob keeps the reached matches, silently', async () => {
+    const outcome = await characterise(
+      publishing(
+        { '@org/ui/*': 'libs/ui/*/index.ts' },
+        ['libs/ui/button/index.ts', 'libs/ui/card/index.ts'],
+        h =>
+          h
+            .fromTsConfig('tsconfig.json')
+            .patch(['@org/ui/*'], { secondaries: { include: ['@org/ui/*'] } }),
+        { scan: { 'src/main.ts': { files: { 'libs/ui/button/index.ts': '@org/ui/button' } } } }
+      )
+    );
+
+    expect(keysOf(outcome)).toEqual(['@org/ui/button']);
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
+  // D40's old fixture: '@org/*' lists '@org/ui/src/button', which '@org/ui/*' owns and maps to
+  // libs/ui/src/src/button. TypeScript never resolves it there; the interim kept the glob's file,
+  // which then had two names.
+  intended(
+    'D35',
+    'a glob match whose owning entry names no file is dropped, silently',
+    async () => {
+      const outcome = await characterise(
+        publishing(
+          { '@org/ui/*': 'libs/ui/src/*', '@org/*': 'libs/*' },
+          ['libs/ui/src/button.ts'],
+          h =>
+            h.fromTsConfig('tsconfig.json').patch(['@org/ui/*', '@org/*'], {
+              secondaries: { glob: true, include: ['@org/ui/*', '@org/*'] },
+            }),
+          { scan: { 'src/main.ts': { files: { 'libs/ui/src/button.ts': '@org/ui/button' } } } }
+        )
+      );
+
+      expect(projected(outcome).mappings).toEqual({
+        '@org/ui/button': expect.objectContaining({ path: 'libs/ui/src/button.ts' }),
+      });
+      expect(projected(outcome).warnings).toEqual([]);
+    }
+  );
+
+  describe('a * package and a group list by one rule', () => {
+    const features = { '@ui/feature-*': 'libs/feature-*/index.ts' };
+    const featureFiles = ['libs/feature-a/index.ts', 'libs/feature-b/index.ts'];
+    const reachedA = {
+      scan: { 'src/main.ts': { files: { 'libs/feature-a/index.ts': '@ui/feature-a' } } },
+    };
+    const patched = (secondaries: Record<string, unknown>) => (h: ConfigHelpers) =>
+      h.fromTsConfig('tsconfig.json').patch(['@ui/feature-*'], { secondaries });
+
+    it.each([
+      ['glob alone', { glob: true }],
+      ['prune: false', { prune: false }],
+      ['glob and prune: false', { glob: true, prune: false }],
+    ])('%s publishes only the reached match of a * package', async (_, secondaries) => {
+      const outcome = await characterise(
+        publishing(features, featureFiles, patched(secondaries), reachedA)
+      );
+
+      expect(keysOf(outcome)).toEqual(['@ui/feature-a']);
+    });
+
+    intended('D35', 'glob with its own key included publishes every match unreached', async () => {
+      const outcome = await characterise(
+        publishing(
+          features,
+          featureFiles,
+          patched({ glob: true, include: ['@ui/feature-*'] }),
+          reachedA
+        )
+      );
+
+      expect(packagesOf(outcome)).toEqual({
+        '@ui/feature-a': '@ui/feature-a',
+        '@ui/feature-b': '@ui/feature-b',
+      });
+    });
+
+    const group = { '@org/ui': 'libs/ui/index.ts', '@org/ui/*': 'libs/ui/*/index.ts' };
+    const groupFiles = ['libs/ui/index.ts', 'libs/ui/button/index.ts', 'libs/ui/card/index.ts'];
+    const reachedButton = {
+      scan: { 'src/main.ts': { files: { 'libs/ui/button/index.ts': '@org/ui/button' } } },
+    };
+
+    intended(
+      'D35',
+      'a group with glob and prune: false publishes every match once one is reached',
+      async () => {
+        const outcome = await characterise(
+          publishing(
+            group,
+            groupFiles,
+            h =>
+              h
+                .fromTsConfig('tsconfig.json')
+                .package('@org/ui', { secondaries: { glob: true, prune: false } }),
+            reachedButton
+          )
+        );
+
+        expect(packagesOf(outcome)).toEqual({
+          '@org/ui': '@org/ui',
+          '@org/ui/button': '@org/ui',
+          '@org/ui/card': '@org/ui',
+        });
+      }
+    );
+
+    it('a group with prune: false and no glob publishes its literal entries and what is reached', async () => {
+      const outcome = await characterise(
+        publishing(
+          group,
+          groupFiles,
+          h =>
+            h.fromTsConfig('tsconfig.json').package('@org/ui', { secondaries: { prune: false } }),
+          reachedButton
+        )
+      );
+
+      expect(keysOf(outcome)).toEqual(['@org/ui', '@org/ui/button']);
+    });
+
+    // Review A1: exclude runs before roots are taken, so an excluded match is never a seed.
+    it('a group with prune: false neither publishes nor walks an excluded match', async () => {
+      const outcome = await characterise(
+        publishing(
+          group,
+          [...groupFiles, 'libs/ui/legacy/index.ts'],
+          h =>
+            h.fromTsConfig('tsconfig.json').package('@org/ui', {
+              secondaries: { glob: true, prune: false, exclude: ['@org/ui/legacy'] },
+            }),
+          {
+            scan: {
+              ...reachedButton.scan,
+              'libs/ui/legacy/index.ts': { packages: ['a'] },
+            },
+            shared: h => h.fromPackageJson('package.json', AUTO),
+          }
+        )
+      );
+
+      expect(keysOf(outcome)).toEqual(['@org/ui', '@org/ui/button', '@org/ui/card']);
+      expect(Object.keys(projected(outcome).shared)).toEqual([]);
+    });
+
+    // Excluded, the import is the navigator's: the walk's guard counts no name for its file, so
+    // the group is not reached.
+    it('a group with prune: false reached only through an excluded match publishes nothing', async () => {
+      const outcome = await characterise(
+        publishing(
+          group,
+          [...groupFiles, 'libs/ui/legacy/index.ts'],
+          h =>
+            h.fromTsConfig('tsconfig.json').package('@org/ui', {
+              secondaries: { glob: true, prune: false, exclude: ['@org/ui/legacy'] },
+            }),
+          {
+            scan: {
+              'src/main.ts': { files: { 'libs/ui/legacy/index.ts': '@org/ui/legacy' } },
+            },
+          }
+        )
+      );
+
+      expect(keysOf(outcome)).toEqual([]);
+    });
+
+    it('a group with prune: false and nothing reached publishes nothing', async () => {
+      const outcome = await characterise(
+        publishing(group, groupFiles, h =>
+          h
+            .fromTsConfig('tsconfig.json')
+            .package('@org/ui', { secondaries: { glob: true, prune: false } })
+        )
+      );
+
+      expect(keysOf(outcome)).toEqual([]);
+    });
+  });
+
+  intended('D35', 'a * include narrows what glob lists on a catch-all', async () => {
+    const outcome = await characterise(
+      publishing(
+        { '@org/*': 'libs/*/index.ts' },
+        ['libs/feature-a/index.ts', 'libs/feature-b/index.ts', 'libs/util/index.ts'],
+        h =>
+          h
+            .fromTsConfig('tsconfig.json')
+            .patch(['@org/*'], { secondaries: { glob: true, include: ['@org/feature-*'] } })
+      )
+    );
+
+    expect(keysOf(outcome)).toEqual(['@org/feature-a', '@org/feature-b']);
+  });
+
+  // A barrel-less '@org/ui/*' has no literal key to include; the pattern takes every match.
+  intended(
+    'D35',
+    'glob with the * key included publishes a barrel-less library whole',
+    async () => {
+      const outcome = await characterise(
+        publishing(
+          { '@org/ui/*': 'libs/ui/*/index.ts' },
+          ['libs/ui/button/index.ts', 'libs/ui/card/index.ts'],
+          h =>
+            h
+              .fromTsConfig('tsconfig.json')
+              .patch(['@org/ui/*'], { secondaries: { glob: true, include: ['@org/ui/*'] } })
+        )
+      );
+
+      expect(keysOf(outcome)).toEqual(['@org/ui/button', '@org/ui/card']);
+      expect(projected(outcome).warnings).toEqual([]);
+    }
+  );
+
+  it('an exact key in its own include is published unreached', async () => {
+    const outcome = await characterise(
+      publishing({ '~app/utils': 'libs/utils/index.ts' }, ['libs/utils/index.ts'], h =>
+        h
+          .fromTsConfig('tsconfig.json')
+          .patch(['~app/utils'], { secondaries: { include: ['~app/utils'] } })
+      )
+    );
+
+    expect(keysOf(outcome)).toEqual(['~app/utils']);
+  });
+
+  it('exclude wins over include and over the walk', async () => {
+    const outcome = await characterise(
+      publishing(
+        { '@org/ui': 'libs/ui/index.ts' },
+        ['libs/ui/index.ts'],
+        h =>
+          h.fromTsConfig('tsconfig.json').patch(['@org/ui'], {
+            secondaries: { include: ['@org/ui'], exclude: ['@org/ui'] },
+          }),
+        { scan: { 'src/main.ts': { files: { 'libs/ui/index.ts': '@org/ui' } } } }
+      )
+    );
+
+    expect(keysOf(outcome)).toEqual([]);
+  });
+
+  // S06-R6
+  it('an include an exclude matches is not resolved', async () => {
+    const outcome = await characterise(
+      publishing({ '@org/ui/*': 'libs/ui/*/index.ts' }, ['libs/ui/a/index.ts'], h =>
+        h.fromTsConfig('tsconfig.json').patch(['@org/ui/*'], {
+          secondaries: { include: ['@org/ui/gone'], exclude: ['@org/ui/gone'] },
+        })
+      )
+    );
+
+    expect(keysOf(outcome)).toEqual([]);
+  });
+
+  // C2: a base include is copied onto every package; the recipe is .patch([pkg]).
+  intended('D35', 'a base literal include throws in a package that cannot yield it', async () => {
+    const outcome = await characterise(
+      publishing(
+        { '@org/ui': 'libs/ui/index.ts', '@org/data': 'libs/data/index.ts' },
+        ['libs/ui/index.ts', 'libs/data/index.ts'],
+        h => h.fromTsConfig('tsconfig.json', { secondaries: { include: ['@org/ui'] } })
+      )
+    );
+
+    expect(outcome).toMatchObject({
+      throws: "Could not resolve '@org/ui' in mapping package '@org/data'.",
+    });
+  });
+
+  intended('D35', 'a literal include nothing resolves throws', async () => {
+    const outcome = await characterise(
+      publishing({ '@org/ui/*': 'libs/ui/*/index.ts' }, ['libs/ui/a/index.ts'], h =>
+        h
+          .fromTsConfig('tsconfig.json')
+          .patch(['@org/ui/*'], { secondaries: { include: ['@org/ui/nope'] } })
+      )
+    );
+
+    expect(outcome).toMatchObject({
+      throws: "Could not resolve '@org/ui/nope' in mapping package '@org/ui/*'.",
+    });
+  });
+
+  // 4.x, with keepAll and resolveGlob, warned that the wildcard matched no files.
+  intended('D35', 'a glob over a * entry that lists no entry point throws', async () => {
+    const outcome = await characterise(
+      publishing({ '@org/ui/*': 'libs/ui/*/index.ts' }, [], h =>
+        h.fromTsConfig('tsconfig.json').patch(['@org/ui/*'], { secondaries: { glob: true } })
+      )
+    );
+
+    expect(outcome).toMatchObject({
+      throws:
+        "'@org/ui/*' in mapping package '@org/ui/*' lists no entry point: glob found no module " +
+        'its path names, or only non-barrel files. Give the library an index file, ' +
+        "or drop glob from '@org/ui/*'.",
+    });
+  });
+
+  // 4.x published the literal '@org/*', which no import matches.
+  intended('D59', 'a * key whose path has no * throws, naming an exact key', async () => {
+    const outcome = await characterise(
+      publishing(
+        { '@org/*': 'libs/all.ts' },
+        ['libs/all.ts'],
+        h => h.fromTsConfig('tsconfig.json'),
+        {
+          scan: { 'src/main.ts': { files: { 'libs/all.ts': '@org/foo' } } },
+        }
+      )
+    );
+
+    expect(outcome).toMatchObject({
+      throws:
+        "Shared mapping package '@org/*' maps the pattern '@org/*' to one file, 'libs/all.ts', " +
+        "for every name it matches. Give the file a key without '*', or leave the pattern out " +
+        "with fromTsConfig(...).skip(['@org/*']).",
+    });
+  });
+
+  // The D59 message's own way out.
+  intended(
+    'D59',
+    "a * key whose path has no * builds once .skip(['@org/*']) leaves it out",
+    async () => {
+      const outcome = await characterise(
+        publishing(
+          { '@org/*': 'libs/all.ts' },
+          ['libs/all.ts'],
+          h => h.fromTsConfig('tsconfig.json').skip(['@org/*']),
+          { scan: { 'src/main.ts': { files: { 'libs/all.ts': '@org/foo' } } } }
+        )
+      );
+
+      expect(keysOf(outcome)).toEqual([]);
+    }
+  );
+});
+
+// A library both a mapping and a shared package (SM5): the mapping takes it.
+describe('characterisation: mapping overlap', () => {
+  // Each lib in `libs` is a workspace library under `paths` and also installed, declared
+  // `workspace:*`. src/main.ts imports `imports` and `b`; the installed `b` imports each lib, and a
+  // package walk has no aliases, so it reaches the built copy while src/main.ts reaches the source.
+  const overlapping = (
+    paths: Record<string, string>,
+    {
+      shared = h => h.fromPackageJson('package.json', AUTO),
+      sharedMappings = h => h.fromTsConfig('tsconfig.json'),
+      libs = ['@org/sdk'],
+      imports = libs,
+      files = Object.values(paths).filter(file => !file.includes('*')),
+      scan = {},
+      externals,
+      extra = {},
+    }: {
+      shared?: (h: ConfigHelpers) => FederationConfig['shared'];
+      sharedMappings?: (h: ConfigHelpers) => FederationConfig['sharedMappings'];
+      libs?: string[];
+      imports?: string[];
+      files?: string[];
+      scan?: Record<string, { files?: Record<string, string>; packages?: string[] }>;
+      externals?: string[];
+      extra?: Files;
+    } = {}
+  ): Row => ({
+    files: {
+      ...app(
+        { ...Object.fromEntries(libs.map(lib => [lib, 'workspace:*'])), b: '^1.0.0' },
+        {
+          'tsconfig.json': JSON.stringify({
+            compilerOptions: {
+              paths: Object.fromEntries(Object.entries(paths).map(([k, t]) => [k, [t]])),
+            },
+          }),
+        }
+      ),
+      ...Object.assign({}, ...libs.map(lib => installed(lib, '2.0.0'))),
+      ...installed(
+        'b',
+        '1.0.0',
+        {},
+        { 'index.js': libs.map(lib => `import '${lib}';`).join('\n') }
+      ),
+      ...Object.fromEntries(files.map(file => [file, 'export {};'])),
+      ...extra,
+    },
+    config: h => ({
+      name: 'shell',
+      exposes: { './Main': './src/main.ts' },
+      shared: shared(h),
+      sharedMappings: sharedMappings(h),
+      ...(externals && { externals }),
+    }),
+    scan: {
+      'src/main.ts': {
+        ...scan,
+        'src/main.ts': { packages: [...imports, 'b'], ...scan['src/main.ts'] },
+      },
+    },
+  });
+  const published = (outcome: Outcome) => ({
+    shared: Object.keys(projected(outcome).shared).sort(),
+    mappings: Object.keys(projected(outcome).mappings).sort(),
+  });
+  const SDK = { '@org/sdk': 'libs/sdk/index.ts' };
+  const taken = (name: string, leaveOut = `fromPackageJson(...).skip(['${name}'])`) =>
+    `'${name}' is both a shared mapping and a shared package, so it is built from source as a ` +
+    `mapping. Remove it from shared (${leaveOut}) to silence this.`;
+
+  // Every form that names a shared package names the lib. 4.x published both.
+  const forms: [string, (h: ConfigHelpers) => FederationConfig['shared'], string?][] = [
+    ['an implicit dependency', h => h.fromPackageJson('package.json', AUTO)],
+    ['.only', h => h.fromPackageJson('package.json', AUTO).only(['@org/sdk', 'b'])],
+    [
+      '.patch',
+      h => h.fromPackageJson('package.json', AUTO).patch(['@org/sdk'], { singleton: false }),
+    ],
+    ['.override', h => h.fromPackageJson('package.json', AUTO).override({ '@org/sdk': AUTO })],
+    [
+      'a custom key',
+      h =>
+        h
+          .fromPackageJson('package.json', AUTO)
+          .skip(['@org/sdk'])
+          .custom({
+            '@org/sdk': { entryPoint: 'node_modules/@org/sdk/index.js', version: '2.0.0' },
+          }),
+      // `.skip()` never removes a custom key.
+      'its .custom() key',
+    ],
+  ];
+  for (const [form, shared, leaveOut] of forms) {
+    intended('D50', `a workspace:* lib also aliased, as ${form}, is the mapping's`, async () => {
+      const outcome = await characterise(overlapping(SDK, { shared }));
+
+      expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/sdk'] });
+      expect(projected(outcome).warnings).toEqual([taken('@org/sdk', leaveOut)]);
+    });
+  }
+
+  // A pruned mapping takes nothing: the shared copy stays, so the lib is still published once.
+  it.each([
+    [
+      'an include',
+      {
+        shared: (h: ConfigHelpers) =>
+          h
+            .fromPackageJson('package.json', AUTO)
+            .patch(['@org/sdk'], { secondaries: { include: ['.'] } }),
+      },
+    ],
+    ['an installed package importing it', {}],
+  ])('a mapping nothing imports leaves the lib shared, kept by %s, silently', async (_how, row) => {
+    const outcome = await characterise(
+      overlapping({ ...SDK, '@org/ui': 'libs/ui/index.ts' }, { ...row, imports: ['@org/ui'] })
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['@org/sdk', 'b'], mappings: ['@org/ui'] });
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
+  intended('D50', 'once source imports the lib, the mapping takes it from an include', async () => {
+    const outcome = await characterise(
+      overlapping(SDK, {
+        shared: h =>
+          h
+            .fromPackageJson('package.json', AUTO)
+            .patch(['@org/sdk'], { secondaries: { include: ['.'] } }),
+      })
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/sdk'] });
+    expect(projected(outcome).warnings).toEqual([taken('@org/sdk')]);
+  });
+
+  it('fromPackageJson(...).skip() of the lib silences it', async () => {
+    const outcome = await characterise(
+      overlapping(SDK, { shared: h => h.fromPackageJson('package.json', AUTO).skip(['@org/sdk']) })
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/sdk'] });
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
+  // A Limit: the mapping takes the whole package, so a subpath no mapping names is published by
+  // nothing. The mapping's name still covers it in bareImports, so the subpath stays bare and
+  // strictImports fails the full build. A '@org/sdk/*' paths key maps it; since only the installed
+  // b imports it here, an include on that key publishes it too.
+  intended('D50', 'a subpath of a lib the mapping takes stays bare and unpublished', async () => {
+    const outcome = await characterise(
+      overlapping(SDK, {
+        extra: {
+          ...installed(
+            '@org/sdk',
+            '2.0.0',
+            {
+              exports: { '.': './index.js', './internal': './internal.js' },
+            },
+            { 'internal.js': 'export {};' }
+          ),
+          'node_modules/b/index.js': "import '@org/sdk/internal';",
+        },
+      })
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/sdk'] });
+    expect(built(outcome).records.map(r => r.packageName)).not.toContain('@org/sdk/internal');
+    expect(built(outcome).bareImports).toContain('@org/sdk');
+  });
+
+  // A paths key on a subpath of an installed package takes only that entry point; the warning
+  // names the exclude that silences it.
+  const subpathKey = (shared: (h: ConfigHelpers) => FederationConfig['shared']) =>
+    overlapping(
+      { '@org/x/y': 'libs/x/y/index.ts' },
+      {
+        shared,
+        libs: [],
+        imports: ['@org/x/y'],
+        extra: {
+          ...installed(
+            '@org/x',
+            '2.0.0',
+            { exports: { '.': './index.js', './y': './y.js' } },
+            { 'y.js': 'export {};' }
+          ),
+          'package.json': JSON.stringify({
+            name: 'shell',
+            version: '1.0.0',
+            dependencies: { '@org/x': 'workspace:*', b: '^1.0.0' },
+          }),
+          'node_modules/b/index.js': "import '@org/x';\nimport '@org/x/y';",
+        },
+      }
+    );
+
+  intended('D50', 'a mapped subpath of a shared package names an exclude', async () => {
+    const outcome = await characterise(subpathKey(h => h.fromPackageJson('package.json', AUTO)));
+
+    expect(built(outcome).records.map(r => r.packageName).sort()).toEqual(['@org/x', 'b']);
+    expect(published(outcome).mappings).toEqual(['@org/x/y']);
+    expect(projected(outcome).warnings).toEqual([
+      taken('@org/x/y', "secondaries: { exclude: ['y'] } on '@org/x'"),
+    ]);
+  });
+
+  it('the exclude it names silences it', async () => {
+    const outcome = await characterise(
+      subpathKey(h =>
+        h
+          .fromPackageJson('package.json', AUTO)
+          .patch(['@org/x'], { secondaries: { exclude: ['y'] } })
+      )
+    );
+
+    expect(built(outcome).records.map(r => r.packageName).sort()).toEqual(['@org/x', 'b']);
+    expect(published(outcome).mappings).toEqual(['@org/x/y']);
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
+  // The canned scan resolves the unmapped bare specifier to the install; a real navigator follows
+  // the tsconfig alias to source (the S06-3 Limit in shared-mappings.md).
+  it('a lib the mappings skip stays shared, silently', async () => {
+    const outcome = await characterise(
+      overlapping(
+        { ...SDK, '@org/ui': 'libs/ui/index.ts' },
+        {
+          sharedMappings: h => h.fromTsConfig('tsconfig.json').skip(['@org/sdk']),
+          imports: ['@org/sdk', '@org/ui'],
+        }
+      )
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['@org/sdk', 'b'], mappings: ['@org/ui'] });
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
+  // The walk leaves an excluded name to the navigator; the canned scan has it resolve the bare
+  // specifier to the install.
+  it.each([
+    ['reached', {}],
+    ['listed by glob', { glob: true }],
+  ])('a %s match its package excludes stays shared, silently', async (_how, secondaries) => {
+    const outcome = await characterise(
+      overlapping(
+        { '@org/*': 'libs/*/index.ts' },
+        {
+          sharedMappings: h =>
+            h.fromTsConfig('tsconfig.json').patch(['@org/*'], {
+              secondaries: { ...secondaries, exclude: ['@org/sdk', '@org/sdk/*'] },
+            }),
+          imports: ['@org/sdk', '@org/ui'],
+          files: ['libs/sdk/index.ts', 'libs/ui/index.ts'],
+        }
+      )
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['@org/sdk', 'b'], mappings: ['@org/ui'] });
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
+  it('a lib also external gets only the externals warning', async () => {
+    const outcome = await characterise(overlapping(SDK, { externals: ['@org/sdk'] }));
+
+    expect(published(outcome)).toEqual({ shared: ['b'], mappings: [] });
+    expect(projected(outcome).warnings.filter(w => w.includes('both a shared mapping'))).toEqual(
+      []
+    );
+    expect(projected(outcome).warnings).toContain(
+      "'@org/sdk' is declared in shared but matches the external '@org/sdk'; externals win, so it is not built or published. To silence this, leave '@org/sdk' out of shared, e.g. with fromPackageJson(...).skip(['@org/sdk'])."
+    );
+  });
+
+  // A mapping's package overlaps too, for an exact key and for a reached match of a `*` key.
+  it.each([
+    ['an exact key', { '@org/ui/button': 'libs/ui/button/index.ts' }],
+    ['a reached match', { '@org/ui/*': 'libs/ui/*/index.ts' }],
+  ])(
+    "D50: a shared package a mapping's .package names, as %s, is the mapping's",
+    async (_how, paths) => {
+      expect(INTENDED_DIFFS.D50).toBeDefined();
+      const outcome = await characterise(
+        overlapping(paths, {
+          sharedMappings: h => h.fromTsConfig('tsconfig.json').package('@org/ui'),
+          libs: ['@org/ui'],
+          imports: ['@org/ui/button'],
+          files: ['libs/ui/button/index.ts'],
+        })
+      );
+
+      expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/ui/button'] });
+      expect(projected(outcome).warnings).toEqual([taken('@org/ui')]);
+    }
+  );
+
+  // The path names no libs/sdk, so the walk resolves @org/sdk to the install.
+  it("a '@org/*' key with no file for an installed lib leaves it shared, silently", async () => {
+    const outcome = await characterise(
+      overlapping(
+        { '@org/*': 'libs/*/index.ts' },
+        { imports: ['@org/sdk', '@org/ui'], files: ['libs/ui/index.ts'] }
+      )
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['@org/sdk', 'b'], mappings: ['@org/ui'] });
+    expect(projected(outcome).warnings).toEqual([]);
+  });
+
+  // review §4.13: one config through selection, secondaries, versions and the overlap.
+  describe('end to end', () => {
+    const paths = {
+      '@org/ui/*': 'libs/ui/*/index.ts',
+      '@org/auth': 'libs/auth/index.ts',
+      '@org/data/core': 'libs/data/core/index.ts',
+      '@org/data/http': 'libs/data/http/index.ts',
+    };
+    const files = ['button', 'legacy', 'icons']
+      .map(lib => `libs/ui/${lib}/index.ts`)
+      .concat('libs/auth/index.ts', 'libs/data/core/index.ts', 'libs/data/http/index.ts');
+    const endToEnd = (
+      sharedMappings: (h: ConfigHelpers) => FederationConfig['sharedMappings'],
+      extra: Files = {}
+    ) =>
+      overlapping(paths, {
+        sharedMappings,
+        libs: ['@org/auth'],
+        imports: ['@org/ui/button', '@org/auth', '@org/data/core'],
+        files,
+        // The navigator resolves the excluded name through the bundler's tsconfig.
+        scan: { 'src/main.ts': { files: { 'libs/ui/legacy/index.ts': '@org/ui/legacy' } } },
+        extra,
+      });
+    const mappings = (h: ConfigHelpers) =>
+      h
+        .fromTsConfig('tsconfig.json')
+        .package('@org/data', { version: '3.0.0' })
+        .patch(['@org/ui/*'], {
+          secondaries: {
+            exclude: ['@org/ui/legacy', '@org/ui/legacy/*'],
+            include: ['@org/ui/icons'],
+          },
+        });
+
+    intended('D50', 'one config publishes what each rule says', async () => {
+      const outcome = await characterise(endToEnd(mappings));
+
+      expect(published(outcome)).toEqual({
+        shared: ['b'],
+        mappings: ['@org/auth', '@org/data/core', '@org/ui/button', '@org/ui/icons'],
+      });
+      expect(Object.fromEntries(built(outcome).mappingPackageOf)).toEqual({
+        '@org/auth': '@org/auth',
+        '@org/data/core': '@org/data',
+        '@org/ui/button': '@org/ui/button',
+        '@org/ui/icons': '@org/ui/icons',
+      });
+      expect(projected(outcome).mappings['@org/data/core']?.version).toBe('3.0.0');
+      expect(projected(outcome).warnings).toEqual([taken('@org/auth')]);
+    });
+
+    it('a match with no version names its * key', async () => {
+      const outcome = await characterise(
+        endToEnd(mappings, {
+          'package.json': JSON.stringify({
+            name: 'shell',
+            dependencies: { '@org/auth': 'workspace:*', b: '^1.0.0' },
+          }),
+          'libs/auth/package.json': JSON.stringify({ name: '@org/auth', version: '2.0.0' }),
+        })
+      );
+
+      expect(outcome).toMatchObject({ throws: expect.stringContaining(".patch(['@org/ui/*'], {") });
+    });
+
+    it('.skip of a name inside the * key throws', async () => {
+      const outcome = await characterise(
+        endToEnd(h => h.fromTsConfig('tsconfig.json').skip(['@org/ui/legacy']))
+      );
+
+      expect(outcome).toMatchObject({
+        throws: expect.stringContaining("exclude: ['@org/ui/legacy', '@org/ui/legacy/*']"),
+      });
+    });
+  });
+
+  // PR 3 review L4: a name the walk reaches by path goes through externals before it reaches its
+  // package, so a group reached only through an external match publishes nothing.
+  it('a reached match an external covers does not reach its prune: false group', async () => {
+    const outcome = await characterise(
+      overlapping(
+        { '@org/ui/*': 'libs/ui/*/index.ts' },
+        {
+          sharedMappings: h =>
+            h
+              .fromTsConfig('tsconfig.json')
+              .package('@org/ui', { secondaries: { glob: true, prune: false } }),
+          libs: [],
+          files: ['libs/ui/button/index.ts', 'libs/ui/legacy/index.ts'],
+          externals: ['@org/ui/legacy'],
+          scan: { 'src/main.ts': { files: { 'libs/ui/legacy/index.ts': './legacy' } } },
+        }
+      )
+    );
+
+    expect(published(outcome).mappings).toEqual([]);
   });
 });
 

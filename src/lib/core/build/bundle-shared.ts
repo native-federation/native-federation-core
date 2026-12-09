@@ -11,7 +11,6 @@ import type { HashPort, IoPort } from '../../domain/utils/io-port.contract.js';
 import { type NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import { sharedBundleExternals } from './default-external-list.js';
 import { buildResult, resolveSharedVersions, sharedPackageInfos } from './shared-record.js';
 import type { ChunkNames } from '../../domain/core/chunk.js';
 import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
@@ -125,18 +124,12 @@ export async function bundleSharedCore(
     fedOptions.dev
   );
 
-  const builtBareImports = sharedBundleExternals(
-    buildOptions.platform,
-    config.features.ignoreUnusedDeps,
-    bareImports
-  );
-
   const cacheMetadata = bundleCache.getMetadata(checksum);
   const stale =
     cacheMetadata &&
     staleCacheReason(
       cacheMetadata,
-      builtBareImports,
+      bareImports,
       () => dependencyClosureCore(deps.io, sharedBundles, deps.repo),
       !!deps.adapter.cacheData
     );
@@ -189,7 +182,7 @@ export async function bundleSharedCore(
     try {
       return await step();
     } catch (e) {
-      reportSharedBundleFailure(e, sharedBundles, config.features.ignoreUnusedDeps);
+      reportSharedBundleFailure(e, sharedBundles);
       throw e;
     }
   };
@@ -198,7 +191,7 @@ export async function bundleSharedCore(
     deps.adapter.setup(buildOptions.bundleName, {
       kind: 'shared',
       entryPoints: adapterEntryPoints(entryPoints),
-      bareImports: builtBareImports,
+      bareImports,
       outdir: bundleCache.dir,
       chunks: buildOptions.chunks,
       platform: buildOptions.platform,
@@ -264,13 +257,8 @@ export async function bundleSharedCore(
     shared: result,
     files: persistedFiles,
     integrity,
-    builtBareImports,
-    keptBareImports: keptBareImportsCore(
-      deps.io,
-      bundleCache.dir,
-      persistedFiles,
-      builtBareImports
-    ),
+    builtBareImports: bareImports,
+    keptBareImports: keptBareImportsCore(deps.io, bundleCache.dir, persistedFiles, bareImports),
     adapterData,
   };
   bundleCache.persist(metadata);
@@ -331,11 +319,7 @@ function hashedConfig(config: NormalizedFederationConfig, workspaceRoot: string)
   return { ...config, shared, sharedMappings, exposes };
 }
 
-function reportSharedBundleFailure(
-  e: unknown,
-  sharedBundles: Record<string, SharedEntry>,
-  ignoreUnusedDeps: boolean
-): void {
+function reportSharedBundleFailure(e: unknown, sharedBundles: Record<string, SharedEntry>): void {
   logger.error('Error bundling shared npm package');
   if (e instanceof Error) {
     logger.error(e.message);
@@ -345,13 +329,12 @@ function reportSharedBundleFailure(
     'Usually a shared Node.js package; Native Federation builds for the browser. ' +
       'Move it to devDependencies or leave it out with fromPackageJson(...).skip([...]).'
   );
-  const unreached = packagesPublishedUnreached(sharedBundles, ignoreUnusedDeps);
+  const unreached = packagesPublishedUnreached(sharedBundles);
   if (unreached.length > 0) {
     logger.notice(
       `Entry points of ${unreached.join(', ')} are published though nothing imports them ` +
-        "(secondaries.prune: false or include, or 'ignoreUnusedDeps: false'). One of them may " +
-        'import an uninstalled package, e.g. an optional peer: leave it out with ' +
-        'secondaries.exclude.'
+        '(secondaries.prune: false or include). One of them may import an uninstalled package, ' +
+        'e.g. an optional peer: leave it out with secondaries.exclude.'
     );
   }
   logger.notice('Run in verbose mode for the full error. More details: https://bit.ly/nf-issue');
@@ -389,13 +372,10 @@ function deepFreeze<T>(value: T): T {
 
 // One of their entry points is published though nothing imports it, so one that imports an
 // uninstalled optional peer fails the bundle (core#195).
-function packagesPublishedUnreached(
-  sharedBundles: Record<string, SharedEntry>,
-  ignoreUnusedDeps: boolean
-): string[] {
+function packagesPublishedUnreached(sharedBundles: Record<string, SharedEntry>): string[] {
   const roots = Object.entries(sharedBundles)
     .filter(([, cfg]) => !cfg.packageInfo)
-    .filter(([key, cfg]) => cfg.prune === false || (!ignoreUnusedDeps && key !== cfg.packageName))
+    .filter(([, cfg]) => cfg.prune === false)
     .map(([, cfg]) => `'${cfg.packageName}'`);
   return [...new Set(roots)];
 }

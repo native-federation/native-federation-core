@@ -136,13 +136,15 @@
   the base cfg's value included. `secondaries` is a plain object with no keys but those four,
   `prune` and `glob` booleans, `include` and `exclude` arrays of strings; anything else throws,
   naming the package.
-- With `ignoreUnusedDeps` (the default), the walk decides what is published. A reached entry
+- The walk decides what is published, whenever anything is shared. A reached entry
   point is published unless excluded, listed or not (a subpath under a wildcard export, or of a
   package without `exports`, D21); an `include`d one is published unreached; with
   `prune: false` every listed entry point of a reached package is published. A package nothing
   reaches is dropped. Each entry point published unreached is a starting point of the walk, so
   what it imports is shared too; it does not count as reached itself, so an `include` never makes
-  `prune: false` publish the rest of a package nothing else reaches.
+  `prune: false` publish the rest of a package nothing else reaches. To publish every declared
+  package whether or not anything imports it, as `features.ignoreUnusedDeps: false` did in 4.x,
+  put `secondaries: { include: ['*'] }` in the base cfg: `'*'` matches every listed entry point.
 - A reached entry point that is not published is recorded on `FederationCache.unpublished`,
   outside every hash, with the first file or package folder that imports it and one reason:
   `excluded` (a `secondaries.exclude` forbids it), `unexported` (the package's `exports` does not
@@ -152,8 +154,9 @@
   its name, which covers its subpaths, also when its main entry is not published or `exclude`
   leaves it no entry point (D48).
 - The import scan starts from the exposed modules and every file in the adapter's `entryPoints`,
-  together; a starting file that does not exist throws, naming `entryPoints` when it comes from
-  there, also when nothing is shared or `ignoreUnusedDeps` is off. With neither, the scan throws.
+  together with every entry published unreached (an `include`, a custom `prune: false`, a
+  mapping's `include`); a starting file that does not exist throws, naming `entryPoints` when it
+  comes from there, also when nothing is shared. With none of these, the walk throws.
 - The import scan walks the navigator's value imports from those files, and from each package it
   reaches. A bare import resolves as the build's tsconfig resolves it (`baseUrl`, package.json
   `imports`), with the alias file's `paths`. One that resolves into an installed package, or not
@@ -173,7 +176,7 @@
   alias into a built library (`dist/lib` with `index.d.ts` and `fesm2022/*.mjs`) marks what the
   library's script imports.
 - Which install of a package the import scan reads: see
-  [Package resolution](package-resolution.md#which-install-the-unused-dependency-scan-reads).
+  [Package resolution](package-resolution.md#which-install-the-walk-reads).
 - `preload: true` on a shared package is published on its record as `preload`. Like any config
   field, it is part of the shared bundle's config state, so toggling it renames the bundle's entry
   files on a rebuild; it changes nothing else in the build. It asks the runtime to fetch the
@@ -232,6 +235,11 @@
 - Pinning the version of a vendored copy of an installed package, else publishing it as the
   installed one (4.x): a vendored copy is placed with `packageJson`, keeps its own `exports` and
   secondaries, and is read for its own version.
+- Publishing without the walk (`features.ignoreUnusedDeps: false`, 4.x): every declared package
+  and every listed entry point was published and built, so a browser bundle needed the Node
+  built-ins left bare for the entry points only Node loads, and a mapping's `*` entry published
+  nothing. `secondaries.include` publishes what nothing reaches, per package, or for every
+  package with `include: ['*']` in the base cfg.
 - Taking the version from the declared range in `package.json`: a range does not name the bytes,
   so an upgrade would keep serving old files under the old version.
 - One record per entry point (`features.denseExternals: false`, the 4.x default): a host could
@@ -299,7 +307,7 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/package-secondaries.spec.ts`,
 `src/lib/config/discovery/published-packages.spec.ts`, `src/lib/config/select-packages.spec.ts`,
 `src/lib/config/custom-dependencies.spec.ts`, `src/lib/config/placed-packages.spec.ts`,
-`src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
+`src/lib/config/discovery/walk.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
 `src/lib/core/output/validate-bare-imports.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D7, D12, D13, D21, D24, D26,
@@ -338,6 +346,9 @@ normalize replayed, each package looked up from the folder declaring it, a hand-
 as written and checked against the root's dependencies, a `*` in a call name a pattern (D26)
 → 5.0 `fromPackageJson(from, base)` reads its files in `get()`, which normalize calls; `shared` is
 one plain object; every key is looked up from the workspace root and takes one version path, and
-one that is not installed throws (D26, D53, D54); call names are keys, `*` literal (D58)
+one that is not installed throws (D26, D53, D54); call names are keys, `*` literal (D58). The
+walk: `features.ignoreUnusedDeps: false` skipped it and published every declared package, with
+the Node built-ins left bare in a browser shared bundle (D8) → 5.0 the walk always runs, and the
+flag throws
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)

@@ -1,7 +1,7 @@
 // Planned changes to what core shares and publishes, each named by an id and today's behaviour
 // (`was`). The PR that makes a change updates the rows it touches and cites the id; any other change
 // to a characterisation snapshot is a bug. Prunes less is fine when cited, prunes more never is, but
-// for D33, D39, D41 and D52.
+// for D33, D35, D39, D41, D50, D52 and D59.
 // Code sites are named by file and symbol, which survive line drift.
 export interface IntendedDiff {
   was: string;
@@ -117,6 +117,9 @@ export const INTENDED_DIFFS = {
   D34: {
     was: "mapping selection matched tsconfig keys by pattern: `.only(['@org/*'])` selected the exact keys under it, a name a `*` key yields (`.only(['@org/ui/table'])` over `'@org/ui/*'`) selected nothing with a warning, and a name inside a declared `.package` was accepted (mapping-utils.ts mappingsFromWorkspace, mapped-paths.ts mapAliases)",
   },
+  D35: {
+    was: "an entry under a wildcard key was kept unreached only with `includeSecondaries: { keepAll, resolveGlob }`, and `keepAll` without `resolveGlob` warned and pruned it; a glob candidate another key owns kept the glob's file (remove-unused-deps.ts keptMappings, expand-mappings.ts expandOrDropWildcards)",
+  },
   D36: {
     was: "`build: 'package'` bundled an ungrouped mapping under the npm-style name its specifier implies, so `@org/ui/a` and `@org/ui/b` shared one bundle (mapping-bundle-plan.ts bundleNameFor)",
   },
@@ -159,6 +162,12 @@ export const INTENDED_DIFFS = {
     was: "bareImports listed each published entry point, so a package whose main entry was not published (unreached, or `exclude: ['.']`) had no name there and the bundler inlined its main entry; a package `exclude` emptied had no record and no name (get-bare-imports.ts getBareImports, resolve-shared.ts normalizeShared)",
     rows: ['R1', 'R5', 'E2', 'E3', 'E4', 'E5'],
   },
+  D49: {
+    was: 'a mapping published unreached was not walked, so a package only it imports was inlined, and the no-seed throw ignored what is published unreached, mapping or shared (get-used-dependencies.ts getUsedDependenciesFactoryCore)',
+  },
+  D50: {
+    was: 'a library both a mapping and a shared package published both, with no warning; nothing compared the two (normalize-options.ts pruneToReached)',
+  },
   D52: {
     was: 'a `*` include listed the files under each wildcard export its text before the `*` reaches, without `glob: true` (package-secondaries.ts listSecondaries)',
   },
@@ -171,6 +180,9 @@ export const INTENDED_DIFFS = {
   },
   D58: {
     was: 'a fromPackageJson call name with one `*` matched package keys as a pattern (select-packages.ts matchesAny, coversDeclared)',
+  },
+  D59: {
+    was: "a `*` mapping key whose path has no `*` published the literal key ('@org/*'), which no import matches (resolve-mappings.ts assertEntries)",
   },
 } satisfies Record<string, IntendedDiff>;
 

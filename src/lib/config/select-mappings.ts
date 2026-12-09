@@ -9,6 +9,7 @@ import type { UnversionedMappingPackage } from './mapping-version.js';
 import { keyPrecedence } from './mapping-utils.js';
 import { definedFields } from './select-packages.js';
 import { resolveModuleFile } from '../utils/module-file.js';
+import { isModuleFile } from './match-mapping.js';
 import {
   captureWildcard,
   matchesName,
@@ -64,7 +65,7 @@ export function mappingEntryOf<P extends { entries: Record<string, string> }>(
   };
 }
 
-// Entry key -> its absolute path, in package order; the walk and the prune read mappings from it.
+// Entry key -> its absolute path, in package order; the walk and the listing read mappings from it.
 export function mappingTable(
   io: FileReaderPort,
   packages: Packages,
@@ -87,12 +88,15 @@ function resolveTarget(io: FileReaderPort, libPath: string): string {
   return resolveModuleFile(io, libPath) ?? libPath;
 }
 
-// The interim reading of `secondaries` until each package lists what it publishes.
-export function packageOfEntry(packages: Packages): (entryKey: string) => MappingPackageConfig {
-  const owners = new Map(
-    Object.values(packages).flatMap(pkg => Object.keys(pkg.entries).map(key => [key, pkg]))
-  );
-  return entryKey => owners.get(entryKey)!;
+// The module an entry path names, as the walk and the listing both read it: a file, the file
+// without its extension or a folder's index; a declaration names none.
+export function moduleFileOf(
+  io: FileReaderPort,
+  workspaceRoot: string,
+  entryPath: string
+): string | null {
+  const file = resolveModuleFile(io, path.resolve(workspaceRoot, entryPath));
+  return file && isModuleFile(file) ? file : null;
 }
 
 export const isExcluded = (specifier: string, pkg: MappingPackageConfig): boolean =>

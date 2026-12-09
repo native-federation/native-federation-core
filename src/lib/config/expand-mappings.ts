@@ -1,16 +1,19 @@
 import * as path from 'path';
-import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
-import type { GlobPort } from '../domain/utils/io-port.contract.js';
+import type {
+  MappingPackageConfig,
+  SharedMappingsConfig,
+} from '../domain/config/federation-config.contract.js';
+import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
-import { type MappingCollector, mappingCollector } from './mapping-utils.js';
-import { packageOfEntry } from './select-mappings.js';
+import { isExcluded, type MappingLookup, moduleFileOf } from './select-mappings.js';
+import { normalizeSecondaries } from './package-secondaries.js';
 import { isModuleFile, matchMapping } from './match-mapping.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { parseWildcard, toGlobPattern, toPosix } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
 
 export interface MappingExpansionContext {
-  io: GlobPort;
+  io: FileReaderPort & GlobPort;
   workspaceRoot: string;
 }
 
@@ -21,62 +24,28 @@ export interface MappingExpansionContext {
  */
 const IGNORED_DIRS = ['**/node_modules/**'];
 
-export function isWildcardMapping(mappedPath: string, mappedImport: string): boolean {
-  return mappedPath.includes('*') || mappedImport.includes('*');
-}
-
-/**
- * Turns a wildcard mapping into the concrete entry points it stands for. A path containing a
- * wildcard segment is not something the bundler can resolve, so it has to be walked on disk;
- * the reachability pass is the only other thing that can materialise one.
- *
- * Naming goes through `matchMapping`, the same rule reachability uses, so an entry point is
- * never advertised under a specifier the other path would not have produced. The glob is a
- * guess about what consumers import, so it only yields entry-point-shaped specifiers; anything
- * genuinely deep-imported is added by the reachability walk, which has the evidence.
- */
+// The entry-point names a `*` entry's path matches on disk, named the way the walk names them.
 export function expandWildcardMapping(
   mappedPath: string,
   mappedImport: string,
   ctx: MappingExpansionContext
-): ImportToPath {
+): string[] {
   const pattern = parseWildcard(toPosix(path.relative(ctx.workspaceRoot, mappedPath)));
-  if (!pattern.hasWildcard) {
-    logger.warn(`Mapping '${mappedImport}' has no wildcard to expand and was not shared.`);
-    return {};
-  }
 
   // The port promises no order, and entry order decides the chunk bytes.
   const files = ctx.io
     .globFiles(toGlobPattern(pattern), { cwd: ctx.workspaceRoot, ignore: IGNORED_DIRS })
     .sort();
 
-  const expanded: ImportToPath = {};
-  const takenBy: Record<string, string> = {};
-  const collisions: string[] = [];
+  const names = new Set<string>();
   const notEntryPoints: string[] = [];
-
   for (const file of files) {
     if (!isModuleFile(file)) continue;
-
     const absPath = path.join(ctx.workspaceRoot, toPosix(file).replace(/^\.\//, ''));
     const importName = matchMapping(absPath, { [mappedPath]: mappedImport });
     if (!importName) continue;
-
-    if (isNonBarrelImport(importName)) {
-      notEntryPoints.push(importName);
-      continue;
-    }
-
-    // Two files can resolve to one specifier ('x.ts' and 'x/index.ts'); advertising both
-    // would put duplicate keys in the import map, so the first wins.
-    if (takenBy[importName]) {
-      collisions.push(`${importName} (${absPath}, kept ${takenBy[importName]})`);
-      continue;
-    }
-
-    takenBy[importName] = absPath;
-    expanded[importName] = absPath;
+    if (isNonBarrelImport(importName)) notEntryPoints.push(importName);
+    else names.add(importName);
   }
 
   if (notEntryPoints.length > 0) {
@@ -84,68 +53,48 @@ export function expandWildcardMapping(
       `Mapping '${mappedImport}' skipped ${notEntryPoints.length} match(es) that are not entry points: ${notEntryPoints.join(', ')}.`
     );
   }
-
-  if (collisions.length > 0) {
-    logger.warn(
-      `Mapping '${mappedImport}' expanded to duplicate imports; extra matches dropped: ${collisions.join(', ')}.`
-    );
-  }
-
-  if (Object.keys(expanded).length === 0) {
-    logger.warn(
-      notEntryPoints.length > 0
-        ? `Mapping '${mappedImport}' matched only implementation files, no entry points, and was not shared.`
-        : `Mapping '${mappedImport}' matched no files on disk and was not shared.`
-    );
-  }
-
-  return expanded;
+  return [...names];
 }
 
-/**
- * The `ignoreUnusedDeps: false` path: nothing is pruned, but wildcard mappings still have to
- * become real entry points, and only `secondaries.glob` can do that here.
- */
-export function expandOrDropWildcards(
-  config: UnresolvedFederationConfig,
+type Packages = SharedMappingsConfig['packages'];
+
+// What each package lists; see docs/architecture/mapping-packages.md.
+export function listedMappings(
+  packages: Packages,
+  lookup: MappingLookup<MappingPackageConfig>,
   ctx: MappingExpansionContext
 ): ImportToPath {
-  const result = mappingCollector(Object.keys(config.sharedMappings));
-  const packageOf = packageOfEntry(config.mappingPackages);
-  const dropped: string[] = [];
+  const fileOf = (specifier: string) =>
+    moduleFileOf(ctx.io, ctx.workspaceRoot, lookup(specifier)!.path);
+  const listed: ImportToPath = {};
+  const list = (specifier: string) => {
+    const file = fileOf(specifier);
+    if (file) listed[specifier] = file;
+  };
 
-  for (const [mappedImport, mappedPath] of Object.entries(config.sharedMappings)) {
-    if (!isWildcardMapping(mappedPath, mappedImport)) {
-      result.add(mappedImport, mappedPath, mappedImport);
-      continue;
+  for (const [name, pkg] of Object.entries(packages)) {
+    const { glob, include } = normalizeSecondaries(name, pkg.secondaries);
+
+    for (const [key, entryPath] of Object.entries(pkg.entries)) {
+      if (!key.includes('*')) list(key);
+      if (!glob || !key.includes('*')) continue;
+      const names = expandWildcardMapping(path.resolve(ctx.workspaceRoot, entryPath), key, ctx);
+      if (names.length === 0) {
+        throw new Error(
+          `'${key}' in mapping package '${name}' lists no entry point: glob found no module its ` +
+            `path names, or only non-barrel files. Give the library an index file, ` +
+            `or drop glob from '${name}'.`
+        );
+      }
+      names.forEach(list);
     }
 
-    if (packageOf(mappedImport).secondaries?.glob) {
-      addExpansion(result, mappedPath, mappedImport, ctx);
-      continue;
+    for (const specifier of include) {
+      if (specifier.includes('*') || isExcluded(specifier, pkg)) continue;
+      const file = lookup(specifier)?.packageKey === name ? fileOf(specifier) : null;
+      if (!file) throw new Error(`Could not resolve '${specifier}' in mapping package '${name}'.`);
+      listed[specifier] = file;
     }
-
-    dropped.push(mappedImport);
   }
-
-  if (dropped.length > 0) {
-    logger.warn(
-      `Sharing mapped paths with wildcards (*) needs either the ignoreUnusedDeps feature or 'secondaries: { glob: true }'. Dropped: ${dropped.join(', ')}.`
-    );
-  }
-
-  return result.mappings;
-}
-
-export function addExpansion(
-  into: MappingCollector,
-  mappedPath: string,
-  mappedImport: string,
-  ctx: MappingExpansionContext
-): void {
-  for (const [specifier, file] of Object.entries(
-    expandWildcardMapping(mappedPath, mappedImport, ctx)
-  )) {
-    into.add(specifier, file, mappedImport);
-  }
+  return listed;
 }

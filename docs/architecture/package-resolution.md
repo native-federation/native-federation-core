@@ -4,9 +4,9 @@
 
 How core turns a shared package name and entry point (`rxjs`, `rxjs/operators`) into the file it
 bundles. The result is a `PackageInfo` whose `entryPoint` the adapter bundles for the shared
-package and the unused-dependency scan reads for transitive imports. Entry: `getPackageInfo` in
+package and the walk reads for transitive imports. Entry: `getPackageInfo` in
 `src/lib/utils/package/package-info.ts` for a shared bundle and `findInstalledPackage` in
-`src/lib/config/get-used-dependencies.ts` for the scan. Both end in `resolveInstalledPackageInfo`
+`src/lib/config/discovery/walk.ts` for the walk. Both end in `resolveInstalledPackageInfo`
 in `src/lib/utils/package/entry-point-resolver.ts`.
 
 Core follows Node's `exports` resolution ([Node: Package entry points][node-exports],
@@ -21,8 +21,8 @@ listed under [Differences from Node](#differences-from-node).
   declares it (D53): `findDepPackageJson` walks up through the `node_modules` folders to the
   package's own `package.json`, which normalize records as the package's `packageJson`; a
   `packageJson` field places it elsewhere. The shared bundle, the version, the linked-dep checks
-  and the cache key read that file; a package without one throws in normalize (D54). The scan picks the install it reads as
-  [Which install the unused-dependency scan reads](#which-install-the-unused-dependency-scan-reads)
+  and the cache key read that file; a package without one throws in normalize (D54). The walk picks the install it reads as
+  [Which install the walk reads](#which-install-the-walk-reads)
   describes.
 - `version` comes from the package root's `package.json`. Without one, the package is not
   resolved. A secondary entry point gets the same version as its package.
@@ -125,15 +125,15 @@ in `src/lib/utils/package/exports-resolver.ts`):
   field.
 - A shared bundle resolves its packages with its own `platform` (`bundleSharedCore` passes
   `buildOptions.platform`).
-- The unused-dependency scan (`addTransientDeps` in `src/lib/config/get-used-dependencies.ts`)
+- The walk (`addTransientDeps` in `src/lib/config/discovery/walk.ts`)
   reads a specifier that is a key of `shared` with that entry's `platform`, and a secondary entry
   point that is not itself a key with its package's. Any other specifier, such as a transitive
   dependency, is read with the config's top-level `platform`, and with `browser` when the config
   sets none.
 
-### Which install the unused-dependency scan reads
+### Which install the walk reads
 
-`addTransientDeps` in `src/lib/config/get-used-dependencies.ts` scans the entry file of every
+`addTransientDeps` in `src/lib/config/discovery/walk.ts` scans the entry file of every
 package the app imports, and of every package those import, so a shared package reached only
 through another package is kept. `findInstalledPackage` picks the install it reads:
 
@@ -304,7 +304,7 @@ Each line is a place where core deliberately does not do what Node does.
 
 Enforced by: `src/lib/utils/package/exports-resolver.spec.ts`,
 `src/lib/utils/package/entry-point-resolver.spec.ts`, `src/lib/utils/package/package-info.spec.ts`,
-`src/lib/config/get-used-dependencies.spec.ts`, `src/lib/core/build/bundle-shared.spec.ts`,
+`src/lib/config/discovery/walk.spec.ts`, `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/config/resolve-shared.spec.ts`, `src/lib/core/characterisation.spec.ts` (D25, D43)
 Issues: core#263, core#264
 History: first matching key in listed order, no platform condition, `null` falling back to `main`

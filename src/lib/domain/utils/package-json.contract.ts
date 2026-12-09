@@ -11,16 +11,8 @@ export interface PartialPackageJson {
   browser?: string | Record<string, string | false>;
 }
 
-export type PackageJsonInfo = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  content: any;
-  directory: string;
-};
-
-// Reads and caches `package.json` files; the cache is per-instance.
+// Reads `package.json` files and finds a package's install.
 export interface PackageJsonRepository {
-  /** package.json files between `project` and `workspace`, nearest first. */
-  getPackageJsonFiles(project: string, workspace: string): PackageJsonInfo[];
   /** Nearest `node_modules/<pkg>/package.json` walking up from `projectRoot`. */
   findDepPackageJson(packageName: string, projectRoot: string): string | null;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

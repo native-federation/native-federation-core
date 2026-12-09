@@ -74,11 +74,6 @@ describe('mappingEntryOf', () => {
     expect(lookup(packages, '@ui/b')?.packageName).toBe('@ui/b');
   });
 
-  it('maps every name to one file for a * key with a *-less path', () => {
-    const packages = { '@org/*': { entries: { '@org/*': 'libs/all.ts' } } };
-    expect(lookup(packages, '@org/x')?.path).toBe('libs/all.ts');
-  });
-
   it('matches nothing outside its entries', () => {
     expect(lookup({ '@org/ui': { entries: { '@org/ui': 'x' } } }, '@org/uix')).toBeUndefined();
   });
