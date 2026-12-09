@@ -7,6 +7,15 @@ import type { UnresolvedFederationConfig } from '../domain/config/federation-con
 import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
 import { TWO_KEY_ORDERS, TWO_KEYS } from './__test-helpers__/two-keys.js';
 
+// Each table key a package of its own; `kept` lists it in `include`, which keeps it unreached.
+const own = (table: Record<string, string>): UnresolvedFederationConfig['mappingPackages'] =>
+  Object.fromEntries(
+    Object.entries(table).map(([key, file]) => [key, { entries: { [key]: file } }])
+  );
+const kept = (key: string, glob = false): UnresolvedFederationConfig['mappingPackages'] => ({
+  [key]: { entries: { [key]: '' }, secondaries: { include: [key], ...(glob && { glob: true }) } },
+});
+
 const makeConfig = (
   shared: UnresolvedFederationConfig['shared'],
   overrides: Partial<UnresolvedFederationConfig> = {}
@@ -15,7 +24,7 @@ const makeConfig = (
   exposes: {},
   shared,
   sharedMappings: {},
-  sharedMappingsConfig: {},
+  mappingPackages: own(overrides.sharedMappings ?? {}),
   chunks: true,
   externals: [],
   chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
@@ -51,19 +60,13 @@ describe('pruneMappings', () => {
   });
 
   // Issue #100: a host that exposes almost nothing still has to advertise its catalog.
-  it('keeps an opted-out mapping the reachability walk never reached', () => {
+  it('keeps a mapping its package includes, though the walk never reached it', () => {
     const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
     const config = makeConfig(
       {},
       {
         sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
-        sharedMappingsConfig: {
-          '@org/ui': {
-            singleton: true,
-            strictVersion: true,
-            includeSecondaries: true,
-          },
-        },
+        mappingPackages: kept('@org/ui'),
       }
     );
 
@@ -72,13 +75,13 @@ describe('pruneMappings', () => {
     expect(result.sharedMappings).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
   });
 
-  it('still prunes a mapping that did not opt out', () => {
+  it('still prunes a mapping its package does not include', () => {
     const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
     const config = makeConfig(
       {},
       {
         sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
-        sharedMappingsConfig: { '@org/ui': { singleton: true, strictVersion: true } },
+        mappingPackages: own({ '@org/ui': '' }),
       }
     );
 
@@ -87,7 +90,7 @@ describe('pruneMappings', () => {
     expect(result.sharedMappings).toEqual({});
   });
 
-  it('merges opted-out mappings with the reachable ones', () => {
+  it('merges included mappings with the reachable ones', () => {
     const used: UsedDependencies = {
       external: new Set(),
       internal: { '@org/reached': '/ws/libs/reached/index.ts' },
@@ -97,13 +100,7 @@ describe('pruneMappings', () => {
       {},
       {
         sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
-        sharedMappingsConfig: {
-          '@org/ui': {
-            singleton: true,
-            strictVersion: true,
-            includeSecondaries: true,
-          },
-        },
+        mappingPackages: kept('@org/ui'),
       }
     );
 
@@ -115,8 +112,8 @@ describe('pruneMappings', () => {
     });
   });
 
-  // The whole point of resolveGlob: no reachability input at all, yet the catalog survives.
-  it('expands a wildcard mapping from disk when resolveGlob is set', () => {
+  // The whole point of glob: no reachability input at all, yet the catalog survives.
+  it('expands a wildcard mapping from disk when glob is set', () => {
     const io = createMemoryIo()
       .setFile(path.join(WS, 'libs/ui/button/index.ts'), '')
       .setFile(path.join(WS, 'libs/ui/card/index.ts'), '');
@@ -126,14 +123,7 @@ describe('pruneMappings', () => {
       {},
       {
         sharedMappings: { '@org/ui/*': path.join(WS, 'libs/ui/*/index.ts') },
-        sharedMappingsConfig: {
-          '@org/ui/*': {
-            singleton: true,
-            strictVersion: true,
-            includeSecondaries: true,
-            resolveGlob: true,
-          },
-        },
+        mappingPackages: kept('@org/ui/*', true),
       }
     );
 
@@ -152,12 +142,7 @@ describe('pruneMappings', () => {
           sharedMappings: Object.fromEntries(
             Object.entries(keys).map(([key, target]) => [key, path.join(WS, target)])
           ),
-          sharedMappingsConfig: Object.fromEntries(
-            Object.keys(keys).map(key => [
-              key,
-              { singleton: true, strictVersion: true, includeSecondaries: true, resolveGlob: true },
-            ])
-          ),
+          mappingPackages: Object.assign({}, ...Object.keys(keys).map(key => kept(key, true))),
         }
       );
     const ioWith = (files: readonly string[]) => {
@@ -208,14 +193,7 @@ describe('pruneMappings', () => {
       {},
       {
         sharedMappings: { '@org/ui/*': path.join(WS, 'libs/ui/*') },
-        sharedMappingsConfig: {
-          '@org/ui/*': {
-            singleton: true,
-            strictVersion: true,
-            includeSecondaries: true,
-            resolveGlob: true,
-          },
-        },
+        mappingPackages: kept('@org/ui/*', true),
       }
     );
 
@@ -232,14 +210,7 @@ describe('pruneMappings', () => {
       {},
       {
         sharedMappings: { '@org/ui/*': path.join(WS, 'libs/ui/*/index.ts') },
-        sharedMappingsConfig: {
-          '@org/ui/*': {
-            singleton: true,
-            strictVersion: true,
-            includeSecondaries: true,
-            resolveGlob: true,
-          },
-        },
+        mappingPackages: kept('@org/ui/*', true),
       }
     );
 
@@ -247,21 +218,15 @@ describe('pruneMappings', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('matched no files'));
   });
 
-  // Without resolveGlob there is nothing that can turn the pattern into entry points.
-  it('warns and prunes a wildcard mapping that opted out without resolveGlob', () => {
+  // Without glob there is nothing that can turn the pattern into entry points.
+  it('warns and prunes a wildcard mapping kept without glob', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const used: UsedDependencies = { external: new Set(), internal: {}, internalKeys: new Map() };
     const config = makeConfig(
       {},
       {
         sharedMappings: { '@org/ui/*': '/ws/libs/ui/*' },
-        sharedMappingsConfig: {
-          '@org/ui/*': {
-            singleton: true,
-            strictVersion: true,
-            includeSecondaries: true,
-          },
-        },
+        mappingPackages: kept('@org/ui/*'),
       }
     );
 
@@ -347,9 +312,7 @@ describe('pruneMappings', () => {
         {},
         {
           sharedMappings: { '@org/ui': '/ws/libs/ui/index.ts' },
-          sharedMappingsConfig: {
-            '@org/ui': { singleton: true, strictVersion: true, includeSecondaries: true },
-          },
+          mappingPackages: kept('@org/ui'),
         }
       );
 

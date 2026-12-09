@@ -1,18 +1,24 @@
 import * as path from 'path';
 import type {
-  DeclaredFederationConfig,
-  ResolvedMappingPackages,
+  MappingPackageConfig,
+  NormalizedSharedMappingsConfig,
 } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import { resolveMappingPackages } from '../mapping-utils.js';
+import { groupMappingPackages, mappingLookup } from '../select-mappings.js';
 import { versionMappingPackages } from '../mapping-version.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
+import { matchesName } from '../../utils/path-patterns.js';
 
-// The declared mapping tables a fixture may set; normalize resolves them away.
-type MappingTables = Partial<
-  Pick<DeclaredFederationConfig, 'sharedMappingsConfig' | 'sharedMappingPackages'>
+// The declared packages; without `entries` a package lists the mappings its key covers, and a
+// mapping no package lists is a package of its own.
+export type FixturePackages = Record<
+  string,
+  Omit<MappingPackageConfig, 'entries'> & { entries?: Record<string, string> }
 >;
+
+const covered = (mappings: ImportToPath, key: string) =>
+  Object.fromEntries(Object.entries(mappings).filter(([specifier]) => matchesName(specifier, key)));
 
 // Where the version step reads; by default one package.json at the disk root, at 1.0.0, so every
 // entry point, wherever it sits, finds a version.
@@ -26,12 +32,27 @@ export interface VersionSource {
 // cfg, as a user would write it.
 export function mappingPackages(
   mappings: ImportToPath,
-  { sharedMappingsConfig = {}, sharedMappingPackages }: MappingTables = {},
+  packages: FixturePackages = {},
   { io, workspaceRoot }: VersionSource = atDiskRoot()
-): ResolvedMappingPackages {
+): NormalizedSharedMappingsConfig {
+  const withEntries = Object.fromEntries(
+    Object.entries(packages).map(([key, pkg]) => [
+      key,
+      { ...pkg, entries: pkg.entries ?? covered(mappings, key) },
+    ])
+  );
+  const listed = new Set(Object.values(withEntries).flatMap(pkg => Object.keys(pkg.entries)));
+  const declared = {
+    ...withEntries,
+    ...Object.fromEntries(
+      Object.entries(mappings)
+        .filter(([specifier]) => !listed.has(specifier))
+        .map(([specifier, file]) => [specifier, { entries: { [specifier]: file } }])
+    ),
+  };
   return versionMappingPackages(
     io,
-    resolveMappingPackages(mappings, { sharedMappingsConfig, sharedMappingPackages }),
+    groupMappingPackages(mappings, mappingLookup(declared)),
     workspaceRoot
   );
 }

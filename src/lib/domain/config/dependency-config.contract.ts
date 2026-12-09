@@ -27,7 +27,8 @@ export interface DependencyConfig {
   packageJson?: string;
 }
 
-// Paths are relative to the package, '.' is the main entry, and `*` matches any characters.
+// Paths are relative to the package in `shared` ('.' is the main entry) and full specifiers in
+// `sharedMappings`; `*` matches any characters.
 export interface SecondariesConfig {
   // false: publish every explicit `exports` entry of a package something reaches. Default true.
   prune?: boolean;

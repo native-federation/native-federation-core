@@ -1,87 +1,8 @@
-import type { WorkspaceMappingsBuilder } from '../domain/config/config-builders.contract.js';
 import type {
-  DeclaredFederationConfig,
-  MappingConfigInput,
-  NormalizedMappingConfig,
-  ResolvedMappingPackage,
-  ResolvedMappingPackages,
-  SharedMappingEntry,
-  SharedMappingPackageEntry,
+  NormalizedMappingPackage,
+  NormalizedSharedMappingsConfig,
 } from '../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
-import { matchesName, matchesWildcard } from '../utils/path-patterns.js';
-import { logger } from '../utils/logger.js';
-
-const ALL = '*';
-
-type DeclaredMappingTables = Pick<
-  DeclaredFederationConfig,
-  'sharedMappingsConfig' | 'sharedMappingPackages'
->;
-
-export type UnversionedMappingPackage = Omit<ResolvedMappingPackage, 'version'> &
-  Pick<NormalizedMappingConfig, 'version'>;
-
-/**
- * Sugar over the `sharedMappings` array form: `get()` returns entries that could equally
- * be written by hand. Without `only()` the selection is every tsconfig path mapping.
- */
-export function mappingsFromWorkspace(baseCfg: MappingConfigInput = {}): WorkspaceMappingsBuilder {
-  const selection: string[] = [];
-  const patches: Array<{ patterns: string[]; cfg: Partial<MappingConfigInput> }> = [];
-  const packages: SharedMappingPackageEntry[] = [];
-
-  const select = (patterns: string[]) => {
-    selection.push(...patterns);
-    return builder;
-  };
-
-  const builder: WorkspaceMappingsBuilder = {
-    only: select,
-    filter: select,
-    patch(patterns: string[], cfg: Partial<MappingConfigInput>) {
-      patches.push({ patterns, cfg });
-      return builder;
-    },
-    package(prefix: string, cfg: Omit<MappingConfigInput, 'build'> = {}) {
-      const { build: _build, ...base } = baseCfg;
-      packages.push({ ...base, ...cfg, package: prefix });
-      return builder;
-    },
-    get(): SharedMappingEntry[] {
-      const selected = selection.length > 0 ? [...selection] : [ALL];
-      const entries: SharedMappingEntry[] = [...packages];
-
-      for (const { patterns, cfg } of patches) {
-        const kept = patterns.filter(p => isSelected(p, selected));
-
-        for (const dropped of patterns.filter(p => !isSelected(p, selected))) {
-          logger.warn(
-            `[mappingsFromWorkspace] patch('${dropped}') is not covered by only() and was ignored.`
-          );
-        }
-
-        if (kept.length > 0) entries.push([kept, { ...baseCfg, ...cfg }]);
-      }
-
-      // A selected pattern under a declared package takes the package's config, so it carries none.
-      const prefixes = packages.map(entry => entry.package);
-      const underPackage = selected.filter(p => declaredPackageOf(p, prefixes) !== undefined);
-      const rest = selected.filter(p => !underPackage.includes(p));
-      entries.push(...underPackage);
-      // Patches precede the selection so first-match-wins resolves them first.
-      if (rest.length > 0) entries.push([rest, baseCfg]);
-
-      return entries;
-    },
-  };
-
-  return builder;
-}
-
-function isSelected(pattern: string, selection: string[]): boolean {
-  return selection.some(s => matchesWildcard(pattern, s));
-}
 
 export interface MappingCollector {
   readonly mappings: ImportToPath;
@@ -120,98 +41,14 @@ export function mappingCollector(keyOrder: readonly string[]): MappingCollector 
   };
 }
 
-/**
- * Sole owner of the mapping defaults. `includeSecondaries` collapses to the one flag
- * `pruneMappings` reads; `resolveGlob` is lifted out because it steers wildcard expansion, not
- * secondary entry points.
- */
-export function normalizeMappingConfig(cfg: MappingConfigInput): NormalizedMappingConfig {
-  const includeSecondaries =
-    typeof cfg.includeSecondaries === 'object'
-      ? !!cfg.includeSecondaries.keepAll
-      : cfg.includeSecondaries;
-
-  return {
-    singleton: cfg.singleton ?? true,
-    strictVersion: cfg.strictVersion ?? true,
-    ...(cfg.build && { build: cfg.build }),
-    ...(cfg.chunks !== undefined && { chunks: cfg.chunks }),
-    ...(cfg.requiredVersion !== undefined && { requiredVersion: cfg.requiredVersion }),
-    ...(cfg.version !== undefined && { version: cfg.version }),
-    ...(cfg.shareScope && { shareScope: cfg.shareScope }),
-    ...(cfg.pool && { pool: cfg.pool }),
-    ...(cfg.preload && { preload: true as const }),
-    ...(includeSecondaries !== undefined && { includeSecondaries }),
-    ...(typeof cfg.includeSecondaries === 'object' &&
-      cfg.includeSecondaries.resolveGlob && { resolveGlob: true }),
-  };
-}
-
-/**
- * Looks a mapping's config up by its import name. Wildcard substitution rewrites imports
- * (`@org/ui/*` -> `@org/ui/button`), so the table is keyed by the pattern the user wrote and
- * matched, not compared. A declared package's config goes first; after that declaration order
- * decides: the first matching pattern wins. Falls back to the defaults so callers never re-state
- * them.
- */
-export function resolveMappingConfig(
-  importName: string,
-  config: DeclaredMappingTables
-): NormalizedMappingConfig {
-  const packages = config.sharedMappingPackages ?? {};
-  const declared = declaredPackageOf(importName, Object.keys(packages));
-  if (declared !== undefined) return packages[declared]!;
-
-  for (const [pattern, mappingConfig] of Object.entries(config.sharedMappingsConfig)) {
-    if (matchesWildcard(importName, pattern)) return mappingConfig;
-  }
-
-  return normalizeMappingConfig({});
-}
-
-// The longest declared prefix the import is, or sits under at a '/'.
-export function declaredPackageOf(
-  importName: string,
-  prefixes: readonly string[]
-): string | undefined {
-  let best: string | undefined;
-  for (const prefix of prefixes) {
-    if (!matchesName(importName, prefix)) continue;
-    if (best === undefined || prefix.length > best.length) best = prefix;
-  }
-  return best;
-}
-
-// Runs once, on the final selection: a wildcard key's own config steers pruning and expansion, so
-// resolving earlier would change what is published. A package's name resolves to the config every
-// entry under it does. See docs/architecture/shared-mappings.md.
-export function resolveMappingPackages(
-  mappings: ImportToPath,
-  declared: DeclaredMappingTables
-): Record<string, UnversionedMappingPackage> {
-  const prefixes = Object.keys(declared.sharedMappingPackages ?? {});
-  const packages: Record<string, UnversionedMappingPackage> = {};
-  for (const [specifier, entryPoint] of Object.entries(mappings)) {
-    const declaredName = declaredPackageOf(specifier, prefixes);
-    const name = declaredName ?? specifier;
-    const pkg = (packages[name] ??= {
-      ...resolveMappingConfig(name, declared),
-      entryPoints: {},
-      ...(declaredName !== undefined && { declared: true }),
-    });
-    pkg.entryPoints[specifier] = entryPoint;
-  }
-  return packages;
-}
-
 export interface MappingEntry {
   specifier: string;
   entryPoint: string;
   packageName: string;
-  package: ResolvedMappingPackage;
+  package: NormalizedMappingPackage;
 }
 
-export function mappingEntries(packages: ResolvedMappingPackages): MappingEntry[] {
+export function mappingEntries(packages: NormalizedSharedMappingsConfig): MappingEntry[] {
   return Object.entries(packages).flatMap(([packageName, pkg]) =>
     Object.entries(pkg.entryPoints).map(([specifier, entryPoint]) => ({
       specifier,

@@ -22,7 +22,8 @@ import type { SharedEntry } from '../../domain/config/dependency-config.contract
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 import { sharedEntries } from '../../config/shared-entries.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
+import { groupMappingPackages, mappingLookup, mappingTable } from '../../config/select-mappings.js';
+import { versionMappingPackages } from '../../config/mapping-version.js';
 
 const ext = (version?: string) => ({ version }) as SharedEntry;
 
@@ -517,9 +518,20 @@ describe('getChecksumCore parity with bundleShared', () => {
   });
 });
 
-// The normalized config holds absolute paths (packageJson, a custom entryPoint, a mapping's alias
-// target, an absolute exposed file); the key and the names must not. The input goes through normalize, so every path it records is covered.
+// The normalized config holds absolute paths (packageJson, a custom entryPoint, a mapping's entry
+// point, an absolute exposed file); the key and the names must not. The input goes through normalize, so every path it records is covered.
 describe('a workspace at two roots', () => {
+  // Through normalize's mapping steps, from an `entries` path relative to the root.
+  const mappingsAt = (root: string) => {
+    const packages = { '@ws/ui': { version: '1.0.0', entries: { '@ws/ui': 'libs/ui/index.ts' } } };
+    const io = createMemoryIo();
+    return versionMappingPackages(
+      io,
+      groupMappingPackages(mappingTable(io, packages, root), mappingLookup(packages)),
+      root
+    );
+  };
+
   const BUILDER_PKG = path.join(
     path.dirname(fileURLToPath(import.meta.url)),
     '../../../../package.json'
@@ -568,7 +580,7 @@ describe('a workspace at two roots', () => {
       name: 'app',
       exposes: { './Cmp': { file: path.join(root, 'src/cmp.ts') } },
       shared,
-      sharedMappings: mappingPackages({ '@ws/ui': path.join(root, 'libs/ui/index.ts') }),
+      sharedMappings: mappingsAt(root),
       chunks: true,
       externals: [],
       chunkNames: DEFAULT_CHUNK_NAMES,

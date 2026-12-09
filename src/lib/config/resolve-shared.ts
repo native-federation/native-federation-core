@@ -144,7 +144,7 @@ function listEntryPoints(
 
 const SHARED_KEYS = new Set(['packages', 'custom']);
 
-const kindOf = (value: unknown): string =>
+export const kindOf = (value: unknown): string =>
   Array.isArray(value)
     ? 'an array'
     : value === null || value === undefined
@@ -226,7 +226,7 @@ function assertNoPackageInfo(configs: object[]): void {
   }
 }
 
-function assertNoIncludeSecondaries(configs: object[]): void {
+export function assertNoIncludeSecondaries(configs: object[]): void {
   if (!configs.some(cfg => Object.hasOwn(cfg, 'includeSecondaries'))) return;
   throw removedInV5(
     'includeSecondaries',

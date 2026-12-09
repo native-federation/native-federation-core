@@ -6,4 +6,4 @@ export {
   setInferVersion,
 } from './lib/config/version-lookup.js';
 export { share, shareAll, fromPackageJson } from './lib/config/from-package-json.js';
-export { mappingsFromWorkspace } from './lib/config/mapping-utils.js';
+export { fromTsConfig, mappingsFromWorkspace } from './lib/typescript/from-ts-config.js';

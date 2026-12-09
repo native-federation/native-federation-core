@@ -68,7 +68,6 @@ function config(
     sharedMappings: mappingPackages(
       Object.fromEntries(mappings.map(name => [name, `/ws/libs/${name}/index.ts`]))
     ),
-    sharedMappingsConfig: {},
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     ...(overrides.shareScope ? { shareScope: overrides.shareScope } : {}),
     features: {},

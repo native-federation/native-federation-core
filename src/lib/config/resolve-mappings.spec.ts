@@ -1,0 +1,190 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readMappings, resolveMappingsConfig } from './resolve-mappings.js';
+import { logger } from '../utils/logger.js';
+import type { SharedMappingsConfig } from '../domain/config/federation-config.contract.js';
+
+afterEach(() => vi.restoreAllMocks());
+
+const resolve = (value: unknown) => () =>
+  resolveMappingsConfig(value as SharedMappingsConfig | undefined);
+const one = (cfg: object) => resolve({ packages: { '@org/ui': cfg } });
+const ENTRIES = { entries: { '@org/ui': 'libs/ui/index.ts' } };
+
+describe('resolveMappingsConfig', () => {
+  it('shares no mapping without sharedMappings, with one info line', () => {
+    const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+
+    expect(resolveMappingsConfig(undefined)).toEqual({});
+    expect(info.mock.calls).toEqual([['No mapping is shared: the config has no sharedMappings.']]);
+  });
+
+  it('passes a valid object on as written', () => {
+    const packages = {
+      '@org/ui': { singleton: false, ...ENTRIES, secondaries: { exclude: ['@org/ui/x'] } },
+      '@app/*': { build: 'separate' as const, entries: { '@app/*': 'apps/*' } },
+    };
+
+    expect(resolveMappingsConfig({ packages })).toBe(packages);
+  });
+
+  describe('throws for the shape', () => {
+    it.each([[[]], [['@org/ui']]])('of an array %j, naming fromTsConfig', value => {
+      expect(resolve(value)).toThrow(
+        "A sharedMappings array was removed in v5. Use sharedMappings: fromTsConfig('tsconfig.json', " +
+          'cfg), or leave sharedMappings out to share none. See ' +
+          'https://native-federation.com/docs/v5/migration#shared-mappings.'
+      );
+    });
+
+    it('of a value that is no plain object', () => {
+      expect(resolve(new Map())).toThrow(
+        "'sharedMappings' takes { packages } or a builder such as fromTsConfig('tsconfig.json'), " +
+          'and is an instance of Map.'
+      );
+    });
+
+    it('of a top-level entries, naming where it goes', () => {
+      expect(resolve({ entries: {}, packages: {} })).toThrow(
+        "'sharedMappings' has a top-level 'entries'; each package lists its own: " +
+          "sharedMappings.packages['<name>'].entries."
+      );
+    });
+
+    it('of another key', () => {
+      expect(resolve({ packages: {}, configs: {} })).toThrow(
+        "'sharedMappings' takes only 'packages', and has 'configs'."
+      );
+    });
+
+    it('of a builder nested in packages', () => {
+      expect(resolve({ packages: { get: () => ({}) } })).toThrow(
+        'sharedMappings.packages holds a fromTsConfig() result, which already is { packages }. ' +
+          'Write sharedMappings: fromTsConfig(...).'
+      );
+    });
+
+    it('of a value that is no plain object', () => {
+      expect(resolve({ packages: { '@org/ui': [] } })).toThrow(
+        "sharedMappings.packages '@org/ui' must be a plain object."
+      );
+    });
+  });
+
+  describe('refuses on a package', () => {
+    it.each([
+      ['platform', "a mapping is built for the config's platform"],
+      ['entryPoint', 'its files are its entries'],
+      ['packageInfo', 'its files are its entries'],
+      ['packageJson', "its version comes from its library's package.json, or from version"],
+      ['pool', 'fromTsConfig(...).package() builds mappings in one bundle'],
+    ])('%s', (field, why) => {
+      expect(one({ ...ENTRIES, [field]: 'x' })).toThrow(
+        `Shared mapping package '@org/ui' sets ${field}, which a mapping does not take: ${why}.`
+      );
+    });
+
+    it('includeSecondaries, naming secondaries', () => {
+      expect(one({ ...ENTRIES, includeSecondaries: true })).toThrow(
+        'includeSecondaries was removed in v5. Use secondaries: { prune, glob, include, exclude }.'
+      );
+    });
+
+    it.each([['default'], ['pool'], ['combined']])("build: '%s'", build => {
+      expect(one({ ...ENTRIES, build })).toThrow(
+        `Shared mapping package '@org/ui' sets build: '${build}'; a mapping takes 'separate' or ` +
+          "'package'. To build several in one bundle, group them with " +
+          "fromTsConfig(...).package('<library>')."
+      );
+    });
+  });
+
+  describe('entries', () => {
+    const MISSING =
+      "Shared mapping package '@org/ui' takes entries: { '<specifier>': '<path relative to the " +
+      "workspace root>' }, at least one.";
+
+    // A next.2 `{ packages: { '@org/ui': { singleton: true } } }` would otherwise share nothing.
+    it.each([
+      ['missing', {}],
+      ['empty', { entries: {} }],
+      ['not strings', { entries: { '@org/ui': 1 } }],
+      ['an array', { entries: ['@org/ui'] }],
+    ])('throws when %s', (_, cfg) => {
+      expect(one(cfg)).toThrow(MISSING);
+    });
+
+    it.each([
+      ['@org/*/*', 'libs/*/*'],
+      ['@org/*', 'libs/*/*'],
+      ['@org/ui', 'libs/*'],
+    ])('throws for %s -> %s', (key, target) => {
+      expect(one({ entries: { [key]: target } })).toThrow(
+        `Shared mapping package '@org/ui' maps '${key}' to '${target}'. A key takes at most one ` +
+          "'*', and its path takes one only where the key has one."
+      );
+    });
+
+    it.each([
+      ['@org/*', 'libs/*/index.ts'],
+      ['@org/*', 'libs/all.ts'],
+    ])('takes %s -> %s', (key, target) => {
+      expect(one({ entries: { [key]: target } })).not.toThrow();
+    });
+
+    it('throws for one entry key in two packages, naming both', () => {
+      expect(
+        resolve({
+          packages: {
+            '@org/ui': { entries: { '@org/ui/x': 'a.ts' } },
+            '@org/ui/x': { entries: { '@org/ui/x': 'b.ts' } },
+          },
+        })
+      ).toThrow(
+        "Shared mapping packages '@org/ui' and '@org/ui/x' both list the entry '@org/ui/x'; list " +
+          'it in one.'
+      );
+    });
+  });
+
+  describe('secondaries', () => {
+    it('throws for an unknown key', () => {
+      expect(one({ ...ENTRIES, secondaries: { keepAll: true } })).toThrow(
+        'Shared package \'@org/ui\' sets secondaries: {"keepAll":true}; it takes ' +
+          '{ prune, glob, include, exclude }'
+      );
+    });
+
+    it.each([['include'], ['exclude']])(
+      "throws for '.' in %s, naming the full-name form",
+      field => {
+        expect(one({ ...ENTRIES, secondaries: { [field]: ['.'] } })).toThrow(
+          "Shared mapping package '@org/ui' lists '.' in secondaries, which in sharedMappings take " +
+            "full names, such as '@org/ui'."
+        );
+      }
+    );
+  });
+});
+
+describe('readMappings', () => {
+  const ctx = { workspaceRoot: '/ws' };
+
+  it('passes an object and an absent field on as they are', async () => {
+    const value = { packages: {} };
+    expect(await readMappings(value, ctx)).toBe(value);
+    expect(await readMappings(undefined, ctx)).toBeUndefined();
+  });
+
+  it("awaits a builder's get() with the context", async () => {
+    const get = vi.fn(async () => ({ packages: {} }));
+    expect(await readMappings({ get }, ctx)).toEqual({ packages: {} });
+    expect(get).toHaveBeenCalledWith(ctx);
+  });
+
+  it('throws for a get() that resolves to nothing', async () => {
+    await expect(readMappings({ get: async () => undefined as never }, ctx)).rejects.toThrow(
+      "'sharedMappings' has a get() that resolved to undefined; 'sharedMappings' takes " +
+        "{ packages } or a builder such as fromTsConfig('tsconfig.json')."
+    );
+  });
+});

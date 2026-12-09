@@ -2,25 +2,24 @@ import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import * as ts from 'typescript';
 import { createTypescriptNavigator } from './navigator.js';
-import { mapAliases } from '../config/mapped-paths.js';
-import { declareSharedMappings } from '../config/declared-mappings.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
-import type { SharedMappingEntry } from '../domain/config/federation-config.contract.js';
 
 const ROOT = path.resolve('/ws');
 const TSCONFIG = path.join(ROOT, 'tsconfig.json');
 
-// Read through the navigator and select as normalize does, without its warnings.
-function readMappings(io: FileReaderPort, tsConfig: string, entries?: SharedMappingEntry[]) {
-  const { selection } = declareSharedMappings(entries);
+// Read through the navigator; `paths` holds each key's first target, as fromTsConfig seeds it.
+function readMappings(io: FileReaderPort, tsConfig: string) {
   const navigator = createTypescriptNavigator(io, {
     workspaceRoot: ROOT,
     aliasSource: tsConfig,
     tsConfig: null,
   });
   const aliases = navigator.aliases();
-  return { paths: mapAliases(io, aliases, selection.patterns), keys: Object.keys(aliases) };
+  const paths = Object.fromEntries(
+    Object.entries(aliases).flatMap(([key, targets]) => (targets[0] ? [[key, targets[0]]] : []))
+  );
+  return { paths, keys: Object.keys(aliases) };
 }
 
 const writeTsConfig = (paths: Record<string, string[]> | undefined) =>

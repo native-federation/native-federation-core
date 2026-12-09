@@ -1,7 +1,7 @@
 import * as path from 'path';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
-import type { ResolvedMappingPackages } from '../domain/config/federation-config.contract.js';
-import { type MappingEntry, mappingEntries } from './mapping-utils.js';
+import type { NormalizedSharedMappingsConfig } from '../domain/config/federation-config.contract.js';
+import { mappingEntries } from './mapping-utils.js';
 import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
 import type {
   FederationCache,
@@ -59,7 +59,7 @@ function openSession(
 
 // Undefined when nothing is mapped, so an adapter installs no hook.
 export function mappingImportResolverFor(
-  sharedMappings: ResolvedMappingPackages,
+  sharedMappings: NormalizedSharedMappingsConfig,
   io: FileReaderPort,
   providers: Pick<FederationCache, 'navigator' | 'analysis'>
 ): ResettableMappingResolver | undefined {
@@ -70,35 +70,23 @@ export function mappingImportResolverFor(
   return createMappingImportResolverCore(sharedMappings, io, navigator, analysis);
 }
 
-// One specifier per file: the one in a declared `.package()`, else the first in code-unit order.
-// See docs/architecture/mapping-imports.md.
-function rewriteCandidates(entries: readonly MappingEntry[]): PathToImport {
-  const declared = (entry: MappingEntry) => entry.package.declared === true;
-  const prefer = (a: MappingEntry, b: MappingEntry) =>
-    declared(a) === declared(b) ? a.specifier < b.specifier : declared(a);
-
-  const byEntryPoint = new Map<string, MappingEntry>();
-  for (const entry of entries) {
-    const taken = byEntryPoint.get(entry.entryPoint);
-    if (taken === undefined || prefer(entry, taken)) byEntryPoint.set(entry.entryPoint, entry);
-  }
-  return Object.fromEntries([...byEntryPoint].map(([file, entry]) => [file, entry.specifier]));
-}
-
 // Takes the pruned mappings: an unpruned key rewrites onto an unpublished specifier; see
 // docs/architecture/mapping-imports.md.
 export function createMappingImportResolverCore(
-  sharedMappings: ResolvedMappingPackages,
+  sharedMappings: NormalizedSharedMappingsConfig,
   io: FileReaderPort,
   navigator: ModuleNavigator,
   analysis: ModuleAnalysis
 ): ResettableMappingResolver {
   const entries = mappingEntries(sharedMappings);
   const aliases = Object.fromEntries(entries.map(e => [e.specifier, [e.entryPoint]]));
-  const candidates = rewriteCandidates(entries);
+  // Normalize lets no two specifiers share a file.
+  const candidates: PathToImport = Object.fromEntries(
+    entries.map(entry => [entry.entryPoint, entry.specifier])
+  );
 
   // A key may name a directory rather than a barrel file, so it resolves like an import would.
-  // Longest dir first, so a `resolveGlob`-expanded secondary wins over the barrel above it.
+  // Longest dir first, so a `glob`-expanded secondary wins over the barrel above it.
   const resolveMappings = () => {
     // One per generation, so whatever a provider caches for the scope is dropped by reset().
     const scope: ResolveScope = { aliases: {} };

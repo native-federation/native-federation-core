@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withNativeFederation } from './with-native-federation.js';
 import { fromPackageJson } from './from-package-json.js';
+import { fromTsConfig } from '../typescript/from-ts-config.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
@@ -18,8 +19,6 @@ describe('withNativeFederation', () => {
       $version: 'v5-next.3',
       name: '',
       exposes: {},
-      sharedMappings: { patterns: null },
-      sharedMappingsConfig: {},
       chunks: true,
       externals: [],
       features: {
@@ -50,8 +49,9 @@ describe('withNativeFederation', () => {
   });
 
   // Normalize applies the default when the build starts.
-  it('leaves shared out when the config has none', () => {
+  it('leaves shared and sharedMappings out when the config has none', () => {
     expect(withNativeFederation({})).not.toHaveProperty('shared');
+    expect(withNativeFederation({})).not.toHaveProperty('sharedMappings');
   });
 
   it('reads nothing while the config evaluates', () => {
@@ -59,16 +59,36 @@ describe('withNativeFederation', () => {
       .filter(([, value]) => typeof value === 'function')
       .map(([name]) => vi.spyOn(nodeIo, name as keyof typeof nodeIo));
 
-    withNativeFederation({ shared: fromPackageJson('package.json'), sharedMappings: [] });
+    withNativeFederation({
+      shared: fromPackageJson('package.json'),
+      sharedMappings: fromTsConfig('tsconfig.json').package('@org/ui'),
+    });
 
     for (const call of calls) expect(call).not.toHaveBeenCalled();
   });
 
   // Normalize calls its get() when the build starts, with the workspace root.
-  it('keeps a builder passed as shared', () => {
-    const builder = fromPackageJson('package.json', { singleton: true }).only(['react']);
+  it('keeps a builder passed as shared or sharedMappings', () => {
+    const shared = fromPackageJson('package.json', { singleton: true }).only(['react']);
+    const sharedMappings = fromTsConfig('tsconfig.json').only(['@org/ui']);
 
-    expect(withNativeFederation({ shared: builder }).shared).toBe(builder);
+    const declared = withNativeFederation({ shared, sharedMappings });
+
+    expect(declared.shared).toBe(shared);
+    expect(declared.sharedMappings).toBe(sharedMappings);
+  });
+
+  it('throws for a Promise as sharedMappings', () => {
+    const pending = (fromTsConfig('tsconfig.json').get as () => Promise<unknown>)();
+
+    expect(() =>
+      withNativeFederation({
+        sharedMappings: pending as unknown as FederationConfig['sharedMappings'],
+      })
+    ).toThrow(
+      "'sharedMappings' is a Promise, such as what fromTsConfig(...).get() returns. Leave .get() " +
+        'out; core calls it with the workspace root.'
+    );
   });
 
   // A wrapper that calls get() itself, without the context, passes a rejected Promise. It is checked
@@ -94,12 +114,10 @@ describe('withNativeFederation', () => {
     expect(withNativeFederation({ shared }).shared).toEqual(shared);
   });
 
-  it('resolves a builder passed as sharedMappings', () => {
-    const result = withNativeFederation({
-      sharedMappings: { get: () => [[['@org/*'], { singleton: true }]] },
-    });
+  it('passes plain sharedMappings data on as written', () => {
+    const sharedMappings = { packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui' } } } };
 
-    expect(result.sharedMappings).toEqual({ patterns: ['@org/*'] });
+    expect(withNativeFederation({ sharedMappings }).sharedMappings).toBe(sharedMappings);
   });
 
   it('normalizes string exposes into { file } entries and passes objects through', () => {
@@ -121,79 +139,10 @@ describe('withNativeFederation', () => {
     expect(withNativeFederation({ shareScope: 'custom' }).shareScope).toBe('custom');
   });
 
-  it('normalizes declared packages with the mapping defaults', () => {
-    const result = withNativeFederation({
-      sharedMappings: [{ package: '@org/lib', singleton: false, pool: 'lib' }],
-    });
-
-    expect(result.sharedMappingPackages).toEqual({
-      '@org/lib': { singleton: false, strictVersion: true, pool: 'lib' },
-    });
-  });
-
-  // 'combined' was the explicit spelling of no build; v5 drops it, so 4.x never accepts it.
-  it("rejects build: 'combined' on a mapping", () => {
-    const config: FederationConfig = {
-      sharedMappings: [[['@org/a'], { build: 'combined' } as never]],
-    };
-
-    expect(() => withNativeFederation(config)).toThrow(
-      "Mapping '@org/a' sets build: 'combined'; a mapping takes 'separate' or 'package'."
-    );
-  });
-
-  it('leaves sharedMappingPackages out without declarations', () => {
-    expect(withNativeFederation({})).not.toHaveProperty('sharedMappingPackages');
-  });
-
-  it('rejects a declared prefix that is not a package name', () => {
-    const config: FederationConfig = { sharedMappings: [{ package: '@org' }] };
-    expect(() => withNativeFederation(config)).toThrow(
-      "Shared mapping package '@org' is not a package name"
-    );
-  });
-
-  // The package's config goes ahead of every pattern, so this one would never apply.
-  it('rejects a config under a declared package', () => {
-    const config: FederationConfig = {
-      sharedMappings: [{ package: '@org/lib' }, [['@org/lib/testing'], { singleton: false }]],
-    };
-    expect(() => withNativeFederation(config)).toThrow(
-      "Shared mapping config '@org/lib/testing' sits under declared package '@org/lib'"
-    );
-  });
-
-  // A hand-written `[['@org/lib/*'], {}]` only selects, like the bare string the builder emits.
-  it('accepts an empty config under a declared package', () => {
-    const config: FederationConfig = {
-      sharedMappings: [{ package: '@org/lib' }, [['@org/lib/*'], {}]],
-    };
-    expect(() => withNativeFederation(config)).not.toThrow();
-  });
-
-  // An untyped config from 4.9.0-next.1 can still carry it.
-  it("rejects build: 'paths' on a mapping, pointing at .package()", () => {
-    const config: FederationConfig = {
-      sharedMappings: [[['@org/*'], { build: 'paths' } as never]],
-    };
-    expect(() => withNativeFederation(config)).toThrow(
-      /Mapping '@org\/\*' sets build: 'paths'.*mappingsFromWorkspace\(\)\.package/
-    );
-  });
-
-  it('normalizes mapping configs, defaulting to the current hardcoded behaviour', () => {
-    const result = withNativeFederation({ sharedMappings: [[['@org/ui'], {}]] });
-
-    expect(result.sharedMappingsConfig).toEqual({
-      '@org/ui': { singleton: true, strictVersion: true },
-    });
-  });
-
   // D19: every mapping package has a version, so the flag that could turn it off is gone.
   it.each([true, false])('throws for features.mappingVersion: %s', mappingVersion => {
     expect(() =>
       withNativeFederation({
-        sharedMappings: [[['@org/ui'], {}]],
         features: { mappingVersion } as FederationConfig['features'],
       })
     ).toThrow(
@@ -201,45 +150,6 @@ describe('withNativeFederation', () => {
         'or .patch([name], { version }); strictVersion: false only relaxes the check. See ' +
         'https://native-federation.com/docs/v5/migration#shared-mappings.'
     );
-  });
-
-  it('keeps explicitly configured mapping values', () => {
-    const result = withNativeFederation({
-      sharedMappings: [
-        [
-          ['@org/ui'],
-          {
-            singleton: false,
-            requiredVersion: '^2.0.0',
-            shareScope: 'custom',
-            pool: 'p1',
-            includeSecondaries: { keepAll: true },
-          },
-        ],
-      ],
-    });
-
-    expect(result.sharedMappingsConfig['@org/ui']).toEqual({
-      singleton: false,
-      strictVersion: true,
-      requiredVersion: '^2.0.0',
-      shareScope: 'custom',
-      pool: 'p1',
-      includeSecondaries: true,
-    });
-  });
-
-  // The version it formats is only read at build time.
-  it('carries an object-form requiredVersion through unresolved', () => {
-    const result = withNativeFederation({
-      sharedMappings: [[['@org/ui'], { requiredVersion: { range: '^' } }]],
-    });
-
-    expect(result.sharedMappingsConfig['@org/ui']).toEqual({
-      singleton: true,
-      strictVersion: true,
-      requiredVersion: { range: '^' },
-    });
   });
 
   it('respects explicit feature flags', () => {

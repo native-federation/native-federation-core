@@ -12,7 +12,7 @@ export const PACKAGE_DEFAULTS = {
 } satisfies DependencyConfig;
 
 // A field set to `undefined` is unset, so it keeps the default or what an earlier call set.
-const definedFields = <T extends object>(cfg: T): Partial<T> =>
+export const definedFields = <T extends object>(cfg: T): Partial<T> =>
   Object.fromEntries(Object.entries(cfg).filter(([, value]) => value !== undefined)) as Partial<T>;
 
 export const withPackageDefaults = (cfg: DependencyConfig): DependencyConfig => ({
@@ -45,7 +45,10 @@ export function assertSkipNames(names: readonly unknown[]): void {
 }
 
 // Only `secondaries` merges deeply: `prune` and `glob` replace, `include` and `exclude` union.
-export function patched(entry: DependencyConfig, cfg: Partial<DependencyConfig>): DependencyConfig {
+export function patched<T extends Pick<DependencyConfig, 'secondaries'>>(
+  entry: T,
+  cfg: Partial<T>
+): T {
   const result = { ...entry, ...definedFields(cfg) };
   // Anything else replaces, so the check on the final value sees what was written.
   if (!isPlainObject(entry.secondaries) || !isPlainObject(cfg.secondaries)) return result;
@@ -70,3 +73,14 @@ export function patched(entry: DependencyConfig, cfg: Partial<DependencyConfig>)
 // literal text.
 export const matchesAny = (key: string, names: readonly string[]) =>
   names.some(name => key === name || key.startsWith(name + '/'));
+
+export function workspaceRootOf(
+  context: { workspaceRoot: string } | undefined,
+  helper: string
+): string {
+  if (typeof context?.workspaceRoot === 'string') return context.workspaceRoot;
+  throw new Error(
+    `${helper}(...).get() takes { workspaceRoot }. In a federation config, leave .get() out; core ` +
+      'calls it.'
+  );
+}

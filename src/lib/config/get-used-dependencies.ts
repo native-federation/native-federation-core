@@ -7,7 +7,8 @@ import { type ImportToPath, type PathToImport } from '../domain/utils/mapped-pat
 import { type UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
 import { type ExposeEntry } from '../domain/config/federation-config.contract.js';
 import { isSharedMapping, matchMapping, matchMappingKey } from './match-mapping.js';
-import { keyPrecedence, mappingCollector } from './mapping-utils.js';
+import { mappingCollector } from './mapping-utils.js';
+import { type MappingLookup, mappingLookup } from './select-mappings.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
@@ -267,7 +268,12 @@ function resolveUsedMappings(
 ): Pick<UsedDependencies, 'internal' | 'internalKeys' | 'mappingImports'> {
   const sharedMappings = byPath(selected);
   const usedMappings = mappingCollector(Object.keys(selected));
-  const outranks = keyPrecedence(Object.keys(selected));
+  // The table's keys are the entries of every package, in order, so its lookup is the packages'.
+  const lookup = mappingLookup(
+    Object.fromEntries(
+      Object.entries(selected).map(([key, file]) => [key, { entries: { [key]: file } }])
+    )
+  );
   const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
   const caseOnlyMisses = new Set<string>();
   const specifiersInMappings = new Map<string, string>();
@@ -286,7 +292,7 @@ function resolveUsedMappings(
 
     for (const { specifier, file, kind } of edges) {
       if (!file || kind !== 'value') continue;
-      const own = isBare(specifier) ? ownKey(specifier, file, selected, outranks) : null;
+      const own = isBare(specifier) ? ownKey(specifier, file, selected, lookup) : null;
       const match = own ? { specifier, key: own } : matchMappingKey(file, sharedMappings);
       if (match) {
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
@@ -306,21 +312,17 @@ function resolveUsedMappings(
   };
 }
 
-// The key an import by specifier resolved through, by TypeScript's precedence, when it maps the
-// imported file under that specifier. Matching by path alone picks one of two keys on one file.
+// The key an import by specifier resolved through, when it maps the imported file under that
+// specifier. Matching by path alone picks one of two keys on one file.
 function ownKey(
   specifier: string,
   file: string,
   selected: ImportToPath,
-  outranks: (key: string, other: string) => boolean
+  lookup: MappingLookup<unknown>
 ): string | null {
-  let best: string | undefined;
-  for (const key of Object.keys(selected)) {
-    if (!(key.includes('*') ? matchesName(specifier, key) : specifier === key)) continue;
-    if (best === undefined || outranks(key, best)) best = key;
-  }
-  if (best === undefined) return null;
-  return matchMapping(file, { [selected[best]!]: best }) === specifier ? best : null;
+  const key = lookup(specifier)?.key;
+  if (key === undefined) return null;
+  return matchMapping(file, { [selected[key]!]: key }) === specifier ? key : null;
 }
 
 /**

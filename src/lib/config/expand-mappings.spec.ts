@@ -175,11 +175,13 @@ describe('expandOrDropWildcards', () => {
   const expand = (keys: Record<string, string>, files: readonly string[]): ImportToPath => {
     const io = createMemoryIo();
     for (const file of files) io.setFile(abs(file), '');
-    const wildcards = Object.keys(keys).filter(k => k.includes('*'));
     const config = {
       sharedMappings: Object.fromEntries(Object.entries(keys).map(([k, p]) => [k, abs(p)])),
-      sharedMappingsConfig: Object.fromEntries(
-        wildcards.map(k => [k, { singleton: true, strictVersion: true, resolveGlob: true }])
+      mappingPackages: Object.fromEntries(
+        Object.entries(keys).map(([k, p]) => [
+          k,
+          { entries: { [k]: p }, secondaries: { glob: true } },
+        ])
       ),
     } as unknown as UnresolvedFederationConfig;
     return expandOrDropWildcards(config, { io, workspaceRoot: WS });

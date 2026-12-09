@@ -1,12 +1,9 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { readMappingVersion, versionMappingPackages } from './mapping-version.js';
-import { resolveMappingPackages } from './mapping-utils.js';
+import { mappingPackages } from './__test-helpers__/mapping-packages.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../utils/logger.js';
-import type {
-  NormalizedMappingConfig,
-  NormalizedSharedMappingConfigs,
-} from '../domain/config/federation-config.contract.js';
+import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 
 afterEach(() => vi.restoreAllMocks());
@@ -64,21 +61,29 @@ describe('readMappingVersion', () => {
 });
 
 describe('versionMappingPackages', () => {
-  const cfg = (extra: Partial<NormalizedMappingConfig> = {}): NormalizedMappingConfig => ({
-    singleton: true,
-    strictVersion: true,
-    ...extra,
-  });
+  type Cfg = Omit<MappingPackageConfig, 'entries'>;
+  const cfg = (extra: Cfg = {}): Cfg => ({ singleton: true, strictVersion: true, ...extra });
+  // `configs` by specifier; `declared` a package of every mapping under its name.
   const version = (
     io: MemoryIo,
     mappings: ImportToPath,
-    sharedMappingsConfig: NormalizedSharedMappingConfigs = {},
-    sharedMappingPackages?: NormalizedSharedMappingConfigs
+    configs: Record<string, Cfg> = {},
+    declared?: Record<string, Cfg>
   ) =>
-    versionMappingPackages(
-      io,
-      resolveMappingPackages(mappings, { sharedMappingsConfig, sharedMappingPackages }),
-      '/ws'
+    mappingPackages(
+      mappings,
+      {
+        ...Object.fromEntries(
+          Object.entries(configs).map(([name, c]) => [name, { ...c, entries: { [name]: 'x' } }])
+        ),
+        ...Object.fromEntries(
+          Object.entries(declared ?? {}).map(([name, c]) => [
+            name,
+            { ...c, entries: Object.fromEntries(Object.keys(mappings).map(k => [k, 'x'])) },
+          ])
+        ),
+      },
+      { io, workspaceRoot: '/ws' }
     );
   const versions = (packages: ReturnType<typeof version>) =>
     Object.fromEntries(Object.entries(packages).map(([name, pkg]) => [name, pkg.version]));
@@ -220,6 +225,29 @@ describe('versionMappingPackages', () => {
         'Add a version to the workspace root package.json, which covers all of them, or to each ' +
         "library's, or set one with .patch(['@org/ui'], { version })."
     );
+  });
+
+  // F14-30 (a): `.patch` takes the `*` key, never a name it yields.
+  it('names the * key a versionless package is a match of', () => {
+    const io = createMemoryIo().setFile('/ws/package.json', JSON.stringify({ name: 'shell' }));
+    const packages: Record<string, MappingPackageConfig> = {
+      '@org/ui/*': { entries: { '@org/ui/*': 'libs/ui/*' } },
+    };
+
+    expect(() =>
+      versionMappingPackages(
+        io,
+        {
+          '@org/ui/button': {
+            singleton: true,
+            strictVersion: true,
+            entryPoints: { '@org/ui/button': '/ws/libs/ui/button/index.ts' },
+          },
+        },
+        '/ws',
+        () => Object.keys(packages)[0]!
+      )
+    ).toThrow(".patch(['@org/ui/*'], { version }).");
   });
 
   it('keeps strictVersion: false, which only relaxes the runtime check', () => {

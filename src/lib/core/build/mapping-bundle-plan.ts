@@ -16,8 +16,7 @@ interface MappingGroup {
 }
 
 /** Single source of truth for mapping -> bundle(name), the counterpart of `planSharedBundles`.
- *  'separate' gives one bundle per entry point, 'package' one per mapping package. A declared
- *  package selects no bundle. */
+ *  'separate' gives one bundle per entry point, 'package' one per mapping package. */
 export function planMappingBundles(config: NormalizedFederationConfig): MappingBundlePlan[] {
   const groups = new Map<string, MappingGroup>();
 
@@ -53,7 +52,7 @@ function agreeOnChunks(
   // A named bundle holds two mappings only when their names spell one bundle name.
   const fix =
     bundleName === DEFAULT_MAPPING_BUNDLE
-      ? "or give a mapping outside a declared package a bundle of its own with build: 'separate' or 'package'"
+      ? "or give one a bundle of its own with build: 'separate' or 'package'"
       : 'or rename one paths key: their names differ only in characters a bundle name drops';
   throw new Error(
     `Shared mappings '${agreed.setBy}' (chunks: ${agreed.value}) and '${mappedImport}' ` +

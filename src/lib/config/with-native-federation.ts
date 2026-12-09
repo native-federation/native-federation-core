@@ -1,26 +1,17 @@
-import { declareSharedMappings } from './declared-mappings.js';
 import type {
   DeclaredFederationConfig,
   ExposeEntry,
   FederationConfig,
-  NormalizedSharedMappingConfigs,
-  SharedMappingConfigs,
-  SharedMappingEntry,
 } from '../domain/config/federation-config.contract.js';
 import { removedInV5 } from './migration-guide.js';
-import { normalizeMappingConfig } from './mapping-utils.js';
-import {
-  assertMappingPackagePrefixes,
-  assertNoConfigUnderMappingPackage,
-} from './validate-mappings.js';
-import type { WorkspaceMappingsBuilder } from '../domain/config/config-builders.contract.js';
 import { CHUNK_FILE_PREFIX, CHUNK_PREFIX } from '../domain/core/chunk.js';
 
 // Bumped by every change to the declared config's shape; normalize reads only this one.
 export const DECLARED_CONFIG_VERSION = 'v5-next.3';
 
 export function withNativeFederation(config: FederationConfig): DeclaredFederationConfig {
-  assertNotPending(config.shared);
+  assertNotPending(config.shared, 'shared', 'fromPackageJson');
+  assertNotPending(config.sharedMappings, 'sharedMappings', 'fromTsConfig');
   if (Object.hasOwn(config, 'skip')) {
     throw removedInV5('Top-level skip', "each builder's .skip([...])", 'skip-list');
   }
@@ -35,26 +26,15 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
 
   const chunks = config.chunks ?? true;
 
-  const { selection, configs, packages } = declareSharedMappings(
-    fromBuilder(config.sharedMappings)
-  );
-  const prefixes = Object.keys(packages);
-  assertMappingPackagePrefixes(prefixes);
-  assertNoConfigUnderMappingPackage(
-    Object.keys(configs).filter(pattern => Object.keys(configs[pattern]!).length > 0),
-    prefixes
-  );
-
   // Kept as written: normalize calls a builder's get() when the build starts.
-  const shared = config.shared;
+  const { shared, sharedMappings } = config;
 
   const normalized: DeclaredFederationConfig = {
     $version: DECLARED_CONFIG_VERSION,
     name: config.name ?? '',
     exposes: normalizeExposes(config.exposes),
     ...(shared && { shared }),
-    sharedMappings: selection,
-    sharedMappingsConfig: normalizeMappingConfigs(configs),
+    ...(sharedMappings && { sharedMappings }),
     chunks,
     chunkNames: {
       importPrefix: config.chunkNames?.importPrefix ?? CHUNK_PREFIX,
@@ -68,9 +48,6 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
     },
     ...(config.shareScope && { shareScope: config.shareScope }),
     ...(config.platform && { platform: config.platform }),
-    ...(prefixes.length > 0 && {
-      sharedMappingPackages: normalizeMappingConfigs(packages),
-    }),
   };
 
   return normalized;
@@ -78,20 +55,13 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
 
 // First, before anything here can throw: a Promise is what a get() called in the config returns,
 // and handling its rejection keeps it from being reported as unhandled.
-function assertNotPending(shared: unknown): void {
-  if (typeof (shared as Partial<PromiseLike<unknown>> | undefined)?.then !== 'function') return;
-  (shared as PromiseLike<unknown>).then(undefined, () => undefined);
+function assertNotPending(value: unknown, field: string, helper: string): void {
+  if (typeof (value as Partial<PromiseLike<unknown>> | undefined)?.then !== 'function') return;
+  (value as PromiseLike<unknown>).then(undefined, () => undefined);
   throw new Error(
-    "'shared' is a Promise, such as what fromPackageJson(...).get() returns. Leave .get() out; " +
+    `'${field}' is a Promise, such as what ${helper}(...).get() returns. Leave .get() out; ` +
       'core calls it with the workspace root.'
   );
-}
-
-// `sharedMappings` holds data, never a function named `get`.
-function fromBuilder(value: FederationConfig['sharedMappings']): SharedMappingEntry[] | undefined {
-  return typeof (value as Partial<WorkspaceMappingsBuilder> | undefined)?.get === 'function'
-    ? (value as WorkspaceMappingsBuilder).get()
-    : (value as SharedMappingEntry[] | undefined);
 }
 
 function normalizeExposes(exposes: FederationConfig['exposes']): Record<string, ExposeEntry> {
@@ -101,25 +71,5 @@ function normalizeExposes(exposes: FederationConfig['exposes']): Record<string, 
       key,
       typeof value === 'string' ? { file: value } : value,
     ])
-  );
-}
-
-const MAPPING_BUILDS = new Set([undefined, 'separate', 'package']);
-
-function normalizeMappingConfigs(configs: SharedMappingConfigs): NormalizedSharedMappingConfigs {
-  return Object.entries(configs).reduce(
-    (acc, [pattern, cfg]) => {
-      if (!MAPPING_BUILDS.has(cfg.build)) {
-        throw new Error(
-          `Mapping '${pattern}' sets build: '${cfg.build}'; a mapping takes 'separate' or 'package'. ` +
-            `To bundle and publish a library's entry points as one package, declare it with ` +
-            `mappingsFromWorkspace().package('<library>').`
-        );
-      }
-
-      acc[pattern] = normalizeMappingConfig(cfg);
-      return acc;
-    },
-    Object.create(null) as NormalizedSharedMappingConfigs
   );
 }

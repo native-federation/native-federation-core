@@ -1,6 +1,7 @@
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
-import { type MappingCollector, mappingCollector, resolveMappingConfig } from './mapping-utils.js';
+import { type MappingCollector, mappingCollector } from './mapping-utils.js';
+import { packageOfEntry } from './select-mappings.js';
 import {
   addExpansion,
   isWildcardMapping,
@@ -57,16 +58,18 @@ function warnOnUnresolvableSubpaths(
   }
 }
 
-// Mappings that opted out of reachability pruning, wildcards expanded on disk.
+// Mappings kept unreached: until each package lists what it publishes, any `include` keeps every
+// entry of its package, and `glob` expands its `*` entries on disk.
 function keptMappings(
   config: UnresolvedFederationConfig,
   ctx: MappingExpansionContext
 ): MappingCollector {
   const kept = mappingCollector(Object.keys(config.sharedMappings));
+  const packageOf = packageOfEntry(config.mappingPackages);
 
   for (const [mappedImport, mappedPath] of Object.entries(config.sharedMappings)) {
-    const mappingConfig = resolveMappingConfig(mappedImport, config);
-    if (!mappingConfig.includeSecondaries) continue;
+    const { secondaries } = packageOf(mappedImport);
+    if (!secondaries?.include?.length) continue;
 
     if (!isWildcardMapping(mappedPath, mappedImport)) {
       kept.add(mappedImport, mappedPath, mappedImport);
@@ -74,9 +77,9 @@ function keptMappings(
     }
 
     // A wildcard is a pattern, not an entry point: unexpanded, the bundler gets a path with '*'.
-    if (!mappingConfig.resolveGlob) {
+    if (!secondaries.glob) {
       logger.warn(
-        `Mapping '${mappedImport}' opts out of pruning, but wildcard mappings need 'includeSecondaries: { resolveGlob: true }' to be expanded, and will be pruned.`
+        `Mapping '${mappedImport}' includes secondaries, but a * mapping needs 'secondaries: { glob: true }' to be expanded, and will be pruned.`
       );
       continue;
     }
