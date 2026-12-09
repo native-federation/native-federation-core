@@ -81,27 +81,22 @@ export function listSecondaries(
       expand(wildcard, libPath, ctx.io).forEach(subpath => listed.add(subpath));
     }
   }
-  for (const pattern of policy.include) {
-    if (!pattern.includes('*')) {
-      if (!listed.has(pattern)) assertResolves(name, pattern, packageJson, ctx);
-      listed.add(pattern);
-      continue;
-    }
-    const literal = pattern.slice(0, pattern.indexOf('*'));
-    const matches = [
-      ...listed,
-      ...exports.wildcards
-        .filter(({ key }) => literal.startsWith(key.slice(0, key.indexOf('*'))))
-        .flatMap(wildcard => expand(wildcard, libPath, ctx.io)),
-    ].filter(subpath => matchesWildcard(subpath, pattern));
-    if (matches.length === 0) {
-      logger.verbose(`secondaries.include of '${name}' has '${pattern}', which matches nothing.`);
-    }
-    matches.forEach(subpath => listed.add(subpath));
+  const isExcluded = (subpath: string) =>
+    policy.exclude.some(pattern => matchesWildcard(subpath, pattern));
+  const included = policy.include.filter(pattern => !isExcluded(pattern));
+  for (const subpath of included.filter(pattern => !pattern.includes('*'))) {
+    if (!listed.has(subpath)) assertResolves(name, subpath, packageJson, ctx);
+    listed.add(subpath);
   }
-  return [...listed].filter(
-    subpath => !policy.exclude.some(pattern => matchesWildcard(subpath, pattern))
-  );
+  for (const pattern of included.filter(pattern => pattern.includes('*'))) {
+    if (![...listed].some(subpath => matchesWildcard(subpath, pattern))) {
+      logger.warn(
+        `secondaries.include of '${name}' has '${pattern}', which matches no listed entry point ` +
+          `(glob: true lists the files under a wildcard export).`
+      );
+    }
+  }
+  return [...listed].filter(subpath => !isExcluded(subpath));
 }
 
 function readExports(exports: unknown, platform: 'browser' | 'node'): PackageExports {

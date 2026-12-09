@@ -125,16 +125,16 @@
   Normalize lists the main entry, every explicit `exports` key whose target is a script, and with
   `glob: true` the script files under each wildcard export, for the condition the package's
   platform picks, sorted. A package without `exports` lists only its main entry; nothing crawls
-  its folder (D7). An `include` path is listed too: an exact one must resolve as Node resolves the
-  import (an explicit key, or a wildcard export whose target file exists), else normalize throws;
-  a pattern matches the listed keys, and reaches into a wildcard export only when its text before
-  the `*` starts with that export's prefix (`'locales/*'` under `"./locales/*"`, never `'*'`). A
-  pattern that matches nothing is a verbose note. `exclude` always wins and is never an error.
-  Every listed entry point takes its
-  package's config. `.patch` merges `secondaries` deeply: `prune` and `glob` replace, `include`
-  and `exclude` union, the base cfg's value included. `secondaries` is a plain object with no keys
-  but those four, `prune` and `glob` booleans, `include` and `exclude` arrays of strings; anything
-  else throws, naming the package.
+  its folder (D7). An exact `include` path is listed too and must resolve as Node resolves the
+  import (an explicit key, or a wildcard export whose target file exists), else normalize throws.
+  A pattern matches the listed entry points only; it lists nothing, so a wildcard export's files
+  need `glob: true` (`{ glob: true, include: ['locales/*'] }`, D52). A pattern that matches
+  nothing warns, naming `glob: true`. `exclude` always wins and is never an error; an `include`
+  path an `exclude` matches is not checked. Every listed entry point takes its package's config.
+  `.patch` merges `secondaries` deeply: `prune` and `glob` replace, `include` and `exclude` union,
+  the base cfg's value included. `secondaries` is a plain object with no keys but those four,
+  `prune` and `glob` booleans, `include` and `exclude` arrays of strings; anything else throws,
+  naming the package.
 - With `ignoreUnusedDeps` (the default), the walk decides what is published. A reached entry
   point is published unless excluded, listed or not (a subpath under a wildcard export, or of a
   package without `exports`, D21); an `include`d one is published unreached; with
@@ -251,6 +251,9 @@
   things, and `false` bundled a reached secondary into its importer, splitting a shared package.
   `secondaries` states what a package publishes once; a reached entry point is published or
   forbidden with `exclude`.
+- A `*` include that also listed the files under each wildcard export its text before the `*`
+  reached (D52): a second lister beside `glob`, whose reach depended on where the `*` sat.
+  `glob` lists; `include` only says what is published unreached.
 - Crawling a package without `exports` for folders with a `package.json` (4.x, D7): it published
   folders Node never resolves as entry points and read the disk on every normalize.
 - A subpath key with a config of its own (4.x, D24): config is per package, so an entry point is

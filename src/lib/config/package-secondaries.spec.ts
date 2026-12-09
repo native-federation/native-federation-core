@@ -127,20 +127,37 @@ describe('listSecondaries', () => {
     expect(list(angularCommon(), { include: ['*'] })).toEqual(['.', 'http', 'testing', 'upgrade']);
   });
 
-  // 'locales/*' does not start with 'locales/global/', so that export is not listed.
-  it('include: a pattern under a wildcard export lists its files, sorted', () => {
+  // INTENDED_DIFFS.D52: before D52 a pattern listed the locales here without glob: true.
+  it('D52: include: a pattern lists nothing, so a wildcard export stays unlisted without glob', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
     expect(list(angularCommon(), { include: ['locales/*'] })).toEqual([
       '.',
       'http',
       'testing',
       'upgrade',
+    ]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('glob: true lists the files'));
+  });
+
+  // The include does not narrow what glob lists; it marks what matches as published unreached.
+  it('include: with glob: true, a pattern matches the files glob lists', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    expect(list(angularCommon(), { glob: true, include: ['locales/*'] })).toEqual([
+      '.',
+      'http',
+      'testing',
+      'upgrade',
+      'locales/global/de',
       'locales/de',
       'locales/extra/en-GB',
       'locales/fr',
     ]);
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it("include: a pattern reaches a wildcard export only through the export's prefix", () => {
+  it('include: a pattern that only a wildcard export could match lists nothing', () => {
     expect(list(angularCommon(), { include: ['loc*'] })).toEqual([
       '.',
       'http',
@@ -165,8 +182,8 @@ describe('listSecondaries', () => {
     );
   });
 
-  it('include: a pattern that matches nothing is a verbose note', () => {
-    const verbose = vi.spyOn(logger, 'verbose').mockImplementation(() => undefined);
+  it('include: a pattern that matches nothing warns', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
     expect(list(angularCommon(), { include: ['nothing/*'] })).toEqual([
       '.',
@@ -174,10 +191,28 @@ describe('listSecondaries', () => {
       'testing',
       'upgrade',
     ]);
-    expect(verbose).toHaveBeenCalledWith(
-      "secondaries.include of 'lib' has 'nothing/*', which matches nothing."
+    expect(warn).toHaveBeenCalledWith(
+      "secondaries.include of 'lib' has 'nothing/*', which matches no listed entry point " +
+        '(glob: true lists the files under a wildcard export).'
     );
   });
+
+  // A pattern sees every exact path, wherever it is written.
+  it.each([[['loc*', 'locales/de']], [['locales/de', 'loc*']]])(
+    'include: %j matches the exact path whatever the order, without a note',
+    include => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      expect(list(angularCommon(), { include })).toEqual([
+        '.',
+        'http',
+        'testing',
+        'upgrade',
+        'locales/de',
+      ]);
+      expect(warn).not.toHaveBeenCalled();
+    }
+  );
 
   it('exclude wins over include and glob, also within one object', () => {
     expect(
@@ -187,6 +222,20 @@ describe('listSecondaries', () => {
         exclude: ['locales/*', 'http'],
       })
     ).toEqual(['.', 'testing', 'upgrade']);
+  });
+
+  // S06-R6: the exclude drops the include before its missing-file check.
+  it('exclude: an excluded include path is not checked, so a missing one builds', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    expect(
+      list(angularCommon(), {
+        include: ['x', 'locales/xx', 'nothing/*'],
+        exclude: ['x', 'locales/*', 'nothing/*'],
+      })
+    ).toEqual(['.', 'http', 'testing', 'upgrade']);
+    // An excluded pattern is dropped too, so it gets no 'matches nothing' note.
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("exclude: '.' leaves out the main entry", () => {

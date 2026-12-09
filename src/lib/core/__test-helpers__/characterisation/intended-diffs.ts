@@ -1,7 +1,7 @@
 // Planned changes to what core shares and publishes, each named by an id and today's behaviour
 // (`was`). The PR that makes a change updates the rows it touches and cites the id; any other change
 // to a characterisation snapshot is a bug. Prunes less is fine when cited, prunes more never is, but
-// for D33, D39 and D41.
+// for D33, D39, D41 and D52.
 // Code sites are named by file and symbol, which survive line drift.
 export interface IntendedDiff {
   was: string;
@@ -149,6 +149,9 @@ export const INTENDED_DIFFS = {
   D48: {
     was: "bareImports listed each published entry point, so a package whose main entry was not published (unreached, or `exclude: ['.']`) had no name there and the bundler inlined its main entry; a package `exclude` emptied had no record and no name (get-bare-imports.ts getBareImports, resolve-shared.ts normalizeShared)",
     rows: ['R1', 'R5', 'E2', 'E3', 'E4', 'E5'],
+  },
+  D52: {
+    was: 'a `*` include listed the files under each wildcard export its text before the `*` reaches, without `glob: true` (package-secondaries.ts listSecondaries)',
   },
   D53: {
     was: 'a package declared in a sub-project package.json was looked up from that folder (share-utils.ts packageJsonResolver, folderOf)',
