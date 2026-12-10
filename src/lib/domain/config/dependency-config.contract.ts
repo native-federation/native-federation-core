@@ -15,7 +15,8 @@ export interface DependencyConfig {
   // Which entry points besides the main one are published; see SecondariesConfig.
   secondaries?: SecondariesConfig;
   platform?: 'browser' | 'node';
-  build?: 'separate' | 'package' | 'pool';
+  /** Default 'package'. */
+  build?: 'package' | 'pool';
   pool?: string;
   chunks?: boolean;
   shareScope?: string;
@@ -76,9 +77,9 @@ export interface NormalizedDependencyConfig {
   shareScope?: string;
   pool?: string;
   preload?: true;
-  // Set only when the user set it on a dependency with a bundle of its own.
+  // Set only when the user set it.
   chunks?: boolean;
-  build: 'default' | 'separate' | 'package' | 'pool';
+  build: 'package' | 'pool';
 }
 
 interface NormalizedEntryPoint {

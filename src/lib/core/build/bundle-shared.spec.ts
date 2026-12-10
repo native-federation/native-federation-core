@@ -21,6 +21,7 @@ import type { SharedCacheKey, NFBuildAdapter } from '../../domain/core/build-ada
 import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
 import { sharedEntries } from '../../config/shared-entries.js';
+import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
@@ -126,6 +127,24 @@ function makeFedOptions(
 }
 
 describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
+  // `exclude` may empty a package, and an entry point that does not resolve drops out.
+  it('a package with no entry point builds nothing', async () => {
+    const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+    const adapter = createFakeBuildAdapter({ io: mem });
+
+    const result = await bundleSharedCore(
+      { io: mem, repo: emptyRepo, adapter },
+      {},
+      makeConfig(),
+      makeFedOptions(),
+      [],
+      BUILD_OPTIONS
+    );
+
+    expect(result).toEqual({ shared: [], outputFiles: [] });
+    expect(adapter.calls.setup).toHaveLength(0);
+  });
+
   it('bundles a package whose packageInfo is already configured', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
@@ -138,7 +157,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '1.0.0',
         chunks: false,
         platform: 'browser',
-        build: 'default',
+        build: 'package',
         packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
       },
     };
@@ -181,7 +200,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       version: '1.0.0',
       chunks: false,
       platform: 'browser',
-      build: 'default',
+      build: 'package',
       packageInfo: { entryPoint, version: '1.0.0', esm: true },
     });
 
@@ -220,7 +239,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           version: '1.0.0',
           chunks: false,
           platform: 'browser',
-          build: 'default',
+          build: 'package',
           packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
         },
       },
@@ -245,7 +264,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '1.0.0',
         chunks: false,
         platform: 'browser',
-        build: 'default',
+        build: 'package',
         packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
       },
     };
@@ -284,7 +303,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '1.0.0',
         chunks: false,
         platform: 'browser',
-        build: 'default',
+        build: 'package',
         packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
       },
     };
@@ -431,7 +450,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '1.0.0',
         chunks: false,
         platform: 'browser',
-        build: 'separate',
+        build: 'package',
         packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
         packageJson: '/ws/node_modules/foo/package.json',
       },
@@ -516,7 +535,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '1.0.0',
         chunks: false,
         platform: 'browser',
-        build: 'default',
+        build: 'package',
         pool: 'critical',
         packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
       },
@@ -549,7 +568,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '1.0.0',
         chunks: false,
         platform: 'browser',
-        build: 'default',
+        build: 'package',
         preload: true,
         packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
       },
@@ -579,7 +598,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '1.0.0',
         chunks: false,
         platform: 'browser',
-        build: 'default',
+        build: 'package',
         packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
       },
     };
@@ -616,7 +635,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           requiredVersion: '^1.0.0',
           version: '1.0.0',
           platform,
-          build: 'default',
+          build: 'package',
           packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
         },
       },
@@ -647,7 +666,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '2.0.0',
         chunks: false,
         platform: 'browser',
-        build: 'default',
+        build: 'package',
         packageJson: '/ws/node_modules/foo/package.json',
       },
     };
@@ -688,7 +707,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           chunks: false,
           // Disagrees with the bundle on purpose: the bundle's platform decides.
           platform: platform === 'node' ? 'browser' : 'node',
-          build: 'default',
+          build: 'package',
           packageJson: '/ws/node_modules/foo/package.json',
         },
       };
@@ -719,7 +738,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '1.0.0',
         chunks: false,
         platform: 'browser',
-        build: 'default',
+        build: 'package',
         packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
       },
     };
@@ -780,7 +799,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '1.11.0',
         chunks: false,
         platform: 'browser',
-        build: 'default',
+        build: 'package',
         packageInfo: { entryPoint: '/n/dayjs/dayjs.min.js', version: '1.11.0', esm: false },
       },
     };
@@ -828,7 +847,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '7.8.2',
         chunks: false,
         platform: 'node',
-        build: 'default',
+        build: 'package',
         packageInfo: { entryPoint: '/n/rxjs/dist/cjs/index.js', version: '7.8.2', esm: false },
       },
     };
@@ -867,7 +886,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '7.8.0',
         chunks: false,
         platform: 'browser',
-        build: 'default',
+        build: 'package',
         packageInfo: { entryPoint: '/n/rxjs/dist/esm/index.js', version: '7.8.0', esm: true },
       },
     };
@@ -896,7 +915,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       version: '2.0.0',
       chunks: false,
       platform: 'browser',
-      build: 'default',
+      build: 'package',
       packageJson: '/ws/node_modules/foo/package.json',
       ...extra,
     },
@@ -1844,7 +1863,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         version: '1.0.0',
         chunks: true,
         platform: 'browser',
-        build: 'separate',
+        build: 'package',
         packageInfo: { entryPoint: `/n/${name}/index.js`, version: '1.0.0', esm: true },
       },
     });
@@ -1873,6 +1892,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 // core#195: a secondary published though nothing imports it may import an uninstalled optional
 // peer; the bundle fails, and the notice should name that cause next to the Node.js one.
 describe('bundleSharedCore error notice', () => {
+  const EXPORTS = { '.': './index.js', './*': './*.js' };
+
   function entry(_entryPoint: string, unreached?: boolean): FlatEntry {
     return {
       singleton: true,
@@ -1881,13 +1902,19 @@ describe('bundleSharedCore error notice', () => {
       version: '1.0.0',
       chunks: false,
       platform: 'browser',
-      build: 'default',
+      build: 'package',
       ...(unreached && { prune: false as const }),
     };
   }
 
   async function failingBuild(bundles: Record<string, FlatEntry>): Promise<string> {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+    // Installed, so every entry point resolves and the bundle reaches the adapter.
+    const packageJsonOf = (key: string) =>
+      `/ws/node_modules/${inferPackageFromSecondary(key)}/package.json`;
+    for (const key of Object.keys(bundles)) {
+      mem.setFile(packageJsonOf(key), JSON.stringify({ version: '1.0.0', exports: EXPORTS }));
+    }
     const adapter: NFBuildAdapter = {
       ...createFakeBuildAdapter({ io: mem }),
       build: async () => {
@@ -1896,12 +1923,21 @@ describe('bundleSharedCore error notice', () => {
     };
     const config = makeConfig();
     const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
-    const sharedBundles = sharedEntries(clustered(bundles));
+    const sharedBundles = sharedEntries(
+      clustered(
+        Object.fromEntries(
+          Object.entries(bundles).map(([key, e]) => [
+            key,
+            { ...e, packageJson: packageJsonOf(key) },
+          ])
+        )
+      )
+    );
     vi.spyOn(logger, 'error').mockImplementation(() => undefined);
 
     await expect(
       bundleSharedCore(
-        { io: mem, repo: emptyRepo, adapter },
+        { io: mem, repo: createPackageJsonRepository(mem), adapter },
         sharedBundles,
         config,
         makeFedOptions(),

@@ -22,9 +22,6 @@ import {
   workspaceRootOf,
 } from './select-packages.js';
 
-// Only the default sets `build`; see docs/architecture/shared-packages.md (Rejected).
-const DEFAULT_BASE: DependencyConfig = { build: 'package' };
-
 // They load before the import map, so sharing one breaks the page; an `.override` may still add one.
 const RUNTIME_PACKAGES = [
   'es-module-shims',
@@ -58,7 +55,7 @@ export const fromPackageJson = (
 export function fromPackageJsonCore(
   io: FileReaderPort,
   from: string | string[],
-  base: BaseConfig = DEFAULT_BASE
+  base: BaseConfig = {}
 ): PackageJsonDependenciesBuilder {
   if (typeof from !== 'string' && !Array.isArray(from)) {
     throw removedInV5(

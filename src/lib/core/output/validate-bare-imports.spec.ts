@@ -36,7 +36,7 @@ function ext(overrides: Partial<FlatEntry> = {}): FlatEntry {
     requiredVersion: '^1.0.0',
     chunks: true,
     platform: 'browser',
-    build: 'default',
+    build: 'package',
     ...overrides,
   } as FlatEntry;
 }

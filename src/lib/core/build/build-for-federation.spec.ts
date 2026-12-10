@@ -27,19 +27,16 @@ vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.f
 vi.mock('../output/validate-output-files.js', () => ({ validateOutputFiles: vi.fn() }));
 
 // A full build replaces the cached shared records with what its plans bundled, so each test seeds
-// `bundled` (one plan per entry; a name starting with 'separate-' is a separate plan) instead of
-// the cache.
+// `bundled` (one plan per entry) instead of the cache.
 let bundled: Record<string, SharedBundleResult | (() => Promise<SharedBundleResult>)> = {};
 vi.mock('./shared-bundle-plan.js', () => ({
   planSharedBundles: vi.fn(() =>
     Object.keys(bundled).map(bundleName => ({
-      kind: bundleName.startsWith('separate-') ? 'separate' : 'shared',
       bundleName,
-      entries: {},
+      packages: {},
       bareImports: [],
       platform: 'browser',
       chunks: false,
-      keys: [],
     }))
   ),
 }));
@@ -308,21 +305,21 @@ describe('buildForFederation — an aborted build', () => {
     controller.abort();
     await expect(
       buildForFederation(makeConfig(), fedOptions, [], controller.signal)
-    ).rejects.toThrow(/After browser-shared bundle/);
+    ).rejects.toThrow(/After shared bundles/);
 
     expect(fedOptions.federationCache.shared).toEqual([flat('react', 'react.js')]);
   });
 
-  // An incomplete run makes the next rebuild re-run every plan, so a separate bundle that is still
-  // running when its sibling fails would race that rebuild for the same bundle name.
-  it('waits for every separate bundle before it rethrows a failed one', async () => {
+  // An incomplete run makes the next rebuild re-run every plan, so a bundle that is still running
+  // when its sibling fails would race that rebuild for the same bundle name.
+  it('waits for every bundle before it rethrows a failed one', async () => {
     let slowFinished = false;
     const fedOptions = makeFedOptions([]);
     bundled = {
-      'separate-fails': async () => {
+      'browser-fails': async () => {
         throw new Error('bundle failed');
       },
-      'separate-slow': async () => {
+      'browser-slow': async () => {
         await new Promise(resolve => setTimeout(resolve, 20));
         slowFinished = true;
         return { shared: [flat('slow', 'slow.js')], outputFiles: [] };
@@ -338,7 +335,7 @@ describe('buildForFederation — an aborted build', () => {
 
   it('clears the incomplete mark once a run completes', async () => {
     const fedOptions = makeFedOptions([]);
-    bundled = { 'separate-fails': async () => Promise.reject(new Error('bundle failed')) };
+    bundled = { 'browser-fails': async () => Promise.reject(new Error('bundle failed')) };
     await expect(buildForFederation(makeConfig(), fedOptions, [])).rejects.toThrow();
 
     bundled = { 'browser-shared': { shared: [flat('react', 'react.js')], outputFiles: [] } };

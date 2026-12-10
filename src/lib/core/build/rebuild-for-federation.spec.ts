@@ -62,7 +62,7 @@ function config(
     chunks: false,
     shared: clustered(
       Object.fromEntries(
-        shared.map(key => [key, { platform: 'browser', build: 'default', chunks: false }])
+        shared.map(key => [key, { platform: 'browser', build: 'package', chunks: false }])
       )
     ),
     sharedMappings: mappingPackages(

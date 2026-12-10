@@ -31,7 +31,7 @@ const entry = (name: string, overrides: Partial<SharedEntry> = {}): SharedEntry 
   requiredVersion: '^1.0.0',
   version: '1.0.0',
   platform: 'browser',
-  build: 'default',
+  build: 'package',
   packageJson: pkgJson(name.split('/')[0]!),
   ...overrides,
 });

@@ -32,7 +32,7 @@ function config(): NormalizedFederationConfig {
     name: 'app',
     chunks: false,
     shared: clustered({
-      a: { platform: 'browser', build: 'default', chunks: false, packageJson: A_PACKAGE_JSON },
+      a: { platform: 'browser', build: 'package', chunks: false, packageJson: A_PACKAGE_JSON },
     }),
     features: {},
   } as unknown as NormalizedFederationConfig;
@@ -97,7 +97,10 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
 
     expect(io.exists(`${entry.dir}/b.js`)).toBe(false);
     const [plan] = vi.mocked(executeSharedBundlePlans).mock.calls[0]![0];
-    expect([plan!.bundleName, plan!.keys]).toEqual(['browser-pool-p1', ['a', 'b']]);
+    expect([plan!.bundleName, Object.keys(plan!.packages)]).toEqual([
+      'browser-pool-p1',
+      ['a', 'b'],
+    ]);
   });
 
   it('is a no-op when no files changed', async () => {

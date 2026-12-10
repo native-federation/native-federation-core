@@ -7,7 +7,7 @@ const config = {
   strictVersion: true,
   requiredVersion: '^1.0.0',
   version: '1.0.0',
-  build: 'default',
+  build: 'package',
   platform: 'browser',
 } as const;
 

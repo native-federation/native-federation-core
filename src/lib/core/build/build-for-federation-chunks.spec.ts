@@ -114,10 +114,13 @@ const shared = (entryPoint: string, overrides: Partial<FlatEntry> = {}): FlatEnt
   requiredVersion: '^1.0.0',
   version: '1.0.0',
   platform: 'browser' as const,
-  build: 'default' as const,
+  build: 'package' as const,
   packageInfo: { entryPoint, version: '1.0.0', esm: true },
   ...overrides,
 });
+
+// Pooled, so one bundle builds two packages and code they both import is split out once.
+const VENDOR = { build: 'pool', pool: 'vendor' } as const;
 
 function makeConfig() {
   const { packageInfo: _packageInfo, ...chart } = shared('', {
@@ -133,8 +136,8 @@ function makeConfig() {
     shared: clustered({
       'chart-lib': chart,
       'chart-lib/extras': chart,
-      tslib: shared(TSLIB),
-      'tiny-lib': shared(TINY),
+      tslib: shared(TSLIB, VENDOR),
+      'tiny-lib': shared(TINY, VENDOR),
     }),
     sharedMappings: mappingPackages({ 'my-lib': MY_LIB }),
     chunks: true,
@@ -300,31 +303,6 @@ describe('buildForFederation — published chunk closures', () => {
     expect(record(published, 'tslib')).not.toHaveProperty('preload');
   });
 
-  // A package built in two bundles is still one record; its map covers what both bundles emitted.
-  // build: 'separate' gives each entry point a bundle of its own.
-  it('lists the chunks of both bundles on a package split across them', async () => {
-    const config = makeConfig();
-    config.shared['chart-lib']!.build = 'separate';
-    const adapter = bundlerAdapter();
-    setBuildAdapter(adapter);
-
-    await buildForFederation(config, makeFedOptions(), BARE_IMPORTS);
-    const published = readPublished();
-
-    // A bundle per chart-lib entry point, the combined one, the mapping and the exposed modules.
-    expect(new Set(adapter.calls.setup.map(s => s.name)).size).toBe(5);
-    expect(published.shared.filter(s => s.packageName === 'chart-lib')).toHaveLength(1);
-    expect(record(published, 'chart-lib').chunks).toEqual(
-      Object.fromEntries([
-        row('chart-core', true),
-        row('chart-deep', true),
-        row('extras-core', true),
-        row('chart-lazy', false),
-        row('chart-deep-lazy', false),
-      ])
-    );
-  });
-
   // The whole wire format a runtime reads: shared packages, a mapping, exposed modules and split
   // chunks, written out by hand (no snapshot file) so a format change shows up as an edit to this
   // row. Chunk and entry names are content hashes, so they only move when the fixture's bytes do.
@@ -380,6 +358,7 @@ describe('buildForFederation — published chunk closures', () => {
             '@nf-internal/chunk-3JS3MFFU': { file: 'chunk-3JS3MFFU.js', initial: true },
             '@nf-internal/chunk-U2RE6XH5': { file: 'chunk-U2RE6XH5.js', initial: true },
           },
+          pool: 'vendor',
           requiredVersion: '^1.0.0',
           singleton: true,
           strictVersion: true,
@@ -388,6 +367,7 @@ describe('buildForFederation — published chunk closures', () => {
         {
           packageName: 'tiny-lib',
           entries: { 'tiny-lib': 'tiny_lib.QshXFIwIMs.js' },
+          pool: 'vendor',
           requiredVersion: '^1.0.0',
           singleton: true,
           strictVersion: true,
@@ -417,7 +397,7 @@ describe('buildForFederation — published chunk closures', () => {
 
     const warm = await build(makeFedOptions());
 
-    expect(warm.adapter.calls.setup.map(s => s.name)).not.toContain('browser-shared');
+    expect(warm.adapter.calls.setup.filter(s => !s.name.startsWith('mapping-'))).toEqual([]);
     expect(warm.published).toEqual(cold.published);
   });
 
@@ -440,7 +420,7 @@ describe('buildForFederation — published chunk closures', () => {
 
     const purged = await build(makeFedOptions());
 
-    expect(purged.adapter.calls.setup.map(s => s.name)).toContain('browser-shared');
+    expect(purged.adapter.calls.setup.map(s => s.name)).toContain('browser-pool-vendor');
     expect(purged.published).toEqual(cold.published);
   });
 

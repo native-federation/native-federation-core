@@ -1,81 +1,15 @@
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
+import type { NormalizedSharedDependenciesConfig } from '../../domain/config/dependency-config.contract.js';
 import { sharedBundleOf } from '../../utils/normalize.js';
-import { sharedEntries } from '../../config/shared-entries.js';
+import { quotedList as listed } from '../../utils/format-list.js';
 
 export interface SharedBundlePlan {
   bundleName: string;
   platform: 'browser' | 'node';
   chunks: boolean;
-  entries: Record<string, SharedEntry>;
+  // One package, or several for a pool or two names that spell one bundle name.
+  packages: NormalizedSharedDependenciesConfig;
   bareImports: string[];
-  keys: string[];
-  kind: 'shared' | 'separate';
-}
-
-type SplitSharedResult = {
-  sharedServer: Record<string, SharedEntry>;
-  sharedBrowser: Record<string, SharedEntry>;
-  separateBrowser: Record<string, SharedEntry>;
-  separateServer: Record<string, SharedEntry>;
-};
-
-export function splitShared(shared: Record<string, SharedEntry>): SplitSharedResult {
-  const sharedServer: Record<string, SharedEntry> = {};
-  const sharedBrowser: Record<string, SharedEntry> = {};
-  const separateBrowser: Record<string, SharedEntry> = {};
-  const separateServer: Record<string, SharedEntry> = {};
-
-  for (const key in shared) {
-    const obj = shared[key];
-    if (obj?.platform === 'node') {
-      if (obj.build === 'default') sharedServer[key] = obj;
-      else separateServer[key] = obj;
-    } else if (obj?.platform === 'browser') {
-      if (obj.build === 'default') sharedBrowser[key] = obj;
-      else separateBrowser[key] = obj;
-    }
-  }
-
-  return { sharedBrowser, sharedServer, separateBrowser, separateServer };
-}
-
-interface SeparateGroup {
-  entries: Record<string, SharedEntry>;
-  chunks?: boolean;
-  ownPackage?: string;
-}
-
-function planSeparate(
-  separate: Record<string, SharedEntry>,
-  platform: 'browser' | 'node',
-  bareImports: string[],
-  globalChunks: boolean
-): SharedBundlePlan[] {
-  const grouped: Record<string, SeparateGroup> = {};
-
-  for (const [key, shared] of Object.entries(separate)) {
-    const { bundleName, ownPackage } = sharedBundleOf(key, shared);
-    const group = (grouped[bundleName] ??= { entries: {}, ownPackage });
-    group.entries[key] = shared;
-    // Until 5.0 a disagreement only warns (normalizeShared), and the first value wins.
-    group.chunks ??= shared.chunks;
-  }
-
-  return Object.entries(grouped).map(([bundleName, { entries, chunks, ownPackage }]) => ({
-    bundleName,
-    platform,
-    chunks: chunks ?? globalChunks,
-    entries,
-    // The package and its own subpaths are what this bundle builds; 'react-dom' is not 'react's.
-    // A pool keeps them all, like the combined bundle.
-    bareImports:
-      ownPackage === undefined
-        ? bareImports
-        : bareImports.filter(e => e !== ownPackage && !e.startsWith(ownPackage + '/')),
-    keys: Object.keys(entries),
-    kind: 'separate',
-  }));
 }
 
 /** Single source of truth for package → bundle(name) mapping, shared by the initial
@@ -84,37 +18,43 @@ export function planSharedBundles(
   config: NormalizedFederationConfig,
   bareImports: string[]
 ): SharedBundlePlan[] {
-  const { sharedBrowser, sharedServer, separateBrowser, separateServer } = splitShared(
-    sharedEntries(config.shared)
-  );
-
-  const plans: SharedBundlePlan[] = [];
-
-  if (Object.keys(sharedBrowser).length > 0) {
-    plans.push({
-      bundleName: 'browser-shared',
-      platform: 'browser',
-      chunks: config.chunks,
-      entries: sharedBrowser,
-      bareImports,
-      keys: Object.keys(sharedBrowser),
-      kind: 'shared',
-    });
-  }
-  if (Object.keys(sharedServer).length > 0) {
-    plans.push({
-      bundleName: 'node-shared',
-      platform: 'node',
-      chunks: config.chunks,
-      entries: sharedServer,
-      bareImports,
-      keys: Object.keys(sharedServer),
-      kind: 'shared',
-    });
+  const bundles = new Map<string, NormalizedSharedDependenciesConfig>();
+  for (const [name, pkg] of Object.entries(config.shared)) {
+    const bundleName = sharedBundleOf(name, pkg);
+    bundles.set(bundleName, { ...bundles.get(bundleName), [name]: pkg });
   }
 
-  plans.push(...planSeparate(separateBrowser, 'browser', bareImports, config.chunks));
-  plans.push(...planSeparate(separateServer, 'node', bareImports, config.chunks));
+  return [...bundles].map(([bundleName, packages]) => {
+    const names = Object.keys(packages);
+    const first = packages[names[0]!]!;
+    // A package's own subpaths are what its bundle builds; 'react-dom' is not 'react's. A pool, or
+    // two packages in one bundle, keeps every name bare, so neither inlines the other.
+    const own = names.length === 1 && first.build !== 'pool' ? names[0]! : undefined;
+    return {
+      bundleName,
+      platform: first.platform,
+      chunks: bundleChunks(bundleName, packages, config.chunks),
+      packages,
+      bareImports:
+        own === undefined
+          ? bareImports
+          : bareImports.filter(e => e !== own && !e.startsWith(own + '/')),
+    };
+  });
+}
 
-  return plans;
+// A bundle takes one chunks setting, so its packages must agree (D67); unset takes the global.
+function bundleChunks(
+  bundleName: string,
+  packages: Record<string, { chunks?: boolean }>,
+  fallback: boolean
+): boolean {
+  const setting = Object.entries(packages).filter(([, pkg]) => pkg.chunks !== undefined);
+  if (new Set(setting.map(([, pkg]) => pkg.chunks)).size > 1) {
+    throw new Error(
+      `Packages ${listed(setting.map(([name]) => name))} are built in one bundle, ` +
+        `'${bundleName}', but set different chunks; set the same value on all of them.`
+    );
+  }
+  return setting[0]?.[1].chunks ?? fallback;
 }

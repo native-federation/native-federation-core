@@ -293,7 +293,7 @@ describe('normalizing shared', () => {
       version: '1.0.0',
       packageInfo: undefined,
       platform: 'browser',
-      build: 'default',
+      build: 'package',
       packageJson: path.join(WS, 'node_modules/react/package.json'),
     });
   });
@@ -314,69 +314,16 @@ describe('normalizing shared', () => {
     expect(Object.keys(result)).toEqual(['@scope/pkg']);
   });
 
-  // An external without build is built in browser-shared/node-shared, which takes the global
-  // chunks, so its own value can only be reported, never applied (core#216).
-  describe('chunks on a shared external', () => {
-    it.each([
-      [false, true],
-      [true, false],
-    ])(
-      'warns when chunks: %s is set without build under global chunks: %s',
-      async (own, global) => {
-        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  describe('chunks on a shared package', () => {
+    it('keeps chunks when set', async () => {
+      const result = await resolved({ chunks: false, shared: { react: { chunks: true } } });
 
-        const result = await resolved({ chunks: global, shared: { react: { chunks: own } } });
-
-        expect(warn).toHaveBeenCalledOnce();
-        expect(warn.mock.calls[0]![0]).toContain("'react'");
-        expect(result['react']!.chunks).toBeUndefined();
-      }
-    );
-
-    it('warns under the default global chunks, which is true', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-      await resolved({ shared: { rxjs: { singleton: true, chunks: false } } });
-
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("'rxjs'"));
-    });
-
-    it('does not warn when chunks matches the global value', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-      await resolved({ chunks: false, shared: { react: { chunks: false } } });
-
-      expect(warn).not.toHaveBeenCalled();
-    });
-
-    it('reports each package once, however many of its secondaries inherit the value', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-      await resolved(
-        { shared: { '@angular/core': { chunks: false }, rxjs: { chunks: false } } },
-        { '@angular/core': ['rxjs-interop'], rxjs: ['operators'] }
-      );
-
-      expect(warn).toHaveBeenCalledOnce();
-      expect(warn.mock.calls[0]![0]).toContain("'@angular/core', 'rxjs'");
-      expect(warn.mock.calls[0]![0]).not.toContain('rxjs-interop');
-    });
-
-    it('keeps chunks on an external with a bundle of its own', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-      const result = await resolved({
-        chunks: false,
-        shared: { react: { chunks: true, build: 'package' } },
-      });
-
-      expect(warn).not.toHaveBeenCalled();
       expect(result['react']!.chunks).toBe(true);
     });
 
     // Unset is no vote, so the planner can tell it from a value that happens to equal the global.
-    it('leaves chunks unset on an external with a bundle of its own that does not set it', async () => {
-      const result = await resolved({ shared: { react: { build: 'package' } } });
+    it('leaves chunks unset', async () => {
+      const result = await resolved({ shared: { react: {} } });
 
       expect(result['react']).not.toHaveProperty('chunks');
     });
@@ -390,18 +337,6 @@ describe('normalizing shared', () => {
       expect(react.chunks).toBe(true);
     });
 
-    // A normalized config passed back in carries build: 'default'; it is not a bundle of its own.
-    it("warns for an explicit build: 'default' like for no build", async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-      const result = await resolved({
-        shared: { rxjs: { build: 'default', chunks: false } as unknown as DependencyConfig },
-      });
-
-      expect(warn).toHaveBeenCalledOnce();
-      expect(result['rxjs']!.chunks).toBeUndefined();
-    });
-
     it("gives every entry point of a package bundle the package's chunks, without a warning", async () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
@@ -412,20 +347,6 @@ describe('normalizing shared', () => {
 
       expect(result['@org/ui/button']).toMatchObject({ build: 'package', chunks: false });
       expect(warn).not.toHaveBeenCalled();
-    });
-
-    it('warns when members of one pool disagree, naming the pool bundle', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-      await resolved({
-        shared: {
-          libA: { build: 'pool', pool: 'p1', chunks: true },
-          libB: { build: 'pool', pool: 'p1', chunks: false },
-        },
-      });
-
-      expect(warn).toHaveBeenCalledOnce();
-      expect(warn.mock.calls[0]![0]).toContain("'browser-pool-p1'");
     });
   });
 
@@ -464,6 +385,20 @@ describe('normalizing shared', () => {
 
     expect(result['react']!.shareScope).toBe('isolated');
   });
+
+  it.each(['separate', 'default', 'pakage'])(
+    "throws on build: '%s', naming the guide",
+    async build => {
+      await expect(
+        resolved({ shared: { libA: { build } as unknown as DependencyConfig } })
+      ).rejects.toThrow(
+        "Shared package 'libA' sets build: '" +
+          build +
+          "'; a shared package takes 'package' (the default) or 'pool'. See " +
+          'https://native-federation.com/docs/v5/migration#build.'
+      );
+    }
+  );
 
   it.each([undefined, '', '-'])("throws when build: 'pool' has pool: %j", async pool => {
     await expect(resolved({ shared: { libA: { build: 'pool', pool } } })).rejects.toThrow(
@@ -518,7 +453,7 @@ describe('normalizing shared', () => {
 
   // Each record lists its own chunks, so a package in a bundle with others preloads only its own.
   it.each([
-    ['the combined bundle', {}],
+    ['a package bundle', {}],
     ['a pool bundle', { build: 'pool', pool: 'p1' }],
   ] as const)('stays quiet about a preload package in %s', async (_, cfg) => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
@@ -724,7 +659,7 @@ describe('secondaries', () => {
       lib: {
         ...AUTO,
         requiredVersion: '^1.0.0',
-        build: 'default',
+        build: 'package',
         platform: 'browser',
         version: '1.0.0',
         packageJson,
@@ -734,7 +669,7 @@ describe('secondaries', () => {
       'config/env': {
         ...AUTO,
         requiredVersion: '~1.0.0',
-        build: 'default',
+        build: 'package',
         platform: 'browser',
         version: '1.0.0',
         packageInfo: { entryPoint: path.join(WS, 'vendor/env.js'), version: '1.0.0', esm: false },

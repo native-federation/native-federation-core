@@ -269,7 +269,7 @@ describe('getChecksumCore', () => {
       const custom = { 'my-lib': { entryPoint: 'vendor/my-lib.js', version: '1.0.0', esm } };
       const shared = resolveSharedConfig(
         { io: memory, repo: createPackageJsonRepository(memory) },
-        { shared: { custom }, chunks: true },
+        { shared: { custom } },
         '/ws',
         []
       );
@@ -456,7 +456,7 @@ describe('getChecksumCore parity with bundleShared', () => {
           requiredVersion: '^2.0.0',
           version: '2.0.0',
           platform: 'browser',
-          build: 'default',
+          build: 'package',
           pool: 'core',
           packageJson: '/ws/node_modules/foo/package.json',
         },
@@ -564,12 +564,7 @@ describe('a workspace at two roots', () => {
       .override({ bar: { packageJson: `${barAt}/package.json`, requiredVersion: '^1.0.0' } })
       .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } })
       .get({ workspaceRoot: root });
-    const shared = resolveSharedConfig(
-      { io: mem, repo },
-      { shared: declared, chunks: true },
-      root,
-      []
-    );
+    const shared = resolveSharedConfig({ io: mem, repo }, { shared: declared }, root, []);
     expect(Object.keys(shared).sort()).toEqual(['bar', 'foo', 'legacy']);
 
     const config: NormalizedFederationConfig = {

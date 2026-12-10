@@ -158,8 +158,9 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   const records: SharedInfo[] = [];
 
   for (const plan of planSharedBundles(config, bareImports)) {
-    const infos = sharedPackageInfos(plan.entries, repo, plan.platform);
-    buildResult(infos, plan.entries, []).forEach((record, i) => {
+    const entries = sharedEntries(plan.packages);
+    const infos = sharedPackageInfos(entries, repo, plan.platform);
+    buildResult(infos, entries, []).forEach((record, i) => {
       records.push(record);
       projection.shared[record.packageName] = {
         ...projectRecord(plan.bundleName, record),

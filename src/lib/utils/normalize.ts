@@ -1,4 +1,4 @@
-import type { SharedEntry } from '../domain/config/dependency-config.contract.js';
+import type { NormalizedSharedPackage } from '../domain/config/dependency-config.contract.js';
 import { toPosix } from './path-patterns.js';
 
 export function normalize(path: string, trailingSlash?: boolean): string {
@@ -38,18 +38,18 @@ export function subpathOf(specifier: string): string {
   return specifier === pkg ? '.' : specifier.slice(pkg.length + 1);
 }
 
+// Lowercased: names differing only in case would share one cache folder on a case-insensitive disk.
+const bundleSegment = (name: string): string => normalizePackageName(name).toLowerCase();
+
 // A pool's name joins its segments with '-', which normalizePackageName never emits, so it cannot
 // collide with a package's, and a share scope adds a segment.
 export function sharedBundleOf(
-  key: string,
-  cfg: Pick<SharedEntry, 'platform' | 'build' | 'pool' | 'shareScope' | 'packageName'>
-): { bundleName: string; ownPackage?: string } {
-  if (cfg.build === 'default') return { bundleName: `${cfg.platform}-shared` };
-  if (cfg.build === 'pool') {
-    const segments = cfg.shareScope === undefined ? [cfg.pool] : [cfg.shareScope, cfg.pool];
-    const names = segments.map(s => normalizePackageName(s ?? ''));
-    return { bundleName: [cfg.platform, 'pool', ...names].join('-') };
+  name: string,
+  pkg: Pick<NormalizedSharedPackage, 'platform' | 'build' | 'pool' | 'shareScope'>
+): string {
+  if (pkg.build === 'pool') {
+    const segments = pkg.shareScope === undefined ? [pkg.pool] : [pkg.shareScope, pkg.pool];
+    return [pkg.platform, 'pool', ...segments.map(s => bundleSegment(s ?? ''))].join('-');
   }
-  const ownPackage = cfg.build === 'separate' ? key : cfg.packageName;
-  return { bundleName: `${cfg.platform}-${normalizePackageName(ownPackage)}`, ownPackage };
+  return `${pkg.platform}-${bundleSegment(name)}`;
 }

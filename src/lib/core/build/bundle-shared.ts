@@ -179,6 +179,7 @@ export async function bundleSharedCore(
       : null;
     return { fileName: synthetic ?? pi.entryPoint, outName };
   });
+  if (entryPoints.length === 0) return { shared: [], outputFiles: [] };
 
   const fullOutputPath = resolveOutputPath(fedOptions);
 
