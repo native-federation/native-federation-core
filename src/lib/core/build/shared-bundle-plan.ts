@@ -27,16 +27,18 @@ export function planSharedBundles(
   return [...bundles].map(([bundleName, packages]) => {
     const names = Object.keys(packages);
     const first = packages[names[0]!]!;
+    const chunks = bundleChunks(bundleName, packages, config.chunks);
     // A package's own names are what its bundle builds; an external, a mapping or another key under
-    // its name stays bare. A pool, or two packages in one bundle, keeps every name bare.
+    // its name stays bare. A pool, two packages in one bundle, or a bundle without chunks keeps
+    // every name bare, so no entry point inlines a sibling.
     const own =
-      names.length === 1 && first.build !== 'pool'
+      names.length === 1 && first.build !== 'pool' && chunks
         ? new Set([names[0]!, ...Object.keys(first.entryPoints)])
         : undefined;
     return {
       bundleName,
       platform: first.platform,
-      chunks: bundleChunks(bundleName, packages, config.chunks),
+      chunks,
       packages,
       bareImports: own === undefined ? bareImports : bareImports.filter(e => !own.has(e)),
     };

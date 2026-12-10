@@ -59,11 +59,11 @@
   maps alone, and `externals` and `shared` never apply to it.
 - `build: 'pool'` builds the shared packages of one platform, share scope and `pool` label in one
   bundle, `<platform>-pool-<label>`. The label is lowercased, so labels that differ only in case
-  are one pool. It keeps every shared specifier bare, its members' own
-  subpaths included, so a subpath a member does not publish stays unresolved; so does a bundle of
-  two packages whose names spell one bundle name. A bundle of one package drops only its own
-  names, the package and its entry points; an external, a mapping or another shared key under its
-  name stays bare. `pool` alone builds nothing together.
+  are one pool. It keeps every shared specifier bare, its members' own subpaths included, so a
+  subpath a member does not publish stays unresolved; so does a bundle of two packages whose names
+  spell one bundle name, or of one package with `chunks` off. A bundle of one package with
+  `chunks` on drops only its own names, the package and its entry points; an external, a mapping
+  or another shared key under its name stays bare. `pool` alone builds nothing together.
 - Which packages share a chunk within one build is not promised; a shared chunk never creates
   more instances than inlining would. Coupling is done with `pool` (see Mapping packages).
 - An owner's map holds every file of its own build it reaches, directly or through each other:
@@ -158,10 +158,9 @@
 - Every package is a bundle, so more packages cost more cold-build time and memory: shared
   bundles run at once, mapping bundles one after another. `build: 'pool'`, or `.package()` for
   mappings, puts several in one.
-- With `chunks: false`, a package bundle inlines whatever its package imports of itself, so a
-  package with several entry points copies the code they share into each, a singleton's state
-  included (`@angular/core/rxjs-interop` inlining `@angular/core`). Leave `chunks` on, or build the
-  package as a pool of one (`{ build: 'pool', pool: '<package>' }`), which keeps every name bare.
+- With `chunks: false`, a package bundle keeps its own entry points bare, so they import each
+  other by name and a singleton exists once. Code the entry points share through private
+  relative imports is still copied into each (core#246, the limit below).
 - Every build lexes every published script, cached shared bundles included.
 - Without code splitting, each entry point of a bundle inlines its own copy of the private files
   it shares with the other entry points (a relative import cannot be made external), so module

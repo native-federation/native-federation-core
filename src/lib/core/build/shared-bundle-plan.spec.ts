@@ -14,7 +14,7 @@ function ext(overrides: Partial<FlatEntry> = {}): FlatEntry {
   } as FlatEntry;
 }
 
-function config(shared: Record<string, FlatEntry>, chunks = false): NormalizedFederationConfig {
+function config(shared: Record<string, FlatEntry>, chunks = true): NormalizedFederationConfig {
   return { chunks, shared: clustered(shared) } as NormalizedFederationConfig;
 }
 
@@ -70,6 +70,28 @@ describe('planSharedBundles', () => {
     ]);
 
     expect(plans[0]!.bareImports).toEqual(['@scope/lib/host', '@scope/lib/mapped']);
+  });
+
+  // Without chunks an entry point would inline its siblings, a singleton's state included.
+  it('keeps its own entry points bare without chunks, global or its own', () => {
+    const bareImports = ['@scope/lib', '@scope/lib/sub', 'other'];
+    const shared = (chunks?: boolean) => ({
+      '@scope/lib': ext({ chunks }),
+      '@scope/lib/sub': ext({ chunks }),
+    });
+
+    expect(planSharedBundles(config(shared(), false), bareImports)[0]!.bareImports).toEqual(
+      bareImports
+    );
+    expect(planSharedBundles(config(shared(false), true), bareImports)[0]!.bareImports).toEqual(
+      bareImports
+    );
+    expect(planSharedBundles(config(shared(true), false), bareImports)[0]!.bareImports).toEqual([
+      'other',
+    ]);
+    expect(planSharedBundles(config(shared(), true), bareImports)[0]!.bareImports).toEqual([
+      'other',
+    ]);
   });
 
   // A custom key is a package of its own, so '@scope/lib' must not inline it.
