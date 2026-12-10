@@ -27,18 +27,18 @@ export function planSharedBundles(
   return [...bundles].map(([bundleName, packages]) => {
     const names = Object.keys(packages);
     const first = packages[names[0]!]!;
-    // A package's own subpaths are what its bundle builds; 'react-dom' is not 'react's. A pool, or
-    // two packages in one bundle, keeps every name bare, so neither inlines the other.
-    const own = names.length === 1 && first.build !== 'pool' ? names[0]! : undefined;
+    // A package's own names are what its bundle builds; an external, a mapping or another key under
+    // its name stays bare. A pool, or two packages in one bundle, keeps every name bare.
+    const own =
+      names.length === 1 && first.build !== 'pool'
+        ? new Set([names[0]!, ...Object.keys(first.entryPoints)])
+        : undefined;
     return {
       bundleName,
       platform: first.platform,
       chunks: bundleChunks(bundleName, packages, config.chunks),
       packages,
-      bareImports:
-        own === undefined
-          ? bareImports
-          : bareImports.filter(e => e !== own && !e.startsWith(own + '/')),
+      bareImports: own === undefined ? bareImports : bareImports.filter(e => !own.has(e)),
     };
   });
 }

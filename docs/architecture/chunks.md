@@ -59,8 +59,9 @@
 - `build: 'pool'` builds the shared packages of one platform, share scope and `pool` label in one
   bundle, `<platform>-pool-<label>`. It keeps every shared specifier bare, its members' own
   subpaths included, so a subpath a member does not publish stays unresolved; so does a bundle of
-  two packages whose names spell one bundle name. A bundle of one package drops that package's
-  name and subpaths. `pool` alone builds nothing together.
+  two packages whose names spell one bundle name. A bundle of one package drops only its own
+  names, the package and its entry points; an external, a mapping or another shared key under its
+  name stays bare. `pool` alone builds nothing together.
 - Which packages share a chunk within one build is not promised; a shared chunk never creates
   more instances than inlining would. Coupling is done with `pool` (see Mapping packages).
 - An owner's map holds every file of its own build it reaches, directly or through each other:

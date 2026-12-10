@@ -50,8 +50,8 @@ describe('planSharedBundles', () => {
     );
   });
 
-  it('trims its own name and subpaths from the bare imports', () => {
-    const plans = planSharedBundles(config({ '@scope/lib': ext() }), [
+  it('trims its own name and entry points from the bare imports', () => {
+    const plans = planSharedBundles(config({ '@scope/lib': ext(), '@scope/lib/sub': ext() }), [
       '@scope/lib',
       '@scope/lib/sub',
       'other',
@@ -59,6 +59,35 @@ describe('planSharedBundles', () => {
 
     expect(plans[0]!.bundleName).toBe('browser-scope_lib');
     expect(plans[0]!.bareImports).toEqual(['other']);
+  });
+
+  // The list also holds mapping entry points and externals, which are never the package's own.
+  it('keeps an external or a mapping under its name bare', () => {
+    const plans = planSharedBundles(config({ '@scope/lib': ext() }), [
+      '@scope/lib',
+      '@scope/lib/host',
+      '@scope/lib/mapped',
+    ]);
+
+    expect(plans[0]!.bareImports).toEqual(['@scope/lib/host', '@scope/lib/mapped']);
+  });
+
+  // A custom key is a package of its own, so '@scope/lib' must not inline it.
+  it('keeps another shared key under its name bare', () => {
+    const plans = planSharedBundles(
+      config({
+        '@scope/lib': ext(),
+        '@scope/lib/theme': ext({ packageName: '@scope/lib/theme' }),
+      }),
+      ['@scope/lib', '@scope/lib/theme']
+    );
+
+    expect(packagesOf(plans)).toEqual([
+      ['browser-scope_lib', ['@scope/lib']],
+      ['browser-scope_lib_theme', ['@scope/lib/theme']],
+    ]);
+    expect(plans[0]!.bareImports).toEqual(['@scope/lib/theme']);
+    expect(plans[1]!.bareImports).toEqual(['@scope/lib']);
   });
 
   // '@foo/bar' and 'foo-bar' both spell foo_bar; npm names cannot be renamed, so they share a bundle.
@@ -93,10 +122,12 @@ describe('planSharedBundles', () => {
   });
 
   it('keeps a package that only shares a name prefix bare', () => {
-    const plans = planSharedBundles(
-      config({ react: ext({ platform: 'browser', build: 'package' }) }),
-      ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client']
-    );
+    const plans = planSharedBundles(config({ react: ext(), 'react/jsx-runtime': ext() }), [
+      'react',
+      'react/jsx-runtime',
+      'react-dom',
+      'react-dom/client',
+    ]);
 
     expect(plans[0]!.bareImports).toEqual(['react-dom', 'react-dom/client']);
   });
