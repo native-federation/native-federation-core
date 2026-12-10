@@ -39,7 +39,7 @@ export function subpathOf(specifier: string): string {
 }
 
 // Lowercased: names differing only in case would share one cache folder on a case-insensitive disk.
-const bundleSegment = (name: string): string => normalizePackageName(name).toLowerCase();
+export const bundleSegment = (name: string): string => normalizePackageName(name).toLowerCase();
 
 // A pool's name joins its segments with '-', which normalizePackageName never emits, so it cannot
 // collide with a package's, and a share scope adds a segment.

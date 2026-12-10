@@ -176,17 +176,18 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
 
   const mappingPackageOf = new Map<string, string>();
   for (const plan of planMappingBundles(config)) {
-    for (const entry of plan.entries) {
-      // Keyed by specifier, the projection would hide a second record of one import.
-      if (mappingPackageOf.has(entry.specifier)) {
-        throw new Error(`Mapping '${entry.specifier}' is published twice`);
+    for (const [packageName, pkg] of Object.entries(plan.packages)) {
+      for (const [specifier, entryPoint] of Object.entries(pkg.entryPoints)) {
+        // Keyed by specifier, the projection would hide a second record of one import.
+        if (mappingPackageOf.has(specifier)) {
+          throw new Error(`Mapping '${specifier}' is published twice`);
+        }
+        mappingPackageOf.set(specifier, packageName);
+        projection.mappings[specifier] = {
+          ...projectRecord(plan.bundleName, mappingRecord(pkg)),
+          path: relative(entryPoint),
+        };
       }
-      mappingPackageOf.set(entry.specifier, entry.packageName);
-      const record = mappingRecord(entry.package);
-      projection.mappings[entry.specifier] = {
-        ...projectRecord(plan.bundleName, record),
-        path: relative(entry.entryPoint),
-      };
     }
     projection.bundles[plan.bundleName] = { chunks: plan.chunks };
   }

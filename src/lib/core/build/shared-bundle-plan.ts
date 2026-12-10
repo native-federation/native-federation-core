@@ -44,7 +44,7 @@ export function planSharedBundles(
 }
 
 // A bundle takes one chunks setting, so its packages must agree (D67); unset takes the global.
-function bundleChunks(
+export function bundleChunks(
   bundleName: string,
   packages: Record<string, { chunks?: boolean }>,
   fallback: boolean

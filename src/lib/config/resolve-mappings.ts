@@ -3,7 +3,7 @@ import type {
   SharedMappingsConfig,
 } from '../domain/config/federation-config.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
-import { removedInV5 } from './migration-guide.js';
+import { MIGRATION_GUIDE, removedInV5 } from './migration-guide.js';
 import { readBuilder } from './select-packages.js';
 import { assertNoRemovedFields, kindOf } from './resolve-shared.js';
 import { isPlainObject, normalizeSecondaries } from './package-secondaries.js';
@@ -74,9 +74,7 @@ const REFUSED: Record<string, string> = {
   entryPoint: 'its files are its entries',
   packageInfo: 'its files are its entries',
   packageJson: "its version comes from its library's package.json, or from version",
-  pool:
-    "mappings without build share one bundle already; .package('<library>', { build: 'package' }) " +
-    'gives a group a bundle of its own',
+  pool: "each mapping package is a bundle of its own; .package('<library>') groups entries into one",
 };
 
 function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
@@ -90,10 +88,10 @@ function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
     );
   }
   assertNoRemovedFields([pkg], ['includeSecondaries']);
-  if (![undefined, 'separate', 'package'].includes(pkg.build)) {
+  if (pkg.build !== undefined && pkg.build !== 'package') {
     throw new Error(
-      `${where} sets build: '${pkg.build}'; a mapping takes 'separate' or 'package'. To build ` +
-        "several in a bundle of their own, group them with .package('<library>', { build: 'package' })."
+      `${where} sets build: '${pkg.build as string}'; each mapping package is built in a bundle ` +
+        `of its own (build: 'package', the default). See ${MIGRATION_GUIDE}#build.`
     );
   }
   assertEntries(where, pkg.entries);

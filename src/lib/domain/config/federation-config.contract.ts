@@ -21,7 +21,8 @@ export type MappingPackageConfig = Omit<
   DependencyConfig,
   'platform' | 'packageJson' | 'pool' | 'build'
 > & {
-  build?: 'separate' | 'package';
+  /** Default 'package', the only value: each mapping package is built in a bundle of its own. */
+  build?: 'package';
   // Exact: what the library provides, instead of its package.json version.
   version?: string;
   entries: Record<string, string>;
@@ -36,7 +37,13 @@ export interface SharedMappingsConfig {
 // but `entryPoints`.
 export type NormalizedMappingPackage = Omit<
   MappingPackageConfig,
-  'entries' | 'secondaries' | 'singleton' | 'strictVersion' | 'version' | 'requiredVersion'
+  | 'entries'
+  | 'secondaries'
+  | 'build'
+  | 'singleton'
+  | 'strictVersion'
+  | 'version'
+  | 'requiredVersion'
 > & {
   singleton: boolean;
   strictVersion: boolean;

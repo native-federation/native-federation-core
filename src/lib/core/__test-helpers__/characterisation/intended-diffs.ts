@@ -50,6 +50,7 @@ export const INTENDED_DIFFS = {
   D12: {
     was: "`build` default `'default'`: every shared package without `build` in one `<platform>-shared` bundle, every mapping without `build` in `mapping-bundle` (shared-bundle-plan.ts splitShared, mapping-bundle-plan.ts bundleNameFor)",
     rows: [
+      'C1',
       'R1',
       'R2',
       'R3',

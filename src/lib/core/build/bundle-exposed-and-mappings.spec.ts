@@ -141,10 +141,10 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       expect.objectContaining({ packageName: 'foo', outFileName: 'foo.js' }),
     ]);
     expect(adapter.calls.setup.map(c => [c.name, c.options.kind])).toEqual([
-      ['mapping-bundle', 'mapping'],
+      ['mapping-foo', 'mapping'],
       ['mapping-or-exposed', 'exposed'],
     ]);
-    expect(adapter.calls.build.map(c => c.name)).toEqual(['mapping-bundle', 'mapping-or-exposed']);
+    expect(adapter.calls.build.map(c => c.name)).toEqual(['mapping-foo', 'mapping-or-exposed']);
   });
 
   // Pins what each bundle's setup receives when no mapping sets chunks: the global value, for
@@ -162,7 +162,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
           '@org/c/y': './libs/c/y',
         },
         packages: {
-          '@org/b': { singleton: true, strictVersion: false, build: 'separate' },
+          '@org/b': { singleton: true, strictVersion: false, build: 'package' },
           '@org/c/*': { singleton: true, strictVersion: false, build: 'package' },
         },
       });
@@ -178,7 +178,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
           entryPoints: c.options.entryPoints.map(ep => ep.outName),
         }))
       ).toEqual([
-        { name: 'mapping-bundle', chunks, entryPoints: ['_org_a.js'] },
+        { name: 'mapping-org_a', chunks, entryPoints: ['_org_a.js'] },
         { name: 'mapping-org_b', chunks, entryPoints: ['_org_b.js'] },
         { name: 'mapping-org_c_x', chunks, entryPoints: ['_org_c_x.js'] },
         { name: 'mapping-org_c_y', chunks, entryPoints: ['_org_c_y.js'] },
@@ -322,14 +322,14 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
       await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, []);
       expect(fedOptions.federationCache.bundleInputs).toEqual({
-        'mapping-bundle': ['/ws/mapping-bundle/0.ts', '/ws/libs/shared.ts'],
+        'mapping-org_a': ['/ws/mapping-org_a/0.ts', '/ws/libs/shared.ts'],
         'mapping-or-exposed': ['/ws/mapping-or-exposed/0.ts', '/ws/libs/shared.ts'],
       });
 
       round = 1;
       await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, [], ['/ws/x.ts']);
       expect(fedOptions.federationCache.bundleInputs).toEqual({
-        'mapping-bundle': ['/ws/mapping-bundle/1.ts', '/ws/libs/shared.ts'],
+        'mapping-org_a': ['/ws/mapping-org_a/1.ts', '/ws/libs/shared.ts'],
         'mapping-or-exposed': ['/ws/mapping-or-exposed/1.ts', '/ws/libs/shared.ts'],
       });
     });
@@ -345,7 +345,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
       const messages = warn.mock.calls.map(([m]) => String(m));
       expect(messages).toEqual([
-        expect.stringContaining("reported no inputs for 'mapping-bundle'"),
+        expect.stringContaining("reported no inputs for 'mapping-org_a'"),
         expect.stringContaining("reported no inputs for 'mapping-or-exposed'"),
       ]);
       warn.mockRestore();
@@ -415,6 +415,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         './Alpha': { file: './src/alpha.ts' },
       },
       sharedMappings: { '@org/z': '/ws/libs/z', '@org/a': '/ws/libs/a' },
+      // One package, so both mappings are entry points of one bundle.
+      packages: { '@org': { singleton: true, strictVersion: false } },
     });
     const adapter = createFakeBuildAdapter();
 
@@ -915,12 +917,29 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(io.readText('/ws/dist/Comp.js')).toContain("new URL('./chunk-WORKER01.js'");
   });
 
-  it('builds a mapping that asked for its own bundle apart from the rest', async () => {
+  // `exclude` may empty a package.
+  it('a package with no entry point builds nothing', async () => {
+    const config = makeConfig();
+    config.sharedMappings['@org/empty'] = {
+      singleton: true,
+      strictVersion: true,
+      version: '1.0.0',
+      requiredVersion: '~1.0.0',
+      entryPoints: {},
+    };
+    const { adapter, io } = inMemory();
+
+    await bundleExposedAndMappingsCore({ adapter, io }, config, makeFedOptions(), []);
+
+    expect(adapter.calls.setup).toHaveLength(0);
+  });
+
+  it('builds each mapping package in a bundle of its own', async () => {
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' } },
       sharedMappings: { '@org/a': './libs/a', '@org/b': './libs/b' },
       packages: {
-        '@org/a': { singleton: true, strictVersion: false, build: 'separate' },
+        '@org/a': { singleton: true, strictVersion: false, build: 'package' },
       },
       chunks: true,
     });
@@ -936,7 +955,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
     expect(adapter.calls.build.map(c => c.name)).toEqual([
       'mapping-org_a',
-      'mapping-bundle',
+      'mapping-org_b',
       'mapping-or-exposed',
     ]);
     expect(result.mappings.map(m => m.packageName)).toEqual(['@org/a', '@org/b']);
@@ -949,7 +968,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       exposes: { './Comp': { file: './src/comp.ts' } },
       sharedMappings: { '@org/a': './libs/a', '@org/b': './libs/b' },
       packages: {
-        '@org/a': { singleton: true, strictVersion: false, build: 'separate', chunks: false },
+        '@org/a': { singleton: true, strictVersion: false, build: 'package', chunks: false },
       },
     });
     const io = createMemoryIo();
@@ -959,7 +978,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
     expect(adapter.calls.setup.map(c => [c.name, c.options.chunks])).toEqual([
       ['mapping-org_a', false],
-      ['mapping-bundle', true],
+      ['mapping-org_b', true],
       ['mapping-or-exposed', true],
     ]);
   });
@@ -976,7 +995,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
     const adapter = createFakeBuildAdapter({
       results: name => {
-        if (name !== 'mapping-bundle') {
+        if (name !== 'mapping-foo') {
           io.setFile('/ws/dist/Comp.js', 'export {};\n');
           return [{ fileName: '/ws/dist/Comp.js' }];
         }
@@ -1009,8 +1028,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     // build can reach into the other's output.
     const adapter = createFakeBuildAdapter({
       results: name => {
-        const entry = name === 'mapping-bundle' ? '/ws/dist/foo.js' : '/ws/dist/Comp.js';
-        const body = name === 'mapping-bundle' ? 'export const m = 1;\n' : 'export const e = 2;\n';
+        const entry = name === 'mapping-foo' ? '/ws/dist/foo.js' : '/ws/dist/Comp.js';
+        const body = name === 'mapping-foo' ? 'export const m = 1;\n' : 'export const e = 2;\n';
         io.setFile(entry, "export * from './chunk-AAAAAAAA.js';\n");
         io.setFile('/ws/dist/chunk-AAAAAAAA.js', body);
         return [{ fileName: entry }, { fileName: '/ws/dist/chunk-AAAAAAAA.js' }];
@@ -1041,7 +1060,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       createFakeBuildAdapter({
         results: name => {
           const [entry, chunk] =
-            name === 'mapping-bundle'
+            name === 'mapping-foo'
               ? ['foo.js', 'chunk-MAPPING1.js']
               : ['Comp.js', 'chunk-EXPOSED1.js'];
           io.setFile(`/ws/dist/${entry}`, `export * from './${chunk}';\n`);
@@ -1391,7 +1410,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         exposes: { './Comp': { file: './src/comp.ts' } },
         sharedMappings: { '@org/a': '/ws/libs/a/index.ts', '@org/b': '/ws/libs/b/index.ts' },
         packages: {
-          '@org/b': { singleton: true, strictVersion: false, build: 'separate' },
+          '@org/b': { singleton: true, strictVersion: false, build: 'package' },
         },
       });
 
@@ -1471,13 +1490,12 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   });
 });
 
-// Pins the mapping output of every build mode without declared packages (core#198): such a config
+// Pins the mapping output without declared packages (core#198): such a config
 // must keep these bundles, `bundle` fields and published records.
 describe('mapping output without declared packages', () => {
   const cfg = { singleton: true, strictVersion: false };
-  // Shaped like discussion #176: domain-named libraries, a library next to its own secondary, one
-  // mapping in each other build mode, and a library whose entries land in two bundles (`@org/b` on
-  // its own, `@org/b/extra` in the default).
+  // Shaped like discussion #176: domain-named libraries, a library next to its own secondary, a
+  // `*` key, and a library whose entries are two packages (`@org/b` declared, `@org/b/extra` not).
   const config = () =>
     makeConfig({
       chunks: true,
@@ -1492,7 +1510,7 @@ describe('mapping output without declared packages', () => {
         '@org/c/y': './libs/c/y',
       },
       packages: {
-        '@org/b': { ...cfg, build: 'separate', entries: { '@org/b': './libs/b' } },
+        '@org/b': { ...cfg, build: 'package', entries: { '@org/b': './libs/b' } },
         '@org/c/*': { ...cfg, build: 'package' },
       },
     });
@@ -1521,18 +1539,12 @@ describe('mapping output without declared packages', () => {
         c.options.entryPoints.map(ep => ep.outName),
       ])
     ).toEqual([
-      [
-        'mapping-bundle',
-        true,
-        [
-          '_org_b_extra.js',
-          '_org_lib.js',
-          '_org_lib_testing.js',
-          '_shared_components_collapse.js',
-          '_shared_components_table.js',
-        ],
-      ],
+      ['mapping-shared_components_table', true, ['_shared_components_table.js']],
+      ['mapping-shared_components_collapse', true, ['_shared_components_collapse.js']],
+      ['mapping-org_lib', true, ['_org_lib.js']],
+      ['mapping-org_lib_testing', true, ['_org_lib_testing.js']],
       ['mapping-org_b', true, ['_org_b.js']],
+      ['mapping-org_b_extra', true, ['_org_b_extra.js']],
       ['mapping-org_c_x', true, ['_org_c_x.js']],
       ['mapping-org_c_y', true, ['_org_c_y.js']],
     ]);
@@ -1548,8 +1560,8 @@ describe('mapping output without declared packages', () => {
       ['@shared/components/collapse', ['@shared/components/collapse']],
       ['@org/lib', ['@org/lib']],
       ['@org/lib/testing', ['@org/lib/testing']],
-      ['@org/b/extra', ['@org/b/extra']],
       ['@org/b', ['@org/b']],
+      ['@org/b/extra', ['@org/b/extra']],
       ['@org/c/x', ['@org/c/x']],
       ['@org/c/y', ['@org/c/y']],
     ]);
@@ -1627,7 +1639,7 @@ describe('mapping output with declared packages', () => {
     return { adapter, info: assembleFederationInfo(cfg, fedOptions, artifactInfo) };
   }
 
-  it('bundles declared packages with the other mappings', async () => {
+  it('builds each package in a bundle of its own', async () => {
     const { adapter } = await build();
 
     expect(
@@ -1637,17 +1649,10 @@ describe('mapping output with declared packages', () => {
         c.options.entryPoints.map(ep => ep.outName),
       ])
     ).toEqual([
-      [
-        'mapping-bundle',
-        true,
-        [
-          '_org_lib.js',
-          '_org_lib_testing.js',
-          '_org_library.js',
-          '_shared_components_collapse.js',
-          '_shared_components_table.js',
-        ],
-      ],
+      ['mapping-shared_components_table', true, ['_shared_components_table.js']],
+      ['mapping-shared_components_collapse', true, ['_shared_components_collapse.js']],
+      ['mapping-org_lib', true, ['_org_lib.js', '_org_lib_testing.js']],
+      ['mapping-org_library', true, ['_org_library.js']],
     ]);
   });
 

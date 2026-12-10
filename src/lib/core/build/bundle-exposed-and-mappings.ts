@@ -73,7 +73,11 @@ export async function bundleExposedAndMappingsCore(
   // Exposed modules first, so a collision suffixes the mapping.
   const outNames = flatOutNames([
     ...Object.keys(config.exposes).map(key => path.posix.basename(key)),
-    ...plans.flatMap(plan => plan.entries.map(e => e.specifier.replace(/[^A-Za-z0-9]/g, '_'))),
+    ...plans.flatMap(plan =>
+      Object.values(plan.packages).flatMap(pkg =>
+        Object.keys(pkg.entryPoints).map(specifier => specifier.replace(/[^A-Za-z0-9]/g, '_'))
+      )
+    ),
   ]).values();
   const exposes: Array<KeyedEntryPoint & { element?: string }> = Object.entries(config.exposes).map(
     ([key, expose]) => {
@@ -85,12 +89,14 @@ export async function bundleExposedAndMappingsCore(
   const mappingPlans = plans.map(plan => ({
     bundleName: plan.bundleName,
     chunks: plan.chunks,
-    entryPoints: plan.entries.map(entry => ({
-      fileName: entry.entryPoint,
-      outName: outNames.next().value!,
-      key: entry.specifier,
-      record: mappingRecord(entry.package),
-    })),
+    entryPoints: Object.values(plan.packages).flatMap(pkg =>
+      Object.entries(pkg.entryPoints).map(([specifier, fileName]) => ({
+        fileName,
+        outName: outNames.next().value!,
+        key: specifier,
+        record: mappingRecord(pkg),
+      }))
+    ),
   }));
 
   // A rebuild calls build without setup, so a context keeps the resolver it was set up with; each

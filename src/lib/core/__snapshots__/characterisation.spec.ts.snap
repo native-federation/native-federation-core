@@ -3,7 +3,10 @@
 exports[`characterisation: config forms > C1: mappings with a build of their own and a declared package 1`] = `
 {
   "bundles": {
-    "mapping-bundle": {
+    "mapping-org_data": {
+      "chunks": true,
+    },
+    "mapping-org_ui": {
       "chunks": true,
     },
     "mapping-org_utils": {
@@ -12,7 +15,7 @@ exports[`characterisation: config forms > C1: mappings with a build of their own
   },
   "mappings": {
     "@org/data/core": {
-      "bundle": "mapping-bundle",
+      "bundle": "mapping-org_data",
       "path": "libs/data/core/index.ts",
       "requiredVersion": "~3.1.0",
       "singleton": true,
@@ -20,7 +23,7 @@ exports[`characterisation: config forms > C1: mappings with a build of their own
       "version": "3.1.0",
     },
     "@org/data/http": {
-      "bundle": "mapping-bundle",
+      "bundle": "mapping-org_data",
       "path": "libs/data/http/index.ts",
       "requiredVersion": "~3.1.0",
       "singleton": true,
@@ -28,7 +31,7 @@ exports[`characterisation: config forms > C1: mappings with a build of their own
       "version": "3.1.0",
     },
     "@org/ui": {
-      "bundle": "mapping-bundle",
+      "bundle": "mapping-org_ui",
       "path": "libs/ui/src/index.ts",
       "requiredVersion": "~1.2.0",
       "singleton": true,

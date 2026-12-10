@@ -549,6 +549,30 @@ describe('characterisation: config forms', () => {
         "Shared package 'rxjs' sets build: 'separate'; a shared package takes 'package' (the " +
         "default) or 'pool'. See https://native-federation.com/docs/v5/migration#build.",
     });
+
+    const mapping = await characterise({
+      files: { ...app({}), 'libs/ui/index.ts': 'export {};' },
+      config: exposing(
+        () => undefined,
+        () => ({
+          sharedMappings: {
+            packages: {
+              '@org/ui': {
+                build: 'separate' as 'package',
+                entries: { '@org/ui': 'libs/ui/index.ts' },
+              },
+            },
+          },
+        })
+      ),
+    });
+
+    expect(mapping).toMatchObject({
+      throws:
+        "Shared mapping package '@org/ui' sets build: 'separate'; each mapping package is built " +
+        "in a bundle of its own (build: 'package', the default). See " +
+        'https://native-federation.com/docs/v5/migration#build.',
+    });
   });
 
   intended('D26', 'a hand-written key without requiredVersion publishes ~installed', async () => {
@@ -1131,7 +1155,6 @@ describe('characterisation: config forms', () => {
       h => ({
         sharedMappings: h
           .fromTsConfig('tsconfig.json')
-          .patch(['@org/utils'], { build: 'separate' })
           .package('@org/data'),
       })
     ),
