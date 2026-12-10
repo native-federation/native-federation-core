@@ -109,7 +109,7 @@ export function readImportGraph(
   };
 }
 
-export function addChunkClosuresCore(
+export function withChunkMapsCore(
   io: FileReaderPort,
   outputDir: string,
   files: readonly OutputFile[],
@@ -129,13 +129,13 @@ export function addChunkClosuresCore(
   };
 }
 
-export function addChunkClosures(
+export function withChunkMaps(
   fedOptions: NormalizedFederationOptions,
   files: readonly OutputFile[],
   federationInfo: DenseFederationInfo,
   importPrefix: string
 ): DenseFederationInfo {
-  return addChunkClosuresCore(
+  return withChunkMapsCore(
     nodeIo,
     resolveOutputPath(fedOptions),
     files,

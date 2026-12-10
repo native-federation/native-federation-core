@@ -7,7 +7,7 @@ import type {
 } from '../../domain/core/federation-info.contract.js';
 import type { DenseFederationInfo } from './densify-externals.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
-import { addChunkClosuresCore, ownerChunks, readImportGraph } from './chunk-closures.js';
+import { withChunkMapsCore, ownerChunks, readImportGraph } from './chunk-maps.js';
 import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
 
 const OUT = path.resolve('/ws/dist');
@@ -201,7 +201,7 @@ describe('readImportGraph', () => {
   });
 });
 
-describe('addChunkClosuresCore', () => {
+describe('withChunkMapsCore', () => {
   const exposed = (key: string, outFileName: string): ExposesInfo => ({ key, outFileName });
   const shared = (
     packageName: string,
@@ -221,13 +221,7 @@ describe('addChunkClosuresCore', () => {
     const io = createMemoryIo();
     for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
     const federationInfo: DenseFederationInfo = { name: 'mfe', exposes: [], shared: [], ...info };
-    return addChunkClosuresCore(
-      io,
-      OUT,
-      browser(...Object.keys(files)),
-      federationInfo,
-      CHUNK_PREFIX
-    );
+    return withChunkMapsCore(io, OUT, browser(...Object.keys(files)), federationInfo, CHUNK_PREFIX);
   }
 
   it('lists the chunk closure of each exposed module', () => {

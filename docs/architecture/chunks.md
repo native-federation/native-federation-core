@@ -180,7 +180,7 @@
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
-`src/lib/core/output/chunk-closures.spec.ts`, `src/lib/core/chunk-names.spec.ts`,
+`src/lib/core/output/chunk-maps.spec.ts`, `src/lib/core/chunk-names.spec.ts`,
 `src/lib/core/build/rename-by-content.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`,
 `src/lib/core/build/shared-bundle-plan.spec.ts`
