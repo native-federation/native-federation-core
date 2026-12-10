@@ -150,7 +150,7 @@
 Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/config/resolve-mappings.spec.ts`, `src/lib/config/select-mappings.spec.ts`,
 `src/lib/config/mapping-version.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
-`src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/mapping-bundle-plan.spec.ts`,
+`src/lib/core/build/assemble-federation-info.spec.ts`, `src/lib/core/build/mapping-bundle-plan.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/config/expand-mappings.spec.ts`, `src/lib/config/discovery/published-mappings.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D14, D17, D34, D35, D44, D45, D59)

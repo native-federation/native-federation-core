@@ -7,6 +7,9 @@
 - Each shared bundle is cached on disk per project, in a folder of its own, and copied into the
   output directory on a hit. The project folder is named after the config's `name`, which must be
   set, contain a letter or digit, and be unique per workspace.
+- A cache entry holds the bundle's files and the entry file of each specifier, per package; never
+  a record. Records are made from the config on every build, so a hit and a fresh build publish
+  the same record.
 - Core creates and owns the cache. The adapter passes only the root folder, `cacheRoot`, resolved
   against `workspaceRoot`; core keeps its files under `<cacheRoot>/<name>` and may empty that
   folder when the core version changes. Normalize therefore throws on a `cacheRoot` that is the
@@ -14,14 +17,16 @@
   core does not check it, so `<cacheRoot>/<name>` must not be a source folder. An adapter keeps its
   own caches in a folder it names outside `<cacheRoot>/<name>`, keyed by what changes their format.
 - No switch turns the cache off. A wrong cache is fixed by deleting the cache folder.
-- The key covers everything that changes the bytes: the shared packages, their installed
-  versions and the `package.json` each is read from, the core version, the relevant config and
-  flags, and an identity the adapter declares (`sharedCacheKey`, which `setBuildAdapter`
-  requires). A package's segment holds its installed version, or nothing for a custom entry
-  and a package pinned through `requiredVersion: { version }` whose `package.json` has none;
-  there is no fallback to a declared one. Every field a hit replays into `remoteEntry.json` joins
-  the key too: `version`, which `requiredVersion: { version }` can set apart from the installed
-  one, `requiredVersion`, `singleton`, `strictVersion`, `shareScope`, `pool` and `preload`.
+- The key covers everything that changes the bytes: one tuple per package, plus the core
+  version, the relevant config and flags, and an identity the adapter declares (`sharedCacheKey`,
+  which `setBuildAdapter` requires). A package's tuple holds its name, its entry points, its
+  installed version, its `version`, a custom entry's file and `esm`, the `package.json` it is
+  read from, and its content signal. The installed version is empty for a custom entry and a
+  package pinned through `requiredVersion: { version }` whose `package.json` has none; there is no
+  fallback to a declared one. `version` stays as the byte proxy for those two.
+- A field only `remoteEntry.json` reads stays out of the key: `requiredVersion`, `singleton`,
+  `strictVersion`, `shareScope`, `pool` and `preload`, so changing one hits. `pool` and
+  `shareScope` reach the bytes only through the bundle name, which names the cache entry.
 - One path rule: the normalized config holds absolute paths (`packageJson`, a custom entry's
   `entryPoint`, a globbed secondary's file, a mapping's alias target; an exposed file as given),
   and everything that feeds a hash uses their workspace-relative posix form: the key and the
@@ -33,7 +38,7 @@
 - A hit is also checked against the current plan, so a package the bundle now keeps bare (its
   `bareImports`) is not left inlined in a cached bundle. When in doubt, the cache misses.
 - Packages outside every `node_modules` (npm-linked, or placed with `packageJson`) are also keyed
-  on their content.
+  on their content, one signal per package that each of its entry points takes.
 - A bundle holding several packages (a `build: 'pool'` bundle, or two packages whose names spell
   one bundle name) is one cache entry: a change to any of its packages, or to which packages it
   holds, misses it for all of them.
@@ -67,6 +72,8 @@
   build after `init` is full, so only its folder ever reached core.
 - Adapter caches inside `<cacheRoot>/<name>`: core purges that folder on its own version, the
   wrong trigger for a compiler cache.
+- Caching the shared records and replaying them on a hit: every field only `remoteEntry.json`
+  reads had to join the key, or a hit published stale metadata; an edit to one rebuilt the bundle.
 
 ## Limits
 
@@ -78,8 +85,11 @@
   copy their own identical bundles.
 - The `cacheRoot` guard corrects letter case but compares a symlinked `cacheRoot` as spelled, so
   a link to the workspace root or above passes it.
+- A custom entry edited in place keeps its hit: its file is keyed by path, `esm` and `version`
+  only, and has no content signal. Bump its `version`, or delete the cache folder.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
+`src/lib/core/build/assemble-federation-info.spec.ts`,
 `src/lib/core/cache/federation-cache.spec.ts`,
 `src/lib/core/build/rebuild-affected-shared.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
@@ -92,6 +102,8 @@ switch → 5.0 core creates the cache, the adapter passes `cacheRoot` → 5.0 ea
 package outside every `node_modules` is keyed on its content without being a symlink, so a
 placed one is too. A key with no installed version fell back to its declared version, and the
 record's `version` was covered by the installed one → 5.0 no fallback; the record's `version`
-joins the key, since an override can set it apart
+joins the key, since an override can set it apart → 5.0 a cache entry holds entry files per
+package instead of records (cache layout 5); the key is one tuple per package instead of one
+segment per entry point, and the six publish-only fields leave it
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

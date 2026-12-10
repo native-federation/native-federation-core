@@ -42,6 +42,8 @@
 - A chunk is never a `shared` record. Each exposed module and each shared or mapping record lists
   in `chunks` every chunk it reaches, `initial` marking its static closure. Nothing else in
   `remoteEntry.json` names a chunk: there is no list per bundle and no bundle name on a record.
+  Records are made from the config and the entry files, one per package, and get their maps from
+  the files on disk, so a cached bundle publishes the same map as a fresh one.
 - Core rewrites an import of a chunk to its bare name under the import prefix the federation
   config sets (`chunkNames.importPrefix`, `@nf-internal` by default) in every entry and chunk of a
   shared bundle, and in the entries of a mapping or exposed bundle, a bundle that does not split
@@ -114,8 +116,9 @@
   imports would only hide an unlisted chunk.
 - A shared or mapping record is an owner like an exposed module. A package in a pool bundle
   shares that bundle with other packages, so a list per bundle would preload every member's chunks
-  for one package, and the runtime would have to work out which chunks belong to which record. The map is per record, not per entry point, because a record is published and
-  loaded as one unit.
+  for one package, and the runtime would have to work out which chunks belong to which record.
+  The map is per record, not per entry point, because a record is published and loaded as one
+  unit.
 - Core names chunks itself rather than keeping the bundler's name with a fresh hash, so no rule
   per bundler decides where a hash starts; a reference that changes length is carried into the
   source maps.

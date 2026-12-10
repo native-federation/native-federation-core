@@ -165,9 +165,8 @@
   library's script imports.
 - Which install of a package the import scan reads: see
   [Package resolution](package-resolution.md#which-install-the-walk-reads).
-- `preload: true` on a shared package is published on its record as `preload`. Like any config
-  field, it is part of the shared bundle's config state, so toggling it renames the bundle's entry
-  files on a rebuild; it changes nothing else in the build. It asks the runtime to fetch the
+- `preload: true` on a shared package is published on its record as `preload`. It is not part of
+  the shared cache key, so toggling it hits a cached bundle and changes only the record. It asks the runtime to fetch the
   package, with the `initial` chunks of its record, once the import map is in place, before
   anything imports it. Other packages built in the same bundle are not fetched with it. Like the
   rest of the package config, it comes from the package's main entry.
@@ -329,10 +328,10 @@
 
 Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/from-package-json.spec.ts`, `src/lib/config/resolve-shared.spec.ts`,
-`src/lib/config/package-config.spec.ts`, `src/lib/config/shared-entries.spec.ts`,
+`src/lib/config/package-config.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/build/bundle-shared.spec.ts`,
-`src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/assemble-federation-info.spec.ts`,
+`src/lib/core/build/assemble-federation-info.spec.ts`,
 `src/lib/config/package-secondaries.spec.ts`,
 `src/lib/config/discovery/published-packages.spec.ts`, `src/lib/config/select-packages.spec.ts`,
 `src/lib/config/custom-dependencies.spec.ts`, `src/lib/config/placed-packages.spec.ts`,
