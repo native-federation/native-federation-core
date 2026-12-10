@@ -18,7 +18,7 @@ import type {
 } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
-import type { ArtifactInfo } from '../../domain/core/federation-info.contract.js';
+import type { ArtifactInfo, DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
 import type {
   EntryPoint,
   MappingImportResolver,
@@ -30,9 +30,26 @@ import type {
 import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 
+// A run with the mapping records assembly makes from the entry files it cached.
+async function published(
+  deps: Parameters<typeof bundleExposedAndMappingsCore>[0],
+  config: NormalizedFederationConfig,
+  fedOptions: NormalizedFederationOptions,
+  bareImports: string[]
+) {
+  const info = await bundleExposedAndMappingsCore(deps, config, fedOptions, bareImports);
+  return { ...info, mappings: assembleFederationInfo(config, fedOptions, info).shared };
+}
+
+const entryFiles = (records: DenseSharedInfo[]) => records.flatMap(r => Object.values(r.entries));
+
 // The chunk files a build wrote: every script that is not an entry.
-const chunkFiles = ({ outputFiles = [], exposes, mappings }: ArtifactInfo) => {
-  const entries = new Set([...exposes, ...mappings].map(e => e.outFileName));
+const chunkFiles = ({
+  outputFiles = [],
+  exposes,
+  mappings,
+}: ArtifactInfo & { mappings: DenseSharedInfo[] }) => {
+  const entries = new Set([...exposes.map(e => e.outFileName), ...entryFiles(mappings)]);
   return outputFiles
     .map(f => f.fileName)
     .filter(f => f.endsWith('.js') && !entries.has(f))
@@ -116,7 +133,7 @@ function makeFedOptions(
     federationConfig: 'federation.config.js',
     tsConfig: 'tsconfig.json',
     dev: true,
-    federationCache: { shared: [], cachePath: '/cache', ...typescriptInstances(nodeIo) },
+    federationCache: { cachePath: '/cache', ...typescriptInstances(nodeIo) },
     entryPoints: [],
     ...overrides,
   };
@@ -130,15 +147,13 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
     const adapter = createFakeBuildAdapter();
 
-    const result = await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), [
-      'rxjs',
-    ]);
+    const result = await published(onDisk(adapter), config, makeFedOptions(), ['rxjs']);
 
     expect(result.exposes).toEqual([
       expect.objectContaining({ key: './Comp', outFileName: 'Comp.js' }),
     ]);
     expect(result.mappings).toEqual([
-      expect.objectContaining({ packageName: 'foo', outFileName: 'foo.js' }),
+      expect.objectContaining({ packageName: 'foo', entries: { foo: 'foo.js' } }),
     ]);
     expect(adapter.calls.setup.map(c => [c.name, c.options.kind])).toEqual([
       ['mapping-foo', 'mapping'],
@@ -199,13 +214,13 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         contents: fileName => `export const name = '${path.basename(fileName)}';\n`,
         inputs: () => ['/ws/a.ts'],
       });
-      const result = await bundleExposedAndMappingsCore(
+      const result = await published(
         { adapter, io },
         makeConfig(overrides),
         makeFedOptions({ dev }),
         []
       );
-      const files = [...result.exposes, ...result.mappings].map(e => e.outFileName);
+      const files = [...result.exposes.map(e => e.outFileName), ...entryFiles(result.mappings)];
       return { files, contents: files.map(file => io.readText(`/ws/dist/${file}`)) };
     };
 
@@ -553,16 +568,11 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   it('emits the defaults for an un-annotated mapping', async () => {
     const config = makeConfig({ sharedMappings: { foo: './libs/foo' } });
 
-    const result = await bundleExposedAndMappingsCore(
-      inMemory(),
-      config,
-      makeFedOptions({ dev: false }),
-      []
-    );
+    const result = await published(inMemory(), config, makeFedOptions({ dev: false }), []);
 
     expect(result.mappings[0]).toEqual({
       packageName: 'foo',
-      outFileName: hashed('foo'),
+      entries: { foo: hashed('foo') },
       requiredVersion: '~1.0.0',
       singleton: true,
       strictVersion: true,
@@ -584,12 +594,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       },
     });
 
-    const result = await bundleExposedAndMappingsCore(
-      inMemory(),
-      config,
-      makeFedOptions({ dev: false }),
-      []
-    );
+    const result = await published(inMemory(), config, makeFedOptions({ dev: false }), []);
 
     expect(result.mappings[0]).toMatchObject({
       packageName: 'foo',
@@ -610,12 +615,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       },
     });
 
-    const result = await bundleExposedAndMappingsCore(
-      inMemory(),
-      config,
-      makeFedOptions({ dev: false }),
-      []
-    );
+    const result = await published(inMemory(), config, makeFedOptions({ dev: false }), []);
 
     expect(result.mappings[0]).toMatchObject({ requiredVersion: '^2.0.0', version: '2.1.3' });
   });
@@ -638,12 +638,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         versions,
       });
 
-      const result = await bundleExposedAndMappingsCore(
-        inMemory(),
-        config,
-        makeFedOptions({ dev: false }),
-        []
-      );
+      const result = await published(inMemory(), config, makeFedOptions({ dev: false }), []);
       return result.mappings[0]!;
     }
 
@@ -747,12 +742,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       packages: { '@org/ui/*': { singleton: false, strictVersion: false } },
     });
 
-    const result = await bundleExposedAndMappingsCore(
-      inMemory(),
-      config,
-      makeFedOptions({ dev: false }),
-      []
-    );
+    const result = await published(inMemory(), config, makeFedOptions({ dev: false }), []);
 
     expect(result.mappings[0]).toMatchObject({
       packageName: '@org/ui/button',
@@ -779,12 +769,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         },
       });
 
-      const result = await bundleExposedAndMappingsCore(
-        { adapter, io },
-        config,
-        makeFedOptions(),
-        []
-      );
+      const result = await published({ adapter, io }, config, makeFedOptions(), []);
 
       const [chunk] = chunkFiles(result);
       expect(chunk).toMatch(/^chunk-[A-Z2-7]{8}\.js$/);
@@ -813,7 +798,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       },
     });
 
-    const result = await bundleExposedAndMappingsCore(
+    const result = await published(
       { adapter, io },
       makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks: true }),
       makeFedOptions({ dev: true }),
@@ -839,7 +824,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       },
     });
 
-    const result = await bundleExposedAndMappingsCore(
+    const result = await published(
       { adapter, io },
       makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks: false }),
       makeFedOptions(),
@@ -946,12 +931,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const io = createMemoryIo();
     const adapter = createFakeBuildAdapter({ io });
 
-    const result = await bundleExposedAndMappingsCore(
-      { adapter, io },
-      config,
-      makeFedOptions(),
-      []
-    );
+    const result = await published({ adapter, io }, config, makeFedOptions(), []);
 
     expect(adapter.calls.build.map(c => c.name)).toEqual([
       'mapping-org_a',
@@ -1005,12 +985,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       },
     });
 
-    const result = await bundleExposedAndMappingsCore(
-      { adapter, io },
-      config,
-      makeFedOptions(),
-      []
-    );
+    const result = await published({ adapter, io }, config, makeFedOptions(), []);
 
     expect(chunkFiles(result)).toEqual([expect.stringMatching(/^chunk-[A-Z2-7]{8}\.js$/)]);
     expect(io.readText('/ws/dist/foo.js')).toMatch(/from '@nf-internal\/chunk-[A-Z2-7]{8}'/);
@@ -1036,12 +1011,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       },
     });
 
-    const result = await bundleExposedAndMappingsCore(
-      { adapter, io },
-      config,
-      makeFedOptions(),
-      []
-    );
+    const result = await published({ adapter, io }, config, makeFedOptions(), []);
 
     const mappingChunk = importedChunk(io, '/ws/dist/foo.js');
     const exposedChunk = importedChunk(io, '/ws/dist/Comp.js');
@@ -1115,7 +1085,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     it('hashes chunks into the integrity map', async () => {
       const io = createMemoryIo();
 
-      const result = await bundleExposedAndMappingsCore(
+      const result = await published(
         { adapter: chunkedFixture(io), io },
         chunkedConfig(),
         makeFedOptions(),
@@ -1163,7 +1133,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     it('names production entries <stem>.<hash>.js and publishes and hashes those names', async () => {
       const io = createMemoryIo();
 
-      const result = await bundleExposedAndMappingsCore(
+      const result = await published(
         { adapter: chunkedFixture(io), io },
         chunkedConfig(),
         makeFedOptions({ dev: false }),
@@ -1171,7 +1141,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       );
 
       const [comp] = result.exposes.map(e => e.outFileName);
-      const [foo] = result.mappings.map(m => m.outFileName);
+      const [foo] = entryFiles(result.mappings);
       expect([comp, foo]).toEqual([hashed('Comp'), hashed('foo')]);
       expect(io.exists('/ws/dist/Comp.js')).toBe(false);
       expect(io.readText(`/ws/dist/${comp}`)).toMatch(/@nf-internal\/chunk-[A-Z2-7]{8}/);

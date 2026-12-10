@@ -5,7 +5,7 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { FederationCache, Unpublished } from '../../domain/core/federation-cache.contract.js';
-import type { DenseFederationInfo } from './densify-externals.js';
+import type { DenseFederationInfo } from './write-federation-info.js';
 import { isScript } from '../../utils/script-file.js';
 import { inferPackageFromSecondary, subpathOf } from '../../utils/normalize.js';
 import { resolveOutputPath } from '../../utils/output-path.js';

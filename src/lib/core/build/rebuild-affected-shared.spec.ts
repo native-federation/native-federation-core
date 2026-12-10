@@ -3,7 +3,7 @@ import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
-import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
+import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 
 // Only the bundling leaf is mocked (it is nodeIo-bound and not port-injected);
 // resolveSharedPackageDirs / affectedSharedKeys / cacheEntryCore all run for real
@@ -11,10 +11,8 @@ import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
 vi.mock('./build-for-federation.js', () => ({
   executeSharedBundlePlans: vi.fn(
     async (_plans, _config, fedOptions: NormalizedFederationOptions) => {
-      // Like the real one, it replaces the cached shared records rather than adding to them.
-      fedOptions.federationCache.shared = [
-        { packageName: 'a', outFileName: 'a.fresh.js' } as SharedInfo,
-      ];
+      // Like the real one, it replaces the cached shared entry files rather than adding to them.
+      fedOptions.federationCache.sharedEntryFiles = { a: { a: 'a.fresh.js' } };
     }
   ),
 }));
@@ -38,12 +36,12 @@ function config(): NormalizedFederationConfig {
   } as unknown as NormalizedFederationConfig;
 }
 
-function fedOptions(shared: SharedInfo[]): NormalizedFederationOptions {
+function fedOptions(sharedEntryFiles: PackageFiles): NormalizedFederationOptions {
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
     dev: true,
-    federationCache: { shared, cachePath: '/cache' },
+    federationCache: { sharedEntryFiles, cachePath: '/cache' },
   } as NormalizedFederationOptions;
 }
 
@@ -54,23 +52,23 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
   beforeEach(() => vi.clearAllMocks());
 
   it('re-bundles when a modified file resolves under a symlinked shared package', async () => {
-    const fed = fedOptions([{ packageName: 'a', outFileName: 'a.stale.js' } as SharedInfo]);
+    const fed = fedOptions({ a: { a: 'a.stale.js' } });
 
     await rebuildAffectedShared(config(), fed, ['a'], ['/dev/a/src/x.ts'], undefined, linkedIo());
 
     expect(executeSharedBundlePlans).toHaveBeenCalledOnce();
-    expect(fed.federationCache.shared).toEqual([{ packageName: 'a', outFileName: 'a.fresh.js' }]);
+    expect(fed.federationCache.sharedEntryFiles).toEqual({ a: { a: 'a.fresh.js' } });
   });
 
-  it('reuses the cached shared records when the modified file is outside every shared dir', async () => {
-    const cached: SharedInfo[] = [{ packageName: 'a', outFileName: 'a.cached.js' } as SharedInfo];
+  it('reuses the cached shared entry files when the modified file is outside every shared dir', async () => {
+    const cached = { a: { a: 'a.cached.js' } };
     const fed = fedOptions(cached);
     fed.federationCache.adapterData = { 'browser-shared': ['a'] };
 
     await rebuildAffectedShared(config(), fed, ['a'], ['/unrelated/x.ts'], undefined, linkedIo());
 
     expect(executeSharedBundlePlans).not.toHaveBeenCalled();
-    expect(fed.federationCache.shared).toEqual(cached);
+    expect(fed.federationCache.sharedEntryFiles).toEqual(cached);
     // The adapter reads it after every rebuild, and nothing re-ran to provide it again.
     expect(fed.federationCache.adapterData).toEqual({ 'browser-shared': ['a'] });
   });
@@ -88,7 +86,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
 
     await rebuildAffectedShared(
       cfg,
-      fedOptions([]),
+      fedOptions({}),
       ['a', 'b'],
       ['/dev/a/src/x.ts'],
       undefined,
@@ -104,19 +102,19 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
   });
 
   it('is a no-op when no files changed', async () => {
-    const cached: SharedInfo[] = [{ packageName: 'a', outFileName: 'a.cached.js' } as SharedInfo];
+    const cached = { a: { a: 'a.cached.js' } };
     const fed = fedOptions(cached);
 
     await rebuildAffectedShared(config(), fed, ['a'], [], undefined, linkedIo());
 
     expect(executeSharedBundlePlans).not.toHaveBeenCalled();
-    expect(fed.federationCache.shared).toEqual(cached);
+    expect(fed.federationCache.sharedEntryFiles).toEqual(cached);
   });
 
   // The run that failed may have cleared a bundle's disk cache, so a rebuild must not skip it
   // just because the next save touched nothing shared.
   it('re-runs every plan after a run that did not complete, even with no files changed', async () => {
-    const fed = fedOptions([]);
+    const fed = fedOptions({});
     await withStagedShared(fed.federationCache, async () => {
       throw new Error('aborted');
     }).catch(() => undefined);
@@ -131,7 +129,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
 
   // A spread copy of the cache keeps its fields but not its identity, so the mark must be a field.
   it('still re-runs every plan when the cache was copied after the failed run', async () => {
-    const fed = fedOptions([]);
+    const fed = fedOptions({});
     await withStagedShared(fed.federationCache, async () => {
       throw new Error('aborted');
     }).catch(() => undefined);

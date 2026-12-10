@@ -42,7 +42,6 @@ import type {
   ModuleNavigator,
   ProviderContext,
 } from '../domain/core/providers.contract.js';
-import type { SharedInfo } from '../domain/core/federation-info.contract.js';
 import { addSharedToCache } from './cache/federation-cache.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { helpersFor } from '../config/__test-helpers__/config-helpers.js';
@@ -359,14 +358,13 @@ describe('normalizeFederationOptionsCore', () => {
 
       const first = await normalize();
       addSharedToCache(first.options.federationCache, 'browser-shared', {
-        shared: [{ packageName: 'a', outFileName: 'a.js' } as SharedInfo],
+        entries: { a: { a: 'a.js' } },
         outputFiles: [{ fileName: 'a.js', platform: 'browser' }],
       });
       const second = await normalize();
 
       expect(second.options.federationCache).not.toBe(first.options.federationCache);
       expect(second.options.federationCache).toEqual({
-        shared: [],
         cachePath: path.join('/cache', 'my_app'),
       });
     });

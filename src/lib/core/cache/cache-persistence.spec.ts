@@ -33,7 +33,7 @@ const ext = (version?: string) => ({ version }) as SharedEntry;
 
 const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   checksum: 'abc',
-  shared: [],
+  entries: {},
   files: [],
   builtBareImports: [],
   keptBareImports: [],
@@ -479,18 +479,22 @@ describe('getChecksumCore parity with bundleShared', () => {
 
     await bundleSharedCore(
       { io: mem, repo: createPackageJsonRepository(mem), adapter },
-      shared,
+      {
+        platform: 'browser',
+        bundleName: 'browser-shared',
+        chunks: true,
+        packages: clustered(shared),
+        bareImports,
+      },
       config,
       {
         workspaceRoot: '/ws',
         outputPath: 'dist',
         federationConfig: 'federation.config.js',
         dev: false,
-        federationCache: { shared: [], cachePath: '/cache' },
+        federationCache: { cachePath: '/cache' },
         entryPoints: [],
-      },
-      bareImports,
-      { platform: 'browser', bundleName: 'browser-shared', chunks: true }
+      }
     );
 
     const stored = JSON.parse(mem.readText('/cache/browser-shared.meta.json')).checksum;
@@ -583,23 +587,27 @@ describe('a workspace at two roots', () => {
     const cachePath = path.join(root, 'cache');
     const result = await bundleSharedCore(
       { io: mem, repo, adapter: createFakeBuildAdapter({ io: mem }) },
-      sharedEntries(shared),
+      {
+        platform: 'browser',
+        bundleName: 'browser-shared',
+        chunks: true,
+        packages: shared,
+        bareImports: Object.keys(sharedEntries(shared)),
+      },
       config,
       {
         workspaceRoot: root,
         outputPath: 'dist',
         federationConfig: 'federation.config.js',
         dev,
-        federationCache: { shared: [], cachePath },
+        federationCache: { cachePath },
         entryPoints: [],
-      },
-      Object.keys(sharedEntries(shared)),
-      { platform: 'browser', bundleName: 'browser-shared', chunks: true }
+      }
     );
     const checksum = JSON.parse(
       mem.readText(path.join(cachePath, `browser-shared${dev ? '-dev' : ''}.meta.json`))
     ).checksum;
-    return { checksum, files: result.shared.map(info => info.outFileName) };
+    return { checksum, files: result.entries };
   }
 
   it.each([false, true])('gets one checksum and one set of output names (dev: %s)', async dev => {
@@ -738,7 +746,7 @@ describe('prepareCacheCore', () => {
     expect(files.sort()).toEqual(
       ['/cache/.nf-cache.json', '/cache/foo.ABC.js'].map(f => path.resolve(f).replace(/\\/g, '/'))
     );
-    expect(stamp(io)).toEqual({ layout: 4, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 5, version: '4.8.0' });
   });
 
   // A misdirected cachePath ('.' with project 'src') must not delete the folder it lands on.
@@ -749,7 +757,7 @@ describe('prepareCacheCore', () => {
 
     expect(io.isFile('/cache/main.ts')).toBe(true);
     expect(io.isFile('/cache/app/app.ts')).toBe(true);
-    expect(stamp(io)).toEqual({ layout: 4, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 5, version: '4.8.0' });
   });
 
   it('keeps the cache when only the patch version changed', () => {
@@ -774,10 +782,11 @@ describe('prepareCacheCore', () => {
     expect(stamp(io).version).toBe('4.9.0');
   });
 
-  // Layout 2 metadata carries per-bundle chunk lists and record bundle names, which no build reads.
-  it('purges the cache when the layout changed under the same minor', () => {
+  // Layout 2 metadata carries per-bundle chunk lists and record bundle names, which no build reads;
+  // layout 4 metadata holds shared records instead of entry files.
+  it.each([2, 4])('purges the cache when the layout changed under the same minor (%s)', layout => {
     const io = createMemoryIo()
-      .setFile('/cache/.nf-cache.json', JSON.stringify({ layout: 2, version: '4.8.0' }))
+      .setFile('/cache/.nf-cache.json', JSON.stringify({ layout, version: '4.8.0' }))
       .setFile('/cache/x/a.js', 'A');
 
     prepareCacheCore(io, '/cache', '4.8.0');

@@ -3,15 +3,15 @@ import type { ArtifactInfo, OutputFile } from '../../domain/core/federation-info
 import type { SharedBundleResult } from '../build/bundle-shared.js';
 
 export function createFederationCache(cachePath: string): FederationCache {
-  return { shared: [], cachePath };
+  return { cachePath };
 }
 
 export function addSharedToCache(
   cache: FederationCache,
   bundleName: string,
-  { shared, integrity, outputFiles, adapterData }: SharedBundleResult
+  { entries, integrity, outputFiles, adapterData }: SharedBundleResult
 ) {
-  cache.shared.push(...shared);
+  cache.sharedEntryFiles = { ...cache.sharedEntryFiles, ...entries };
   cache.sharedFiles = { ...cache.sharedFiles, [bundleName]: outputFiles };
   if (adapterData !== undefined) {
     cache.adapterData = { ...cache.adapterData, [bundleName]: adapterData };
@@ -22,25 +22,29 @@ export function addSharedToCache(
   }
 }
 
-type SharedState = Pick<FederationCache, 'shared' | 'integrity' | 'sharedFiles' | 'adapterData'>;
+type SharedState = Pick<
+  FederationCache,
+  'sharedEntryFiles' | 'integrity' | 'sharedFiles' | 'adapterData'
+>;
 
-const pickShared = ({ shared, integrity, sharedFiles, adapterData }: SharedState) => ({
-  shared,
+const pickShared = ({ sharedEntryFiles, integrity, sharedFiles, adapterData }: SharedState) => ({
+  sharedEntryFiles,
   integrity,
   sharedFiles,
   adapterData,
 });
 
 const emptyShared = (): SharedState => ({
-  shared: [],
+  sharedEntryFiles: undefined,
   integrity: undefined,
   sharedFiles: undefined,
   adapterData: undefined,
 });
 
 // The bundles add to a staged copy, written back in one assignment only once all of them ran, so a
-// failed or aborted run leaves the last complete shared records in place. Until then the run is marked
-// incomplete: one that cleared a bundle's disk cache and then failed must not be skipped next time.
+// failed or aborted run leaves the last complete shared entry files in place. Until then the run is
+// marked incomplete: one that cleared a bundle's disk cache and then failed must not be skipped
+// next time.
 export async function withStagedShared(
   cache: FederationCache,
   run: (staged: FederationCache) => Promise<void>

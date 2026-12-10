@@ -22,7 +22,7 @@ import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.
 
 // The real build path, unmocked from the plan to remoteEntry.json on disk: only the bundler is
 // faked. It writes what esbuild would, relative `./chunk-*.js` imports between its own files, and
-// core does the rest (rewriting to `@nf-internal/*`, renaming chunks by content, densify).
+// core does the rest (rewriting to `@nf-internal/*`, renaming chunks by content, the records).
 //
 // Every expectation below is written by hand from the import graph of the fixture, never by
 // lexing the output: a lexer-based oracle would repeat the implementation's walk and share its
@@ -528,20 +528,20 @@ describe('buildForFederation — published chunk closures', () => {
     });
   });
 
-  // Layout 2 cached a bundle name on every record and a chunk list per bundle. Under the same minor
-  // such an entry must be purged, never replayed onto the wire.
+  // Layout 4 cached flat shared records instead of entry files, so a hit would publish nothing.
+  // Under the same minor such an entry must be purged, never read.
   it('publishes the same remoteEntry.json after a cache layout purge', async () => {
     const cold = await build(makeFedOptions());
     const cache = path.join(workspaceRoot, '.cache');
     for (const file of fs.readdirSync(cache).filter(f => f.endsWith('.meta.json'))) {
-      const meta = JSON.parse(fs.readFileSync(path.join(cache, file), 'utf-8'));
-      meta.shared = meta.shared.map((e: object) => ({ ...e, bundle: 'browser-shared' }));
-      meta.chunks = { 'browser-shared': ['chunk-STALE.js'] };
-      fs.writeFileSync(path.join(cache, file), JSON.stringify(meta));
+      const { entries: _entries, ...meta } = JSON.parse(
+        fs.readFileSync(path.join(cache, file), 'utf-8')
+      );
+      fs.writeFileSync(path.join(cache, file), JSON.stringify({ ...meta, shared: [] }));
     }
     const stampFile = path.join(cache, '.nf-cache.json');
     const stamp = JSON.parse(fs.readFileSync(stampFile, 'utf-8'));
-    fs.writeFileSync(stampFile, JSON.stringify({ ...stamp, layout: 2 }));
+    fs.writeFileSync(stampFile, JSON.stringify({ ...stamp, layout: 4 }));
     fs.rmSync(dist, { recursive: true });
     fs.mkdirSync(dist);
 

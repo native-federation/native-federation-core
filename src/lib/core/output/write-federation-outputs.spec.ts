@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
-import type { DenseFederationInfo } from './densify-externals.js';
+import type { DenseFederationInfo } from './write-federation-info.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 
 vi.mock('./write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));

@@ -3,7 +3,8 @@ import { fileURLToPath } from 'url';
 import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { SharedCacheKey } from '../../domain/core/build-adapter.contract.js';
-import type { IntegrityMap, SharedInfo } from '../../domain/core/federation-info.contract.js';
+import type { IntegrityMap } from '../../domain/core/federation-info.contract.js';
+import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 import type {
   FileReaderPort,
   FileWriterPort,
@@ -144,7 +145,7 @@ export const getChecksumCore = (
 
 export type CacheMetadata = {
   checksum: string;
-  shared: SharedInfo[];
+  entries: PackageFiles;
   integrity?: IntegrityMap;
   files: string[];
   // Checked on a hit against the current plan (cache-validity.ts).
@@ -202,7 +203,7 @@ export const cacheEntryCore = (
 
 const STAMP_FILE = '.nf-cache.json';
 // Bump when the on-disk layout changes within a minor.
-const CACHE_LAYOUT = 4;
+const CACHE_LAYOUT = 5;
 
 type CacheStamp = { layout: number; version: string };
 

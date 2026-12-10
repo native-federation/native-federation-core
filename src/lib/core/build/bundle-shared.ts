@@ -6,16 +6,13 @@ import {
   type PackageInfo,
 } from '../../utils/package/package-info.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
-import type {
-  IntegrityMap,
-  OutputFile,
-  SharedInfo,
-} from '../../domain/core/federation-info.contract.js';
+import type { IntegrityMap, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 import type { HashPort, IoPort } from '../../domain/utils/io-port.contract.js';
 import { type NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import { buildResult, sharedPackageInfos } from './shared-record.js';
+import { packageEntryPoints } from './shared-record.js';
 import type { ChunkNames } from '../../domain/core/chunk.js';
 import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
 import { renameByContentCore } from './rename-by-content.js';
@@ -40,28 +37,29 @@ import { readBundleOutputs } from './read-bundle-outputs.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { fileURLToPath } from 'url';
 import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
-import type {
-  EntryPoint,
-  NFBuildAdapter,
-  NFBundleResult,
-} from '../../domain/core/build-adapter.contract.js';
-import { adapterEntryPoints, getBuildAdapter } from './build-adapter.js';
+import type { NFBuildAdapter, NFBundleResult } from '../../domain/core/build-adapter.contract.js';
+import {
+  adapterEntryPoints,
+  getBuildAdapter,
+  packageFiles,
+  type KeyedEntryPoint,
+} from './build-adapter.js';
+import { sharedEntries } from '../../config/shared-entries.js';
+import type { SharedBundlePlan } from './shared-bundle-plan.js';
 import { synthesizeCjsNamedExportsEntry, type ModuleEvaluator } from './synthesize-cjs-exports.js';
 import { createRequire } from 'module';
 
 export interface SharedBundleResult {
-  shared: SharedInfo[];
+  entries: PackageFiles;
   integrity?: IntegrityMap;
   outputFiles: OutputFile[];
   adapterData?: unknown;
 }
 
 export async function bundleShared(
-  sharedBundles: Record<string, SharedEntry>,
+  plan: SharedBundlePlan,
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
-  bareImports: string[],
-  buildOptions: { platform: 'browser' | 'node'; bundleName: string; chunks: boolean }
+  fedOptions: NormalizedFederationOptions
 ): Promise<SharedBundleResult> {
   const requireFromWorkspace = createRequire(path.join(fedOptions.workspaceRoot, 'index.js'));
   return bundleSharedCore(
@@ -71,11 +69,9 @@ export async function bundleShared(
       adapter: getBuildAdapter(),
       evaluateModule: (absPath: string) => requireFromWorkspace(absPath),
     },
-    sharedBundles,
+    plan,
     config,
-    fedOptions,
-    bareImports,
-    buildOptions
+    fedOptions
   );
 }
 
@@ -93,12 +89,12 @@ interface BundleSharedDeps {
 
 export async function bundleSharedCore(
   deps: BundleSharedDeps,
-  sharedBundles: Record<string, SharedEntry>,
+  plan: SharedBundlePlan,
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
-  bareImports: string[],
-  buildOptions: { platform: 'browser' | 'node'; bundleName: string; chunks: boolean }
+  fedOptions: NormalizedFederationOptions
 ): Promise<SharedBundleResult> {
+  const { bundleName, platform, bareImports } = plan;
+  const sharedBundles = sharedEntries(plan.packages);
   const builderPackageJson = readBuilderPackageJson(deps.io, fileURLToPath(import.meta.url));
   const builderVersion = parseBuilderVersion(builderPackageJson);
 
@@ -118,13 +114,13 @@ export async function bundleSharedCore(
     resolvedVersions,
     deps.adapter.sharedCacheKey,
     bareImports.filter(e => config.externals.includes(e)),
-    buildOptions.chunks
+    plan.chunks
   );
 
   const bundleCache = cacheEntryCore(
     deps.io,
     fedOptions.federationCache.cachePath,
-    buildOptions.bundleName,
+    bundleName,
     fedOptions.dev
   );
 
@@ -138,50 +134,46 @@ export async function bundleSharedCore(
       !!deps.adapter.cacheData
     );
   if (stale) {
-    logger.info(`Cached ${buildOptions.bundleName} shared bundle is stale (${stale}), rebuilding.`);
+    logger.info(`Cached ${bundleName} shared bundle is stale (${stale}), rebuilding.`);
   } else if (cacheMetadata) {
-    logger.info(
-      `Checksum of ${buildOptions.bundleName} matched, re-using the cached shared bundle.`
-    );
+    logger.info(`Checksum of ${bundleName} matched, re-using the cached shared bundle.`);
     bundleCache.copyFiles(resolveOutputPath(fedOptions), cacheMetadata);
     let integrity = cacheMetadata.integrity;
     if (config.features.integrityHashes && !integrity) {
       integrity = computeIntegrityMapCore(deps.io, cacheMetadata.files, bundleCache.dir);
     }
     return {
-      shared: cacheMetadata.shared,
+      entries: cacheMetadata.entries,
       integrity,
-      outputFiles: toOutputFiles(cacheMetadata.files, buildOptions.platform),
+      outputFiles: toOutputFiles(cacheMetadata.files, platform),
       adapterData: deps.adapter.cacheData ? deepFreeze(cacheMetadata.adapterData) : undefined,
     };
   }
 
   bundleCache.clear();
 
-  const packageInfos = sharedPackageInfos(sharedBundles, deps.repo, buildOptions.platform);
-
   const configState = `BUNDLER_CHUNKS;${builderVersion};${JSON.stringify(hashedConfig(config, fedOptions.workspaceRoot))}`;
 
-  const entryPoints: EntryPoint[] = packageInfos.map(pi => {
-    const encName = pi.packageName.replace(/[^A-Za-z0-9]/g, '_');
-    const outName = createOutName(
-      deps.io,
-      pi,
-      configState,
-      fedOptions,
-      encName,
-      contentSignals[pi.packageName] ?? ''
-    );
+  const entryPoints: KeyedEntryPoint[] = Object.entries(plan.packages).flatMap(([name, pkg]) =>
+    packageEntryPoints(pkg, deps.repo, platform).map(pi => {
+      const encName = pi.packageName.replace(/[^A-Za-z0-9]/g, '_');
+      const outName = createOutName(
+        deps.io,
+        pi,
+        configState,
+        fedOptions,
+        encName,
+        contentSignals[pi.packageName] ?? ''
+      );
 
-    // Re-emit named exports of CommonJS packages as static exports. ESM packages are left untouched.
-    const synthetic = deps.evaluateModule
-      ? synthesizeCjsNamedExportsEntry(deps.io, deps.evaluateModule, pi, bundleCache.dir, outName)
-      : null;
-    return { fileName: synthetic ?? pi.entryPoint, outName };
-  });
-  if (entryPoints.length === 0) return { shared: [], outputFiles: [] };
-
-  const fullOutputPath = resolveOutputPath(fedOptions);
+      // Re-emit named exports of CommonJS packages as static exports. ESM packages are left untouched.
+      const synthetic = deps.evaluateModule
+        ? synthesizeCjsNamedExportsEntry(deps.io, deps.evaluateModule, pi, bundleCache.dir, outName)
+        : null;
+      return { fileName: synthetic ?? pi.entryPoint, outName, name, key: pi.packageName };
+    })
+  );
+  if (entryPoints.length === 0) return { entries: {}, outputFiles: [] };
 
   const blamingPackage = async <T>(step: () => Promise<T>): Promise<T> => {
     try {
@@ -193,28 +185,25 @@ export async function bundleSharedCore(
   };
 
   await blamingPackage(() =>
-    deps.adapter.setup(buildOptions.bundleName, {
+    deps.adapter.setup(bundleName, {
       kind: 'shared',
       entryPoints: adapterEntryPoints(entryPoints),
       bareImports,
       outdir: bundleCache.dir,
-      chunks: buildOptions.chunks,
-      platform: buildOptions.platform,
+      chunks: plan.chunks,
+      platform,
     })
   );
 
   let bundleResult: NFBundleResult;
   let adapterData: unknown;
   try {
-    bundleResult = await blamingPackage(() => deps.adapter.build(buildOptions.bundleName));
+    bundleResult = await blamingPackage(() => deps.adapter.build(bundleName));
     if (deps.adapter.cacheData) {
-      adapterData = toCacheData(
-        await deps.adapter.cacheData(buildOptions.bundleName),
-        buildOptions.bundleName
-      );
+      adapterData = toCacheData(await deps.adapter.cacheData(bundleName), bundleName);
     }
   } finally {
-    await deps.adapter.dispose(buildOptions.bundleName);
+    await deps.adapter.dispose(bundleName);
   }
 
   // From here on, what the adapter wrote is not the package's fault, so no '.skip()' hint.
@@ -247,10 +236,7 @@ export async function bundleSharedCore(
   );
   for (const ep of entryPoints) ep.outName = renamed.get(ep.outName) ?? ep.outName;
   const persistedFiles = cachedFiles.map(file => renamed.get(file) ?? file);
-
-  const outFileNames = entryPoints.map(ep => path.join(fullOutputPath, ep.outName));
-
-  const result = buildResult(packageInfos, sharedBundles, outFileNames);
+  const entries = packageFiles(entryPoints);
 
   // Must run after finalizeSharedOutputs so SRI matches the bytes copied to dist.
   const integrity = config.features.integrityHashes
@@ -259,7 +245,7 @@ export async function bundleSharedCore(
 
   const metadata: CacheMetadata = {
     checksum,
-    shared: result,
+    entries,
     files: persistedFiles,
     integrity,
     builtBareImports: bareImports,
@@ -270,9 +256,9 @@ export async function bundleSharedCore(
   bundleCache.copyFiles(resolveOutputPath(fedOptions), metadata);
 
   return {
-    shared: result,
+    entries,
     integrity,
-    outputFiles: toOutputFiles(persistedFiles, buildOptions.platform),
+    outputFiles: toOutputFiles(persistedFiles, platform),
     adapterData,
   };
 }

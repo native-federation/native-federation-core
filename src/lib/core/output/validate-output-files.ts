@@ -5,7 +5,7 @@ import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { formatList } from '../../utils/format-list.js';
-import type { DenseFederationInfo } from './densify-externals.js';
+import type { DenseFederationInfo } from './write-federation-info.js';
 
 export function validateOutputFiles(
   fedOptions: NormalizedFederationOptions,

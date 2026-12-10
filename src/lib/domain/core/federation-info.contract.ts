@@ -53,7 +53,6 @@ export interface ExposesInfo {
 }
 
 export interface ArtifactInfo {
-  mappings: SharedInfo[];
   exposes: ExposesInfo[];
   integrity?: IntegrityMap;
   outputFiles?: OutputFile[];

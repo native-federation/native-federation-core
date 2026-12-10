@@ -1,7 +1,7 @@
 import * as path from 'path';
 import type { ImportSpecifier } from 'es-module-lexer/minimal';
 import type { ChunkMap, OutputFile } from '../../domain/core/federation-info.contract.js';
-import type { DenseFederationInfo } from './densify-externals.js';
+import type { DenseFederationInfo } from './write-federation-info.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { toChunkImport } from '../../domain/core/chunk.js';

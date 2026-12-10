@@ -26,7 +26,6 @@ import {
   INTENDED_DIFFS,
   type IntendedDiffId,
 } from './__test-helpers__/characterisation/intended-diffs.js';
-import { densifyExternals } from './output/densify-externals.js';
 import type { ConfigHelpers } from '../config/__test-helpers__/config-helpers.js';
 import { fromPackageJson } from '../config/from-package-json.js';
 import { fromTsConfig } from '../typescript/from-ts-config.js';
@@ -1554,11 +1553,11 @@ describe('characterisation: config forms', () => {
     });
     if ('throws' in outcome) throw new Error(outcome.throws);
 
-    const dense = densifyExternals(outcome.records, name => outcome.packageOf.get(name)!);
+    const { records } = outcome;
     expect(
-      dense.map(record => [record.packageName, record.singleton, record.strictVersion])
+      records.map(record => [record.packageName, record.singleton, record.strictVersion])
     ).toEqual([['p', true, true]]);
-    expect(Object.keys(dense[0]!.entries)).toEqual(['p', 'p/sub']);
+    expect(Object.keys(records[0]!.entries)).toEqual(['p', 'p/sub']);
     expect(outcome.projection.warnings).toEqual([]);
   });
 
@@ -1614,8 +1613,9 @@ describe('characterisation: config forms', () => {
     });
     if ('throws' in outcome) throw new Error(outcome.throws);
 
-    const dense = densifyExternals(outcome.records, name => outcome.packageOf.get(name)!);
-    expect(dense.map(record => [record.packageName, record.version, record.singleton])).toEqual([
+    expect(
+      outcome.records.map(record => [record.packageName, record.version, record.singleton])
+    ).toEqual([
       ['config/env', '1.0.0', true],
       ['config/flags', '2.0.0', false],
     ]);
@@ -2653,7 +2653,9 @@ describe('characterisation: mapping overlap', () => {
     );
 
     expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/sdk'] });
-    expect(built(outcome).records.map(r => r.packageName)).not.toContain('@org/sdk/internal');
+    expect(built(outcome).records.flatMap(r => Object.keys(r.entries))).not.toContain(
+      '@org/sdk/internal'
+    );
     expect(built(outcome).bareImports).toContain('@org/sdk');
   });
 
@@ -2686,7 +2688,11 @@ describe('characterisation: mapping overlap', () => {
   intended('D50', 'a mapped subpath of a shared package names an exclude', async () => {
     const outcome = await characterise(subpathKey(h => h.fromPackageJson('package.json', AUTO)));
 
-    expect(built(outcome).records.map(r => r.packageName).sort()).toEqual(['@org/x', 'b']);
+    expect(
+      built(outcome)
+        .records.flatMap(r => Object.keys(r.entries))
+        .sort()
+    ).toEqual(['@org/x', 'b']);
     expect(published(outcome).mappings).toEqual(['@org/x/y']);
     expect(projected(outcome).warnings).toEqual([
       taken('@org/x/y', "secondaries: { exclude: ['y'] } on '@org/x'"),
@@ -2702,7 +2708,11 @@ describe('characterisation: mapping overlap', () => {
       )
     );
 
-    expect(built(outcome).records.map(r => r.packageName).sort()).toEqual(['@org/x', 'b']);
+    expect(
+      built(outcome)
+        .records.flatMap(r => Object.keys(r.entries))
+        .sort()
+    ).toEqual(['@org/x', 'b']);
     expect(published(outcome).mappings).toEqual(['@org/x/y']);
     expect(projected(outcome).warnings).toEqual([]);
   });

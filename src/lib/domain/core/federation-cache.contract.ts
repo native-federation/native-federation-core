@@ -1,4 +1,4 @@
-import type { IntegrityMap, OutputFile, SharedInfo } from './federation-info.contract.js';
+import type { IntegrityMap, OutputFile } from './federation-info.contract.js';
 import type { MappingImportResolver } from './build-adapter.contract.js';
 import type { ModuleAnalysis, ModuleNavigator } from './providers.contract.js';
 
@@ -13,9 +13,15 @@ export interface Unpublished {
   importer: string;
 }
 
+// Package name -> specifier -> the entry file a bundle wrote for it.
+export type PackageFiles = Record<string, Record<string, string>>;
+
 // Core's build state across the runs of one init; core creates it in normalize.
 export type FederationCache = {
-  shared: SharedInfo[];
+  // Each shared package's entry files; records are made from the config at assembly.
+  sharedEntryFiles?: PackageFiles;
+  // Each mapping package's entry files, merged per mapping bundle.
+  mappingEntryFiles?: PackageFiles;
   integrity?: IntegrityMap;
   // Keyed by bundle name, so re-running a bundle replaces its files instead of adding them again.
   sharedFiles?: Record<string, OutputFile[]>;

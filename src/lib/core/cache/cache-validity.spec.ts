@@ -105,7 +105,7 @@ describe('dependencyClosureCore', () => {
 describe('staleCacheReason', () => {
   const meta = (fields: Partial<CacheMetadata>): CacheMetadata => ({
     checksum: 'x',
-    shared: [],
+    entries: {},
     files: [],
     builtBareImports: ['rxjs', '@angular/core'],
     keptBareImports: ['rxjs/operators', '@angular/core'],

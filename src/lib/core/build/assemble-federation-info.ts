@@ -1,13 +1,19 @@
-import type { ArtifactInfo, SharedInfo } from '../../domain/core/federation-info.contract.js';
-import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
+import * as path from 'path';
+import type { ArtifactInfo, DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
+import type {
+  NormalizedFederationConfig,
+  NormalizedMappingPackage,
+} from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
-import { type DenseFederationInfo, densifyExternals } from '../output/densify-externals.js';
-import { mappingEntries } from '../../config/mapping-utils.js';
-import { sharedEntries } from '../../config/shared-entries.js';
+import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
+import type { DenseFederationInfo } from '../output/write-federation-info.js';
+import { normalize } from '../../utils/normalize.js';
+import { packageRecord } from './shared-record.js';
 
 /**
- * Derives the `remoteEntry.json` payload from the populated federation cache. Shared by the initial
- * build and the watch rebuild.
+ * Derives the `remoteEntry.json` payload from the config and the entry files in the federation
+ * cache: one record per package with a built entry, in config order. Shared by the initial build
+ * and the watch rebuild.
  */
 export function assembleFederationInfo(
   config: NormalizedFederationConfig,
@@ -16,24 +22,34 @@ export function assembleFederationInfo(
 ): DenseFederationInfo {
   const federationCache = fedOptions.federationCache;
 
-  const packageOf = lookup(
-    new Map([
-      ...Object.entries(sharedEntries(config.shared)).map(
-        ([key, e]) => [key, e.packageName] as const
-      ),
-      ...mappingEntries(config.sharedMappings).map(e => [e.specifier, e.packageName] as const),
-    ])
-  );
-  // Scope before densify: shareScope is part of the grouping signature, so an entry inheriting the
-  // default must carry it already or it splits from a sibling that set the same scope explicitly.
-  const shared = applyShareScope(
-    [...federationCache.shared, ...artifactInfo.mappings],
-    config.shareScope
-  );
+  const records = <P extends Parameters<typeof packageRecord>[1]>(
+    packages: Record<string, P>,
+    files: PackageFiles = {},
+    extra?: (pkg: P, entries: Record<string, string>) => Partial<DenseSharedInfo>
+  ): DenseSharedInfo[] =>
+    Object.entries(packages).flatMap(([name, pkg]) =>
+      Object.hasOwn(files, name)
+        ? [
+            {
+              ...packageRecord(name, pkg, files[name]!, config.shareScope),
+              ...extra?.(pkg, files[name]!),
+            },
+          ]
+        : []
+    );
+  // The first built entry's source; normalized twice, as Windows dev builds always were.
+  const devOf = fedOptions.dev
+    ? (pkg: NormalizedMappingPackage, entries: Record<string, string>) => ({
+        dev: { entryPoint: normalize(path.normalize(pkg.entryPoints[Object.keys(entries)[0]!]!)) },
+      })
+    : undefined;
 
   const federationInfo: DenseFederationInfo = {
     name: config.name,
-    shared: densifyExternals(shared, packageOf),
+    shared: [
+      ...records(config.shared, federationCache.sharedEntryFiles),
+      ...records(config.sharedMappings, federationCache.mappingEntryFiles, devOf),
+    ],
     exposes: artifactInfo.exposes,
     buildNotificationsEndpoint: fedOptions.dev ? fedOptions.buildNotificationsEndpoint : undefined,
   };
@@ -46,28 +62,4 @@ export function assembleFederationInfo(
   }
 
   return federationInfo;
-}
-
-// A built entry point the config does not list would otherwise group under `undefined`.
-const lookup =
-  (packages: ReadonlyMap<string, string>) =>
-  (specifier: string): string => {
-    const packageName = packages.get(specifier);
-    if (packageName === undefined) {
-      throw new Error(
-        `'${specifier}' was built, but no shared package or mapping in the normalized config ` +
-          'lists it, so remoteEntry.json cannot group it under its package.'
-      );
-    }
-    return packageName;
-  };
-
-/**
- * Copies rather than mutating: cached shared records outlive a single build, and shared mappings are
- * described anew on every rebuild, so an in-place default would apply to one group and not the
- * other.
- */
-function applyShareScope(shared: SharedInfo[], shareScope: string | undefined): SharedInfo[] {
-  if (!shareScope) return shared;
-  return shared.map(record => (record.shareScope ? record : { ...record, shareScope }));
 }

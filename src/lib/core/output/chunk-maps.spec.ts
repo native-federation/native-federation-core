@@ -5,7 +5,7 @@ import type {
   ExposesInfo,
   OutputFile,
 } from '../../domain/core/federation-info.contract.js';
-import type { DenseFederationInfo } from './densify-externals.js';
+import type { DenseFederationInfo } from './write-federation-info.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { withChunkMapsCore, ownerChunks, readImportGraph } from './chunk-maps.js';
 import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
@@ -312,8 +312,8 @@ describe('withChunkMapsCore', () => {
     expect(result.shared[0]).toBe(plain);
   });
 
-  // Cached shared records outlive a build; writing into them would leak one build's chunks into
-  // the next.
+  // The caller keeps the records it passes; writing into them would leak chunks it never asked
+  // for.
   it('does not mutate its input', () => {
     const record = shared('@angular/core', { '@angular/core': 'core.js' }, { preload: true });
     const expose = exposed('./Home', 'home.js');

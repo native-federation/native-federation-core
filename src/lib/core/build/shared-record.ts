@@ -1,48 +1,44 @@
-import * as path from 'path';
-import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
-import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
+import type {
+  NormalizedDependencyConfig,
+  NormalizedSharedPackage,
+} from '../../domain/config/dependency-config.contract.js';
+import type { DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { getPackageInfo, type PackageInfo } from '../../utils/package/package-info.js';
 
-export function sharedPackageInfos(
-  sharedBundles: Record<string, SharedEntry>,
+// A custom entry bundles its own file; an installed package resolves each entry point.
+export function packageEntryPoints(
+  pkg: NormalizedSharedPackage,
   repo: PackageJsonRepository,
   platform: 'browser' | 'node'
 ): PackageInfo[] {
-  const inferredPackageInfos = Object.keys(sharedBundles)
-    .filter(packageName => !sharedBundles[packageName]?.packageInfo)
-    .map(packageName =>
-      getPackageInfo(packageName, sharedBundles[packageName]!.packageJson, repo, platform)
-    )
-    .filter(pi => !!pi) as PackageInfo[];
-
-  const configuredPackageInfos = Object.keys(sharedBundles)
-    .filter(packageName => !!sharedBundles[packageName]?.packageInfo)
-    .map(packageName => ({
-      packageName,
-      ...sharedBundles[packageName]?.packageInfo,
-    })) as PackageInfo[];
-
-  return [...inferredPackageInfos, ...configuredPackageInfos];
+  const { packageInfo } = pkg;
+  return Object.keys(pkg.entryPoints).flatMap(key =>
+    packageInfo
+      ? [{ packageName: key, ...packageInfo }]
+      : (getPackageInfo(key, pkg.packageJson, repo, platform) ?? [])
+  );
 }
 
-export function buildResult(
-  packageInfos: PackageInfo[],
-  sharedBundles: Record<string, SharedEntry>,
-  outFileNames: string[]
-) {
-  return packageInfos.map(pi => {
-    const shared = sharedBundles[pi.packageName];
-    return {
-      packageName: pi.packageName,
-      outFileName: path.basename(outFileNames.shift() || ''),
-      requiredVersion: shared?.requiredVersion,
-      singleton: shared?.singleton,
-      strictVersion: shared?.strictVersion,
-      version: shared?.version,
-      ...(shared?.shareScope && { shareScope: shared.shareScope }),
-      ...(shared?.pool && { pool: shared.pool }),
-      ...(shared?.preload && { preload: true }),
-    } as SharedInfo;
-  });
+export function packageRecord(
+  name: string,
+  pkg: Pick<
+    NormalizedDependencyConfig,
+    'requiredVersion' | 'singleton' | 'strictVersion' | 'version' | 'shareScope' | 'pool'
+  > & { preload?: boolean },
+  entries: Record<string, string>,
+  inheritedScope: string | undefined
+): DenseSharedInfo {
+  const shareScope = pkg.shareScope || inheritedScope;
+  return {
+    requiredVersion: pkg.requiredVersion,
+    singleton: pkg.singleton,
+    strictVersion: pkg.strictVersion,
+    version: pkg.version,
+    ...(shareScope && { shareScope }),
+    ...(pkg.pool && { pool: pkg.pool }),
+    ...(pkg.preload && { preload: true }),
+    packageName: name,
+    entries,
+  };
 }

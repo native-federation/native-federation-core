@@ -9,7 +9,6 @@ import { addSharedToCache, withStagedShared } from '../cache/federation-cache.js
 import { finalizeFederationBuild } from './finalize-federation-build.js';
 import { planSharedBundles, type SharedBundlePlan } from './shared-bundle-plan.js';
 import { prepareCache } from '../cache/cache-persistence.js';
-import { sharedEntries } from '../../config/shared-entries.js';
 
 export async function buildForFederation(
   config: NormalizedFederationConfig,
@@ -64,13 +63,7 @@ export async function executeSharedBundlePlans(
     const results = await allOrFirstFailure(
       plans.map(async plan => ({
         plan,
-        info: await bundleShared(
-          sharedEntries(plan.packages),
-          config,
-          fedOptions,
-          plan.bareImports,
-          { platform: plan.platform, bundleName: plan.bundleName, chunks: plan.chunks }
-        ),
+        info: await bundleShared(plan, config, fedOptions),
       }))
     );
     logger.measure(start, 'Step 2) Bundling shared packages');
