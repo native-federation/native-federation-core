@@ -31,10 +31,13 @@
   mapping its import with every character outside `[A-Za-z0-9]` as `_`, and a name another entry
   already took, in any case, gets the first free `_2`, `_3` suffix. Exposed modules are named
   first, then mappings in bundle order.
-- Code splitting (`chunks`) is set per bundle; `build` gives a package, or a pool, a bundle of its
-  own. Like the rest of a package's config, `chunks` comes from the package, never from one of its
-  entry points (see [Shared packages](shared-packages.md)), so only the packages of one pool, or
-  the mappings in one mapping bundle, can disagree.
+- Every package, shared or mapping, is built in a bundle of its own, `<platform>-<package>` or
+  `mapping-<package>`, lowercased so no two differ only in case; `build: 'pool'` builds the shared
+  packages of one pool in one bundle. Code splitting (`chunks`) is set per bundle. Like the rest of a package's config, `chunks` comes from
+  the package, never from one of its entry points (see [Shared packages](shared-packages.md)), so
+  only the packages of one bundle can disagree: a pool, or two packages whose names spell one
+  bundle name. Packages of one bundle must agree on `chunks`, or the build throws; a package that
+  leaves it out takes the others' value, else the global one.
 - A chunk is never a `shared` record. Each exposed module and each shared or mapping record lists
   in `chunks` every chunk it reaches, `initial` marking its static closure. Nothing else in
   `remoteEntry.json` names a chunk: there is no list per bundle and no bundle name on a record.
@@ -54,9 +57,10 @@
 - Chunk imports are core's: the bare-import check decides an import under the prefix by the owner
   maps alone, and `externals` and `shared` never apply to it.
 - `build: 'pool'` builds the shared packages of one platform, share scope and `pool` label in one
-  bundle, `<platform>-pool-<label>`. Like the combined bundle it keeps every shared specifier bare,
-  its members' own subpaths included, so a subpath a member does not publish stays unresolved.
-  `pool` alone builds nothing together.
+  bundle, `<platform>-pool-<label>`. It keeps every shared specifier bare, its members' own
+  subpaths included, so a subpath a member does not publish stays unresolved; so does a bundle of
+  two packages whose names spell one bundle name. A bundle of one package drops that package's
+  name and subpaths. `pool` alone builds nothing together.
 - Which packages share a chunk within one build is not promised; a shared chunk never creates
   more instances than inlining would. Coupling is done with `pool` (see Mapping packages).
 - An owner's map holds every file of its own build it reaches, directly or through each other:
@@ -70,9 +74,8 @@
   against them.
 - A chunk several owners reach is listed by each of them, with that owner's own `initial`. Maps
   are never deduplicated across owners.
-- The bundle an entry point is built in never splits a shared package's record: the record's map
-  covers the chunks of every bundle its entries are built in. A declared mapping package is built
-  in one bundle and publishes one record (see [Mapping packages](mapping-packages.md)).
+- A package's entry points are never split across bundles, so a shared or mapping package is
+  built in one bundle and publishes one record (see [Mapping packages](mapping-packages.md)).
 - A shared package or a mapping that sets `preload` preloads the `initial` chunks of its own
   record.
 
@@ -106,10 +109,9 @@
   chunk. The bare-import check cannot catch it, because the owner maps declare the chunk imports,
   so normalize does. A broad wildcard names nothing under the prefix; letting it skip chunk
   imports would only hide an unlisted chunk.
-- A shared or mapping record is an owner like an exposed module. A package in the combined bundle
-  or a pool bundle shares that bundle with other packages, so a list per bundle would preload every
-  member's chunks for one package, and the runtime would have to work out which chunks belong to
-  which record. The map is per record, not per entry point, because a record is published and
+- A shared or mapping record is an owner like an exposed module. A package in a pool bundle
+  shares that bundle with other packages, so a list per bundle would preload every member's chunks
+  for one package, and the runtime would have to work out which chunks belong to which record. The map is per record, not per entry point, because a record is published and
   loaded as one unit.
 - Core names chunks itself rather than keeping the bundler's name with a fresh hash, so no rule
   per bundler decides where a hash starts; a reference that changes length is carried into the
@@ -130,6 +132,12 @@
   `denseChunking`, the first 5.0 shape): a preload package in a combined or pool bundle preloaded
   every member's chunks, a lazy chunk preloaded with the static ones, and a package built in two
   bundles split into two records.
+- `build: 'separate'`, a bundle per entry point of a shared package or per paths key of a mapping
+  package: each entry point inlined the private files it shares with its siblings, so Angular 22's
+  `_currentInjector` existed three times (core#246). The package is the smallest unit of build.
+- One combined bundle for every shared package without `build` (`<platform>-shared`), and one for
+  every mapping without it (`mapping-bundle`): adding a package rebuilt them all, and code was split
+  across packages that asked for nothing of the kind.
 - Replacing only the bundler's hash segment (`HASH_SEGMENT`): it had to guess where a hash starts
   in each bundler's naming, misread a hashless name ending in a word of eight characters, and took
   every script that was not an entry for a chunk.
@@ -144,20 +152,25 @@
 - Code that a mapping and an exposed module both use is duplicated rather than split out.
 - A colliding name is suffixed in config order, so reordering the colliding keys still swaps
   their file names and the chunks they lead to.
-- Every extra bundle costs build time and memory, so bundles are split only where the config asks.
+- Every package is a bundle, so more packages cost more cold-build time and memory: shared
+  bundles run at once, mapping bundles one after another. `build: 'pool'`, or `.package()` for
+  mappings, puts several in one.
+- With `chunks: false`, a package bundle inlines whatever its package imports of itself, so a
+  package with several entry points copies the code they share into each, a singleton's state
+  included (`@angular/core/rxjs-interop` inlining `@angular/core`). Leave `chunks` on, or build the
+  package as a pool of one (`{ build: 'pool', pool: '<package>' }`), which keeps every name bare.
 - Every build lexes every published script, cached shared bundles included.
 - Without code splitting, each entry point of a bundle inlines its own copy of the private files
   it shares with the other entry points (a relative import cannot be made external), so module
-  state in those files exists once per entry point. `build: 'separate'` does this whatever
-  `chunks` says. `pool` alone does not help: it couples which build serves the packages, not their
-  files. A package whose entry points share private files needs `chunks` on in one bundle that
-  holds them all: the combined bundle (the default), `build: 'package'` or `build: 'pool'`.
+  state in those files exists once per entry point. `pool` alone does not help: it couples which
+  build serves the packages, not their files. A package whose entry points share private files
+  needs `chunks` on in its bundle, its own (the default) or its pool's.
 - An unshared dependency two packages with bundles of their own both import is inlined into each.
   `build: 'pool'` splits it into one chunk, but that keeps one instance only where one build
   serves the remote's whole pool in that share scope: the runtime may still publish a member the
   serving build does not ship from another build, with its own copy.
-- Each member of a pool or the combined bundle lists the chunks of code no member shares that it
-  reaches, so those rows repeat across members. Sharing that dependency removes them.
+- Each member of a pool lists the chunks of code no member shares that it reaches, so those rows
+  repeat across members. Sharing that dependency removes them.
 - In production, a quoted `./<file>` naming a chunk or entry of the bundle is rewritten to its new
   name even when it is no import, such as a plain string `'./C.js'`: references are found by a
   pattern over quoted file names, not by lexing imports.
@@ -174,6 +187,8 @@ build-local, unshared, mappings built apart from exposed modules → 5.0 dense c
 `features.denseChunking` removed → 5.0 every exposed module and shared record lists its own
 chunks; the per-bundle list and `bundle` removed → 5.0 the federation config sets the import
 prefix → 5.0 a chunk is what the adapter reports as one; core names chunks `chunk-<hash>.js` and
-production entries `<stem>.<hash>.js` → 5.0 the federation config sets the file prefix
+production entries `<stem>.<hash>.js` → 5.0 the federation config sets the file prefix → 5.0 every
+package is a bundle of its own; `'separate'` and the combined bundles removed, a `chunks`
+disagreement in one bundle throws
 Related: [Mapping packages](mapping-packages.md), [Build adapter](build-adapter.md),
 [Output files](output-files.md)

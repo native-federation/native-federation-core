@@ -47,12 +47,14 @@
   tsconfig: `entries` required and non-empty, at most one `*` per key and per path, a `*` key's
   path with a `*` (else every name it matches would load one file), one entry key
   in one package only, no field a mapping cannot take (`platform`, `packageJson`, `pool`,
-  `entryPoint`, `packageInfo`, `includeSecondaries`), `build` only `'separate'` or `'package'`.
+  `entryPoint`, `packageInfo`, `includeSecondaries`), `build` only `'package'`.
 - Every mapping package publishes under its own name, npm-style or not; a name fails the build
   only when it is not a barrel or a URL would not keep it a bare key (see
   [Published imports](published-imports.md)).
-- `build: 'package'` builds a package in a bundle of its own, named after it; `'separate'` gives
-  each entry its own bundle. Without `build`, mappings share the default mapping bundle.
+- Every mapping package is built in a bundle of its own, `mapping-<package>`, lowercased; `build`
+  takes only `'package'`, the default, and the normalized package has no `build`. Two packages
+  whose names spell one bundle name (`@org/ui/kit`, `@org/ui-kit`) share it, and must agree on
+  `chunks` or the build throws.
 - A mapping record is an ordinary shared record, with `entries`, its own `chunks` and, when the
   config sets it, `preload` (see [Chunks](chunks.md)).
 - Packages that hold shared state and depend on each other are coupled explicitly with
@@ -129,6 +131,9 @@
   `.package` above that entry or in its cfg, since `.package` starts from the base.
 - A hand-written literal packages key need not relate to its entries' names; it only names the
   bundle, the record and messages.
+- Code two mapping packages share by relative import is copied into each package's bundle and runs
+  once per copy. Give the shared code a paths key of its own, or group the packages with
+  `.package()`.
 - `.package` refuses a one-segment name; a hand-written object may use one (`'@org'`).
 - A catch-all `'*'` paths key yields every name, so beside it every name is inside package `'*'`
   and `.skip` of an unknown name throws. Write `.skip(['*'])` first when the catch-all is not a
@@ -165,6 +170,7 @@ as written, a folder or a missing path → 5.0 by the module it names, as the wa
 without `glob` published nothing → 5.0 the walk always decides what a mapping package publishes;
 `features.ignoreUnusedDeps` throws. A record derived its range at write time, `~` unfloored, and
 took a range written as `version` as its version → 5.0 both resolve in normalize, the `~` floored,
-and the version must be exact (D17)
+and the version must be exact (D17) → 5.0 every mapping package is a bundle of its own;
+`mapping-bundle` and `build: 'separate'` removed (D12, D66)
 Related: [Shared packages](shared-packages.md), [Shared mappings](shared-mappings.md),
 [Chunks](chunks.md)

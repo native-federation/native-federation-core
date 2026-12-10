@@ -34,9 +34,9 @@
   `bareImports`) is not left inlined in a cached bundle. When in doubt, the cache misses.
 - Packages outside every `node_modules` (npm-linked, or placed with `packageJson`) are also keyed
   on their content.
-- A bundle holding several packages (the combined bundle, a `build: 'pool'` bundle) is one cache
-  entry: a change to any of its packages, or to which packages it holds, misses it for all of
-  them.
+- A bundle holding several packages (a `build: 'pool'` bundle, or two packages whose names spell
+  one bundle name) is one cache entry: a change to any of its packages, or to which packages it
+  holds, misses it for all of them.
 - A hit runs no build, so data an adapter needs from that build is stored with the cache entry
   (`cacheData`).
 - A shared run replaces the previous results only when every shared bundle has finished. A failed

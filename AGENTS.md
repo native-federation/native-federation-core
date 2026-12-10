@@ -199,10 +199,11 @@ export default withNativeFederation({
   subpath key throw, naming it. A mapping package lists its literal entry keys, with `glob` the
   matches of its `*` entries on disk; an exact `include` must resolve through an entry of its own
   package. Every published entry seeds the walk.
-- **`chunks`** / **`build`**: code splitting is a property of a bundle. On a shared package
-  `chunks` only applies together with a `build`; `build: 'pool'` builds the packages of one `pool`
-  label in one bundle, so unshared code they share is split out once. A mapping gets its own
-  bundle with `build: 'separate'` or `'package'`.
+- **`chunks`** / **`build`**: code splitting is a property of a bundle. Every package, shared or
+  mapping, is built in a bundle of its own (`build: 'package'`, the default); `build: 'pool'` builds
+  the shared packages of one `pool` label in one bundle, so unshared code they share is split out
+  once. The packages of one bundle must agree on `chunks`, or the build throws. Any other `build`
+  throws; a mapping takes only `'package'`.
 - **`fromPackageJson(from, base?)`**: `from` names one `package.json` file or several, relative to
   the workspace root, the first declaring file winning. Normalize calls its `get({ workspaceRoot })`
   when the build starts, which reads the files, replays the calls and returns the plain
@@ -247,7 +248,7 @@ export default withNativeFederation({
   empty, `.` or `..` segment; npm naming is not required. A published mapping also in `shared`
   takes the name: `shared` drops it, and core warns.
 - **`fromTsConfig(...).package(name, cfg?)`**: moves every entry at or under `name` into one
-  mapping package (one config, one version), from the base in call order; it may set `build`.
+  mapping package (one config, one version, one bundle), from the base in call order.
 
 ## Writing an adapter
 
