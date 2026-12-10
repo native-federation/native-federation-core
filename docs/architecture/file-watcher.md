@@ -16,6 +16,8 @@
 - A mapping or exposed bundle that reports no `inputs` in a dev build warns, once per bundle per
   `init`: its saves would go unnoticed. `dev` stands in for watch mode, as core has no watch
   flag.
+- The watch identity of a shared package is the package: a save under its folder rebuilds the
+  bundle that holds it, whichever of its entry points the file belongs to.
 - Shared packages outside every `node_modules` (npm-linked, or placed with `packageJson`) are
   polled. Core lists them (`linkedSharedDirs`) whatever the adapter's options; the adapter decides
   whether to watch them and prints any hint about the ones it leaves unwatched, since only it knows
@@ -67,5 +69,6 @@ Enforced by: `src/lib/utils/file-watcher.spec.ts`, `src/lib/utils/io/node-io-ada
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
 Issues: core#182, core#225, angular-adapter#94
 History: the adapter fed its bundler cache → 5.0 the watcher follows `fb.inputs`. Linked dirs:
-symlinked packages outside `node_modules` → 5.0 every package outside it, placed ones included
+symlinked packages outside `node_modules` → 5.0 every package outside it, placed ones included.
+Affected shared keys: per entry point → 5.0 per package
 Related: [Shared cache](shared-cache.md) (linked packages), [Shared mappings](shared-mappings.md)

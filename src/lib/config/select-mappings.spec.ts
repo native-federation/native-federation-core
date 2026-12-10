@@ -129,25 +129,26 @@ describe('groupMappingPackages', () => {
 
   it('gives each match of a * key a package of its own, with the key config', () => {
     const packages = {
-      '@org/ui/*': { build: 'separate' as const, entries: { '@org/ui/*': 'x/*' } },
+      '@org/ui/*': { chunks: false, entries: { '@org/ui/*': 'x/*' } },
     };
     expect(group({ '@org/ui/a': '/a.ts', '@org/ui/b': '/b.ts' }, packages)).toEqual({
       '@org/ui/a': {
         singleton: true,
         strictVersion: true,
-        build: 'separate',
+        chunks: false,
         entryPoints: { '@org/ui/a': '/a.ts' },
       },
       '@org/ui/b': {
         singleton: true,
         strictVersion: true,
-        build: 'separate',
+        chunks: false,
         entryPoints: { '@org/ui/b': '/b.ts' },
       },
     });
   });
 
-  it('keeps a written strictVersion: false, build and chunks', () => {
+  // `build: 'package'` is the only value, so the normalized package leaves it out.
+  it('keeps a written strictVersion: false and chunks, and drops build', () => {
     const packages = {
       '@org/ui': {
         strictVersion: false,
@@ -159,7 +160,6 @@ describe('groupMappingPackages', () => {
     expect(group({ '@org/ui': '/ui.ts' }, packages)['@org/ui']).toEqual({
       singleton: true,
       strictVersion: false,
-      build: 'package',
       chunks: false,
       entryPoints: { '@org/ui': '/ui.ts' },
     });

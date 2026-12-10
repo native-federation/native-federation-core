@@ -3,13 +3,15 @@
 import type {
   NormalizedSecondaries,
   NormalizedSharedDependenciesConfig,
-  SharedEntry,
+  NormalizedSharedPackage,
 } from '../../domain/config/dependency-config.contract.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
-import { sharedEntries } from '../shared-entries.js';
 
-export type FlatEntry = Omit<SharedEntry, 'packageName'> & {
+type PackageFields = Omit<NormalizedSharedPackage, 'entryPoints' | 'secondaries'>;
+
+export type FlatEntry = PackageFields & {
   packageName?: string;
+  prune?: false;
   secondaries?: NormalizedSecondaries;
 };
 
@@ -28,7 +30,7 @@ export function clustered(
   for (const [key, entry] of Object.entries(flat)) {
     const { packageName = inferPackageFromSecondary(key), prune, secondaries, ...pkg } = entry;
     const record = (shared[packageName] ??= {
-      ...(pkg as Omit<SharedEntry, 'packageName' | 'prune'>),
+      ...(pkg as PackageFields),
       secondaries: secondaries ?? DEFAULT_SECONDARIES,
       entryPoints: {},
     });
@@ -39,11 +41,10 @@ export function clustered(
 
 export function flattened(
   shared: NormalizedSharedDependenciesConfig
-): Record<string, Omit<SharedEntry, 'packageName'>> {
+): Record<string, Omit<FlatEntry, 'packageName' | 'secondaries'>> {
   return Object.fromEntries(
-    Object.entries(sharedEntries(shared)).map(([key, { packageName: _packageName, ...entry }]) => [
-      key,
-      entry,
-    ])
+    Object.values(shared).flatMap(({ entryPoints, secondaries: _secondaries, ...pkg }) =>
+      Object.entries(entryPoints).map(([key, entry]) => [key, { ...pkg, ...entry }])
+    )
   );
 }

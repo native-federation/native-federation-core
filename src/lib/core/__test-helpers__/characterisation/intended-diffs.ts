@@ -1,7 +1,8 @@
 // Planned changes to what core shares and publishes, each named by an id and today's behaviour
 // (`was`). The PR that makes a change updates the rows it touches and cites the id; any other change
-// to a characterisation snapshot is a bug. Prunes less is fine when cited, prunes more never is, but
-// for D33, D35, D39, D41, D50, D52 and D59.
+// to a characterisation snapshot is a bug. A diff that moves many snapshots in one way (D12's bundle
+// names) keeps them as snapshots and lists them in `rows`. Prunes less is fine when cited, prunes
+// more never is, but for D33, D35, D39, D41, D50, D52 and D59.
 // Code sites are named by file and symbol, which survive line drift.
 export interface IntendedDiff {
   was: string;
@@ -47,7 +48,32 @@ export const INTENDED_DIFFS = {
     rows: ['C7'],
   },
   D12: {
-    was: "`build` default `'default'` (one shared bundle)",
+    was: "`build` default `'default'`: every shared package without `build` in one `<platform>-shared` bundle, every mapping without `build` in `mapping-bundle` (shared-bundle-plan.ts splitShared, mapping-bundle-plan.ts bundleNameFor)",
+    rows: [
+      'C1',
+      'R1',
+      'R2',
+      'R3',
+      'R4',
+      'R5',
+      'R9',
+      'I1',
+      'I2',
+      'C2',
+      'C5',
+      'C6',
+      'C7',
+      'C9',
+      'C10',
+      'E1',
+      'E2',
+      'E3',
+      'E4',
+      'E5',
+      'E6',
+      'E8',
+      'E9',
+    ],
   },
   D13: {
     was: '`DEFAULT_SKIP_LIST` and RegExp/function skip entries each drop matching keys (default-skip-list.ts)',
@@ -142,7 +168,6 @@ export const INTENDED_DIFFS = {
   },
   D42: {
     was: "the shared config messages say 'Shared external(s)' (with-native-federation.ts normalizeShared, warnIgnoredChunks)",
-    rows: ['R10'],
   },
   D43: {
     was: "a declared package's version and entry were read from the adapter's `packageJson` folder, while the walk opened the install the workspace root sees (bundle-shared.ts, get-used-dependencies.ts findInstalledPackage); each package now has one package.json, resolved in normalize",
@@ -203,6 +228,12 @@ export const INTENDED_DIFFS = {
   },
   D65: {
     was: "a custom entry published its version as written ('v1.4.2') (custom-dependencies.ts customEntries)",
+  },
+  D66: {
+    was: "`build: 'separate'` built each entry point of a shared package, and each paths key of a mapping package, in a bundle of its own (shared-bundle-plan.ts planSeparate, mapping-bundle-plan.ts bundleNameFor)",
+  },
+  D67: {
+    was: 'packages of one shared bundle that disagree on `chunks` warn, and the first listed wins (resolve-shared.ts warnChunksConflicts)',
   },
 } satisfies Record<string, IntendedDiff>;
 

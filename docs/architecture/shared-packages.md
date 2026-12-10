@@ -94,14 +94,16 @@
 - A mapping package is what its `entries` list in `sharedMappings.packages`; `fromTsConfig` gives
   every paths key a package of its own, and `.package()` groups entries (see
   [Mapping packages](mapping-packages.md)).
-- Only packages of one pool can disagree on `chunks`; the first one listed wins, with a warning.
+- Only packages of one bundle can disagree on `chunks`, a pool's or two whose names spell one
+  bundle name; the build throws, naming them (see [Chunks](chunks.md)).
 - Every input form starts from one defaults table: `singleton: true`, `strictVersion: true`,
-  `requiredVersion: 'auto'`. The base cfg of `fromPackageJson()` fills on top of it for every
-  dependency; an `.override` and a hand-written key each start from the table alone. A field set
-  to `undefined` is unset: it keeps the default, or what an earlier call set. Every package
-  resolves its `requiredVersion` and `version` one way, whichever call put it there or whether
-  it was written by hand (D26).
-  `fromPackageJson()` without a base also sets `build: 'package'`; a passed base has no `build`.
+  `requiredVersion: 'auto'`, `build: 'package'`. The base cfg of `fromPackageJson()` fills on top
+  of it for every dependency; an `.override` and a hand-written key each start from the table
+  alone. A field set to `undefined` is unset: it keeps the default, or what an earlier call set.
+  Every package resolves its `requiredVersion` and `version` one way, whichever call put it there
+  or whether it was written by hand (D26).
+- `build` is `'package'`, a bundle of its own, or `'pool'`; anything else throws, naming the
+  migration guide.
 - An `.override` starts the package it names over from the defaults and adds it if absent; it never
   touches another package whose name starts with it.
 - Which file an entry point bundles follows the package's `exports` and its `platform`: see
@@ -163,11 +165,10 @@
   library's script imports.
 - Which install of a package the import scan reads: see
   [Package resolution](package-resolution.md#which-install-the-walk-reads).
-- `preload: true` on a shared package is published on its record as `preload`. Like any config
-  field, it is part of the shared bundle's config state, so toggling it renames the bundle's entry
-  files on a rebuild; it changes nothing else in the build. It asks the runtime to fetch the
-  package, with the `initial` chunks of its record, once the import map is in place, before
-  anything imports it. Other packages built in the same bundle are not fetched with it. Like the
+- `preload: true` on a shared package is published on its record as `preload`. It is not part of
+  the shared cache key, so toggling it hits a cached bundle and changes only the record. It asks
+  the runtime to fetch the package, with the `initial` chunks of its record, once the import map
+  is in place, before anything imports it. Other packages built in the same bundle are not fetched with it. Like the
   rest of the package config, it comes from the package's main entry.
 
 ### Versions
@@ -237,9 +238,9 @@
   workspace root serves every key; `packageJson` places a package elsewhere (D53).
 - A `*` pattern in a call name (`'@angular/*'`, 4.x and next.2): a call takes keys, as a mapping
   builder does, and a bare scope already covers what sits under it (D58).
-- Adding `build: 'package'` to a passed base: every existing config that leaves out `build` would
-  silently switch to per-package bundles, and `build` has no value that turns it back off. sharing/07
-  makes it the default for every form at once.
+- `build: 'package'` only without a base cfg: a passed base, an `.override`, a hand-written key and
+  a custom entry fell into one combined bundle, so one config built two ways by its form. The
+  defaults table sets it for every form instead (D12).
 - Selection independent of call order (4.x): `.only` calls unioned and an override bypassed every
   filter and skip, so no later call could take back an earlier one, and a patch on an overridden
   package was dropped with a warning.
@@ -327,10 +328,10 @@
 
 Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/from-package-json.spec.ts`, `src/lib/config/resolve-shared.spec.ts`,
-`src/lib/config/package-config.spec.ts`, `src/lib/config/shared-entries.spec.ts`,
+`src/lib/config/package-config.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/build/bundle-shared.spec.ts`,
-`src/lib/core/output/densify-externals.spec.ts`, `src/lib/core/build/assemble-federation-info.spec.ts`,
+`src/lib/core/build/assemble-federation-info.spec.ts`,
 `src/lib/config/package-secondaries.spec.ts`,
 `src/lib/config/discovery/published-packages.spec.ts`, `src/lib/config/select-packages.spec.ts`,
 `src/lib/config/custom-dependencies.spec.ts`, `src/lib/config/placed-packages.spec.ts`,

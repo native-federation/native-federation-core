@@ -8,7 +8,7 @@ import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../../utils/logger.js';
-import type { DenseFederationInfo } from './densify-externals.js';
+import type { DenseFederationInfo } from './write-federation-info.js';
 import { findUnresolvedImportsCore, validateBareImports } from './validate-bare-imports.js';
 import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
@@ -36,7 +36,7 @@ function ext(overrides: Partial<FlatEntry> = {}): FlatEntry {
     requiredVersion: '^1.0.0',
     chunks: true,
     platform: 'browser',
-    build: 'default',
+    build: 'package',
     ...overrides,
   } as FlatEntry;
 }

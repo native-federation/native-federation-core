@@ -1,44 +1,43 @@
 import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
 import type { FileReaderPort, StatInfo } from '../../domain/utils/io-port.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { isOutsideNodeModules, isUnderDir, toPosix } from '../../utils/path-patterns.js';
-import { mappingEntries } from '../../config/mapping-utils.js';
-import { sharedEntries } from '../../config/shared-entries.js';
 
 interface SharedDir {
-  key: string;
+  name: string;
   /** realpath'd package directory (symlink resolved to its dev checkout). */
   realDir: string;
   // Outside every node_modules: a linked checkout or a package placed with `packageJson`.
   isLinkedCheckout: boolean;
 }
 
-function resolveEntries(shared: Record<string, SharedEntry>, io: FileReaderPort): SharedDir[] {
+function resolvePackages(
+  shared: Record<string, { packageJson?: string }>,
+  io: FileReaderPort
+): SharedDir[] {
   const out: SharedDir[] = [];
-  for (const [key, { packageJson }] of Object.entries(shared)) {
+  for (const [name, { packageJson }] of Object.entries(shared)) {
     if (!packageJson) continue;
     const pkgDir = path.dirname(packageJson);
     const realDir = toPosix(io.realpath(pkgDir));
     // pnpm's default linker symlinks every dep into node_modules/.pnpm, so a link proves nothing.
-    out.push({ key, realDir, isLinkedCheckout: isOutsideNodeModules(realDir) });
+    out.push({ name, realDir, isLinkedCheckout: isOutsideNodeModules(realDir) });
   }
   return out;
 }
 
-/** Each shared entry point → its realpath'd package dir, so watcher, checksum, and
+/** Each shared package → its realpath'd package dir, so watcher, checksum, and
  *  file-mapping agree on one identity for symlinked (npm-linked) deps. */
 export function resolveSharedPackageDirs(
   config: NormalizedFederationConfig,
   io: FileReaderPort = nodeIo
 ): Map<string, string> {
-  const entries = resolveEntries(sharedEntries(config.shared), io);
-  return new Map(entries.map(e => [e.key, e.realDir]));
+  return new Map(resolvePackages(config.shared, io).map(e => [e.name, e.realDir]));
 }
 
 /** Realpath'd dirs of shared packages outside every node_modules — the bounded watch set.
- *  Deduped, since secondaries share a package dir. The adapter decides whether to watch them. */
+ *  The adapter decides whether to watch them. */
 export function linkedSharedDirs(config: NormalizedFederationConfig): string[] {
   return linkedSharedDirsCore(config, nodeIo);
 }
@@ -47,8 +46,8 @@ export function linkedSharedDirsCore(
   config: NormalizedFederationConfig,
   io: FileReaderPort
 ): string[] {
-  const entries = resolveEntries(sharedEntries(config.shared), io);
-  return [...new Set(entries.filter(e => e.isLinkedCheckout).map(e => e.realDir))];
+  const packages = resolvePackages(config.shared, io);
+  return [...new Set(packages.filter(e => e.isLinkedCheckout).map(e => e.realDir))];
 }
 
 /**
@@ -67,8 +66,9 @@ export function linkedSharedDirsCore(
  * they are source trees, not the dist output `linkedSharedDirs` exists for.
  */
 export function sharedMappingDirs(config: NormalizedFederationConfig): string[] {
-  const dirs = mappingEntries(config.sharedMappings)
-    .map(({ entryPoint }) => toPosix(path.dirname(entryPoint)))
+  const dirs = Object.values(config.sharedMappings)
+    .flatMap(pkg => Object.values(pkg.entryPoints))
+    .map(entryPoint => toPosix(path.dirname(entryPoint)))
     .filter(isOutsideNodeModules);
   return [...new Set(dirs)];
 }
@@ -98,31 +98,29 @@ function maxMtime(io: FileReaderPort, dir: string): number {
   return max;
 }
 
-/** Per-key content signal (max mtime of the resolved dir) for linked checkouts only.
- *  Registry deps get no signal, keeping their checksum version-only. (Every key is
+/** Per-package content signal (max mtime of the resolved dir) for linked checkouts only.
+ *  Every other package gets '', keeping its checksum version-only. (Every package is
  *  still resolved: telling them apart requires the realpath.)
  *  Not gated on whether the adapter watches linked deps: that decides whether an edit is
  *  noticed live, never whether the next build is correct. */
 export function linkedContentSignals(
-  shared: Record<string, SharedEntry>,
+  shared: Record<string, { packageJson?: string }>,
   io: FileReaderPort = nodeIo
 ): Record<string, string> {
-  const signals: Record<string, string> = {};
-  // Secondaries resolve to one dir and each walk is a full recursive stat, so do it once.
-  const byDir = new Map<string, string>();
-  for (const entry of resolveEntries(shared, io)) {
-    if (!entry.isLinkedCheckout) continue;
-    let signal = byDir.get(entry.realDir);
-    if (signal === undefined) {
-      signal = String(maxMtime(io, entry.realDir));
-      byDir.set(entry.realDir, signal);
-    }
-    signals[entry.key] = signal;
-  }
-  return signals;
+  const linked = new Map(
+    resolvePackages(shared, io)
+      .filter(e => e.isLinkedCheckout)
+      .map(e => [e.name, e.realDir])
+  );
+  return Object.fromEntries(
+    Object.keys(shared).map(name => {
+      const dir = linked.get(name);
+      return [name, dir === undefined ? '' : String(maxMtime(io, dir))];
+    })
+  );
 }
 
-/** Shared entry points whose package directory contains at least one modified file. */
+/** Shared packages whose directory contains at least one modified file. */
 export function affectedSharedKeys(
   modifiedFiles: readonly string[],
   dirs: Map<string, string>,

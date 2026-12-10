@@ -41,8 +41,7 @@ export async function rebuildForFederation(
 
 /**
  * When a modified file belongs to a shared package (e.g. npm-linked dev dep),
- * re-bundle the affected bundle(s); unchanged bundles hit their cache, so
- * `federationCache.shared` regenerates cheaply. No package touched → no-op.
+ * re-bundle the affected bundle(s); unchanged bundles hit their cache. No package touched → no-op.
  */
 export async function rebuildAffectedShared(
   config: NormalizedFederationConfig,
@@ -62,7 +61,7 @@ export async function rebuildAffectedShared(
 
   const dirs = resolveSharedPackageDirs(config, io);
   const affected = affectedSharedKeys(modifiedFiles, dirs, io);
-  const affectedPlans = plans.filter(p => p.keys.some(k => affected.has(k)));
+  const affectedPlans = plans.filter(p => Object.keys(p.packages).some(n => affected.has(n)));
   if (affectedPlans.length === 0 && !incomplete) return;
 
   // Authoritative, modifiedFiles-driven invalidation. bundleShared already misses

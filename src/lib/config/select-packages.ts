@@ -10,6 +10,7 @@ export const PACKAGE_DEFAULTS = {
   singleton: true,
   strictVersion: true,
   requiredVersion: 'auto',
+  build: 'package',
 } satisfies DependencyConfig;
 
 // A field set to `undefined` is unset, so it keeps the default or what an earlier call set.

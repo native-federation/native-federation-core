@@ -2,7 +2,7 @@
 //   1. normalizeFederationOptionsCore on a memory io, with a canned workspace scan, so pruning and the
 //      transitive lookup run;
 //   2. planSharedBundles / planMappingBundles on the normalized config;
-//   3. the record helpers bundleShared and bundleExposedAndMappings use.
+//   3. the entry-point and record helpers bundleShared and assembly use.
 // `root` is an empty real folder, since the alias file lookup also reads cwd; the files live only
 // in the memory io.
 import * as path from 'path';
@@ -12,8 +12,7 @@ import { withNativeFederation } from '../../../config/with-native-federation.js'
 import { getBareImports } from '../../build/get-bare-imports.js';
 import { planSharedBundles } from '../../build/shared-bundle-plan.js';
 import { planMappingBundles } from '../../build/mapping-bundle-plan.js';
-import { buildResult, sharedPackageInfos } from '../../build/shared-record.js';
-import { mappingRecord } from '../../build/mapping-record.js';
+import { packageEntryPoints, packageRecord } from '../../build/shared-record.js';
 import { createMemoryIo } from '../../../utils/io/__test-helpers__/memory-io.js';
 import { typescriptFactories } from '../../../typescript/__test-helpers__/typescript-providers.js';
 import {
@@ -25,10 +24,9 @@ import { createPackageJsonRepository } from '../../../utils/io/package-json-repo
 import { logger } from '../../../utils/logger.js';
 import type { FederationConfig } from '../../../domain/config/federation-config.contract.js';
 import type { NFAdapterOptions } from '../../../domain/core/federation-options.contract.js';
-import type { SharedInfo } from '../../../domain/core/federation-info.contract.js';
+import type { DenseSharedInfo } from '../../../domain/core/federation-info.contract.js';
 import type { Unpublished } from '../../../domain/core/federation-cache.contract.js';
 import type { NormalizedSharedDependenciesConfig } from '../../../domain/config/dependency-config.contract.js';
-import { sharedEntries } from '../../../config/shared-entries.js';
 import { helpersFor, type ConfigHelpers } from '../../../config/__test-helpers__/config-helpers.js';
 
 export type Files = Record<string, string>;
@@ -75,9 +73,8 @@ export interface Projection {
 // Beside the projection, so rows can assert them without moving a snapshot.
 export interface Built {
   projection: Projection;
-  records: SharedInfo[];
-  // Shared specifier -> its package, as the normalized config holds it.
-  packageOf: ReadonlyMap<string, string>;
+  // The shared records, each entry mapped to its source file in place of a built one.
+  records: DenseSharedInfo[];
   // Mapping specifier -> its mapping package.
   mappingPackageOf: ReadonlyMap<string, string>;
   bareImports: string[];
@@ -155,17 +152,21 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
 
   const bareImports = getBareImports(config);
   const projection: Projection = { shared: {}, mappings: {}, bundles: {}, warnings };
-  const records: SharedInfo[] = [];
+  const records: DenseSharedInfo[] = [];
 
   for (const plan of planSharedBundles(config, bareImports)) {
-    const infos = sharedPackageInfos(plan.entries, repo, plan.platform);
-    buildResult(infos, plan.entries, []).forEach((record, i) => {
+    for (const [name, pkg] of Object.entries(plan.packages)) {
+      const infos = packageEntryPoints(pkg, repo, plan.platform);
+      if (infos.length === 0) continue;
+      const entries = Object.fromEntries(
+        infos.map(pi => [pi.packageName, relative(pi.entryPoint)])
+      );
+      const record = packageRecord(name, pkg, entries, undefined);
       records.push(record);
-      projection.shared[record.packageName] = {
-        ...projectRecord(plan.bundleName, record),
-        entry: relative(infos[i]!.entryPoint),
-      };
-    });
+      for (const [specifier, entry] of Object.entries(entries)) {
+        projection.shared[specifier] = { ...projectRecord(plan.bundleName, record), entry };
+      }
+    }
     projection.bundles[plan.bundleName] = {
       platform: plan.platform,
       chunks: plan.chunks,
@@ -175,17 +176,18 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
 
   const mappingPackageOf = new Map<string, string>();
   for (const plan of planMappingBundles(config)) {
-    for (const entry of plan.entries) {
-      // Keyed by specifier, the projection would hide a second record of one import.
-      if (mappingPackageOf.has(entry.specifier)) {
-        throw new Error(`Mapping '${entry.specifier}' is published twice`);
+    for (const [packageName, pkg] of Object.entries(plan.packages)) {
+      for (const [specifier, entryPoint] of Object.entries(pkg.entryPoints)) {
+        // Keyed by specifier, the projection would hide a second record of one import.
+        if (mappingPackageOf.has(specifier)) {
+          throw new Error(`Mapping '${specifier}' is published twice`);
+        }
+        mappingPackageOf.set(specifier, packageName);
+        projection.mappings[specifier] = {
+          ...projectRecord(plan.bundleName, packageRecord(packageName, pkg, {}, undefined)),
+          path: relative(entryPoint),
+        };
       }
-      mappingPackageOf.set(entry.specifier, entry.packageName);
-      const record = mappingRecord(entry.package);
-      projection.mappings[entry.specifier] = {
-        ...projectRecord(plan.bundleName, record),
-        path: relative(entry.entryPoint),
-      };
     }
     projection.bundles[plan.bundleName] = { chunks: plan.chunks };
   }
@@ -193,9 +195,6 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   return {
     projection,
     records,
-    packageOf: new Map(
-      Object.entries(sharedEntries(config.shared)).map(([key, e]) => [key, e.packageName])
-    ),
     mappingPackageOf,
     bareImports,
     unpublished: options.federationCache.unpublished ?? {},
@@ -203,10 +202,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   };
 }
 
-function projectRecord(
-  bundle: string,
-  record: Omit<SharedInfo, 'packageName' | 'outFileName'>
-): RecordProjection {
+function projectRecord(bundle: string, record: DenseSharedInfo): RecordProjection {
   return {
     bundle,
     version: record.version,

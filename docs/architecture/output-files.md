@@ -16,8 +16,12 @@
   a later bundle that deletes an earlier one's files is caught before anything is published.
 - Adapters post-process from `outputFiles`, not from a glob or from `remoteEntry.json`.
 - `importmap.json` maps every specifier `remoteEntry.json` publishes, one entry each: shared
-  packages, shared mappings, and every chunk an exposed module or shared record lists.
+  packages, shared mappings, and every chunk an exposed module or shared record lists. It is read
+  from the published records, so the two files cannot disagree, and its keys follow record order.
   A host without the runtime loads an exposed module with this map alone.
+- A bundle returns the entry file of each specifier it built, per package. `remoteEntry.json`
+  takes one record per package from the config, shared packages then mappings in config order,
+  for each package with a built entry; a file the config does not list is never published.
 
 ## Why
 

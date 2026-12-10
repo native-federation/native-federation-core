@@ -62,18 +62,26 @@ describe('a custom entry', () => {
         esm: false,
       },
       platform: 'browser',
-      build: 'default',
+      build: 'package',
     });
   });
 
   it('takes the config fields of a package, and esm', () => {
     expect(
-      custom({ 'my-lib': { ...LIB, singleton: false, esm: true, build: 'separate' } })['my-lib']
+      custom({ 'my-lib': { ...LIB, singleton: false, esm: true, build: 'pool', pool: 'p' } })[
+        'my-lib'
+      ]
     ).toMatchObject({
       singleton: false,
-      build: 'separate',
+      build: 'pool',
       packageInfo: { esm: true },
     });
+  });
+
+  it("throws on build: 'separate'", () => {
+    expect(() => custom({ 'my-lib': { ...LIB, build: 'separate' } })).toThrow(
+      "Shared package 'my-lib' sets build: 'separate'"
+    );
   });
 
   it('is never looked up in node_modules', () => {

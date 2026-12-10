@@ -3,7 +3,10 @@
 exports[`characterisation: config forms > C1: mappings with a build of their own and a declared package 1`] = `
 {
   "bundles": {
-    "mapping-bundle": {
+    "mapping-org_data": {
+      "chunks": true,
+    },
+    "mapping-org_ui": {
       "chunks": true,
     },
     "mapping-org_utils": {
@@ -12,7 +15,7 @@ exports[`characterisation: config forms > C1: mappings with a build of their own
   },
   "mappings": {
     "@org/data/core": {
-      "bundle": "mapping-bundle",
+      "bundle": "mapping-org_data",
       "path": "libs/data/core/index.ts",
       "requiredVersion": "~3.1.0",
       "singleton": true,
@@ -20,7 +23,7 @@ exports[`characterisation: config forms > C1: mappings with a build of their own
       "version": "3.1.0",
     },
     "@org/data/http": {
-      "bundle": "mapping-bundle",
+      "bundle": "mapping-org_data",
       "path": "libs/data/http/index.ts",
       "requiredVersion": "~3.1.0",
       "singleton": true,
@@ -28,7 +31,7 @@ exports[`characterisation: config forms > C1: mappings with a build of their own
       "version": "3.1.0",
     },
     "@org/ui": {
-      "bundle": "mapping-bundle",
+      "bundle": "mapping-org_ui",
       "path": "libs/ui/src/index.ts",
       "requiredVersion": "~1.2.0",
       "singleton": true,
@@ -52,18 +55,16 @@ exports[`characterisation: config forms > C1: mappings with a build of their own
 exports[`characterisation: config forms > C2: no tsconfig shares no mappings 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-a": {
       "chunks": true,
-      "externals": [
-        "a",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "a": {
-      "bundle": "browser-shared",
+      "bundle": "browser-a",
       "entry": "node_modules/a/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -78,11 +79,17 @@ exports[`characterisation: config forms > C2: no tsconfig shares no mappings 1`]
 exports[`characterisation: config forms > C5: two installed copies of one package record the hoisted one 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-a": {
+      "chunks": true,
+      "externals": [
+        "b",
+      ],
+      "platform": "browser",
+    },
+    "browser-b": {
       "chunks": true,
       "externals": [
         "a",
-        "b",
       ],
       "platform": "browser",
     },
@@ -90,7 +97,7 @@ exports[`characterisation: config forms > C5: two installed copies of one packag
   "mappings": {},
   "shared": {
     "a": {
-      "bundle": "browser-shared",
+      "bundle": "browser-a",
       "entry": "node_modules/a/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -98,7 +105,7 @@ exports[`characterisation: config forms > C5: two installed copies of one packag
       "version": "1.0.0",
     },
     "b": {
-      "bundle": "browser-shared",
+      "bundle": "browser-b",
       "entry": "node_modules/b/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -113,18 +120,16 @@ exports[`characterisation: config forms > C5: two installed copies of one packag
 exports[`characterisation: config forms > C6: two package.json files declaring one name: the app's wins 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-rxjs": {
       "chunks": true,
-      "externals": [
-        "rxjs",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "rxjs": {
-      "bundle": "browser-shared",
+      "bundle": "browser-rxjs",
       "entry": "node_modules/rxjs/index.js",
       "requiredVersion": "~7.8.0",
       "singleton": true,
@@ -139,13 +144,39 @@ exports[`characterisation: config forms > C6: two package.json files declaring o
 exports[`characterisation: config forms > C7: a declared range per protocol 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-alias": {
+      "chunks": true,
+      "externals": [
+        "cat",
+        "local",
+        "ws",
+      ],
+      "platform": "browser",
+    },
+    "browser-cat": {
+      "chunks": true,
+      "externals": [
+        "alias",
+        "local",
+        "ws",
+      ],
+      "platform": "browser",
+    },
+    "browser-local": {
+      "chunks": true,
+      "externals": [
+        "alias",
+        "cat",
+        "ws",
+      ],
+      "platform": "browser",
+    },
+    "browser-ws": {
       "chunks": true,
       "externals": [
         "alias",
         "cat",
         "local",
-        "ws",
       ],
       "platform": "browser",
     },
@@ -153,7 +184,7 @@ exports[`characterisation: config forms > C7: a declared range per protocol 1`] 
   "mappings": {},
   "shared": {
     "alias": {
-      "bundle": "browser-shared",
+      "bundle": "browser-alias",
       "entry": "node_modules/alias/index.js",
       "requiredVersion": "~1.2.0",
       "singleton": true,
@@ -161,7 +192,7 @@ exports[`characterisation: config forms > C7: a declared range per protocol 1`] 
       "version": "1.2.0",
     },
     "cat": {
-      "bundle": "browser-shared",
+      "bundle": "browser-cat",
       "entry": "node_modules/cat/index.js",
       "requiredVersion": "~2.1.0",
       "singleton": true,
@@ -169,7 +200,7 @@ exports[`characterisation: config forms > C7: a declared range per protocol 1`] 
       "version": "2.1.0",
     },
     "local": {
-      "bundle": "browser-shared",
+      "bundle": "browser-local",
       "entry": "node_modules/local/index.js",
       "requiredVersion": "~5.0.0",
       "singleton": true,
@@ -177,7 +208,7 @@ exports[`characterisation: config forms > C7: a declared range per protocol 1`] 
       "version": "5.0.0",
     },
     "ws": {
-      "bundle": "browser-shared",
+      "bundle": "browser-ws",
       "entry": "node_modules/ws/index.js",
       "requiredVersion": "~0.3.0",
       "singleton": true,
@@ -244,60 +275,19 @@ exports[`characterisation: config forms > C8: fromPackageJson defaults give ever
 }
 `;
 
-exports[`characterisation: config forms > C11: two packages of one pool disagreeing on chunks: the first listed wins 1`] = `
-{
-  "bundles": {
-    "browser-pool-p": {
-      "chunks": true,
-      "externals": [
-        "a",
-        "b",
-      ],
-      "platform": "browser",
-    },
-  },
-  "mappings": {},
-  "shared": {
-    "a": {
-      "bundle": "browser-pool-p",
-      "entry": "node_modules/a/index.js",
-      "pool": "p",
-      "requiredVersion": "^1.0.0",
-      "singleton": true,
-      "strictVersion": true,
-      "version": "1.0.0",
-    },
-    "b": {
-      "bundle": "browser-pool-p",
-      "entry": "node_modules/b/index.js",
-      "pool": "p",
-      "requiredVersion": "^1.0.0",
-      "singleton": true,
-      "strictVersion": true,
-      "version": "1.0.0",
-    },
-  },
-  "warnings": [
-    "Shared packages 'a' (chunks: true) and 'b' (chunks: false) are built in one bundle, 'browser-pool-p', which can only take one chunks setting, so the first one listed in shared wins. Set the same value on all of them.",
-  ],
-}
-`;
-
 exports[`characterisation: entry points scanned > C9: exposes only 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-a": {
       "chunks": true,
-      "externals": [
-        "a",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "a": {
-      "bundle": "browser-shared",
+      "bundle": "browser-a",
       "entry": "node_modules/a/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -312,18 +302,16 @@ exports[`characterisation: entry points scanned > C9: exposes only 1`] = `
 exports[`characterisation: entry points scanned > C10: adapter entryPoints only 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-b": {
       "chunks": true,
-      "externals": [
-        "b",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "b": {
-      "bundle": "browser-shared",
+      "bundle": "browser-b",
       "entry": "node_modules/b/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -338,19 +326,16 @@ exports[`characterisation: entry points scanned > C10: adapter entryPoints only 
 exports[`characterisation: exports resolution > D48: E2, an exact key wins over './*' listed before it 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-p": {
       "chunks": true,
-      "externals": [
-        "p",
-        "p/sub",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "p/sub": {
-      "bundle": "browser-shared",
+      "bundle": "browser-p",
       "entry": "node_modules/p/sub/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -365,19 +350,16 @@ exports[`characterisation: exports resolution > D48: E2, an exact key wins over 
 exports[`characterisation: exports resolution > D48: E3, the pattern with the longer prefix wins 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-p": {
       "chunks": true,
-      "externals": [
-        "p",
-        "p/a/b/c",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "p/a/b/c": {
-      "bundle": "browser-shared",
+      "bundle": "browser-p",
       "entry": "node_modules/p/y/c.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -392,19 +374,16 @@ exports[`characterisation: exports resolution > D48: E3, the pattern with the lo
 exports[`characterisation: exports resolution > D48: E4, a pattern with a suffix after the star matches 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-p": {
       "chunks": true,
-      "externals": [
-        "p",
-        "p/feature.js",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "p/feature.js": {
-      "bundle": "browser-shared",
+      "bundle": "browser-p",
       "entry": "node_modules/p/dist/feature.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -419,19 +398,16 @@ exports[`characterisation: exports resolution > D48: E4, a pattern with a suffix
 exports[`characterisation: exports resolution > D48: E5, a target with two stars replaces both 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-p": {
       "chunks": true,
-      "externals": [
-        "p",
-        "p/a",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "p/a": {
-      "bundle": "browser-shared",
+      "bundle": "browser-p",
       "entry": "node_modules/p/dist/a/a.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -446,11 +422,9 @@ exports[`characterisation: exports resolution > D48: E5, a target with two stars
 exports[`characterisation: exports resolution > E1: a null target is not exported 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-p": {
       "chunks": true,
-      "externals": [
-        "p",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
@@ -466,18 +440,16 @@ exports[`characterisation: exports resolution > E1: a null target is not exporte
 exports[`characterisation: exports resolution > E6: an array skips a target that leaves the package 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-p": {
       "chunks": true,
-      "externals": [
-        "p",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "p": {
-      "bundle": "browser-shared",
+      "bundle": "browser-p",
       "entry": "node_modules/p/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -492,18 +464,16 @@ exports[`characterisation: exports resolution > E6: an array skips a target that
 exports[`characterisation: exports resolution > E8: an array skips an element whose matching condition is null 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-p": {
       "chunks": true,
-      "externals": [
-        "p",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "p": {
-      "bundle": "browser-shared",
+      "bundle": "browser-p",
       "entry": "node_modules/p/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -518,11 +488,9 @@ exports[`characterisation: exports resolution > E8: an array skips an element wh
 exports[`characterisation: exports resolution > E9: default: null blocks the entry when no other condition matches 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-p": {
       "chunks": true,
-      "externals": [
-        "p",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
@@ -538,11 +506,17 @@ exports[`characterisation: exports resolution > E9: default: null blocks the ent
 exports[`characterisation: install layouts > I1: a package reached only through a dependency's own install 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-a": {
+      "chunks": true,
+      "externals": [
+        "d",
+      ],
+      "platform": "browser",
+    },
+    "browser-d": {
       "chunks": true,
       "externals": [
         "a",
-        "d",
       ],
       "platform": "browser",
     },
@@ -550,7 +524,7 @@ exports[`characterisation: install layouts > I1: a package reached only through 
   "mappings": {},
   "shared": {
     "a": {
-      "bundle": "browser-shared",
+      "bundle": "browser-a",
       "entry": "node_modules/a/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -558,7 +532,7 @@ exports[`characterisation: install layouts > I1: a package reached only through 
       "version": "1.0.0",
     },
     "d": {
-      "bundle": "browser-shared",
+      "bundle": "browser-d",
       "entry": "node_modules/d/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -573,12 +547,27 @@ exports[`characterisation: install layouts > I1: a package reached only through 
 exports[`characterisation: install layouts > I2: a shared package reached through a dependency is the root's install 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-a": {
+      "chunks": true,
+      "externals": [
+        "c",
+        "x",
+      ],
+      "platform": "browser",
+    },
+    "browser-c": {
+      "chunks": true,
+      "externals": [
+        "a",
+        "x",
+      ],
+      "platform": "browser",
+    },
+    "browser-x": {
       "chunks": true,
       "externals": [
         "a",
         "c",
-        "x",
       ],
       "platform": "browser",
     },
@@ -586,7 +575,7 @@ exports[`characterisation: install layouts > I2: a shared package reached throug
   "mappings": {},
   "shared": {
     "a": {
-      "bundle": "browser-shared",
+      "bundle": "browser-a",
       "entry": "node_modules/a/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -594,7 +583,7 @@ exports[`characterisation: install layouts > I2: a shared package reached throug
       "version": "1.0.0",
     },
     "c": {
-      "bundle": "browser-shared",
+      "bundle": "browser-c",
       "entry": "node_modules/c/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -602,7 +591,7 @@ exports[`characterisation: install layouts > I2: a shared package reached throug
       "version": "1.0.0",
     },
     "x": {
-      "bundle": "browser-shared",
+      "bundle": "browser-x",
       "entry": "node_modules/x/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -617,12 +606,18 @@ exports[`characterisation: install layouts > I2: a shared package reached throug
 exports[`characterisation: testing rows R1-R10 > D48: R1, a secondary reached only through another shared package 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-a": {
+      "chunks": true,
+      "externals": [
+        "b",
+        "b/sub",
+      ],
+      "platform": "browser",
+    },
+    "browser-b": {
       "chunks": true,
       "externals": [
         "a",
-        "b",
-        "b/sub",
       ],
       "platform": "browser",
     },
@@ -630,7 +625,7 @@ exports[`characterisation: testing rows R1-R10 > D48: R1, a secondary reached on
   "mappings": {},
   "shared": {
     "a": {
-      "bundle": "browser-shared",
+      "bundle": "browser-a",
       "entry": "node_modules/a/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -638,7 +633,7 @@ exports[`characterisation: testing rows R1-R10 > D48: R1, a secondary reached on
       "version": "1.0.0",
     },
     "b/sub": {
-      "bundle": "browser-shared",
+      "bundle": "browser-b",
       "entry": "node_modules/b/sub.js",
       "requiredVersion": "^2.0.0",
       "singleton": true,
@@ -653,13 +648,19 @@ exports[`characterisation: testing rows R1-R10 > D48: R1, a secondary reached on
 exports[`characterisation: testing rows R1-R10 > D48: R5, a root reached only through its secondary 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-p": {
+      "chunks": true,
+      "externals": [
+        "q",
+        "q/sub",
+      ],
+      "platform": "browser",
+    },
+    "browser-q": {
       "chunks": true,
       "externals": [
         "p",
         "p/sub",
-        "q",
-        "q/sub",
       ],
       "platform": "browser",
     },
@@ -667,7 +668,7 @@ exports[`characterisation: testing rows R1-R10 > D48: R5, a root reached only th
   "mappings": {},
   "shared": {
     "p/sub": {
-      "bundle": "browser-shared",
+      "bundle": "browser-p",
       "entry": "node_modules/p/sub.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -675,7 +676,7 @@ exports[`characterisation: testing rows R1-R10 > D48: R5, a root reached only th
       "version": "1.0.0",
     },
     "q": {
-      "bundle": "browser-shared",
+      "bundle": "browser-q",
       "entry": "node_modules/q/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -683,7 +684,7 @@ exports[`characterisation: testing rows R1-R10 > D48: R5, a root reached only th
       "version": "1.0.0",
     },
     "q/sub": {
-      "bundle": "browser-shared",
+      "bundle": "browser-q",
       "entry": "node_modules/q/sub.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -698,18 +699,16 @@ exports[`characterisation: testing rows R1-R10 > D48: R5, a root reached only th
 exports[`characterisation: testing rows R1-R10 > R2: a package imported only by a computed specifier is pruned 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-a": {
       "chunks": true,
-      "externals": [
-        "a",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "a": {
-      "bundle": "browser-shared",
+      "bundle": "browser-a",
       "entry": "node_modules/a/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -724,19 +723,16 @@ exports[`characterisation: testing rows R1-R10 > R2: a package imported only by 
 exports[`characterisation: testing rows R1-R10 > R3: keepAll keeps the secondaries of a reached package only 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-a": {
       "chunks": true,
-      "externals": [
-        "a",
-        "a/extra",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "a": {
-      "bundle": "browser-shared",
+      "bundle": "browser-a",
       "entry": "node_modules/a/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -744,7 +740,7 @@ exports[`characterisation: testing rows R1-R10 > R3: keepAll keeps the secondari
       "version": "1.0.0",
     },
     "a/extra": {
-      "bundle": "browser-shared",
+      "bundle": "browser-a",
       "entry": "node_modules/a/extra.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -759,18 +755,16 @@ exports[`characterisation: testing rows R1-R10 > R3: keepAll keeps the secondari
 exports[`characterisation: testing rows R1-R10 > R4: a package reached transitively but not declared is not shared 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-a": {
       "chunks": true,
-      "externals": [
-        "a",
-      ],
+      "externals": [],
       "platform": "browser",
     },
   },
   "mappings": {},
   "shared": {
     "a": {
-      "bundle": "browser-shared",
+      "bundle": "browser-a",
       "entry": "node_modules/a/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -785,11 +779,17 @@ exports[`characterisation: testing rows R1-R10 > R4: a package reached transitiv
 exports[`characterisation: testing rows R1-R10 > R9: a cycle and a self-reference in the package graph terminate 1`] = `
 {
   "bundles": {
-    "browser-shared": {
+    "browser-a": {
+      "chunks": true,
+      "externals": [
+        "b",
+      ],
+      "platform": "browser",
+    },
+    "browser-b": {
       "chunks": true,
       "externals": [
         "a",
-        "b",
       ],
       "platform": "browser",
     },
@@ -797,7 +797,7 @@ exports[`characterisation: testing rows R1-R10 > R9: a cycle and a self-referenc
   "mappings": {},
   "shared": {
     "a": {
-      "bundle": "browser-shared",
+      "bundle": "browser-a",
       "entry": "node_modules/a/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,
@@ -805,7 +805,7 @@ exports[`characterisation: testing rows R1-R10 > R9: a cycle and a self-referenc
       "version": "1.0.0",
     },
     "b": {
-      "bundle": "browser-shared",
+      "bundle": "browser-b",
       "entry": "node_modules/b/index.js",
       "requiredVersion": "^1.0.0",
       "singleton": true,

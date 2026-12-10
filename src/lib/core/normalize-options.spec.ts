@@ -42,13 +42,11 @@ import type {
   ModuleNavigator,
   ProviderContext,
 } from '../domain/core/providers.contract.js';
-import type { SharedInfo } from '../domain/core/federation-info.contract.js';
 import { addSharedToCache } from './cache/federation-cache.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { helpersFor } from '../config/__test-helpers__/config-helpers.js';
 import { CHUNK_PREFIX } from '../domain/core/chunk.js';
 import { DECLARED_CONFIG_VERSION, withNativeFederation } from '../config/with-native-federation.js';
-import { mappingEntries } from '../config/mapping-utils.js';
 import type * as processModule from 'process';
 
 // The alias lookup reads cwd through a named import, which a spy on process.cwd never reaches.
@@ -113,7 +111,7 @@ const carried = ({ $version: _version, ...fields }: DeclaredFederationConfig) =>
 
 // The selection as specifier -> entry point, so an expectation reads like the alias it came from.
 const entryPoints = ({ sharedMappings }: Pick<NormalizedFederationConfig, 'sharedMappings'>) =>
-  Object.fromEntries(mappingEntries(sharedMappings).map(e => [e.specifier, e.entryPoint]));
+  Object.fromEntries(Object.values(sharedMappings).flatMap(pkg => Object.entries(pkg.entryPoints)));
 
 // Every paths key of /ws/tsconfig.json, each a package of its own.
 const allPaths = (io: MemoryIo) => helpersFor(io).fromTsConfig('tsconfig.json');
@@ -358,15 +356,14 @@ describe('normalizeFederationOptionsCore', () => {
         );
 
       const first = await normalize();
-      addSharedToCache(first.options.federationCache, 'browser-shared', {
-        shared: [{ packageName: 'a', outFileName: 'a.js' } as SharedInfo],
+      addSharedToCache(first.options.federationCache, 'browser-pool-vendor', {
+        entries: { a: { a: 'a.js' } },
         outputFiles: [{ fileName: 'a.js', platform: 'browser' }],
       });
       const second = await normalize();
 
       expect(second.options.federationCache).not.toBe(first.options.federationCache);
       expect(second.options.federationCache).toEqual({
-        shared: [],
         cachePath: path.join('/cache', 'my_app'),
       });
     });

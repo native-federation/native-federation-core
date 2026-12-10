@@ -110,7 +110,7 @@ export function groupMappingPackages(
   const grouped: Record<string, UnversionedMappingPackage> = {};
   for (const [specifier, file] of Object.entries(mappings)) {
     const { packageName, package: pkg } = lookup(specifier)!;
-    const { entries: _entries, secondaries: _secondaries, ...cfg } = pkg;
+    const { entries: _entries, secondaries: _secondaries, build: _build, ...cfg } = pkg;
     const entry = (grouped[packageName] ??= {
       ...MAPPING_DEFAULTS,
       ...definedFields(cfg),

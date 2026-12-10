@@ -92,6 +92,14 @@ describe('fromPackageJson(from, base)', () => {
     });
   });
 
+  it('a passed base without build builds per package', async () => {
+    const shared = await fromPackageJsonCore(declaring(['a']), 'package.json', {
+      singleton: false,
+    }).get(ctx);
+
+    expect(shared.packages!['a']).toMatchObject({ build: 'package', singleton: false });
+  });
+
   it('reads several files, the first declaring one winning, and warns on a mismatch', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const io = declaring(['a']).setFile(

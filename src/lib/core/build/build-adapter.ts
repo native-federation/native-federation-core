@@ -1,4 +1,5 @@
 import type { EntryPoint, NFBuildAdapter } from '../../domain/core/build-adapter.contract.js';
+import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 import { logger } from '../../utils/logger.js';
 
 let _buildAdapter: NFBuildAdapter | null = null;
@@ -25,6 +26,22 @@ export function getBuildAdapter(): NFBuildAdapter {
     throw new Error('BuildAdapter not set');
   }
   return _buildAdapter;
+}
+
+// `name` is the package and `key` the specifier, for core's records and messages; adapters never
+// see either.
+export type KeyedEntryPoint = EntryPoint & { name: string; key: string };
+
+// Read once the adapter's rename and the rename by content are done. Each package's object is
+// built whole, so a package named like an Object.prototype member gets an own key.
+export function packageFiles(entryPoints: readonly KeyedEntryPoint[]): PackageFiles {
+  const byPackage = new Map<string, Array<[string, string]>>();
+  for (const { name, key, outName } of entryPoints) {
+    byPackage.set(name, [...(byPackage.get(name) ?? []), [key, outName]]);
+  }
+  return Object.fromEntries(
+    [...byPackage].map(([name, files]) => [name, Object.fromEntries(files)])
+  );
 }
 
 // Copies of the adapter's fields only, since core later changes its own entries. Sorted, because

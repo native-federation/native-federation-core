@@ -3,7 +3,6 @@ import type { PackageJsonRepository } from '../domain/utils/package-json.contrac
 import type {
   DependencyConfig,
   NormalizedSecondaries,
-  SharedEntry,
   SharedEntryConfig,
   NormalizedSharedDependenciesConfig,
   PackagesConfig,
@@ -19,15 +18,14 @@ import {
   readBuilder,
   withPackageDefaults,
 } from './select-packages.js';
-import { removedInV5 } from './migration-guide.js';
+import { MIGRATION_GUIDE, removedInV5 } from './migration-guide.js';
 import { customEntries } from './custom-dependencies.js';
 import { dropExternalPackages } from './drop-external-declarations.js';
 import { placedPackages } from './placed-packages.js';
-import { sharedEntries } from './shared-entries.js';
 import { toPosix } from '../utils/path-patterns.js';
 import { isPlainObject, listSecondaries, normalizeSecondaries } from './package-secondaries.js';
 import { logger } from '../utils/logger.js';
-import { normalizePackageName, sharedBundleOf } from '../utils/normalize.js';
+import { normalizePackageName } from '../utils/normalize.js';
 
 interface ResolveSharedDeps {
   io: FileReaderPort & GlobPort;
@@ -46,7 +44,7 @@ export const readShared = (
   );
 
 // `shared` as the builder's get() resolved it.
-type SharedFields = Pick<DeclaredFederationConfig, 'chunks' | 'platform'> & {
+type SharedFields = Pick<DeclaredFederationConfig, 'platform'> & {
   shared?: SharedDependenciesConfig;
 };
 
@@ -246,23 +244,22 @@ export function assertNoRemovedFields(
 // A package that `exclude` emptied stays, so the prune can record what reaches it.
 function normalizeShared(
   packages: readonly ListedPackage[],
-  { chunks, platform }: Pick<SharedFields, 'chunks' | 'platform'>
+  { platform }: Pick<SharedFields, 'platform'>
 ): NormalizedSharedDependenciesConfig {
-  const ignoredChunks: string[] = [];
   const shared: NormalizedSharedDependenciesConfig = {};
   for (const { name, cfg, packageJson, entryPoints, secondaries } of packages) {
-    const build = cfg.build ?? 'default';
+    const build = cfg.build ?? PACKAGE_DEFAULTS.build;
+    if (build !== 'package' && build !== 'pool') {
+      throw new Error(
+        `Shared package '${name}' sets build: '${build as string}'; a shared package takes ` +
+          `'package' (the default) or 'pool'. See ${MIGRATION_GUIDE}#build.`
+      );
+    }
     if (build === 'pool' && !normalizePackageName(cfg.pool ?? '')) {
       throw new Error(
         `Shared package '${name}' sets build: 'pool' without a pool. Add pool: '<name>' to build ` +
-          `it with the other packages of that pool, or use build: 'package'.`
+          `it with the other packages of that pool, or leave build out.`
       );
-    }
-
-    // Without a bundle of its own, a package is built with the global `chunks`.
-    const ownChunks = build === 'default' ? undefined : cfg.chunks;
-    if (build === 'default' && cfg.chunks !== undefined && cfg.chunks !== chunks) {
-      ignoredChunks.push(name);
     }
 
     const entry = cfg.prune === false ? { prune: false as const } : {};
@@ -271,7 +268,7 @@ function normalizeShared(
       singleton: cfg.singleton ?? PACKAGE_DEFAULTS.singleton,
       strictVersion: cfg.strictVersion ?? PACKAGE_DEFAULTS.strictVersion,
       version: cfg.version,
-      ...(ownChunks !== undefined && { chunks: ownChunks }),
+      ...(cfg.chunks !== undefined && { chunks: cfg.chunks }),
       ...(cfg.packageInfo && { packageInfo: { ...cfg.packageInfo, esm: !!cfg.packageInfo.esm } }),
       platform: cfg.platform ?? platform ?? 'browser',
       build,
@@ -283,42 +280,5 @@ function normalizeShared(
       entryPoints: Object.fromEntries(entryPoints.map(key => [toPosix(key), entry])),
     };
   }
-
-  warnIgnoredChunks(ignoredChunks, chunks);
-  warnChunksConflicts(Object.entries(sharedEntries(shared)));
-
   return shared;
-}
-
-function warnIgnoredChunks(packages: string[], chunks: boolean): void {
-  if (packages.length === 0) return;
-  logger.warn(
-    `Shared packages ${listed(packages)} set chunks: ${!chunks}, but ` +
-      `in the shared bundle they are built with the global chunks: ` +
-      `${chunks}. Remove chunks, or give the package a bundle of its own with build: ` +
-      `'separate', 'package' or 'pool'.`
-  );
-}
-
-// Checked here rather than in the planner, which runs again on every watch rebuild. A package's
-// entry points share one chunks setting, so only packages of one pool can disagree.
-function warnChunksConflicts(entries: ReadonlyArray<[string, SharedEntry]>): void {
-  const bundles = new Map<string, Record<string, Set<string>>>();
-  for (const [key, cfg] of entries) {
-    if (cfg.chunks === undefined) continue;
-    const { bundleName } = sharedBundleOf(key, cfg);
-    const votes = bundles.get(bundleName) ?? {};
-    (votes[String(cfg.chunks)] ??= new Set()).add(cfg.packageName);
-    bundles.set(bundleName, votes);
-  }
-
-  for (const [bundleName, votes] of bundles) {
-    if (Object.keys(votes).length < 2) continue;
-    logger.warn(
-      `Shared packages ${listed([...votes['true']!])} (chunks: true) and ` +
-        `${listed([...votes['false']!])} (chunks: false) are built in one bundle, ` +
-        `'${bundleName}', which can only take one chunks setting, so the first one listed in ` +
-        `shared wins. Set the same value on all of them.`
-    );
-  }
 }

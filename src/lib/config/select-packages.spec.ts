@@ -76,7 +76,7 @@ describe('the defaults table', () => {
       singleton: false,
       strictVersion: true,
       requiredVersion: '^1.0.0',
-      build: 'default',
+      build: 'package',
     });
   });
 

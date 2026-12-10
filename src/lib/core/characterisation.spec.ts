@@ -5,7 +5,8 @@
 // - A snapshot change cites an INTENDED_DIFFS id in its PR, or it is a bug.
 // - A row an intended diff covers is an explicit assertion named after that id (`D2: ...`), not a
 //   snapshot, so the PR that changes it edits the assertion in view. It drops the obsolete snapshot
-//   entry in the same change.
+//   entry in the same change. A diff that moves many snapshots in one way lists them in its `rows`
+//   instead (D12).
 // - Rows keep their inputs as written today; a PR that changes a config form rewrites the inputs of
 //   the rows using it, and leaves their expectations alone unless it cites a diff id.
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
@@ -25,12 +26,12 @@ import {
   INTENDED_DIFFS,
   type IntendedDiffId,
 } from './__test-helpers__/characterisation/intended-diffs.js';
-import { densifyExternals } from './output/densify-externals.js';
 import type { ConfigHelpers } from '../config/__test-helpers__/config-helpers.js';
 import { fromPackageJson } from '../config/from-package-json.js';
 import { fromTsConfig } from '../typescript/from-ts-config.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
+import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 
 const workspaces: string[] = [];
 afterEach(() => vi.restoreAllMocks());
@@ -116,9 +117,9 @@ const intended = (id: IntendedDiffId, title: string, test: () => Promise<void>) 
 // name too, so its main entry stays bare.
 const namedPackageRow = (id: string, title: string, bareImports: string[], row: () => Row) =>
   intended('D48', `${id}, ${title}`, async () => {
-    const projection = projected(await characterise(row()));
-    expect(projection.bundles['browser-shared']?.externals).toEqual(bareImports);
-    expect(projection).toMatchSnapshot();
+    const outcome = built(await characterise(row()));
+    expect(outcome.bareImports).toEqual(bareImports);
+    expect(outcome.projection).toMatchSnapshot();
   });
 
 describe('characterisation: testing rows R1-R10', () => {
@@ -241,7 +242,7 @@ describe('characterisation: testing rows R1-R10', () => {
 
   // 4.x wrote this row as a top-level `skip: ['lib/internal']`, which now throws (D46).
   intended('D46', 'R6, an exclude drops a discovered secondary that is imported', async () => {
-    const outcome = projected(
+    const outcome = built(
       await characterise({
         files: {
           ...app({ lib: '^1.0.0' }),
@@ -267,9 +268,9 @@ describe('characterisation: testing rows R1-R10', () => {
       })
     );
 
-    expect(Object.keys(outcome.shared)).toEqual(['lib', 'lib/public']);
-    expect(outcome.bundles['browser-shared']?.externals).toEqual(['lib', 'lib/public']);
-    expect(outcome.warnings).toEqual([]);
+    expect(Object.keys(outcome.projection.shared)).toEqual(['lib', 'lib/public']);
+    expect(outcome.bareImports).toEqual(['lib', 'lib/public']);
+    expect(outcome.projection.warnings).toEqual([]);
   });
 
   intended('D10', 'R7, a shared key missing from package.json throws', async () => {
@@ -287,7 +288,7 @@ describe('characterisation: testing rows R1-R10', () => {
   });
 
   intended('D8', 'R8, a browser shared bundle gets no Node built-ins', async () => {
-    const projection = projected(
+    const outcome = built(
       await characterise({
         files: {
           ...app({ a: '^1.0.0' }),
@@ -298,7 +299,7 @@ describe('characterisation: testing rows R1-R10', () => {
       })
     );
 
-    expect(projection.bundles['browser-shared']!.externals).toEqual(['a']);
+    expect(outcome.bareImports).toEqual(['a']);
   });
 
   snapshotRow('R9', 'a cycle and a self-reference in the package graph terminate', () => ({
@@ -311,41 +312,42 @@ describe('characterisation: testing rows R1-R10', () => {
     scan: mainImports('a'),
   }));
 
-  intended('D42', 'R10, a chunks warning fires for a package that is pruned later', async () => {
-    const projection = projected(
-      await characterise({
-        files: {
-          ...app({ a: '^1.0.0', unused: '^1.0.0' }),
-          ...installed('a', '1.0.0'),
-          ...installed('unused', '1.0.0'),
-        },
-        config: exposing(h =>
-          h.fromPackageJson('package.json', { ...AUTO }).patch(['unused'], { chunks: false })
-        ),
-        scan: mainImports('a'),
-      })
-    );
+  // The pruned package's chunks no longer warns; 'a' drops its own name from its bareImports.
+  intended(
+    'D12',
+    'R10, a package that sets chunks gets a bundle of its own, no warning',
+    async () => {
+      const projection = projected(
+        await characterise({
+          files: {
+            ...app({ a: '^1.0.0', unused: '^1.0.0' }),
+            ...installed('a', '1.0.0'),
+            ...installed('unused', '1.0.0'),
+          },
+          config: exposing(h =>
+            h.fromPackageJson('package.json', { ...AUTO }).patch(['unused'], { chunks: false })
+          ),
+          scan: mainImports('a'),
+        })
+      );
 
-    expect(projection).toEqual({
-      bundles: { 'browser-shared': { chunks: true, externals: ['a'], platform: 'browser' } },
-      mappings: {},
-      shared: {
-        a: {
-          bundle: 'browser-shared',
-          entry: 'node_modules/a/index.js',
-          requiredVersion: '^1.0.0',
-          singleton: true,
-          strictVersion: true,
-          version: '1.0.0',
+      expect(projection).toEqual({
+        bundles: { 'browser-a': { chunks: true, externals: [], platform: 'browser' } },
+        mappings: {},
+        shared: {
+          a: {
+            bundle: 'browser-a',
+            entry: 'node_modules/a/index.js',
+            requiredVersion: '^1.0.0',
+            singleton: true,
+            strictVersion: true,
+            version: '1.0.0',
+          },
         },
-      },
-      warnings: [
-        "Shared packages 'unused' set chunks: false, but in the shared bundle they are built " +
-          'with the global chunks: true. Remove chunks, or give the package a bundle of its ' +
-          "own with build: 'separate', 'package' or 'pool'.",
-      ],
-    });
-  });
+        warnings: [],
+      });
+    }
+  );
 });
 
 describe('characterisation: secondaries', () => {
@@ -518,8 +520,7 @@ describe('characterisation: config forms', () => {
     expect(projection.shared['rxjs']).toMatchObject({ singleton: true, strictVersion: true });
   });
 
-  // sharing/07 makes `build: 'package'` the default for every form.
-  intended('D12', 'a cfg passed to fromPackageJson has no build', async () => {
+  intended('D12', 'a cfg passed to fromPackageJson without build builds per package', async () => {
     const projection = projected(
       await characterise({
         files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
@@ -528,7 +529,49 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(projection.shared['rxjs']).toMatchObject({ bundle: 'browser-shared' });
+    expect(projection.shared['rxjs']).toMatchObject({ bundle: 'browser-rxjs' });
+  });
+
+  intended('D66', "build: 'separate' throws, naming the guide", async () => {
+    const outcome = await characterise({
+      files: { ...app({ rxjs: '^7.0.0' }), ...installed('rxjs', '7.8.1') },
+      config: exposing(h =>
+        h
+          .fromPackageJson('package.json', AUTO)
+          .patch(['rxjs'], { build: 'separate' } as unknown as DependencyConfig)
+      ),
+      scan: mainImports('rxjs'),
+    });
+
+    expect(outcome).toMatchObject({
+      throws:
+        "Shared package 'rxjs' sets build: 'separate'; a shared package takes 'package' (the " +
+        "default) or 'pool'. See https://native-federation.com/docs/v5/migration#build.",
+    });
+
+    const mapping = await characterise({
+      files: { ...app({}), 'libs/ui/index.ts': 'export {};' },
+      config: exposing(
+        () => undefined,
+        () => ({
+          sharedMappings: {
+            packages: {
+              '@org/ui': {
+                build: 'separate' as 'package',
+                entries: { '@org/ui': 'libs/ui/index.ts' },
+              },
+            },
+          },
+        })
+      ),
+    });
+
+    expect(mapping).toMatchObject({
+      throws:
+        "Shared mapping package '@org/ui' sets build: 'separate'; each mapping package is built " +
+        "in a bundle of its own (build: 'package', the default). See " +
+        'https://native-federation.com/docs/v5/migration#build.',
+    });
   });
 
   intended('D26', 'a hand-written key without requiredVersion publishes ~installed', async () => {
@@ -1111,7 +1154,6 @@ describe('characterisation: config forms', () => {
       h => ({
         sharedMappings: h
           .fromTsConfig('tsconfig.json')
-          .patch(['@org/utils'], { build: 'separate' })
           .package('@org/data'),
       })
     ),
@@ -1142,7 +1184,7 @@ describe('characterisation: config forms', () => {
 
   // 4.x published only 'w': a wildcard export was listed only with resolveGlob.
   intended('D21', 'C3, a reached entry point under a wildcard export is published', async () => {
-    const projection = projected(
+    const outcome = built(
       await characterise({
         files: {
           ...app({ w: '^1.0.0' }),
@@ -1158,9 +1200,9 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(Object.keys(projection.shared)).toEqual(['w', 'w/a']);
-    expect(projection.shared['w/a']).toMatchObject({ entry: 'node_modules/w/dist/a.js' });
-    expect(projection.bundles['browser-shared']?.externals).toEqual(['w', 'w/a']);
+    expect(Object.keys(outcome.projection.shared)).toEqual(['w', 'w/a']);
+    expect(outcome.projection.shared['w/a']).toMatchObject({ entry: 'node_modules/w/dist/a.js' });
+    expect(outcome.bareImports).toEqual(['w', 'w/a']);
   });
 
   // 4.x crawled the folders: 'legacy/internal/deep' and 'legacy/sub' were published too.
@@ -1350,25 +1392,27 @@ describe('characterisation: config forms', () => {
     }
   );
 
-  // Which package's chunks setting a pool takes depends on the order of the shared keys.
-  snapshotRow(
-    'C11',
-    'two packages of one pool disagreeing on chunks: the first listed wins',
-    () => ({
-      files: {
-        ...app({ a: '^1.0.0', b: '^1.0.0' }),
-        ...installed('a', '1.0.0'),
-        ...installed('b', '1.0.0'),
-      },
-      config: exposing(h =>
-        h
-          .fromPackageJson('package.json', AUTO)
-          .patch(['b'], { build: 'pool', pool: 'p', chunks: false })
-          .patch(['a'], { build: 'pool', pool: 'p', chunks: true })
-      ),
-      scan: mainImports('a', 'b'),
-    })
-  );
+  intended('D67', 'pool members that disagree on chunks throw', async () => {
+    await expect(
+      characterise({
+        files: {
+          ...app({ a: '^1.0.0', b: '^1.0.0' }),
+          ...installed('a', '1.0.0'),
+          ...installed('b', '1.0.0'),
+        },
+        config: exposing(h =>
+          h
+            .fromPackageJson('package.json', AUTO)
+            .patch(['b'], { build: 'pool', pool: 'p', chunks: false })
+            .patch(['a'], { build: 'pool', pool: 'p', chunks: true })
+        ),
+        scan: mainImports('a', 'b'),
+      })
+    ).rejects.toThrow(
+      "Packages 'a', 'b' are built in one bundle, 'browser-pool-p', but set different chunks; " +
+        'set the same value on all of them.'
+    );
+  });
 
   intended('D27', 'one call with several files: the first declaring file wins', async () => {
     const projection = projected(
@@ -1509,11 +1553,11 @@ describe('characterisation: config forms', () => {
     });
     if ('throws' in outcome) throw new Error(outcome.throws);
 
-    const dense = densifyExternals(outcome.records, name => outcome.packageOf.get(name)!);
+    const { records } = outcome;
     expect(
-      dense.map(record => [record.packageName, record.singleton, record.strictVersion])
+      records.map(record => [record.packageName, record.singleton, record.strictVersion])
     ).toEqual([['p', true, true]]);
-    expect(Object.keys(dense[0]!.entries)).toEqual(['p', 'p/sub']);
+    expect(Object.keys(records[0]!.entries)).toEqual(['p', 'p/sub']);
     expect(outcome.projection.warnings).toEqual([]);
   });
 
@@ -1569,8 +1613,9 @@ describe('characterisation: config forms', () => {
     });
     if ('throws' in outcome) throw new Error(outcome.throws);
 
-    const dense = densifyExternals(outcome.records, name => outcome.packageOf.get(name)!);
-    expect(dense.map(record => [record.packageName, record.version, record.singleton])).toEqual([
+    expect(
+      outcome.records.map(record => [record.packageName, record.version, record.singleton])
+    ).toEqual([
       ['config/env', '1.0.0', true],
       ['config/flags', '2.0.0', false],
     ]);
@@ -2608,7 +2653,9 @@ describe('characterisation: mapping overlap', () => {
     );
 
     expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/sdk'] });
-    expect(built(outcome).records.map(r => r.packageName)).not.toContain('@org/sdk/internal');
+    expect(built(outcome).records.flatMap(r => Object.keys(r.entries))).not.toContain(
+      '@org/sdk/internal'
+    );
     expect(built(outcome).bareImports).toContain('@org/sdk');
   });
 
@@ -2641,7 +2688,11 @@ describe('characterisation: mapping overlap', () => {
   intended('D50', 'a mapped subpath of a shared package names an exclude', async () => {
     const outcome = await characterise(subpathKey(h => h.fromPackageJson('package.json', AUTO)));
 
-    expect(built(outcome).records.map(r => r.packageName).sort()).toEqual(['@org/x', 'b']);
+    expect(
+      built(outcome)
+        .records.flatMap(r => Object.keys(r.entries))
+        .sort()
+    ).toEqual(['@org/x', 'b']);
     expect(published(outcome).mappings).toEqual(['@org/x/y']);
     expect(projected(outcome).warnings).toEqual([
       taken('@org/x/y', "secondaries: { exclude: ['y'] } on '@org/x'"),
@@ -2657,7 +2708,11 @@ describe('characterisation: mapping overlap', () => {
       )
     );
 
-    expect(built(outcome).records.map(r => r.packageName).sort()).toEqual(['@org/x', 'b']);
+    expect(
+      built(outcome)
+        .records.flatMap(r => Object.keys(r.entries))
+        .sort()
+    ).toEqual(['@org/x', 'b']);
     expect(published(outcome).mappings).toEqual(['@org/x/y']);
     expect(projected(outcome).warnings).toEqual([]);
   });

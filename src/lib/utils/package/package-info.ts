@@ -41,23 +41,18 @@ export function getPackageInfo(
   return null;
 }
 
-// One read per package.json: a secondary gets its root's version (see
+// Per package, from its package.json (see
 // docs/architecture/package-resolution.md#reading-the-package); '' on a custom entry.
 export function installedVersions(
   shared: Record<string, { packageJson?: string }>,
   repo: PackageJsonRepository = sharedPackageJsonRepository
 ): Record<string, string> {
-  const byFile = new Map<string, string>();
-  const result: Record<string, string> = {};
-
-  for (const [packageName, { packageJson }] of Object.entries(shared)) {
-    if (packageJson && !byFile.has(packageJson)) {
-      byFile.set(packageJson, (repo.readJson(packageJson)['version'] as string | undefined) ?? '');
-    }
-    result[packageName] = packageJson ? byFile.get(packageJson)! : '';
-  }
-
-  return result;
+  return Object.fromEntries(
+    Object.entries(shared).map(([name, { packageJson }]) => [
+      name,
+      packageJson ? ((repo.readJson(packageJson)['version'] as string | undefined) ?? '') : '',
+    ])
+  );
 }
 
 export function findDepPackageJson(

@@ -4,7 +4,6 @@ import type {
   ArtifactInfo,
   ExposesInfo,
   IntegrityMap,
-  SharedInfo,
 } from '../../domain/core/federation-info.contract.js';
 import type { IoPort } from '../../domain/utils/io-port.contract.js';
 import type { FederationCache } from '../../domain/core/federation-cache.contract.js';
@@ -25,10 +24,14 @@ import type {
 import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
 import { SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
 import { renameByContentCore } from './rename-by-content.js';
-import { adapterEntryPoints, getBuildAdapter } from './build-adapter.js';
+import {
+  adapterEntryPoints,
+  getBuildAdapter,
+  packageFiles,
+  type KeyedEntryPoint,
+} from './build-adapter.js';
 import { planMappingBundles } from './mapping-bundle-plan.js';
 import { mappingImportResolverFor } from '../../config/mapping-imports.js';
-import { mappingRecord, type MappingRecord } from './mapping-record.js';
 import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
 
 // Shared mappings and exposed modules build separately so the bundler cannot factor one chunk out
@@ -36,9 +39,6 @@ import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js'
 // mapping from another remote, with a copy of its own.
 // The exposed build's name is hard-coded in the orchestrator, which registers it for every remote.
 const EXPOSED_BUNDLE = 'mapping-or-exposed';
-
-// `key` names the entry in core's messages and records; adapters never see it.
-type KeyedEntryPoint = EntryPoint & { key: string };
 
 export async function bundleExposedAndMappings(
   config: NormalizedFederationConfig,
@@ -73,24 +73,30 @@ export async function bundleExposedAndMappingsCore(
   // Exposed modules first, so a collision suffixes the mapping.
   const outNames = flatOutNames([
     ...Object.keys(config.exposes).map(key => path.posix.basename(key)),
-    ...plans.flatMap(plan => plan.entries.map(e => e.specifier.replace(/[^A-Za-z0-9]/g, '_'))),
+    ...plans.flatMap(plan =>
+      Object.values(plan.packages).flatMap(pkg =>
+        Object.keys(pkg.entryPoints).map(specifier => specifier.replace(/[^A-Za-z0-9]/g, '_'))
+      )
+    ),
   ]).values();
-  const exposes: Array<KeyedEntryPoint & { element?: string }> = Object.entries(config.exposes).map(
-    ([key, expose]) => {
-      // Absolute because adapters resolve a relative entry against cwd, not workspaceRoot.
-      const fileName = path.resolve(fedOptions.workspaceRoot, expose.file);
-      return { fileName, outName: outNames.next().value!, key, element: expose.element };
-    }
-  );
+  const exposes: Array<EntryPoint & { key: string; element?: string }> = Object.entries(
+    config.exposes
+  ).map(([key, expose]) => {
+    // Absolute because adapters resolve a relative entry against cwd, not workspaceRoot.
+    const fileName = path.resolve(fedOptions.workspaceRoot, expose.file);
+    return { fileName, outName: outNames.next().value!, key, element: expose.element };
+  });
   const mappingPlans = plans.map(plan => ({
     bundleName: plan.bundleName,
     chunks: plan.chunks,
-    entryPoints: plan.entries.map(entry => ({
-      fileName: entry.entryPoint,
-      outName: outNames.next().value!,
-      key: entry.specifier,
-      record: mappingRecord(entry.package),
-    })),
+    entryPoints: Object.entries(plan.packages).flatMap(([name, pkg]) =>
+      Object.entries(pkg.entryPoints).map(([key, fileName]): KeyedEntryPoint => ({
+        fileName,
+        outName: outNames.next().value!,
+        name,
+        key,
+      }))
+    ),
   }));
 
   // A rebuild calls build without setup, so a context keeps the resolver it was set up with; each
@@ -153,25 +159,13 @@ export async function bundleExposedAndMappingsCore(
     return entries;
   };
 
-  const sharedResult: Array<SharedInfo> = [];
-
-  // Pick shared-mappings
   for (const plan of mappingPlans) {
     logger.info(`Bundling shared mappings with bundle type '${plan.bundleName}'`);
     const start = process.hrtime();
     const results = await runBuild(plan.bundleName, plan.entryPoints, plan.chunks, 'mapping');
     const entryFiles = collectBundleOutputs(results);
-
-    for (const item of plan.entryPoints) {
-      const mapping = toSharedMappingInfo(
-        item.fileName,
-        item.key,
-        entryFiles.get(item.outName)!,
-        item.record,
-        fedOptions
-      );
-      sharedResult.push(mapping);
-    }
+    const built = plan.entryPoints.map(ep => ({ ...ep, outName: entryFiles.get(ep.outName)! }));
+    cache.mappingEntryFiles = { ...cache.mappingEntryFiles, ...packageFiles(built) };
 
     logger.measure(start, `Bundling '${plan.bundleName}' shared mappings`);
   }
@@ -206,7 +200,6 @@ export async function bundleExposedAndMappingsCore(
     : undefined;
 
   return {
-    mappings: sharedResult,
     exposes: exposedResult,
     integrity,
     outputFiles: toOutputFiles(outputPaths, 'browser'),
@@ -297,23 +290,4 @@ function renamedPath(file: string, renamed: Map<string, string>): string {
   const target = renamed.get(source);
   if (!target) return file;
   return path.join(path.dirname(file), isSourceMap ? `${target}.map` : target);
-}
-
-function toSharedMappingInfo(
-  mappedPath: string,
-  mappedImport: string,
-  outFileName: string,
-  record: MappingRecord,
-  fedOptions: NormalizedFederationOptions
-): SharedInfo {
-  return {
-    packageName: mappedImport,
-    outFileName,
-    ...record,
-    dev: !fedOptions.dev
-      ? undefined
-      : {
-          entryPoint: normalize(path.normalize(mappedPath)),
-        },
-  };
 }

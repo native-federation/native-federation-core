@@ -25,7 +25,7 @@ describe('mappingPackagesOf', () => {
   it('passes a valid object on as written', () => {
     const packages = {
       '@org/ui': { singleton: false, ...ENTRIES, secondaries: { exclude: ['@org/ui/x'] } },
-      '@app/*': { build: 'separate' as const, entries: { '@app/*': 'apps/*' } },
+      '@app/*': { build: 'package' as const, entries: { '@app/*': 'apps/*' } },
     };
 
     expect(mappingPackagesOf({ packages })).toBe(packages);
@@ -87,8 +87,7 @@ describe('mappingPackagesOf', () => {
       ['packageJson', "its version comes from its library's package.json, or from version"],
       [
         'pool',
-        "mappings without build share one bundle already; .package('<library>', " +
-          "{ build: 'package' }) gives a group a bundle of its own",
+        "each mapping package is a bundle of its own; .package('<library>') groups entries into one",
       ],
     ])('%s', (field, why) => {
       expect(one({ ...ENTRIES, [field]: 'x' })).toThrow(
@@ -102,12 +101,16 @@ describe('mappingPackagesOf', () => {
       );
     });
 
-    it.each([['default'], ['pool'], ['combined']])("build: '%s'", build => {
+    it.each([['separate'], ['default'], ['pool'], ['combined']])("build: '%s'", build => {
       expect(one({ ...ENTRIES, build })).toThrow(
-        `Shared mapping package '@org/ui' sets build: '${build}'; a mapping takes 'separate' or ` +
-          "'package'. To build several in a bundle of their own, group them with " +
-          ".package('<library>', { build: 'package' })."
+        `Shared mapping package '@org/ui' sets build: '${build}'; each mapping package is built ` +
+          "in a bundle of its own (build: 'package', the default). See " +
+          'https://native-federation.com/docs/v5/migration#build.'
       );
+    });
+
+    it("accepts build: 'package'", () => {
+      expect(one({ ...ENTRIES, build: 'package' })).not.toThrow();
     });
   });
 

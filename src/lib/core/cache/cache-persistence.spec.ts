@@ -18,9 +18,8 @@ import { createPackageJsonRepository } from '../../utils/io/package-json-reposit
 import { resolveSharedConfig } from '../../config/resolve-shared.js';
 import { helpersFor } from '../../config/__test-helpers__/config-helpers.js';
 import { logger } from '../../utils/logger.js';
-import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
+import type { NormalizedSharedPackage } from '../../domain/config/dependency-config.contract.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
-import { sharedEntries } from '../../config/shared-entries.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import {
   groupMappingPackages,
@@ -29,11 +28,13 @@ import {
 } from '../../config/select-mappings.js';
 import { versionMappingPackages } from '../../config/mapping-version.js';
 
-const ext = (version?: string) => ({ version }) as SharedEntry;
+// A package with no entry point listed; rows that key the list set it.
+const ext = (version?: string, over: Partial<NormalizedSharedPackage> = {}) =>
+  ({ version, entryPoints: {}, ...over }) as NormalizedSharedPackage;
 
 const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   checksum: 'abc',
-  shared: [],
+  entries: {},
   files: [],
   builtBareImports: [],
   keptBareImports: [],
@@ -134,66 +135,110 @@ describe('getChecksumCore', () => {
     ).not.toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {}));
   });
 
-  // These seven reach remoteEntry.json via buildResult, and a cache hit replays the recorded
-  // shared records verbatim — so each has to invalidate or the runtime gets stale negotiation
-  // metadata.
-  describe.each([
-    ['version', { version: '18.0.0' }, { version: '17.0.0' }],
+  // Records are made from the config at assembly, so a field only remoteEntry.json reads cannot
+  // make a cached bundle stale (S07-6).
+  it.each([
     ['requiredVersion', { requiredVersion: '^2.0.0' }, { requiredVersion: '>=2.0.0' }],
     ['singleton', { singleton: true }, { singleton: false }],
     ['strictVersion', { strictVersion: true }, { strictVersion: false }],
     ['shareScope', { shareScope: 'a' }, { shareScope: 'b' }],
     ['pool', { pool: 'critical' }, { pool: 'lazy' }],
     ['preload', { preload: true as const }, {}],
-  ])('shared-info field %s', (_field, left, right) => {
-    it('changes the checksum when it changes', () => {
-      const at = (over: Partial<SharedEntry>) =>
-        getChecksumCore(io, '/ws', { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
+  ])('leaves the checksum alone when %s changes', (_field, left, right) => {
+    const at = (over: Partial<NormalizedSharedPackage>) =>
+      getChecksumCore(io, '/ws', { react: ext('18', over) }, DEFAULT_CHUNK_NAMES, '0');
 
-      expect(at(left)).not.toBe(at(right));
-    });
-
-    it('is stable when it does not', () => {
-      const at = (over: Partial<SharedEntry>) =>
-        getChecksumCore(io, '/ws', { react: { ...ext('18'), ...over } }, DEFAULT_CHUNK_NAMES, '0');
-
-      expect(at(left)).toBe(at(left));
-    });
+    expect(at(left)).toBe(at(right));
   });
 
-  // `singleton: false` and an absent `singleton` mean different things downstream, so they must
-  // not collide the way a plain falsy check would make them.
-  it('distinguishes an explicitly false shared-info field from an absent one', () => {
-    expect(
+  // Its file is keyed by path and esm only, and it has no install, so its version is what moves.
+  it("misses when a custom entry's version is bumped", () => {
+    const custom = (version: string) => ({
+      env: ext(version, { packageInfo: { entryPoint: '/ws/vendor/env.js', version, esm: true } }),
+    });
+    const at = (version: string) =>
       getChecksumCore(
         io,
         '/ws',
-        { react: { ...ext('18'), singleton: false } },
+        custom(version),
         DEFAULT_CHUNK_NAMES,
-        '0'
-      )
-    ).not.toBe(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0'));
+        '0',
+        '',
+        {},
+        { env: '' },
+        {
+          env: '',
+        }
+      );
+
+    expect(at('1.0.0')).not.toBe(at('1.0.1'));
   });
 
-  // The installed version names the bytes; the record's version is a shared-info field.
+  // A newly published secondary must not hit a bundle that lacks its file.
+  it('misses when an entry point of a package is added or removed', () => {
+    const at = (...keys: string[]) =>
+      getChecksumCore(
+        io,
+        '/ws',
+        { react: ext('18', { entryPoints: Object.fromEntries(keys.map(k => [k, {}])) }) },
+        DEFAULT_CHUNK_NAMES,
+        '0'
+      );
+
+    expect(at('react', 'react/jsx-runtime')).not.toBe(at('react'));
+    expect(at('react/jsx-runtime', 'react')).toBe(at('react', 'react/jsx-runtime'));
+  });
+
+  it('misses when a member is added to a pool', () => {
+    const at = (packages: Record<string, NormalizedSharedPackage>) =>
+      getChecksumCore(io, '/ws', packages, DEFAULT_CHUNK_NAMES, '0');
+
+    expect(at({ react: ext('18'), rxjs: ext('7') })).not.toBe(at({ react: ext('18') }));
+  });
+
+  // Unencoded, `react~18.0.0` with no install read like `react` installed at 18.0.0.
+  it('does not let a name forge a segment', () => {
+    const forged = getChecksumCore(io, '/ws', { 'react~18.0.0': ext() }, DEFAULT_CHUNK_NAMES, '0');
+    const real = getChecksumCore(
+      io,
+      '/ws',
+      { react: ext() },
+      DEFAULT_CHUNK_NAMES,
+      '0',
+      '',
+      {},
+      {},
+      { react: '18.0.0' }
+    );
+
+    expect(forged).not.toBe(real);
+  });
+
+  // One tuple per package: name, entry points, installed version, version, custom file,
+  // package.json and signal.
   it('matches a hand-computed sha256', () => {
     const expected = crypto
       .createHash('sha256')
       .update(
-        'deps:react~18.0.0!["18.0.0",null,null,null,null,null,null]:dev=0:builder=2.0.0:' +
-          'features=integrityHashes=1'
+        'deps:["react",["react"],"18.0.0","18.0.0",null,"node_modules/react/package.json",""]' +
+          ':dev=0:builder=2.0.0:features=integrityHashes=1'
       )
       .digest('hex');
     expect(
       getChecksumCore(
         io,
         '/ws',
-        { react: ext('18.0.0') },
+        {
+          react: ext('18.0.0', {
+            entryPoints: { react: {} },
+            packageJson: '/ws/node_modules/react/package.json',
+          }),
+        },
         DEFAULT_CHUNK_NAMES,
         '0',
         '2.0.0',
         { integrityHashes: true },
-        {},
+        { react: '' },
         { react: '18.0.0' }
       )
     ).toBe(expected);
@@ -262,18 +307,18 @@ describe('getChecksumCore', () => {
     ).not.toBe(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0'));
   });
 
-  // packageInfoState is unchanged: a custom entry reaches it as the packageInfo normalize builds.
+  // A custom entry reaches the key as the packageInfo normalize builds.
   it('changes with the esm flag of a custom entry', () => {
     const custom = (esm: boolean) => {
       const memory = createMemoryIo().setFile('/ws/package.json', '{}');
       const custom = { 'my-lib': { entryPoint: 'vendor/my-lib.js', version: '1.0.0', esm } };
       const shared = resolveSharedConfig(
         { io: memory, repo: createPackageJsonRepository(memory) },
-        { shared: { custom }, chunks: true },
+        { shared: { custom } },
         '/ws',
         []
       );
-      return sharedEntries(shared);
+      return shared;
     };
 
     expect(getChecksumCore(io, '/ws', custom(true), DEFAULT_CHUNK_NAMES, '0')).not.toBe(
@@ -448,24 +493,18 @@ describe('getChecksumCore parity with bundleShared', () => {
       .setFile('/ws/node_modules/foo/index.js', 'export {};');
     const adapterKey = { adapter: 'fake', options: { target: 'es2022' } };
     const adapter = { ...createFakeBuildAdapter({ io: mem }), sharedCacheKey: adapterKey };
-    const shared = sharedEntries(
-      clustered({
-        foo: {
-          singleton: true,
-          strictVersion: true,
-          requiredVersion: '^2.0.0',
-          version: '2.0.0',
-          platform: 'browser',
-          build: 'default',
-          pool: 'core',
-          packageJson: '/ws/node_modules/foo/package.json',
-        },
-      })
-    );
+    const shared = clustered({
+      foo: {
+        version: '2.0.0',
+        platform: 'browser',
+        build: 'package',
+        packageJson: '/ws/node_modules/foo/package.json',
+      },
+    });
     const config: NormalizedFederationConfig = {
       name: 'app',
       exposes: {},
-      shared: clustered(shared),
+      shared,
       sharedMappings: {},
       chunks: true,
       externals: ['host-sdk'],
@@ -479,21 +518,25 @@ describe('getChecksumCore parity with bundleShared', () => {
 
     await bundleSharedCore(
       { io: mem, repo: createPackageJsonRepository(mem), adapter },
-      shared,
+      {
+        platform: 'browser',
+        bundleName: 'browser-pool-vendor',
+        chunks: true,
+        packages: shared,
+        bareImports,
+      },
       config,
       {
         workspaceRoot: '/ws',
         outputPath: 'dist',
         federationConfig: 'federation.config.js',
         dev: false,
-        federationCache: { shared: [], cachePath: '/cache' },
+        federationCache: { cachePath: '/cache' },
         entryPoints: [],
-      },
-      bareImports,
-      { platform: 'browser', bundleName: 'browser-shared', chunks: true }
+      }
     );
 
-    const stored = JSON.parse(mem.readText('/cache/browser-shared.meta.json')).checksum;
+    const stored = JSON.parse(mem.readText('/cache/browser-pool-vendor.meta.json')).checksum;
     expect(
       getChecksumCore(
         mem,
@@ -503,7 +546,7 @@ describe('getChecksumCore parity with bundleShared', () => {
         '0',
         '9.9.9',
         config.features,
-        {},
+        { foo: '' },
         { foo: '2.3.4' },
         adapterKey,
         ['host-sdk'],
@@ -564,12 +607,7 @@ describe('a workspace at two roots', () => {
       .override({ bar: { packageJson: `${barAt}/package.json`, requiredVersion: '^1.0.0' } })
       .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } })
       .get({ workspaceRoot: root });
-    const shared = resolveSharedConfig(
-      { io: mem, repo },
-      { shared: declared, chunks: true },
-      root,
-      []
-    );
+    const shared = resolveSharedConfig({ io: mem, repo }, { shared: declared }, root, []);
     expect(Object.keys(shared).sort()).toEqual(['bar', 'foo', 'legacy']);
 
     const config: NormalizedFederationConfig = {
@@ -588,23 +626,27 @@ describe('a workspace at two roots', () => {
     const cachePath = path.join(root, 'cache');
     const result = await bundleSharedCore(
       { io: mem, repo, adapter: createFakeBuildAdapter({ io: mem }) },
-      sharedEntries(shared),
+      {
+        platform: 'browser',
+        bundleName: 'browser-pool-vendor',
+        chunks: true,
+        packages: shared,
+        bareImports: Object.values(shared).flatMap(pkg => Object.keys(pkg.entryPoints)),
+      },
       config,
       {
         workspaceRoot: root,
         outputPath: 'dist',
         federationConfig: 'federation.config.js',
         dev,
-        federationCache: { shared: [], cachePath },
+        federationCache: { cachePath },
         entryPoints: [],
-      },
-      Object.keys(sharedEntries(shared)),
-      { platform: 'browser', bundleName: 'browser-shared', chunks: true }
+      }
     );
     const checksum = JSON.parse(
-      mem.readText(path.join(cachePath, `browser-shared${dev ? '-dev' : ''}.meta.json`))
+      mem.readText(path.join(cachePath, `browser-pool-vendor${dev ? '-dev' : ''}.meta.json`))
     ).checksum;
-    return { checksum, files: result.shared.map(info => info.outFileName) };
+    return { checksum, files: result.entries };
   }
 
   it.each([false, true])('gets one checksum and one set of output names (dev: %s)', async dev => {
@@ -622,11 +664,11 @@ describe('a workspace at two roots', () => {
 
 describe('cacheEntryCore', () => {
   it('keeps the metadata in the cache root and the artifacts in a folder per bundle', () => {
-    expect(cacheEntryCore(createMemoryIo(), '/cache', 'browser-shared').dir).toBe(
-      path.join('/cache', 'browser-shared')
+    expect(cacheEntryCore(createMemoryIo(), '/cache', 'browser-pool-vendor').dir).toBe(
+      path.join('/cache', 'browser-pool-vendor')
     );
-    expect(cacheEntryCore(createMemoryIo(), '/cache', 'browser-shared', true).dir).toBe(
-      path.join('/cache', 'browser-shared-dev')
+    expect(cacheEntryCore(createMemoryIo(), '/cache', 'browser-pool-vendor', true).dir).toBe(
+      path.join('/cache', 'browser-pool-vendor-dev')
     );
   });
 
@@ -650,8 +692,8 @@ describe('cacheEntryCore', () => {
   // documented limit behind "name must be unique per workspace", not a guard.
   it('lets two builds sharing one cache folder cold-miss each other', () => {
     const io = createMemoryIo();
-    const host = cacheEntryCore(io, '/cache/app', 'browser-shared');
-    const remote = cacheEntryCore(io, '/cache/app', 'browser-shared');
+    const host = cacheEntryCore(io, '/cache/app', 'browser-pool-vendor');
+    const remote = cacheEntryCore(io, '/cache/app', 'browser-pool-vendor');
 
     host.persist(meta({ checksum: 'host' }));
     remote.persist(meta({ checksum: 'remote' }));
@@ -743,7 +785,7 @@ describe('prepareCacheCore', () => {
     expect(files.sort()).toEqual(
       ['/cache/.nf-cache.json', '/cache/foo.ABC.js'].map(f => path.resolve(f).replace(/\\/g, '/'))
     );
-    expect(stamp(io)).toEqual({ layout: 4, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 5, version: '4.8.0' });
   });
 
   // A misdirected cachePath ('.' with project 'src') must not delete the folder it lands on.
@@ -754,7 +796,7 @@ describe('prepareCacheCore', () => {
 
     expect(io.isFile('/cache/main.ts')).toBe(true);
     expect(io.isFile('/cache/app/app.ts')).toBe(true);
-    expect(stamp(io)).toEqual({ layout: 4, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 5, version: '4.8.0' });
   });
 
   it('keeps the cache when only the patch version changed', () => {
@@ -779,10 +821,11 @@ describe('prepareCacheCore', () => {
     expect(stamp(io).version).toBe('4.9.0');
   });
 
-  // Layout 2 metadata carries per-bundle chunk lists and record bundle names, which no build reads.
-  it('purges the cache when the layout changed under the same minor', () => {
+  // Layout 2 metadata carries per-bundle chunk lists and record bundle names, which no build reads;
+  // layout 4 metadata holds shared records instead of entry files.
+  it.each([2, 4])('purges the cache when the layout changed under the same minor (%s)', layout => {
     const io = createMemoryIo()
-      .setFile('/cache/.nf-cache.json', JSON.stringify({ layout: 2, version: '4.8.0' }))
+      .setFile('/cache/.nf-cache.json', JSON.stringify({ layout, version: '4.8.0' }))
       .setFile('/cache/x/a.js', 'A');
 
     prepareCacheCore(io, '/cache', '4.8.0');

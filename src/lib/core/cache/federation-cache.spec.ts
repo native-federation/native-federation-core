@@ -7,7 +7,7 @@ import {
   recordArtifactFiles,
   withStagedShared,
 } from './federation-cache.js';
-import type { OutputFile, SharedInfo } from '../../domain/core/federation-info.contract.js';
+import type { OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { FederationCache } from '../../domain/core/federation-cache.contract.js';
 
 const browser = (...fileNames: string[]): OutputFile[] =>
@@ -17,14 +17,14 @@ describe('addSharedToCache', () => {
   it('keeps the written files of each bundle under its name', () => {
     const cache = createFederationCache('/cache');
 
-    addSharedToCache(cache, 'browser-shared', { shared: [], outputFiles: browser('a.js') });
+    addSharedToCache(cache, 'browser-pool-vendor', { entries: {}, outputFiles: browser('a.js') });
     addSharedToCache(cache, 'node-lib', {
-      shared: [],
+      entries: {},
       outputFiles: [{ fileName: 'n.js', platform: 'node' }],
     });
 
     expect(cache.sharedFiles).toEqual({
-      'browser-shared': browser('a.js'),
+      'browser-pool-vendor': browser('a.js'),
       'node-lib': [{ fileName: 'n.js', platform: 'node' }],
     });
   });
@@ -34,22 +34,22 @@ describe('addSharedToCache', () => {
   it('replaces the files of a bundle that runs again', () => {
     const cache = createFederationCache('/cache');
 
-    addSharedToCache(cache, 'browser-shared', { shared: [], outputFiles: browser('a.js') });
-    addSharedToCache(cache, 'browser-shared', { shared: [], outputFiles: browser('b.js') });
+    addSharedToCache(cache, 'browser-pool-vendor', { entries: {}, outputFiles: browser('a.js') });
+    addSharedToCache(cache, 'browser-pool-vendor', { entries: {}, outputFiles: browser('b.js') });
 
-    expect(cache.sharedFiles).toEqual({ 'browser-shared': browser('b.js') });
+    expect(cache.sharedFiles).toEqual({ 'browser-pool-vendor': browser('b.js') });
   });
 
   it('merges integrity across bundles', () => {
     const cache = createFederationCache('/cache');
 
     addSharedToCache(cache, 'x', {
-      shared: [],
+      entries: {},
       integrity: { 'a.js': 'h1' },
       outputFiles: [],
     });
     addSharedToCache(cache, 'y', {
-      shared: [],
+      entries: {},
       integrity: { 'b.js': 'h2' },
       outputFiles: [],
     });
@@ -71,7 +71,7 @@ describe('collectOutputFiles', () => {
       'browser-b': browser('b.js', 'chunk-SAME.js'),
       'node-c': [{ fileName: 'chunk-SAME.js', platform: 'node' }],
     };
-    recordArtifactFiles(cache, { mappings: [], exposes: [], outputFiles: browser('Comp.js') });
+    recordArtifactFiles(cache, { exposes: [], outputFiles: browser('Comp.js') });
 
     expect(collectOutputFiles(cache)).toEqual([
       { fileName: 'a.js', platform: 'node' },
@@ -86,7 +86,7 @@ describe('collectOutputFiles', () => {
   it('reflects shared files replaced after the artifact files were recorded', () => {
     const cache = createFederationCache('/cache');
     cache.sharedFiles = { shared: browser('a.old.js') };
-    recordArtifactFiles(cache, { mappings: [], exposes: [], outputFiles: browser('Comp.js') });
+    recordArtifactFiles(cache, { exposes: [], outputFiles: browser('Comp.js') });
 
     cache.sharedFiles = { shared: browser('a.new.js') };
 
@@ -96,7 +96,7 @@ describe('collectOutputFiles', () => {
   it('accepts artifact info from before outputFiles existed', () => {
     const cache = createFederationCache('/cache');
     cache.sharedFiles = { shared: browser('a.js') };
-    recordArtifactFiles(cache, { mappings: [], exposes: [] });
+    recordArtifactFiles(cache, { exposes: [] });
 
     expect(collectOutputFiles(cache)).toEqual(browser('a.js'));
   });
@@ -123,81 +123,91 @@ describe('collectInputs', () => {
 // A run that throws halfway (an abort in watch mode) must not leave the cache holding only the
 // bundles that finished: remoteEntry.json would lose the others until a full rebuild.
 describe('withStagedShared', () => {
-  const record = (packageName: string) =>
-    ({ packageName, outFileName: `${packageName}.js` }) as SharedInfo;
+  const entries = (name: string) => ({ [name]: { [name]: `${name}.js` } });
   const seeded = () => {
     const cache = createFederationCache('/cache');
-    addSharedToCache(cache, 'browser-shared', {
-      shared: [record('old')],
+    addSharedToCache(cache, 'browser-pool-vendor', {
+      entries: entries('old'),
       outputFiles: browser('old.js'),
     });
     return cache;
   };
 
-  it('replaces the shared records once the run completes', async () => {
+  it('replaces the shared entry files once the run completes', async () => {
     const cache = seeded();
 
     await withStagedShared(cache, async staged => {
-      addSharedToCache(staged, 'browser-shared', {
-        shared: [record('new')],
+      addSharedToCache(staged, 'browser-pool-vendor', {
+        entries: entries('new'),
         outputFiles: browser('new.js'),
       });
     });
 
-    expect(cache.shared).toEqual([record('new')]);
-    expect(cache.sharedFiles).toEqual({ 'browser-shared': browser('new.js') });
+    expect(cache.sharedEntryFiles).toEqual(entries('new'));
+    expect(cache.sharedFiles).toEqual({ 'browser-pool-vendor': browser('new.js') });
     expect(cache.sharedRunIncomplete).toBe(false);
   });
 
-  it('keeps the last complete shared records and marks the run incomplete when it throws', async () => {
+  it('keeps the last complete shared entry files and marks the run incomplete when it throws', async () => {
     const cache = seeded();
 
     await expect(
       withStagedShared(cache, async staged => {
-        addSharedToCache(staged, 'browser-shared', {
-          shared: [record('new')],
+        addSharedToCache(staged, 'browser-pool-vendor', {
+          entries: entries('new'),
           outputFiles: browser('new.js'),
         });
         throw new Error('aborted');
       })
     ).rejects.toThrow('aborted');
 
-    expect(cache.shared).toEqual([record('old')]);
-    expect(cache.sharedFiles).toEqual({ 'browser-shared': browser('old.js') });
+    expect(cache.sharedEntryFiles).toEqual(entries('old'));
+    expect(cache.sharedFiles).toEqual({ 'browser-pool-vendor': browser('old.js') });
     expect(cache.sharedRunIncomplete).toBe(true);
   });
 
-  // The separate bundles finish in any order; each must add its own key, not replace the others.
+  // The bundles finish in any order; each must add its own keys, not replace the others.
+  it('keeps the entry files of every bundle in a run', async () => {
+    const cache = createFederationCache('/cache');
+
+    await withStagedShared(cache, async staged => {
+      addSharedToCache(staged, 'browser-b', { entries: entries('b'), outputFiles: [] });
+      addSharedToCache(staged, 'browser-a', { entries: entries('a'), outputFiles: [] });
+    });
+
+    expect(cache.sharedEntryFiles).toEqual({ ...entries('b'), ...entries('a') });
+  });
+
   it('keeps the adapter data of every bundle in a run', async () => {
     const cache = createFederationCache('/cache');
 
     await withStagedShared(cache, async staged => {
-      addSharedToCache(staged, 'browser-shared', {
-        shared: [],
+      addSharedToCache(staged, 'browser-pool-vendor', {
+        entries: {},
         outputFiles: [],
         adapterData: ['a'],
       });
-      addSharedToCache(staged, 'lodash', { shared: [], outputFiles: [], adapterData: ['b'] });
-      addSharedToCache(staged, 'no-data', { shared: [], outputFiles: [] });
+      addSharedToCache(staged, 'lodash', { entries: {}, outputFiles: [], adapterData: ['b'] });
+      addSharedToCache(staged, 'no-data', { entries: {}, outputFiles: [] });
     });
 
-    expect(cache.adapterData).toEqual({ 'browser-shared': ['a'], lodash: ['b'] });
+    expect(cache.adapterData).toEqual({ 'browser-pool-vendor': ['a'], lodash: ['b'] });
   });
 
   // The adapter reads its data from the cache, so a failed run must not leave it describing
   // bundles that are not the ones being served.
   it('keeps the last complete adapter data when a run throws', async () => {
     const cache = createFederationCache('/cache');
-    addSharedToCache(cache, 'browser-shared', {
-      shared: [],
+    addSharedToCache(cache, 'browser-pool-vendor', {
+      entries: {},
       outputFiles: [],
       adapterData: ['old'],
     });
 
     await expect(
       withStagedShared(cache, async staged => {
-        addSharedToCache(staged, 'browser-shared', {
-          shared: [],
+        addSharedToCache(staged, 'browser-pool-vendor', {
+          entries: {},
           outputFiles: [],
           adapterData: ['new'],
         });
@@ -205,7 +215,7 @@ describe('withStagedShared', () => {
       })
     ).rejects.toThrow('aborted');
 
-    expect(cache.adapterData).toEqual({ 'browser-shared': ['old'] });
+    expect(cache.adapterData).toEqual({ 'browser-pool-vendor': ['old'] });
   });
 
   // The staged copy starts from the cache, so any field it does not reset explicitly would carry
@@ -213,30 +223,30 @@ describe('withStagedShared', () => {
   it('starts a run from empty integrity, sharedFiles and adapterData', async () => {
     const cache = seeded();
     addSharedToCache(cache, 'node-lib', {
-      shared: [],
+      entries: {},
       integrity: { 'c-OLD.js': 'sha384-OLD' },
       outputFiles: browser('c-OLD.js'),
       adapterData: ['old'],
     });
 
     await withStagedShared(cache, async staged => {
-      addSharedToCache(staged, 'browser-shared', {
-        shared: [record('new')],
+      addSharedToCache(staged, 'browser-pool-vendor', {
+        entries: entries('new'),
         integrity: { 'c-NEW.js': 'sha384-NEW' },
         outputFiles: browser('new.js', 'c-NEW.js'),
       });
     });
 
     expect(cache.integrity).toEqual({ 'c-NEW.js': 'sha384-NEW' });
-    expect(cache.sharedFiles).toEqual({ 'browser-shared': browser('new.js', 'c-NEW.js') });
+    expect(cache.sharedFiles).toEqual({ 'browser-pool-vendor': browser('new.js', 'c-NEW.js') });
     expect(cache.adapterData).toBeUndefined();
   });
 
   it('does not add a retried run to the previous one', async () => {
     const cache = seeded();
     const run = async (staged: FederationCache) => {
-      addSharedToCache(staged, 'browser-shared', {
-        shared: [record('new')],
+      addSharedToCache(staged, 'browser-pool-vendor', {
+        entries: entries('new'),
         outputFiles: [],
       });
     };
@@ -244,6 +254,6 @@ describe('withStagedShared', () => {
     await withStagedShared(cache, run);
     await withStagedShared(cache, run);
 
-    expect(cache.shared).toEqual([record('new')]);
+    expect(cache.sharedEntryFiles).toEqual(entries('new'));
   });
 });

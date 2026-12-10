@@ -6,16 +6,13 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
-import type {
-  DenseSharedInfo,
-  OutputFile,
-  SharedInfo,
-} from '../../domain/core/federation-info.contract.js';
+import type { DenseSharedInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 
 vi.mock('../output/write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));
 vi.mock('../output/write-import-map.js', () => ({ writeImportMapCore: vi.fn() }));
 vi.mock('./bundle-exposed-and-mappings.js', () => ({
-  bundleExposedAndMappings: vi.fn(async () => ({ mappings: [], exposes: [], outputFiles: [] })),
+  bundleExposedAndMappings: vi.fn(async () => ({ exposes: [], outputFiles: [] })),
 }));
 vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.fn() }));
 vi.mock('../output/validate-output-files.js', () => ({ validateOutputFiles: vi.fn() }));
@@ -28,10 +25,10 @@ vi.mock('./resolve-shared-dirs.js', () => ({
 }));
 vi.mock('./build-for-federation.js', () => ({
   executeSharedBundlePlans: vi.fn(async (_plans, _config, fedOptions) => {
-    // Like the real one, it replaces the cached shared records rather than adding to them.
-    fedOptions.federationCache.shared = [{ packageName: 'a', outFileName: 'a.fresh.js' }];
+    // Like the real one, it replaces the cached shared entry files rather than adding to them.
+    fedOptions.federationCache.sharedEntryFiles = { a: { a: 'a.fresh.js' } };
     fedOptions.federationCache.sharedFiles = {
-      'browser-shared': [{ fileName: 'a.fresh.js', platform: 'browser' }],
+      'browser-pool-vendor': [{ fileName: 'a.fresh.js', platform: 'browser' }],
     };
   }),
 }));
@@ -43,16 +40,15 @@ const { bundleExposedAndMappings } = await import('./bundle-exposed-and-mappings
 const { validateBareImports } = await import('../output/validate-bare-imports.js');
 const { collectOutputFiles } = await import('../cache/federation-cache.js');
 
-// Fresh objects per call, like the real implementation, so a shareScope default written in place
-// cannot survive from one rebuild into the next.
-const mappingsPerCall = (mappings: () => SharedInfo[]) =>
-  vi.mocked(bundleExposedAndMappings).mockImplementation(async () => ({
-    mappings: mappings(),
-    exposes: [],
-    outputFiles: [],
-  }));
+// Like the real one, each call merges the mapping entry files it built into the cache.
+const mappingsPerCall = (mappings: () => PackageFiles) =>
+  vi.mocked(bundleExposedAndMappings).mockImplementation(async (_config, fedOptions) => {
+    const cache = fedOptions.federationCache;
+    cache.mappingEntryFiles = { ...cache.mappingEntryFiles, ...mappings() };
+    return { exposes: [], outputFiles: [] };
+  });
 
-// Declares every shared entry point and mapping a spec's records name, as a build does.
+// Declares every shared entry point and mapping a spec's entry files name, as a build does.
 function config(
   overrides: { shareScope?: string; shared?: string[]; mappings?: string[] } = {}
 ): NormalizedFederationConfig {
@@ -62,7 +58,7 @@ function config(
     chunks: false,
     shared: clustered(
       Object.fromEntries(
-        shared.map(key => [key, { platform: 'browser', build: 'default', chunks: false }])
+        shared.map(key => [key, { platform: 'browser', build: 'package', chunks: false }])
       )
     ),
     sharedMappings: mappingPackages(
@@ -75,7 +71,7 @@ function config(
 }
 
 function fedOptions(
-  shared: SharedInfo[],
+  sharedEntryFiles: PackageFiles,
   overrides: Partial<NormalizedFederationOptions> = {}
 ): NormalizedFederationOptions {
   return {
@@ -84,7 +80,7 @@ function fedOptions(
     dev: true,
     federationConfig: 'federation.config.js',
     entryPoints: [],
-    federationCache: { shared, cachePath: '/cache' },
+    federationCache: { sharedEntryFiles, cachePath: '/cache' },
     ...overrides,
   } as NormalizedFederationOptions;
 }
@@ -92,9 +88,9 @@ function fedOptions(
 describe('rebuildForFederation — affected shared re-bundling', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('re-bundles and replaces the shared records when a modified file hits a shared package', async () => {
+  it('re-bundles and replaces the shared entry files when a modified file hits a shared package', async () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set(['a']));
-    const stale: SharedInfo[] = [{ packageName: 'a', outFileName: 'a.stale.js' } as SharedInfo];
+    const stale = { a: { a: 'a.stale.js' } };
 
     const info = await rebuildForFederation(
       config(),
@@ -107,9 +103,9 @@ describe('rebuildForFederation — affected shared re-bundling', () => {
     expect(info.shared).toEqual([{ packageName: 'a', entries: { a: 'a.fresh.js' } }]);
   });
 
-  it('reuses the cached shared records when no modified file hits a shared package', async () => {
+  it('reuses the cached shared entry files when no modified file hits a shared package', async () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set());
-    const cached: SharedInfo[] = [{ packageName: 'a', outFileName: 'a.cached.js' } as SharedInfo];
+    const cached = { a: { a: 'a.cached.js' } };
 
     const info = await rebuildForFederation(
       config(),
@@ -123,7 +119,7 @@ describe('rebuildForFederation — affected shared re-bundling', () => {
   });
 
   it('skips detection entirely when no files changed', async () => {
-    const cached: SharedInfo[] = [{ packageName: 'a', outFileName: 'a.cached.js' } as SharedInfo];
+    const cached = { a: { a: 'a.cached.js' } };
 
     await rebuildForFederation(config(), fedOptions(cached), ['a'], []);
 
@@ -139,14 +135,13 @@ describe('rebuildForFederation — output files (core#177)', () => {
     fileNames.map(fileName => ({ fileName, platform: 'browser' }));
   const artifactsWrite = (...fileNames: string[]) =>
     vi.mocked(bundleExposedAndMappings).mockResolvedValueOnce({
-      mappings: [],
       exposes: [],
       outputFiles: browser(...fileNames),
     });
 
   it('replaces the artifact files on every rebuild', async () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set());
-    const options = fedOptions([]);
+    const options = fedOptions({});
 
     artifactsWrite('Comp.js', 'chunk-OLD.js');
     await rebuildForFederation(config(), options, ['a'], ['/ws/src/comp.ts']);
@@ -158,8 +153,8 @@ describe('rebuildForFederation — output files (core#177)', () => {
 
   it('carries the shared files over when no shared package was hit', async () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set());
-    const options = fedOptions([]);
-    options.federationCache.sharedFiles = { 'browser-shared': browser('a.cached.js') };
+    const options = fedOptions({});
+    options.federationCache.sharedFiles = { 'browser-pool-vendor': browser('a.cached.js') };
     artifactsWrite('Comp.js');
 
     await rebuildForFederation(config(), options, ['a'], ['/ws/src/comp.ts']);
@@ -174,9 +169,9 @@ describe('rebuildForFederation — output files (core#177)', () => {
 
   it('refreshes the shared files when a shared package is re-bundled', async () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set(['a']));
-    const options = fedOptions([]);
+    const options = fedOptions({});
     options.federationCache.sharedFiles = {
-      'browser-shared': browser('a.stale.js'),
+      'browser-pool-vendor': browser('a.stale.js'),
       'browser-gone': browser('gone.js'),
     };
     artifactsWrite('Comp.js');
@@ -191,20 +186,16 @@ describe('rebuildForFederation — output files (core#177)', () => {
 // entry point (e.g. @angular/core/rxjs-interop) resolve to a different provider than its primary,
 // loading Angular twice.
 describe('rebuildForFederation — dense shared records', () => {
-  const angular = (): SharedInfo[] =>
-    [
-      { packageName: '@angular/core', outFileName: 'core.js', version: '21.0.0', singleton: true },
-      {
-        packageName: '@angular/core/rxjs-interop',
-        outFileName: 'core-rxjs-interop.js',
-        version: '21.0.0',
-        singleton: true,
-      },
-    ] as SharedInfo[];
+  const angular = (): PackageFiles => ({
+    '@angular/core': {
+      '@angular/core': 'core.js',
+      '@angular/core/rxjs-interop': 'core-rxjs-interop.js',
+    },
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mappingsPerCall(() => []);
+    mappingsPerCall(() => ({}));
   });
 
   const angularConfig = () => config({ shared: ['@angular/core', '@angular/core/rxjs-interop'] });
@@ -238,11 +229,9 @@ describe('rebuildForFederation — dense shared records', () => {
 describe('rebuildForFederation — shareScope default', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  // The mock re-describes mappings per call, like the real one, so a default that only reached the
-  // (long-lived) cached shared records would leave this one bare.
-  it('applies the configured scope to cached shared records and freshly described mappings', async () => {
-    mappingsPerCall(() => [{ packageName: '@my/lib', outFileName: 'my-lib.js' } as SharedInfo]);
-    const cached: SharedInfo[] = [{ packageName: 'a', outFileName: 'a.cached.js' } as SharedInfo];
+  it('applies the configured scope to cached shared packages and rebuilt mappings', async () => {
+    mappingsPerCall(() => ({ '@my/lib': { '@my/lib': 'my-lib.js' } }));
+    const cached = { a: { a: 'a.cached.js' } };
 
     const info = await rebuildForFederation(
       config({ shareScope: 'my-scope', mappings: ['@my/lib'] }),
@@ -258,17 +247,12 @@ describe('rebuildForFederation — shareScope default', () => {
   });
 
   it('keeps an explicit per-package scope', async () => {
-    mappingsPerCall(() => []);
-    const cached: SharedInfo[] = [
-      { packageName: 'a', outFileName: 'a.cached.js', shareScope: 'own-scope' } as SharedInfo,
-    ];
+    mappingsPerCall(() => ({}));
+    const cached = { a: { a: 'a.cached.js' } };
+    const scoped = config({ shareScope: 'my-scope' });
+    scoped.shared['a']!.shareScope = 'own-scope';
 
-    const info = await rebuildForFederation(
-      config({ shareScope: 'my-scope' }),
-      fedOptions(cached),
-      ['a'],
-      []
-    );
+    const info = await rebuildForFederation(scoped, fedOptions(cached), ['a'], []);
 
     expect(info.shared[0]!.shareScope).toBe('own-scope');
   });
@@ -280,8 +264,12 @@ describe('rebuildForFederation — build notification endpoint', () => {
   // A rebuild rewrites remoteEntry.json, so it has to reach the same verdict as the
   // initial build or a watch would publish or retract the endpoint behind the app's back.
   async function rebuildWith(overrides: Partial<NormalizedFederationOptions>) {
-    const cached: SharedInfo[] = [{ packageName: 'a', outFileName: 'a.cached.js' } as SharedInfo];
-    const info = await rebuildForFederation(config(), fedOptions(cached, overrides), ['a'], []);
+    const info = await rebuildForFederation(
+      config(),
+      fedOptions({ a: { a: 'a.cached.js' } }, overrides),
+      ['a'],
+      []
+    );
     return info.buildNotificationsEndpoint;
   }
 
@@ -318,7 +306,6 @@ describe('rebuildForFederation — exposed chunk closures', () => {
       fs.writeFileSync(path.join(workspaceRoot, 'dist', name), code);
     }
     vi.mocked(bundleExposedAndMappings).mockResolvedValueOnce({
-      mappings: [],
       exposes: [{ key: './Home', outFileName: 'home.js' }],
       outputFiles: Object.keys(files).map(fileName => ({ fileName, platform: 'browser' })),
     });
@@ -327,7 +314,7 @@ describe('rebuildForFederation — exposed chunk closures', () => {
   // Chunks are named by content, so an edit renames them; a watch rebuild must publish the new
   // names or the runtime preloads files that no longer exist.
   it('recomputes exposes[].chunks from the files of each rebuild', async () => {
-    const options = fedOptions([], { workspaceRoot });
+    const options = fedOptions({}, { workspaceRoot });
 
     write({ 'home.js': `import './chunk-OLD.js';`, 'chunk-OLD.js': '' });
     const first = await rebuildForFederation(config(), options, ['a'], ['/src/home.ts']);
@@ -346,11 +333,9 @@ describe('rebuildForFederation — exposed chunk closures', () => {
   // A shared record whose bundle the rebuild kept still gets its map, read from the files on disk;
   // a mapping record's map follows its rebuilt entry like an exposed module's.
   it('lists the chunks of shared and mapping records on every rebuild', async () => {
-    const options = fedOptions([{ packageName: 'a', outFileName: 'a.js' } as SharedInfo], {
-      workspaceRoot,
-    });
+    const options = fedOptions({ a: { a: 'a.js' } }, { workspaceRoot });
     options.federationCache.sharedFiles = {
-      'browser-shared': [
+      'browser-pool-vendor': [
         { fileName: 'a.js', platform: 'browser' },
         { fileName: 'chunk-A.js', platform: 'browser' },
       ],
@@ -361,8 +346,8 @@ describe('rebuildForFederation — exposed chunk closures', () => {
     for (const [name, code] of Object.entries(files)) {
       fs.writeFileSync(path.join(workspaceRoot, 'dist', name), code);
     }
+    options.federationCache.mappingEntryFiles = { lib: { lib: 'lib.js' } };
     vi.mocked(bundleExposedAndMappings).mockResolvedValueOnce({
-      mappings: [{ packageName: 'lib', outFileName: 'lib.js' } as SharedInfo],
       exposes: [],
       outputFiles: Object.keys(files).map(fileName => ({ fileName, platform: 'browser' })),
     });
