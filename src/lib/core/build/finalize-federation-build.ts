@@ -21,6 +21,6 @@ export function finalizeFederationBuild(
   const published = withChunkMaps(fedOptions, outputFiles, federationInfo, importPrefix);
   validateOutputFiles(fedOptions, published, outputFiles);
   validateBareImports(config, fedOptions, published, outputFiles, { fullReport });
-  writeFederationOutputs(published, fedOptions, artifactInfo, importPrefix);
+  writeFederationOutputs(published, fedOptions);
   return published;
 }

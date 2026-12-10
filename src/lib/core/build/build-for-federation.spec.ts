@@ -152,14 +152,13 @@ describe('buildForFederation — dense shared records', () => {
     notice.mockRestore();
   });
 
-  it('feeds the import map the flat cache', async () => {
-    await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);
-    const arg = vi.mocked(writeImportMapCore).mock.calls[0]![1];
+  it('feeds the import map the published entries', async () => {
+    const info = await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);
+    const imports = vi.mocked(writeImportMapCore).mock.calls[0]![1];
 
-    // The import map is built from the flat federationCache, never from the dense
-    // federationInfo.shared.
-    expect(arg.externals).toEqual(seededShared());
-    expect(arg.externals.every(s => 'outFileName' in s && !('entries' in s))).toBe(true);
+    expect(imports).toEqual(
+      Object.fromEntries(info.shared.flatMap(s => Object.entries((s as DenseSharedInfo).entries)))
+    );
   });
 });
 
