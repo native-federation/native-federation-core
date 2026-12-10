@@ -17,14 +17,14 @@ describe('addSharedToCache', () => {
   it('keeps the written files of each bundle under its name', () => {
     const cache = createFederationCache('/cache');
 
-    addSharedToCache(cache, 'browser-shared', { entries: {}, outputFiles: browser('a.js') });
+    addSharedToCache(cache, 'browser-pool-vendor', { entries: {}, outputFiles: browser('a.js') });
     addSharedToCache(cache, 'node-lib', {
       entries: {},
       outputFiles: [{ fileName: 'n.js', platform: 'node' }],
     });
 
     expect(cache.sharedFiles).toEqual({
-      'browser-shared': browser('a.js'),
+      'browser-pool-vendor': browser('a.js'),
       'node-lib': [{ fileName: 'n.js', platform: 'node' }],
     });
   });
@@ -34,10 +34,10 @@ describe('addSharedToCache', () => {
   it('replaces the files of a bundle that runs again', () => {
     const cache = createFederationCache('/cache');
 
-    addSharedToCache(cache, 'browser-shared', { entries: {}, outputFiles: browser('a.js') });
-    addSharedToCache(cache, 'browser-shared', { entries: {}, outputFiles: browser('b.js') });
+    addSharedToCache(cache, 'browser-pool-vendor', { entries: {}, outputFiles: browser('a.js') });
+    addSharedToCache(cache, 'browser-pool-vendor', { entries: {}, outputFiles: browser('b.js') });
 
-    expect(cache.sharedFiles).toEqual({ 'browser-shared': browser('b.js') });
+    expect(cache.sharedFiles).toEqual({ 'browser-pool-vendor': browser('b.js') });
   });
 
   it('merges integrity across bundles', () => {
@@ -126,7 +126,7 @@ describe('withStagedShared', () => {
   const entries = (name: string) => ({ [name]: { [name]: `${name}.js` } });
   const seeded = () => {
     const cache = createFederationCache('/cache');
-    addSharedToCache(cache, 'browser-shared', {
+    addSharedToCache(cache, 'browser-pool-vendor', {
       entries: entries('old'),
       outputFiles: browser('old.js'),
     });
@@ -137,14 +137,14 @@ describe('withStagedShared', () => {
     const cache = seeded();
 
     await withStagedShared(cache, async staged => {
-      addSharedToCache(staged, 'browser-shared', {
+      addSharedToCache(staged, 'browser-pool-vendor', {
         entries: entries('new'),
         outputFiles: browser('new.js'),
       });
     });
 
     expect(cache.sharedEntryFiles).toEqual(entries('new'));
-    expect(cache.sharedFiles).toEqual({ 'browser-shared': browser('new.js') });
+    expect(cache.sharedFiles).toEqual({ 'browser-pool-vendor': browser('new.js') });
     expect(cache.sharedRunIncomplete).toBe(false);
   });
 
@@ -153,7 +153,7 @@ describe('withStagedShared', () => {
 
     await expect(
       withStagedShared(cache, async staged => {
-        addSharedToCache(staged, 'browser-shared', {
+        addSharedToCache(staged, 'browser-pool-vendor', {
           entries: entries('new'),
           outputFiles: browser('new.js'),
         });
@@ -162,7 +162,7 @@ describe('withStagedShared', () => {
     ).rejects.toThrow('aborted');
 
     expect(cache.sharedEntryFiles).toEqual(entries('old'));
-    expect(cache.sharedFiles).toEqual({ 'browser-shared': browser('old.js') });
+    expect(cache.sharedFiles).toEqual({ 'browser-pool-vendor': browser('old.js') });
     expect(cache.sharedRunIncomplete).toBe(true);
   });
 
@@ -182,7 +182,7 @@ describe('withStagedShared', () => {
     const cache = createFederationCache('/cache');
 
     await withStagedShared(cache, async staged => {
-      addSharedToCache(staged, 'browser-shared', {
+      addSharedToCache(staged, 'browser-pool-vendor', {
         entries: {},
         outputFiles: [],
         adapterData: ['a'],
@@ -191,14 +191,14 @@ describe('withStagedShared', () => {
       addSharedToCache(staged, 'no-data', { entries: {}, outputFiles: [] });
     });
 
-    expect(cache.adapterData).toEqual({ 'browser-shared': ['a'], lodash: ['b'] });
+    expect(cache.adapterData).toEqual({ 'browser-pool-vendor': ['a'], lodash: ['b'] });
   });
 
   // The adapter reads its data from the cache, so a failed run must not leave it describing
   // bundles that are not the ones being served.
   it('keeps the last complete adapter data when a run throws', async () => {
     const cache = createFederationCache('/cache');
-    addSharedToCache(cache, 'browser-shared', {
+    addSharedToCache(cache, 'browser-pool-vendor', {
       entries: {},
       outputFiles: [],
       adapterData: ['old'],
@@ -206,7 +206,7 @@ describe('withStagedShared', () => {
 
     await expect(
       withStagedShared(cache, async staged => {
-        addSharedToCache(staged, 'browser-shared', {
+        addSharedToCache(staged, 'browser-pool-vendor', {
           entries: {},
           outputFiles: [],
           adapterData: ['new'],
@@ -215,7 +215,7 @@ describe('withStagedShared', () => {
       })
     ).rejects.toThrow('aborted');
 
-    expect(cache.adapterData).toEqual({ 'browser-shared': ['old'] });
+    expect(cache.adapterData).toEqual({ 'browser-pool-vendor': ['old'] });
   });
 
   // The staged copy starts from the cache, so any field it does not reset explicitly would carry
@@ -230,7 +230,7 @@ describe('withStagedShared', () => {
     });
 
     await withStagedShared(cache, async staged => {
-      addSharedToCache(staged, 'browser-shared', {
+      addSharedToCache(staged, 'browser-pool-vendor', {
         entries: entries('new'),
         integrity: { 'c-NEW.js': 'sha384-NEW' },
         outputFiles: browser('new.js', 'c-NEW.js'),
@@ -238,14 +238,14 @@ describe('withStagedShared', () => {
     });
 
     expect(cache.integrity).toEqual({ 'c-NEW.js': 'sha384-NEW' });
-    expect(cache.sharedFiles).toEqual({ 'browser-shared': browser('new.js', 'c-NEW.js') });
+    expect(cache.sharedFiles).toEqual({ 'browser-pool-vendor': browser('new.js', 'c-NEW.js') });
     expect(cache.adapterData).toBeUndefined();
   });
 
   it('does not add a retried run to the previous one', async () => {
     const cache = seeded();
     const run = async (staged: FederationCache) => {
-      addSharedToCache(staged, 'browser-shared', {
+      addSharedToCache(staged, 'browser-pool-vendor', {
         entries: entries('new'),
         outputFiles: [],
       });

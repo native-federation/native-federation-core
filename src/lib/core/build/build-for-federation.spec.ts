@@ -85,7 +85,7 @@ function makeFedOptions(
   overrides: Partial<NormalizedFederationOptions> = {}
 ): NormalizedFederationOptions {
   bundled =
-    Object.keys(entries).length > 0 ? { 'browser-shared': { entries, outputFiles: [] } } : {};
+    Object.keys(entries).length > 0 ? { 'browser-pool-vendor': { entries, outputFiles: [] } } : {};
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
@@ -199,7 +199,7 @@ describe('buildForFederation — output files (core#177)', () => {
     const config = makeConfig();
     const fedOptions = makeFedOptions({});
     bundled = {
-      'browser-shared': { entries: {}, outputFiles: [sharedFiles[0]!] },
+      'browser-pool-vendor': { entries: {}, outputFiles: [sharedFiles[0]!] },
       'node-lib': { entries: {}, outputFiles: [sharedFiles[1]!] },
     };
 
@@ -253,7 +253,7 @@ describe('buildForFederation — output files (core#177)', () => {
     });
     const fedOptions = makeFedOptions({}, { workspaceRoot });
     bundled = {
-      'browser-shared': {
+      'browser-pool-vendor': {
         entries: { rxjs: { rxjs: 'rxjs.js' } },
         outputFiles: [{ fileName: 'rxjs.js', platform: 'browser' }],
       },
@@ -274,7 +274,7 @@ describe('buildForFederation — an aborted build', () => {
     await buildForFederation(makeConfig(), fedOptions, []);
 
     bundled = {
-      'browser-shared': { entries: { vue: { vue: 'vue.js' } }, outputFiles: [] },
+      'browser-pool-vendor': { entries: { vue: { vue: 'vue.js' } }, outputFiles: [] },
       'node-lib': { entries: { 'fs-extra': { 'fs-extra': 'fs-extra.js' } }, outputFiles: [] },
     };
     const controller = new AbortController();
@@ -314,7 +314,9 @@ describe('buildForFederation — an aborted build', () => {
     bundled = { 'browser-fails': async () => Promise.reject(new Error('bundle failed')) };
     await expect(buildForFederation(makeConfig(), fedOptions, [])).rejects.toThrow();
 
-    bundled = { 'browser-shared': { entries: { react: { react: 'react.js' } }, outputFiles: [] } };
+    bundled = {
+      'browser-pool-vendor': { entries: { react: { react: 'react.js' } }, outputFiles: [] },
+    };
     await buildForFederation(makeConfig(), fedOptions, []);
 
     expect(fedOptions.federationCache.sharedRunIncomplete).toBe(false);

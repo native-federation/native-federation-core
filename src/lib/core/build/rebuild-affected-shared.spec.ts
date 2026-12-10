@@ -63,14 +63,14 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
   it('reuses the cached shared entry files when the modified file is outside every shared dir', async () => {
     const cached = { a: { a: 'a.cached.js' } };
     const fed = fedOptions(cached);
-    fed.federationCache.adapterData = { 'browser-shared': ['a'] };
+    fed.federationCache.adapterData = { 'browser-pool-vendor': ['a'] };
 
     await rebuildAffectedShared(config(), fed, ['a'], ['/unrelated/x.ts'], undefined, linkedIo());
 
     expect(executeSharedBundlePlans).not.toHaveBeenCalled();
     expect(fed.federationCache.sharedEntryFiles).toEqual(cached);
     // The adapter reads it after every rebuild, and nothing re-ran to provide it again.
-    expect(fed.federationCache.adapterData).toEqual({ 'browser-shared': ['a'] });
+    expect(fed.federationCache.adapterData).toEqual({ 'browser-pool-vendor': ['a'] });
   });
 
   // A pool bundle builds every member at once, so a change to one member invalidates all of them.

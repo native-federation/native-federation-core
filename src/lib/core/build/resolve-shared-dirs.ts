@@ -37,7 +37,7 @@ export function resolveSharedPackageDirs(
 }
 
 /** Realpath'd dirs of shared packages outside every node_modules — the bounded watch set.
- *  Deduped, since secondaries share a package dir. The adapter decides whether to watch them. */
+ *  The adapter decides whether to watch them. */
 export function linkedSharedDirs(config: NormalizedFederationConfig): string[] {
   return linkedSharedDirsCore(config, nodeIo);
 }

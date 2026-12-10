@@ -520,7 +520,7 @@ describe('getChecksumCore parity with bundleShared', () => {
       { io: mem, repo: createPackageJsonRepository(mem), adapter },
       {
         platform: 'browser',
-        bundleName: 'browser-shared',
+        bundleName: 'browser-pool-vendor',
         chunks: true,
         packages: shared,
         bareImports,
@@ -536,7 +536,7 @@ describe('getChecksumCore parity with bundleShared', () => {
       }
     );
 
-    const stored = JSON.parse(mem.readText('/cache/browser-shared.meta.json')).checksum;
+    const stored = JSON.parse(mem.readText('/cache/browser-pool-vendor.meta.json')).checksum;
     expect(
       getChecksumCore(
         mem,
@@ -628,7 +628,7 @@ describe('a workspace at two roots', () => {
       { io: mem, repo, adapter: createFakeBuildAdapter({ io: mem }) },
       {
         platform: 'browser',
-        bundleName: 'browser-shared',
+        bundleName: 'browser-pool-vendor',
         chunks: true,
         packages: shared,
         bareImports: Object.values(shared).flatMap(pkg => Object.keys(pkg.entryPoints)),
@@ -644,7 +644,7 @@ describe('a workspace at two roots', () => {
       }
     );
     const checksum = JSON.parse(
-      mem.readText(path.join(cachePath, `browser-shared${dev ? '-dev' : ''}.meta.json`))
+      mem.readText(path.join(cachePath, `browser-pool-vendor${dev ? '-dev' : ''}.meta.json`))
     ).checksum;
     return { checksum, files: result.entries };
   }
@@ -664,11 +664,11 @@ describe('a workspace at two roots', () => {
 
 describe('cacheEntryCore', () => {
   it('keeps the metadata in the cache root and the artifacts in a folder per bundle', () => {
-    expect(cacheEntryCore(createMemoryIo(), '/cache', 'browser-shared').dir).toBe(
-      path.join('/cache', 'browser-shared')
+    expect(cacheEntryCore(createMemoryIo(), '/cache', 'browser-pool-vendor').dir).toBe(
+      path.join('/cache', 'browser-pool-vendor')
     );
-    expect(cacheEntryCore(createMemoryIo(), '/cache', 'browser-shared', true).dir).toBe(
-      path.join('/cache', 'browser-shared-dev')
+    expect(cacheEntryCore(createMemoryIo(), '/cache', 'browser-pool-vendor', true).dir).toBe(
+      path.join('/cache', 'browser-pool-vendor-dev')
     );
   });
 
@@ -692,8 +692,8 @@ describe('cacheEntryCore', () => {
   // documented limit behind "name must be unique per workspace", not a guard.
   it('lets two builds sharing one cache folder cold-miss each other', () => {
     const io = createMemoryIo();
-    const host = cacheEntryCore(io, '/cache/app', 'browser-shared');
-    const remote = cacheEntryCore(io, '/cache/app', 'browser-shared');
+    const host = cacheEntryCore(io, '/cache/app', 'browser-pool-vendor');
+    const remote = cacheEntryCore(io, '/cache/app', 'browser-pool-vendor');
 
     host.persist(meta({ checksum: 'host' }));
     remote.persist(meta({ checksum: 'remote' }));

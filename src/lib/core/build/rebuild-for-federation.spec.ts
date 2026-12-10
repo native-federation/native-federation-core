@@ -28,7 +28,7 @@ vi.mock('./build-for-federation.js', () => ({
     // Like the real one, it replaces the cached shared entry files rather than adding to them.
     fedOptions.federationCache.sharedEntryFiles = { a: { a: 'a.fresh.js' } };
     fedOptions.federationCache.sharedFiles = {
-      'browser-shared': [{ fileName: 'a.fresh.js', platform: 'browser' }],
+      'browser-pool-vendor': [{ fileName: 'a.fresh.js', platform: 'browser' }],
     };
   }),
 }));
@@ -154,7 +154,7 @@ describe('rebuildForFederation — output files (core#177)', () => {
   it('carries the shared files over when no shared package was hit', async () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set());
     const options = fedOptions({});
-    options.federationCache.sharedFiles = { 'browser-shared': browser('a.cached.js') };
+    options.federationCache.sharedFiles = { 'browser-pool-vendor': browser('a.cached.js') };
     artifactsWrite('Comp.js');
 
     await rebuildForFederation(config(), options, ['a'], ['/ws/src/comp.ts']);
@@ -171,7 +171,7 @@ describe('rebuildForFederation — output files (core#177)', () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set(['a']));
     const options = fedOptions({});
     options.federationCache.sharedFiles = {
-      'browser-shared': browser('a.stale.js'),
+      'browser-pool-vendor': browser('a.stale.js'),
       'browser-gone': browser('gone.js'),
     };
     artifactsWrite('Comp.js');
@@ -335,7 +335,7 @@ describe('rebuildForFederation — exposed chunk closures', () => {
   it('lists the chunks of shared and mapping records on every rebuild', async () => {
     const options = fedOptions({ a: { a: 'a.js' } }, { workspaceRoot });
     options.federationCache.sharedFiles = {
-      'browser-shared': [
+      'browser-pool-vendor': [
         { fileName: 'a.js', platform: 'browser' },
         { fileName: 'chunk-A.js', platform: 'browser' },
       ],
