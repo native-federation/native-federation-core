@@ -198,6 +198,144 @@ const row = (marker: string, initial: boolean) => {
 const record = (info: FederationInfo, packageName: string) =>
   info.shared.find(s => s.packageName === packageName) as DenseSharedInfo;
 
+// The whole wire format a runtime reads: shared packages, a mapping, exposed modules and split
+// chunks, written out by hand (no snapshot file) so a format change shows up as an edit to this
+// row. Chunk and entry names are content hashes, so they only move when the fixture's bytes do.
+const remoteEntry = (): FederationInfo => ({
+  $version: 'v5',
+  name: 'mfe',
+  exposes: [
+    {
+      key: './Home',
+      outFileName: 'Home.fDFvGlBAlH.js',
+      chunks: {
+        '@nf-internal/chunk-E4LY4AS4': { file: 'chunk-E4LY4AS4.js', initial: true },
+        '@nf-internal/chunk-O4YEPRQO': { file: 'chunk-O4YEPRQO.js', initial: true },
+        '@nf-internal/chunk-MV6JVKWS': { file: 'chunk-MV6JVKWS.js' },
+      },
+    },
+    {
+      key: './Cart',
+      outFileName: 'Cart.mdbJfupSpW.js',
+      chunks: {
+        '@nf-internal/chunk-O4YEPRQO': { file: 'chunk-O4YEPRQO.js', initial: true },
+        '@nf-internal/chunk-U2RE6XH5': { file: 'chunk-U2RE6XH5.js', initial: true },
+      },
+    },
+  ],
+  shared: [
+    {
+      packageName: 'chart-lib',
+      entries: {
+        'chart-lib': 'chart_lib.v4lmJQaLRT.js',
+        'chart-lib/extras': 'chart_lib_extras.1EbMVlnLBX.js',
+      },
+      chunks: {
+        '@nf-internal/chunk-3KTDL4MO': { file: 'chunk-3KTDL4MO.js', initial: true },
+        '@nf-internal/chunk-AR7ZSCZJ': { file: 'chunk-AR7ZSCZJ.js', initial: true },
+        '@nf-internal/chunk-E4TBSRPU': { file: 'chunk-E4TBSRPU.js' },
+        '@nf-internal/chunk-OCDHTTJP': { file: 'chunk-OCDHTTJP.js' },
+        '@nf-internal/chunk-SDY535X5': { file: 'chunk-SDY535X5.js', initial: true },
+      },
+      preload: true,
+      requiredVersion: '^1.0.0',
+      singleton: true,
+      strictVersion: true,
+      version: '1.0.0',
+    },
+    {
+      packageName: 'tslib',
+      entries: { tslib: 'tslib.A6K4Jc0jY_.js' },
+      chunks: {
+        '@nf-internal/chunk-3JS3MFFU': { file: 'chunk-3JS3MFFU.js', initial: true },
+        '@nf-internal/chunk-U2RE6XH5': { file: 'chunk-U2RE6XH5.js', initial: true },
+      },
+      pool: 'vendor',
+      requiredVersion: '^1.0.0',
+      singleton: true,
+      strictVersion: true,
+      version: '1.0.0',
+    },
+    {
+      packageName: 'tiny-lib',
+      entries: { 'tiny-lib': 'tiny_lib.QshXFIwIMs.js' },
+      pool: 'vendor',
+      requiredVersion: '^1.0.0',
+      singleton: true,
+      strictVersion: true,
+      version: '1.0.0',
+    },
+    {
+      packageName: 'my-lib',
+      entries: { 'my-lib': 'my_lib.yw_W0WFuVG.js' },
+      chunks: {
+        '@nf-internal/chunk-4A5BQSGU': { file: 'chunk-4A5BQSGU.js', initial: true },
+      },
+      requiredVersion: '~1.0.0',
+      singleton: true,
+      strictVersion: true,
+      version: '1.0.0',
+    },
+  ],
+});
+
+// Dev entry names hash the config instead of the bytes, and dev records name their source. The
+// fixture's mapping path is relative, so the config hash moves with the cwd: only the shape of a
+// shared dev name is pinned.
+function devRemoteEntry(): FederationInfo {
+  const info = remoteEntry();
+  const devName = (stem: string) =>
+    expect.stringMatching(new RegExp(`^${stem}\\.[\\w-]{10}-dev\\.js$`)) as unknown as string;
+  const devNames: Record<string, string> = {
+    'chart_lib.v4lmJQaLRT.js': devName('chart_lib'),
+    'chart_lib_extras.1EbMVlnLBX.js': devName('chart_lib_extras'),
+    'tslib.A6K4Jc0jY_.js': devName('tslib'),
+    'tiny_lib.QshXFIwIMs.js': devName('tiny_lib'),
+    'my_lib.yw_W0WFuVG.js': 'my_lib.js',
+  };
+  for (const record of info.shared as DenseSharedInfo[]) {
+    for (const key of Object.keys(record.entries)) {
+      record.entries[key] = devNames[record.entries[key]!]!;
+    }
+  }
+  (info.shared[3] as DenseSharedInfo).dev = { entryPoint: MY_LIB };
+  const [home, cart] = info.exposes;
+  info.exposes = [
+    { ...home!, outFileName: 'Home.js', dev: { entryPoint: sourceOf('src/home.ts') } },
+    { ...cart!, outFileName: 'Cart.js', dev: { entryPoint: sourceOf('src/cart.ts') } },
+  ];
+  return info;
+}
+
+const INTEGRITY = {
+  'chart_lib.v4lmJQaLRT.js':
+    'sha384-dddqx9ZF4pjXJLVofRiErJQNbcK4gKPol3lrhkTUkXHFEsl00zII31wqYzpSH8t4',
+  'chunk-AR7ZSCZJ.js': 'sha384-nNiVoDWNlyJQu6js+iWL7SRra2vy4KiWf3iCXoV2EHb9ibh1JBBo6yYlYeJckq1c',
+  'chunk-3KTDL4MO.js': 'sha384-BsQtgSS1IgPrq8suEEq8hMjAqJWA3eZteHtcCQ8rL713fnGPmYFzEQDdhVxs8G8E',
+  'chunk-E4TBSRPU.js': 'sha384-SS+DbrPsUUuMPCt1SY9nSePNtw5DJaxw+zKWSL7+WMFh7lrzcA3XgbmuNif5KXCF',
+  'chunk-OCDHTTJP.js': 'sha384-H9OvcTGAgG0f7lehF9YKojhgP97SfdDWyHLVChK0b2yP/vgB77SYtVXUoAuF3Tyx',
+  'chart_lib_extras.1EbMVlnLBX.js':
+    'sha384-WBb4dIiGSV4PItLI3tA4WXqq5H+YmHZQrxgz+8Vc6DA1p6f7KylyUUqlqWqg2cCn',
+  'chunk-SDY535X5.js': 'sha384-lNqgWE16OQoJQ0+jQ3wTkiYU6nAkNKOf/SI13d/PFhxnsOIb1OCMRhyQRDBLZxAr',
+  'tiny_lib.QshXFIwIMs.js':
+    'sha384-VFC6/rWsR5kfshUNDZmmaZAzhNPBhjFnWpqm9w/nlZ+kv6JwCryqEH2GW5uZbAoH',
+  'tslib.A6K4Jc0jY_.js': 'sha384-rjBjYqRS1dPn6MnW+Y+oKwtPnT3COucKZNj5TT6vHXqKExvjLv9MU5IbCET1VU0w',
+  'chunk-3JS3MFFU.js': 'sha384-sc8y24fCiu4fnONE3Rz02BbiLVURCJ/caUVLYy0PAQ5Bu6JcWgddG3Mcwt8LCYtn',
+  'chunk-U2RE6XH5.js': 'sha384-Lpn+wlPWMcAjfu38mYrhL/1eAdpnSJTcmRO/KmAaQ9uHySnzNe1vWSLy0DHEWZj6',
+  'my_lib.yw_W0WFuVG.js': 'sha384-NxNQISpbmH6iqwTCirHmdlEW6oBLdZmpVUK30NXIpXCSR9h531RXzVEynKbi+Ee4',
+  'chunk-4A5BQSGU.js': 'sha384-AA87HvSAfgKzBGcvgjv+p2Q5C0jZXBgn6LfJ8zeOXhCLtMLaeVppxFtRoZ5mO5B1',
+  'Cart.mdbJfupSpW.js': 'sha384-sHIS+I1YTYBiS8rfycSqyNMoEJvO9XjHDwdA8vmrZbE3njhv8B9SOBmaNEgZWrJ8',
+  'Home.fDFvGlBAlH.js': 'sha384-wFzjUHBQpAJ3fu/VI1n1yyACuQVJJ4b0b62uMCI8H+I3pAxuYPPLVgaoFuDr6yIz',
+  'chunk-O4YEPRQO.js': 'sha384-4ShBMVZ1uN5ZgZUhSHGCBCAC/5cO+5k5CbEGGlyS8kftBLPY5zUura9xVvy8TM1i',
+  'chunk-E4LY4AS4.js': 'sha384-gH74lFi28ZWUFBh1YOL5ATR0z7NmetR6EUEc7n9094/NYoZbWbtifQ/ZZ1Q8O0M8',
+  'chunk-MV6JVKWS.js': 'sha384-U9dFhHX6hQxTD3yc5dH6Lm6l2xHUDGstcbmaVwEwgyoIPp2dW6AkXGKqylLsIMn1',
+};
+
+const readImportMap = () =>
+  JSON.parse(fs.readFileSync(path.join(dist, 'importmap.json'), 'utf-8')) as {
+    imports: Record<string, string>;
+  };
+
 describe('buildForFederation — published chunk closures', () => {
   beforeEach(() => {
     workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-closures-'));
@@ -303,102 +441,91 @@ describe('buildForFederation — published chunk closures', () => {
     expect(record(published, 'tslib')).not.toHaveProperty('preload');
   });
 
-  // The whole wire format a runtime reads: shared packages, a mapping, exposed modules and split
-  // chunks, written out by hand (no snapshot file) so a format change shows up as an edit to this
-  // row. Chunk and entry names are content hashes, so they only move when the fixture's bytes do.
-  it('writes remoteEntry.json', async () => {
-    const { published } = await build();
+  it.each<
+    [
+      string,
+      Partial<NormalizedFederationOptions>,
+      (config: NormalizedFederationConfig) => NormalizedFederationConfig,
+      () => FederationInfo,
+    ]
+  >([
+    ['a production build', {}, c => c, remoteEntry],
+    ['a dev build', { dev: true }, c => c, devRemoteEntry],
+    [
+      'integrity hashes',
+      {},
+      c => ({ ...c, features: { ...c.features, integrityHashes: true } }),
+      () => ({ ...remoteEntry(), integrity: INTEGRITY }),
+    ],
+    // tiny-lib moves to node-pool-vendor; nothing published names the platform.
+    [
+      'a node-platform package',
+      {},
+      c => ({
+        ...c,
+        shared: { ...c.shared, 'tiny-lib': { ...c.shared['tiny-lib']!, platform: 'node' } },
+      }),
+      remoteEntry,
+    ],
+  ])(
+    'writes remoteEntry.json and the import map for %s',
+    async (_, options, configure, expected) => {
+      const { published } = await build(
+        { ...makeFedOptions(), ...options },
+        configure(makeConfig())
+      );
 
-    expect(published).toEqual({
-      $version: 'v5',
-      name: 'mfe',
-      exposes: [
-        {
-          key: './Home',
-          outFileName: 'Home.fDFvGlBAlH.js',
-          chunks: {
-            '@nf-internal/chunk-E4LY4AS4': { file: 'chunk-E4LY4AS4.js', initial: true },
-            '@nf-internal/chunk-O4YEPRQO': { file: 'chunk-O4YEPRQO.js', initial: true },
-            '@nf-internal/chunk-MV6JVKWS': { file: 'chunk-MV6JVKWS.js' },
-          },
-        },
-        {
-          key: './Cart',
-          outFileName: 'Cart.mdbJfupSpW.js',
-          chunks: {
-            '@nf-internal/chunk-O4YEPRQO': { file: 'chunk-O4YEPRQO.js', initial: true },
-            '@nf-internal/chunk-U2RE6XH5': { file: 'chunk-U2RE6XH5.js', initial: true },
-          },
-        },
-      ],
-      shared: [
-        {
-          packageName: 'chart-lib',
-          entries: {
-            'chart-lib': 'chart_lib.v4lmJQaLRT.js',
-            'chart-lib/extras': 'chart_lib_extras.1EbMVlnLBX.js',
-          },
-          chunks: {
-            '@nf-internal/chunk-3KTDL4MO': { file: 'chunk-3KTDL4MO.js', initial: true },
-            '@nf-internal/chunk-AR7ZSCZJ': { file: 'chunk-AR7ZSCZJ.js', initial: true },
-            '@nf-internal/chunk-E4TBSRPU': { file: 'chunk-E4TBSRPU.js' },
-            '@nf-internal/chunk-OCDHTTJP': { file: 'chunk-OCDHTTJP.js' },
-            '@nf-internal/chunk-SDY535X5': { file: 'chunk-SDY535X5.js', initial: true },
-          },
-          preload: true,
-          requiredVersion: '^1.0.0',
-          singleton: true,
-          strictVersion: true,
-          version: '1.0.0',
-        },
-        {
-          packageName: 'tslib',
-          entries: { tslib: 'tslib.A6K4Jc0jY_.js' },
-          chunks: {
-            '@nf-internal/chunk-3JS3MFFU': { file: 'chunk-3JS3MFFU.js', initial: true },
-            '@nf-internal/chunk-U2RE6XH5': { file: 'chunk-U2RE6XH5.js', initial: true },
-          },
-          pool: 'vendor',
-          requiredVersion: '^1.0.0',
-          singleton: true,
-          strictVersion: true,
-          version: '1.0.0',
-        },
-        {
-          packageName: 'tiny-lib',
-          entries: { 'tiny-lib': 'tiny_lib.QshXFIwIMs.js' },
-          pool: 'vendor',
-          requiredVersion: '^1.0.0',
-          singleton: true,
-          strictVersion: true,
-          version: '1.0.0',
-        },
-        {
-          packageName: 'my-lib',
-          entries: { 'my-lib': 'my_lib.yw_W0WFuVG.js' },
-          chunks: {
-            '@nf-internal/chunk-4A5BQSGU': { file: 'chunk-4A5BQSGU.js', initial: true },
-          },
-          requiredVersion: '~1.0.0',
-          singleton: true,
-          strictVersion: true,
-          version: '1.0.0',
-        },
-      ],
-    });
-  });
+      expect(published).toEqual(expected());
+      // Besides chunks, the import map lists exactly the published entries, each specifier once.
+      const entries = (published.shared as DenseSharedInfo[]).flatMap(r =>
+        Object.entries(r.entries)
+      );
+      const specifiers = entries.map(([specifier]) => specifier);
+      expect(new Set(specifiers).size).toBe(specifiers.length);
+      const imports = Object.entries(readImportMap().imports).filter(
+        ([specifier]) => !specifier.startsWith('@nf-internal/')
+      );
+      expect(Object.fromEntries(imports)).toEqual(Object.fromEntries(entries));
+    }
+  );
 
   // A cache hit skips the adapter for shared bundles, so everything published about them comes from
   // the cache entry and the files it copies back.
-  it('publishes the same remoteEntry.json from a warm shared cache', async () => {
+  // Mapping bundles are uncached, so only they are set up again.
+  it('hits every shared bundle on a second build of an unchanged config and writes the same files', async () => {
     const cold = await build(makeFedOptions());
+    const coldMap = readImportMap();
     fs.rmSync(dist, { recursive: true });
     fs.mkdirSync(dist);
 
     const warm = await build(makeFedOptions());
 
-    expect(warm.adapter.calls.setup.filter(s => !s.name.startsWith('mapping-'))).toEqual([]);
+    expect(warm.adapter.calls.setup.map(s => s.name)).toEqual([
+      'mapping-my_lib',
+      'mapping-or-exposed',
+    ]);
     expect(warm.published).toEqual(cold.published);
+    expect(readImportMap()).toEqual(coldMap);
+  });
+
+  // The adapter sees flat entry points: a pool holding a custom entry before an npm package with a
+  // secondary hands over all three, whatever order core walks them in.
+  it('hands setup every entry point of a pool', async () => {
+    const config = makeConfig();
+    const { 'chart-lib': chart, tslib } = config.shared;
+    const { adapter } = await build(makeFedOptions(), {
+      ...config,
+      shared: { tslib: tslib!, 'chart-lib': { ...chart!, ...VENDOR } },
+    });
+
+    const fileNames = Object.fromEntries(
+      adapter.calls.setup.map(s => [s.name, s.options.entryPoints.map(ep => ep.fileName).sort()])
+    );
+    expect(fileNames).toEqual({
+      'browser-pool-vendor': [TSLIB, chartFile('extras.js'), chartFile('index.js')].sort(),
+      'mapping-my_lib': [MY_LIB],
+      'mapping-or-exposed': [sourceOf('src/cart.ts'), sourceOf('src/home.ts')],
+    });
   });
 
   // Layout 2 cached a bundle name on every record and a chunk list per bundle. Under the same minor
