@@ -88,7 +88,7 @@ interface NormalizedEntryPoint {
   prune?: false;
 }
 
-interface NormalizedSharedFields extends NormalizedDependencyConfig {
+export interface NormalizedSharedPackage extends NormalizedDependencyConfig {
   platform: 'browser' | 'node';
   // The package's own package.json, absolute; absent on a custom entry.
   packageJson?: string;
@@ -98,20 +98,11 @@ interface NormalizedSharedFields extends NormalizedDependencyConfig {
     version: string;
     esm: boolean;
   };
-}
-
-export interface NormalizedSharedPackage extends NormalizedSharedFields {
   // Read by the prune; a custom entry has the default.
   secondaries: NormalizedSecondaries;
   // Specifier -> what differs per entry point, in the order normalize produced them. Empty when
   // `exclude` leaves out every entry point, or when the prune publishes none of a reached package.
   entryPoints: Record<string, NormalizedEntryPoint>;
-}
-
-// One entry point with its package's config: the flat view readers that ask per specifier take
-// (`sharedEntries`).
-export interface SharedEntry extends NormalizedSharedFields, NormalizedEntryPoint {
-  packageName: string;
 }
 
 // Whole package name -> its config; normalize looks each one up from the workspace root.

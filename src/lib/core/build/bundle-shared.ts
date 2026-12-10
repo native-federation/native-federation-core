@@ -36,7 +36,7 @@ import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js'
 import { readBundleOutputs } from './read-bundle-outputs.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { fileURLToPath } from 'url';
-import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
+import type { NormalizedSharedDependenciesConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NFBuildAdapter, NFBundleResult } from '../../domain/core/build-adapter.contract.js';
 import {
   adapterEntryPoints,
@@ -44,7 +44,6 @@ import {
   packageFiles,
   type KeyedEntryPoint,
 } from './build-adapter.js';
-import { sharedEntries } from '../../config/shared-entries.js';
 import type { SharedBundlePlan } from './shared-bundle-plan.js';
 import { synthesizeCjsNamedExportsEntry, type ModuleEvaluator } from './synthesize-cjs-exports.js';
 import { createRequire } from 'module';
@@ -93,19 +92,18 @@ export async function bundleSharedCore(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions
 ): Promise<SharedBundleResult> {
-  const { bundleName, platform, bareImports } = plan;
-  const sharedBundles = sharedEntries(plan.packages);
+  const { bundleName, platform, bareImports, packages } = plan;
   const builderPackageJson = readBuilderPackageJson(deps.io, fileURLToPath(import.meta.url));
   const builderVersion = parseBuilderVersion(builderPackageJson);
 
-  const contentSignals = linkedContentSignals(sharedBundles, deps.io);
+  const contentSignals = linkedContentSignals(packages, deps.io);
 
-  const resolvedVersions = installedVersions(sharedBundles, deps.repo);
+  const resolvedVersions = installedVersions(packages, deps.repo);
 
   const checksum = getChecksumCore(
     deps.io,
     fedOptions.workspaceRoot,
-    sharedBundles,
+    packages,
     config.chunkNames,
     fedOptions.dev ? '1' : '0',
     builderVersion,
@@ -130,7 +128,7 @@ export async function bundleSharedCore(
     staleCacheReason(
       cacheMetadata,
       bareImports,
-      () => dependencyClosureCore(deps.io, sharedBundles, deps.repo),
+      () => dependencyClosureCore(deps.io, packages, deps.repo),
       !!deps.adapter.cacheData
     );
   if (stale) {
@@ -154,7 +152,7 @@ export async function bundleSharedCore(
 
   const configState = `BUNDLER_CHUNKS;${builderVersion};${JSON.stringify(hashedConfig(config, fedOptions.workspaceRoot))}`;
 
-  const entryPoints: KeyedEntryPoint[] = Object.entries(plan.packages).flatMap(([name, pkg]) =>
+  const entryPoints: KeyedEntryPoint[] = Object.entries(packages).flatMap(([name, pkg]) =>
     packageEntryPoints(pkg, deps.repo, platform).map(pi => {
       const encName = pi.packageName.replace(/[^A-Za-z0-9]/g, '_');
       const outName = createOutName(
@@ -163,7 +161,7 @@ export async function bundleSharedCore(
         configState,
         fedOptions,
         encName,
-        contentSignals[pi.packageName] ?? ''
+        contentSignals[name]!
       );
 
       // Re-emit named exports of CommonJS packages as static exports. ESM packages are left untouched.
@@ -179,7 +177,7 @@ export async function bundleSharedCore(
     try {
       return await step();
     } catch (e) {
-      reportSharedBundleFailure(e, sharedBundles);
+      reportSharedBundleFailure(e, packages);
       throw e;
     }
   };
@@ -310,7 +308,7 @@ function hashedConfig(config: NormalizedFederationConfig, workspaceRoot: string)
   return { ...config, shared, sharedMappings, exposes };
 }
 
-function reportSharedBundleFailure(e: unknown, sharedBundles: Record<string, SharedEntry>): void {
+function reportSharedBundleFailure(e: unknown, packages: NormalizedSharedDependenciesConfig): void {
   logger.error('Error bundling shared npm package');
   if (e instanceof Error) {
     logger.error(e.message);
@@ -320,7 +318,7 @@ function reportSharedBundleFailure(e: unknown, sharedBundles: Record<string, Sha
     'Usually a shared Node.js package; Native Federation builds for the browser. ' +
       'Move it to devDependencies or leave it out with fromPackageJson(...).skip([...]).'
   );
-  const unreached = packagesPublishedUnreached(sharedBundles);
+  const unreached = packagesPublishedUnreached(packages);
   if (unreached.length > 0) {
     logger.notice(
       `Entry points of ${unreached.join(', ')} are published though nothing imports them ` +
@@ -363,12 +361,11 @@ function deepFreeze<T>(value: T): T {
 
 // One of their entry points is published though nothing imports it, so one that imports an
 // uninstalled optional peer fails the bundle (core#195).
-function packagesPublishedUnreached(sharedBundles: Record<string, SharedEntry>): string[] {
-  const roots = Object.entries(sharedBundles)
-    .filter(([, cfg]) => !cfg.packageInfo)
-    .filter(([, cfg]) => cfg.prune === false)
-    .map(([, cfg]) => `'${cfg.packageName}'`);
-  return [...new Set(roots)];
+function packagesPublishedUnreached(packages: NormalizedSharedDependenciesConfig): string[] {
+  return Object.entries(packages)
+    .filter(([, pkg]) => !pkg.packageInfo)
+    .filter(([, pkg]) => Object.values(pkg.entryPoints).some(ep => ep.prune === false))
+    .map(([name]) => `'${name}'`);
 }
 
 // An asset is never rewritten or renamed, a script among them too.
@@ -410,7 +407,7 @@ function createOutName(
   configState: string,
   fedOptions: NormalizedFederationOptions,
   encName: string,
-  contentSignal = ''
+  contentSignal: string
 ) {
   const hashBase =
     pi.version +

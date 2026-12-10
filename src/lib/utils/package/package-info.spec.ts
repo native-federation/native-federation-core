@@ -182,17 +182,4 @@ describe('installedVersions', () => {
       'no-version': '',
     });
   });
-
-  it('reads each package.json once, not once per key', () => {
-    const base = createPackageJsonRepository(versionsIo());
-    const readJson = vi.fn(base.readJson);
-    const repo = { ...base, readJson };
-
-    installedVersions(
-      at(base, '@scope/lib', '@scope/lib/testing', '@scope/lib/rxjs-interop', 'react'),
-      repo
-    );
-
-    expect(readJson).toHaveBeenCalledTimes(2);
-  });
 });

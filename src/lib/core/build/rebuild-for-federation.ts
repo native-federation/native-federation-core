@@ -10,7 +10,6 @@ import { finalizeFederationBuild } from './finalize-federation-build.js';
 import { affectedSharedKeys, resolveSharedPackageDirs } from './resolve-shared-dirs.js';
 import { cacheEntryCore } from '../cache/cache-persistence.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import { sharedEntries } from '../../config/shared-entries.js';
 import type { IoPort } from '../../domain/utils/io-port.contract.js';
 
 export async function rebuildForFederation(
@@ -62,9 +61,7 @@ export async function rebuildAffectedShared(
 
   const dirs = resolveSharedPackageDirs(config, io);
   const affected = affectedSharedKeys(modifiedFiles, dirs, io);
-  const affectedPlans = plans.filter(p =>
-    Object.keys(sharedEntries(p.packages)).some(k => affected.has(k))
-  );
+  const affectedPlans = plans.filter(p => Object.keys(p.packages).some(n => affected.has(n)));
   if (affectedPlans.length === 0 && !incomplete) return;
 
   // Authoritative, modifiedFiles-driven invalidation. bundleShared already misses

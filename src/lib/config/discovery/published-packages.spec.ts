@@ -6,10 +6,9 @@ import { createPackageJsonRepository } from '../../utils/io/package-json-reposit
 import type {
   NormalizedSecondaries,
   NormalizedSharedDependenciesConfig,
-  SharedEntry,
 } from '../../domain/config/dependency-config.contract.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
-import { clustered, flattened } from '../__test-helpers__/shared-packages.js';
+import { clustered, flattened, type FlatEntry } from '../__test-helpers__/shared-packages.js';
 
 const WS = path.resolve('/ws');
 
@@ -24,7 +23,7 @@ function install(io: MemoryIo, name: string, exports: Record<string, string>): M
   return io;
 }
 
-const entry = (name: string, overrides: Partial<SharedEntry> = {}): SharedEntry => ({
+const entry = (name: string, overrides: Partial<FlatEntry> = {}): FlatEntry => ({
   packageName: inferPackageFromSecondary(name),
   singleton: true,
   strictVersion: true,
@@ -46,7 +45,7 @@ const policy = (overrides: Partial<NormalizedSecondaries> = {}): NormalizedSecon
 // The records of `shared`, each with its policy; a policy without an entry is a package whose
 // entry points `exclude` left out.
 function packages(
-  shared: Record<string, SharedEntry>,
+  shared: Record<string, FlatEntry>,
   secondaries: Record<string, NormalizedSecondaries> = {}
 ): NormalizedSharedDependenciesConfig {
   const records = clustered(shared);
@@ -59,7 +58,7 @@ function packages(
 
 function publish(
   reached: string[],
-  shared: Record<string, SharedEntry>,
+  shared: Record<string, FlatEntry>,
   secondaries: Record<string, NormalizedSecondaries>,
   { io = createMemoryIo(), externals = [] as string[] } = {}
 ) {

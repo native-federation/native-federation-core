@@ -47,7 +47,6 @@ import { createPackageJsonRepository } from '../utils/io/package-json-repository
 import { helpersFor } from '../config/__test-helpers__/config-helpers.js';
 import { CHUNK_PREFIX } from '../domain/core/chunk.js';
 import { DECLARED_CONFIG_VERSION, withNativeFederation } from '../config/with-native-federation.js';
-import { mappingEntries } from '../config/mapping-utils.js';
 import type * as processModule from 'process';
 
 // The alias lookup reads cwd through a named import, which a spy on process.cwd never reaches.
@@ -112,7 +111,7 @@ const carried = ({ $version: _version, ...fields }: DeclaredFederationConfig) =>
 
 // The selection as specifier -> entry point, so an expectation reads like the alias it came from.
 const entryPoints = ({ sharedMappings }: Pick<NormalizedFederationConfig, 'sharedMappings'>) =>
-  Object.fromEntries(mappingEntries(sharedMappings).map(e => [e.specifier, e.entryPoint]));
+  Object.fromEntries(Object.values(sharedMappings).flatMap(pkg => Object.entries(pkg.entryPoints)));
 
 // Every paths key of /ws/tsconfig.json, each a package of its own.
 const allPaths = (io: MemoryIo) => helpersFor(io).fromTsConfig('tsconfig.json');

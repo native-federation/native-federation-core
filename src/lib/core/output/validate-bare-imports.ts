@@ -14,7 +14,6 @@ import { matchesName } from '../../utils/path-patterns.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 import { formatList } from '../../utils/format-list.js';
-import { mappingEntries } from '../../config/mapping-utils.js';
 
 interface UnresolvedImport {
   kind: 'unresolved' | 'unlisted-chunk';
@@ -217,8 +216,8 @@ function explain(
     );
   }
 
-  const mapping = mappingEntries(config.sharedMappings)
-    .map(e => e.specifier)
+  const mapping = Object.values(config.sharedMappings)
+    .flatMap(pkg => Object.keys(pkg.entryPoints))
     .find(m => specifier.startsWith(m + '/'));
   if (mapping) {
     return (

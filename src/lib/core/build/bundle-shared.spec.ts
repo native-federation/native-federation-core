@@ -19,7 +19,6 @@ import type { PackageJsonRepository } from '../../domain/utils/package-json.cont
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import type { IoPort } from '../../domain/utils/io-port.contract.js';
 import type { SharedCacheKey, NFBuildAdapter } from '../../domain/core/build-adapter.contract.js';
-import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
@@ -157,7 +156,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   it('bundles a package whose packageInfo is already configured', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
-    const sharedBundles: Record<string, SharedEntry> = {
+    const sharedBundles: Record<string, FlatEntry> = {
       foo: {
         packageName: 'foo',
         singleton: true,
@@ -192,7 +191,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   it('hands setup copies holding only fileName and outName, sorted by outName', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
-    const pkg = (entryPoint: string): SharedEntry => ({
+    const pkg = (entryPoint: string): FlatEntry => ({
       packageName: entryPoint.split('/')[0]!,
       singleton: true,
       strictVersion: false,
@@ -251,7 +250,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   // core#156: path.join nested an absolute outputPath under workspaceRoot (/ws/out/dist).
   it('copies to an absolute outputPath on both the fresh and the cached path', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
-    const sharedBundles: Record<string, SharedEntry> = {
+    const sharedBundles: Record<string, FlatEntry> = {
       foo: {
         packageName: 'foo',
         singleton: true,
@@ -288,7 +287,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   // The Angular adapter needs the packages a shared bundle inlined for 3rdpartylicenses.txt; a hit
   // runs no build, so that data has to come back from the cache entry.
   describe('adapter cacheData', () => {
-    const fooBundle: Record<string, SharedEntry> = {
+    const fooBundle: Record<string, FlatEntry> = {
       foo: {
         packageName: 'foo',
         singleton: true,
@@ -433,7 +432,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   // bare import nothing resolves or keeps a private copy of what is now shared.
   describe('cache entries built against other bare imports', () => {
     const SEPARATE = { ...BUILD_OPTIONS, bundleName: 'browser-foo' };
-    const sharedBundles: Record<string, SharedEntry> = {
+    const sharedBundles: Record<string, FlatEntry> = {
       foo: {
         packageName: 'foo',
         singleton: true,
@@ -556,7 +555,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       readJson: () => ({ version: '2.0.0', type: 'module', module: './index.mjs' }),
       exists: () => false,
     };
-    const sharedBundles: Record<string, SharedEntry> = {
+    const sharedBundles: Record<string, FlatEntry> = {
       foo: {
         packageName: 'foo',
         singleton: true,
@@ -593,7 +592,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         }),
         exists: () => false,
       };
-      const sharedBundles: Record<string, SharedEntry> = {
+      const sharedBundles: Record<string, FlatEntry> = {
         foo: {
           packageName: 'foo',
           singleton: true,
@@ -623,7 +622,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   );
 
   it('names a shared entry by its content, so the name changes when the bundle changes', async () => {
-    const sharedBundles: Record<string, SharedEntry> = {
+    const sharedBundles: Record<string, FlatEntry> = {
       foo: {
         packageName: 'foo',
         singleton: true,
@@ -682,7 +681,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       .setFile(ROOT_PKG, '{}')
       .setFile('/n/dayjs/dayjs.min.js', '!function(t,e){module.exports=e()}(this,function(){})');
     const adapter = createFakeBuildAdapter({ io: mem });
-    const sharedBundles: Record<string, SharedEntry> = {
+    const sharedBundles: Record<string, FlatEntry> = {
       dayjs: {
         packageName: 'dayjs',
         singleton: true,
@@ -728,7 +727,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         'Object.defineProperty(exports, "__esModule", { value: true });'
       );
     const adapter = createFakeBuildAdapter({ io: mem });
-    const sharedBundles: Record<string, SharedEntry> = {
+    const sharedBundles: Record<string, FlatEntry> = {
       rxjs: {
         packageName: 'rxjs',
         singleton: true,
@@ -765,7 +764,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       .setFile('/n/rxjs/dist/esm/index.js', `export { Observable } from './internal/Observable';`);
     const adapter = createFakeBuildAdapter({ io: mem });
     const evaluate = vi.fn(() => ({}));
-    const sharedBundles: Record<string, SharedEntry> = {
+    const sharedBundles: Record<string, FlatEntry> = {
       rxjs: {
         packageName: 'rxjs',
         singleton: true,
@@ -792,7 +791,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(evaluate).not.toHaveBeenCalled();
   });
 
-  const fooWith = (extra: Partial<SharedEntry> = {}): Record<string, SharedEntry> => ({
+  const fooWith = (extra: Partial<FlatEntry> = {}): Record<string, FlatEntry> => ({
     foo: {
       packageName: 'foo',
       singleton: true,
@@ -816,7 +815,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   const cachedBuild = async (
     mem: ReturnType<typeof createMemoryIo>,
     version: string,
-    sharedBundles: Record<string, SharedEntry> = fooWith(),
+    sharedBundles: Record<string, FlatEntry> = fooWith(),
     sharedCacheKey: SharedCacheKey = { adapter: 'fake' },
     buildOptions = BUILD_OPTIONS
   ) => {
@@ -876,7 +875,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   it('maps each specifier of a pool to its own file, a custom entry listed first', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
-    const env: SharedEntry = {
+    const env: FlatEntry = {
       ...fooWith().foo!,
       packageName: 'env',
       packageJson: undefined,
@@ -1008,7 +1007,17 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     // added later moves no key that sets only the prefix.
     it('keys a custom prefix, and the default not at all', () => {
       const key = (chunkNames: ChunkNames) =>
-        getChecksumCore(createMemoryIo(), '/ws', fooWith(), chunkNames, '0', '', {}, {}, {});
+        getChecksumCore(
+          createMemoryIo(),
+          '/ws',
+          clustered(fooWith()),
+          chunkNames,
+          '0',
+          '',
+          {},
+          {},
+          {}
+        );
 
       expect(key({ importPrefix: '@nf-internal', filePrefix: 'chunk-' })).toBe(
         key(DEFAULT_CHUNK_NAMES)
@@ -1027,7 +1036,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         getChecksumCore(
           createMemoryIo(),
           '/ws',
-          fooWith(),
+          clustered(fooWith()),
           { ...DEFAULT_CHUNK_NAMES, ...chunkNames },
           '0',
           '',
@@ -1140,6 +1149,36 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const { adapter } = await build(mem, '/ws/node_modules/foo');
 
       expect(adapter.calls.setup).toHaveLength(1);
+    });
+
+    // The signal is the package's, so a secondary takes it too; looked up by specifier it would
+    // find none and keep its dev name across the edit.
+    it("gives a linked package's secondary a new dev name after an edit", async () => {
+      const mem = linked();
+      const repo: PackageJsonRepository = {
+        ...linkedAt('/ws/node_modules/foo'),
+        readJson: () => ({
+          version: '2.0.0',
+          type: 'module',
+          exports: { '.': './index.mjs', './extra': './extra.mjs' },
+        }),
+      };
+      const devName = async () => {
+        const adapter = createFakeBuildAdapter({ io: mem });
+        await bundleSharedCore(
+          { io: mem, repo, adapter },
+          planOf({ ...fooWith(), 'foo/extra': fooWith().foo! }),
+          makeConfig(),
+          makeFedOptions({ dev: true })
+        );
+        const { entryPoints } = adapter.calls.setup[0]!.options;
+        return entryPoints.find(ep => ep.outName.startsWith('foo_extra.'))!.outName;
+      };
+
+      const before = await devName();
+      mem.setFile('/dev/foo/index.mjs', 'v2').setMtime('/dev/foo/index.mjs', 200);
+
+      expect(await devName()).not.toBe(before);
     });
 
     // The mirror of the above, in the shape that regressed: under pnpm's default linker
@@ -1750,7 +1789,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       };
     };
 
-    const pkg = (name: string): Record<string, SharedEntry> => ({
+    const pkg = (name: string): Record<string, FlatEntry> => ({
       [name]: {
         packageName: name,
         singleton: true,

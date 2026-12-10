@@ -9,7 +9,6 @@ import {
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
-import { sharedEntries } from '../../config/shared-entries.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 describe('affectedSharedKeys', () => {
@@ -51,14 +50,27 @@ describe('resolveSharedPackageDirs', () => {
     }),
   } as unknown as NormalizedFederationConfig;
 
-  it('maps each key to its realpath, following symlinks', () => {
+  it('maps each package to its realpath, following symlinks', () => {
     const io = createMemoryIo().setSymlink('/ws/node_modules/@scope/lib', '/dev/lib');
 
     const dirs = resolveSharedPackageDirs(config, io);
     expect(dirs.get('@scope/lib')).toBe('/dev/lib');
   });
 
-  it('skips keys without a recorded package.json', () => {
+  // The watch identity is the package: a secondary adds no key of its own.
+  it('keys a package with a secondary once, by its name', () => {
+    const io = createMemoryIo().setSymlink('/ws/node_modules/@scope/lib', '/dev/lib');
+    const withSecondary = {
+      shared: clustered({
+        '@scope/lib': { packageJson: '/ws/node_modules/@scope/lib/package.json' },
+        '@scope/lib/sub': { packageJson: '/ws/node_modules/@scope/lib/package.json' },
+      }),
+    } as unknown as NormalizedFederationConfig;
+
+    expect([...resolveSharedPackageDirs(withSecondary, io)]).toEqual([['@scope/lib', '/dev/lib']]);
+  });
+
+  it('skips a package without a recorded package.json', () => {
     const dirs = resolveSharedPackageDirs(config, createMemoryIo());
     expect(dirs.has('missing')).toBe(false);
   });
@@ -148,7 +160,9 @@ describe('linkedSharedDirsCore', () => {
     });
 
     expect(linkedSharedDirsCore(cfg, io)).toEqual(['/ws/vendor/lib']);
-    expect(Object.keys(linkedContentSignals(sharedEntries(cfg.shared), io))).toEqual(['lib']);
+    const signals = linkedContentSignals(cfg.shared, io);
+    expect(signals['lib']).not.toBe('');
+    expect(signals['tslib']).toBe('');
   });
 });
 
@@ -194,13 +208,10 @@ describe('sharedMappingDirs', () => {
 describe('linkedContentSignals', () => {
   const PACKAGE_JSONS: Record<string, string> = {
     '@scope/lib': '/ws/node_modules/@scope/lib/package.json',
-    '@scope/lib/sub': '/ws/node_modules/@scope/lib/package.json',
     tslib: '/ws/node_modules/tslib/package.json',
   };
   const sharing = (...keys: string[]) =>
-    sharedEntries(
-      clustered(Object.fromEntries(keys.map(key => [key, { packageJson: PACKAGE_JSONS[key] }])))
-    );
+    clustered(Object.fromEntries(keys.map(key => [key, { packageJson: PACKAGE_JSONS[key] }])));
 
   it('emits a max-mtime signal for symlinked packages only', () => {
     const io = createMemoryIo()
@@ -215,7 +226,7 @@ describe('linkedContentSignals', () => {
     const signals = linkedContentSignals(sharing('@scope/lib', 'tslib'), io);
 
     expect(signals['@scope/lib']).toBe('300');
-    expect(signals).not.toHaveProperty('tslib');
+    expect(signals['tslib']).toBe('');
   });
 
   it('tracks the newest mtime so an edit changes the signal', () => {
@@ -250,27 +261,13 @@ describe('linkedContentSignals', () => {
     expect(signals['@scope/lib']).toBe('500');
   });
 
-  it('emits no signal for a package-manager symlink into node_modules', () => {
+  it('gives a package-manager symlink into node_modules no signal', () => {
     const io = createMemoryIo()
       .setSymlink('/ws/node_modules/tslib', '/ws/node_modules/.pnpm/tslib@2.6.2/node_modules/tslib')
       .setFile('/ws/node_modules/.pnpm/tslib@2.6.2/node_modules/tslib/index.js', 'T')
       .setMtime('/ws/node_modules/.pnpm/tslib@2.6.2/node_modules/tslib/index.js', 900);
 
-    expect(linkedContentSignals(sharing('tslib'), io)).toEqual({});
-  });
-
-  it('walks each unique package dir once, however many keys resolve to it', () => {
-    const io = createMemoryIo()
-      .setSymlink('/ws/node_modules/@scope/lib', '/dev/lib')
-      .setSymlink('/ws/node_modules/@scope/lib/sub', '/dev/lib')
-      .setFile('/dev/lib/a.js', 'A')
-      .setMtime('/dev/lib/a.js', 100);
-    const readDir = vi.spyOn(io, 'readDir');
-
-    const signals = linkedContentSignals(sharing('@scope/lib', '@scope/lib/sub'), io);
-
-    expect(signals).toEqual({ '@scope/lib': '100', '@scope/lib/sub': '100' });
-    expect(readDir.mock.calls.filter(([dir]) => dir === '/dev/lib')).toHaveLength(1);
+    expect(linkedContentSignals(sharing('tslib'), io)).toEqual({ tslib: '' });
   });
 
   // bundle-shared keeps only shared keys bare, so a dep installed inside the linked

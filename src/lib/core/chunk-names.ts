@@ -1,7 +1,6 @@
 import { isBuiltin } from 'module';
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { ChunkNames } from '../domain/core/chunk.js';
-import { mappingEntries } from '../config/mapping-utils.js';
 
 // Bare and one segment: not empty, no `.` or `/` in front, no `/`, `\`, `:`, quote or backtick.
 const IMPORT_PREFIX = /^@?[\w-][\w.~-]*$/;
@@ -42,7 +41,7 @@ export function assertNoImportPrefixCollision(
   const names: Array<[name: string, source: string]> = [
     ...[
       ...Object.keys(config.shared),
-      ...mappingEntries(config.sharedMappings).map(e => e.specifier),
+      ...Object.values(config.sharedMappings).flatMap(pkg => Object.keys(pkg.entryPoints)),
       ...config.externals,
     ].map((name): [string, string] => [name, fromConfig]),
     ...adapterExternals.map((name): [string, string] => [

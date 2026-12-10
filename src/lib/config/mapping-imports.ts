@@ -1,7 +1,6 @@
 import * as path from 'path';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { NormalizedSharedMappingsConfig } from '../domain/config/federation-config.contract.js';
-import { mappingEntries } from './mapping-utils.js';
 import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
 import type {
   FederationCache,
@@ -78,11 +77,11 @@ export function createMappingImportResolverCore(
   navigator: ModuleNavigator,
   analysis: ModuleAnalysis
 ): ResettableMappingResolver {
-  const entries = mappingEntries(sharedMappings);
-  const aliases = Object.fromEntries(entries.map(e => [e.specifier, [e.entryPoint]]));
+  const entries = Object.values(sharedMappings).flatMap(pkg => Object.entries(pkg.entryPoints));
+  const aliases = Object.fromEntries(entries.map(([specifier, file]) => [specifier, [file]]));
   // Normalize lets no two specifiers share a file.
   const candidates: PathToImport = Object.fromEntries(
-    entries.map(entry => [entry.entryPoint, entry.specifier])
+    entries.map(([specifier, file]) => [file, specifier])
   );
 
   // A key may name a directory rather than a barrel file, so it resolves like an import would.

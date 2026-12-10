@@ -1,6 +1,6 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
-import type { SharedEntry } from '../../domain/config/dependency-config.contract.js';
+import type { NormalizedSharedDependenciesConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { SharedCacheKey } from '../../domain/core/build-adapter.contract.js';
 import type { IntegrityMap } from '../../domain/core/federation-info.contract.js';
@@ -40,39 +40,9 @@ const featureState = (features: FeatureFlags): string =>
     .map(([flag, on]) => `${flag}=${on ? '1' : '0'}`)
     .join(',');
 
-// Fields `buildResult` copies from the config straight into SharedInfo, so they ship in
-// remoteEntry.json. A cache hit replays the recorded shared records verbatim, so a change to any
-// of them must miss — otherwise the runtime negotiates versions against stale metadata. `version`
-// is here too, since an override can differ from the installed version the key's segment names.
-const SHARED_INFO_FIELDS = [
-  'version',
-  'requiredVersion',
-  'singleton',
-  'strictVersion',
-  'shareScope',
-  'pool',
-  'preload',
-] as const;
-
 // Every path that feeds a hash: one workspace at two roots gets one key and one set of names.
 export const toWorkspaceRelative = (workspaceRoot: string, file: string): string =>
   path.relative(workspaceRoot, file).replace(/\\/g, '/');
-
-// A configured packageInfo replaces resolution, so where it points decides the bytes.
-const packageInfoState = ({ packageInfo }: SharedEntry, workspaceRoot: string): string =>
-  packageInfo
-    ? `^${JSON.stringify([toWorkspaceRelative(workspaceRoot, packageInfo.entryPoint), packageInfo.esm])}`
-    : '';
-
-// A repointed package misses.
-const packageJsonState = ({ packageJson }: SharedEntry, workspaceRoot: string): string =>
-  packageJson ? `>${JSON.stringify(toWorkspaceRelative(workspaceRoot, packageJson))}` : '';
-
-// JSON-encoded so a value containing a delimiter cannot forge one; fixed field order, so no sort.
-const sharedInfoState = (config: SharedEntry): string => {
-  const values = SHARED_INFO_FIELDS.map(field => config[field] ?? null);
-  return values.every(value => value === null) ? '' : `!${JSON.stringify(values)}`;
-};
 
 // see docs/architecture/shared-cache.md
 const externalsState = (externals: readonly string[]): string =>
@@ -98,42 +68,45 @@ const chunkNamesState = (names: ChunkNames): string => {
 export const getChecksumCore = (
   hash: HashPort,
   workspaceRoot: string,
-  shared: Record<string, SharedEntry>,
+  packages: NormalizedSharedDependenciesConfig,
   chunkNames: ChunkNames,
   dev: '1' | '0',
   builderVersion = '',
   features: FeatureFlags = {},
-  // Per-key content signal, set only for symlinked deps; empty map => version-only hash.
+  // Per-package content signal, set only for symlinked deps; '' => version-only hash.
   contentSignals: Record<string, string> = {},
-  // Per-key installed version: the one that names the bundled bytes.
+  // Per-package installed version: the one that names the bundled bytes.
   resolvedVersions: Record<string, string> = {},
   adapterKey?: SharedCacheKey,
   externals: readonly string[] = [],
   // The bundle's `chunks`: it decides which files a cached bundle holds (core#216).
   chunks?: boolean
 ): string => {
-  const depsState = Object.keys(shared)
+  const rel = (file: string) => toWorkspaceRelative(workspaceRoot, file);
+  // One JSON tuple per package, so a name or value cannot forge a delimiter. The publish-only
+  // fields stay out: records are made from the config, never from the cache. `version` stays, the
+  // one byte proxy of a custom entry; see docs/architecture/shared-cache.md.
+  const depsState = Object.keys(packages)
     .sort()
-    .reduce((clean, name) => {
-      const installed = resolvedVersions[name];
-      const version = installed ? `~${installed}` : '';
-      const signal = contentSignals[name] ? `#${contentSignals[name]}` : '';
-      return (
-        clean +
-        ':' +
-        name +
-        version +
-        sharedInfoState(shared[name]!) +
-        packageInfoState(shared[name]!, workspaceRoot) +
-        packageJsonState(shared[name]!, workspaceRoot) +
-        signal
-      );
-    }, 'deps');
+    .map(name => {
+      const { entryPoints, version, packageInfo, packageJson } = packages[name]!;
+      return `:${JSON.stringify([
+        name,
+        Object.keys(entryPoints).sort(),
+        resolvedVersions[name],
+        version,
+        packageInfo ? [rel(packageInfo.entryPoint), packageInfo.esm] : null,
+        packageJson ? rel(packageJson) : null,
+        contentSignals[name],
+      ])}`;
+    })
+    .join('');
 
   return hash
     .hash(
       'sha256',
-      depsState +
+      'deps' +
+        depsState +
         `:dev=${dev}:builder=${builderVersion}:features=${featureState(features)}` +
         adapterState(adapterKey) +
         chunkNamesState(chunkNames) +

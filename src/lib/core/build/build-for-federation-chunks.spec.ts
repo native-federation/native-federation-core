@@ -508,6 +508,18 @@ describe('buildForFederation — published chunk closures', () => {
     expect(readImportMap()).toEqual(coldMap);
   });
 
+  // singleton never reaches the bytes, so the edit hits, and the record still takes the new value.
+  it('hits after a singleton edit and publishes the new singleton', async () => {
+    await build(makeFedOptions());
+    const config = makeConfig();
+    config.shared['tslib'] = { ...config.shared['tslib']!, singleton: false };
+
+    const warm = await build(makeFedOptions(), config);
+
+    expect(warm.adapter.calls.setup.filter(s => !s.name.startsWith('mapping-'))).toEqual([]);
+    expect(record(warm.published, 'tslib').singleton).toBe(false);
+  });
+
   // The adapter sees flat entry points: a pool holding a custom entry before an npm package with a
   // secondary hands over all three, whatever order core walks them in.
   it('hands setup every entry point of a pool', async () => {
