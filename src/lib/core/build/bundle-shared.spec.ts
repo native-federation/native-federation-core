@@ -515,7 +515,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(await run(['host-sdk'], ['host-sdk'])).toBe(1);
     });
 
-    // planSeparate strips foo's own subpaths from the bare imports it passes, so the bytes are the same.
+    // The key hashes the bare imports planSharedBundles passes, not config.externals itself.
     it('keeps the entry when config.externals gains an entry this plan does not pass', async () => {
       const { run } = setup();
       expect(await run([])).toBe(1);

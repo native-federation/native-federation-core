@@ -33,11 +33,12 @@
   first, then mappings in bundle order.
 - Every package, shared or mapping, is built in a bundle of its own, `<platform>-<package>` or
   `mapping-<package>`, lowercased so no two differ only in case; `build: 'pool'` builds the shared
-  packages of one pool in one bundle. Code splitting (`chunks`) is set per bundle. Like the rest of a package's config, `chunks` comes from
-  the package, never from one of its entry points (see [Shared packages](shared-packages.md)), so
-  only the packages of one bundle can disagree: a pool, or two packages whose names spell one
-  bundle name. Packages of one bundle must agree on `chunks`, or the build throws; a package that
-  leaves it out takes the others' value, else the global one.
+  packages of one pool in one bundle. Code splitting (`chunks`) is set per bundle. Like the rest
+  of a package's config, `chunks` comes from the package, never from one of its entry points (see
+  [Shared packages](shared-packages.md)), so only the packages of one bundle can disagree: a pool,
+  or two packages whose names spell one bundle name. Packages of one bundle must agree on
+  `chunks`, or the build throws; a package that leaves it out takes the others' value, else the
+  global one.
 - A chunk is never a `shared` record. Each exposed module and each shared or mapping record lists
   in `chunks` every chunk it reaches, `initial` marking its static closure. Nothing else in
   `remoteEntry.json` names a chunk: there is no list per bundle and no bundle name on a record.
@@ -57,7 +58,8 @@
 - Chunk imports are core's: the bare-import check decides an import under the prefix by the owner
   maps alone, and `externals` and `shared` never apply to it.
 - `build: 'pool'` builds the shared packages of one platform, share scope and `pool` label in one
-  bundle, `<platform>-pool-<label>`. It keeps every shared specifier bare, its members' own
+  bundle, `<platform>-pool-<label>`. The label is lowercased, so labels that differ only in case
+  are one pool. It keeps every shared specifier bare, its members' own
   subpaths included, so a subpath a member does not publish stays unresolved; so does a bundle of
   two packages whose names spell one bundle name. A bundle of one package drops only its own
   names, the package and its entry points; an external, a mapping or another shared key under its
