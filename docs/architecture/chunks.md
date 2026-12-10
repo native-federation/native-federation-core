@@ -156,7 +156,8 @@
 - A colliding name is suffixed in config order, so reordering the colliding keys still swaps
   their file names and the chunks they lead to.
 - Every package is a bundle, so more packages cost more cold-build time and memory: shared
-  bundles run at once, mapping bundles one after another. `build: 'pool'`, or `.package()` for
+  bundles run at once, mapping bundles one after another. A watch save rebuilds every mapping
+  bundle until a rebuild selects them by their `inputs`. `build: 'pool'`, or `.package()` for
   mappings, puts several in one.
 - With `chunks: false`, a package bundle keeps its own entry points bare, so they import each
   other by name and a singleton exists once. Code the entry points share through private
