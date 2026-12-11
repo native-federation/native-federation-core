@@ -62,7 +62,7 @@ describe('dropMappedShared', () => {
     drop(
       clustered({
         '@org/sdk': {
-          packageInfo: { entryPoint: '/ws/vendor/sdk.js', version: '1.0.0', esm: true },
+          custom: { file: '/ws/vendor/sdk.js', esm: true },
         } as FlatEntry,
       }),
       '@org/sdk'

@@ -128,7 +128,7 @@ describe('classify', () => {
     shared: {
       p: entry('p'),
       'my-lib': entry('my-lib', {
-        packageInfo: { entryPoint: '/ws/x.js', version: '1.0.0', esm: true },
+        custom: { file: '/ws/x.js', esm: true },
       }),
     },
     secondaries: { p: policy(), q: policy() },
@@ -332,7 +332,7 @@ describe('publishedPackages', () => {
 
   it('keeps a custom prune: false entry nothing reaches', () => {
     const custom = entry('x', {
-      packageInfo: { entryPoint: '/ws/x.js', version: '1.0.0', esm: true },
+      custom: { file: '/ws/x.js', esm: true },
       prune: false,
     });
 
@@ -348,8 +348,7 @@ describe('publishedPackages', () => {
   });
 
   it('publishes a reached custom entry and prunes an unreached one', () => {
-    const custom = (file: string) =>
-      entry('x', { packageInfo: { entryPoint: file, version: '1.0.0', esm: true } });
+    const custom = (file: string) => entry('x', { custom: { file: file, esm: true } });
 
     const { shared } = publish(['a'], { a: custom('/ws/a.js'), b: custom('/ws/b.js') }, {});
 

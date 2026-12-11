@@ -116,7 +116,7 @@ const shared = (entryPoint: string, overrides: Partial<FlatEntry> = {}): FlatEnt
   version: '1.0.0',
   platform: 'browser' as const,
   build: 'package' as const,
-  packageInfo: { entryPoint, version: '1.0.0', esm: true },
+  custom: { file: entryPoint, esm: true },
   ...overrides,
 });
 
@@ -124,7 +124,7 @@ const shared = (entryPoint: string, overrides: Partial<FlatEntry> = {}): FlatEnt
 const VENDOR = { build: 'pool', pool: 'vendor' } as const;
 
 function makeConfig() {
-  const { packageInfo: _packageInfo, ...chart } = shared('', {
+  const { custom: _custom, ...chart } = shared('', {
     preload: true,
     packageJson: chartFile('package.json'),
   });

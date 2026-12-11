@@ -1,12 +1,10 @@
 import * as path from 'path';
-import type {
-  CustomDependencyConfig,
-  SharedEntryConfig,
-} from '../domain/config/dependency-config.contract.js';
-import { matchesName } from '../utils/path-patterns.js';
+import type { CustomDependencyConfig } from '../domain/config/dependency-config.contract.js';
+import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { quotedList } from '../utils/format-list.js';
 import { withPackageDefaults } from './select-packages.js';
 import { derivedRange, exactVersion } from './required-version.js';
+import { DEFAULT_SECONDARIES, type ListedPackage } from './package-secondaries.js';
 
 const CUSTOM_FIELDS = new Set([
   'entryPoint',
@@ -28,26 +26,28 @@ export function customEntries(
   custom: Record<string, CustomDependencyConfig>,
   packages: readonly string[],
   workspaceRoot: string
-): Record<string, SharedEntryConfig> {
-  return Object.fromEntries(
-    Object.entries(custom).map(([key, cfg]) => {
-      assertCustomEntry(key, cfg, packages);
-      const { entryPoint, esm, prune, ...rest } = cfg;
-      const version = exactVersion(
-        `shared.custom '${key}' sets version`,
-        cfg.version,
-        "A custom entry needs one, such as '1.4.2'."
-      );
-      const entry: SharedEntryConfig = {
+): ListedPackage[] {
+  return Object.entries(custom).map(([key, cfg]) => {
+    assertCustomEntry(key, cfg, packages);
+    const { entryPoint, esm, prune, ...rest } = cfg;
+    const version = exactVersion(
+      `shared.custom '${key}' sets version`,
+      cfg.version,
+      "A custom entry needs one, such as '1.4.2'."
+    );
+    return {
+      name: toPosix(key),
+      cfg: {
         ...withPackageDefaults(rest),
         requiredVersion: derivedRange(version, '~', true),
         version,
-        packageInfo: { entryPoint: path.resolve(workspaceRoot, entryPoint), version, esm: !!esm },
         ...(prune === false && { prune }),
-      };
-      return [key, entry];
-    })
-  );
+      },
+      custom: { file: path.resolve(workspaceRoot, entryPoint), esm: !!esm },
+      entryPoints: [key],
+      secondaries: DEFAULT_SECONDARIES,
+    };
+  });
 }
 
 function assertCustomEntry(

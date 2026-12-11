@@ -56,11 +56,7 @@ describe('a custom entry', () => {
       strictVersion: true,
       requiredVersion: '~1.4.0',
       version: '1.4.2',
-      packageInfo: {
-        entryPoint: path.join(WS, 'vendor/my-lib/index.js'),
-        version: '1.4.2',
-        esm: false,
-      },
+      custom: { file: path.join(WS, 'vendor/my-lib/index.js'), esm: false },
       platform: 'browser',
       build: 'package',
     });
@@ -74,7 +70,7 @@ describe('a custom entry', () => {
     ).toMatchObject({
       singleton: false,
       build: 'pool',
-      packageInfo: { esm: true },
+      custom: { esm: true },
     });
   });
 

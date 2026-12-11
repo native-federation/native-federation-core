@@ -153,7 +153,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(adapter.calls.setup).toHaveLength(0);
   });
 
-  it('bundles a package whose packageInfo is already configured', async () => {
+  it('bundles a custom entry from its configured file', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const adapter = createFakeBuildAdapter({ io: mem });
     const sharedBundles: Record<string, FlatEntry> = {
@@ -166,7 +166,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         chunks: false,
         platform: 'browser',
         build: 'package',
-        packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
+        custom: { file: 'foo/index.js', esm: true },
       },
     };
 
@@ -200,7 +200,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       chunks: false,
       platform: 'browser',
       build: 'package',
-      packageInfo: { entryPoint, version: '1.0.0', esm: true },
+      custom: { file: entryPoint, esm: true },
     });
 
     const result = await bundleSharedCore(
@@ -237,7 +237,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           chunks: false,
           platform: 'browser',
           build: 'package',
-          packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
+          custom: { file: 'foo/index.js', esm: true },
         },
       }),
       config,
@@ -260,7 +260,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         chunks: false,
         platform: 'browser',
         build: 'package',
-        packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
+        custom: { file: 'foo/index.js', esm: true },
       },
     };
     const fedOptions = makeFedOptions({ outputPath: '/out/dist' });
@@ -297,7 +297,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         chunks: false,
         platform: 'browser',
         build: 'package',
-        packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
+        custom: { file: 'foo/index.js', esm: true },
       },
     };
     const run = (mem: ReturnType<typeof createMemoryIo>, adapter: NFBuildAdapter) =>
@@ -442,7 +442,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         chunks: false,
         platform: 'browser',
         build: 'package',
-        packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
+        custom: { file: 'foo/index.js', esm: true },
         packageJson: '/ws/node_modules/foo/package.json',
       },
     };
@@ -533,7 +533,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
             version: '1.0.0',
             platform,
             build: 'package',
-            packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
+            custom: { file: 'foo/index.js', esm: true },
           },
         },
         ['rxjs'],
@@ -632,7 +632,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         chunks: false,
         platform: 'browser',
         build: 'package',
-        packageInfo: { entryPoint: 'foo/index.js', version: '1.0.0', esm: true },
+        custom: { file: 'foo/index.js', esm: true },
       },
     };
 
@@ -691,7 +691,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         chunks: false,
         platform: 'browser',
         build: 'package',
-        packageInfo: { entryPoint: '/n/dayjs/dayjs.min.js', version: '1.11.0', esm: false },
+        custom: { file: '/n/dayjs/dayjs.min.js', esm: false },
       },
     };
 
@@ -737,7 +737,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         chunks: false,
         platform: 'node',
         build: 'package',
-        packageInfo: { entryPoint: '/n/rxjs/dist/cjs/index.js', version: '7.8.2', esm: false },
+        custom: { file: '/n/rxjs/dist/cjs/index.js', esm: false },
       },
     };
 
@@ -774,7 +774,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         chunks: false,
         platform: 'browser',
         build: 'package',
-        packageInfo: { entryPoint: '/n/rxjs/dist/esm/index.js', version: '7.8.0', esm: true },
+        custom: { file: '/n/rxjs/dist/esm/index.js', esm: true },
       },
     };
 
@@ -879,7 +879,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       ...fooWith().foo!,
       packageName: 'env',
       packageJson: undefined,
-      packageInfo: { entryPoint: 'vendor/env.js', version: '1.0.0', esm: true },
+      custom: { file: 'vendor/env.js', esm: true },
     };
     const repo: PackageJsonRepository = {
       ...repoAtVersion('2.0.0'),
@@ -1205,7 +1205,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     const custom = fooWith({
       version: '1.9.0',
       packageJson: undefined,
-      packageInfo: { entryPoint: 'foo/locale.js', esm: true, version: '1.9.0' },
+      custom: { file: 'foo/locale.js', esm: true },
     });
 
     it('keeps its own version and reads no install', async () => {
@@ -1799,7 +1799,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         chunks: true,
         platform: 'browser',
         build: 'package',
-        packageInfo: { entryPoint: `/n/${name}/index.js`, version: '1.0.0', esm: true },
+        custom: { file: `/n/${name}/index.js`, esm: true },
       },
     });
 
@@ -1904,7 +1904,7 @@ describe('bundleSharedCore error notice', () => {
     const output = await failingBuild({
       'my-lib': {
         ...entry('vendor/my-lib.js', true),
-        packageInfo: { entryPoint: '/ws/vendor/my-lib.js', version: '1.0.0', esm: true },
+        custom: { file: '/ws/vendor/my-lib.js', esm: true },
       },
     });
 

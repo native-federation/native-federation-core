@@ -12,10 +12,10 @@ export function packageEntryPoints(
   repo: PackageJsonRepository,
   platform: 'browser' | 'node'
 ): PackageInfo[] {
-  const { packageInfo } = pkg;
+  const { custom } = pkg;
   return Object.keys(pkg.entryPoints).flatMap(key =>
-    packageInfo
-      ? [{ packageName: key, ...packageInfo }]
+    custom
+      ? [{ packageName: key, entryPoint: custom.file, version: pkg.version, esm: custom.esm }]
       : (getPackageInfo(key, pkg.packageJson, repo, platform) ?? [])
   );
 }

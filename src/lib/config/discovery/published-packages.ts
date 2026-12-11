@@ -33,9 +33,10 @@ export function classify(
   { externals, shared }: SharedScope
 ): 'external' | 'custom' | 'package' | 'inline' {
   if (externals.some(pattern => matchesName(specifier, pattern))) return 'external';
-  if (sharedPackage(shared, specifier)?.packageInfo) return 'custom';
+  if (sharedPackage(shared, specifier)?.custom) return 'custom';
   const pkg = sharedPackage(shared, inferPackageFromSecondary(specifier));
-  return pkg && !pkg.packageInfo ? 'package' : 'inline';
+  // A custom entry is one file, so a subpath under its key is no entry point of it: it is inlined.
+  return pkg && !pkg.custom ? 'package' : 'inline';
 }
 
 const matchesAny = (subpath: string, patterns: readonly string[]) =>
@@ -99,7 +100,7 @@ export function publishedPackages(
   for (const [name, pkg] of Object.entries(shared)) {
     for (const [key, entry] of Object.entries(pkg.entryPoints)) {
       const isReached = reached.has(key);
-      if (pkg.packageInfo) {
+      if (pkg.custom) {
         if (isReached || entry.prune === false) publish(name, key, entry);
         continue;
       }
@@ -139,7 +140,7 @@ export function publishedPackages(
     shared: Object.fromEntries(
       Object.entries(shared).flatMap(([name, pkg]) => {
         const entryPoints = published.get(name);
-        if (!entryPoints && (pkg.packageInfo || !reachedPackages.has(name))) return [];
+        if (!entryPoints && (pkg.custom || !reachedPackages.has(name))) return [];
         return [[name, { ...pkg, entryPoints: entryPoints ?? {} }]];
       })
     ),

@@ -16,7 +16,7 @@ export function keptShared(
 ): NormalizedSharedDependenciesConfig {
   return Object.fromEntries(
     Object.entries(shared).flatMap(([name, pkg]) => {
-      const custom = !!pkg.packageInfo;
+      const custom = !!pkg.custom;
       const entryPoints = Object.entries(pkg.entryPoints).filter(([key]) =>
         keeps(key, name, custom)
       );

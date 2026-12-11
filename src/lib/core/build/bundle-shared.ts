@@ -269,13 +269,10 @@ function hashedConfig(config: NormalizedFederationConfig, workspaceRoot: string)
     Object.entries(config.shared).map(
       ([name, { packageJson: _packageJson, secondaries: _secondaries, ...pkg }]) => [
         name,
-        pkg.packageInfo
+        pkg.custom
           ? {
               ...pkg,
-              packageInfo: {
-                ...pkg.packageInfo,
-                entryPoint: toWorkspaceRelative(workspaceRoot, pkg.packageInfo.entryPoint),
-              },
+              custom: { ...pkg.custom, file: toWorkspaceRelative(workspaceRoot, pkg.custom.file) },
             }
           : pkg,
       ]
@@ -363,7 +360,7 @@ function deepFreeze<T>(value: T): T {
 // uninstalled optional peer fails the bundle (core#195).
 function packagesPublishedUnreached(packages: NormalizedSharedDependenciesConfig): string[] {
   return Object.entries(packages)
-    .filter(([, pkg]) => !pkg.packageInfo)
+    .filter(([, pkg]) => !pkg.custom)
     .filter(([, pkg]) => Object.values(pkg.entryPoints).some(ep => ep.prune === false))
     .map(([name]) => `'${name}'`);
 }
