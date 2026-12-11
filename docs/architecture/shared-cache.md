@@ -25,8 +25,11 @@
   package pinned through `requiredVersion: { version }` whose `package.json` has none; there is no
   fallback to a declared one. `version` stays as the byte proxy for those two.
 - A field only `remoteEntry.json` reads stays out of the key: `requiredVersion`, `singleton`,
-  `strictVersion`, `shareScope`, `pool` and `preload`, so changing one hits. `pool` and
-  `shareScope` reach the bytes only through the bundle name, which names the cache entry.
+  `strictVersion`, `shareScope`, `pool` and `preload`, so changing one hits. `pool` reaches the
+  bytes only through the bundle name, which names the cache entry; `shareScope` does not reach
+  them, a bundle holding one scope.
+- A dev build's entry is `<bundle>.dev`, its metadata and folder; a bundle name never holds a
+  `.`, so no other bundle's entry can share it.
 - One path rule: the normalized config holds absolute paths (`packageJson`, a custom entry's
   `entryPoint`, a globbed secondary's file, a mapping's alias target; an exposed file as given),
   and everything that feeds a hash uses their workspace-relative posix form: the key and the
@@ -104,6 +107,7 @@ placed one is too. A key with no installed version fell back to its declared ver
 record's `version` was covered by the installed one → 5.0 no fallback; the record's `version`
 joins the key, since an override can set it apart → 5.0 a cache entry holds entry files per
 package instead of records (cache layout 5); the key is one tuple per package instead of one
-segment per entry point, and the six publish-only fields leave it
+segment per entry point, and the six publish-only fields leave it → 5.0 a dev entry is
+`<bundle>.dev` instead of `<bundle>-dev`, which a pool named `dev` could also spell
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

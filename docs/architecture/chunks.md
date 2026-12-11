@@ -59,13 +59,19 @@
   shared cache key.
 - Chunk imports are core's: the bare-import check decides an import under the prefix by the owner
   maps alone, and `externals` and `shared` never apply to it.
-- `build: 'pool'` builds the shared packages of one platform, share scope and `pool` label in one
-  bundle, `<platform>-pool-<label>`. The label is lowercased, so labels that differ only in case
-  are one pool. It keeps every shared specifier bare, its members' own subpaths included, so a
-  subpath a member does not publish stays unresolved; so does a bundle of two packages whose names
-  spell one bundle name, or of one package with `chunks` off. A bundle of one package with
-  `chunks` on drops only its own names, the package and its entry points; an external, a mapping
-  or another shared key under its name stays bare. `pool` alone builds nothing together.
+- `build: 'pool'` builds the shared packages of one platform and `pool` label in one bundle,
+  `<platform>-pool-<label>`. A pool is one build, so one share scope: its packages must agree on
+  their effective `shareScope` (an empty one is the default scope), or the build throws, naming
+  them. One label in two scopes warns: the runtime forms one pool per scope. The label is compared
+  as its bundle segment (lowercased, every character other than a letter or digit becomes `_`),
+  so `'Vendor'` and `'vendor'`, or `'a.b'` and `'a_b'`, are one bundle; records keep the label as
+  written.
+- A bundle of several packages, a pool's or two whose names spell one bundle name, keeps every
+  shared specifier bare, its members' own subpaths included, so a subpath a member does not
+  publish stays unresolved; so does a bundle of one package with `chunks` off. A bundle of one
+  package with `chunks` on, a pool of one included, drops only its own names, the package and its
+  entry points; an external, a mapping or another shared key under its name stays bare. `pool`
+  alone builds nothing together.
 - Which packages share a chunk within one build is not promised; a shared chunk never creates
   more instances than inlining would. Coupling is done with `pool` (see Mapping packages).
 - An owner's map holds every file of its own build it reaches, directly or through each other:
@@ -195,6 +201,7 @@ chunks; the per-bundle list and `bundle` removed → 5.0 the federation config s
 prefix → 5.0 a chunk is what the adapter reports as one; core names chunks `chunk-<hash>.js` and
 production entries `<stem>.<hash>.js` → 5.0 the federation config sets the file prefix → 5.0 every
 package is a bundle of its own; `'separate'` and the combined bundles removed, a `chunks`
-disagreement in one bundle throws
+disagreement in one bundle throws → 5.0 a pool is one bundle per label, named without a scope;
+its packages agree on share scope, and a pool of one drops its own names (D68, D69, D71)
 Related: [Mapping packages](mapping-packages.md), [Build adapter](build-adapter.md),
 [Output files](output-files.md)

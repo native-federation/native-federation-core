@@ -202,8 +202,9 @@ export default withNativeFederation({
 - **`chunks`** / **`build`**: code splitting is a property of a bundle. Every package, shared or
   mapping, is built in a bundle of its own (`build: 'package'`, the default); `build: 'pool'` builds
   the shared packages of one `pool` label in one bundle, so unshared code they share is split out
-  once. The packages of one bundle must agree on `chunks`, or the build throws. Any other `build`
-  throws; a mapping takes only `'package'`.
+  once. The packages of one bundle must agree on `chunks`, and a pool's on `shareScope` (a
+  package's, else the top-level one), or the build throws; one label in two scopes warns. Any
+  other `build` throws; a mapping takes only `'package'`.
 - **`fromPackageJson(from, base?)`**: `from` names one `package.json` file or several, relative to
   the workspace root, the first declaring file winning. Normalize calls its `get({ workspaceRoot })`
   when the build starts, which reads the files, replays the calls and returns the plain

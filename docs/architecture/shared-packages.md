@@ -95,7 +95,12 @@
   every paths key a package of its own, and `.package()` groups entries (see
   [Mapping packages](mapping-packages.md)).
 - Only packages of one bundle can disagree on `chunks`, a pool's or two whose names spell one
-  bundle name; the build throws, naming them (see [Chunks](chunks.md)).
+  bundle name; the build throws, naming them. A pool's packages must also agree on the effective
+  `shareScope`, and one `pool` label in two scopes warns (see [Chunks](chunks.md)).
+- A package's `shareScope`, shared or mapping, is the effective one: normalize fills it from the
+  top-level `shareScope` when the package sets none, so the record and every check read one field.
+  An empty scope (unset or `''`) is the default scope and writes no field; under a top-level scope
+  a package's `''` inherits it. `NormalizedFederationConfig.shareScope` stays the declared value.
 - Every input form starts from one defaults table: `singleton: true`, `strictVersion: true`,
   `requiredVersion: 'auto'`, `build: 'package'`. The base cfg of `fromPackageJson()` fills on top
   of it for every dependency; an `.override` and a hand-written key each start from the table
@@ -341,7 +346,7 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/config/required-version.spec.ts`, `src/lib/core/cache/cache-persistence.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D7, D12, D13, D16, D21, D23, D24,
 D26, D27, D39, D41, D42, D43, D44, D45, D46, D47, D48, D53, D54, D58, D60, D61, D62, D63, D64,
-D65)
+D65, D68, D69, D70, D71)
 Issues: core#104, core#120, core#169, core#233, core#234, core#245
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
 dense records only, the flag removed → 5.0 one config per package, taken from its main entry;
@@ -389,6 +394,7 @@ the version, with a warning; a pinned version for a vendored copy was rejected i
 the main entry's at assembly; a custom entry published its version as written (D16, D23, D60,
 D61, D62, D63, D65) → 5.0 `requiredVersion` is the one input, its `{ version }` overrides the
 record's version, every range must admit it, and a package has one version for all its entry
-points
+points. Scope: the top-level `shareScope` was applied only to records, so a package inheriting it
+and one setting it named two pool bundles (D68) → 5.0 normalize fills each package's scope
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)
