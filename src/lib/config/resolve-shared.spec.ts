@@ -442,7 +442,7 @@ describe('normalizing shared', () => {
     it('keeps a package bundle out of the scope', async () => {
       const result = await resolved({ shareScope: 'x', shared: { react: {} } });
 
-      expect(sharedBundleOf('react', result['react']!)).toBe('browser-react');
+      expect(sharedBundleOf('react', result['react']!)).toBe('browser-react-58fd635c');
     });
   });
 

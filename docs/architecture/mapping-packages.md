@@ -51,10 +51,9 @@
 - Every mapping package publishes under its own name, npm-style or not; a name fails the build
   only when it is not a barrel or a URL would not keep it a bare key (see
   [Published imports](published-imports.md)).
-- Every mapping package is built in a bundle of its own, `mapping-<package>`, lowercased; `build`
-  takes only `'package'`, the default, and the normalized package has no `build`. Two packages
-  whose names spell one bundle name (`@org/ui/kit`, `@org/ui-kit`) share it, and must agree on
-  `chunks` or the build throws.
+- Every mapping package is built in a bundle of its own, `mapping-<package>-<hash>` (see
+  [Chunks](chunks.md)), so `@org/ui/kit` and `@org/ui-kit` build apart; `build` takes only
+  `'package'`, the default, and the normalized package has no `build`.
 - A mapping record is an ordinary shared record, with `entries`, its own `chunks` and, when the
   config sets it, `preload` (see [Chunks](chunks.md)).
 - Packages that hold shared state and depend on each other are coupled explicitly with

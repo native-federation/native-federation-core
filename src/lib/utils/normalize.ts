@@ -39,16 +39,28 @@ export function subpathOf(specifier: string): string {
 }
 
 // Lowercased: names differing only in case would share one cache folder on a case-insensitive disk.
-export const bundleSegment = (name: string): string => normalizePackageName(name).toLowerCase();
+const bundleSegment = (name: string): string => normalizePackageName(name).toLowerCase();
 
-// A pool's name joins its segments with '-', which normalizePackageName never emits, so it cannot
-// collide with a package's.
+// 32-bit FNV-1a as 8 lowercase hex: stable across machines, and it needs no IoPort or crypto.
+export function nameHash(name: string): string {
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(name)) {
+    hash = Math.imul(hash ^ byte, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+// The segment is for reading; the hash of the exact name keeps names that fold alike apart. A
+// segment never holds '-', so the suffix cannot be spelled by a longer name.
+export const bundleNameOf = (prefix: string, name: string): string =>
+  `${prefix}-${bundleSegment(name)}-${nameHash(name)}`;
+
 export function sharedBundleOf(
   name: string,
   pkg: Pick<NormalizedSharedPackage, 'platform' | 'build' | 'pool'>
 ): string {
   if (pkg.build === 'pool') {
-    return `${pkg.platform}-pool-${bundleSegment(pkg.pool ?? '')}`;
+    return bundleNameOf(`${pkg.platform}-pool`, pkg.pool ?? '');
   }
-  return `${pkg.platform}-${bundleSegment(name)}`;
+  return bundleNameOf(pkg.platform, name);
 }

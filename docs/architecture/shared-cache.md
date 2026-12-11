@@ -42,8 +42,7 @@
   `bareImports`) is not left inlined in a cached bundle. When in doubt, the cache misses.
 - Packages outside every `node_modules` (npm-linked, or placed with `packageJson`) are also keyed
   on their content, one signal per package that each of its entry points takes.
-- A bundle holding several packages (a `build: 'pool'` bundle, or two packages whose names spell
-  one bundle name) is one cache entry: a change to any of its packages, or to which packages it
+- A bundle holding several packages (a `build: 'pool'` bundle) is one cache entry: a change to any of its packages, or to which packages it
   holds, misses it for all of them.
 - A hit runs no build, so data an adapter needs from that build is stored with the cache entry
   (`cacheData`).
@@ -108,6 +107,7 @@ record's `version` was covered by the installed one → 5.0 no fallback; the rec
 joins the key, since an override can set it apart → 5.0 a cache entry holds entry files per
 package instead of records (cache layout 5); the key is one tuple per package instead of one
 segment per entry point, and the six publish-only fields leave it → 5.0 a dev entry is
-`<bundle>.dev` instead of `<bundle>-dev`, which a pool named `dev` could also spell
+`<bundle>.dev` instead of `<bundle>-dev`, which a pool named `dev` could also spell → 5.0 a
+bundle name ends in a hash of the exact name, so each package's entry is its own (cache layout 6)
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

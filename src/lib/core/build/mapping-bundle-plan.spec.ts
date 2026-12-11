@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planMappingBundles } from './mapping-bundle-plan.js';
+import { bundleNameOf } from '../../utils/normalize.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
 import {
@@ -34,18 +35,20 @@ function plan(cfg: NormalizedFederationConfig) {
   }));
 }
 
+const bundle = (name: string) => bundleNameOf('mapping', name);
+
 describe('planMappingBundles', () => {
   it('gives every mapping package a bundle of its own, in declaration order', () => {
     const plans = plan(config({ '@org/a': './libs/a', '@org/b': './libs/b' }));
 
     expect(plans).toEqual([
       {
-        bundleName: 'mapping-org_a',
+        bundleName: bundle('@org/a'),
         chunks: true,
         packages: { '@org/a': { '@org/a': './libs/a' } },
       },
       {
-        bundleName: 'mapping-org_b',
+        bundleName: bundle('@org/b'),
         chunks: true,
         packages: { '@org/b': { '@org/b': './libs/b' } },
       },
@@ -59,8 +62,8 @@ describe('planMappingBundles', () => {
     const plans = plan(config(expanded, { '@org/ui/*': mappingCfg({ build: 'package' }) }));
 
     expect(plans.map(p => [p.bundleName, Object.keys(p.packages)])).toEqual([
-      ['mapping-org_ui_button', ['@org/ui/button']],
-      ['mapping-org_ui_card', ['@org/ui/card']],
+      [bundle('@org/ui/button'), ['@org/ui/button']],
+      [bundle('@org/ui/card'), ['@org/ui/card']],
     ]);
   });
 
@@ -80,11 +83,11 @@ describe('planMappingBundles', () => {
 
       expect(plan(cfg).map(p => [p.bundleName, p.packages])).toEqual([
         [
-          'mapping-org_lib',
+          bundle('@org/lib'),
           { '@org/lib': { '@org/lib': './libs/lib', '@org/lib/testing': './libs/lib/testing' } },
         ],
-        ['mapping-shared_utils', { '@shared/utils': { '@shared/utils': './libs/utils' } }],
-        ['mapping-org_other', { '@org/other': { '@org/other': './libs/other' } }],
+        [bundle('@shared/utils'), { '@shared/utils': { '@shared/utils': './libs/utils' } }],
+        [bundle('@org/other'), { '@org/other': { '@org/other': './libs/other' } }],
       ]);
     });
 
@@ -97,7 +100,7 @@ describe('planMappingBundles', () => {
 
       expect(plan(cfg)).toEqual([
         {
-          bundleName: 'mapping-org',
+          bundleName: bundle('@org'),
           chunks: true,
           packages: { '@org': { '@org/x': './libs/x', '@org/y': './libs/y' } },
         },
@@ -117,51 +120,42 @@ describe('planMappingBundles', () => {
       );
 
       expect(chunksOf(cfg)).toEqual([
-        ['mapping-org_a', false],
-        ['mapping-org_b', true],
+        [bundle('@org/a'), false],
+        [bundle('@org/b'), true],
       ]);
     });
 
-    // A bundle name keeps only letters and digits, so two packages can spell one name.
-    it('two packages spelling one bundle name share one plan', () => {
+    // D72: '@org/ui/kit' and '@org/ui-kit' both fold to org_ui_kit; the hash keeps them apart.
+    it('builds two packages that fold alike apart, each with its own chunks', () => {
       const cfg = config(
         { '@org/ui/kit': './libs/a', '@org/ui-kit': './libs/b' },
         { '@org/ui/kit': mappingCfg(), '@org/ui-kit': mappingCfg({ chunks: false }) }
       );
 
-      expect(plan(cfg)).toEqual([
-        {
-          bundleName: 'mapping-org_ui_kit',
-          chunks: false,
-          packages: {
-            '@org/ui/kit': { '@org/ui/kit': './libs/a' },
-            '@org/ui-kit': { '@org/ui-kit': './libs/b' },
-          },
-        },
+      expect(chunksOf(cfg)).toEqual([
+        [bundle('@org/ui/kit'), true],
+        [bundle('@org/ui-kit'), false],
       ]);
-    });
-
-    it('packages of one bundle that disagree on chunks throw', () => {
-      const cfg = config(
-        { '@org/ui/kit': './libs/a', '@org/ui-kit': './libs/b' },
-        {
-          '@org/ui/kit': mappingCfg({ chunks: true }),
-          '@org/ui-kit': mappingCfg({ chunks: false }),
-        }
-      );
-
-      expect(() => planMappingBundles(cfg)).toThrow(
-        "Packages '@org/ui/kit', '@org/ui-kit' are built in one bundle, 'mapping-org_ui_kit', " +
-          'but set different chunks; set the same value on all of them.'
-      );
+      expect(bundle('@org/ui/kit')).not.toBe(bundle('@org/ui-kit'));
     });
 
     // A segment never holds '-', so no mapping bundle is the exposed one.
-    it("a package named 'or-exposed' is built as mapping-or_exposed", () => {
+    it("a package named 'or-exposed' is built as mapping-or_exposed-<hash>", () => {
       expect(chunksOf(config({ 'or-exposed': './libs/x' }))).toEqual([
-        ['mapping-or_exposed', true],
+        [bundle('or-exposed'), true],
       ]);
+      expect(bundle('or-exposed')).toMatch(/^mapping-or_exposed-[0-9a-f]{8}$/);
     });
+  });
+
+  // The two names fold alike and collide under 32-bit FNV-1a.
+  it('throws on a bundle name clash, naming both packages', () => {
+    const cfg = config({ COLlISIONfInDEr: './libs/a', CoLlISioNfinDeR: './libs/b' });
+
+    expect(() => planMappingBundles(cfg)).toThrow(
+      "Packages 'COLlISIONfInDEr', 'CoLlISioNfinDeR' get one bundle name, " +
+        "'mapping-collisionfinder-a6013123'; rename one of them."
+    );
   });
 
   it('plans nothing when there are no mappings', () => {

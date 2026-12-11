@@ -177,7 +177,7 @@ export const cacheEntryCore = (
 
 const STAMP_FILE = '.nf-cache.json';
 // Bump when the on-disk layout changes within a minor.
-const CACHE_LAYOUT = 5;
+const CACHE_LAYOUT = 6;
 
 type CacheStamp = { layout: number; version: string };
 
