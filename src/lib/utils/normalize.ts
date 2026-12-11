@@ -42,14 +42,13 @@ export function subpathOf(specifier: string): string {
 export const bundleSegment = (name: string): string => normalizePackageName(name).toLowerCase();
 
 // A pool's name joins its segments with '-', which normalizePackageName never emits, so it cannot
-// collide with a package's, and a share scope adds a segment.
+// collide with a package's.
 export function sharedBundleOf(
   name: string,
-  pkg: Pick<NormalizedSharedPackage, 'platform' | 'build' | 'pool' | 'shareScope'>
+  pkg: Pick<NormalizedSharedPackage, 'platform' | 'build' | 'pool'>
 ): string {
   if (pkg.build === 'pool') {
-    const segments = pkg.shareScope === undefined ? [pkg.pool] : [pkg.shareScope, pkg.pool];
-    return [pkg.platform, 'pool', ...segments.map(s => bundleSegment(s ?? ''))].join('-');
+    return `${pkg.platform}-pool-${bundleSegment(pkg.pool ?? '')}`;
   }
   return `${pkg.platform}-${bundleSegment(name)}`;
 }

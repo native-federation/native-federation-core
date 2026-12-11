@@ -50,7 +50,7 @@ const mappingsPerCall = (mappings: () => PackageFiles) =>
 
 // Declares every shared entry point and mapping a spec's entry files name, as a build does.
 function config(
-  overrides: { shareScope?: string; shared?: string[]; mappings?: string[] } = {}
+  overrides: { shared?: string[]; mappings?: string[] } = {}
 ): NormalizedFederationConfig {
   const { shared = ['a'], mappings = [] } = overrides;
   return {
@@ -65,7 +65,6 @@ function config(
       Object.fromEntries(mappings.map(name => [name, `/ws/libs/${name}/index.ts`]))
     ),
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
-    ...(overrides.shareScope ? { shareScope: overrides.shareScope } : {}),
     features: {},
   } as unknown as NormalizedFederationConfig;
 }
@@ -223,38 +222,6 @@ describe('rebuildForFederation — dense shared records', () => {
     const second = await rebuildForFederation(angularConfig(), options, ['@angular/core'], []);
 
     expect(second).toEqual(first);
-  });
-});
-
-describe('rebuildForFederation — shareScope default', () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it('applies the configured scope to cached shared packages and rebuilt mappings', async () => {
-    mappingsPerCall(() => ({ '@my/lib': { '@my/lib': 'my-lib.js' } }));
-    const cached = { a: { a: 'a.cached.js' } };
-
-    const info = await rebuildForFederation(
-      config({ shareScope: 'my-scope', mappings: ['@my/lib'] }),
-      fedOptions(cached),
-      ['a'],
-      []
-    );
-
-    expect(info.shared.map(s => [s.packageName, s.shareScope])).toEqual([
-      ['a', 'my-scope'],
-      ['@my/lib', 'my-scope'],
-    ]);
-  });
-
-  it('keeps an explicit per-package scope', async () => {
-    mappingsPerCall(() => ({}));
-    const cached = { a: { a: 'a.cached.js' } };
-    const scoped = config({ shareScope: 'my-scope' });
-    scoped.shared['a']!.shareScope = 'own-scope';
-
-    const info = await rebuildForFederation(scoped, fedOptions(cached), ['a'], []);
-
-    expect(info.shared[0]!.shareScope).toBe('own-scope');
   });
 });
 

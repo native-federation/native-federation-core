@@ -26,16 +26,14 @@ export function packageRecord(
     NormalizedDependencyConfig,
     'requiredVersion' | 'singleton' | 'strictVersion' | 'version' | 'shareScope' | 'pool'
   > & { preload?: boolean },
-  entries: Record<string, string>,
-  inheritedScope: string | undefined
+  entries: Record<string, string>
 ): DenseSharedInfo {
-  const shareScope = pkg.shareScope || inheritedScope;
   return {
     requiredVersion: pkg.requiredVersion,
     singleton: pkg.singleton,
     strictVersion: pkg.strictVersion,
     version: pkg.version,
-    ...(shareScope && { shareScope }),
+    ...(pkg.shareScope && { shareScope: pkg.shareScope }),
     ...(pkg.pool && { pool: pkg.pool }),
     ...(pkg.preload && { preload: true }),
     packageName: name,

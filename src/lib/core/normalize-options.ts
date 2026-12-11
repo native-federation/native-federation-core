@@ -50,7 +50,7 @@ import type {
 import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
 import { dropMappedShared } from '../config/drop-mapped-shared.js';
-import { readShared, resolveSharedConfig } from '../config/resolve-shared.js';
+import { readShared, resolveSharedConfig, warnSplitPools } from '../config/resolve-shared.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
 
@@ -108,6 +108,8 @@ export async function normalizeFederationOptionsCore(
     context,
     normalizedOptions.federationCache
   );
+  // On what is published, as the pool throw sees it.
+  warnSplitPools(config.shared);
   await attachAnalysis(options, context, normalizedOptions.federationCache, config);
 
   const resolved = finishMappings(deps.io, config, paths.workspaceRoot);
@@ -318,7 +320,7 @@ function finishMappings(
   assertMappingNames(Object.keys(config.sharedMappings));
   assertOneSpecifierPerFile(config.sharedMappings, workspaceRoot);
 
-  const packages = groupMappingPackages(config.sharedMappings, lookup);
+  const packages = groupMappingPackages(config.sharedMappings, lookup, config.shareScope);
   return {
     ...unresolved,
     sharedMappings: versionMappingPackages(

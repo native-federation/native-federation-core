@@ -74,6 +74,7 @@ export interface NormalizedDependencyConfig {
   requiredVersion: string;
   // The override, else the installed version; a custom entry's own.
   version: string;
+  // The package's, else the top-level one.
   shareScope?: string;
   pool?: string;
   preload?: true;

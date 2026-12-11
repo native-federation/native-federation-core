@@ -161,7 +161,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
       const entries = Object.fromEntries(
         infos.map(pi => [pi.packageName, relative(pi.entryPoint)])
       );
-      const record = packageRecord(name, pkg, entries, undefined);
+      const record = packageRecord(name, pkg, entries);
       records.push(record);
       for (const [specifier, entry] of Object.entries(entries)) {
         projection.shared[specifier] = { ...projectRecord(plan.bundleName, record), entry };
@@ -184,7 +184,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
         }
         mappingPackageOf.set(specifier, packageName);
         projection.mappings[specifier] = {
-          ...projectRecord(plan.bundleName, packageRecord(packageName, pkg, {}, undefined)),
+          ...projectRecord(plan.bundleName, packageRecord(packageName, pkg, {})),
           path: relative(entryPoint),
         };
       }

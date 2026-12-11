@@ -17,7 +17,8 @@ import { logger } from '../../utils/logger.js';
 export const getDefaultCachePath = (workspaceRoot: string) =>
   path.join(workspaceRoot, 'node_modules/.cache/native-federation');
 
-const getCacheKey = (title: string, dev?: boolean) => `${title}${dev ? '-dev' : ''}`;
+// A bundle name never contains '.', so a dev key cannot equal another bundle's key.
+const getCacheKey = (title: string, dev?: boolean) => (dev ? `${title}.dev` : title);
 
 const META_SUFFIX = '.meta.json';
 

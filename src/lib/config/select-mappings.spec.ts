@@ -109,6 +109,31 @@ describe('groupMappingPackages', () => {
   const group = (mappings: Record<string, string>, packages: Packages) =>
     groupMappingPackages(mappings, mappingEntryOf(packages));
 
+  describe('shareScope', () => {
+    const scopeOf = (cfg: Partial<MappingPackageConfig>, shareScope?: string) =>
+      groupMappingPackages(
+        { '@org/a': '/a.ts' },
+        mappingEntryOf({ '@org/a': { ...cfg, entries: { '@org/a': 'libs/a' } } }),
+        shareScope
+      )['@org/a']!.shareScope;
+
+    it('writes the top-level scope onto a package that sets none', () => {
+      expect(scopeOf({}, 'x')).toBe('x');
+    });
+
+    it("prefers the package's own scope", () => {
+      expect(scopeOf({ shareScope: 'y' }, 'x')).toBe('y');
+    });
+
+    it("lets a package's shareScope: '' inherit the top-level scope", () => {
+      expect(scopeOf({ shareScope: '' }, 'x')).toBe('x');
+    });
+
+    it('writes no scope when both are empty', () => {
+      expect(scopeOf({ shareScope: '' })).toBeUndefined();
+    });
+  });
+
   it('gives an entry of a literal key that package, with its config', () => {
     const packages = {
       '@org/data': {

@@ -18,6 +18,7 @@ import { createPackageJsonRepository } from '../../utils/io/package-json-reposit
 import { resolveSharedConfig } from '../../config/resolve-shared.js';
 import { helpersFor } from '../../config/__test-helpers__/config-helpers.js';
 import { logger } from '../../utils/logger.js';
+import { sharedBundleOf } from '../../utils/normalize.js';
 import type { NormalizedSharedPackage } from '../../domain/config/dependency-config.contract.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
@@ -46,8 +47,18 @@ describe('getFilename', () => {
     expect(getFilename('shared')).toBe('shared.meta.json');
   });
 
-  it('inserts a -dev marker in dev mode', () => {
-    expect(getFilename('shared', true)).toBe('shared-dev.meta.json');
+  it('inserts a .dev marker in dev mode', () => {
+    expect(getFilename('shared', true)).toBe('shared.dev.meta.json');
+  });
+
+  // A '-dev' marker gave a package named `pool` in dev and pool 'dev' in production one entry.
+  it("keeps a dev bundle apart from a bundle whose name ends in '-dev'", () => {
+    const pkg = { platform: 'browser', build: 'package' } as const;
+    const devPackage = getFilename(sharedBundleOf('pool', pkg), true);
+    const devPool = getFilename(sharedBundleOf('x', { ...pkg, build: 'pool', pool: 'dev' }));
+
+    expect(devPackage).toBe('browser-pool.dev.meta.json');
+    expect(devPool).toBe('browser-pool-dev.meta.json');
   });
 });
 
@@ -644,7 +655,7 @@ describe('a workspace at two roots', () => {
       }
     );
     const checksum = JSON.parse(
-      mem.readText(path.join(cachePath, `browser-pool-vendor${dev ? '-dev' : ''}.meta.json`))
+      mem.readText(path.join(cachePath, `browser-pool-vendor${dev ? '.dev' : ''}.meta.json`))
     ).checksum;
     return { checksum, files: result.entries };
   }
@@ -668,7 +679,7 @@ describe('cacheEntryCore', () => {
       path.join('/cache', 'browser-pool-vendor')
     );
     expect(cacheEntryCore(createMemoryIo(), '/cache', 'browser-pool-vendor', true).dir).toBe(
-      path.join('/cache', 'browser-pool-vendor-dev')
+      path.join('/cache', 'browser-pool-vendor.dev')
     );
   });
 
@@ -775,8 +786,8 @@ describe('prepareCacheCore', () => {
   it('drops only the cache entries of a folder without a stamp', () => {
     const io = createMemoryIo()
       .setFile('/cache/shared.meta.json', '{}')
-      .setFile('/cache/shared-dev.meta.json', '{}')
-      .setFile('/cache/shared-dev/a.js', 'A')
+      .setFile('/cache/shared.dev.meta.json', '{}')
+      .setFile('/cache/shared.dev/a.js', 'A')
       .setFile('/cache/foo.ABC.js', 'F');
 
     prepareCacheCore(io, '/cache', '4.8.0');

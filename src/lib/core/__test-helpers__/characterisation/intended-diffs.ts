@@ -235,6 +235,18 @@ export const INTENDED_DIFFS = {
   D67: {
     was: 'packages of one shared bundle that disagree on `chunks` warn, and the first listed wins (resolve-shared.ts warnChunksConflicts)',
   },
+  D68: {
+    was: "a pool bundle was named per share scope, from the package's own scope only (`<platform>-pool-<scope>-<label>`), so a package inheriting the top-level scope and one setting it built two bundles (normalize.ts sharedBundleOf, shared-record.ts packageRecord)",
+  },
+  D69: {
+    was: 'the packages of one pool could differ in share scope; it got a bundle per scope (normalize.ts sharedBundleOf)',
+  },
+  D70: {
+    was: 'packages with one `pool` label and different share scopes built silently',
+  },
+  D71: {
+    was: 'a pool of one package kept every shared name bare (shared-bundle-plan.ts planSharedBundles)',
+  },
 } satisfies Record<string, IntendedDiff>;
 
 export type IntendedDiffId = keyof typeof INTENDED_DIFFS;
