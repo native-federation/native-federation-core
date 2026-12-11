@@ -318,7 +318,7 @@ function finishMappings(
   assertMappingNames(Object.keys(config.sharedMappings));
   assertOneSpecifierPerFile(config.sharedMappings, workspaceRoot);
 
-  const packages = groupMappingPackages(config.sharedMappings, lookup);
+  const packages = groupMappingPackages(config.sharedMappings, lookup, config.shareScope);
   return {
     ...unresolved,
     sharedMappings: versionMappingPackages(

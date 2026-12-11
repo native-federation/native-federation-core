@@ -229,14 +229,55 @@ describe('planSharedBundles', () => {
       expect(plans.map(p => p.bundleName)).toEqual(['browser-pool_p1', 'browser-pool-p1']);
     });
 
-    // The runtime pools per share scope, so one label in two scopes is two pools.
-    it('gives each share scope of a pool a bundle of its own', () => {
+    // D69: a pool is one build, so one share scope; scopes are compared as written.
+    it.each([
+      ['unset', 'iso'],
+      ['', 'iso'],
+      ['x', 'X'],
+    ])('throws when pool members differ in share scope (%j, %j)', (a, b) => {
+      const scoped = (scope: string) => pooled('p1', scope ? { shareScope: scope } : {});
+
+      expect(() =>
+        planSharedBundles(
+          config({ libA: a === 'unset' ? pooled('p1') : scoped(a), libB: scoped(b) }),
+          []
+        )
+      ).toThrow(
+        "Packages 'libA', 'libB' are built in one bundle, 'browser-pool-p1', but set different " +
+          'shareScope; set the same value on all of them.'
+      );
+    });
+
+    // An empty scope is the default one.
+    it('builds unset and an empty share scope in one pool', () => {
       const plans = planSharedBundles(
-        config({ libA: pooled('p1'), libB: pooled('p1', { shareScope: 'iso' }) }),
+        config({ libA: pooled('p1'), libB: pooled('p1', { shareScope: '' }) }),
         []
       );
 
-      expect(plans.map(p => p.bundleName)).toEqual(['browser-pool-p1', 'browser-pool-iso-p1']);
+      expect(packagesOf(plans)).toEqual([['browser-pool-p1', ['libA', 'libB']]]);
+    });
+
+    // Normalize fills an inherited scope, so it reaches the planner like an explicit one.
+    it('builds members in one share scope in one bundle, without the scope in its name', () => {
+      const plans = planSharedBundles(
+        config({
+          libA: pooled('p1', { shareScope: 'x' }),
+          libB: pooled('p1', { shareScope: 'x' }),
+        }),
+        []
+      );
+
+      expect(packagesOf(plans)).toEqual([['browser-pool-p1', ['libA', 'libB']]]);
+    });
+
+    // The runtime compares labels as written; folded ones share a bundle, their siblings bare.
+    it('builds labels that spell one segment in one bundle, keeping each label as written', () => {
+      const plans = planSharedBundles(config({ libA: pooled('a.b'), libB: pooled('a_b') }), []);
+
+      expect(packagesOf(plans)).toEqual([['browser-pool-a_b', ['libA', 'libB']]]);
+      expect(plans[0]!.packages['libA']!.pool).toBe('a.b');
+      expect(plans[0]!.packages['libB']!.pool).toBe('a_b');
     });
 
     // `pool` alone is runtime metadata; only build: 'pool' moves a package.
@@ -246,8 +287,15 @@ describe('planSharedBundles', () => {
       expect(plans.map(p => p.bundleName)).toEqual(['browser-liba']);
     });
 
-    it('a pool of one keeps the full bareImports', () => {
+    // D71: built like any one-package bundle.
+    it('a pool of one drops its own names when chunks are on', () => {
       const plans = planSharedBundles(config({ libA: pooled('p1') }), ['libA', 'libA/sub']);
+
+      expect(plans[0]!.bareImports).toEqual(['libA/sub']);
+    });
+
+    it('a pool of one without chunks keeps the full bareImports', () => {
+      const plans = planSharedBundles(config({ libA: pooled('p1') }, false), ['libA', 'libA/sub']);
 
       expect(plans[0]!.bareImports).toEqual(['libA', 'libA/sub']);
     });

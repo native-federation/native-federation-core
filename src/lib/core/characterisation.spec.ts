@@ -1414,6 +1414,101 @@ describe('characterisation: config forms', () => {
     );
   });
 
+  const twoPackages = (
+    shared: (h: ConfigHelpers) => FederationConfig['shared'],
+    extra: Partial<FederationConfig> = {}
+  ): Row => ({
+    files: {
+      ...app({ a: '^1.0.0', b: '^1.0.0' }),
+      ...installed('a', '1.0.0'),
+      ...installed('b', '1.0.0'),
+    },
+    config: exposing(shared, extra),
+    scan: mainImports('a', 'b'),
+  });
+
+  intended('D68', 'an inherited and an explicit share scope build one pool bundle', async () => {
+    const { projection, records } = built(
+      await characterise(
+        twoPackages(
+          h =>
+            h
+              .fromPackageJson('package.json', AUTO)
+              .patch(['a'], { shareScope: 'x', build: 'pool', pool: 'p' })
+              .patch(['b'], { build: 'pool', pool: 'p' }),
+          { shareScope: 'x' }
+        )
+      )
+    );
+
+    expect(Object.keys(projection.bundles)).toEqual(['browser-pool-p']);
+    expect(projection.shared['a']!.bundle).toBe('browser-pool-p');
+    expect(projection.shared['b']!.bundle).toBe('browser-pool-p');
+    expect(records.map(r => [r.packageName, r.shareScope, r.pool])).toEqual([
+      ['a', 'x', 'p'],
+      ['b', 'x', 'p'],
+    ]);
+  });
+
+  intended('D69', 'pool members that differ in share scope throw', async () => {
+    await expect(
+      characterise(
+        twoPackages(h =>
+          h
+            .fromPackageJson('package.json', AUTO)
+            .patch(['a'], { shareScope: 'x', build: 'pool', pool: 'p' })
+            .patch(['b'], { build: 'pool', pool: 'p' })
+        )
+      )
+    ).rejects.toThrow(
+      "Packages 'a', 'b' are built in one bundle, 'browser-pool-p', but set different " +
+        'shareScope; set the same value on all of them.'
+    );
+  });
+
+  intended('D70', 'one pool label in two share scopes warns', async () => {
+    const { projection } = built(
+      await characterise(
+        twoPackages(h =>
+          h
+            .fromPackageJson('package.json', AUTO)
+            .patch(['a'], { pool: 'p' })
+            .patch(['b'], { pool: 'p', shareScope: 'x' })
+        )
+      )
+    );
+
+    expect(projection.warnings).toEqual([
+      "Packages 'a', 'b' share pool 'p' but not a shareScope, so the runtime makes one pool per " +
+        'scope. Give them one shareScope.',
+    ]);
+    expect(Object.keys(projection.bundles)).toEqual(['browser-a', 'browser-b']);
+  });
+
+  intended('D71', 'a pool of one drops its own names from its bare imports', async () => {
+    const { projection } = built(
+      await characterise({
+        files: {
+          ...app({ a: '^1.0.0' }),
+          ...installed(
+            'a',
+            '1.0.0',
+            { exports: { '.': './index.js', './sub': './sub.js' } },
+            { 'sub.js': 'export {};' }
+          ),
+        },
+        config: exposing(h =>
+          h.fromPackageJson('package.json', AUTO).patch(['a'], { build: 'pool', pool: 'p' })
+        ),
+        scan: mainImports('a', 'a/sub'),
+      })
+    );
+
+    expect(Object.keys(projection.shared).sort()).toEqual(['a', 'a/sub']);
+    expect(projection.bundles['browser-pool-p']!.externals).not.toContain('a');
+    expect(projection.bundles['browser-pool-p']!.externals).not.toContain('a/sub');
+  });
+
   intended('D27', 'one call with several files: the first declaring file wins', async () => {
     const projection = projected(
       await characterise({

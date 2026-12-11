@@ -72,26 +72,6 @@ describe('assembleFederationInfo', () => {
     expect(bar).not.toHaveProperty('preload');
   });
 
-  // T4: the scope is applied once, here, so an inherited and an explicit 'x' publish alike.
-  it('gives an inherited scope the same record as an explicit one', () => {
-    const files = { shared: { foo: { foo: 'foo.js' } } };
-    const explicit = makeConfig({ shared: clustered({ foo: pkg({ shareScope: 'x' }) }) });
-    const inherited = makeConfig({ shared: clustered({ foo: pkg() }), shareScope: 'x' });
-
-    expect(assemble(inherited, files).shared).toEqual(assemble(explicit, files).shared);
-  });
-
-  it('keeps a scope a package sets over the inherited one', () => {
-    const config = makeConfig({
-      shared: clustered({ foo: pkg({ shareScope: 'own' }) }),
-      shareScope: 'x',
-    });
-
-    expect(assemble(config, { shared: { foo: { foo: 'foo.js' } } }).shared[0]!.shareScope).toBe(
-      'own'
-    );
-  });
-
   // T5: the config order, whatever order the bundles finished in.
   it('lists records in config order, shared packages before mappings', () => {
     const config = makeConfig({

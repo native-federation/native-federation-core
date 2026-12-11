@@ -31,7 +31,7 @@ export function assembleFederationInfo(
       Object.hasOwn(files, name)
         ? [
             {
-              ...packageRecord(name, pkg, files[name]!, config.shareScope),
+              ...packageRecord(name, pkg, files[name]!),
               ...extra?.(pkg, files[name]!),
             },
           ]

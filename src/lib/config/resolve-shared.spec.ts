@@ -6,7 +6,7 @@ import { helpersFor, type ConfigHelpers } from './__test-helpers__/config-helper
 import { MIGRATION_GUIDE } from './migration-guide.js';
 import { logger } from '../utils/logger.js';
 import { flattened } from './__test-helpers__/shared-packages.js';
-import { inferPackageFromSecondary } from '../utils/normalize.js';
+import { inferPackageFromSecondary, sharedBundleOf } from '../utils/normalize.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
@@ -400,10 +400,82 @@ describe('normalizing shared', () => {
     }
   );
 
-  it.each([undefined, '', '-'])("throws when build: 'pool' has pool: %j", async pool => {
+  it.each([undefined, ''])("throws when build: 'pool' has pool: %j", async pool => {
     await expect(resolved({ shared: { libA: { build: 'pool', pool } } })).rejects.toThrow(
       "Shared package 'libA' sets build: 'pool' without a pool."
     );
+  });
+
+  // The check reads the label as written; one that sanitizes to '' still names its own bundle.
+  it.each(['-', '_', 'ü'])("accepts build: 'pool' with pool: %j", async pool => {
+    const result = await resolved({ shared: { libA: { build: 'pool', pool } } });
+
+    expect(result['libA']).toMatchObject({ build: 'pool', pool });
+  });
+
+  describe('shareScope', () => {
+    it('writes the top-level scope onto a package that sets none', async () => {
+      const result = await resolved({ shareScope: 'x', shared: { react: {} } });
+
+      expect(result['react']!.shareScope).toBe('x');
+    });
+
+    it("prefers the package's own scope", async () => {
+      const result = await resolved({ shareScope: 'x', shared: { react: { shareScope: 'y' } } });
+
+      expect(result['react']!.shareScope).toBe('y');
+    });
+
+    // `||`: under a top-level scope no package can pick the default scope.
+    it("lets a package's shareScope: '' inherit the top-level scope", async () => {
+      const result = await resolved({ shareScope: 'x', shared: { react: { shareScope: '' } } });
+
+      expect(result['react']!.shareScope).toBe('x');
+    });
+
+    it('writes no field for an empty scope', async () => {
+      const result = await resolved({ shared: { react: { shareScope: '' } } });
+
+      expect(result['react']).not.toHaveProperty('shareScope');
+    });
+
+    it('keeps a package bundle out of the scope', async () => {
+      const result = await resolved({ shareScope: 'x', shared: { react: {} } });
+
+      expect(sharedBundleOf('react', result['react']!)).toBe('browser-react');
+    });
+
+    // D70: the runtime forms one pool per scope, so one label in two scopes is two pools.
+    it('warns once when packages of one pool label differ in scope', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      await resolved({
+        shared: { a: { pool: 'p', shareScope: 'x' }, b: { build: 'pool', pool: 'p' } },
+      });
+
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        "Packages 'a', 'b' share pool 'p' but not a shareScope, so the runtime makes one pool " +
+          'per scope. Give them one shareScope.'
+      );
+    });
+
+    it.each([
+      ['unset and an empty scope', { pool: 'p' }, { pool: 'p', shareScope: '' }, {}],
+      ['one scope', { pool: 'p', shareScope: 'x' }, { pool: 'p', shareScope: 'x' }, {}],
+      [
+        'an inherited and an explicit scope',
+        { pool: 'p' },
+        { pool: 'p', shareScope: 'x' },
+        { shareScope: 'x' },
+      ],
+    ] as const)('stays quiet for %s', async (_, a, b, config) => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      await resolved({ ...config, shared: { a, b } });
+
+      expect(warn).not.toHaveBeenCalled();
+    });
   });
 
   it('passes a per-external pool through normalization', async () => {

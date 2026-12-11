@@ -25,7 +25,6 @@ import { placedPackages } from './placed-packages.js';
 import { toPosix } from '../utils/path-patterns.js';
 import { isPlainObject, listSecondaries, normalizeSecondaries } from './package-secondaries.js';
 import { logger } from '../utils/logger.js';
-import { normalizePackageName } from '../utils/normalize.js';
 
 interface ResolveSharedDeps {
   io: FileReaderPort & GlobPort;
@@ -44,7 +43,7 @@ export const readShared = (
   );
 
 // `shared` as the builder's get() resolved it.
-type SharedFields = Pick<DeclaredFederationConfig, 'platform'> & {
+type SharedFields = Pick<DeclaredFederationConfig, 'platform' | 'shareScope'> & {
   shared?: SharedDependenciesConfig;
 };
 
@@ -244,7 +243,7 @@ export function assertNoRemovedFields(
 // A package that `exclude` emptied stays, so the prune can record what reaches it.
 function normalizeShared(
   packages: readonly ListedPackage[],
-  { platform }: Pick<SharedFields, 'platform'>
+  { platform, shareScope }: Pick<SharedFields, 'platform' | 'shareScope'>
 ): NormalizedSharedDependenciesConfig {
   const shared: NormalizedSharedDependenciesConfig = {};
   for (const { name, cfg, packageJson, entryPoints, secondaries } of packages) {
@@ -255,7 +254,7 @@ function normalizeShared(
           `'package' (the default) or 'pool'. See ${MIGRATION_GUIDE}#build.`
       );
     }
-    if (build === 'pool' && !normalizePackageName(cfg.pool ?? '')) {
+    if (build === 'pool' && !cfg.pool) {
       throw new Error(
         `Shared package '${name}' sets build: 'pool' without a pool. Add pool: '<name>' to build ` +
           `it with the other packages of that pool, or leave build out.`
@@ -263,6 +262,7 @@ function normalizeShared(
     }
 
     const entry = cfg.prune === false ? { prune: false as const } : {};
+    const scope = cfg.shareScope || shareScope;
     shared[toPosix(name)] = {
       requiredVersion: cfg.requiredVersion,
       singleton: cfg.singleton ?? PACKAGE_DEFAULTS.singleton,
@@ -272,7 +272,7 @@ function normalizeShared(
       ...(cfg.packageInfo && { packageInfo: { ...cfg.packageInfo, esm: !!cfg.packageInfo.esm } }),
       platform: cfg.platform ?? platform ?? 'browser',
       build,
-      ...(cfg.shareScope && { shareScope: cfg.shareScope }),
+      ...(scope && { shareScope: scope }),
       ...(cfg.pool && { pool: cfg.pool }),
       ...(cfg.preload && { preload: true as const }),
       ...(packageJson && { packageJson }),
@@ -280,5 +280,20 @@ function normalizeShared(
       entryPoints: Object.fromEntries(entryPoints.map(key => [toPosix(key), entry])),
     };
   }
+  warnSplitPools(shared);
   return shared;
+}
+
+// The runtime forms one pool per share scope.
+function warnSplitPools(shared: NormalizedSharedDependenciesConfig): void {
+  const labelled = Object.entries(shared).filter(([, pkg]) => pkg.pool);
+  for (const label of new Set(labelled.map(([, pkg]) => pkg.pool))) {
+    const members = labelled.filter(([, pkg]) => pkg.pool === label);
+    if (new Set(members.map(([, pkg]) => pkg.shareScope || '')).size > 1) {
+      logger.warn(
+        `Packages ${listed(members.map(([name]) => name))} share pool '${label}' but not ` +
+          `a shareScope, so the runtime makes one pool per scope. Give them one shareScope.`
+      );
+    }
+  }
 }

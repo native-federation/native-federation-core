@@ -105,15 +105,24 @@ export const isExcluded = (specifier: string, pkg: MappingPackageConfig): boolea
 // Every published specifier comes from an entry, so the lookup always finds its package.
 export function groupMappingPackages(
   mappings: ImportToPath,
-  lookup: MappingLookup<MappingPackageConfig>
+  lookup: MappingLookup<MappingPackageConfig>,
+  shareScope?: string
 ): Record<string, UnversionedMappingPackage> {
   const grouped: Record<string, UnversionedMappingPackage> = {};
   for (const [specifier, file] of Object.entries(mappings)) {
     const { packageName, package: pkg } = lookup(specifier)!;
-    const { entries: _entries, secondaries: _secondaries, build: _build, ...cfg } = pkg;
+    const {
+      entries: _entries,
+      secondaries: _secondaries,
+      build: _build,
+      shareScope: own,
+      ...cfg
+    } = pkg;
+    const scope = own || shareScope;
     const entry = (grouped[packageName] ??= {
       ...MAPPING_DEFAULTS,
       ...definedFields(cfg),
+      ...(scope && { shareScope: scope }),
       entryPoints: {},
     });
     entry.entryPoints[specifier] = file;

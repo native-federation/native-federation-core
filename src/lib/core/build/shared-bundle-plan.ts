@@ -7,7 +7,7 @@ export interface SharedBundlePlan {
   bundleName: string;
   platform: 'browser' | 'node';
   chunks: boolean;
-  // One package, or several for a pool or two names that spell one bundle name.
+  // One package, or several: a pool, or two names that spell one bundle name.
   packages: NormalizedSharedDependenciesConfig;
   bareImports: string[];
 }
@@ -28,11 +28,19 @@ export function planSharedBundles(
     const names = Object.keys(packages);
     const first = packages[names[0]!]!;
     const chunks = bundleChunks(bundleName, packages, config.chunks);
+    // A pool is one build, so one share scope; an empty scope is the default one.
+    if (first.build === 'pool') {
+      assertAgree(
+        bundleName,
+        'shareScope',
+        names.map(n => [n, packages[n]!.shareScope || ''])
+      );
+    }
     // A package's own names are what its bundle builds; an external, a mapping or another key under
-    // its name stays bare. A pool, two packages in one bundle, or a bundle without chunks keeps
-    // every name bare, so no entry point inlines a sibling.
+    // its name stays bare. Two packages in one bundle, or a bundle without chunks, keeps every name
+    // bare, so no entry point inlines a sibling.
     const own =
-      names.length === 1 && first.build !== 'pool' && chunks
+      names.length === 1 && chunks
         ? new Set([names[0]!, ...Object.keys(first.entryPoints)])
         : undefined;
     return {
@@ -52,11 +60,20 @@ export function bundleChunks(
   fallback: boolean
 ): boolean {
   const setting = Object.entries(packages).filter(([, pkg]) => pkg.chunks !== undefined);
-  if (new Set(setting.map(([, pkg]) => pkg.chunks)).size > 1) {
+  assertAgree(
+    bundleName,
+    'chunks',
+    setting.map(([name, pkg]) => [name, pkg.chunks])
+  );
+  return setting[0]?.[1].chunks ?? fallback;
+}
+
+// A bundle is built once, so its packages agree on what it is built with (D67, D69).
+function assertAgree(bundleName: string, field: string, values: [string, unknown][]): void {
+  if (new Set(values.map(([, value]) => value)).size > 1) {
     throw new Error(
-      `Packages ${listed(setting.map(([name]) => name))} are built in one bundle, ` +
-        `'${bundleName}', but set different chunks; set the same value on all of them.`
+      `Packages ${listed(values.map(([name]) => name))} are built in one bundle, ` +
+        `'${bundleName}', but set different ${field}; set the same value on all of them.`
     );
   }
-  return setting[0]?.[1].chunks ?? fallback;
 }
