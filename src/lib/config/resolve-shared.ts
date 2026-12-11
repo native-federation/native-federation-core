@@ -2,7 +2,6 @@ import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import type {
   DependencyConfig,
-  NormalizedSecondaries,
   SharedEntryConfig,
   NormalizedSharedDependenciesConfig,
   PackagesConfig,
@@ -23,7 +22,12 @@ import { customEntries } from './custom-dependencies.js';
 import { dropExternalPackages } from './drop-external-declarations.js';
 import { placedPackages } from './placed-packages.js';
 import { toPosix } from '../utils/path-patterns.js';
-import { isPlainObject, listSecondaries, normalizeSecondaries } from './package-secondaries.js';
+import {
+  isPlainObject,
+  listSecondaries,
+  normalizeSecondaries,
+  type ListedPackage,
+} from './package-secondaries.js';
 import { logger } from '../utils/logger.js';
 
 interface ResolveSharedDeps {
@@ -73,14 +77,7 @@ export function resolveSharedConfig(
     declared.platform
   );
   const packages = listed.map(({ name }) => name);
-  const custom = Object.entries(customEntries(shared.custom ?? {}, packages, workspaceRoot)).map(
-    ([key, cfg]): ListedPackage => ({
-      name: toPosix(key),
-      cfg,
-      entryPoints: [key],
-      secondaries: DEFAULT_SECONDARIES,
-    })
-  );
+  const custom = customEntries(shared.custom ?? {}, packages, workspaceRoot);
   const normalized = normalizeShared([...listed, ...custom], declared);
   // From what was declared: keys the externals dropped already warned, naming the external.
   if (Object.keys(shared.packages ?? {}).length + Object.keys(shared.custom ?? {}).length === 0) {
@@ -98,17 +95,6 @@ const secondariesOf = (configs: Iterable<[string, DependencyConfig]>): Policies 
   Object.fromEntries(
     [...configs].map(([key, cfg]) => [key, normalizeSecondaries(key, cfg.secondaries)])
   );
-
-const DEFAULT_SECONDARIES: NormalizedSecondaries = { prune: true, include: [], exclude: [] };
-
-// A selected package with the entry points its policy lists, possibly none.
-interface ListedPackage {
-  name: string;
-  cfg: SharedEntryConfig;
-  packageJson?: string;
-  entryPoints: string[];
-  secondaries: NormalizedSecondaries;
-}
 
 function listEntryPoints(
   { io, repo }: ResolveSharedDeps,
@@ -246,7 +232,7 @@ function normalizeShared(
   { platform, shareScope }: Pick<SharedFields, 'platform' | 'shareScope'>
 ): NormalizedSharedDependenciesConfig {
   const shared: NormalizedSharedDependenciesConfig = {};
-  for (const { name, cfg, packageJson, entryPoints, secondaries } of packages) {
+  for (const { name, cfg, packageJson, custom, entryPoints, secondaries } of packages) {
     const build = cfg.build ?? PACKAGE_DEFAULTS.build;
     if (build !== 'package' && build !== 'pool') {
       throw new Error(
@@ -269,7 +255,7 @@ function normalizeShared(
       strictVersion: cfg.strictVersion ?? PACKAGE_DEFAULTS.strictVersion,
       version: cfg.version,
       ...(cfg.chunks !== undefined && { chunks: cfg.chunks }),
-      ...(cfg.packageInfo && { packageInfo: { ...cfg.packageInfo, esm: !!cfg.packageInfo.esm } }),
+      ...(custom && { custom }),
       platform: cfg.platform ?? platform ?? 'browser',
       build,
       ...(scope && { shareScope: scope }),

@@ -165,7 +165,7 @@ describe('getChecksumCore', () => {
   // Its file is keyed by path and esm only, and it has no install, so its version is what moves.
   it("misses when a custom entry's version is bumped", () => {
     const custom = (version: string) => ({
-      env: ext(version, { packageInfo: { entryPoint: '/ws/vendor/env.js', version, esm: true } }),
+      env: ext(version, { custom: { file: '/ws/vendor/env.js', esm: true } }),
     });
     const at = (version: string) =>
       getChecksumCore(
@@ -304,11 +304,11 @@ describe('getChecksumCore', () => {
     expect(at('18.0.0')).not.toBe(at('18.0.5'));
   });
 
-  // A configured packageInfo replaces resolution, so a pinned version cannot tell two entry points
+  // A custom entry's file replaces resolution, so a pinned version cannot tell two entry points
   // apart: switching a locale from .js to .mjs at the same version used to replay the old bundle.
-  it('changes with a configured packageInfo entry point at an unchanged version', () => {
+  it("changes with a custom entry's file at an unchanged version", () => {
     const withEntry = (entryPoint: string) => ({
-      react: { ...ext('18'), packageInfo: { entryPoint, version: '18.0.0', esm: true } },
+      react: { ...ext('18'), custom: { file: entryPoint, esm: true } },
     });
     expect(
       getChecksumCore(io, '/ws', withEntry('locales/nl.js'), DEFAULT_CHUNK_NAMES, '0')
@@ -318,7 +318,7 @@ describe('getChecksumCore', () => {
     ).not.toBe(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0'));
   });
 
-  // A custom entry reaches the key as the packageInfo normalize builds.
+  // A custom entry reaches the key as the custom field normalize builds.
   it('changes with the esm flag of a custom entry', () => {
     const custom = (esm: boolean) => {
       const memory = createMemoryIo().setFile('/ws/package.json', '{}');

@@ -57,7 +57,7 @@ describe('dropExternalDeclarations', () => {
         // A custom key is a package of its own, also with a slash.
         'vendor/x': {
           packageName: 'vendor/x',
-          packageInfo: { entryPoint: '/ws/vendor/x.js', version: '1.0.0', esm: true },
+          custom: { file: '/ws/vendor/x.js', esm: true },
         } as FlatEntry,
       }),
       sharedMappings: {},

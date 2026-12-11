@@ -90,13 +90,13 @@ export const getChecksumCore = (
   const depsState = Object.keys(packages)
     .sort()
     .map(name => {
-      const { entryPoints, version, packageInfo, packageJson } = packages[name]!;
+      const { entryPoints, version, custom, packageJson } = packages[name]!;
       return `:${JSON.stringify([
         name,
         Object.keys(entryPoints).sort(),
         resolvedVersions[name],
         version,
-        packageInfo ? [rel(packageInfo.entryPoint), packageInfo.esm] : null,
+        custom ? [rel(custom.file), custom.esm] : null,
         packageJson ? rel(packageJson) : null,
         contentSignals[name],
       ])}`;

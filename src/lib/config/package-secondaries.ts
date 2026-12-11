@@ -3,7 +3,9 @@ import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.
 import type { ExportEntry, PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import type {
   NormalizedSecondaries,
+  NormalizedSharedPackage,
   SecondariesConfig,
+  SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
 import { findOptimalExport, NOT_EXPORTED } from '../utils/package/exports-resolver.js';
 import { resolveInstalledPackageInfo } from '../utils/package/entry-point-resolver.js';
@@ -15,6 +17,19 @@ import { logger } from '../utils/logger.js';
 const toSubpath = (entry: string): string => entry.replace(/^\.\//, '') || '.';
 
 const SECONDARIES_FIELDS = new Set(['prune', 'glob', 'include', 'exclude']);
+
+export const DEFAULT_SECONDARIES: NormalizedSecondaries = { prune: true, include: [], exclude: [] };
+
+// A selected package with the entry points its policy lists, possibly none; a custom entry too.
+// Here, not in resolve-shared.ts, so custom-dependencies.ts can build one without an import cycle.
+export interface ListedPackage {
+  name: string;
+  cfg: SharedEntryConfig;
+  packageJson?: string;
+  custom?: NormalizedSharedPackage['custom'];
+  entryPoints: string[];
+  secondaries: NormalizedSecondaries;
+}
 
 export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' &&

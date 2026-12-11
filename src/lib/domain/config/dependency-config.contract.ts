@@ -51,11 +51,10 @@ export interface CustomDependencyConfig extends Omit<
   prune?: boolean;
 }
 
-// A shared key's config with its versions resolved: a custom entry names its file.
+// A shared key's config with its versions resolved.
 export type SharedEntryConfig = Omit<DependencyConfig, 'requiredVersion'> & {
   requiredVersion: string;
   version: string;
-  packageInfo?: { entryPoint: string; version: string; esm?: boolean };
   prune?: false;
 };
 
@@ -93,12 +92,8 @@ export interface NormalizedSharedPackage extends NormalizedDependencyConfig {
   platform: 'browser' | 'node';
   // The package's own package.json, absolute; absent on a custom entry.
   packageJson?: string;
-  // The file a custom entry bundles, instead of resolving its key.
-  packageInfo?: {
-    entryPoint: string;
-    version: string;
-    esm: boolean;
-  };
+  // Set only on a custom entry: the absolute file it bundles, instead of resolving its key.
+  custom?: { file: string; esm: boolean };
   // Read by the prune; a custom entry has the default.
   secondaries: NormalizedSecondaries;
   // Specifier -> what differs per entry point, in the order normalize produced them. Empty when

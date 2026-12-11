@@ -3301,6 +3301,71 @@ describe('characterisation: custom entries', () => {
 
     expect(Object.keys(projection.shared).sort()).toEqual(['a', 'b', 'my-lib']);
   });
+
+  // The custom entry with extra fields, beside the declared packages.
+  const customRow = (
+    custom: Record<string, unknown>,
+    scan: string[],
+    pooled: string[] = []
+  ): Row => ({
+    ...vendored(),
+    config: exposing(h =>
+      h
+        .fromPackageJson('package.json', AUTO)
+        .patch(pooled, { build: 'pool', pool: 'vendor' })
+        .custom({
+          'my-lib': {
+            entryPoint: 'vendor/my-lib/index.js',
+            version: '1.4.2',
+            esm: true,
+            ...custom,
+          },
+        })
+    ),
+    scan: scanning(...scan),
+  });
+
+  snapshotRow('CU1', 'a reached custom entry', () => customRow({}, ['my-lib']));
+
+  // One bundle for both; the package comes first, as normalize lists custom entries last.
+  it('CU2: a custom entry pooled with a package', async () => {
+    const outcome = built(
+      await characterise(customRow({ build: 'pool', pool: 'vendor' }, ['my-lib', 'b'], ['b']))
+    );
+
+    expect(outcome.projection).toMatchSnapshot();
+    expect(
+      outcome.records.map(record => [record.packageName, Object.keys(record.entries)])
+    ).toEqual([
+      ['a', ['a']],
+      ['b', ['b']],
+      ['my-lib', ['my-lib']],
+    ]);
+  });
+
+  it('CU3: an unreached custom entry with prune: false', async () => {
+    const outcome = built(await characterise(customRow({ prune: false }, ['b'])));
+
+    expect(outcome.projection).toMatchSnapshot();
+    expect(outcome.unpublished).toEqual({});
+  });
+
+  // A custom entry is one file: a subpath under its key is no entry point of it, so it is neither
+  // published nor left bare, and the bundler inlines it.
+  it('CU4: a subpath under a custom key is inlined', async () => {
+    const outcome = built(await characterise(customRow({}, ['my-lib', 'my-lib/sub'])));
+
+    expect(outcome.projection).toMatchSnapshot();
+    expect(outcome.projection.shared['my-lib/sub']).toBeUndefined();
+    expect(outcome.bareImports).not.toContain('my-lib/sub');
+    for (const bundle of Object.values(outcome.projection.bundles)) {
+      expect(bundle.externals ?? []).not.toContain('my-lib/sub');
+    }
+  });
+
+  snapshotRow('CU5', "a custom entry with platform: 'node', chunks: false, preload: true", () =>
+    customRow({ platform: 'node', chunks: false, preload: true }, ['my-lib'])
+  );
 });
 
 // A package placed with packageJson lives outside node_modules (sharing/04 a2).

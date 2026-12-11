@@ -241,7 +241,7 @@ function addTransientDeps(
     if (externals.some(pattern => matchesName(name, pattern))) continue;
 
     // A custom entry names its file; any other name opens at its package's record.
-    const custom = sharedPackage(shared, name)?.packageInfo;
+    const custom = sharedPackage(shared, name)?.custom;
     const packageName = inferPackageFromSecondary(name);
     const pkg = custom ? undefined : sharedPackage(shared, packageName);
 
@@ -256,7 +256,7 @@ function addTransientDeps(
     // see docs/architecture/package-resolution.md#which-install-the-walk-reads
     // A shared package opens at the package.json normalize recorded for it, with its platform.
     const found = custom
-      ? configuredFile(custom.entryPoint, deps)
+      ? configuredFile(custom.file, deps)
       : pkg?.packageJson
         ? openPackage(name, pkg.packageJson, pkg.platform, deps)
         : findInstalledPackage(name, importer, workspaceRoot, configPlatform, deps);
