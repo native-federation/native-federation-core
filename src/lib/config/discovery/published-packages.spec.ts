@@ -137,6 +137,8 @@ describe('classify', () => {
   it.each([
     ['host-sdk/x', 'external'],
     ['my-lib', 'custom'],
+    // A custom entry is one file: a subpath under its key is not one of its entry points.
+    ['my-lib/sub', 'inline'],
     ['p', 'package'],
     ['q/sub', 'package'],
     ['other', 'inline'],

@@ -275,6 +275,244 @@ exports[`characterisation: config forms > C8: fromPackageJson defaults give ever
 }
 `;
 
+exports[`characterisation: custom entries > CU1: a reached custom entry 1`] = `
+{
+  "bundles": {
+    "browser-a-e40c292c": {
+      "chunks": true,
+      "externals": [
+        "my-lib",
+      ],
+      "platform": "browser",
+    },
+    "browser-my_lib-dc1651a9": {
+      "chunks": true,
+      "externals": [
+        "a",
+      ],
+      "platform": "browser",
+    },
+  },
+  "mappings": {},
+  "shared": {
+    "a": {
+      "bundle": "browser-a-e40c292c",
+      "entry": "node_modules/a/index.js",
+      "requiredVersion": "^1.0.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.0.0",
+    },
+    "my-lib": {
+      "bundle": "browser-my_lib-dc1651a9",
+      "entry": "vendor/my-lib/index.js",
+      "requiredVersion": "~1.4.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.4.2",
+    },
+  },
+  "warnings": [],
+}
+`;
+
+exports[`characterisation: custom entries > CU2: a custom entry pooled with a package 1`] = `
+{
+  "bundles": {
+    "browser-a-e40c292c": {
+      "chunks": true,
+      "externals": [
+        "b",
+        "my-lib",
+      ],
+      "platform": "browser",
+    },
+    "browser-pool-vendor-97b0c453": {
+      "chunks": true,
+      "externals": [
+        "a",
+        "b",
+        "my-lib",
+      ],
+      "platform": "browser",
+    },
+  },
+  "mappings": {},
+  "shared": {
+    "a": {
+      "bundle": "browser-a-e40c292c",
+      "entry": "node_modules/a/index.js",
+      "requiredVersion": "^1.0.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.0.0",
+    },
+    "b": {
+      "bundle": "browser-pool-vendor-97b0c453",
+      "entry": "node_modules/b/index.js",
+      "pool": "vendor",
+      "requiredVersion": "^1.0.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.0.0",
+    },
+    "my-lib": {
+      "bundle": "browser-pool-vendor-97b0c453",
+      "entry": "vendor/my-lib/index.js",
+      "pool": "vendor",
+      "requiredVersion": "~1.4.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.4.2",
+    },
+  },
+  "warnings": [],
+}
+`;
+
+exports[`characterisation: custom entries > CU3: an unreached custom entry with prune: false 1`] = `
+{
+  "bundles": {
+    "browser-a-e40c292c": {
+      "chunks": true,
+      "externals": [
+        "b",
+        "my-lib",
+      ],
+      "platform": "browser",
+    },
+    "browser-b-e70c2de5": {
+      "chunks": true,
+      "externals": [
+        "a",
+        "my-lib",
+      ],
+      "platform": "browser",
+    },
+    "browser-my_lib-dc1651a9": {
+      "chunks": true,
+      "externals": [
+        "a",
+        "b",
+      ],
+      "platform": "browser",
+    },
+  },
+  "mappings": {},
+  "shared": {
+    "a": {
+      "bundle": "browser-a-e40c292c",
+      "entry": "node_modules/a/index.js",
+      "requiredVersion": "^1.0.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.0.0",
+    },
+    "b": {
+      "bundle": "browser-b-e70c2de5",
+      "entry": "node_modules/b/index.js",
+      "requiredVersion": "^1.0.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.0.0",
+    },
+    "my-lib": {
+      "bundle": "browser-my_lib-dc1651a9",
+      "entry": "vendor/my-lib/index.js",
+      "requiredVersion": "~1.4.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.4.2",
+    },
+  },
+  "warnings": [],
+}
+`;
+
+exports[`characterisation: custom entries > CU4: a subpath under a custom key is inlined 1`] = `
+{
+  "bundles": {
+    "browser-a-e40c292c": {
+      "chunks": true,
+      "externals": [
+        "my-lib",
+      ],
+      "platform": "browser",
+    },
+    "browser-my_lib-dc1651a9": {
+      "chunks": true,
+      "externals": [
+        "a",
+      ],
+      "platform": "browser",
+    },
+  },
+  "mappings": {},
+  "shared": {
+    "a": {
+      "bundle": "browser-a-e40c292c",
+      "entry": "node_modules/a/index.js",
+      "requiredVersion": "^1.0.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.0.0",
+    },
+    "my-lib": {
+      "bundle": "browser-my_lib-dc1651a9",
+      "entry": "vendor/my-lib/index.js",
+      "requiredVersion": "~1.4.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.4.2",
+    },
+  },
+  "warnings": [],
+}
+`;
+
+exports[`characterisation: custom entries > CU5: a custom entry with platform: 'node', chunks: false, preload: true 1`] = `
+{
+  "bundles": {
+    "browser-a-e40c292c": {
+      "chunks": true,
+      "externals": [
+        "my-lib",
+      ],
+      "platform": "browser",
+    },
+    "node-my_lib-dc1651a9": {
+      "chunks": false,
+      "externals": [
+        "a",
+        "my-lib",
+      ],
+      "platform": "node",
+    },
+  },
+  "mappings": {},
+  "shared": {
+    "a": {
+      "bundle": "browser-a-e40c292c",
+      "entry": "node_modules/a/index.js",
+      "requiredVersion": "^1.0.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.0.0",
+    },
+    "my-lib": {
+      "bundle": "node-my_lib-dc1651a9",
+      "entry": "vendor/my-lib/index.js",
+      "preload": true,
+      "requiredVersion": "~1.4.0",
+      "singleton": true,
+      "strictVersion": true,
+      "version": "1.4.2",
+    },
+  },
+  "warnings": [],
+}
+`;
+
 exports[`characterisation: entry points scanned > C9: exposes only 1`] = `
 {
   "bundles": {

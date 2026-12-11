@@ -1899,6 +1899,19 @@ describe('bundleSharedCore error notice', () => {
     );
   });
 
+  // A custom entry is one file the config names, with no secondaries to publish unreached.
+  it('leaves out a custom entry published with prune: false', async () => {
+    const output = await failingBuild({
+      'my-lib': {
+        ...entry('vendor/my-lib.js', true),
+        packageInfo: { entryPoint: '/ws/vendor/my-lib.js', version: '1.0.0', esm: true },
+      },
+    });
+
+    expect(output).toContain('Node.js package');
+    expect(output).not.toContain('Entry points of');
+  });
+
   it('shows only the Node.js notice when every published entry is imported', async () => {
     const output = await failingBuild({
       '@pkg/browser': entry('@pkg/browser/index.js'),
