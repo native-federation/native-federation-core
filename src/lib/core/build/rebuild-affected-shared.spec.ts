@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
+import { bundleNameOf } from '../../utils/normalize.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 
@@ -81,7 +82,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
       shared: clustered({ a: { ...pooled, packageJson: A_PACKAGE_JSON }, b: pooled }),
     };
     const io = linkedIo();
-    const entry = cacheEntryCore(io, '/cache', 'browser-pool-p1', true);
+    const entry = cacheEntryCore(io, '/cache', bundleNameOf('browser-pool', 'p1'), true);
     io.setFile(`${entry.dir}/b.js`, 'cached');
 
     await rebuildAffectedShared(
@@ -96,7 +97,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
     expect(io.exists(`${entry.dir}/b.js`)).toBe(false);
     const [plan] = vi.mocked(executeSharedBundlePlans).mock.calls[0]![0];
     expect([plan!.bundleName, Object.keys(plan!.packages)]).toEqual([
-      'browser-pool-p1',
+      bundleNameOf('browser-pool', 'p1'),
       ['a', 'b'],
     ]);
   });

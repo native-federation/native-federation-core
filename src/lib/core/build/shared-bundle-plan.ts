@@ -7,7 +7,7 @@ export interface SharedBundlePlan {
   bundleName: string;
   platform: 'browser' | 'node';
   chunks: boolean;
-  // One package, or several: a pool, or two names that spell one bundle name.
+  // One package, or the several of a pool.
   packages: NormalizedSharedDependenciesConfig;
   bareImports: string[];
 }
@@ -21,14 +21,18 @@ export function planSharedBundles(
   const bundles = new Map<string, NormalizedSharedDependenciesConfig>();
   for (const [name, pkg] of Object.entries(config.shared)) {
     const bundleName = sharedBundleOf(name, pkg);
-    bundles.set(bundleName, { ...bundles.get(bundleName), [name]: pkg });
+    const taken = bundles.get(bundleName);
+    // Only a hash collision gets here: a name is unique unless it is the same pool's.
+    if (taken && (pkg.build !== 'pool' || Object.values(taken)[0]!.pool !== pkg.pool)) {
+      throw bundleNameClash(bundleName, [...Object.keys(taken), name]);
+    }
+    bundles.set(bundleName, { ...taken, [name]: pkg });
   }
 
   return [...bundles].map(([bundleName, packages]) => {
     const names = Object.keys(packages);
     const first = packages[names[0]!]!;
     const chunks = bundleChunks(bundleName, packages, config.chunks);
-    // Only a pool joins packages by choice; names that fold to one bundle name do so by accident.
     // An empty scope is the default one.
     if (first.build === 'pool') {
       assertAgree(
@@ -52,6 +56,12 @@ export function planSharedBundles(
       bareImports: own === undefined ? bareImports : bareImports.filter(e => !own.has(e)),
     };
   });
+}
+
+export function bundleNameClash(bundleName: string, names: string[]): Error {
+  return new Error(
+    `Packages ${listed(names)} get one bundle name, '${bundleName}'; rename one of them.`
+  );
 }
 
 // A bundle takes one chunks setting, so its packages must agree (D67); unset takes the global.

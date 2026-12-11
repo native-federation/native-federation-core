@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { planSharedBundles } from './shared-bundle-plan.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
+import { bundleNameOf as bundle } from '../../utils/normalize.js';
 
 function ext(overrides: Partial<FlatEntry> = {}): FlatEntry {
   return {
@@ -34,9 +35,9 @@ describe('planSharedBundles', () => {
     );
 
     expect(packagesOf(plans)).toEqual([
-      ['browser-a', ['a']],
-      ['browser-b', ['b']],
-      ['node-c', ['c']],
+      [bundle('browser', 'a'), ['a']],
+      [bundle('browser', 'b'), ['b']],
+      [bundle('node', 'c'), ['c']],
     ]);
     expect(Object.keys(plans[0]!.packages['a']!.entryPoints)).toEqual(['a', 'a/sub']);
   });
@@ -57,7 +58,7 @@ describe('planSharedBundles', () => {
       'other',
     ]);
 
-    expect(plans[0]!.bundleName).toBe('browser-scope_lib');
+    expect(plans[0]!.bundleName).toBe(bundle('browser', '@scope/lib'));
     expect(plans[0]!.bareImports).toEqual(['other']);
   });
 
@@ -105,51 +106,59 @@ describe('planSharedBundles', () => {
     );
 
     expect(packagesOf(plans)).toEqual([
-      ['browser-scope_lib', ['@scope/lib']],
-      ['browser-scope_lib_theme', ['@scope/lib/theme']],
+      [bundle('browser', '@scope/lib'), ['@scope/lib']],
+      [bundle('browser', '@scope/lib/theme'), ['@scope/lib/theme']],
     ]);
     expect(plans[0]!.bareImports).toEqual(['@scope/lib/theme']);
     expect(plans[1]!.bareImports).toEqual(['@scope/lib']);
   });
 
-  // '@foo/bar' and 'foo-bar' both spell foo_bar; npm names cannot be renamed, so they share a bundle.
-  it('a collision keeps the full bareImports, like a pool', () => {
+  // D72: '@foo/bar' and 'foo-bar' both fold to foo_bar; the hash of the exact name keeps them apart.
+  it('builds two names that fold alike in bundles of their own', () => {
     const bareImports = ['@foo/bar', 'foo-bar', 'other'];
     const plans = planSharedBundles(config({ '@foo/bar': ext(), 'foo-bar': ext() }), bareImports);
 
-    expect(packagesOf(plans)).toEqual([['browser-foo_bar', ['@foo/bar', 'foo-bar']]]);
-    expect(plans[0]!.bareImports).toEqual(bareImports);
+    expect(packagesOf(plans)).toEqual([
+      ['browser-foo_bar-c63fb863', ['@foo/bar']],
+      ['browser-foo_bar-36087877', ['foo-bar']],
+    ]);
+    expect(plans[0]!.bareImports).toEqual(['foo-bar', 'other']);
+    expect(plans[1]!.bareImports).toEqual(['@foo/bar', 'other']);
   });
 
-  // Only a pool is checked for one share scope; a merge by folded names is not one runtime pool.
-  it('builds two names that spell one bundle name in different share scopes', () => {
-    const plans = planSharedBundles(
-      config({ '@foo/bar': ext({ shareScope: 'x' }), 'foo-bar': ext({ shareScope: 'y' }) }),
-      []
-    );
-
-    expect(packagesOf(plans)).toEqual([['browser-foo_bar', ['@foo/bar', 'foo-bar']]]);
-  });
-
-  // A case-insensitive disk would give them one cache folder anyway.
-  it('keys differing only in case share one bundle', () => {
+  // D72: so they may also differ in chunks and share scope.
+  it('lets two names that fold alike differ in chunks and share scope', () => {
     const plans = planSharedBundles(
       config({
-        MyLib: ext({ packageName: 'MyLib' }),
-        mylib: ext(),
+        '@foo/bar': ext({ chunks: true, shareScope: 'x' }),
+        'foo-bar': ext({ chunks: false, shareScope: 'y' }),
       }),
       []
     );
 
-    expect(packagesOf(plans)).toEqual([['browser-mylib', ['MyLib', 'mylib']]]);
+    expect(plans.map(p => p.chunks)).toEqual([true, false]);
   });
 
-  it('packages of one bundle that disagree on chunks throw, naming both', () => {
-    const cfg = config({ '@foo/bar': ext({ chunks: true }), 'foo-bar': ext({ chunks: false }) });
+  // D72: the hash is case-sensitive and hex, so a case-insensitive disk keeps both folders.
+  it('builds keys differing only in case apart', () => {
+    const plans = planSharedBundles(config({ Foo: ext({ packageName: 'Foo' }), foo: ext() }), []);
+
+    expect(packagesOf(plans)).toEqual([
+      ['browser-foo-0c7e1677', ['Foo']],
+      ['browser-foo-a9f37ed7', ['foo']],
+    ]);
+  });
+
+  // The two names fold alike and collide under 32-bit FNV-1a: the only way two packages meet.
+  it('throws on a bundle name clash, naming both packages', () => {
+    const cfg = config({
+      COLlISIONfInDEr: ext({ packageName: 'COLlISIONfInDEr' }),
+      CoLlISioNfinDeR: ext({ packageName: 'CoLlISioNfinDeR' }),
+    });
 
     expect(() => planSharedBundles(cfg, [])).toThrow(
-      "Packages '@foo/bar', 'foo-bar' are built in one bundle, 'browser-foo_bar', but set " +
-        'different chunks; set the same value on all of them.'
+      "Packages 'COLlISIONfInDEr', 'CoLlISioNfinDeR' get one bundle name, " +
+        "'browser-collisionfinder-a6013123'; rename one of them."
     );
   });
 
@@ -185,8 +194,8 @@ describe('planSharedBundles', () => {
     );
 
     expect(packagesOf(plans)).toEqual([
-      ['browser-config_env', ['config/env']],
-      ['browser-config_flags', ['config/flags']],
+      [bundle('browser', 'config/env'), ['config/env']],
+      [bundle('browser', 'config/flags'), ['config/flags']],
     ]);
   });
 
@@ -207,15 +216,18 @@ describe('planSharedBundles', () => {
       );
 
       expect(packagesOf(plans)).toEqual([
-        ['browser-pool-p1', ['libA', 'libB']],
-        ['node-pool-p1', ['libS']],
+        [bundle('browser-pool', 'p1'), ['libA', 'libB']],
+        [bundle('node-pool', 'p1'), ['libS']],
       ]);
     });
 
     it('gives each pool a bundle of its own', () => {
       const plans = planSharedBundles(config({ libA: pooled('p1'), libB: pooled('p2') }), []);
 
-      expect(plans.map(p => p.bundleName)).toEqual(['browser-pool-p1', 'browser-pool-p2']);
+      expect(plans.map(p => p.bundleName)).toEqual([
+        bundle('browser-pool', 'p1'),
+        bundle('browser-pool', 'p2'),
+      ]);
     });
 
     // Members stay bare to each other and to their own subpaths, so a
@@ -236,7 +248,10 @@ describe('planSharedBundles', () => {
         []
       );
 
-      expect(plans.map(p => p.bundleName)).toEqual(['browser-pool_p1', 'browser-pool-p1']);
+      expect(plans.map(p => p.bundleName)).toEqual([
+        bundle('browser', 'pool-p1'),
+        bundle('browser-pool', 'p1'),
+      ]);
     });
 
     // D69: a pool is one build, so one share scope; scopes are compared as written.
@@ -253,8 +268,8 @@ describe('planSharedBundles', () => {
           []
         )
       ).toThrow(
-        "Packages 'libA', 'libB' are built in one bundle, 'browser-pool-p1', but set different " +
-          'shareScope; set the same value on all of them.'
+        `Packages 'libA', 'libB' are built in one bundle, '${bundle('browser-pool', 'p1')}', but set ` +
+          'different shareScope; set the same value on all of them.'
       );
     });
 
@@ -265,7 +280,7 @@ describe('planSharedBundles', () => {
         []
       );
 
-      expect(packagesOf(plans)).toEqual([['browser-pool-p1', ['libA', 'libB']]]);
+      expect(packagesOf(plans)).toEqual([[bundle('browser-pool', 'p1'), ['libA', 'libB']]]);
     });
 
     // Normalize fills an inherited scope, so it reaches the planner like an explicit one.
@@ -278,23 +293,24 @@ describe('planSharedBundles', () => {
         []
       );
 
-      expect(packagesOf(plans)).toEqual([['browser-pool-p1', ['libA', 'libB']]]);
+      expect(packagesOf(plans)).toEqual([[bundle('browser-pool', 'p1'), ['libA', 'libB']]]);
     });
 
-    // The runtime compares labels as written; folded ones share a bundle, their siblings bare.
-    it('builds labels that spell one segment in one bundle, keeping each label as written', () => {
+    // D72: the runtime compares labels as written, and so does the bundle name.
+    it('builds labels that fold alike in bundles of their own', () => {
       const plans = planSharedBundles(config({ libA: pooled('a.b'), libB: pooled('a_b') }), []);
 
-      expect(packagesOf(plans)).toEqual([['browser-pool-a_b', ['libA', 'libB']]]);
-      expect(plans[0]!.packages['libA']!.pool).toBe('a.b');
-      expect(plans[0]!.packages['libB']!.pool).toBe('a_b');
+      expect(packagesOf(plans)).toEqual([
+        [bundle('browser-pool', 'a.b'), ['libA']],
+        [bundle('browser-pool', 'a_b'), ['libB']],
+      ]);
     });
 
     // `pool` alone is runtime metadata; only build: 'pool' moves a package.
     it('builds a pooled package without build: pool in a bundle of its own', () => {
       const plans = planSharedBundles(config({ libA: ext({ pool: 'p1' }) }), []);
 
-      expect(plans.map(p => p.bundleName)).toEqual(['browser-liba']);
+      expect(plans.map(p => p.bundleName)).toEqual([bundle('browser', 'libA')]);
     });
 
     // D71: built like any one-package bundle.
@@ -310,10 +326,10 @@ describe('planSharedBundles', () => {
       expect(plans[0]!.bareImports).toEqual(['libA', 'libA/sub']);
     });
 
-    it('lowercases the pool label', () => {
+    it('lowercases the pool label and hashes it as written', () => {
       const plans = planSharedBundles(config({ libA: pooled('Vendor') }), []);
 
-      expect(plans.map(p => p.bundleName)).toEqual(['browser-pool-vendor']);
+      expect(plans.map(p => p.bundleName)).toEqual(['browser-pool-vendor-ddc43e73']);
     });
 
     it('lets a member that sets chunks decide it for the pool', () => {
@@ -334,13 +350,13 @@ describe('planSharedBundles', () => {
     it("takes the package's chunks", () => {
       const cfg = config({ '@org/a': ext({ chunks: false }) }, true);
 
-      expect(chunksOf(cfg)).toEqual([['browser-org_a', false]]);
+      expect(chunksOf(cfg)).toEqual([[bundle('browser', '@org/a'), false]]);
     });
 
     it('falls back to the global chunks when no package in the bundle sets it', () => {
       const cfg = config({ '@org/ui': ext() }, true);
 
-      expect(chunksOf(cfg)).toEqual([['browser-org_ui', true]]);
+      expect(chunksOf(cfg)).toEqual([[bundle('browser', '@org/ui'), true]]);
     });
   });
 });

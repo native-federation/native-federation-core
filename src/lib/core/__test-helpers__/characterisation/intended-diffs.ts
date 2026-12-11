@@ -27,7 +27,7 @@ export const INTENDED_DIFFS = {
     was: 'an override is shared whatever a later `.skip` or `.only` says (share-utils.ts shareAllCore); a `.skip` before it never removed it, and still does not',
   },
   D6: {
-    was: 'a patch on an overridden key is ignored, whatever the call order (share-utils.ts applyPatches; a2 applies calls in order); patches merge shallow (the deep merge of `secondaries` is (b)\'s)',
+    was: "a patch on an overridden key is ignored, whatever the call order (share-utils.ts applyPatches; a2 applies calls in order); patches merge shallow (the deep merge of `secondaries` is (b)'s)",
   },
   D7: {
     was: 'secondaries of a package without `exports` crawled by readDir (secondaries.ts _findSecondaries)',
@@ -246,6 +246,9 @@ export const INTENDED_DIFFS = {
   },
   D71: {
     was: 'a pool of one package kept every shared name bare (shared-bundle-plan.ts planSharedBundles)',
+  },
+  D72: {
+    was: "a bundle was named by its folded name only (`<platform>-<seg>`, `mapping-<seg>`), so names folding alike ('@foo/bar', 'foo-bar') built in one bundle and had to agree on chunks (normalize.ts sharedBundleOf, mapping-bundle-plan.ts planMappingBundles)",
   },
 } satisfies Record<string, IntendedDiff>;
 

@@ -57,8 +57,8 @@ describe('getFilename', () => {
     const devPackage = getFilename(sharedBundleOf('pool', pkg), true);
     const devPool = getFilename(sharedBundleOf('x', { ...pkg, build: 'pool', pool: 'dev' }));
 
-    expect(devPackage).toBe('browser-pool.dev.meta.json');
-    expect(devPool).toBe('browser-pool-dev.meta.json');
+    expect(devPackage).toBe('browser-pool-91dd7983.dev.meta.json');
+    expect(devPool).toBe('browser-pool-dev-d55997bc.meta.json');
   });
 });
 
@@ -796,7 +796,7 @@ describe('prepareCacheCore', () => {
     expect(files.sort()).toEqual(
       ['/cache/.nf-cache.json', '/cache/foo.ABC.js'].map(f => path.resolve(f).replace(/\\/g, '/'))
     );
-    expect(stamp(io)).toEqual({ layout: 5, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 6, version: '4.8.0' });
   });
 
   // A misdirected cachePath ('.' with project 'src') must not delete the folder it lands on.
@@ -807,7 +807,7 @@ describe('prepareCacheCore', () => {
 
     expect(io.isFile('/cache/main.ts')).toBe(true);
     expect(io.isFile('/cache/app/app.ts')).toBe(true);
-    expect(stamp(io)).toEqual({ layout: 5, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 6, version: '4.8.0' });
   });
 
   it('keeps the cache when only the patch version changed', () => {

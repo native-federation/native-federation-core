@@ -29,7 +29,7 @@ import {
 import type { ConfigHelpers } from '../config/__test-helpers__/config-helpers.js';
 import { fromPackageJson } from '../config/from-package-json.js';
 import { fromTsConfig } from '../typescript/from-ts-config.js';
-import { inferPackageFromSecondary } from '../utils/normalize.js';
+import { bundleNameOf, inferPackageFromSecondary } from '../utils/normalize.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 
@@ -332,11 +332,13 @@ describe('characterisation: testing rows R1-R10', () => {
       );
 
       expect(projection).toEqual({
-        bundles: { 'browser-a': { chunks: true, externals: [], platform: 'browser' } },
+        bundles: {
+          [bundleNameOf('browser', 'a')]: { chunks: true, externals: [], platform: 'browser' },
+        },
         mappings: {},
         shared: {
           a: {
-            bundle: 'browser-a',
+            bundle: bundleNameOf('browser', 'a'),
             entry: 'node_modules/a/index.js',
             requiredVersion: '^1.0.0',
             singleton: true,
@@ -529,7 +531,7 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(projection.shared['rxjs']).toMatchObject({ bundle: 'browser-rxjs' });
+    expect(projection.shared['rxjs']).toMatchObject({ bundle: bundleNameOf('browser', 'rxjs') });
   });
 
   intended('D66', "build: 'separate' throws, naming the guide", async () => {
@@ -1001,8 +1003,8 @@ describe('characterisation: config forms', () => {
       )
     );
 
-    expect(mappings['@org/ui/a']?.bundle).toBe('mapping-org_ui_a');
-    expect(mappings['@org/ui/b']?.bundle).toBe('mapping-org_ui_b');
+    expect(mappings['@org/ui/a']?.bundle).toBe(bundleNameOf('mapping', '@org/ui/a'));
+    expect(mappings['@org/ui/b']?.bundle).toBe(bundleNameOf('mapping', '@org/ui/b'));
   });
 
   // The warning reads what is published, not what is reached: @org/ui is only included.
@@ -1152,9 +1154,7 @@ describe('characterisation: config forms', () => {
     config: exposing(
       () => undefined,
       h => ({
-        sharedMappings: h
-          .fromTsConfig('tsconfig.json')
-          .package('@org/data'),
+        sharedMappings: h.fromTsConfig('tsconfig.json').package('@org/data'),
       })
     ),
     scan: {
@@ -1409,8 +1409,8 @@ describe('characterisation: config forms', () => {
         scan: mainImports('a', 'b'),
       })
     ).rejects.toThrow(
-      "Packages 'a', 'b' are built in one bundle, 'browser-pool-p', but set different chunks; " +
-        'set the same value on all of them.'
+      `Packages 'a', 'b' are built in one bundle, '${bundleNameOf('browser-pool', 'p')}', but set ` +
+        'different chunks; set the same value on all of them.'
     );
   });
 
@@ -1441,9 +1441,9 @@ describe('characterisation: config forms', () => {
       )
     );
 
-    expect(Object.keys(projection.bundles)).toEqual(['browser-pool-p']);
-    expect(projection.shared['a']!.bundle).toBe('browser-pool-p');
-    expect(projection.shared['b']!.bundle).toBe('browser-pool-p');
+    expect(Object.keys(projection.bundles)).toEqual([bundleNameOf('browser-pool', 'p')]);
+    expect(projection.shared['a']!.bundle).toBe(bundleNameOf('browser-pool', 'p'));
+    expect(projection.shared['b']!.bundle).toBe(bundleNameOf('browser-pool', 'p'));
     expect(records.map(r => [r.packageName, r.shareScope, r.pool])).toEqual([
       ['a', 'x', 'p'],
       ['b', 'x', 'p'],
@@ -1461,8 +1461,8 @@ describe('characterisation: config forms', () => {
         )
       )
     ).rejects.toThrow(
-      "Packages 'a', 'b' are built in one bundle, 'browser-pool-p', but set different " +
-        'shareScope; set the same value on all of them.'
+      `Packages 'a', 'b' are built in one bundle, '${bundleNameOf('browser-pool', 'p')}', but set ` +
+        'different shareScope; set the same value on all of them.'
     );
   });
 
@@ -1482,7 +1482,10 @@ describe('characterisation: config forms', () => {
       "Packages 'a', 'b' share pool 'p' but not a shareScope, so the runtime makes one pool per " +
         'scope. Give them one shareScope.',
     ]);
-    expect(Object.keys(projection.bundles)).toEqual(['browser-a', 'browser-b']);
+    expect(Object.keys(projection.bundles)).toEqual([
+      bundleNameOf('browser', 'a'),
+      bundleNameOf('browser', 'b'),
+    ]);
   });
 
   intended('D71', 'a pool of one drops its own names from its bare imports', async () => {
@@ -1505,8 +1508,28 @@ describe('characterisation: config forms', () => {
     );
 
     expect(Object.keys(projection.shared).sort()).toEqual(['a', 'a/sub']);
-    expect(projection.bundles['browser-pool-p']!.externals).not.toContain('a');
-    expect(projection.bundles['browser-pool-p']!.externals).not.toContain('a/sub');
+    expect(projection.bundles[bundleNameOf('browser-pool', 'p')]!.externals).not.toContain('a');
+    expect(projection.bundles[bundleNameOf('browser-pool', 'p')]!.externals).not.toContain('a/sub');
+  });
+
+  intended('D72', 'two names that fold alike build in bundles of their own', async () => {
+    const { projection } = built(
+      await characterise({
+        files: {
+          ...app({ '@foo/bar': '^1.0.0', 'foo-bar': '^1.0.0' }),
+          ...installed('@foo/bar', '1.0.0'),
+          ...installed('foo-bar', '1.0.0'),
+        },
+        config: exposing(h =>
+          h.fromPackageJson('package.json', AUTO).patch(['foo-bar'], { chunks: false })
+        ),
+        scan: mainImports('@foo/bar', 'foo-bar'),
+      })
+    );
+
+    expect(projection.shared['@foo/bar']!.bundle).toBe('browser-foo_bar-c63fb863');
+    expect(projection.shared['foo-bar']!.bundle).toBe('browser-foo_bar-36087877');
+    expect(projection.bundles['browser-foo_bar-36087877']!.chunks).toBe(false);
   });
 
   intended('D27', 'one call with several files: the first declaring file wins', async () => {

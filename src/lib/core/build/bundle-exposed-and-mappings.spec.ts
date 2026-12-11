@@ -4,6 +4,7 @@ import {
   type VersionSource,
 } from '../../config/__test-helpers__/mapping-packages.js';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { bundleNameOf } from '../../utils/normalize.js';
 import * as path from 'path';
 
 import { bundleExposedAndMappingsCore } from './bundle-exposed-and-mappings.js';
@@ -29,6 +30,8 @@ import type {
 } from '../../domain/core/build-adapter.contract.js';
 import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
+
+const m = (name: string) => bundleNameOf('mapping', name);
 
 // A run with the mapping records assembly makes from the entry files it cached.
 async function published(
@@ -156,10 +159,10 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       expect.objectContaining({ packageName: 'foo', entries: { foo: 'foo.js' } }),
     ]);
     expect(adapter.calls.setup.map(c => [c.name, c.options.kind])).toEqual([
-      ['mapping-foo', 'mapping'],
+      [m('foo'), 'mapping'],
       ['mapping-or-exposed', 'exposed'],
     ]);
-    expect(adapter.calls.build.map(c => c.name)).toEqual(['mapping-foo', 'mapping-or-exposed']);
+    expect(adapter.calls.build.map(c => c.name)).toEqual([m('foo'), 'mapping-or-exposed']);
   });
 
   // Pins what each bundle's setup receives when no mapping sets chunks: the global value, for
@@ -193,10 +196,10 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
           entryPoints: c.options.entryPoints.map(ep => ep.outName),
         }))
       ).toEqual([
-        { name: 'mapping-org_a', chunks, entryPoints: ['_org_a.js'] },
-        { name: 'mapping-org_b', chunks, entryPoints: ['_org_b.js'] },
-        { name: 'mapping-org_c_x', chunks, entryPoints: ['_org_c_x.js'] },
-        { name: 'mapping-org_c_y', chunks, entryPoints: ['_org_c_y.js'] },
+        { name: m('@org/a'), chunks, entryPoints: ['_org_a.js'] },
+        { name: m('@org/b'), chunks, entryPoints: ['_org_b.js'] },
+        { name: m('@org/c/x'), chunks, entryPoints: ['_org_c_x.js'] },
+        { name: m('@org/c/y'), chunks, entryPoints: ['_org_c_y.js'] },
         { name: 'mapping-or-exposed', chunks, entryPoints: ['Comp.js'] },
       ]);
     }
@@ -337,14 +340,14 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
       await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, []);
       expect(fedOptions.federationCache.bundleInputs).toEqual({
-        'mapping-org_a': ['/ws/mapping-org_a/0.ts', '/ws/libs/shared.ts'],
+        [m('@org/a')]: [`/ws/${m('@org/a')}/0.ts`, '/ws/libs/shared.ts'],
         'mapping-or-exposed': ['/ws/mapping-or-exposed/0.ts', '/ws/libs/shared.ts'],
       });
 
       round = 1;
       await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, [], ['/ws/x.ts']);
       expect(fedOptions.federationCache.bundleInputs).toEqual({
-        'mapping-org_a': ['/ws/mapping-org_a/1.ts', '/ws/libs/shared.ts'],
+        [m('@org/a')]: [`/ws/${m('@org/a')}/1.ts`, '/ws/libs/shared.ts'],
         'mapping-or-exposed': ['/ws/mapping-or-exposed/1.ts', '/ws/libs/shared.ts'],
       });
     });
@@ -360,7 +363,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
       const messages = warn.mock.calls.map(([m]) => String(m));
       expect(messages).toEqual([
-        expect.stringContaining("reported no inputs for 'mapping-org_a'"),
+        expect.stringContaining(`reported no inputs for '${m('@org/a')}'`),
         expect.stringContaining("reported no inputs for 'mapping-or-exposed'"),
       ]);
       warn.mockRestore();
@@ -934,8 +937,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const result = await published({ adapter, io }, config, makeFedOptions(), []);
 
     expect(adapter.calls.build.map(c => c.name)).toEqual([
-      'mapping-org_a',
-      'mapping-org_b',
+      m('@org/a'),
+      m('@org/b'),
       'mapping-or-exposed',
     ]);
     expect(result.mappings.map(m => m.packageName)).toEqual(['@org/a', '@org/b']);
@@ -957,8 +960,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     await bundleExposedAndMappingsCore({ adapter, io }, config, makeFedOptions(), []);
 
     expect(adapter.calls.setup.map(c => [c.name, c.options.chunks])).toEqual([
-      ['mapping-org_a', false],
-      ['mapping-org_b', true],
+      [m('@org/a'), false],
+      [m('@org/b'), true],
       ['mapping-or-exposed', true],
     ]);
   });
@@ -975,7 +978,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
     const adapter = createFakeBuildAdapter({
       results: name => {
-        if (name !== 'mapping-foo') {
+        if (name !== m('foo')) {
           io.setFile('/ws/dist/Comp.js', 'export {};\n');
           return [{ fileName: '/ws/dist/Comp.js' }];
         }
@@ -1003,8 +1006,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     // build can reach into the other's output.
     const adapter = createFakeBuildAdapter({
       results: name => {
-        const entry = name === 'mapping-foo' ? '/ws/dist/foo.js' : '/ws/dist/Comp.js';
-        const body = name === 'mapping-foo' ? 'export const m = 1;\n' : 'export const e = 2;\n';
+        const entry = name === m('foo') ? '/ws/dist/foo.js' : '/ws/dist/Comp.js';
+        const body = name === m('foo') ? 'export const m = 1;\n' : 'export const e = 2;\n';
         io.setFile(entry, "export * from './chunk-AAAAAAAA.js';\n");
         io.setFile('/ws/dist/chunk-AAAAAAAA.js', body);
         return [{ fileName: entry }, { fileName: '/ws/dist/chunk-AAAAAAAA.js' }];
@@ -1030,9 +1033,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       createFakeBuildAdapter({
         results: name => {
           const [entry, chunk] =
-            name === 'mapping-foo'
-              ? ['foo.js', 'chunk-MAPPING1.js']
-              : ['Comp.js', 'chunk-EXPOSED1.js'];
+            name === m('foo') ? ['foo.js', 'chunk-MAPPING1.js'] : ['Comp.js', 'chunk-EXPOSED1.js'];
           io.setFile(`/ws/dist/${entry}`, `export * from './${chunk}';\n`);
           io.setFile(`/ws/dist/${entry}.map`, '{}');
           io.setFile(`/ws/dist/${chunk}`, `export const x = '${name}';\n`);
@@ -1509,14 +1510,14 @@ describe('mapping output without declared packages', () => {
         c.options.entryPoints.map(ep => ep.outName),
       ])
     ).toEqual([
-      ['mapping-shared_components_table', true, ['_shared_components_table.js']],
-      ['mapping-shared_components_collapse', true, ['_shared_components_collapse.js']],
-      ['mapping-org_lib', true, ['_org_lib.js']],
-      ['mapping-org_lib_testing', true, ['_org_lib_testing.js']],
-      ['mapping-org_b', true, ['_org_b.js']],
-      ['mapping-org_b_extra', true, ['_org_b_extra.js']],
-      ['mapping-org_c_x', true, ['_org_c_x.js']],
-      ['mapping-org_c_y', true, ['_org_c_y.js']],
+      [m('@shared/components/table'), true, ['_shared_components_table.js']],
+      [m('@shared/components/collapse'), true, ['_shared_components_collapse.js']],
+      [m('@org/lib'), true, ['_org_lib.js']],
+      [m('@org/lib/testing'), true, ['_org_lib_testing.js']],
+      [m('@org/b'), true, ['_org_b.js']],
+      [m('@org/b/extra'), true, ['_org_b_extra.js']],
+      [m('@org/c/x'), true, ['_org_c_x.js']],
+      [m('@org/c/y'), true, ['_org_c_y.js']],
     ]);
   });
 
@@ -1619,10 +1620,10 @@ describe('mapping output with declared packages', () => {
         c.options.entryPoints.map(ep => ep.outName),
       ])
     ).toEqual([
-      ['mapping-shared_components_table', true, ['_shared_components_table.js']],
-      ['mapping-shared_components_collapse', true, ['_shared_components_collapse.js']],
-      ['mapping-org_lib', true, ['_org_lib.js', '_org_lib_testing.js']],
-      ['mapping-org_library', true, ['_org_library.js']],
+      [m('@shared/components/table'), true, ['_shared_components_table.js']],
+      [m('@shared/components/collapse'), true, ['_shared_components_collapse.js']],
+      [m('@org/lib'), true, ['_org_lib.js', '_org_lib_testing.js']],
+      [m('@org/library'), true, ['_org_library.js']],
     ]);
   });
 

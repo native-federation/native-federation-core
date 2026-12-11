@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalize, normalizePackageName, subpathOf } from './normalize.js';
+import { bundleNameOf, nameHash, normalize, normalizePackageName, subpathOf } from './normalize.js';
 
 describe('normalize', () => {
   it('converts backslashes to forward slashes', () => {
@@ -38,4 +38,25 @@ it('subpathOf names the main entry "." and a secondary by its path under the pac
     '.',
     'x',
   ]);
+});
+
+describe('bundleNameOf', () => {
+  // Pinned: a bundle name is a cache key, so a changed hash rebuilds every cached bundle.
+  it('appends the hash of the exact name to its folded segment', () => {
+    expect(nameHash('react')).toBe('58fd635c');
+    expect(bundleNameOf('browser', 'react')).toBe('browser-react-58fd635c');
+    expect(bundleNameOf('mapping', '@foo/bar')).toBe('mapping-foo_bar-c63fb863');
+  });
+
+  it('keeps names that fold alike apart, case included', () => {
+    expect(bundleNameOf('browser', '@foo/bar')).not.toBe(bundleNameOf('browser', 'foo-bar'));
+    expect(bundleNameOf('browser', 'Foo')).toBe('browser-foo-0c7e1677');
+    expect(bundleNameOf('browser', 'foo')).toBe('browser-foo-a9f37ed7');
+  });
+
+  // Hashed as UTF-8 bytes, so the name is the same whatever the platform's string encoding.
+  it('hashes a non-ASCII name by its UTF-8 bytes', () => {
+    expect(nameHash('é')).not.toBe(nameHash('e'));
+    expect(nameHash('é')).toMatch(/^[0-9a-f]{8}$/);
+  });
 });
