@@ -39,7 +39,7 @@ export function subpathOf(specifier: string): string {
 }
 
 // Lowercased: names differing only in case would share one cache folder on a case-insensitive disk.
-export const bundleSegment = (name: string): string => normalizePackageName(name).toLowerCase();
+const bundleSegment = (name: string): string => normalizePackageName(name).toLowerCase();
 
 // 32-bit FNV-1a as 8 lowercase hex: stable across machines, and it needs no IoPort or crypto.
 export function nameHash(name: string): string {
