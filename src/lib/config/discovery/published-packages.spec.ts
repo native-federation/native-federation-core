@@ -348,7 +348,7 @@ describe('publishedPackages', () => {
   });
 
   it('publishes a reached custom entry and prunes an unreached one', () => {
-    const custom = (file: string) => entry('x', { custom: { file: file, esm: true } });
+    const custom = (file: string) => entry('x', { custom: { file, esm: true } });
 
     const { shared } = publish(['a'], { a: custom('/ws/a.js'), b: custom('/ws/b.js') }, {});
 

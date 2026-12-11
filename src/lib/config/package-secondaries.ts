@@ -20,7 +20,8 @@ const SECONDARIES_FIELDS = new Set(['prune', 'glob', 'include', 'exclude']);
 
 export const DEFAULT_SECONDARIES: NormalizedSecondaries = { prune: true, include: [], exclude: [] };
 
-// A selected package with the entry points its policy lists, possibly none.
+// A selected package with the entry points its policy lists, possibly none; a custom entry too.
+// Here, not in resolve-shared.ts, so custom-dependencies.ts can build one without an import cycle.
 export interface ListedPackage {
   name: string;
   cfg: SharedEntryConfig;

@@ -35,7 +35,7 @@ export function classify(
   if (externals.some(pattern => matchesName(specifier, pattern))) return 'external';
   if (sharedPackage(shared, specifier)?.custom) return 'custom';
   const pkg = sharedPackage(shared, inferPackageFromSecondary(specifier));
-  // A custom entry is one file, so a subpath under its key is no entry point of it: it is inlined.
+  // A custom entry is one file: a subpath under its key is inlined, not published.
   return pkg && !pkg.custom ? 'package' : 'inline';
 }
 
