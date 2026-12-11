@@ -31,14 +31,16 @@
   mapping its import with every character outside `[A-Za-z0-9]` as `_`, and a name another entry
   already took, in any case, gets the first free `_2`, `_3` suffix. Exposed modules are named
   first, then mappings in bundle order.
-- Every package, shared or mapping, is built in a bundle of its own, `<platform>-<package>` or
-  `mapping-<package>`, lowercased so no two differ only in case; `build: 'pool'` builds the shared
-  packages of one pool in one bundle. Code splitting (`chunks`) is set per bundle. Like the rest
-  of a package's config, `chunks` comes from the package, never from one of its entry points (see
-  [Shared packages](shared-packages.md)), so only the packages of one bundle can disagree: a pool,
-  or two packages whose names spell one bundle name. Packages of one bundle must agree on
-  `chunks`, or the build throws; a package that leaves it out takes the others' value, else the
-  global one.
+- Every package, shared or mapping, is built in a bundle of its own, `<platform>-<package>-<hash>`
+  or `mapping-<package>-<hash>`; `build: 'pool'` builds the shared packages of one pool in one
+  bundle, `<platform>-pool-<label>-<hash>`. The readable part is lowercased with every character
+  outside `[a-z0-9]` as `_`; the hash, 8 hex characters of the exact name, keeps names that fold
+  alike (`@foo/bar`, `foo-bar`; `Foo`, `foo`) apart, on a case-insensitive disk too. Two packages
+  that still get one name throw, naming both. Code splitting (`chunks`) is set per bundle. Like
+  the rest of a package's config, `chunks` comes from the package, never from one of its entry
+  points (see [Shared packages](shared-packages.md)), so only the packages of a pool can disagree.
+  They must agree on `chunks`, or the build throws; a package that leaves it out takes the
+  others' value, else the global one.
 - A chunk is never a `shared` record. Each exposed module and each shared or mapping record lists
   in `chunks` every chunk it reaches, `initial` marking its static closure. Nothing else in
   `remoteEntry.json` names a chunk: there is no list per bundle and no bundle name on a record.
@@ -60,13 +62,12 @@
 - Chunk imports are core's: the bare-import check decides an import under the prefix by the owner
   maps alone, and `externals` and `shared` never apply to it.
 - `build: 'pool'` builds the shared packages of one platform and `pool` label in one bundle,
-  `<platform>-pool-<label>`. A pool is one build, so one share scope: its packages must agree on
+  `<platform>-pool-<label>-<hash>`. A pool is one build, so one share scope: its packages must agree on
   their effective `shareScope` (an empty one is the default scope), or the build throws, naming
   them. A `pool` label, with or without `build: 'pool'`, on published packages in two scopes
-  warns: the runtime forms one pool per scope. The label is compared as its bundle segment, so
-  `'Vendor'` and `'vendor'`, or `'a.b'` and `'a_b'`, are one bundle; records keep the label as
-  written.
-- A bundle of several packages, a pool's or two whose names spell one bundle name, keeps every
+  warns: the runtime forms one pool per scope. The label is compared as written, like the
+  runtime does, so `'Vendor'` and `'vendor'`, or `'a.b'` and `'a_b'`, are two bundles.
+- A bundle of several packages, a pool's, keeps every
   shared specifier bare, its members' own subpaths included, so a subpath a member does not
   publish stays unresolved; so does a bundle of one package with `chunks` off. A bundle of one
   package with `chunks` on, a pool of one included, drops only its own names, the package and its
@@ -150,6 +151,9 @@
 - One combined bundle for every shared package without `build` (`<platform>-shared`), and one for
   every mapping without it (`mapping-bundle`): adding a package rebuilt them all, and code was split
   across packages that asked for nothing of the kind.
+- Building packages whose names fold to one bundle name in one bundle (the first 5.0 naming):
+  unrelated packages kept each other's names bare and had to agree on `chunks`, so a bundle that
+  was no pool held several packages by accident.
 - Replacing only the bundler's hash segment (`HASH_SEGMENT`): it had to guess where a hash starts
   in each bundler's naming, misread a hashless name ending in a word of eight characters, and took
   every script that was not an entry for a chunk.
@@ -202,6 +206,8 @@ prefix → 5.0 a chunk is what the adapter reports as one; core names chunks `ch
 production entries `<stem>.<hash>.js` → 5.0 the federation config sets the file prefix → 5.0 every
 package is a bundle of its own; `'separate'` and the combined bundles removed, a `chunks`
 disagreement in one bundle throws → 5.0 a pool is one bundle per label, named without a scope;
-its packages agree on share scope, and a pool of one drops its own names (D68, D69, D71)
+its packages agree on share scope, and a pool of one drops its own names (D68, D69, D71) → 5.0
+a bundle name carries a hash of the exact package name or pool label, so names that fold alike
+build apart and only a pool holds several packages (D72)
 Related: [Mapping packages](mapping-packages.md), [Build adapter](build-adapter.md),
 [Output files](output-files.md)

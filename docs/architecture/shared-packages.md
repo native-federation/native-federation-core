@@ -94,8 +94,7 @@
 - A mapping package is what its `entries` list in `sharedMappings.packages`; `fromTsConfig` gives
   every paths key a package of its own, and `.package()` groups entries (see
   [Mapping packages](mapping-packages.md)).
-- Only packages of one bundle can disagree on `chunks`, a pool's or two whose names spell one
-  bundle name; the build throws, naming them. A pool's packages must also agree on the effective
+- Only the packages of a pool can disagree on `chunks`; the build throws, naming them. A pool's packages must also agree on the effective
   `shareScope`. A `pool` label, with or without `build: 'pool'`, in two scopes warns: the runtime
   forms one pool per scope (see [Chunks](chunks.md)).
 - A package's `shareScope`, shared or mapping, is the effective one: normalize fills it from the
