@@ -406,7 +406,7 @@ describe('normalizing shared', () => {
     );
   });
 
-  // The check reads the label as written; one that sanitizes to '' still names its own bundle.
+  // The check reads the label as written; all of these build `browser-pool-`.
   it.each(['-', '_', 'ü'])("accepts build: 'pool' with pool: %j", async pool => {
     const result = await resolved({ shared: { libA: { build: 'pool', pool } } });
 
@@ -443,38 +443,6 @@ describe('normalizing shared', () => {
       const result = await resolved({ shareScope: 'x', shared: { react: {} } });
 
       expect(sharedBundleOf('react', result['react']!)).toBe('browser-react');
-    });
-
-    // D70: the runtime forms one pool per scope, so one label in two scopes is two pools.
-    it('warns once when packages of one pool label differ in scope', async () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-      await resolved({
-        shared: { a: { pool: 'p', shareScope: 'x' }, b: { build: 'pool', pool: 'p' } },
-      });
-
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn).toHaveBeenCalledWith(
-        "Packages 'a', 'b' share pool 'p' but not a shareScope, so the runtime makes one pool " +
-          'per scope. Give them one shareScope.'
-      );
-    });
-
-    it.each([
-      ['unset and an empty scope', { pool: 'p' }, { pool: 'p', shareScope: '' }, {}],
-      ['one scope', { pool: 'p', shareScope: 'x' }, { pool: 'p', shareScope: 'x' }, {}],
-      [
-        'an inherited and an explicit scope',
-        { pool: 'p' },
-        { pool: 'p', shareScope: 'x' },
-        { shareScope: 'x' },
-      ],
-    ] as const)('stays quiet for %s', async (_, a, b, config) => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-      await resolved({ ...config, shared: { a, b } });
-
-      expect(warn).not.toHaveBeenCalled();
     });
   });
 

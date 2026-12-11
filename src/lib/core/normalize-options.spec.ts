@@ -671,6 +671,57 @@ describe('normalizeFederationOptionsCore', () => {
     expect(entryPoints(result.config)).toEqual({ '@org/ui/x': '/ws/libs/ui/x.ts' });
   });
 
+  // D70: the runtime forms one pool per scope, so one label in two scopes is two pools.
+  describe('a pool label in two share scopes', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    // a and b are imported; c is declared but never reached, so the prune drops it.
+    const warnings = async (
+      shared: Record<string, DependencyConfig>,
+      overrides: Partial<DeclaredFederationConfig> = {}
+    ) => {
+      const io = installing(
+        declaring(createMemoryIo().setFile(CONFIG_PATH, ''), 'a', 'b', 'c'),
+        'a',
+        'b'
+      );
+      const { navigator } = scanning(io, { a: null, b: null });
+      vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(makeConfig({ shared: { packages: shared }, ...overrides })) },
+        { ...baseOptions, cacheRoot, navigator }
+      );
+      return warn.mock.calls.map(([message]) => message);
+    };
+
+    it('warns once, naming the packages', async () => {
+      expect(
+        await warnings({ a: { pool: 'p', shareScope: 'x' }, b: { build: 'pool', pool: 'p' } })
+      ).toEqual([
+        "Packages 'a', 'b' share pool 'p' but not a shareScope, so the runtime makes one pool " +
+          'per scope. Give them one shareScope.',
+      ]);
+    });
+
+    it('stays quiet when the package in the other scope is pruned', async () => {
+      expect(await warnings({ a: { pool: 'p' }, c: { pool: 'p', shareScope: 'x' } })).toEqual([]);
+    });
+
+    it.each([
+      ['unset and an empty scope', { pool: 'p' }, { pool: 'p', shareScope: '' }, {}],
+      ['one scope', { pool: 'p', shareScope: 'x' }, { pool: 'p', shareScope: 'x' }, {}],
+      [
+        'an inherited and an explicit scope',
+        { pool: 'p' },
+        { pool: 'p', shareScope: 'x' },
+        { shareScope: 'x' },
+      ],
+    ] as const)('stays quiet for %s', async (_, a, b, overrides) => {
+      expect(await warnings({ a, b }, overrides)).toEqual([]);
+    });
+  });
+
   it('skips the walk when nothing is shared', async () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const { navigator } = scanning(io);
@@ -739,6 +790,14 @@ describe('normalizeFederationOptionsCore', () => {
     };
 
     afterEach(() => vi.restoreAllMocks());
+
+    it('gives a mapping without a scope the top-level shareScope', async () => {
+      const config = await normalizeMappings({ '@org/ui': 'libs/ui/index.ts' }, allPaths, {
+        shareScope: 'x',
+      });
+
+      expect(config.sharedMappings['@org/ui']!.shareScope).toBe('x');
+    });
 
     // A spread gets no excess-property check, and the normalized config is hashed into outNames.
     it('leaves the declared object, entries and secondaries out of the result', async () => {

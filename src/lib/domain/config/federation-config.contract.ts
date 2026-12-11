@@ -84,6 +84,7 @@ export interface NormalizedFederationConfig {
   // Defaulted by withNativeFederation, checked by normalize.
   chunkNames: ChunkNames;
   externals: string[];
+  // As declared; packages carry the effective one.
   shareScope?: string;
   platform?: 'browser' | 'node';
   features: {

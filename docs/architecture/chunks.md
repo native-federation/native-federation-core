@@ -62,9 +62,9 @@
 - `build: 'pool'` builds the shared packages of one platform and `pool` label in one bundle,
   `<platform>-pool-<label>`. A pool is one build, so one share scope: its packages must agree on
   their effective `shareScope` (an empty one is the default scope), or the build throws, naming
-  them. One label in two scopes warns: the runtime forms one pool per scope. The label is compared
-  as its bundle segment (lowercased, every character other than a letter or digit becomes `_`),
-  so `'Vendor'` and `'vendor'`, or `'a.b'` and `'a_b'`, are one bundle; records keep the label as
+  them. A `pool` label, with or without `build: 'pool'`, on published packages in two scopes
+  warns: the runtime forms one pool per scope. The label is compared as its bundle segment, so
+  `'Vendor'` and `'vendor'`, or `'a.b'` and `'a_b'`, are one bundle; records keep the label as
   written.
 - A bundle of several packages, a pool's or two whose names spell one bundle name, keeps every
   shared specifier bare, its members' own subpaths included, so a subpath a member does not

@@ -28,13 +28,12 @@ export function packageRecord(
   > & { preload?: boolean },
   entries: Record<string, string>
 ): DenseSharedInfo {
-  const { shareScope } = pkg;
   return {
     requiredVersion: pkg.requiredVersion,
     singleton: pkg.singleton,
     strictVersion: pkg.strictVersion,
     version: pkg.version,
-    ...(shareScope && { shareScope }),
+    ...(pkg.shareScope && { shareScope: pkg.shareScope }),
     ...(pkg.pool && { pool: pkg.pool }),
     ...(pkg.preload && { preload: true }),
     packageName: name,

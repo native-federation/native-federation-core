@@ -26,8 +26,8 @@
   fallback to a declared one. `version` stays as the byte proxy for those two.
 - A field only `remoteEntry.json` reads stays out of the key: `requiredVersion`, `singleton`,
   `strictVersion`, `shareScope`, `pool` and `preload`, so changing one hits. `pool` reaches the
-  bytes only through the bundle name, which names the cache entry; `shareScope` does not reach
-  them, a bundle holding one scope.
+  bytes only through the bundle name, which names the cache entry; `shareScope` never reaches
+  them.
 - A dev build's entry is `<bundle>.dev`, its metadata and folder; a bundle name never holds a
   `.`, so no other bundle's entry can share it.
 - One path rule: the normalized config holds absolute paths (`packageJson`, a custom entry's

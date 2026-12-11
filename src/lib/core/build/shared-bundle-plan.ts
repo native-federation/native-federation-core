@@ -28,7 +28,8 @@ export function planSharedBundles(
     const names = Object.keys(packages);
     const first = packages[names[0]!]!;
     const chunks = bundleChunks(bundleName, packages, config.chunks);
-    // A pool is one build, so one share scope; an empty scope is the default one.
+    // Only a pool joins packages by choice; names that fold to one bundle name do so by accident.
+    // An empty scope is the default one.
     if (first.build === 'pool') {
       assertAgree(
         bundleName,

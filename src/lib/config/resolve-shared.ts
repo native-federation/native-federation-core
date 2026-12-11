@@ -280,16 +280,17 @@ function normalizeShared(
       entryPoints: Object.fromEntries(entryPoints.map(key => [toPosix(key), entry])),
     };
   }
-  warnSplitPools(shared);
   return shared;
 }
 
-// The runtime forms one pool per share scope.
-function warnSplitPools(shared: NormalizedSharedDependenciesConfig): void {
-  const labelled = Object.entries(shared).filter(([, pkg]) => pkg.pool);
-  for (const label of new Set(labelled.map(([, pkg]) => pkg.pool))) {
-    const members = labelled.filter(([, pkg]) => pkg.pool === label);
-    if (new Set(members.map(([, pkg]) => pkg.shareScope || '')).size > 1) {
+// The runtime forms one pool per share scope. Normalize writes no empty scope.
+export function warnSplitPools(shared: NormalizedSharedDependenciesConfig): void {
+  const byLabel = new Map<string, [name: string, scope: string | undefined][]>();
+  for (const [name, pkg] of Object.entries(shared)) {
+    if (pkg.pool) byLabel.set(pkg.pool, [...(byLabel.get(pkg.pool) ?? []), [name, pkg.shareScope]]);
+  }
+  for (const [label, members] of byLabel) {
+    if (new Set(members.map(([, scope]) => scope)).size > 1) {
       logger.warn(
         `Packages ${listed(members.map(([name]) => name))} share pool '${label}' but not ` +
           `a shareScope, so the runtime makes one pool per scope. Give them one shareScope.`

@@ -121,6 +121,16 @@ describe('planSharedBundles', () => {
     expect(plans[0]!.bareImports).toEqual(bareImports);
   });
 
+  // Only a pool is checked for one share scope; a merge by folded names is not one runtime pool.
+  it('builds two names that spell one bundle name in different share scopes', () => {
+    const plans = planSharedBundles(
+      config({ '@foo/bar': ext({ shareScope: 'x' }), 'foo-bar': ext({ shareScope: 'y' }) }),
+      []
+    );
+
+    expect(packagesOf(plans)).toEqual([['browser-foo_bar', ['@foo/bar', 'foo-bar']]]);
+  });
+
   // A case-insensitive disk would give them one cache folder anyway.
   it('keys differing only in case share one bundle', () => {
     const plans = planSharedBundles(
@@ -235,7 +245,7 @@ describe('planSharedBundles', () => {
       ['', 'iso'],
       ['x', 'X'],
     ])('throws when pool members differ in share scope (%j, %j)', (a, b) => {
-      const scoped = (scope: string) => pooled('p1', scope ? { shareScope: scope } : {});
+      const scoped = (scope: string) => pooled('p1', { shareScope: scope });
 
       expect(() =>
         planSharedBundles(
