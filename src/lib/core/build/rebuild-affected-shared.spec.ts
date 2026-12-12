@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
-import { bundleNameOf } from '../../utils/normalize.js';
+import { sharedBundleOf } from '../../utils/normalize.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 
@@ -30,8 +30,9 @@ function config(): NormalizedFederationConfig {
   return {
     name: 'app',
     chunks: false,
+    platform: 'browser',
     shared: clustered({
-      a: { platform: 'browser', build: 'package', chunks: false, packageJson: A_PACKAGE_JSON },
+      a: { build: 'package', chunks: false, packageJson: A_PACKAGE_JSON },
     }),
     features: {},
   } as unknown as NormalizedFederationConfig;
@@ -64,25 +65,30 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
   it('reuses the cached shared entry files when the modified file is outside every shared dir', async () => {
     const cached = { a: { a: 'a.cached.js' } };
     const fed = fedOptions(cached);
-    fed.federationCache.adapterData = { 'browser-pool-vendor': ['a'] };
+    fed.federationCache.adapterData = { 'vendor-bundle': ['a'] };
 
     await rebuildAffectedShared(config(), fed, ['a'], ['/unrelated/x.ts'], undefined, linkedIo());
 
     expect(executeSharedBundlePlans).not.toHaveBeenCalled();
     expect(fed.federationCache.sharedEntryFiles).toEqual(cached);
     // The adapter reads it after every rebuild, and nothing re-ran to provide it again.
-    expect(fed.federationCache.adapterData).toEqual({ 'browser-pool-vendor': ['a'] });
+    expect(fed.federationCache.adapterData).toEqual({ 'vendor-bundle': ['a'] });
   });
 
   // A pool bundle builds every member at once, so a change to one member invalidates all of them.
   it('clears the whole pool bundle when one member changes', async () => {
-    const pooled = { platform: 'browser', build: 'pool', pool: 'p1' } as const;
+    const pooled = { build: 'pool', pool: 'p1' } as const;
     const cfg = {
       ...config(),
       shared: clustered({ a: { ...pooled, packageJson: A_PACKAGE_JSON }, b: pooled }),
     };
     const io = linkedIo();
-    const entry = cacheEntryCore(io, '/cache', bundleNameOf('browser-pool', 'p1'), true);
+    const entry = cacheEntryCore(
+      io,
+      '/cache',
+      sharedBundleOf('p1', { build: 'pool', pool: 'p1' }, 'browser'),
+      true
+    );
     io.setFile(`${entry.dir}/b.js`, 'cached');
 
     await rebuildAffectedShared(
@@ -97,7 +103,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
     expect(io.exists(`${entry.dir}/b.js`)).toBe(false);
     const [plan] = vi.mocked(executeSharedBundlePlans).mock.calls[0]![0];
     expect([plan!.bundleName, Object.keys(plan!.packages)]).toEqual([
-      bundleNameOf('browser-pool', 'p1'),
+      sharedBundleOf('p1', { build: 'pool', pool: 'p1' }, 'browser'),
       ['a', 'b'],
     ]);
   });

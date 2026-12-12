@@ -70,8 +70,8 @@ function makeConfig(): NormalizedFederationConfig {
       react: {},
     }),
     sharedMappings: {},
-    chunks: false,
     externals: [],
+    platform: 'browser',
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       integrityHashes: false,
@@ -85,7 +85,7 @@ function makeFedOptions(
   overrides: Partial<NormalizedFederationOptions> = {}
 ): NormalizedFederationOptions {
   bundled =
-    Object.keys(entries).length > 0 ? { 'browser-pool-vendor': { entries, outputFiles: [] } } : {};
+    Object.keys(entries).length > 0 ? { 'vendor-bundle': { entries, outputFiles: [] } } : {};
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
@@ -199,8 +199,8 @@ describe('buildForFederation — output files (core#177)', () => {
     const config = makeConfig();
     const fedOptions = makeFedOptions({});
     bundled = {
-      'browser-pool-vendor': { entries: {}, outputFiles: [sharedFiles[0]!] },
-      'node-lib': { entries: {}, outputFiles: [sharedFiles[1]!] },
+      'vendor-bundle': { entries: {}, outputFiles: [sharedFiles[0]!] },
+      'lib-bundle': { entries: {}, outputFiles: [sharedFiles[1]!] },
     };
 
     const info = await buildForFederation(config, fedOptions, []);
@@ -253,7 +253,7 @@ describe('buildForFederation — output files (core#177)', () => {
     });
     const fedOptions = makeFedOptions({}, { workspaceRoot });
     bundled = {
-      'browser-pool-vendor': {
+      'vendor-bundle': {
         entries: { rxjs: { rxjs: 'rxjs.js' } },
         outputFiles: [{ fileName: 'rxjs.js', platform: 'browser' }],
       },
@@ -274,8 +274,8 @@ describe('buildForFederation — an aborted build', () => {
     await buildForFederation(makeConfig(), fedOptions, []);
 
     bundled = {
-      'browser-pool-vendor': { entries: { vue: { vue: 'vue.js' } }, outputFiles: [] },
-      'node-lib': { entries: { 'fs-extra': { 'fs-extra': 'fs-extra.js' } }, outputFiles: [] },
+      'vendor-bundle': { entries: { vue: { vue: 'vue.js' } }, outputFiles: [] },
+      'lib-bundle': { entries: { 'fs-extra': { 'fs-extra': 'fs-extra.js' } }, outputFiles: [] },
     };
     const controller = new AbortController();
     controller.abort();
@@ -292,10 +292,10 @@ describe('buildForFederation — an aborted build', () => {
     let slowFinished = false;
     const fedOptions = makeFedOptions({});
     bundled = {
-      'browser-fails': async () => {
+      'fails-bundle': async () => {
         throw new Error('bundle failed');
       },
-      'browser-slow': async () => {
+      'slow-bundle': async () => {
         await new Promise(resolve => setTimeout(resolve, 20));
         slowFinished = true;
         return { entries: { slow: { slow: 'slow.js' } }, outputFiles: [] };
@@ -311,11 +311,11 @@ describe('buildForFederation — an aborted build', () => {
 
   it('clears the incomplete mark once a run completes', async () => {
     const fedOptions = makeFedOptions({});
-    bundled = { 'browser-fails': async () => Promise.reject(new Error('bundle failed')) };
+    bundled = { 'fails-bundle': async () => Promise.reject(new Error('bundle failed')) };
     await expect(buildForFederation(makeConfig(), fedOptions, [])).rejects.toThrow();
 
     bundled = {
-      'browser-pool-vendor': { entries: { react: { react: 'react.js' } }, outputFiles: [] },
+      'vendor-bundle': { entries: { react: { react: 'react.js' } }, outputFiles: [] },
     };
     await buildForFederation(makeConfig(), fedOptions, []);
 

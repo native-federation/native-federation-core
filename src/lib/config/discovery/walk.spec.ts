@@ -36,7 +36,8 @@ const walkWith =
     externals: readonly string[]
   ) =>
   (
-    config: Pick<WalkInput, 'exposes' | 'sharedMappings' | 'platform'> & {
+    config: Pick<WalkInput, 'exposes' | 'sharedMappings'> & {
+      platform?: WalkInput['platform'];
       mappingPackages: Record<string, MappingPackageConfig>;
       shared?: WalkInput['shared'];
     },
@@ -46,6 +47,7 @@ const walkWith =
       deps,
       {
         shared: {},
+        platform: 'browser',
         ...config,
         workspaceRoot,
         entryPoints,
@@ -279,11 +281,10 @@ describe('walk', () => {
       ...mappingsOf({}),
       shared: clustered({
         'pkg-a': {
-          platform: 'browser',
           packageJson,
           secondaries: { prune, include: [], exclude: [] },
         },
-        'pkg-a/extra': { platform: 'browser', packageJson },
+        'pkg-a/extra': { packageJson },
       }),
     });
 
@@ -325,12 +326,11 @@ describe('walk', () => {
         ...mappingsOf({}),
         shared: clustered({
           'pkg-a': {
-            platform: 'browser',
             packageJson,
             secondaries: { prune: false, include: ['ajax'], exclude: [] },
           },
-          'pkg-a/extra': { platform: 'browser', packageJson },
-          'pkg-a/ajax': { platform: 'browser', packageJson },
+          'pkg-a/extra': { packageJson },
+          'pkg-a/ajax': { packageJson },
         }),
       });
 
@@ -375,7 +375,6 @@ describe('walk', () => {
           requiredVersion: '^1.0.0',
           version: '1.0.0',
           build: 'package',
-          platform: 'browser',
           packageJson: '/ws/vendor/node_modules/vendor-ui/package.json',
           secondaries: { prune: true, include: [], exclude: ['.'] },
           entryPoints: {},
@@ -404,7 +403,7 @@ describe('walk', () => {
     )({
       exposes: { './Comp': { file: 'src/comp.ts' } },
       ...mappingsOf({}),
-      shared: clustered({ rxjs: { platform: 'browser' } }),
+      shared: clustered({ rxjs: {} }),
     });
 
     expect([...used.reached].sort()).toEqual(['constructor', 'toString']);
@@ -508,26 +507,15 @@ describe('walk', () => {
     }
   );
 
-  // Each shared package is scanned through the exports condition of its own platform; a
-  // package that is not shared, such as a transitive dependency, through the config's platform,
-  // browser when the config sets none.
+  // Every package, shared or not, is scanned through the exports condition of the config's
+  // platform.
+  const SHARED_PKG = { pkg: { packageJson: '/ws/node_modules/pkg/package.json' } };
   it.each([
-    [
-      'a node package',
-      { pkg: { platform: 'node' as const, packageJson: '/ws/node_modules/pkg/package.json' } },
-      undefined,
-      'node-only',
-      'browser-only',
-    ],
-    [
-      'a browser package',
-      { pkg: { platform: 'browser' as const, packageJson: '/ws/node_modules/pkg/package.json' } },
-      'node' as const,
-      'browser-only',
-      'node-only',
-    ],
-    ['a package that is not shared', {}, undefined, 'browser-only', 'node-only'],
-  ])('scans %s through its own exports condition', (_, shared, platform, kept, missed) => {
+    ['a shared package', 'browser' as const, SHARED_PKG, 'browser-only', 'node-only'],
+    ['a shared package', 'node' as const, SHARED_PKG, 'node-only', 'browser-only'],
+    ['a package that is not shared', 'browser' as const, {}, 'browser-only', 'node-only'],
+    ['a package that is not shared', 'node' as const, {}, 'node-only', 'browser-only'],
+  ])('scans %s in a %s config through its condition', (_, platform, shared, kept, missed) => {
     const deps = makeDeps(
       {
         'src/comp.ts': { imports: [], externalLibraries: ['pkg'], unresolvedImports: [] },
@@ -552,7 +540,7 @@ describe('walk', () => {
       exposes: { './Comp': { file: 'src/comp.ts' } },
       ...mappingsOf({}),
       shared: clustered(shared),
-      ...(platform && { platform }),
+      platform,
     });
 
     expect(used.reached).toContain(kept);
@@ -590,7 +578,7 @@ describe('walk', () => {
       exposes: { './Comp': { file: 'src/comp.ts' } },
       ...mappingsOf({}),
       shared: clustered({
-        srv: { platform: 'node', packageJson: '/ws/node_modules/srv/package.json' },
+        srv: { packageJson: '/ws/node_modules/srv/package.json' },
       }),
       platform: 'node',
     });
@@ -599,9 +587,8 @@ describe('walk', () => {
     expect(used.reached).not.toContain('browser-only');
   });
 
-  // A secondary that is not a key of its own opens at its package's recorded package.json, so it
-  // takes that package's platform too, not the config's.
-  it("scans a secondary that is not a key of shared through its package's platform", () => {
+  // A secondary that is not a key of its own opens at its package's recorded package.json.
+  it("scans a secondary that is not a key of shared through the config's platform", () => {
     const deps = makeDeps(
       {
         'src/comp.ts': { imports: [], externalLibraries: ['pkg/sub'], unresolvedImports: [] },
@@ -626,8 +613,9 @@ describe('walk', () => {
       exposes: { './Comp': { file: 'src/comp.ts' } },
       ...mappingsOf({}),
       shared: clustered({
-        pkg: { platform: 'node', packageJson: '/ws/node_modules/pkg/package.json' },
+        pkg: { packageJson: '/ws/node_modules/pkg/package.json' },
       }),
+      platform: 'node',
     });
 
     expect(used.reached).toContain('node-only');
@@ -717,13 +705,7 @@ describe('walk', () => {
         ...mappingsOf({}),
         shared: clustered(
           Object.fromEntries(
-            shared.map(name => [
-              name,
-              {
-                platform: 'browser' as const,
-                packageJson: `/ws/node_modules/${name}/package.json`,
-              },
-            ])
+            shared.map(name => [name, { packageJson: `/ws/node_modules/${name}/package.json` }])
           )
         ),
       });

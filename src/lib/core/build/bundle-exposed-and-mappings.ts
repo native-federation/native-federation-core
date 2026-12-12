@@ -172,7 +172,8 @@ export async function bundleExposedAndMappingsCore(
 
   if (exposes.length > 0) logger.info('Bundling exposed modules');
   const exposedStart = process.hrtime();
-  const exposedResults = await runBuild(EXPOSED_BUNDLE, exposes, config.chunks, 'exposed');
+  // see docs/architecture/chunks.md
+  const exposedResults = await runBuild(EXPOSED_BUNDLE, exposes, true, 'exposed');
   const exposedFiles = collectBundleOutputs(exposedResults);
 
   const exposedResult: Array<ExposesInfo> = [];

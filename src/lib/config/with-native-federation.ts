@@ -15,6 +15,14 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
   if (Object.hasOwn(config, 'skip')) {
     throw removedInV5('Top-level skip', "each builder's .skip([...])", 'skip-list');
   }
+  if (Object.hasOwn(config, 'chunks')) {
+    throw removedInV5(
+      'Top-level chunks',
+      "chunks per package, fromPackageJson('package.json', { chunks }) or " +
+        "fromTsConfig('tsconfig.json', { chunks }); the exposed modules always split",
+      'chunks'
+    );
+  }
   if (config.features && Object.hasOwn(config.features, 'mappingVersion')) {
     throw removedInV5(
       'features.mappingVersion',
@@ -31,8 +39,6 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
     );
   }
 
-  const chunks = config.chunks ?? true;
-
   // Kept as written: normalize calls a builder's get() when the build starts.
   const { shared, sharedMappings } = config;
 
@@ -42,7 +48,6 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
     exposes: normalizeExposes(config.exposes),
     ...(shared && { shared }),
     ...(sharedMappings && { sharedMappings }),
-    chunks,
     chunkNames: {
       importPrefix: config.chunkNames?.importPrefix ?? CHUNK_PREFIX,
       filePrefix: config.chunkNames?.filePrefix ?? CHUNK_FILE_PREFIX,
@@ -53,7 +58,7 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
       strictImports: config.features?.strictImports ?? true,
     },
     ...(config.shareScope && { shareScope: config.shareScope }),
-    ...(config.platform && { platform: config.platform }),
+    platform: config.platform ?? 'browser',
   };
 
   return normalized;

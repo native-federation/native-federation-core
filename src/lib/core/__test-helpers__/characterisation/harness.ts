@@ -66,7 +66,7 @@ export interface Projection {
   mappings: Record<string, RecordProjection & { path: string }>;
   // `externals` holds each bundle's bareImports: the key keeps its old name, so the snapshot
   // stays as it was recorded.
-  bundles: Record<string, { platform?: string; chunks: boolean; externals?: string[] }>;
+  bundles: Record<string, { platform?: 'browser' | 'node'; chunks: boolean; externals?: string[] }>;
   warnings: string[];
 }
 

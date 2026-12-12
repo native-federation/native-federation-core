@@ -291,19 +291,40 @@ describe('normalizing shared', () => {
       singleton: true,
       strictVersion: true,
       version: '1.0.0',
-      platform: 'browser',
       build: 'package',
       packageJson: path.join(WS, 'node_modules/react/package.json'),
     });
   });
 
-  it('inherits the top-level platform when a shared entry omits one', async () => {
-    const result = await resolved({
-      platform: 'node',
-      shared: { react: {} },
+  // The config's platform is the build's; a package carries none (follow-ups/09).
+  it('leaves the top-level platform on the config, not on a package', async () => {
+    const result = await resolved({ platform: 'node', shared: { react: {} } });
+
+    expect(result['react']).not.toHaveProperty('platform');
+  });
+
+  // Only a wildcard export's target depends on the conditions, so glob lists by the platform.
+  it.each([
+    ['node' as const, ['p', 'p/srv']],
+    ['browser' as const, ['p', 'p/web']],
+  ])("globs the wildcard export the config's %s platform resolves", async (platform, keys) => {
+    const io = workspace({
+      'package.json': { dependencies: { p: '^1.0.0' } },
+      'node_modules/p/package.json': {
+        name: 'p',
+        version: '1.0.0',
+        exports: { '.': './index.js', './*': { node: './n/*.js', default: './b/*.js' } },
+      },
+      'node_modules/p/n/srv.js': '',
+      'node_modules/p/b/web.js': '',
     });
 
-    expect(result['react']!.platform).toBe('node');
+    const result = await resolveAt(io, {
+      platform,
+      shared: { packages: { p: { secondaries: { glob: true } } } },
+    });
+
+    expect(Object.keys(result)).toEqual(keys);
   });
 
   it('normalizes backslashes in shared keys to forward slashes', async () => {
@@ -315,12 +336,12 @@ describe('normalizing shared', () => {
 
   describe('chunks on a shared package', () => {
     it('keeps chunks when set', async () => {
-      const result = await resolved({ chunks: false, shared: { react: { chunks: true } } });
+      const result = await resolved({ shared: { react: { chunks: true } } });
 
       expect(result['react']!.chunks).toBe(true);
     });
 
-    // Unset is no vote, so the planner can tell it from a value that happens to equal the global.
+    // Unset is no vote, so the planner can tell it from a value that happens to equal the default.
     it('leaves chunks unset', async () => {
       const result = await resolved({ shared: { react: {} } });
 
@@ -332,7 +353,7 @@ describe('normalizing shared', () => {
       vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const react = Object.freeze({ chunks: true });
 
-      await expect(resolved({ chunks: false, shared: { react } })).resolves.toBeDefined();
+      await expect(resolved({ shared: { react } })).resolves.toBeDefined();
       expect(react.chunks).toBe(true);
     });
 
@@ -405,7 +426,7 @@ describe('normalizing shared', () => {
     );
   });
 
-  // The check reads the label as written; all of these build `browser-pool-`.
+  // The check reads the label as written, however it folds into the bundle name.
   it.each(['-', '_', 'ü'])("accepts build: 'pool' with pool: %j", async pool => {
     const result = await resolved({ shared: { libA: { build: 'pool', pool } } });
 
@@ -441,7 +462,7 @@ describe('normalizing shared', () => {
     it('keeps a package bundle out of the scope', async () => {
       const result = await resolved({ shareScope: 'x', shared: { react: {} } });
 
-      expect(sharedBundleOf('react', result['react']!)).toBe('browser-react-58fd635c');
+      expect(sharedBundleOf('react', result['react']!, 'browser')).toBe('react-13d95522');
     });
   });
 
@@ -699,7 +720,6 @@ describe('secondaries', () => {
         ...AUTO,
         requiredVersion: '^1.0.0',
         build: 'package',
-        platform: 'browser',
         version: '1.0.0',
         packageJson,
         secondaries: { prune: true, include: [], exclude: [] },
@@ -709,7 +729,6 @@ describe('secondaries', () => {
         ...AUTO,
         requiredVersion: '~1.0.0',
         build: 'package',
-        platform: 'browser',
         version: '1.0.0',
         custom: { file: path.join(WS, 'vendor/env.js'), esm: false },
         secondaries: { prune: true, include: [], exclude: [] },

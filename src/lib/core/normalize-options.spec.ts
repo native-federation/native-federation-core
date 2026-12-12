@@ -75,8 +75,8 @@ function makeConfig(overrides: Partial<DeclaredFederationConfig> = {}): Declared
     $version: DECLARED_CONFIG_VERSION,
     name: 'my-app',
     exposes: { './Comp': { file: './src/comp.ts' } },
-    chunks: false,
     externals: [],
+    platform: 'browser',
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       integrityHashes: false,
@@ -356,7 +356,7 @@ describe('normalizeFederationOptionsCore', () => {
         );
 
       const first = await normalize();
-      addSharedToCache(first.options.federationCache, 'browser-pool-vendor', {
+      addSharedToCache(first.options.federationCache, 'vendor-bundle', {
         entries: { a: { a: 'a.js' } },
         outputFiles: [{ fileName: 'a.js', platform: 'browser' }],
       });

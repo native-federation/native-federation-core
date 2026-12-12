@@ -250,6 +250,47 @@ export const INTENDED_DIFFS = {
   D72: {
     was: "a bundle was named by its folded name only (`<platform>-<seg>`, `mapping-<seg>`), so names folding alike ('@foo/bar', 'foo-bar') built in one bundle and had to agree on chunks (normalize.ts sharedBundleOf, mapping-bundle-plan.ts planMappingBundles)",
   },
+  D73: {
+    was: 'a shared package or custom entry chose its own platform (exports conditions, bundle, output tag); the top-level one was a default (resolve-shared.ts normalizeShared, custom-dependencies.ts CUSTOM_FIELDS)',
+    rows: ['CU5'],
+  },
+  D74: {
+    was: 'a bundle was named `<platform>-<seg>-<hash of name>`, `<platform>-pool-<seg>-<hash of label>` or `mapping-<seg>-<hash of name>`, the kind and platform as words; shared and mapping names were checked for clashes apart (normalize.ts bundleNameOf, mapping-bundle-plan.ts planMappingBundles)',
+    rows: [
+      'R1',
+      'R2',
+      'R3',
+      'R4',
+      'R5',
+      'R9',
+      'I1',
+      'I2',
+      'C1',
+      'C2',
+      'C5',
+      'C6',
+      'C7',
+      'C8',
+      'C9',
+      'C10',
+      'CU1',
+      'CU2',
+      'CU3',
+      'CU4',
+      'CU5',
+      'E1',
+      'E2',
+      'E3',
+      'E4',
+      'E5',
+      'E6',
+      'E8',
+      'E9',
+    ],
+  },
+  D75: {
+    was: 'a top-level `chunks` (default true) set the exposed bundle and every package bundle that set none (with-native-federation.ts, shared-bundle-plan.ts bundleChunks)',
+  },
 } satisfies Record<string, IntendedDiff>;
 
 export type IntendedDiffId = keyof typeof INTENDED_DIFFS;

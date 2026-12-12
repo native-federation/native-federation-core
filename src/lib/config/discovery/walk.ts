@@ -48,7 +48,7 @@ export interface WalkInput {
   sharedMappings: ImportToPath;
   lookup: MappingLookup<MappingPackageConfig>;
   shared: NormalizedSharedDependenciesConfig;
-  platform?: 'browser' | 'node';
+  platform: 'browser' | 'node';
 }
 
 // `publish` names the mappings published of what is reached so far. What it publishes that the
@@ -100,7 +100,7 @@ export function walk(
       seeds,
       { workspaceRoot, shared, importers },
       deps,
-      input.platform ?? 'browser',
+      input.platform,
       externals
     ),
     importers,
@@ -221,7 +221,7 @@ function addTransientDeps(
   seeds: readonly string[],
   { workspaceRoot, shared, importers }: WalkScope,
   deps: WalkDeps,
-  configPlatform: 'browser' | 'node',
+  platform: 'browser' | 'node',
   externals: readonly string[]
 ) {
   const packagesAndPeers = new Set<string>(packages);
@@ -254,12 +254,12 @@ function addTransientDeps(
     }
 
     // see docs/architecture/package-resolution.md#which-install-the-walk-reads
-    // A shared package opens at the package.json normalize recorded for it, with its platform.
+    // A shared package opens at the package.json normalize recorded for it.
     const found = custom
       ? configuredFile(custom.file, deps)
       : pkg?.packageJson
-        ? openPackage(name, pkg.packageJson, pkg.platform, deps)
-        : findInstalledPackage(name, importer, workspaceRoot, configPlatform, deps);
+        ? openPackage(name, pkg.packageJson, platform, deps)
+        : findInstalledPackage(name, importer, workspaceRoot, platform, deps);
     if (!found) continue;
 
     const entryFile = resolveModuleFile(deps.io, found.entryPoint);

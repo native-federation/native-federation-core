@@ -44,16 +44,16 @@
   tsconfig; `.skip` of such a name is silent. `.package` refuses a name that is no package name
   (`@org`, a `*`).
 - Normalize checks the object, written by hand or by the helper, the same way and never against a
-  tsconfig: `entries` required and non-empty, at most one `*` per key and per path, a `*` key's
-  path with a `*` (else every name it matches would load one file), one entry key
-  in one package only, no field a mapping cannot take (`platform`, `packageJson`, `pool`,
-  `entryPoint`, `packageInfo`, `includeSecondaries`), `build` only `'package'`.
+  tsconfig: `entries` required and non-empty, at most one `*` per key and per path, a `*` key's path
+  with a `*` (else every name it matches would load one file), one entry key in one package only, no
+  field a mapping cannot take (`platform`, as a mapping is built for the browser, `packageJson`,
+  `pool`, `entryPoint`, `packageInfo`, `includeSecondaries`), `build` only `'package'`.
 - Every mapping package publishes under its own name, npm-style or not; a name fails the build
   only when it is not a barrel or a URL would not keep it a bare key (see
   [Published imports](published-imports.md)).
-- Every mapping package is built in a bundle of its own, `mapping-<package>-<hash>` (see
-  [Chunks](chunks.md)), so `@org/ui/kit` and `@org/ui-kit` build apart; `build` takes only
-  `'package'`, the default, and the normalized package has no `build`.
+- Every mapping package is built in a bundle of its own, `<package>-<hash>`, the hash of
+  `['mapping', name]` (see [Chunks](chunks.md)), so `@org/ui/kit` and `@org/ui-kit` build apart;
+  `build` takes only `'package'`, the default, and the normalized package has no `build`.
 - A mapping record is an ordinary shared record, with `entries`, its own `chunks` and, when the
   config sets it, `preload` (see [Chunks](chunks.md)).
 - Packages that hold shared state and depend on each other are coupled explicitly with

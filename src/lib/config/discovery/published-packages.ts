@@ -71,6 +71,7 @@ export function alwaysPublished(shared: NormalizedSharedDependenciesConfig): str
 interface PublishContext {
   repo: PackageJsonRepository;
   externals: readonly string[];
+  platform: 'browser' | 'node';
 }
 
 export interface PublishedPackages {
@@ -86,7 +87,7 @@ type EntryPoints = NormalizedSharedPackage['entryPoints'];
 export function publishedPackages(
   { reached, importers }: Discovery,
   shared: NormalizedSharedDependenciesConfig,
-  { repo, externals }: PublishContext
+  { repo, externals, platform }: PublishContext
 ): PublishedPackages {
   const reachedPackages = new Set([...reached].map(inferPackageFromSecondary));
   const listed = new Set(Object.values(shared).flatMap(pkg => Object.keys(pkg.entryPoints)));
@@ -122,7 +123,7 @@ export function publishedPackages(
     const pkg = shared[name]!;
     const reason = isExcluded(subpathOf(specifier), pkg.secondaries)
       ? 'excluded'
-      : unresolvable(specifier, pkg, repo);
+      : unresolvable(specifier, pkg, repo, platform);
     if (reason) {
       unpublished[specifier] = { reason, importer: importerOf(specifier) };
       continue;
@@ -151,11 +152,11 @@ export function publishedPackages(
 function unresolvable(
   specifier: string,
   pkg: NormalizedSharedPackage,
-  repo: PackageJsonRepository
+  repo: PackageJsonRepository,
+  platform: 'browser' | 'node'
 ): Unpublished['reason'] | null {
   // Only a custom entry has none, and it is never classified a package (D54).
   const packageJson = pkg.packageJson!;
-  const { platform } = pkg;
   // Node refuses a subpath an `exports` map leaves out, whatever files the folder holds.
   const { exports } = repo.readJson(packageJson) as { exports?: ExportEntry };
   if (exports && resolveExportsEntry(exports, `./${subpathOf(specifier)}`) === undefined) {

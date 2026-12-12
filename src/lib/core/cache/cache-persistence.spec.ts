@@ -53,12 +53,14 @@ describe('getFilename', () => {
 
   // A '-dev' marker gave a package named `pool` in dev and pool 'dev' in production one entry.
   it("keeps a dev bundle apart from a bundle whose name ends in '-dev'", () => {
-    const pkg = { platform: 'browser', build: 'package' } as const;
-    const devPackage = getFilename(sharedBundleOf('pool', pkg), true);
-    const devPool = getFilename(sharedBundleOf('x', { ...pkg, build: 'pool', pool: 'dev' }));
+    const pkg = { build: 'package' } as const;
+    const devPackage = getFilename(sharedBundleOf('pool', pkg, 'browser'), true);
+    const devPool = getFilename(
+      sharedBundleOf('x', { ...pkg, build: 'pool', pool: 'dev' }, 'browser')
+    );
 
-    expect(devPackage).toBe('browser-pool-91dd7983.dev.meta.json');
-    expect(devPool).toBe('browser-pool-dev-d55997bc.meta.json');
+    expect(devPackage).toBe('pool-ffbafa4f.dev.meta.json');
+    expect(devPool).toBe('dev-ab9449dc.meta.json');
   });
 });
 
@@ -325,7 +327,7 @@ describe('getChecksumCore', () => {
       const custom = { 'my-lib': { entryPoint: 'vendor/my-lib.js', version: '1.0.0', esm } };
       const shared = resolveSharedConfig(
         { io: memory, repo: createPackageJsonRepository(memory) },
-        { shared: { custom } },
+        { shared: { custom }, platform: 'browser' },
         '/ws',
         []
       );
@@ -507,7 +509,6 @@ describe('getChecksumCore parity with bundleShared', () => {
     const shared = clustered({
       foo: {
         version: '2.0.0',
-        platform: 'browser',
         build: 'package',
         packageJson: '/ws/node_modules/foo/package.json',
       },
@@ -517,8 +518,8 @@ describe('getChecksumCore parity with bundleShared', () => {
       exposes: {},
       shared,
       sharedMappings: {},
-      chunks: true,
       externals: ['host-sdk'],
+      platform: 'browser',
       chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
       features: {
         integrityHashes: false,
@@ -531,7 +532,7 @@ describe('getChecksumCore parity with bundleShared', () => {
       { io: mem, repo: createPackageJsonRepository(mem), adapter },
       {
         platform: 'browser',
-        bundleName: 'browser-pool-vendor',
+        bundleName: 'vendor-bundle',
         chunks: true,
         packages: shared,
         bareImports,
@@ -547,7 +548,7 @@ describe('getChecksumCore parity with bundleShared', () => {
       }
     );
 
-    const stored = JSON.parse(mem.readText('/cache/browser-pool-vendor.meta.json')).checksum;
+    const stored = JSON.parse(mem.readText('/cache/vendor-bundle.meta.json')).checksum;
     expect(
       getChecksumCore(
         mem,
@@ -618,7 +619,12 @@ describe('a workspace at two roots', () => {
       .override({ bar: { packageJson: `${barAt}/package.json`, requiredVersion: '^1.0.0' } })
       .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } })
       .get({ workspaceRoot: root });
-    const shared = resolveSharedConfig({ io: mem, repo }, { shared: declared }, root, []);
+    const shared = resolveSharedConfig(
+      { io: mem, repo },
+      { shared: declared, platform: 'browser' },
+      root,
+      []
+    );
     expect(Object.keys(shared).sort()).toEqual(['bar', 'foo', 'legacy']);
 
     const config: NormalizedFederationConfig = {
@@ -626,8 +632,8 @@ describe('a workspace at two roots', () => {
       exposes: { './Cmp': { file: path.join(root, 'src/cmp.ts') } },
       shared,
       sharedMappings: mappingsAt(root),
-      chunks: true,
       externals: [],
+      platform: 'browser',
       chunkNames: DEFAULT_CHUNK_NAMES,
       features: {
         integrityHashes: false,
@@ -639,7 +645,7 @@ describe('a workspace at two roots', () => {
       { io: mem, repo, adapter: createFakeBuildAdapter({ io: mem }) },
       {
         platform: 'browser',
-        bundleName: 'browser-pool-vendor',
+        bundleName: 'vendor-bundle',
         chunks: true,
         packages: shared,
         bareImports: Object.values(shared).flatMap(pkg => Object.keys(pkg.entryPoints)),
@@ -655,7 +661,7 @@ describe('a workspace at two roots', () => {
       }
     );
     const checksum = JSON.parse(
-      mem.readText(path.join(cachePath, `browser-pool-vendor${dev ? '.dev' : ''}.meta.json`))
+      mem.readText(path.join(cachePath, `vendor-bundle${dev ? '.dev' : ''}.meta.json`))
     ).checksum;
     return { checksum, files: result.entries };
   }
@@ -675,11 +681,11 @@ describe('a workspace at two roots', () => {
 
 describe('cacheEntryCore', () => {
   it('keeps the metadata in the cache root and the artifacts in a folder per bundle', () => {
-    expect(cacheEntryCore(createMemoryIo(), '/cache', 'browser-pool-vendor').dir).toBe(
-      path.join('/cache', 'browser-pool-vendor')
+    expect(cacheEntryCore(createMemoryIo(), '/cache', 'vendor-bundle').dir).toBe(
+      path.join('/cache', 'vendor-bundle')
     );
-    expect(cacheEntryCore(createMemoryIo(), '/cache', 'browser-pool-vendor', true).dir).toBe(
-      path.join('/cache', 'browser-pool-vendor.dev')
+    expect(cacheEntryCore(createMemoryIo(), '/cache', 'vendor-bundle', true).dir).toBe(
+      path.join('/cache', 'vendor-bundle.dev')
     );
   });
 
@@ -703,8 +709,8 @@ describe('cacheEntryCore', () => {
   // documented limit behind "name must be unique per workspace", not a guard.
   it('lets two builds sharing one cache folder cold-miss each other', () => {
     const io = createMemoryIo();
-    const host = cacheEntryCore(io, '/cache/app', 'browser-pool-vendor');
-    const remote = cacheEntryCore(io, '/cache/app', 'browser-pool-vendor');
+    const host = cacheEntryCore(io, '/cache/app', 'vendor-bundle');
+    const remote = cacheEntryCore(io, '/cache/app', 'vendor-bundle');
 
     host.persist(meta({ checksum: 'host' }));
     remote.persist(meta({ checksum: 'remote' }));

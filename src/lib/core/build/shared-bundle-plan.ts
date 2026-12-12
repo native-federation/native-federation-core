@@ -20,7 +20,7 @@ export function planSharedBundles(
 ): SharedBundlePlan[] {
   const bundles = new Map<string, NormalizedSharedDependenciesConfig>();
   for (const [name, pkg] of Object.entries(config.shared)) {
-    const bundleName = sharedBundleOf(name, pkg);
+    const bundleName = sharedBundleOf(name, pkg, config.platform);
     const taken = bundles.get(bundleName);
     // Only a hash collision gets here: a name is unique unless it is the same pool's.
     if (taken && (pkg.build !== 'pool' || Object.values(taken)[0]!.pool !== pkg.pool)) {
@@ -32,7 +32,7 @@ export function planSharedBundles(
   return [...bundles].map(([bundleName, packages]) => {
     const names = Object.keys(packages);
     const first = packages[names[0]!]!;
-    const chunks = bundleChunks(bundleName, packages, config.chunks);
+    const chunks = bundleChunks(bundleName, packages);
     // An empty scope is the default one.
     if (first.build === 'pool') {
       assertAgree(
@@ -50,7 +50,7 @@ export function planSharedBundles(
         : undefined;
     return {
       bundleName,
-      platform: first.platform,
+      platform: config.platform,
       chunks,
       packages,
       bareImports: own === undefined ? bareImports : bareImports.filter(e => !own.has(e)),
@@ -64,11 +64,10 @@ export function bundleNameClash(bundleName: string, names: string[]): Error {
   );
 }
 
-// A bundle takes one chunks setting, so its packages must agree (D67); unset takes the global.
+// A bundle takes one chunks setting, so its packages must agree (D67); unset splits.
 export function bundleChunks(
   bundleName: string,
-  packages: Record<string, { chunks?: boolean }>,
-  fallback: boolean
+  packages: Record<string, { chunks?: boolean }>
 ): boolean {
   const setting = Object.entries(packages).filter(([, pkg]) => pkg.chunks !== undefined);
   assertAgree(
@@ -76,7 +75,7 @@ export function bundleChunks(
     'chunks',
     setting.map(([name, pkg]) => [name, pkg.chunks])
   );
-  return setting[0]?.[1].chunks ?? fallback;
+  return setting[0]?.[1].chunks ?? true;
 }
 
 // A bundle is built once, so its packages agree on what it is built with (D67, D69).

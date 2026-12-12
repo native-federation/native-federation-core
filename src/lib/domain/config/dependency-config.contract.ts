@@ -14,10 +14,10 @@ export interface DependencyConfig {
   requiredVersion?: string | RequiredVersionOptions;
   // Which entry points besides the main one are published; see SecondariesConfig.
   secondaries?: SecondariesConfig;
-  platform?: 'browser' | 'node';
   /** Default 'package'. */
   build?: 'package' | 'pool';
   pool?: string;
+  /** Default true: the package's bundle splits shared code into chunks. */
   chunks?: boolean;
   shareScope?: string;
   preload?: boolean;
@@ -89,7 +89,6 @@ interface NormalizedEntryPoint {
 }
 
 export interface NormalizedSharedPackage extends NormalizedDependencyConfig {
-  platform: 'browser' | 'node';
   // The package's own package.json, absolute; absent on a custom entry.
   packageJson?: string;
   // Set only on a custom entry: the absolute file it bundles, instead of resolving its key.

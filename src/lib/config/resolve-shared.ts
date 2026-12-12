@@ -103,7 +103,7 @@ function listEntryPoints(
     packageJsonOf,
   }: { roots: Record<string, SharedEntryConfig>; packageJsonOf: (name: string) => string },
   policies: Policies,
-  platform: 'browser' | 'node' | undefined
+  platform: 'browser' | 'node'
 ): ListedPackage[] {
   return Object.entries(roots).map(([name, cfg]) => {
     const packageJson = packageJsonOf(name);
@@ -111,7 +111,7 @@ function listEntryPoints(
     const subpaths = listSecondaries(name, packageJson, policies[name]!, {
       io,
       repo,
-      platform: cfg.platform ?? platform ?? 'browser',
+      platform,
     });
     return {
       name,
@@ -173,6 +173,7 @@ function assertSharedShape(shared: SharedDependenciesConfig): void {
     if (!isPlainObject(cfg)) throw new Error(`shared.packages '${key}' must be a plain object.`);
   }
   assertNoRemovedFields(Object.values(packages));
+  assertNoRemovedFields(Object.values(shared.custom ?? {}), ['platform']);
   assertWholePackages(Object.keys(packages), 'shared.packages');
 }
 
@@ -213,6 +214,11 @@ const REMOVED_FIELDS: Record<string, Parameters<typeof removedInV5>> = {
     'secondaries: { prune, glob, include, exclude }',
     'secondaries',
   ],
+  platform: [
+    'platform on a shared package',
+    'the top-level platform, withNativeFederation({ platform })',
+    'platform',
+  ],
 };
 
 export function assertNoRemovedFields(
@@ -229,7 +235,7 @@ export function assertNoRemovedFields(
 // A package that `exclude` emptied stays, so the prune can record what reaches it.
 function normalizeShared(
   packages: readonly ListedPackage[],
-  { platform, shareScope }: Pick<SharedFields, 'platform' | 'shareScope'>
+  { shareScope }: Pick<SharedFields, 'shareScope'>
 ): NormalizedSharedDependenciesConfig {
   const shared: NormalizedSharedDependenciesConfig = {};
   for (const { name, cfg, packageJson, custom, entryPoints, secondaries } of packages) {
@@ -256,7 +262,6 @@ function normalizeShared(
       version: cfg.version,
       ...(cfg.chunks !== undefined && { chunks: cfg.chunks }),
       ...(custom && { custom }),
-      platform: cfg.platform ?? platform ?? 'browser',
       build,
       ...(scope && { shareScope: scope }),
       ...(cfg.pool && { pool: cfg.pool }),

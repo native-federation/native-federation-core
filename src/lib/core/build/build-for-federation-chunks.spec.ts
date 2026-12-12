@@ -11,7 +11,7 @@ import type {
 } from '../../domain/core/federation-info.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
-import { bundleNameOf } from '../../utils/normalize.js';
+import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
 import { createFederationCache } from '../cache/federation-cache.js';
 import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js';
 import { setBuildAdapter } from './build-adapter.js';
@@ -114,7 +114,6 @@ const shared = (entryPoint: string, overrides: Partial<FlatEntry> = {}): FlatEnt
   strictVersion: true,
   requiredVersion: '^1.0.0',
   version: '1.0.0',
-  platform: 'browser' as const,
   build: 'package' as const,
   custom: { file: entryPoint, esm: true },
   ...overrides,
@@ -141,8 +140,8 @@ function makeConfig() {
       'tiny-lib': shared(TINY, VENDOR),
     }),
     sharedMappings: mappingPackages({ 'my-lib': MY_LIB }),
-    chunks: true,
     externals: [],
+    platform: 'browser',
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       integrityHashes: false,
@@ -458,16 +457,8 @@ describe('buildForFederation — published chunk closures', () => {
       c => ({ ...c, features: { ...c.features, integrityHashes: true } }),
       () => ({ ...remoteEntry(), integrity: INTEGRITY }),
     ],
-    // tiny-lib moves to node-pool-vendor; nothing published names the platform.
-    [
-      'a node-platform package',
-      {},
-      c => ({
-        ...c,
-        shared: { ...c.shared, 'tiny-lib': { ...c.shared['tiny-lib']!, platform: 'node' } },
-      }),
-      remoteEntry,
-    ],
+    // Every shared bundle is renamed for node; nothing published names the platform.
+    ['a node config', {}, c => ({ ...c, platform: 'node' as const }), remoteEntry],
   ])(
     'writes remoteEntry.json and the import map for %s',
     async (_, options, configure, expected) => {
@@ -503,7 +494,7 @@ describe('buildForFederation — published chunk closures', () => {
     const warm = await build(makeFedOptions());
 
     expect(warm.adapter.calls.setup.map(s => s.name)).toEqual([
-      bundleNameOf('mapping', 'my-lib'),
+      mappingBundleOf('my-lib'),
       'mapping-or-exposed',
     ]);
     expect(warm.published).toEqual(cold.published);
@@ -518,7 +509,10 @@ describe('buildForFederation — published chunk closures', () => {
 
     const warm = await build(makeFedOptions(), config);
 
-    expect(warm.adapter.calls.setup.filter(s => !s.name.startsWith('mapping-'))).toEqual([]);
+    expect(warm.adapter.calls.setup.map(s => s.name)).toEqual([
+      mappingBundleOf('my-lib'),
+      'mapping-or-exposed',
+    ]);
     expect(record(warm.published, 'tslib').singleton).toBe(false);
   });
 
@@ -536,12 +530,12 @@ describe('buildForFederation — published chunk closures', () => {
       adapter.calls.setup.map(s => [s.name, s.options.entryPoints.map(ep => ep.fileName).sort()])
     );
     expect(fileNames).toEqual({
-      [bundleNameOf('browser-pool', 'vendor')]: [
+      [sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'browser')]: [
         TSLIB,
         chartFile('extras.js'),
         chartFile('index.js'),
       ].sort(),
-      [bundleNameOf('mapping', 'my-lib')]: [MY_LIB],
+      [mappingBundleOf('my-lib')]: [MY_LIB],
       'mapping-or-exposed': [sourceOf('src/cart.ts'), sourceOf('src/home.ts')],
     });
   });
@@ -566,7 +560,7 @@ describe('buildForFederation — published chunk closures', () => {
     const purged = await build(makeFedOptions());
 
     expect(purged.adapter.calls.setup.map(s => s.name)).toContain(
-      bundleNameOf('browser-pool', 'vendor')
+      sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'browser')
     );
     expect(purged.published).toEqual(cold.published);
   });

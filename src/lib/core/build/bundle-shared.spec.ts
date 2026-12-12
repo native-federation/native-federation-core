@@ -111,8 +111,8 @@ function makeConfig(): NormalizedFederationConfig {
     exposes: {},
     shared: {},
     sharedMappings: {},
-    chunks: false,
     externals: [],
+    platform: 'browser',
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       integrityHashes: false,
@@ -164,7 +164,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         requiredVersion: '^1.0.0',
         version: '1.0.0',
         chunks: false,
-        platform: 'browser',
         build: 'package',
         custom: { file: 'foo/index.js', esm: true },
       },
@@ -198,7 +197,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       requiredVersion: '^1.0.0',
       version: '1.0.0',
       chunks: false,
-      platform: 'browser',
       build: 'package',
       custom: { file: entryPoint, esm: true },
     });
@@ -235,7 +233,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           requiredVersion: '^1.0.0',
           version: '1.0.0',
           chunks: false,
-          platform: 'browser',
           build: 'package',
           custom: { file: 'foo/index.js', esm: true },
         },
@@ -258,7 +255,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         requiredVersion: '^1.0.0',
         version: '1.0.0',
         chunks: false,
-        platform: 'browser',
         build: 'package',
         custom: { file: 'foo/index.js', esm: true },
       },
@@ -295,7 +291,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         requiredVersion: '^1.0.0',
         version: '1.0.0',
         chunks: false,
-        platform: 'browser',
         build: 'package',
         custom: { file: 'foo/index.js', esm: true },
       },
@@ -431,7 +426,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   // A cached bundle is built against one bare import list; serving it against another either leaves a
   // bare import nothing resolves or keeps a private copy of what is now shared.
   describe('cache entries built against other bare imports', () => {
-    const SEPARATE = { ...BUILD_OPTIONS, bundleName: 'browser-foo' };
+    const SEPARATE = { ...BUILD_OPTIONS, bundleName: 'foo-bundle' };
     const sharedBundles: Record<string, FlatEntry> = {
       foo: {
         packageName: 'foo',
@@ -440,7 +435,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         requiredVersion: '^1.0.0',
         version: '1.0.0',
         chunks: false,
-        platform: 'browser',
         build: 'package',
         custom: { file: 'foo/index.js', esm: true },
         packageJson: '/ws/node_modules/foo/package.json',
@@ -531,7 +525,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
             strictVersion: false,
             requiredVersion: '^1.0.0',
             version: '1.0.0',
-            platform,
             build: 'package',
             custom: { file: 'foo/index.js', esm: true },
           },
@@ -563,7 +556,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         requiredVersion: '^2.0.0',
         version: '2.0.0',
         chunks: false,
-        platform: 'browser',
         build: 'package',
         packageJson: '/ws/node_modules/foo/package.json',
       },
@@ -600,8 +592,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           requiredVersion: '^2.0.0',
           version: '2.0.0',
           chunks: false,
-          // Disagrees with the bundle on purpose: the bundle's platform decides.
-          platform: platform === 'node' ? 'browser' : 'node',
           build: 'package',
           packageJson: '/ws/node_modules/foo/package.json',
         },
@@ -630,7 +620,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         requiredVersion: '^1.0.0',
         version: '1.0.0',
         chunks: false,
-        platform: 'browser',
         build: 'package',
         custom: { file: 'foo/index.js', esm: true },
       },
@@ -689,7 +678,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         requiredVersion: '^1.0.0',
         version: '1.11.0',
         chunks: false,
-        platform: 'browser',
         build: 'package',
         custom: { file: '/n/dayjs/dayjs.min.js', esm: false },
       },
@@ -735,7 +723,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         requiredVersion: '^7.0.0',
         version: '7.8.2',
         chunks: false,
-        platform: 'node',
         build: 'package',
         custom: { file: '/n/rxjs/dist/cjs/index.js', esm: false },
       },
@@ -772,7 +759,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         requiredVersion: '^7.0.0',
         version: '7.8.0',
         chunks: false,
-        platform: 'browser',
         build: 'package',
         custom: { file: '/n/rxjs/dist/esm/index.js', esm: true },
       },
@@ -799,7 +785,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       requiredVersion: '^2.0.0',
       version: '2.0.0',
       chunks: false,
-      platform: 'browser',
       build: 'package',
       packageJson: '/ws/node_modules/foo/package.json',
       ...extra,
@@ -1850,7 +1835,6 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         requiredVersion: '^1.0.0',
         version: '1.0.0',
         chunks: true,
-        platform: 'browser',
         build: 'package',
         custom: { file: `/n/${name}/index.js`, esm: true },
       },
@@ -1859,7 +1843,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     const bundle = (name: string) =>
       bundleSharedCore(
         { io: mem, repo: emptyRepo, adapter: sharingAdapter() },
-        planOf(pkg(name), [], { platform: 'browser', bundleName: `browser-${name}`, chunks: true }),
+        planOf(pkg(name), [], { platform: 'browser', bundleName: `${name}-bundle`, chunks: true }),
         makeConfig(),
         makeFedOptions()
       );
@@ -1869,8 +1853,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     const chunkOf = (result: typeof a) =>
       result.outputFiles.map(f => f.fileName).find(f => f !== files(result)[0]!)!;
     expect(chunkOf(a)).toBe(chunkOf(b));
-    expect(mem.isFile(path.join('/cache', 'browser-a', chunkOf(a)))).toBe(true);
-    expect(mem.isFile(path.join('/cache', 'browser-b', chunkOf(b)))).toBe(true);
+    expect(mem.isFile(path.join('/cache', 'a-bundle', chunkOf(a)))).toBe(true);
+    expect(mem.isFile(path.join('/cache', 'b-bundle', chunkOf(b)))).toBe(true);
     expect(mem.isFile(path.join('/ws/dist', chunkOf(a)))).toBe(true);
   });
 });
@@ -1887,7 +1871,6 @@ describe('bundleSharedCore error notice', () => {
       requiredVersion: '^1.0.0',
       version: '1.0.0',
       chunks: false,
-      platform: 'browser',
       build: 'package',
       ...(unreached && { prune: false as const }),
     };

@@ -125,13 +125,16 @@ in `src/lib/utils/package/exports-resolver.ts`):
 - The platform is `browser` or `node`, and picks the condition set
   ([Node: community conditions][node-community]). Only a browser entry reads the `browser`
   field.
-- A shared bundle resolves its packages with its own `platform` (`bundleSharedCore` passes
-  `buildOptions.platform`).
-- The walk (`addTransientDeps` in `src/lib/config/discovery/walk.ts`)
-  reads a specifier that is a key of `shared` with that entry's `platform`, and a secondary entry
-  point that is not itself a key with its package's. Any other specifier, such as a transitive
-  dependency, is read with the config's top-level `platform`, and with `browser` when the config
-  sets none.
+- A build has one platform: the config's top-level `platform`, `browser` when the config sets
+  none (`withNativeFederation` writes the default). A shared package, a pool or a custom entry
+  sets none of its own; setting one throws, naming the top-level field.
+- Every shared bundle resolves its packages with the config's platform (`planSharedBundles`
+  copies it into each plan, `bundleSharedCore` passes it to `setup`). So does the walk
+  (`addTransientDeps` in `src/lib/config/discovery/walk.ts`), for a key of `shared`, a secondary
+  entry point and a transitive dependency alike, and so do the secondaries listing and the
+  published-package check.
+- Exposed and mapping bundles get no platform at `setup`, and their outputs are tagged `browser`
+  (follow-ups/17).
 
 ### Which install the walk reads
 
@@ -144,10 +147,10 @@ through another package is kept. `findInstalledPackage` picks the install it rea
   resolution.
 - A package a workspace file imports is looked up from the workspace root.
 - A specifier that is a key of `shared` is opened at the `package.json` normalize recorded for it,
-  whoever imports it, with the key's platform. That is the copy `bundleSharedCore` builds and every
+  whoever imports it. That is the copy `bundleSharedCore` builds and every
   importer loads at runtime; a key that recorded none is not scanned. A secondary entry point that
   is not itself a key, such as a reached `rxjs/internal/x` under a wildcard export, opens at its
-  package's recorded `package.json` with the package's platform, so a secondary of a package placed
+  package's recorded `package.json`, so a secondary of a package placed
   with `packageJson` resolves in its folder.
 - Any other specifier, imported by another package, is looked up from the importer's
   directory first, walking up through each parent's `node_modules` as Node does
@@ -214,8 +217,8 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
 - The scan reads the copy of each package that runs: the shared bundle built from the workspace
   root for a key of `shared`, and the install Node would load for the importer for anything else.
   What that copy imports is kept, and only that.
-- Each platform has its own shared bundle, so each reads its own platform's file. The scan reads
-  the same file the bundle will, so it keeps the imports that file really has.
+- A `remoteEntry.json` is loaded by one runtime, so one platform per build. The scan reads the
+  same file the bundle will, so it keeps the imports that file really has.
 - The condition sets are the ones a bundler uses for an ES module import on that platform, so the
   shared bundle holds the file the app's own import of the package resolves to. A key the package
   lists first is the one its author prefers, `default` included. The es-years are there because
@@ -228,6 +231,10 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
   the bundler picks for the app's own import.
 - Falling back to `module` or `main` for an entry point the package blocks: that file is one the
   package author kept private, and the app could not import it under that name either.
+- A platform per shared package or custom entry, the top-level one only a default: one remote
+  could mix browser and node bundles, which no runtime loads, and the per-package value only
+  served that mistake (follow-ups/09). A browser-only package in a node remote is skipped, or
+  built in a second build.
 - Taking any condition key without regard to the platform: a browser bundle could hold the `node`
   build, and the scan would read imports the browser file does not have.
 - An ESM key wherever it is listed, then `default`, then the first key that is not `types` or the
@@ -317,7 +324,8 @@ from the workspace root, while the shared bundle read the folder of `fedOptions.
 `browser` field → 5.0 conditions in the package's order against a set per platform with the
 es-years, a string `browser` field on a browser entry → 5.0 a shared package looked up from the
 folder of the `package.json` declaring it → 5.0 from the workspace root, one that is not installed
-throws (D53, D54)
+throws (D53, D54) → 5.0 a platform per key, then per package, the top-level one a default → 5.0
+one platform per build, the config's; a per-package one throws (D73)
 Related: [Shared packages](shared-packages.md), [Published imports](published-imports.md)
 
 [node-exports]: https://nodejs.org/api/packages.html#package-entry-points

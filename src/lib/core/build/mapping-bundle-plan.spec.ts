@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planMappingBundles } from './mapping-bundle-plan.js';
-import { bundleNameOf } from '../../utils/normalize.js';
+import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
+import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
 import {
@@ -16,13 +17,12 @@ function mappingCfg(overrides: MappingCfg = {}): MappingCfg {
 
 function config(
   sharedMappings: ImportToPath,
-  packages: FixturePackages = {},
-  chunks = true
+  packages: FixturePackages = {}
 ): NormalizedFederationConfig {
   return {
     sharedMappings: mappingPackages(sharedMappings, packages),
-    chunks,
-  } as NormalizedFederationConfig;
+    shared: {},
+  } as unknown as NormalizedFederationConfig;
 }
 
 // Each package as its entries, specifier -> entry point, so an expectation reads like its fixture.
@@ -35,7 +35,7 @@ function plan(cfg: NormalizedFederationConfig) {
   }));
 }
 
-const bundle = (name: string) => bundleNameOf('mapping', name);
+const bundle = (name: string) => mappingBundleOf(name);
 
 describe('planMappingBundles', () => {
   it('gives every mapping package a bundle of its own, in declaration order', () => {
@@ -113,7 +113,7 @@ describe('planMappingBundles', () => {
     const chunksOf = (cfg: NormalizedFederationConfig) =>
       planMappingBundles(cfg).map(p => [p.bundleName, p.chunks]);
 
-    it("takes its package's chunks, else the global", () => {
+    it("takes its package's chunks, else splits", () => {
       const cfg = config(
         { '@org/a': './libs/a', '@org/b': './libs/b' },
         { '@org/a': mappingCfg({ chunks: false }) }
@@ -140,22 +140,48 @@ describe('planMappingBundles', () => {
     });
 
     // A segment never holds '-', so no mapping bundle is the exposed one.
-    it("a package named 'or-exposed' is built as mapping-or_exposed-<hash>", () => {
-      expect(chunksOf(config({ 'or-exposed': './libs/x' }))).toEqual([
-        [bundle('or-exposed'), true],
+    it("a package named 'mapping-or-exposed' is built as mapping_or_exposed-<hash>", () => {
+      expect(chunksOf(config({ 'mapping-or-exposed': './libs/x' }))).toEqual([
+        [bundle('mapping-or-exposed'), true],
       ]);
-      expect(bundle('or-exposed')).toMatch(/^mapping-or_exposed-[0-9a-f]{8}$/);
+      expect(bundle('mapping-or-exposed')).toMatch(/^mapping_or_exposed-[0-9a-f]{8}$/);
     });
   });
 
   // The two names fold alike and collide under 32-bit FNV-1a.
   it('throws on a bundle name clash, naming both packages', () => {
-    const cfg = config({ COLlISIONfInDEr: './libs/a', CoLlISioNfinDeR: './libs/b' });
+    const cfg = config({ COLlisIONfiNderabc: './libs/a', CoLlISIOnFInDerabc: './libs/b' });
 
     expect(() => planMappingBundles(cfg)).toThrow(
-      "Packages 'COLlISIONfInDEr', 'CoLlISioNfinDeR' get one bundle name, " +
-        "'mapping-collisionfinder-a6013123'; rename one of them."
+      "Packages 'COLlisIONfiNderabc', 'CoLlISIOnFInDerabc' get one bundle name, " +
+        "'collisionfinderabc-c84966cb'; rename one of them."
     );
+  });
+
+  // D74: no kind word tells a mapping bundle from a shared one, so one check covers both; the
+  // two names fold alike, and ['browser', shared] and ['mapping', mapped] collide.
+  it("throws on a mapping that takes a shared bundle's name", () => {
+    const cfg = {
+      ...config({ 'a.b_c_d_e-f.g-h_i': './libs/a' }),
+      platform: 'browser',
+      shared: clustered({ 'A.B_c_d~e_f.g.h-i': {} }),
+    } as NormalizedFederationConfig;
+
+    expect(() => planMappingBundles(cfg)).toThrow(
+      "Packages 'A.B_c_d~e_f.g.h-i', 'a.b_c_d_e-f.g-h_i' get one bundle name, " +
+        "'a_b_c_d_e_f_g_h_i-b39046a8'; rename one of them."
+    );
+  });
+
+  it('keeps a mapping apart from a shared package of the same name', () => {
+    const cfg = {
+      ...config({ '@org/a': './libs/a' }),
+      platform: 'browser',
+      shared: clustered({ '@org/a': {} }),
+    } as NormalizedFederationConfig;
+
+    expect(plan(cfg).map(p => p.bundleName)).toEqual([bundle('@org/a')]);
+    expect(bundle('@org/a')).not.toBe(sharedBundleOf('@org/a', { build: 'package' }, 'browser'));
   });
 
   it('plans nothing when there are no mappings', () => {

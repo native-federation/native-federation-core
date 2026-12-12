@@ -17,10 +17,7 @@ export type SharedMappingEntry = string;
 
 // `entries` maps a specifier, or a pattern with one '*', to a path relative to the workspace root
 // with the same '*'; see docs/architecture/mapping-packages.md.
-export type MappingPackageConfig = Omit<
-  DependencyConfig,
-  'platform' | 'packageJson' | 'pool' | 'build'
-> & {
+export type MappingPackageConfig = Omit<DependencyConfig, 'packageJson' | 'pool' | 'build'> & {
   /** Default 'package', the only value: each mapping package is built in a bundle of its own. */
   build?: 'package';
   // Exact: what the library provides, instead of its package.json version.
@@ -61,9 +58,9 @@ export interface FederationConfig {
   name?: string;
   exposes?: Record<string, string | ExposeEntry>;
   shared?: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig>;
+  /** The platform the shared packages resolve and build for. Default 'browser'. */
   platform?: 'browser' | 'node';
   sharedMappings?: SharedMappingsConfig | ConfigBuilder<SharedMappingsConfig>;
-  chunks?: boolean;
   // How core names chunks: `importPrefix` is the bare name they are imported under, `filePrefix`
   // what their file names start with.
   chunkNames?: Partial<ChunkNames>;
@@ -80,13 +77,12 @@ export interface NormalizedFederationConfig {
   exposes: Record<string, ExposeEntry>;
   shared: NormalizedSharedDependenciesConfig;
   sharedMappings: NormalizedSharedMappingsConfig;
-  chunks: boolean;
   // Defaulted by withNativeFederation, checked by normalize.
   chunkNames: ChunkNames;
   externals: string[];
   // As declared; packages carry the effective one.
   shareScope?: string;
-  platform?: 'browser' | 'node';
+  platform: 'browser' | 'node';
   features: {
     integrityHashes: boolean;
     strictImports: boolean;

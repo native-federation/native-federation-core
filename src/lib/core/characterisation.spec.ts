@@ -29,7 +29,7 @@ import {
 import type { ConfigHelpers } from '../config/__test-helpers__/config-helpers.js';
 import { fromPackageJson } from '../config/from-package-json.js';
 import { fromTsConfig } from '../typescript/from-ts-config.js';
-import { bundleNameOf, inferPackageFromSecondary } from '../utils/normalize.js';
+import { mappingBundleOf, inferPackageFromSecondary, sharedBundleOf } from '../utils/normalize.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 
@@ -333,12 +333,16 @@ describe('characterisation: testing rows R1-R10', () => {
 
       expect(projection).toEqual({
         bundles: {
-          [bundleNameOf('browser', 'a')]: { chunks: true, externals: [], platform: 'browser' },
+          [sharedBundleOf('a', { build: 'package' }, 'browser')]: {
+            chunks: true,
+            externals: [],
+            platform: 'browser',
+          },
         },
         mappings: {},
         shared: {
           a: {
-            bundle: bundleNameOf('browser', 'a'),
+            bundle: sharedBundleOf('a', { build: 'package' }, 'browser'),
             entry: 'node_modules/a/index.js',
             requiredVersion: '^1.0.0',
             singleton: true,
@@ -531,7 +535,9 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(projection.shared['rxjs']).toMatchObject({ bundle: bundleNameOf('browser', 'rxjs') });
+    expect(projection.shared['rxjs']).toMatchObject({
+      bundle: sharedBundleOf('rxjs', { build: 'package' }, 'browser'),
+    });
   });
 
   intended('D66', "build: 'separate' throws, naming the guide", async () => {
@@ -1003,8 +1009,8 @@ describe('characterisation: config forms', () => {
       )
     );
 
-    expect(mappings['@org/ui/a']?.bundle).toBe(bundleNameOf('mapping', '@org/ui/a'));
-    expect(mappings['@org/ui/b']?.bundle).toBe(bundleNameOf('mapping', '@org/ui/b'));
+    expect(mappings['@org/ui/a']?.bundle).toBe(mappingBundleOf('@org/ui/a'));
+    expect(mappings['@org/ui/b']?.bundle).toBe(mappingBundleOf('@org/ui/b'));
   });
 
   // The warning reads what is published, not what is reached: @org/ui is only included.
@@ -1409,7 +1415,7 @@ describe('characterisation: config forms', () => {
         scan: mainImports('a', 'b'),
       })
     ).rejects.toThrow(
-      `Packages 'a', 'b' are built in one bundle, '${bundleNameOf('browser-pool', 'p')}', but set ` +
+      `Packages 'a', 'b' are built in one bundle, '${sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')}', but set ` +
         'different chunks; set the same value on all of them.'
     );
   });
@@ -1441,9 +1447,15 @@ describe('characterisation: config forms', () => {
       )
     );
 
-    expect(Object.keys(projection.bundles)).toEqual([bundleNameOf('browser-pool', 'p')]);
-    expect(projection.shared['a']!.bundle).toBe(bundleNameOf('browser-pool', 'p'));
-    expect(projection.shared['b']!.bundle).toBe(bundleNameOf('browser-pool', 'p'));
+    expect(Object.keys(projection.bundles)).toEqual([
+      sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser'),
+    ]);
+    expect(projection.shared['a']!.bundle).toBe(
+      sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')
+    );
+    expect(projection.shared['b']!.bundle).toBe(
+      sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')
+    );
     expect(records.map(r => [r.packageName, r.shareScope, r.pool])).toEqual([
       ['a', 'x', 'p'],
       ['b', 'x', 'p'],
@@ -1461,7 +1473,7 @@ describe('characterisation: config forms', () => {
         )
       )
     ).rejects.toThrow(
-      `Packages 'a', 'b' are built in one bundle, '${bundleNameOf('browser-pool', 'p')}', but set ` +
+      `Packages 'a', 'b' are built in one bundle, '${sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')}', but set ` +
         'different shareScope; set the same value on all of them.'
     );
   });
@@ -1483,8 +1495,8 @@ describe('characterisation: config forms', () => {
         'scope. Give them one shareScope.',
     ]);
     expect(Object.keys(projection.bundles)).toEqual([
-      bundleNameOf('browser', 'a'),
-      bundleNameOf('browser', 'b'),
+      sharedBundleOf('a', { build: 'package' }, 'browser'),
+      sharedBundleOf('b', { build: 'package' }, 'browser'),
     ]);
   });
 
@@ -1508,8 +1520,12 @@ describe('characterisation: config forms', () => {
     );
 
     expect(Object.keys(projection.shared).sort()).toEqual(['a', 'a/sub']);
-    expect(projection.bundles[bundleNameOf('browser-pool', 'p')]!.externals).not.toContain('a');
-    expect(projection.bundles[bundleNameOf('browser-pool', 'p')]!.externals).not.toContain('a/sub');
+    expect(
+      projection.bundles[sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')]!.externals
+    ).not.toContain('a');
+    expect(
+      projection.bundles[sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')]!.externals
+    ).not.toContain('a/sub');
   });
 
   intended('D72', 'two names that fold alike build in bundles of their own', async () => {
@@ -1527,9 +1543,52 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(projection.shared['@foo/bar']!.bundle).toBe('browser-foo_bar-c63fb863');
-    expect(projection.shared['foo-bar']!.bundle).toBe('browser-foo_bar-36087877');
-    expect(projection.bundles['browser-foo_bar-36087877']!.chunks).toBe(false);
+    // The names as D74 renamed them.
+    expect(projection.shared['@foo/bar']!.bundle).toBe('foo_bar-fbd62c8b');
+    expect(projection.shared['foo-bar']!.bundle).toBe('foo_bar-ad1bb3c5');
+    expect(projection.bundles['foo_bar-ad1bb3c5']!.chunks).toBe(false);
+  });
+
+  intended('D74', 'every bundle is named <segment>-<hash of its identity>', async () => {
+    const row = (platform: 'browser' | 'node'): Row => ({
+      files: {
+        ...app({ a: '^1.0.0', b: '^1.0.0' }),
+        ...installed('a', '1.0.0'),
+        ...installed('b', '1.0.0'),
+        'libs/ui/index.ts': 'export {};',
+      },
+      config: exposing(
+        h =>
+          h.fromPackageJson('package.json', AUTO).patch(['b'], { build: 'pool', pool: 'Vendor' }),
+        {
+          platform,
+          sharedMappings: {
+            packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui/index.ts' } } },
+          },
+        }
+      ),
+      scan: {
+        'src/main.ts': {
+          'src/main.ts': { packages: ['a', 'b'], files: { 'libs/ui/index.ts': '@org/ui' } },
+        },
+      },
+    });
+
+    const browser = projected(await characterise(row('browser')));
+    expect(Object.keys(browser.bundles)).toEqual([
+      'a-28b6052e',
+      'vendor-ffcd0001',
+      'org_ui-f960b8f2',
+    ]);
+
+    // The platform is in the hash, so a node build caches apart; a mapping is built for the browser.
+    const node = projected(await characterise(row('node')));
+    expect(Object.keys(node.bundles)).toEqual([
+      sharedBundleOf('a', { build: 'package' }, 'node'),
+      sharedBundleOf('Vendor', { build: 'pool', pool: 'Vendor' }, 'node'),
+      'org_ui-f960b8f2',
+    ]);
+    expect(sharedBundleOf('a', { build: 'package' }, 'node')).not.toBe('a-28b6052e');
   });
 
   intended('D27', 'one call with several files: the first declaring file wins', async () => {
@@ -3363,9 +3422,116 @@ describe('characterisation: custom entries', () => {
     }
   });
 
-  snapshotRow('CU5', "a custom entry with platform: 'node', chunks: false, preload: true", () =>
-    customRow({ platform: 'node', chunks: false, preload: true }, ['my-lib'])
+  // D73: the row set platform: 'node' too, which now throws; the snapshot moved with it.
+  snapshotRow('CU5', 'a custom entry with chunks: false, preload: true', () =>
+    customRow({ chunks: false, preload: true }, ['my-lib'])
   );
+});
+
+// Code splitting is set per package; the exposed bundle always splits (follow-ups/09).
+describe('characterisation: chunks', () => {
+  const files = { ...app({ a: '^1.0.0' }), ...installed('a', '1.0.0') };
+
+  intended('D75', 'a top-level chunks throws, naming the per-package form', async () => {
+    const outcome = await characterise({
+      files,
+      config: exposing(h => h.fromPackageJson('package.json', AUTO), {
+        chunks: false,
+      } as Partial<FederationConfig>),
+      scan: mainImports('a'),
+    });
+
+    expect(outcome).toEqual({
+      throws:
+        "Top-level chunks was removed in v5. Use chunks per package, fromPackageJson('package.json', " +
+        "{ chunks }) or fromTsConfig('tsconfig.json', { chunks }); the exposed modules always split. " +
+        'See https://native-federation.com/docs/v5/migration#chunks.',
+      warnings: [],
+    });
+  });
+
+  intended('D75', 'a package that sets no chunks splits; one that sets it decides', async () => {
+    const projection = projected(
+      await characterise({
+        files: { ...files, ...app({ a: '^1.0.0', b: '^1.0.0' }), ...installed('b', '1.0.0') },
+        config: exposing(h =>
+          h.fromPackageJson('package.json', AUTO).patch(['b'], { chunks: false })
+        ),
+        scan: mainImports('a', 'b'),
+      })
+    );
+
+    expect(projection.bundles[sharedBundleOf('a', { build: 'package' }, 'browser')]!.chunks).toBe(
+      true
+    );
+    expect(projection.bundles[sharedBundleOf('b', { build: 'package' }, 'browser')]!.chunks).toBe(
+      false
+    );
+  });
+});
+
+// One platform per build: the top-level one (follow-ups/09).
+describe('characterisation: platform', () => {
+  const NODE = { platform: 'node' } as unknown as DependencyConfig;
+  const REMOVED =
+    'platform on a shared package was removed in v5. Use the top-level platform, ' +
+    'withNativeFederation({ platform }). See https://native-federation.com/docs/v5/migration#platform.';
+  const files = { ...app({ a: '^1.0.0', b: '^1.0.0' }), ...installed('a', '1.0.0') };
+  const throwing = (shared: (h: ConfigHelpers) => FederationConfig['shared']) =>
+    characterise({ files, config: exposing(shared), scan: mainImports('a') });
+
+  intended('D73', 'a base cfg platform throws', async () => {
+    expect(await throwing(h => h.fromPackageJson('package.json', { ...AUTO, ...NODE }))).toEqual({
+      throws: REMOVED,
+      warnings: [],
+    });
+  });
+
+  intended('D73', 'a .patch platform throws', async () => {
+    expect(await throwing(h => h.fromPackageJson('package.json', AUTO).patch(['a'], NODE))).toEqual(
+      { throws: REMOVED, warnings: [] }
+    );
+  });
+
+  intended('D73', 'an .override platform throws', async () => {
+    expect(
+      await throwing(h =>
+        h.fromPackageJson('package.json', AUTO).override({ a: { ...AUTO, ...NODE } })
+      )
+    ).toEqual({ throws: REMOVED, warnings: [] });
+  });
+
+  intended('D73', 'a hand-written key with platform throws', async () => {
+    expect(await throwing(() => ({ packages: { a: { ...AUTO, ...NODE } } }))).toEqual({
+      throws: REMOVED,
+      warnings: [],
+    });
+  });
+
+  intended('D73', 'a custom entry with platform throws', async () => {
+    const custom = { entryPoint: 'vendor/x.js', version: '1.0.0', ...NODE };
+    expect(
+      await throwing(h => h.fromPackageJson('package.json', AUTO).custom({ x: custom }))
+    ).toEqual({ throws: REMOVED, warnings: [] });
+  });
+
+  intended('D73', 'a node config builds every shared bundle for node', async () => {
+    const projection = projected(
+      await characterise({
+        files: { ...files, ...installed('b', '1.0.0') },
+        config: exposing(
+          h => h.fromPackageJson('package.json', AUTO).patch(['b'], { build: 'pool', pool: 'p' }),
+          { platform: 'node' }
+        ),
+        scan: mainImports('a', 'b'),
+      })
+    );
+
+    expect(Object.values(projection.bundles).map(bundle => bundle.platform)).toEqual([
+      'node',
+      'node',
+    ]);
+  });
 });
 
 // A package placed with packageJson lives outside node_modules (sharing/04 a2).
@@ -4113,17 +4279,16 @@ describe('characterisation: exports resolution', () => {
     files: Record<string, string>,
     platform: 'browser' | 'node' = 'browser'
   ) => {
+    // A D73 rewrite: 4.x and next.2 set the platform on the package, now the config sets it.
     const { shared } = projected(
       await characterise({
         files: {
           ...app({ p: '^1.0.0' }),
           ...installed('p', '1.0.0', { main: 'main.js', ...manifest }, { 'main.js': '', ...files }),
         },
-        config: exposing(h =>
-          h
-            .fromPackageJson('package.json', AUTO)
-            .only(['p'])
-            .override({ p: { ...AUTO, platform } })
+        config: exposing(
+          h => h.fromPackageJson('package.json', AUTO).only(['p']).override({ p: AUTO }),
+          { platform }
         ),
         scan: mainImports('p'),
       })
