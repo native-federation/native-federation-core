@@ -54,8 +54,7 @@ describe('renameByContentCore', () => {
     expect(io.readText(`/out/${target}`)).toBe('export const a = 1;\n');
   });
 
-  // The import prefix is matched literally. Without escaping, '.' would
-  // also match the 'x' in '@axb', and that reference would be renamed too.
+  // The import prefix is matched as a whole segment: a '.' in it matches only a '.'.
   it("updates '@a.b/' references under the import prefix '@a.b' and leaves '@axb/' alone", () => {
     const io = createMemoryIo()
       .setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n')
@@ -255,6 +254,42 @@ describe('renameByContentCore', () => {
         expect(io.exists(`/out/${relative}`)).toBe(true);
       }
     }
+  });
+
+  // The exposed bundle lexes its chunks first here; the output check reports the file.
+  it('renames a chunk the lexer cannot parse without throwing', () => {
+    const io = createMemoryIo().setFile('/out/chunk-AAAAAAAA.js', 'export const a = {;\n');
+
+    const renamed = renameByContentCore(
+      io,
+      '/out',
+      ['chunk-AAAAAAAA.js'],
+      [],
+      DEFAULT_CHUNK_NAMES,
+      new Map()
+    );
+
+    expect(io.readText(`/out/${renamed.get('chunk-AAAAAAAA.js')}`)).toBe('export const a = {;\n');
+  });
+
+  // A self-import is a cycle of one: its own name must not shape the hash.
+  it('names a chunk that imports itself after its content alone', () => {
+    const io = createMemoryIo()
+      .setFile('/out/chunk-AAAAAAAA.js', "export const l = () => import('./chunk-AAAAAAAA.js');\n")
+      .setFile('/out/chunk-BBBBBBBB.js', "export const l = () => import('./chunk-BBBBBBBB.js');\n");
+
+    const renamed = renameByContentCore(
+      io,
+      '/out',
+      ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
+      [],
+      DEFAULT_CHUNK_NAMES,
+      new Map()
+    );
+
+    const target = renamed.get('chunk-AAAAAAAA.js')!;
+    expect(renamed.get('chunk-BBBBBBBB.js')).toBe(target);
+    expect(io.readText(`/out/${target}`)).toBe(`export const l = () => import('./${target}');\n`);
   });
 
   it('moves the source map along and keeps the sourceMappingURL comment in step', () => {
@@ -758,5 +793,58 @@ describe('renameByContentCore with entries', () => {
     const [a, chunk] = [renamed.get('a.js')!, renamed.get('chunk-AAAAAAAA.js')!];
     expect(io.readText(`/out/${a}`)).toBe(`import '@nf-internal/${chunk.slice(0, -3)}';\n`);
     expect(io.readText(`/out/${chunk}`)).toBe(`export const l = () => import('./${a}');\n`);
+  });
+
+  // Only import specifiers are references: a string or array that happens to name an entry is
+  // data, and stays as written (follow-ups/02).
+  it('leaves a plain string naming an entry alone', () => {
+    const io = createMemoryIo()
+      .setFile(
+        '/out/a.js',
+        "import './c.js';\nexport const s = 'cannot load ./c.js', list = ['./c.js'];\n"
+      )
+      .setFile('/out/c.js', 'export const c = 1;\n');
+
+    const renamed = rename(
+      io,
+      [],
+      [
+        ['a.js', 'a'],
+        ['c.js', 'c'],
+      ]
+    );
+
+    const c = renamed.get('c.js')!;
+    expect(c).toMatch(ENTRY('c'));
+    expect(io.readText(`/out/${renamed.get('a.js')}`)).toBe(
+      `import './${c}';\nexport const s = 'cannot load ./c.js', list = ['./c.js'];\n`
+    );
+  });
+
+  // Minified output has no spaces around specifiers: every form must still land on its span.
+  it('renames every specifier form in a minified file', () => {
+    const io = createMemoryIo()
+      .setFile(
+        '/out/a.js',
+        "import{b}from'./b.js';export*from'./c.js';export const l=()=>import('@nf-internal/chunk-DDDDDDDD');\n"
+      )
+      .setFile('/out/b.js', 'export const b = 1;\n')
+      .setFile('/out/c.js', 'export const c = 1;\n')
+      .setFile('/out/chunk-DDDDDDDD.js', 'export const d = 1;\n');
+
+    const renamed = rename(
+      io,
+      ['chunk-DDDDDDDD.js'],
+      [
+        ['a.js', 'a'],
+        ['b.js', 'b'],
+        ['c.js', 'c'],
+      ]
+    );
+
+    const [b, c, d] = ['b.js', 'c.js', 'chunk-DDDDDDDD.js'].map(file => renamed.get(file)!);
+    expect(io.readText(`/out/${renamed.get('a.js')}`)).toBe(
+      `import{b}from'./${b}';export*from'./${c}';export const l=()=>import('@nf-internal/${d!.slice(0, -3)}');\n`
+    );
   });
 });

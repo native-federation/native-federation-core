@@ -18,8 +18,9 @@
   extension, the stem being the entry's `outName` without its extension (a shared package's
   encoded name), in the same pass as the chunks: files are named dependencies first, a cycle as
   one unit, and every file that imports a renamed entry or chunk, by a static or dynamic import or
-  a re-export, is rewritten and its source map shifted. A dev entry keeps its `outName`. Records
-  and integrity use the final names.
+  a re-export, is rewritten and its source map shifted. Only those specifiers are rewritten, as
+  the import lexer reports them: a plain string naming a file keeps the old name. A dev entry
+  keeps its `outName`. Records and integrity use the final names.
 - A rename never removes a file another rename of the same bundle just wrote: every file's new
   text is computed before any file is removed or written. A renamed file's source map moves with
   it and names it in `file`; a map that does not parse fails the build, naming the map file.
@@ -136,9 +137,9 @@
   per bundler decides where a hash starts; a reference that changes length is carried into the
   source maps.
 - A file prefix with a character outside `[A-Za-z0-9._-]` breaks something downstream: a quote or
-  backtick the chunk-reference pattern, and `?`, `#`, `%` or a space an import map URL. One that
-  starts with `.` makes every chunk a hidden file, which static hosts and dev servers commonly
-  skip, so the chunks would 404 after a green build.
+  backtick the import specifier that names the chunk, and `?`, `#`, `%` or a space an import map
+  URL. One that starts with `.` makes every chunk a hidden file, which static hosts and dev
+  servers commonly skip, so the chunks would 404 after a green build.
 
 ## Rejected
 
@@ -147,6 +148,8 @@
 - Publishing each chunk as a `shared` record of its own, with the bundler's relative imports
   left in exposed and mapping bundles (`features.denseChunking: false`, the 4.x default): a second
   shape for the same chunks, and a chunk record that looks like a package to the runtime.
+- Finding the references to rename by a pattern over quoted file names: it also rewrote a plain
+  string or comment that names a chunk or entry (follow-ups/02).
 - A top-level chunk list per bundle with a `bundle` name on each shared record (4.x
   `denseChunking`, the first 5.0 shape): a preload package in a combined or pool bundle preloaded
   every member's chunks, a lazy chunk preloaded with the static ones, and a package built in two
@@ -203,9 +206,9 @@
   serving build does not ship from another build, with its own copy.
 - Each member of a pool lists the chunks of code no member shares that it reaches, so those rows
   repeat across members. Sharing that dependency removes them.
-- In production, a quoted `./<file>` naming a chunk or entry of the bundle is rewritten to its new
-  name even when it is no import, such as a plain string `'./C.js'`: references are found by a
-  pattern over quoted file names, not by lexing imports.
+- A reference to a renamed chunk or entry that is no import, such as
+  `new URL('./x.js', import.meta.url)`, keeps the old name and 404s. A file reached only that way
+  is an asset by contract and keeps its name.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
@@ -227,6 +230,7 @@ a bundle name carries a hash of the exact package name or pool label, so names t
 build apart and only a pool holds several packages (D72) → 5.0 every bundle is named
 `<segment>-<hash of its identity>`, the platform and kind in the hash instead of in words, and one
 clash check covers shared and mapping names (D74) → 5.0 `chunks` per package only, default `true`;
-the exposed bundle always splits (D75)
+the exposed bundle always splits (D75) → 5.0 a rename rewrites only the specifiers the import
+lexer reports
 Related: [Mapping packages](mapping-packages.md), [Build adapter](build-adapter.md),
 [Output files](output-files.md)

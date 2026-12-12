@@ -2,7 +2,7 @@ import * as path from 'path';
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import type { FileReaderPort, FileWriterPort } from '../../domain/utils/io-port.contract.js';
 import { toChunkImport } from '../../domain/core/chunk.js';
-import { lexImports } from '../../utils/lex-imports.js';
+import { lexSpecifiers } from '../../utils/lex-imports.js';
 
 export interface SpecifierEdit {
   /** Offset of the first character of the specifier text (inside the quotes). */
@@ -20,23 +20,15 @@ export function collectChunkImportEdits(
   chunkFiles: ReadonlySet<string>,
   importPrefix: string
 ): SpecifierEdit[] {
-  const imports = lexImports(sourceCode, fileName);
   const edits: SpecifierEdit[] = [];
 
-  for (const imp of imports) {
+  for (const { specifier, start, end } of lexSpecifiers(sourceCode, fileName)) {
     // A wildcard in `bareImports` also keeps relative imports such as `./styles.css`.
-    if (!imp.n?.startsWith('./') || !chunkFiles.has(imp.n.slice(2))) continue;
-
-    // A dynamic import's span includes its quotes or backticks.
-    const delimiter = imp.d > -1 ? 1 : 0;
-    edits.push({
-      start: imp.s + delimiter,
-      end: imp.e - delimiter,
-      text: toChunkImport(imp.n, importPrefix),
-    });
+    if (!specifier.startsWith('./') || !chunkFiles.has(specifier.slice(2))) continue;
+    edits.push({ start, end, text: toChunkImport(specifier, importPrefix) });
   }
 
-  return edits.sort((a, b) => a.start - b.start);
+  return edits;
 }
 
 export function applyEdits(sourceCode: string, edits: SpecifierEdit[]): string {
