@@ -289,7 +289,7 @@ async function pruneToReached(
   });
   federationCache.unpublished = published.unpublished;
   const sharedMappings = publish(walked.mappings);
-  warnOnPublishedMappings(config.sharedMappings, sharedMappings, walked.mappingImports);
+  warnOnPublishedMappings(config.sharedMappings, sharedMappings, walked.mappingImports, externals);
   // Only a published mapping takes its name from shared; see docs/architecture/shared-mappings.md.
   return {
     ...config,

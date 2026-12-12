@@ -4,6 +4,7 @@ import type { MappingLookup } from '../select-mappings.js';
 import { normalizeSecondaries } from '../package-secondaries.js';
 import { isPublished } from './published-packages.js';
 import { logger } from '../../utils/logger.js';
+import { matchesName } from '../../utils/path-patterns.js';
 
 // The rule of a shared package over full names. A package is the lookup's, so each match of a `*`
 // packages key is reached only by itself and `prune: false` widens nothing there.
@@ -31,9 +32,10 @@ export function publishedMappings(
 export function warnOnPublishedMappings(
   table: ImportToPath,
   published: ImportToPath,
-  mappingImports: ReadonlyMap<string, string>
+  mappingImports: ReadonlyMap<string, string>,
+  externals: readonly string[]
 ): void {
-  warnOnUnresolvableSubpaths(mappingImports, new Set(Object.keys(published)));
+  warnOnUnresolvableSubpaths(mappingImports, new Set(Object.keys(published)), externals);
 
   if (Object.keys(table).length > 0 && Object.keys(published).length === 0) {
     logger.warn(
@@ -48,10 +50,12 @@ export function warnOnPublishedMappings(
 // only has a key for the mapping itself, so the import fails at runtime.
 function warnOnUnresolvableSubpaths(
   specifiers: ReadonlyMap<string, string>,
-  published: ReadonlySet<string>
+  published: ReadonlySet<string>,
+  externals: readonly string[]
 ): void {
   for (const [specifier, importer] of specifiers) {
-    if (published.has(specifier)) continue;
+    // Something else provides an external at runtime, so the import map needs no key for it.
+    if (published.has(specifier) || externals.some(e => matchesName(specifier, e))) continue;
 
     for (let i = specifier.lastIndexOf('/'); i > 0; i = specifier.lastIndexOf('/', i - 1)) {
       const mapping = specifier.slice(0, i);
