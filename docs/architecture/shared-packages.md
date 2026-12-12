@@ -82,10 +82,10 @@
   mappings are published the same way. The record lists in `chunks` every chunk its entry points
   reach (see [Chunks](chunks.md)), whichever shared bundles they are built in.
 - Config is per package, like an npm package, not per entry point. A shared package is one key,
-  and every entry point listed or reached under it takes its config, `platform` included: a
+  and every entry point listed or reached under it takes its config: a
   subpath key with a config of its own throws (D24). An entry point that only runs on Node is
   left out with `exclude`. Normalize holds `shared` by package, as it holds mappings: one record
-  per selected package with its config, `platform`, `packageJson`, `secondaries` and a custom
+  per selected package with its config, `packageJson`, `secondaries` and a custom
   entry's file, its entry points under `entryPoints` with only what may differ per entry point
   (`prune: false`). A package `exclude` leaves without an entry point keeps its record, and so
   does a reached package the prune publishes nothing of. A custom key is a package of its own,
@@ -94,9 +94,13 @@
 - A mapping package is what its `entries` list in `sharedMappings.packages`; `fromTsConfig` gives
   every paths key a package of its own, and `.package()` groups entries (see
   [Mapping packages](mapping-packages.md)).
-- Only the packages of a pool can disagree on `chunks`; the build throws, naming them. A pool's packages must also agree on the effective
-  `shareScope`. A `pool` label, with or without `build: 'pool'`, in two scopes warns: the runtime
-  forms one pool per scope (see [Chunks](chunks.md)).
+- `platform` is the config's, one per build: a package, a `.patch`, an `.override`, the base cfg,
+  a hand-written key or a custom entry that sets one throws, naming the top-level field (D73; see
+  [Package resolution](package-resolution.md#platform)).
+- `chunks` is a package's, default `true`; the top-level one throws (D75). Only the packages of a
+  pool can disagree on `chunks`; the build throws, naming them. A pool's packages must also agree on
+  the effective `shareScope`. A `pool` label, with or without `build: 'pool'`, in two scopes warns:
+  the runtime forms one pool per scope (see [Chunks](chunks.md)).
 - A package's `shareScope`, shared or mapping, is the effective one: normalize fills it from the
   top-level `shareScope` when the package sets none, so the record and every check read one field.
   An empty scope (unset or `''`) is the default scope and writes no field; under a top-level scope
@@ -111,13 +115,13 @@
   migration guide.
 - An `.override` starts the package it names over from the defaults and adds it if absent; it never
   touches another package whose name starts with it.
-- Which file an entry point bundles follows the package's `exports` and its `platform`: see
+- Which file an entry point bundles follows the package's `exports` and the config's `platform`: see
   [Package resolution](package-resolution.md).
 - `secondaries: { prune, glob, include, exclude }` on a package says which of its entry points are
   published; paths are relative to the package, written without `./` (a leading `./` is
   stripped, `'./'` is `'.'`, the main entry), and `*` matches any characters, `/` included.
   Normalize lists the main entry, every explicit `exports` key whose target is a script, and with
-  `glob: true` the script files under each wildcard export, for the condition the package's
+  `glob: true` the script files under each wildcard export, for the condition the config's
   platform picks, sorted. A package without `exports` lists only its main entry; nothing crawls
   its folder (D7). An exact `include` path is listed too and must resolve as Node resolves the
   import (an explicit key, or a wildcard export whose target file exists), else normalize throws.
@@ -232,6 +236,12 @@
   be published too.
 
 ## Rejected
+
+- A `platform` per shared package or custom entry: it only let one remote mix runtimes, a
+  mistake no runtime loads (follow-ups/09). A browser-only package in a node remote is skipped,
+  or built in a second build.
+- A top-level `chunks` beside the per-package one: two places for one bundle setting, with a
+  fallback rule between them (follow-ups/09).
 
 - A recorded call log in `shared` (`{ base, ops, projectPaths }`, 5.0 prereleases up to next.2),
   replayed in normalize: the config object held the call history, a hand-written map took a second
@@ -395,6 +405,10 @@ the main entry's at assembly; a custom entry published its version as written (D
 D61, D62, D63, D65) → 5.0 `requiredVersion` is the one input, its `{ version }` overrides the
 record's version, every range must admit it, and a package has one version for all its entry
 points. Scope: the top-level `shareScope` was applied only to records, so a package inheriting it
-and one setting it named two pool bundles (D68) → 5.0 normalize fills each package's scope
+and one setting it named two pool bundles (D68) → 5.0 normalize fills each package's scope.
+Platform: a key, then a package or custom entry, set its own, the top-level one a default → 5.0
+one platform per build, a per-package one throws (D73). Chunks: a top-level `chunks` set the
+exposed bundle and every package that set none → 5.0 per package, default `true`, the top-level
+one throws (D75)
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)

@@ -30,7 +30,9 @@
   bundling.
 - `setup` receives what one bundle needs, `NFBundleOptions`: its `kind`, copies of its entry
   points (`fileName` and `outName`, sorted by `outName`), `bareImports`, the mapping resolver,
-  `outdir`, `chunks` and `platform`. Compile context (the tsconfig, dev mode) and the
+  `outdir`, `chunks` (always `true` for the exposed bundle) and `platform` (on shared bundles
+  only: the config's). Bundle names are opaque: `<segment>-<hash>`, unique across shared and
+  mapping bundles (see [Chunks](chunks.md)). Compile context (the tsconfig, dev mode) and the
   bundler's own caches belong to the adapter, which takes them when it is created.
 - The adapter passes the providers in `NFAdapterOptions`: `navigator` and `analysis`, the factories
   `./typescript` exports. Core calls each at most once per normalize, only when the build needs it
@@ -142,6 +144,8 @@ History: `FederationOptions`, a positional cache and `NFAdapterInput`, `init` re
 names chunks and production entries → 5.0 the `packageJson` run option removed: a config
 passes `projectPath` to `fromPackageJson()`, else the workspace root's `package.json` is read
 → 5.0 a config names the `package.json` files in `fromPackageJson(from)`, relative to the
-workspace root, and normalize calls its `get({ workspaceRoot })`
+workspace root, and normalize calls its `get({ workspaceRoot })` → 5.0 `platform` is the
+config's on every shared bundle, bundle names carry no kind or platform word, and the exposed
+bundle always splits (follow-ups/09)
 Related: [Externals](externals.md), [Output files](output-files.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md), [Mapping imports](mapping-imports.md)

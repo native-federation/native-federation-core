@@ -154,17 +154,17 @@ export default withNativeFederation({
     './Component': './src/Component.ts',
   },
 
-  // Share the dependencies of package.json (relative to the workspace root) but some-lib; read
-  // when the build starts
-  shared: fromPackageJson('package.json', { singleton: true }).skip(['some-lib']),
+  // Share the dependencies of package.json (relative to the workspace root) but some-lib, each
+  // in a bundle that code-splits (chunks, default true); read when the build starts
+  shared: fromPackageJson('package.json', { singleton: true, chunks: true }).skip(['some-lib']),
+
+  platform: 'browser', // What every shared package resolves and builds for (default: 'browser')
 
   externals: ['host-sdk'], // Left as a bare import but never published; something else provides it
 
   // One mapping package per tsconfig paths key, but @my-org/ui's entries as one package; read when
   // the build starts (omit to share no mapping)
   sharedMappings: fromTsConfig('tsconfig.json').package('@my-org/ui'),
-
-  chunks: true, // Enable code-splitting (default: true)
 
   chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' }, // Chunk import and file names (defaults)
 
@@ -199,7 +199,13 @@ export default withNativeFederation({
   subpath key throw, naming it. A mapping package lists its literal entry keys, with `glob` the
   matches of its `*` entries on disk; an exact `include` must resolve through an entry of its own
   package. Every published entry seeds the walk.
-- **`chunks`** / **`build`**: code splitting is a property of a bundle. Every package, shared or
+- **`platform`**: top-level only, `'browser'` (default) or `'node'`; one per build. Every shared
+  bundle, the walk and the `exports` conditions use it. A `platform` on a shared package, a
+  `.patch`/`.override`, the base cfg or a custom entry throws, naming the top-level field; a
+  mapping refuses it (mappings and exposed modules are built for the browser).
+- **`chunks`** / **`build`**: code splitting is a property of a bundle, set per package
+  (`fromPackageJson(…, { chunks })`, `fromTsConfig(…, { chunks })`, default `true`); a top-level
+  `chunks` throws, and the exposed bundle always splits. Every package, shared or
   mapping, is built in a bundle of its own (`build: 'package'`, the default); `build: 'pool'` builds
   the shared packages of one `pool` label in one bundle, so unshared code they share is split out
   once. The packages of one bundle must agree on `chunks`, and a pool's on `shareScope` (a
