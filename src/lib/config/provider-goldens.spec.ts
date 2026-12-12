@@ -24,7 +24,7 @@ import { createTypescriptAnalysis } from '../typescript/analysis.js';
 import { walkImports } from './discovery/walk-imports.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import type { BindingId, ImportEdge } from '../domain/core/providers.contract.js';
+import type { AnalysisSession, BindingId, ImportEdge } from '../domain/core/providers.contract.js';
 import { canonical, GOLDENS, relativeTo } from './__test-helpers__/goldens.js';
 
 // Input, not a snapshot: the providers are held to the 4.x answers, and `-u` never rewrites them.
@@ -583,7 +583,9 @@ describe('analysis golden', () => {
   // createMappingImportResolverCore: per entry, per target, the names of the target's complete
   // surface that the entry's surface binds to the same binding. Pairs that share no name are left
   // out.
-  function analysisOf({ files, roots, aliases = {} }: Fixture): unknown {
+  //
+  // `open` starts a session on the fixture's one provider instance, `answers` asks it everything.
+  function fixtureOf({ files, roots, aliases = {} }: Fixture) {
     const io = createMemoryIo();
     for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
     const scope = {
@@ -596,62 +598,73 @@ describe('analysis golden', () => {
       aliasSource: null,
       tsConfig: null,
     });
-    const session = createTypescriptAnalysis(io).session(roots.map(f), (specifier, fromFile) =>
-      navigator.resolve(specifier, fromFile, scope)
-    );
-    const reached = new Set(walkImports(io, navigator, roots.map(f), scope).keys());
-    const rel = relativeTo(ROOT);
-    const ordinals = new Map<BindingId, string>();
-    const ordinal = (id: BindingId) => {
-      if (!ordinals.has(id)) ordinals.set(id, `b${ordinals.size + 1}`);
-      return ordinals.get(id)!;
-    };
-    const show = (surface: ReadonlyMap<string, BindingId> | null) =>
-      surface &&
-      Object.fromEntries(
-        [...surface]
-          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-          .map(([name, id]) => [name, ordinal(id)])
+    const analysis = createTypescriptAnalysis(io);
+    const open = () =>
+      analysis.session(roots.map(f), (specifier, fromFile) =>
+        navigator.resolve(specifier, fromFile, scope)
       );
 
-    const asked = [...new Set([...roots, ...Object.keys(files)])]
-      .filter(file => !file.endsWith('.json'))
-      .sort();
-    const surfaces = asked.map(file => ({
-      file,
-      complete: session.exports(f(file), { complete: true }),
-      partial: session.exports(f(file), { complete: false }),
-    }));
+    const answers = (session: AnalysisSession): unknown => {
+      const reached = new Set(walkImports(io, navigator, roots.map(f), scope).keys());
+      const rel = relativeTo(ROOT);
+      const ordinals = new Map<BindingId, string>();
+      const ordinal = (id: BindingId) => {
+        if (!ordinals.has(id)) ordinals.set(id, `b${ordinals.size + 1}`);
+        return ordinals.get(id)!;
+      };
+      const show = (surface: ReadonlyMap<string, BindingId> | null) =>
+        surface &&
+        Object.fromEntries(
+          [...surface]
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .map(([name, id]) => [name, ordinal(id)])
+        );
 
-    const carries: Record<string, Record<string, string[]>> = {};
-    for (const entry of surfaces) {
-      for (const target of surfaces) {
-        if (entry === target || !entry.partial || !target.complete) continue;
-        const shared = [...target.complete]
-          .filter(([name, binding]) => entry.partial!.get(name) === binding)
-          .map(([name]) => name)
-          .sort();
-        if (shared.length > 0) (carries[entry.file] ??= {})[target.file] = shared;
+      const asked = [...new Set([...roots, ...Object.keys(files)])]
+        .filter(file => !file.endsWith('.json'))
+        .sort();
+      const surfaces = asked.map(file => ({
+        file,
+        complete: session.exports(f(file), { complete: true }),
+        partial: session.exports(f(file), { complete: false }),
+      }));
+
+      const carries: Record<string, Record<string, string[]>> = {};
+      for (const entry of surfaces) {
+        for (const target of surfaces) {
+          if (entry === target || !entry.partial || !target.complete) continue;
+          const shared = [...target.complete]
+            .filter(([name, binding]) => entry.partial!.get(name) === binding)
+            .map(([name]) => name)
+            .sort();
+          if (shared.length > 0) (carries[entry.file] ??= {})[target.file] = shared;
+        }
       }
-    }
 
-    return {
-      exports: Object.fromEntries(
-        surfaces.map(({ file, complete, partial }) => [
-          file,
-          {
-            complete: show(complete),
-            partial: show(partial),
-            imports: navigator
-              .imports(f(file), scope)
-              .map(e => ({ ...e, file: e.file && rel(e.file) })),
-            reaches: reached.has(f(file)),
-          },
-        ])
-      ),
-      carries,
+      return {
+        exports: Object.fromEntries(
+          surfaces.map(({ file, complete, partial }) => [
+            file,
+            {
+              complete: show(complete),
+              partial: show(partial),
+              imports: navigator
+                .imports(f(file), scope)
+                .map(e => ({ ...e, file: e.file && rel(e.file) })),
+              reaches: reached.has(f(file)),
+            },
+          ])
+        ),
+        carries,
+      };
     };
+    return { open, answers };
   }
+
+  const analysisOf = (fixture: Fixture): unknown => {
+    const { open, answers } = fixtureOf(fixture);
+    return answers(open());
+  };
 
   it('answers each file with its export surfaces keyed by binding', () => {
     const golden = Object.fromEntries(
@@ -659,4 +672,22 @@ describe('analysis golden', () => {
     );
     expect(JSON.parse(canonical(golden))).toEqual(readGolden('analysis.json'));
   });
+
+  // One provider instance shares its parsed files across sessions, and two can be alive at once
+  // (two resolvers over one provider). The first session builds its program on one question, the
+  // second builds its own on the files the first parsed and bound and answers everything, then the
+  // first answers the rest: both must give the golden answers.
+  it.each(Object.entries(FIXTURES))(
+    '%s: the same answers from a second session while the first is open',
+    (name, fixture) => {
+      const { open, answers } = fixtureOf(fixture);
+      const golden = (readGolden('analysis.json') as Record<string, unknown>)[name];
+
+      const first = open();
+      first.exports(f(fixture.roots[0]!), { complete: true });
+
+      expect(JSON.parse(canonical(answers(open())))).toEqual(golden);
+      expect(JSON.parse(canonical(answers(first)))).toEqual(golden);
+    }
+  );
 });

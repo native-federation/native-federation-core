@@ -3,7 +3,11 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { createMappingImportResolverCore as resolverOn } from './mapping-imports.js';
-import { typescriptInstances } from '../typescript/__test-helpers__/typescript-providers.js';
+import {
+  countingParse,
+  typescriptInstances,
+} from '../typescript/__test-helpers__/typescript-providers.js';
+import { createTypescriptAnalysis } from '../typescript/analysis.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createFakeProviders, type AnalysisGolden } from './__test-helpers__/fake-providers.js';
@@ -663,6 +667,28 @@ describe('createMappingImportResolverCore — reset', () => {
     const { io, reads } = countingIo(published());
     createMappingImportResolverCore(MAPPINGS, io);
     expect(reads()).toBe(0);
+  });
+
+  // Every resolver generation opens its session on the one provider instance, so it reuses what
+  // the last one parsed.
+  it('parses only the edited file on a lookup after reset()', () => {
+    const io = published();
+    const { parse, parsed } = countingParse();
+    const { navigator } = typescriptInstances(io);
+    const resolve = resolverOn(
+      entries(MAPPINGS),
+      io,
+      navigator,
+      createTypescriptAnalysis(io, parse)
+    );
+    expect(resolve(BADGE, APP)).toBe('@myorg/ui');
+
+    io.setFile(BADGE, `export class BadgeComponent {} export class Extra {}`);
+    resolve.reset();
+    expect(resolve(BADGE, APP)).toBe('@myorg/ui');
+
+    expect(parsed(BARREL)).toBe(1);
+    expect(parsed(BADGE)).toBe(2);
   });
 });
 

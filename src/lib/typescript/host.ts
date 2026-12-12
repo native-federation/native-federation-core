@@ -25,16 +25,19 @@ export function readOrUndefined(io: FileReaderPort, file: string): string | unde
   }
 }
 
-export function compilerHost(io: FileReaderPort): ts.CompilerHost {
+export type ParseFile = (file: string, text: string) => ts.SourceFile;
+
+export const parseFresh: ParseFile = (file, text) =>
+  ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+
+export function compilerHost(io: FileReaderPort, parse: ParseFile = parseFresh): ts.CompilerHost {
   const caseSensitive = ts.sys?.useCaseSensitiveFileNames ?? true;
   const readFile = (file: string) => readOrUndefined(io, file);
 
   return {
     getSourceFile: file => {
       const text = readFile(file);
-      return text === undefined
-        ? undefined
-        : ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+      return text === undefined ? undefined : parse(file, text);
     },
     writeFile: () => {},
     getCanonicalFileName: file => (caseSensitive ? file : file.toLowerCase()),

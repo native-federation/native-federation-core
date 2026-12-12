@@ -64,7 +64,7 @@ export interface ModuleNavigator {
  */
 export type BindingId = string;
 
-/** Never throws. */
+/** Never throws. May keep parsed files across sessions, never ids or surfaces. */
 export interface ModuleAnalysis {
   session: (roots: readonly string[], resolve: Resolve) => AnalysisSession;
 }
