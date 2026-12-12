@@ -57,10 +57,11 @@ export const bundleNameOf = (prefix: string, name: string): string =>
 
 export function sharedBundleOf(
   name: string,
-  pkg: Pick<NormalizedSharedPackage, 'platform' | 'build' | 'pool'>
+  pkg: Pick<NormalizedSharedPackage, 'build' | 'pool'>,
+  platform: 'browser' | 'node'
 ): string {
   if (pkg.build === 'pool') {
-    return bundleNameOf(`${pkg.platform}-pool`, pkg.pool ?? '');
+    return bundleNameOf(`${platform}-pool`, pkg.pool ?? '');
   }
-  return bundleNameOf(pkg.platform, name);
+  return bundleNameOf(platform, name);
 }

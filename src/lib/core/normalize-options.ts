@@ -282,7 +282,11 @@ async function pruneToReached(
     { ...config, workspaceRoot, entryPoints: options.entryPoints ?? [], externals, lookup },
     publish
   );
-  const published = publishedPackages(walked, config.shared, { repo: deps.repo, externals });
+  const published = publishedPackages(walked, config.shared, {
+    repo: deps.repo,
+    externals,
+    platform: config.platform,
+  });
   federationCache.unpublished = published.unpublished;
   const sharedMappings = publish(walked.mappings);
   warnOnPublishedMappings(config.sharedMappings, sharedMappings, walked.mappingImports);

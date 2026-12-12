@@ -13,7 +13,6 @@ const CUSTOM_FIELDS = new Set([
   'prune',
   'singleton',
   'strictVersion',
-  'platform',
   'build',
   'pool',
   'chunks',

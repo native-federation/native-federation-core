@@ -30,8 +30,9 @@ function config(): NormalizedFederationConfig {
   return {
     name: 'app',
     chunks: false,
+    platform: 'browser',
     shared: clustered({
-      a: { platform: 'browser', build: 'package', chunks: false, packageJson: A_PACKAGE_JSON },
+      a: { build: 'package', chunks: false, packageJson: A_PACKAGE_JSON },
     }),
     features: {},
   } as unknown as NormalizedFederationConfig;
@@ -76,7 +77,7 @@ describe('rebuildAffectedShared — port-injected resolution + invalidation', ()
 
   // A pool bundle builds every member at once, so a change to one member invalidates all of them.
   it('clears the whole pool bundle when one member changes', async () => {
-    const pooled = { platform: 'browser', build: 'pool', pool: 'p1' } as const;
+    const pooled = { build: 'pool', pool: 'p1' } as const;
     const cfg = {
       ...config(),
       shared: clustered({ a: { ...pooled, packageJson: A_PACKAGE_JSON }, b: pooled }),

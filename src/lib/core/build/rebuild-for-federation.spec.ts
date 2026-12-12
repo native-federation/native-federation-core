@@ -57,9 +57,7 @@ function config(
     name: 'app',
     chunks: false,
     shared: clustered(
-      Object.fromEntries(
-        shared.map(key => [key, { platform: 'browser', build: 'package', chunks: false }])
-      )
+      Object.fromEntries(shared.map(key => [key, { build: 'package', chunks: false }]))
     ),
     sharedMappings: mappingPackages(
       Object.fromEntries(mappings.map(name => [name, `/ws/libs/${name}/index.ts`]))

@@ -470,7 +470,7 @@ exports[`characterisation: custom entries > CU4: a subpath under a custom key is
 }
 `;
 
-exports[`characterisation: custom entries > CU5: a custom entry with platform: 'node', chunks: false, preload: true 1`] = `
+exports[`characterisation: custom entries > CU5: a custom entry with chunks: false, preload: true 1`] = `
 {
   "bundles": {
     "browser-a-e40c292c": {
@@ -480,13 +480,13 @@ exports[`characterisation: custom entries > CU5: a custom entry with platform: '
       ],
       "platform": "browser",
     },
-    "node-my_lib-dc1651a9": {
+    "browser-my_lib-dc1651a9": {
       "chunks": false,
       "externals": [
         "a",
         "my-lib",
       ],
-      "platform": "node",
+      "platform": "browser",
     },
   },
   "mappings": {},
@@ -500,7 +500,7 @@ exports[`characterisation: custom entries > CU5: a custom entry with platform: '
       "version": "1.0.0",
     },
     "my-lib": {
-      "bundle": "node-my_lib-dc1651a9",
+      "bundle": "browser-my_lib-dc1651a9",
       "entry": "vendor/my-lib/index.js",
       "preload": true,
       "requiredVersion": "~1.4.0",

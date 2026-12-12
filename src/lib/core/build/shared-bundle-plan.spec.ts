@@ -9,37 +9,50 @@ function ext(overrides: Partial<FlatEntry> = {}): FlatEntry {
     singleton: true,
     strictVersion: true,
     requiredVersion: '^1.0.0',
-    platform: 'browser',
     build: 'package',
     ...overrides,
   } as FlatEntry;
 }
 
-function config(shared: Record<string, FlatEntry>, chunks = true): NormalizedFederationConfig {
-  return { chunks, shared: clustered(shared) } as NormalizedFederationConfig;
+function config(
+  shared: Record<string, FlatEntry>,
+  chunks = true,
+  platform: 'browser' | 'node' = 'browser'
+): NormalizedFederationConfig {
+  return { chunks, platform, shared: clustered(shared) } as NormalizedFederationConfig;
 }
 
 const packagesOf = (plans: ReturnType<typeof planSharedBundles>) =>
   plans.map(p => [p.bundleName, Object.keys(p.packages)]);
 
 describe('planSharedBundles', () => {
-  it('builds each package in a bundle of its own, per platform', () => {
+  it('builds each package in a bundle of its own', () => {
     const plans = planSharedBundles(
       config({
-        a: ext({ platform: 'browser' }),
-        'a/sub': ext({ platform: 'browser' }),
-        b: ext({ platform: 'browser' }),
-        c: ext({ platform: 'node' }),
+        a: ext({}),
+        'a/sub': ext({}),
+        b: ext({}),
       }),
-      ['a', 'a/sub', 'b', 'c']
+      ['a', 'a/sub', 'b']
     );
 
     expect(packagesOf(plans)).toEqual([
       [bundle('browser', 'a'), ['a']],
       [bundle('browser', 'b'), ['b']],
-      [bundle('node', 'c'), ['c']],
     ]);
     expect(Object.keys(plans[0]!.packages['a']!.entryPoints)).toEqual(['a', 'a/sub']);
+  });
+
+  it("names and builds every bundle for the config's platform", () => {
+    const plans = planSharedBundles(
+      config({ a: ext(), libA: ext({ build: 'pool', pool: 'p1' }) }, true, 'node'),
+      []
+    );
+
+    expect(plans.map(p => [p.bundleName, p.platform])).toEqual([
+      [bundle('node', 'a'), 'node'],
+      [bundle('node-pool', 'p1'), 'node'],
+    ]);
   });
 
   it('adding a package leaves the other plans unchanged but for the new name', () => {
@@ -175,10 +188,10 @@ describe('planSharedBundles', () => {
 
   // A wildcard is not this package's own entry point, so it stays, like 'react-dom'.
   it('keeps a wildcard that only starts with the package name', () => {
-    const plans = planSharedBundles(
-      config({ react: ext({ platform: 'browser', build: 'package' }) }),
-      ['react', 'react*']
-    );
+    const plans = planSharedBundles(config({ react: ext({ build: 'package' }) }), [
+      'react',
+      'react*',
+    ]);
 
     expect(plans[0]!.bareImports).toEqual(['react*']);
   });
@@ -204,21 +217,17 @@ describe('planSharedBundles', () => {
     const pooled = (pool: string, overrides: Partial<FlatEntry> = {}) =>
       ext({ build: 'pool', pool, ...overrides });
 
-    it('builds the members of one pool in one bundle per platform', () => {
+    it('builds the members of one pool in one bundle', () => {
       const plans = planSharedBundles(
         config({
           libA: pooled('p1'),
           'libA/sub': pooled('p1'),
           libB: pooled('p1'),
-          libS: pooled('p1', { platform: 'node' }),
         }),
         []
       );
 
-      expect(packagesOf(plans)).toEqual([
-        [bundle('browser-pool', 'p1'), ['libA', 'libB']],
-        [bundle('node-pool', 'p1'), ['libS']],
-      ]);
+      expect(packagesOf(plans)).toEqual([[bundle('browser-pool', 'p1'), ['libA', 'libB']]]);
     });
 
     it('gives each pool a bundle of its own', () => {

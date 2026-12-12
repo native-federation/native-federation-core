@@ -53,9 +53,11 @@ describe('getFilename', () => {
 
   // A '-dev' marker gave a package named `pool` in dev and pool 'dev' in production one entry.
   it("keeps a dev bundle apart from a bundle whose name ends in '-dev'", () => {
-    const pkg = { platform: 'browser', build: 'package' } as const;
-    const devPackage = getFilename(sharedBundleOf('pool', pkg), true);
-    const devPool = getFilename(sharedBundleOf('x', { ...pkg, build: 'pool', pool: 'dev' }));
+    const pkg = { build: 'package' } as const;
+    const devPackage = getFilename(sharedBundleOf('pool', pkg, 'browser'), true);
+    const devPool = getFilename(
+      sharedBundleOf('x', { ...pkg, build: 'pool', pool: 'dev' }, 'browser')
+    );
 
     expect(devPackage).toBe('browser-pool-91dd7983.dev.meta.json');
     expect(devPool).toBe('browser-pool-dev-d55997bc.meta.json');
@@ -507,7 +509,6 @@ describe('getChecksumCore parity with bundleShared', () => {
     const shared = clustered({
       foo: {
         version: '2.0.0',
-        platform: 'browser',
         build: 'package',
         packageJson: '/ws/node_modules/foo/package.json',
       },

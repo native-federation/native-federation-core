@@ -114,7 +114,6 @@ const shared = (entryPoint: string, overrides: Partial<FlatEntry> = {}): FlatEnt
   strictVersion: true,
   requiredVersion: '^1.0.0',
   version: '1.0.0',
-  platform: 'browser' as const,
   build: 'package' as const,
   custom: { file: entryPoint, esm: true },
   ...overrides,
@@ -459,16 +458,8 @@ describe('buildForFederation — published chunk closures', () => {
       c => ({ ...c, features: { ...c.features, integrityHashes: true } }),
       () => ({ ...remoteEntry(), integrity: INTEGRITY }),
     ],
-    // tiny-lib moves to node-pool-vendor; nothing published names the platform.
-    [
-      'a node-platform package',
-      {},
-      c => ({
-        ...c,
-        shared: { ...c.shared, 'tiny-lib': { ...c.shared['tiny-lib']!, platform: 'node' } },
-      }),
-      remoteEntry,
-    ],
+    // Every shared bundle is renamed for node; nothing published names the platform.
+    ['a node config', {}, c => ({ ...c, platform: 'node' as const }), remoteEntry],
   ])(
     'writes remoteEntry.json and the import map for %s',
     async (_, options, configure, expected) => {

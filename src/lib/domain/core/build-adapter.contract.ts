@@ -71,6 +71,7 @@ export interface NFBundleOptions {
   resolveMappingImport?: MappingImportResolver;
   outdir: string;
   chunks?: boolean;
+  // Set on shared bundles only: the config's platform.
   platform?: 'browser' | 'node';
 }
 

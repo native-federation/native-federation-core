@@ -17,10 +17,7 @@ export type SharedMappingEntry = string;
 
 // `entries` maps a specifier, or a pattern with one '*', to a path relative to the workspace root
 // with the same '*'; see docs/architecture/mapping-packages.md.
-export type MappingPackageConfig = Omit<
-  DependencyConfig,
-  'platform' | 'packageJson' | 'pool' | 'build'
-> & {
+export type MappingPackageConfig = Omit<DependencyConfig, 'packageJson' | 'pool' | 'build'> & {
   /** Default 'package', the only value: each mapping package is built in a bundle of its own. */
   build?: 'package';
   // Exact: what the library provides, instead of its package.json version.

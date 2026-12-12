@@ -20,7 +20,7 @@ export function planSharedBundles(
 ): SharedBundlePlan[] {
   const bundles = new Map<string, NormalizedSharedDependenciesConfig>();
   for (const [name, pkg] of Object.entries(config.shared)) {
-    const bundleName = sharedBundleOf(name, pkg);
+    const bundleName = sharedBundleOf(name, pkg, config.platform);
     const taken = bundles.get(bundleName);
     // Only a hash collision gets here: a name is unique unless it is the same pool's.
     if (taken && (pkg.build !== 'pool' || Object.values(taken)[0]!.pool !== pkg.pool)) {
@@ -50,7 +50,7 @@ export function planSharedBundles(
         : undefined;
     return {
       bundleName,
-      platform: first.platform,
+      platform: config.platform,
       chunks,
       packages,
       bareImports: own === undefined ? bareImports : bareImports.filter(e => !own.has(e)),

@@ -36,7 +36,6 @@ function ext(overrides: Partial<FlatEntry> = {}): FlatEntry {
     strictVersion: true,
     requiredVersion: '^1.0.0',
     chunks: true,
-    platform: 'browser',
     build: 'package',
     ...overrides,
   } as FlatEntry;
@@ -416,7 +415,7 @@ describe('findUnresolvedImportsCore', () => {
       .setFile(out('node-lib.js'), `import "fs"; import "node:path";`)
       .setFile(out('node-chunk.js'), `import "crypto";`);
     const config = makeConfig({
-      shared: { 'browser-lib': ext(), 'node-lib': ext({ platform: 'node' }) },
+      shared: { 'browser-lib': ext(), 'node-lib': ext() },
     });
 
     const result = unresolvedImports(
@@ -433,7 +432,10 @@ describe('findUnresolvedImportsCore', () => {
       ['fs', ['browser-lib.js']],
       ['node:path', ['browser-lib.js']],
     ]);
-    expect(result[0]!.reason).toContain('Node.js built-in');
+    expect(result[0]!.reason).toContain(
+      "Node.js built-in in a browser bundle: skip the package that imports it, or set the config's " +
+        "platform: 'node'."
+    );
   });
 
   // core#177: a chunk imported relatively may be named nowhere in remoteEntry.json. It is scanned
@@ -465,8 +467,8 @@ describe('findUnresolvedImportsCore', () => {
       io,
       OUT,
       [...node('chunk-N.js'), ...browser('chunk-B.js')],
-      // A node shared package elsewhere in the build no longer lets every browser chunk through.
-      makeConfig({ shared: { 'node-lib': ext({ platform: 'node' }) } }),
+      // A node config's exposed and mapping outputs are browser-built, so they are still checked.
+      makeConfig({ platform: 'node', shared: { 'node-lib': ext() } }),
       info()
     );
 

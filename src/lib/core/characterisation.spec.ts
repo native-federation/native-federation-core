@@ -3363,9 +3363,74 @@ describe('characterisation: custom entries', () => {
     }
   });
 
-  snapshotRow('CU5', "a custom entry with platform: 'node', chunks: false, preload: true", () =>
-    customRow({ platform: 'node', chunks: false, preload: true }, ['my-lib'])
+  // D73: the row set platform: 'node' too, which now throws; the snapshot moved with it.
+  snapshotRow('CU5', 'a custom entry with chunks: false, preload: true', () =>
+    customRow({ chunks: false, preload: true }, ['my-lib'])
   );
+});
+
+// One platform per build: the top-level one (follow-ups/09).
+describe('characterisation: platform', () => {
+  const NODE = { platform: 'node' } as unknown as DependencyConfig;
+  const REMOVED =
+    'platform on a shared package was removed in v5. Use the top-level platform, ' +
+    'withNativeFederation({ platform }). See https://native-federation.com/docs/v5/migration#platform.';
+  const files = { ...app({ a: '^1.0.0', b: '^1.0.0' }), ...installed('a', '1.0.0') };
+  const throwing = (shared: (h: ConfigHelpers) => FederationConfig['shared']) =>
+    characterise({ files, config: exposing(shared), scan: mainImports('a') });
+
+  intended('D73', 'a base cfg platform throws', async () => {
+    expect(await throwing(h => h.fromPackageJson('package.json', { ...AUTO, ...NODE }))).toEqual({
+      throws: REMOVED,
+      warnings: [],
+    });
+  });
+
+  intended('D73', 'a .patch platform throws', async () => {
+    expect(await throwing(h => h.fromPackageJson('package.json', AUTO).patch(['a'], NODE))).toEqual(
+      { throws: REMOVED, warnings: [] }
+    );
+  });
+
+  intended('D73', 'an .override platform throws', async () => {
+    expect(
+      await throwing(h =>
+        h.fromPackageJson('package.json', AUTO).override({ a: { ...AUTO, ...NODE } })
+      )
+    ).toEqual({ throws: REMOVED, warnings: [] });
+  });
+
+  intended('D73', 'a hand-written key with platform throws', async () => {
+    expect(await throwing(() => ({ packages: { a: { ...AUTO, ...NODE } } }))).toEqual({
+      throws: REMOVED,
+      warnings: [],
+    });
+  });
+
+  intended('D73', 'a custom entry with platform throws', async () => {
+    const custom = { entryPoint: 'vendor/x.js', version: '1.0.0', ...NODE };
+    expect(
+      await throwing(h => h.fromPackageJson('package.json', AUTO).custom({ x: custom }))
+    ).toEqual({ throws: REMOVED, warnings: [] });
+  });
+
+  intended('D73', 'a node config builds every shared bundle for node', async () => {
+    const projection = projected(
+      await characterise({
+        files: { ...files, ...installed('b', '1.0.0') },
+        config: exposing(
+          h => h.fromPackageJson('package.json', AUTO).patch(['b'], { build: 'pool', pool: 'p' }),
+          { platform: 'node' }
+        ),
+        scan: mainImports('a', 'b'),
+      })
+    );
+
+    expect(Object.values(projection.bundles).map(bundle => bundle.platform)).toEqual([
+      'node',
+      'node',
+    ]);
+  });
 });
 
 // A package placed with packageJson lives outside node_modules (sharing/04 a2).
@@ -4113,17 +4178,16 @@ describe('characterisation: exports resolution', () => {
     files: Record<string, string>,
     platform: 'browser' | 'node' = 'browser'
   ) => {
+    // A D73 rewrite: 4.x and next.2 set the platform on the package, now the config sets it.
     const { shared } = projected(
       await characterise({
         files: {
           ...app({ p: '^1.0.0' }),
           ...installed('p', '1.0.0', { main: 'main.js', ...manifest }, { 'main.js': '', ...files }),
         },
-        config: exposing(h =>
-          h
-            .fromPackageJson('package.json', AUTO)
-            .only(['p'])
-            .override({ p: { ...AUTO, platform } })
+        config: exposing(
+          h => h.fromPackageJson('package.json', AUTO).only(['p']).override({ p: AUTO }),
+          { platform }
         ),
         scan: mainImports('p'),
       })

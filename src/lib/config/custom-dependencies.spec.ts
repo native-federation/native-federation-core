@@ -57,7 +57,6 @@ describe('a custom entry', () => {
       requiredVersion: '~1.4.0',
       version: '1.4.2',
       custom: { file: path.join(WS, 'vendor/my-lib/index.js'), esm: false },
-      platform: 'browser',
       build: 'package',
     });
   });
@@ -120,6 +119,13 @@ describe('a custom entry', () => {
       );
     }
   );
+
+  it('throws for platform, which only the top-level config sets', () => {
+    expect(() => custom({ 'my-lib': { ...LIB, platform: 'node' } })).toThrow(
+      'platform on a shared package was removed in v5. Use the top-level platform, ' +
+        `withNativeFederation({ platform }). See ${MIGRATION_GUIDE}#platform.`
+    );
+  });
 
   it.each([
     ['equal to', 'rxjs'],

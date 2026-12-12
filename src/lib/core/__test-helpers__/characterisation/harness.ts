@@ -156,7 +156,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
 
   for (const plan of planSharedBundles(config, bareImports)) {
     for (const [name, pkg] of Object.entries(plan.packages)) {
-      const infos = packageEntryPoints(pkg, repo, plan.platform);
+      const infos = packageEntryPoints(pkg, repo, config.platform);
       if (infos.length === 0) continue;
       const entries = Object.fromEntries(
         infos.map(pi => [pi.packageName, relative(pi.entryPoint)])
@@ -168,7 +168,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
       }
     }
     projection.bundles[plan.bundleName] = {
-      platform: plan.platform,
+      platform: config.platform,
       chunks: plan.chunks,
       externals: [...plan.bareImports].sort(),
     };

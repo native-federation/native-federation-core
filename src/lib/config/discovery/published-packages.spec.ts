@@ -29,7 +29,6 @@ const entry = (name: string, overrides: Partial<FlatEntry> = {}): FlatEntry => (
   strictVersion: true,
   requiredVersion: '^1.0.0',
   version: '1.0.0',
-  platform: 'browser',
   build: 'package',
   packageJson: pkgJson(name.split('/')[0]!),
   ...overrides,
@@ -60,12 +59,16 @@ function publish(
   reached: string[],
   shared: Record<string, FlatEntry>,
   secondaries: Record<string, NormalizedSecondaries>,
-  { io = createMemoryIo(), externals = [] as string[] } = {}
+  {
+    io = createMemoryIo(),
+    externals = [] as string[],
+    platform = 'browser' as 'browser' | 'node',
+  } = {}
 ) {
   const published = publishedPackages(
     { reached: new Set(reached), importers: new Map(reached.map(s => [s, 'src/main.ts'])) },
     packages(shared, secondaries),
-    { repo: createPackageJsonRepository(io), externals }
+    { repo: createPackageJsonRepository(io), externals, platform }
   );
   return { ...published, shared: flattened(published.shared) };
 }
@@ -281,7 +284,7 @@ describe('publishedPackages', () => {
     const result = publishedPackages(
       { reached: new Set(['p']), importers: new Map([['p', 'src/main.ts']]) },
       packages({}, { p: policy({ exclude: ['*', '.'] }) }),
-      { repo: createPackageJsonRepository(io), externals: [] }
+      { repo: createPackageJsonRepository(io), externals: [], platform: 'browser' }
     );
 
     expect(result.shared['p']).toMatchObject({ entryPoints: {} });
@@ -292,7 +295,7 @@ describe('publishedPackages', () => {
     const result = publishedPackages(
       { reached: new Set(), importers: new Map() },
       packages({}, { p: policy({ exclude: ['.'] }) }),
-      { repo: createPackageJsonRepository(createMemoryIo()), externals: [] }
+      { repo: createPackageJsonRepository(createMemoryIo()), externals: [], platform: 'browser' }
     );
 
     expect(result.shared).toEqual({});
@@ -304,6 +307,28 @@ describe('publishedPackages', () => {
     const result = publish(['p', 'p/a'], { p: entry('p') }, { p: policy() }, { io });
 
     expect(result.unpublished['p/a']).toEqual({ reason: 'unexported', importer: 'src/main.ts' });
+  });
+
+  // The config's platform picks the condition: `default: null` blocks the entry point but on node.
+  it.each([
+    ['node' as const, ['p', 'p/a'], undefined],
+    ['browser' as const, ['p'], 'unexported'],
+  ])('reads a reached entry point with the %s platform', (platform, names, reason) => {
+    const io = install(createMemoryIo(), 'p', { '.': './index.js' })
+      .setFile(
+        pkgJson('p'),
+        JSON.stringify({
+          name: 'p',
+          version: '1.0.0',
+          exports: { '.': './index.js', './a': { node: './a.js', default: null } },
+        })
+      )
+      .setFile(path.join(WS, 'node_modules/p/a.js'), '');
+
+    const result = publish(['p', 'p/a'], { p: entry('p') }, { p: policy() }, { io, platform });
+
+    expect(Object.keys(result.shared).sort()).toEqual(names);
+    expect(result.unpublished['p/a']?.reason).toBe(reason);
   });
 
   it('publishes an included entry nothing reaches', () => {

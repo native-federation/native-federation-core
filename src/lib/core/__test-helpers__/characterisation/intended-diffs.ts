@@ -250,6 +250,10 @@ export const INTENDED_DIFFS = {
   D72: {
     was: "a bundle was named by its folded name only (`<platform>-<seg>`, `mapping-<seg>`), so names folding alike ('@foo/bar', 'foo-bar') built in one bundle and had to agree on chunks (normalize.ts sharedBundleOf, mapping-bundle-plan.ts planMappingBundles)",
   },
+  D73: {
+    was: 'a shared package or custom entry chose its own platform (exports conditions, bundle, output tag); the top-level one was a default (resolve-shared.ts normalizeShared, custom-dependencies.ts CUSTOM_FIELDS)',
+    rows: ['CU5'],
+  },
 } satisfies Record<string, IntendedDiff>;
 
 export type IntendedDiffId = keyof typeof INTENDED_DIFFS;

@@ -271,8 +271,8 @@ function explain(
   if (isBuiltin(specifier)) {
     const polyfill = specifier === root && !specifier.startsWith('node:');
     return (
-      'Node.js built-in in a browser bundle: skip the package that imports it, or build it with ' +
-      "platform: 'node'." +
+      'Node.js built-in in a browser bundle: skip the package that imports it, or set the ' +
+      "config's platform: 'node'." +
       (polyfill ? ' If it is the npm polyfill, share it.' : '')
     );
   }

@@ -70,7 +70,7 @@ function assertMappingsShape(sharedMappings: SharedMappingsConfig): void {
 
 // Field -> why a mapping does not take it.
 const REFUSED: Record<string, string> = {
-  platform: "a mapping is built for the config's platform",
+  platform: 'a mapping is built for the browser',
   entryPoint: 'its files are its entries',
   packageInfo: 'its files are its entries',
   packageJson: "its version comes from its library's package.json, or from version",
