@@ -942,8 +942,8 @@ describe('normalizeFederationOptionsCore', () => {
         expect(Object.keys(config.sharedMappings)).toEqual(['@app/shell']);
       });
 
-      // The shared output names hash the normalized packages (bundle-shared.ts hashedConfig),
-      // which hold no `secondaries`, so changing only what a package lists moves no name.
+      // The shared cache key, which names dev shared output, holds no `secondaries`, so changing
+      // only what a package lists moves no name.
       it("normalizes a change to only a mapping's secondaries to the same packages", async () => {
         const [before, after] = await Promise.all([
           normalizeMappings(ALIASES, io => allPaths(io).only(['@app/*']), {}, IMPORTED),

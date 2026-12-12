@@ -30,7 +30,7 @@ export function hashEntryContent(io: HashPort, text: string): string {
   return dense(io, text);
 }
 
-/** A shared bundle is cached under its version, entry point, config state and content signal. */
+/** A shared bundle is cached under its version, entry point, cache key and content signal. */
 export function hashBuildMetadata(io: HashPort, metadata: string): string {
   return dense(io, metadata);
 }

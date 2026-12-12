@@ -972,6 +972,59 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(adapter.calls.setup).toHaveLength(0);
   });
 
+  // A dev name is never content-hashed, so it must move exactly when the cache key does: one that
+  // read more would differ between a cold build and a hit on the same key (follow-ups/03).
+  describe('dev names follow the cache key', () => {
+    type Change = { foo?: Partial<FlatEntry>; config?: Partial<NormalizedFederationConfig> };
+
+    const devBuild = async (
+      mem: ReturnType<typeof createMemoryIo>,
+      change: Change = {},
+      sharedCacheKey: SharedCacheKey = { adapter: 'fake' }
+    ) => {
+      const flat = fooWith(change.foo);
+      const adapter = { ...createFakeBuildAdapter({ io: mem }), sharedCacheKey };
+      const result = await bundleSharedCore(
+        { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+        planOf(flat),
+        { ...makeConfig(), shared: clustered(flat), ...change.config },
+        makeFedOptions({ dev: true })
+      );
+      return { setups: adapter.calls.setup.length, name: files(result)[0]! };
+    };
+    // A fresh io each time: on a shared one the second build is a hit, so equal names prove nothing.
+    const cold = () => createMemoryIo().setFile(ROOT_PKG, '{}');
+
+    it.each<[string, Change]>([
+      [
+        'a mapping is added',
+        { config: { sharedMappings: mappingPackages({ '@org/a': '/ws/libs/a/index.ts' }) } },
+      ],
+      ['an exposed module is added', { config: { exposes: { './Cmp': { file: '/ws/cmp.ts' } } } }],
+      ['the remote is renamed', { config: { name: 'other' } }],
+      ['singleton is toggled', { foo: { singleton: false } }],
+    ])('gives a cold build the name a hit returns when %s', async (_, change) => {
+      const mem = cold();
+      const before = await devBuild(mem);
+      const hit = await devBuild(mem, change);
+      const fresh = await devBuild(cold(), change);
+
+      expect(before.name).toMatch(/^foo\.[\w-]{10}-dev\.js$/);
+      expect(hit).toEqual({ setups: 0, name: before.name });
+      expect(fresh).toEqual({ setups: 1, name: before.name });
+    });
+
+    // Without this row, a name hashed from a constant would pass the rows above.
+    it('renames when a change the cache key reads rebuilds the bundle', async () => {
+      const mem = cold();
+      const before = await devBuild(mem);
+      const after = await devBuild(mem, {}, { adapter: 'fake', options: { x: 1 } });
+
+      expect(after.setups).toBe(1);
+      expect(after.name).not.toBe(before.name);
+    });
+  });
+
   // A cached bundle holds its chunk imports already rewritten under the prefix.
   describe('chunk import prefix invalidation', () => {
     const prefixedBuild = async (mem: ReturnType<typeof createMemoryIo>, importPrefix: string) => {

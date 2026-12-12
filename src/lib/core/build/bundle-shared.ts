@@ -150,15 +150,13 @@ export async function bundleSharedCore(
 
   bundleCache.clear();
 
-  const configState = `BUNDLER_CHUNKS;${builderVersion};${JSON.stringify(hashedConfig(config, fedOptions.workspaceRoot))}`;
-
   const entryPoints: KeyedEntryPoint[] = Object.entries(packages).flatMap(([name, pkg]) =>
     packageEntryPoints(pkg, deps.repo, platform).map(pi => {
       const encName = pi.packageName.replace(/[^A-Za-z0-9]/g, '_');
       const outName = createOutName(
         deps.io,
         pi,
-        configState,
+        checksum,
         fedOptions,
         encName,
         contentSignals[name]!
@@ -261,50 +259,6 @@ export async function bundleSharedCore(
   };
 }
 
-// Paths go in workspace-relative, so one workspace at two roots gets one set of names. packageJson
-// stays out: each name already hashes the entry point it resolved to, and the checksum keys it;
-// so do the secondaries, whose outcome is the entry points.
-function hashedConfig(config: NormalizedFederationConfig, workspaceRoot: string): object {
-  const shared = Object.fromEntries(
-    Object.entries(config.shared).map(
-      ([name, { packageJson: _packageJson, secondaries: _secondaries, ...pkg }]) => [
-        name,
-        pkg.custom
-          ? {
-              ...pkg,
-              custom: { ...pkg.custom, file: toWorkspaceRelative(workspaceRoot, pkg.custom.file) },
-            }
-          : pkg,
-      ]
-    )
-  );
-  const sharedMappings = Object.fromEntries(
-    Object.entries(config.sharedMappings).map(([name, pkg]) => [
-      name,
-      {
-        ...pkg,
-        entryPoints: Object.fromEntries(
-          Object.entries(pkg.entryPoints).map(([specifier, file]) => [
-            specifier,
-            toWorkspaceRelative(workspaceRoot, file),
-          ])
-        ),
-      },
-    ])
-  );
-  // An exposed file may be given relative to the workspace root, so resolve before relativizing.
-  const exposes = Object.fromEntries(
-    Object.entries(config.exposes).map(([key, entry]) => [
-      key,
-      {
-        ...entry,
-        file: toWorkspaceRelative(workspaceRoot, path.resolve(workspaceRoot, entry.file)),
-      },
-    ])
-  );
-  return { ...config, shared, sharedMappings, exposes };
-}
-
 function reportSharedBundleFailure(e: unknown, packages: NormalizedSharedDependenciesConfig): void {
   logger.error('Error bundling shared npm package');
   if (e instanceof Error) {
@@ -401,7 +355,7 @@ function finalizeSharedOutputs(
 function createOutName(
   io: HashPort,
   pi: PackageInfo,
-  configState: string,
+  checksum: string,
   fedOptions: NormalizedFederationOptions,
   encName: string,
   contentSignal: string
@@ -411,7 +365,7 @@ function createOutName(
     '_' +
     toWorkspaceRelative(fedOptions.workspaceRoot, pi.entryPoint) +
     '_' +
-    configState +
+    checksum +
     (contentSignal ? '_' + contentSignal : '');
   const hash = hashBuildMetadata(io, hashBase);
 
