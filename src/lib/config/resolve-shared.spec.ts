@@ -18,7 +18,7 @@ import type {
 const WS = path.resolve('/ws');
 
 type Shared = FederationConfig['shared'] | ((h: ConfigHelpers) => FederationConfig['shared']);
-type Config = Omit<FederationConfig, 'shared'> & { shared?: Shared };
+type Config = Omit<Partial<FederationConfig>, 'shared'> & { shared?: Shared };
 
 // The config as normalize reads it: a builder bound to the io, then its get().
 const resolveShared = async (
@@ -28,6 +28,7 @@ const resolveShared = async (
   externals: readonly string[] = []
 ) => {
   const declared = withNativeFederation({
+    name: 'mfe1',
     ...config,
     shared: typeof shared === 'function' ? shared(helpersFor(io)) : shared,
   });
@@ -45,7 +46,9 @@ const resolveAt = async (io: MemoryIo, { shared, ...config }: Config) =>
 // A config with a 4.x-style map, put where v5 reads it; the root package.json declares each key's
 // package. Each is installed, with the `exports` subpaths `installed` lists, each a script; null
 // leaves it out.
-type Declaring = Omit<FederationConfig, 'shared'> & { shared?: Record<string, DependencyConfig> };
+type Declaring = Omit<Partial<FederationConfig>, 'shared'> & {
+  shared?: Record<string, DependencyConfig>;
+};
 const resolved = (
   { shared, ...config }: Declaring,
   installed: Record<string, string[] | null> = {}
@@ -109,7 +112,7 @@ describe('the shape of shared', () => {
   const resolveAsIs = (io: MemoryIo, shared: unknown) =>
     resolveSharedConfig(
       { io, repo: createPackageJsonRepository(io) },
-      { ...withNativeFederation({}), shared: shared as SharedDependenciesConfig },
+      { ...withNativeFederation({ name: 'mfe1' }), shared: shared as SharedDependenciesConfig },
       WS,
       []
     );

@@ -9,7 +9,7 @@ The build-tool and framework agnostic core of **Native Federation**: the mental 
 📖 **[Documentation](https://native-federation.com/docs/v4/core/)**
 
 > [!NOTE]
-> This is **v4**. Upgrading? See the [migration guide](https://native-federation.com/docs/v4/migration/). The v3 source lives in the [module-federation-plugin repository](https://github.com/angular-architects/module-federation-plugin/tree/21.x.x/libs/native-federation-core).
+> This is **v5**, in prerelease: install it with `@softarc/native-federation@next`. The documentation links still describe v4; the v5 docs and migration guide arrive with `5.0.0`. v4 lives on the [`main` branch](https://github.com/native-federation/native-federation-core/tree/main).
 
 ## Features
 
@@ -94,7 +94,7 @@ For the full walkthrough, see [Getting Started](https://native-federation.com/do
 
 - [Mental model](https://native-federation.com/docs/v4/mental-model/) — hosts, remotes and shared dependencies
 - [Configuration](https://native-federation.com/docs/v4/core/configuration/) — every option on `withNativeFederation`
-- [Sharing dependencies](https://native-federation.com/docs/v4/core/sharing/) — `fromPackageJson`, `share`, `shareAll`, secondary entry points
+- [Sharing dependencies](https://native-federation.com/docs/v4/core/sharing/) — `fromPackageJson`, secondary entry points
 - [Build process](https://native-federation.com/docs/v4/core/build-process/) — the builder lifecycle and watch mode
 - [Build artifacts](https://native-federation.com/docs/v4/core/artifacts/) — what ends up in `remoteEntry.json`
 - [API reference](https://native-federation.com/docs/v4/core/api-reference/)

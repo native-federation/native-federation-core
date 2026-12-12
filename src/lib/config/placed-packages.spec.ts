@@ -35,6 +35,7 @@ const resolve = async (
   io = workspace()
 ) => {
   const declared = withNativeFederation({
+    name: 'mfe1',
     shared: typeof shared === 'function' ? shared(helpersFor(io)) : shared,
   });
   return flattened(

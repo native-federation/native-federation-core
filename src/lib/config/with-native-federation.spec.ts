@@ -7,13 +7,17 @@ import { logger } from '../utils/logger.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 import { MIGRATION_GUIDE } from './migration-guide.js';
 
+// A plain-JS config can omit `name`: withNativeFederation fills '' and normalize rejects it.
+const declare = (config: Partial<FederationConfig>) =>
+  withNativeFederation(config as FederationConfig);
+
 describe('withNativeFederation', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
   it('applies defaults for an empty config', () => {
-    const result = withNativeFederation({});
+    const result = declare({});
 
     expect(result).toMatchObject({
       $version: 'v5-next.3',
@@ -28,24 +32,24 @@ describe('withNativeFederation', () => {
   });
 
   it('passes a node platform on', () => {
-    expect(withNativeFederation({ platform: 'node' }).platform).toBe('node');
+    expect(declare({ platform: 'node' }).platform).toBe('node');
   });
 
   // The prefixes' only way in; normalize checks them.
   it('fills in the chunk prefixes, and passes configured ones on', () => {
-    expect(withNativeFederation({}).chunkNames).toEqual({
+    expect(declare({}).chunkNames).toEqual({
       importPrefix: '@nf-internal',
       filePrefix: 'chunk-',
     });
-    expect(withNativeFederation({ chunkNames: {} }).chunkNames).toEqual({
+    expect(declare({ chunkNames: {} }).chunkNames).toEqual({
       importPrefix: '@nf-internal',
       filePrefix: 'chunk-',
     });
-    expect(withNativeFederation({ chunkNames: { importPrefix: '@acme' } }).chunkNames).toEqual({
+    expect(declare({ chunkNames: { importPrefix: '@acme' } }).chunkNames).toEqual({
       importPrefix: '@acme',
       filePrefix: 'chunk-',
     });
-    expect(withNativeFederation({ chunkNames: { filePrefix: '' } }).chunkNames).toEqual({
+    expect(declare({ chunkNames: { filePrefix: '' } }).chunkNames).toEqual({
       importPrefix: '@nf-internal',
       filePrefix: '',
     });
@@ -53,8 +57,8 @@ describe('withNativeFederation', () => {
 
   // Normalize applies the default when the build starts.
   it('leaves shared and sharedMappings out when the config has none', () => {
-    expect(withNativeFederation({})).not.toHaveProperty('shared');
-    expect(withNativeFederation({})).not.toHaveProperty('sharedMappings');
+    expect(declare({})).not.toHaveProperty('shared');
+    expect(declare({})).not.toHaveProperty('sharedMappings');
   });
 
   it('reads nothing while the config evaluates', () => {
@@ -62,7 +66,7 @@ describe('withNativeFederation', () => {
       .filter(([, value]) => typeof value === 'function')
       .map(([name]) => vi.spyOn(nodeIo, name as keyof typeof nodeIo));
 
-    withNativeFederation({
+    declare({
       shared: fromPackageJson('package.json'),
       sharedMappings: fromTsConfig('tsconfig.json').package('@org/ui'),
     });
@@ -75,7 +79,7 @@ describe('withNativeFederation', () => {
     const shared = fromPackageJson('package.json', { singleton: true }).only(['react']);
     const sharedMappings = fromTsConfig('tsconfig.json').only(['@org/ui']);
 
-    const declared = withNativeFederation({ shared, sharedMappings });
+    const declared = declare({ shared, sharedMappings });
 
     expect(declared.shared).toBe(shared);
     expect(declared.sharedMappings).toBe(sharedMappings);
@@ -85,7 +89,7 @@ describe('withNativeFederation', () => {
     const pending = (fromTsConfig('tsconfig.json').get as () => Promise<unknown>)();
 
     expect(() =>
-      withNativeFederation({
+      declare({
         sharedMappings: pending as unknown as FederationConfig['sharedMappings'],
       })
     ).toThrow(
@@ -104,7 +108,7 @@ describe('withNativeFederation', () => {
     const shared = (builder.get as () => Promise<unknown>)();
 
     expect(() =>
-      withNativeFederation({ ...extra, shared: shared as unknown as FederationConfig['shared'] })
+      declare({ ...extra, shared: shared as unknown as FederationConfig['shared'] })
     ).toThrow(
       "'shared' is a Promise, such as what fromPackageJson(...).get() returns. Leave .get() out; " +
         'core calls it with the workspace root.'
@@ -114,17 +118,17 @@ describe('withNativeFederation', () => {
   it('passes plain shared data on as written', () => {
     const shared = { packages: { get: { singleton: true } } };
 
-    expect(withNativeFederation({ shared }).shared).toEqual(shared);
+    expect(declare({ shared }).shared).toEqual(shared);
   });
 
   it('passes plain sharedMappings data on as written', () => {
     const sharedMappings = { packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui' } } } };
 
-    expect(withNativeFederation({ sharedMappings }).sharedMappings).toBe(sharedMappings);
+    expect(declare({ sharedMappings }).sharedMappings).toBe(sharedMappings);
   });
 
   it('normalizes string exposes into { file } entries and passes objects through', () => {
-    const result = withNativeFederation({
+    const result = declare({
       exposes: {
         './Cmp': './src/cmp.ts',
         './Other': { file: './src/other.ts', element: 'x-other' },
@@ -138,14 +142,14 @@ describe('withNativeFederation', () => {
   });
 
   it('includes shareScope only when configured', () => {
-    expect(withNativeFederation({}).shareScope).toBeUndefined();
-    expect(withNativeFederation({ shareScope: 'custom' }).shareScope).toBe('custom');
+    expect(declare({}).shareScope).toBeUndefined();
+    expect(declare({ shareScope: 'custom' }).shareScope).toBe('custom');
   });
 
   // D19: every mapping package has a version, so the flag that could turn it off is gone.
   it.each([true, false])('throws for features.mappingVersion: %s', mappingVersion => {
     expect(() =>
-      withNativeFederation({
+      declare({
         features: { mappingVersion } as FederationConfig['features'],
       })
     ).toThrow(
@@ -158,7 +162,7 @@ describe('withNativeFederation', () => {
   // The walk always decides what is published, so the switch that skipped it is gone.
   it.each([true, false])('throws for features.ignoreUnusedDeps: %s', ignoreUnusedDeps => {
     expect(() =>
-      withNativeFederation({
+      declare({
         features: { ignoreUnusedDeps } as FederationConfig['features'],
       })
     ).toThrow(
@@ -168,7 +172,7 @@ describe('withNativeFederation', () => {
   });
 
   it('respects explicit feature flags', () => {
-    const result = withNativeFederation({
+    const result = declare({
       features: { integrityHashes: true },
     });
 
@@ -182,7 +186,7 @@ describe('withNativeFederation', () => {
     [undefined, true],
     [false, false],
   ])('reads strictImports %s as %s', (strictImports, expected) => {
-    const result = withNativeFederation({ features: { strictImports } });
+    const result = declare({ features: { strictImports } });
 
     expect(result.features.strictImports).toBe(expected);
   });
@@ -197,10 +201,10 @@ describe('withNativeFederation', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
 
-    const result = withNativeFederation({
+    const result = declare({
       shared: { 'chart-lib': { build: 'package', preload: true } },
       features,
-    } as FederationConfig);
+    } as Partial<FederationConfig>);
 
     expect(result.features).not.toHaveProperty('denseChunking');
     expect(result.features).not.toHaveProperty('denseExternals');
@@ -214,9 +218,9 @@ describe('withNativeFederation', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
 
-    const result = withNativeFederation({
+    const result = declare({
       features: { synthesizeCjsExports: value },
-    } as FederationConfig);
+    } as Partial<FederationConfig>);
 
     expect(result.features).not.toHaveProperty('synthesizeCjsExports');
     expect(warn).not.toHaveBeenCalled();
@@ -224,7 +228,7 @@ describe('withNativeFederation', () => {
   });
 
   it('passes the configured name and externals through', () => {
-    const result = withNativeFederation({ name: 'mfe1', externals: ['rxjs'] });
+    const result = declare({ name: 'mfe1', externals: ['rxjs'] });
 
     expect(result.name).toBe('mfe1');
     expect(result.externals).toEqual(['rxjs']);
@@ -232,7 +236,7 @@ describe('withNativeFederation', () => {
 
   // D46: each builder's .skip() replaces it; an empty list throws too, so the field can go.
   it.each([[['rxjs']], [[]]])('throws for a top-level skip %o, naming the guide', skip => {
-    const run = () => withNativeFederation({ skip } as FederationConfig);
+    const run = () => declare({ skip } as Partial<FederationConfig>);
 
     expect(run).toThrow("Top-level skip was removed in v5. Use each builder's .skip([...]).");
     expect(run).toThrow(`${MIGRATION_GUIDE}#skip-list`);
@@ -240,7 +244,7 @@ describe('withNativeFederation', () => {
 
   // D75: chunks is set per package; the exposed modules always split.
   it.each([true, false])('throws for a top-level chunks: %s, naming the guide', chunks => {
-    const run = () => withNativeFederation({ chunks } as FederationConfig);
+    const run = () => declare({ chunks } as Partial<FederationConfig>);
 
     expect(run).toThrow(
       "Top-level chunks was removed in v5. Use chunks per package, fromPackageJson('package.json', " +
@@ -250,6 +254,6 @@ describe('withNativeFederation', () => {
   });
 
   it('writes no top-level chunks', () => {
-    expect(withNativeFederation({})).not.toHaveProperty('chunks');
+    expect(declare({})).not.toHaveProperty('chunks');
   });
 });
