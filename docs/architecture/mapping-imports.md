@@ -63,12 +63,22 @@ Recorded so they are not proposed again:
 - Adapters building the resolver themselves (`createMappingImportResolver` in `./internal`, from
   the `mappedPaths` setup received) and calling its `reset()` where a build starts: every adapter
   carried the wiring, and a missed reset answered from stale barrels without a word.
+- Passing the last program as `oldProgram`: with every file unchanged, TypeScript keeps the old
+  module resolutions unless the host reports them invalid, which needs a file watcher, and core
+  reads through an `IoPort` with none. A file added beside a directory index would go unseen.
 
 ## Limits
 
 - An adapter that does not use the resolver keeps the duplication, and nothing checks for it.
 - Cost: one analysis session over the mappings per build run (with `./typescript`, a TypeScript
   program), and a walk over the navigator's imports from the entry points when a decline asks.
+  `./typescript` keeps the files of its last program, for every session it opens: a file whose
+  text is unchanged is not parsed or bound again, except one declaring an ambient module.
+- That reuse assumes every session of one provider resolves through core's `resolve` over the same
+  mappings. A session alive across an edit answers from its own program until the next `reset()`.
+  On TypeScript 5.0-5.2 a file shared with a later program carries that program's resolutions, so
+  the earlier session may instead answer with fewer names, decline, or follow an import as the disk
+  now resolves it to a file it holds.
 - A "does not re-export" warning prints once per run, whichever bundle met the import first.
 - A resolver taken once from `fb.createMappingImportResolver()` and kept answers from stale
   barrels.
@@ -80,7 +90,7 @@ Recorded so they are not proposed again:
 Enforced by: `src/lib/config/mapping-imports.spec.ts`, `src/lib/typescript/analysis.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`
-Issues: core#122, core#133, core#134, core#227
+Issues: core#122, core#133, core#134, core#227, core#299
 History: core#124 resolver plus pre-compiled mappings (closed, split) → core#133 resolver that
 checks each binding → core#227 resolves symlinked directories → 5.0 core passes the resolver and
 owns its lifetime → 5.0 one specifier per file, no tie-break
