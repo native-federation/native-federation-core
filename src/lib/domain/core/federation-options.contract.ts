@@ -25,10 +25,7 @@ export interface NFAdapterOptions {
   cacheRoot?: string;
   /** Pass it only while build notifications are on; core publishes it on dev builds. */
   buildNotificationsEndpoint?: string;
-  /**
-   * Called at most once per normalize, only when needed: when the tsconfig paths are read or
-   * unused shared dependencies are pruned.
-   */
+  /** Called at most once per normalize, only when something is shared or mapped: the walk. */
   navigator?: (ctx: ProviderContext) => Promise<ModuleNavigator>;
   /** Called at most once per normalize, only when a shared mapping is published. */
   analysis?: (ctx: ProviderContext) => Promise<ModuleAnalysis>;
