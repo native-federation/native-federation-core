@@ -35,13 +35,14 @@
   and everything that feeds a hash uses their workspace-relative posix form: the key and the
   entry path in a dev name. So one workspace at two roots shares a key and gets the same file
   names.
-  Every feature flag joins it but a check-only one (`strictImports`), which only decides whether
-  a finished build throws. Chunk names that differ from the defaults (a custom import prefix) join
-  it by name, next to that identity; the defaults add nothing, so existing keys stay valid.
-- A dev entry's file name hashes its version, its entry, its content signal and the bundle's cache
-  key, so a hit and a fresh build agree, and a change the key does not read never renames it. A
-  rebuild under an unchanged key, such as a stale `bareImports` or an mtime miss, keeps the name
-  with new bytes. Dev servers revalidate dev files.
+  Every feature flag joins the key but a check-only one (`strictImports`), which only decides
+  whether a finished build throws. Chunk names that differ from the defaults (a custom import
+  prefix) join it by name, next to that identity; the defaults add nothing, so existing keys stay
+  valid.
+- In a dev build, a shared entry file's name hashes its version, its entry point, its content
+  signal and the bundle's cache key, so a hit and a fresh build agree, and a change the key does
+  not read never renames it. A rebuild under an unchanged key, such as a stale `bareImports` or an
+  mtime miss, keeps the name with new bytes. Dev servers revalidate dev files.
 - A hit is also checked against the current plan, so a package the bundle now keeps bare (its
   `bareImports`) is not left inlined in a cached bundle. When in doubt, the cache misses.
 - Packages outside every `node_modules` (npm-linked, or placed with `packageJson`) are also keyed
@@ -115,6 +116,6 @@ package instead of records (cache layout 5); the key is one tuple per package in
 segment per entry point, and the six publish-only fields leave it → 5.0 a dev entry is
 `<bundle>.dev` instead of `<bundle>-dev`, which a pool named `dev` could also spell → 5.0 a
 bundle name ends in a hash of the exact name, so each package's entry is its own (cache layout 6)
-→ 5.0 dev names hash the cache key instead of the whole config (follow-ups/03)
+→ 5.0 dev names hash the cache key instead of the whole config
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

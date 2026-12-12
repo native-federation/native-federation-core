@@ -973,7 +973,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   });
 
   // A dev name is never content-hashed, so it must move exactly when the cache key does: one that
-  // read more would differ between a cold build and a hit on the same key (follow-ups/03).
+  // read more would differ between a cold build and a hit on the same key.
   describe('dev names follow the cache key', () => {
     type Change = { foo?: Partial<FlatEntry>; config?: Partial<NormalizedFederationConfig> };
 
@@ -993,7 +993,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       return { setups: adapter.calls.setup.length, name: files(result)[0]! };
     };
     // A fresh io each time: on a shared one the second build is a hit, so equal names prove nothing.
-    const cold = () => createMemoryIo().setFile(ROOT_PKG, '{}');
+    const freshIo = () => createMemoryIo().setFile(ROOT_PKG, '{}');
 
     it.each<[string, Change]>([
       [
@@ -1004,10 +1004,10 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       ['the remote is renamed', { config: { name: 'other' } }],
       ['singleton is toggled', { foo: { singleton: false } }],
     ])('gives a cold build the name a hit returns when %s', async (_, change) => {
-      const mem = cold();
+      const mem = freshIo();
       const before = await devBuild(mem);
       const hit = await devBuild(mem, change);
-      const fresh = await devBuild(cold(), change);
+      const fresh = await devBuild(freshIo(), change);
 
       expect(before.name).toMatch(/^foo\.[\w-]{10}-dev\.js$/);
       expect(hit).toEqual({ setups: 0, name: before.name });
@@ -1016,7 +1016,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
     // Without this row, a name hashed from a constant would pass the rows above.
     it('renames when a change the cache key reads rebuilds the bundle', async () => {
-      const mem = cold();
+      const mem = freshIo();
       const before = await devBuild(mem);
       const after = await devBuild(mem, {}, { adapter: 'fake', options: { x: 1 } });
 

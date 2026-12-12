@@ -942,8 +942,8 @@ describe('normalizeFederationOptionsCore', () => {
         expect(Object.keys(config.sharedMappings)).toEqual(['@app/shell']);
       });
 
-      // The shared cache key, which names dev shared output, holds no `secondaries`, so changing
-      // only what a package lists moves no name.
+      // A normalized mapping package holds no `secondaries` (its outcome is its entries), so
+      // changing only what a package lists leaves the packages as they were.
       it("normalizes a change to only a mapping's secondaries to the same packages", async () => {
         const [before, after] = await Promise.all([
           normalizeMappings(ALIASES, io => allPaths(io).only(['@app/*']), {}, IMPORTED),
