@@ -5,6 +5,7 @@ import type { NFAdapterOptions } from '../../domain/core/federation-options.cont
 import type { ModuleAnalysis, ModuleNavigator } from '../../domain/core/providers.contract.js';
 import { createTypescriptNavigator } from '../navigator.js';
 import { createTypescriptAnalysis } from '../analysis.js';
+import { type ParseFile, parseFresh } from '../host.js';
 
 export function typescriptFactories(
   io: FileReaderPort
@@ -23,5 +24,23 @@ export function typescriptInstances(
   return {
     navigator: createTypescriptNavigator(io, { workspaceRoot, aliasSource: null, tsConfig: null }),
     analysis: createTypescriptAnalysis(io),
+  };
+}
+
+// A parse for createTypescriptAnalysis that counts, per file, the parses the provider could not
+// serve from its last program.
+export function countingParse(): {
+  parse: ParseFile;
+  parsed: (file: string) => number;
+  total: () => number;
+} {
+  const counts = new Map<string, number>();
+  return {
+    parse: (file, text) => {
+      counts.set(file, (counts.get(file) ?? 0) + 1);
+      return parseFresh(file, text);
+    },
+    parsed: file => counts.get(file) ?? 0,
+    total: () => [...counts.values()].reduce((a, b) => a + b, 0),
   };
 }

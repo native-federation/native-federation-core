@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import { createTypescriptAnalysis } from './analysis.js';
 import { createTypescriptNavigator } from './navigator.js';
+import { countingParse } from './__test-helpers__/typescript-providers.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import type { AliasMap } from '../domain/core/providers.contract.js';
 
@@ -201,5 +202,207 @@ describe('a partial surface: the names a file exports', () => {
 
   it('returns nothing for a file that cannot be read', () => {
     expect(exportNames(createMemoryIo(), f('missing.ts'))).toEqual([]);
+  });
+});
+
+// One provider instance serves every session the resolver opens, across reset() and across the
+// further resolvers fb.createMappingImportResolver() makes; a session builds its program on the
+// files the instance's last program parsed and bound, wherever their text is unchanged.
+describe('parsed files shared across sessions', () => {
+  // The two-live-session rows: the first session asks about index.ts only, so its checker has not
+  // resolved mid.ts's imports when the second program is built; mid.ts reaches x/index.ts through
+  // a relative import and b/index.ts through an alias.
+  const lib = () =>
+    createMemoryIo()
+      .setFile(f('index.ts'), `export * from './a';`)
+      .setFile(f('a.ts'), `export class A {}`)
+      .setFile(f('mid.ts'), `export * from './x'; export { B } from '@lib/b';`)
+      .setFile(f('x/index.ts'), `export const x = 1;`)
+      .setFile(f('b/index.ts'), `export class B {}`);
+  const LIB_ALIASES = { '@lib/b': [f('b/index.ts')] };
+  const LIB_ROOTS = ['index.ts', 'mid.ts'];
+
+  // One provider instance whose parses are counted per file, its sessions bound to `aliases`.
+  function countingAnalysis(io: MemoryIo, aliases: AliasMap = {}) {
+    const { parse, parsed, total } = countingParse();
+    const navigator = createTypescriptNavigator(io, {
+      workspaceRoot: ROOT,
+      aliasSource: null,
+      tsConfig: null,
+    });
+    const analysis = createTypescriptAnalysis(io, parse);
+    return {
+      open: (roots: string[]) =>
+        analysis.session(roots.map(f), (specifier, fromFile) =>
+          navigator.resolve(specifier, fromFile, { aliases })
+        ),
+      parsed: (file: string) => parsed(f(file)),
+      total,
+    };
+  }
+
+  const complete = { complete: true };
+  const partial = { complete: false };
+
+  it('parses an unchanged file once, and an edited one again', () => {
+    const io = createMemoryIo()
+      .setFile(f('index.ts'), `export * from './badge';`)
+      .setFile(f('badge.ts'), `export class Badge {}`);
+    const { open, parsed } = countingAnalysis(io);
+    expect(names(open(['index.ts']).exports(f('index.ts'), complete))).toEqual(['Badge']);
+
+    io.setFile(f('badge.ts'), `export class Badge {} export class Extra {}`);
+    expect(names(open(['index.ts']).exports(f('index.ts'), complete))).toEqual(['Badge', 'Extra']);
+    expect(parsed('index.ts')).toBe(1);
+    expect(parsed('badge.ts')).toBe(2);
+  });
+
+  // A resolver opens a session per build, and a build whose lookups never need a surface asks it
+  // nothing: such a session builds no program and must leave the parsed files as they are.
+  it('keeps the parsed files through sessions that ask nothing', () => {
+    const io = createMemoryIo()
+      .setFile(f('index.ts'), `export * from './badge';`)
+      .setFile(f('badge.ts'), `export class Badge {}`);
+    const { open, parsed } = countingAnalysis(io);
+    open(['index.ts']).exports(f('index.ts'), complete);
+
+    open(['index.ts']);
+    open(['other.ts']);
+
+    expect(names(open(['index.ts']).exports(f('index.ts'), complete))).toEqual(['Badge']);
+    expect(parsed('index.ts')).toBe(1);
+    expect(parsed('badge.ts')).toBe(1);
+  });
+
+  // The reused barrel's re-exports must resolve into the freshly parsed files, through a star and
+  // through a named re-export: both edits flip the target from not carried to carried.
+  it('answers for an edited file reached from an unchanged barrel', () => {
+    const io = createMemoryIo()
+      .setFile(f('index.ts'), `export * from './a'; export { B } from './b';`)
+      // `export *` does not carry a default, so a.ts publishes a name the barrel lacks.
+      .setFile(f('a.ts'), `export class A {} export default class D {}`)
+      .setFile(f('b.ts'), `export class B {} export class C {}`);
+    const { open, parsed } = countingAnalysis(io);
+    // Every name of the target's complete surface bound to the same binding in the entry's.
+    const carried = (target: string) => {
+      const session = open(['index.ts']);
+      const entry = session.exports(f('index.ts'), partial)!;
+      const surface = session.exports(f(target), complete)!;
+      return [...surface].every(([name, id]) => entry.get(name) === id);
+    };
+    expect(carried('a.ts')).toBe(false);
+    expect(carried('b.ts')).toBe(false);
+
+    io.setFile(f('a.ts'), `export class A {}`).setFile(f('b.ts'), `export class B {}`);
+
+    expect(carried('a.ts')).toBe(true);
+    expect(carried('b.ts')).toBe(true);
+    expect(parsed('index.ts')).toBe(1);
+    expect(parsed('a.ts')).toBe(2);
+    expect(parsed('b.ts')).toBe(2);
+  });
+
+  it('answers for a file that failed to parse once it is fixed', () => {
+    const io = createMemoryIo().setFile(
+      f('a.ts'),
+      `export class Own {} @@@ !!! export class Hidden {}`
+    );
+    const { open } = countingAnalysis(io);
+    expect(open(['a.ts']).exports(f('a.ts'), complete)).toBeNull();
+
+    io.setFile(f('a.ts'), `export class Own {}`);
+    expect(names(open(['a.ts']).exports(f('a.ts'), complete))).toEqual(['Own']);
+  });
+
+  // Two stars carrying `X` from different files make it ambiguous; a stale copy of the deleted
+  // b.ts would keep the ambiguity alive.
+  it('drops a deleted file', () => {
+    const io = createMemoryIo()
+      .setFile(f('index.ts'), `export * from './a'; export * from './b';`)
+      .setFile(f('a.ts'), `export class X {}`)
+      .setFile(f('b.ts'), `export class X {}`);
+    const { open } = countingAnalysis(io);
+    expect(names(open(['index.ts']).exports(f('index.ts'), partial))).toEqual([]);
+
+    // Partial, since the star at the deleted file no longer resolves.
+    io.remove(f('b.ts'));
+    expect(names(open(['index.ts']).exports(f('index.ts'), partial))).toEqual(['X']);
+  });
+
+  // Not a reuse case: the reused barrel's import must resolve anew, which caching module
+  // resolution, or passing the last program as an old program, would break.
+  it('picks up a file that now shadows the directory index an import resolved to', () => {
+    const io = createMemoryIo()
+      .setFile(f('index.ts'), `export * from './x';`)
+      .setFile(f('x/index.ts'), `export class A {}`);
+    const { open, parsed } = countingAnalysis(io);
+    expect(names(open(['index.ts']).exports(f('index.ts'), complete))).toEqual(['A']);
+
+    io.setFile(f('x.ts'), `export class B {}`);
+    expect(names(open(['index.ts']).exports(f('index.ts'), complete))).toEqual(['B']);
+    expect(parsed('index.ts')).toBe(1);
+  });
+
+  // TS 5.0-5.2 keep module resolutions on the SourceFile, and a reused file declaring an ambient
+  // module gets its stale ones back: here x/index.ts instead of the x.ts that now shadows it. Only
+  // fails on the TypeScript floor (CI's second run) if such files are reused; 5.3+ is unaffected.
+  it('re-resolves an ambient module whose target is now shadowed', () => {
+    const io = createMemoryIo()
+      .setFile(f('index.ts'), `/// <reference path="./amb.d.ts" />\nexport * from 'amb';`)
+      .setFile(f('amb.d.ts'), `declare module 'amb' { export * from '@x/lib'; }`)
+      .setFile(f('x/index.ts'), `export const a = 1;`);
+    const { open, parsed } = countingAnalysis(io, { '@x/lib': [f('x')] });
+    const roots = ['index.ts', 'amb.d.ts'];
+    expect(names(open(roots).exports(f('index.ts'), partial))).toEqual(['a']);
+
+    io.setFile(f('x.ts'), `export const b = 2;`);
+    expect(names(open(roots).exports(f('index.ts'), partial))).toEqual(['b']);
+    expect(parsed('amb.d.ts')).toBe(2);
+    expect(parsed('index.ts')).toBe(1);
+  });
+
+  // Two resolvers over one provider can hold live sessions at once, sharing SourceFiles; harmless
+  // while both resolve the same way, which core guarantees. mid.ts is first asked after the second
+  // program is built, so the first session reads what that program left on it. Edits: next row.
+  it('lets two live sessions share files without disturbing each other', () => {
+    const io = lib();
+    const { open, total } = countingAnalysis(io, LIB_ALIASES);
+
+    const first = open(LIB_ROOTS);
+    expect(names(first.exports(f('index.ts'), complete))).toEqual(['A']);
+    const parsedFirst = total();
+
+    const second = open(LIB_ROOTS);
+    for (const file of ['index.ts', 'mid.ts', 'x/index.ts', 'b/index.ts']) {
+      second.exports(f(file), complete);
+      second.exports(f(file), partial);
+    }
+    expect(total()).toBe(parsedFirst);
+
+    const mid = first.exports(f('mid.ts'), partial)!;
+    expect(names(mid)).toEqual(['B', 'x']);
+    expect(mid.get('x')).toBe(first.exports(f('x/index.ts'), complete)!.get('x'));
+    expect(mid.get('B')).toBe(first.exports(f('b/index.ts'), complete)!.get('B'));
+  });
+
+  // The accepted cost of sharing: an edit lands between the two programs, and the second program
+  // writes its resolution of mid.ts's `./x` (now x.ts) onto the shared mid.ts. On TS 5.0-5.2 the
+  // first session's checker reads it, finds a file outside its own program and treats the import
+  // as unresolved, answering with fewer names (here B without x). TS 5.3+ keeps resolutions on the
+  // program, so the first session answers from its own snapshot. Either way it never answers with
+  // names its own program lacks (y), and the next reset() opens a session on the current disk.
+  // Observed: ['B'] on 5.0.4 and 5.2.2, ['B', 'x'] on 5.3.3 and 6.0.3.
+  it('answers with no more than its own program has once an edit lands between two live sessions', () => {
+    const io = lib();
+    const { open } = countingAnalysis(io, LIB_ALIASES);
+
+    const first = open(LIB_ROOTS);
+    expect(names(first.exports(f('index.ts'), complete))).toEqual(['A']);
+
+    io.setFile(f('x.ts'), `export const y = 2;`);
+    open(LIB_ROOTS).exports(f('index.ts'), complete);
+
+    const late = first.exports(f('mid.ts'), partial);
+    expect([['B'], ['B', 'x']]).toContainEqual(names(late));
   });
 });

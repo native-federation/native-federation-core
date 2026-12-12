@@ -6,7 +6,7 @@ import type {
   ModuleAnalysis,
   Resolve,
 } from '../domain/core/providers.contract.js';
-import { BASE_OPTIONS, compilerHost } from './host.js';
+import { BASE_OPTIONS, compilerHost, type ParseFile, parseFresh } from './host.js';
 
 /** Value exports only, keyed by the name an importer spells, resolved past re-export chains. */
 type Surface = Map<string, BindingId>;
@@ -183,16 +183,35 @@ const EXTENSIONS = [
 const extensionOf = (file: string): ts.Extension =>
   EXTENSIONS.find(ext => file.endsWith(ext)) ?? ts.Extension.Ts;
 
+// TS 5.0-5.2 keep a file's module resolutions on it and reuse them for a file declaring an
+// ambient module. A program fills the internal `ambientModuleNames` in.
+const isReusable = (source: ts.SourceFile): boolean =>
+  (source as { ambientModuleNames?: readonly string[] }).ambientModuleNames?.length === 0;
+
+// The files of the provider's last program, shared by every session; see
+// docs/architecture/mapping-imports.md.
+interface ParsedFiles {
+  last: ReadonlyMap<string, ts.SourceFile>;
+}
+
 // The program resolves only through `resolve`, so navigation and analysis cannot disagree: a
 // package it is not given stays unresolved, and an `export *` from it declines. One program per
 // session, built on the first question.
 function createTypescriptSession(
   io: FileReaderPort,
   roots: readonly string[],
-  resolve: Resolve
+  resolve: Resolve,
+  parsed: ParsedFiles,
+  parse: ParseFile
 ): AnalysisSession {
+  // Options are fixed and every file resolves through `resolve`, so path plus text identifies a
+  // parsed file, and TypeScript does not bind a bound one again.
+  const reuse: ParseFile = (file, text) => {
+    const old = parsed.last.get(file);
+    return old?.text === text ? old : parse(file, text);
+  };
   const host: ts.CompilerHost = {
-    ...compilerHost(io),
+    ...compilerHost(io, reuse),
     resolveModuleNameLiterals: (literals, containingFile) =>
       literals.map(literal => {
         const file = resolve(literal.text, containingFile);
@@ -208,8 +227,17 @@ function createTypescriptSession(
   // One issuer per program: an id and its ~n suffix mean nothing outside the program it came from.
   const idOf = bindingIds();
 
-  const currentProgram = (): ts.Program =>
-    (program ??= ts.createProgram(roots, BASE_OPTIONS, host));
+  const buildProgram = (): ts.Program => {
+    const built = ts.createProgram(roots, BASE_OPTIONS, host);
+    parsed.last = new Map(
+      built
+        .getSourceFiles()
+        .filter(isReusable)
+        .map(source => [source.fileName, source])
+    );
+    return built;
+  };
+  const currentProgram = (): ts.Program => (program ??= buildProgram());
 
   return {
     exports(file, { complete }) {
@@ -224,6 +252,12 @@ function createTypescriptSession(
   };
 }
 
-export function createTypescriptAnalysis(io: FileReaderPort): ModuleAnalysis {
-  return { session: (roots, resolve) => createTypescriptSession(io, roots, resolve) };
+export function createTypescriptAnalysis(
+  io: FileReaderPort,
+  parse: ParseFile = parseFresh
+): ModuleAnalysis {
+  const parsed: ParsedFiles = { last: new Map() };
+  return {
+    session: (roots, resolve) => createTypescriptSession(io, roots, resolve, parsed, parse),
+  };
 }
