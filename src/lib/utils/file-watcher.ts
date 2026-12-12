@@ -221,7 +221,7 @@ interface DirWatch {
   poll: boolean;
 }
 
-// Subscribes the watcher to the inputs the last build reported: `fb.inputs`.
+/** Subscribes the watcher to the inputs the last build reported: `fb.inputs`. */
 export function syncNfFileWatcher(
   watcher: NfFileWatcher,
   inputs: Iterable<string>,
