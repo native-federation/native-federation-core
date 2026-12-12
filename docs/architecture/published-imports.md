@@ -35,6 +35,10 @@
   not be scanned has no specifier and is reported on every rebuild.
 - The check reads the files in the output directory, so cached bundles are covered too, and it
   never passes a file it could not read.
+- A rebuild reads again only the scripts whose mtime, ctime or size changed; what each file
+  imports is remembered on the federation cache, what resolves is decided on every build. A
+  stamp under two seconds old is not kept, since a second write within the same clock tick
+  would leave it unchanged.
 
 ## Why
 
@@ -84,10 +88,14 @@
 
 - Only ES module imports with a literal specifier are read; CommonJS `require` and computed URLs
   are not checked.
+- The saving is for scripts a rebuild leaves untouched, mostly the shared bundles. An adapter
+  that rewrites a file on every build gets a new stamp each time, even for the same bytes.
+- On a filesystem without a real ctime (FAT), a copy that keeps the mtime and the size is not
+  read again. A symlinked script is read on every build, since its stamp would be the link's.
 
 Enforced by: `src/lib/core/output/validate-bare-imports.spec.ts`,
 `src/lib/config/validate-mappings.spec.ts`, `src/lib/core/federation-builder-init.spec.ts`
-Issues: core#30, core#168, core#172, core#186, vitejs/vite#21036
+Issues: core#30, core#168, core#172, core#186, core#300, vitejs/vite#21036
 History: core#168 checked, warns; `features.strictImports` fails → 5.0 unlisted chunks and
 unscannable files fail every full build → 5.0 a dangling relative import fails every full build →
 5.0 `strictImports` on by default and for full builds only; every rebuild warns. An unpublished

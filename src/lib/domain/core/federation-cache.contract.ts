@@ -41,6 +41,12 @@ export type FederationCache = {
   analysis?: ModuleAnalysis;
   // Set by normalize, read by the bare-import check; outside every hash.
   unpublished?: Record<string, Unpublished>;
+  // Core-owned: what each published script imports, by absolute path, with the stamp it was read
+  // at. Replaced on every build.
+  importScans?: Record<
+    string,
+    { mtimeMs: number; ctimeMs?: number; size: number; bare: string[]; relative: string[] }
+  >;
   // `<cacheRoot>/<name>`: core owns this folder and may empty it.
   cachePath: string;
 };

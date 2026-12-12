@@ -13,7 +13,14 @@ describe('writeImportMapCore', () => {
   it('writes the imports it is given', () => {
     const io = createMemoryIo();
     writeImportMapCore(io, { react: 'react.js' }, opts(), undefined);
-    expect(readMap(io)).toEqual({ imports: { react: 'react.js' } });
+    expect(readMap(io)).toEqual({ imports: { react: './react.js' } });
+  });
+
+  // core#310: a host can load another remote's importmap.json and keep its urls on that remote.
+  it('leaves an url that already starts with ./ as it is', () => {
+    const io = createMemoryIo();
+    writeImportMapCore(io, { react: './react.js' }, opts(), undefined);
+    expect(readMap(io).imports).toEqual({ react: './react.js' });
   });
 
   it('includes integrity only for referenced urls', () => {
@@ -22,7 +29,7 @@ describe('writeImportMapCore', () => {
       'react.js': 'sha384-abc',
       'unused.js': 'sha384-xyz',
     });
-    expect(readMap(io).integrity).toEqual({ 'react.js': 'sha384-abc' });
+    expect(readMap(io).integrity).toEqual({ './react.js': 'sha384-abc' });
   });
 
   it('omits the integrity field when nothing matches', () => {

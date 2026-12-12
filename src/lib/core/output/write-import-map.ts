@@ -10,12 +10,19 @@ export function writeImportMapCore(
   fedOption: NFAdapterOptions,
   fileIntegrity: IntegrityMap | undefined
 ) {
-  const importMap: { imports: Record<string, string>; integrity?: IntegrityMap } = { imports };
+  // './' makes each url resolve against the import map's own location, so another host or remote
+  // can load this importmap.json from wherever it is served.
+  const relative = Object.fromEntries(
+    Object.entries(imports).map(([key, file]) => [key, file.startsWith('./') ? file : `./${file}`])
+  );
+  const importMap: { imports: Record<string, string>; integrity?: IntegrityMap } = {
+    imports: relative,
+  };
 
   if (fileIntegrity) {
     const integrity: IntegrityMap = {};
-    for (const url of Object.values(imports)) {
-      const sri = fileIntegrity[url];
+    for (const url of Object.values(relative)) {
+      const sri = fileIntegrity[url.slice(2)];
       if (sri) integrity[url] = sri;
     }
     if (Object.keys(integrity).length > 0) {

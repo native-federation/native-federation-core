@@ -4,6 +4,7 @@ import type { NfFileWatcher, NfFileWatcherOptions } from '../domain/utils/file-w
 import { nodeIo } from './io/node-io-adapter.js';
 import { logger } from './logger.js';
 import { isOutsideNodeModules, isUnderDir, toPosix } from './path-patterns.js';
+import { type FileStamp, sameStamp, stampOf } from './file-stamp.js';
 
 export function createNfWatcher(options: NfFileWatcherOptions = {}): NfFileWatcher {
   return createNfWatcherCore(nodeIo, options);
@@ -22,7 +23,7 @@ export function createNfWatcherCore(
   const replayGraceMs = options.replayGraceMs ?? 2000;
   const watchers = new Map<string, DirWatch>();
   const dirtyPaths = new Set<string>();
-  const lastSeen = new Map<string, FileIdentity>();
+  const lastSeen = new Map<string, FileStamp>();
   // Files are watched through their containing directory, never individually;
   // trackedFiles narrows the directory's events back down to them. See
   // docs/architecture/file-watcher.md.
@@ -72,23 +73,24 @@ export function createNfWatcherCore(
   };
 
   // io.stat is lstat-based, so a symlink reports its own mtime and length, not the
-  // target's. Follow it, as maxMtime does in resolve-shared-dirs.ts.
-  const identityOf = (path: string): FileIdentity | null => {
+  // target's. Follow it, as maxMtime does in resolve-shared-dirs.ts. The inode stays out of the
+  // stamp: where it is unstable, this dedupe is what absorbs the poll's noise.
+  const identityOf = (path: string): FileStamp | null => {
     let stat = io.stat(path);
     if (stat?.isSymbolicLink) stat = io.stat(io.realpath(path));
-    return stat ? { mtimeMs: stat.mtimeMs, ctimeMs: stat.ctimeMs, size: stat.size } : null;
+    return stat ? stampOf(stat) : null;
   };
 
   // Identity first, clock only for what identity cannot settle; a negative age
   // delivers. Why 2000 is the default: replayGraceMs in file-watcher.contract.ts.
-  const isReplay = (path: string, current: FileIdentity | null, at: number): boolean => {
+  const isReplay = (path: string, current: FileStamp | null, at: number): boolean => {
     if (!current) {
       lastSeen.delete(path); // deleted or renamed away — a rebuild must see it
       return false;
     }
     const previous = lastSeen.get(path);
     lastSeen.set(path, current);
-    if (!previous || !sameIdentity(previous, current)) return false;
+    if (!previous || !sameStamp(previous, current)) return false;
     return at - current.mtimeMs >= replayGraceMs;
   };
 
@@ -106,12 +108,12 @@ export function createNfWatcherCore(
   // A write emits several events per watch, and a tracked file under a recursive watch has two
   // watches; Node dispatches them all in one event-loop turn. Within a turn, a report that finds
   // the file as the last delivered one left it adds nothing.
-  const deliveredThisTurn = new Map<string, FileIdentity | null>();
+  const deliveredThisTurn = new Map<string, FileStamp | null>();
   const deliver = (path: string, at: number) => {
     if (dedupeReplays) {
       const identity = identityOf(path);
       const last = deliveredThisTurn.get(path);
-      if (last !== undefined && sameIdentity(last, identity)) return;
+      if (last !== undefined && sameStamp(last, identity)) return;
       if (isReplay(path, identity, at)) return;
       if (!deliveredThisTurn.size) setImmediate(() => deliveredThisTurn.clear()).unref?.();
       deliveredThisTurn.set(path, identity);
@@ -211,19 +213,6 @@ export function createNfWatcherCore(
       watchFailures = 0;
     },
   };
-}
-
-// ctime catches a replace that keeps size and restores an old mtime, which the poll reports by
-// inode. The inode stays out: where it is unstable, this dedupe is what absorbs the poll's noise.
-interface FileIdentity {
-  mtimeMs: number;
-  ctimeMs?: number;
-  size: number;
-}
-
-function sameIdentity(a: FileIdentity | null, b: FileIdentity | null): boolean {
-  if (!a || !b) return a === b;
-  return a.mtimeMs === b.mtimeMs && a.ctimeMs === b.ctimeMs && a.size === b.size;
 }
 
 interface DirWatch {

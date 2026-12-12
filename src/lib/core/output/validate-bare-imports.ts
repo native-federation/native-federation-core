@@ -10,6 +10,7 @@ import { isScript } from '../../utils/script-file.js';
 import { inferPackageFromSecondary, subpathOf } from '../../utils/normalize.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { readImports } from '../../utils/bare-specifier.js';
+import { sameStamp, stampOf } from '../../utils/file-stamp.js';
 import { matchesName } from '../../utils/path-patterns.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
@@ -27,7 +28,15 @@ export interface BareImportScan {
   // A relative import that names no published file: the browser would 404 on it.
   dangling: { importer: string; specifier: string }[];
   unparsable: { fileName: string; error: string }[];
+  scans: ImportScans;
 }
+
+type ImportScans = NonNullable<FederationCache['importScans']>;
+type ImportScan = ImportScans[string];
+type Imports = ReturnType<typeof readImports>;
+
+// A younger stamp can share a clock tick with the next write (FAT ticks in 2 s): git's racy-index rule.
+const RACY_STAMP_MS = 2000;
 
 type FindingKind = UnresolvedImport['kind'] | 'dangling' | 'unparsable';
 
@@ -49,6 +58,7 @@ export function validateBareImports(
 ): void {
   const start = process.hrtime();
   const outputDir = resolveOutputPath(fedOptions);
+  const { federationCache } = fedOptions;
   const scan = findUnresolvedImportsCore(
     nodeIo,
     outputDir,
@@ -56,8 +66,10 @@ export function validateBareImports(
     config,
     federationInfo,
     config.chunkNames.importPrefix,
-    fedOptions.federationCache.unpublished
+    federationCache.unpublished,
+    federationCache.importScans
   );
+  federationCache.importScans = scan.scans;
   logger.measure(start, 'Validated the bare imports of the published files.');
 
   // see docs/architecture/published-imports.md
@@ -132,7 +144,8 @@ export function findUnresolvedImportsCore(
   config: NormalizedFederationConfig,
   federationInfo: DenseFederationInfo,
   importPrefix: string,
-  unpublished: Readonly<Record<string, Unpublished>> = {}
+  unpublished: Readonly<Record<string, Unpublished>> = {},
+  previousScans: ImportScans = {}
 ): BareImportScan {
   const declared = declaredSpecifiers(federationInfo);
   const isChunkImport = (specifier: string) => specifier.startsWith(importPrefix + '/');
@@ -140,15 +153,18 @@ export function findUnresolvedImportsCore(
   const published = new Set(files.map(f => f.fileName));
   const dangling: BareImportScan['dangling'] = [];
   const unparsable: BareImportScan['unparsable'] = [];
+  const scans: ImportScans = {};
 
   for (const file of files.filter(f => isScript(f.fileName))) {
     const filePath = path.join(outputDir, file.fileName);
     // validateOutputFiles has reported it.
     if (!io.exists(filePath)) continue;
 
-    let imports: ReturnType<typeof readImports>;
+    let imports: Imports;
     try {
-      imports = readImports(io, filePath, file.fileName);
+      const scanned = scanImports(io, filePath, file.fileName, previousScans[filePath]);
+      imports = scanned.imports;
+      if (scanned.keep) scans[filePath] = scanned.keep;
     } catch (e) {
       unparsable.push({ fileName: file.fileName, error: (e as Error).message });
       continue;
@@ -187,7 +203,25 @@ export function findUnresolvedImportsCore(
       );
       return { kind, specifier, importers, reason };
     });
-  return { unresolved, dangling, unparsable };
+  return { unresolved, dangling, unparsable, scans };
+}
+
+// Stat before reading: a write in between leaves an older stamp, which only misses next time.
+function scanImports(
+  io: FileReaderPort,
+  filePath: string,
+  fileName: string,
+  previous: ImportScan | undefined
+): { imports: Imports; keep?: ImportScan } {
+  const stat = io.stat(filePath);
+  if (!stat || stat.isSymbolicLink) return { imports: readImports(io, filePath, fileName) };
+  if (previous && sameStamp(previous, stat)) return { imports: previous, keep: previous };
+
+  const imports = readImports(io, filePath, fileName);
+  if (Date.now() - Math.max(stat.mtimeMs, stat.ctimeMs ?? 0) < RACY_STAMP_MS) return { imports };
+  // Each lexed specifier is a slice that keeps the whole file's text alive; kept, they need a copy.
+  const kept: Imports = JSON.parse(JSON.stringify(imports));
+  return { imports, keep: { ...stampOf(stat), ...kept } };
 }
 
 function declaredSpecifiers(federationInfo: DenseFederationInfo): Set<string> {

@@ -477,9 +477,10 @@ describe('buildForFederation — published chunk closures', () => {
       );
 
       expect(published).toEqual(expected());
-      // Besides chunks, the import map lists exactly the published entries, each specifier once.
+      // Besides chunks, the import map lists exactly the published entries, each specifier once,
+      // each url relative to the import map (core#310).
       const entries = (published.shared as DenseSharedInfo[]).flatMap(r =>
-        Object.entries(r.entries)
+        Object.entries(r.entries).map(([specifier, file]) => [specifier, `./${file}`])
       );
       const specifiers = entries.map(([specifier]) => specifier);
       expect(new Set(specifiers).size).toBe(specifiers.length);

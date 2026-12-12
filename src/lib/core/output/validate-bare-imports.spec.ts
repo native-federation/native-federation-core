@@ -13,7 +13,8 @@ import { findUnresolvedImportsCore, validateBareImports } from './validate-bare-
 import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
-import type { Unpublished } from '../../domain/core/federation-cache.contract.js';
+import type { FederationCache, Unpublished } from '../../domain/core/federation-cache.contract.js';
+import { nodeIo } from '../../utils/io/node-io-adapter.js';
 
 const OUT = path.resolve('/ws/dist');
 const out = (file: string) => path.join(OUT, file);
@@ -567,7 +568,7 @@ describe('findUnresolvedImportsCore', () => {
       CHUNK_PREFIX
     );
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       unresolved: [expect.objectContaining({ specifier: 'missing', importers: ['a.js', 'b.js'] })],
       dangling: [],
       unparsable: [],
@@ -587,7 +588,7 @@ describe('findUnresolvedImportsCore', () => {
       CHUNK_PREFIX
     );
 
-    expect(result).toEqual({ unresolved: [], dangling: [], unparsable: [] });
+    expect(result).toMatchObject({ unresolved: [], dangling: [], unparsable: [] });
   });
 
   // A relative import the browser resolves against the importer: a name no published file has
@@ -662,6 +663,146 @@ describe('findUnresolvedImportsCore', () => {
     expect(unresolved).toEqual([]);
     expect(unparsable).toEqual([{ fileName: 'a.js', error: expect.any(String) }]);
   });
+
+  // core#300: a watch rebuild leaves the shared bundles alone, so lexing them again is wasted.
+  describe('across builds', () => {
+    // Holds the scans between builds, as validateBareImports does on the federation cache.
+    type Cache = Pick<FederationCache, 'importScans'>;
+    const scan = (
+      io: ReturnType<typeof createMemoryIo>,
+      cache: Cache,
+      files: OutputFile[],
+      config = makeConfig()
+    ) => {
+      const result = findUnresolvedImportsCore(
+        io,
+        OUT,
+        files,
+        config,
+        info(),
+        CHUNK_PREFIX,
+        {},
+        cache.importScans
+      );
+      cache.importScans = result.scans;
+      return result;
+    };
+
+    const lexed = (readText: { mock: { calls: unknown[][] } }) =>
+      readText.mock.calls.map(([file]) => path.basename(file as string));
+
+    function twoFiles() {
+      const io = createMemoryIo()
+        .setFile(out('a.js'), `import "x";`)
+        .setFile(out('b.js'), `import "y";`)
+        .setMtime(out('a.js'), 1)
+        .setMtime(out('b.js'), 1);
+      return { io, cache: {} as Cache, files: browser('a.js', 'b.js') };
+    }
+
+    it('reads an unchanged file once and reports the same findings', () => {
+      const { io, cache, files } = twoFiles();
+      const first = scan(io, cache, files);
+      const readText = vi.spyOn(io, 'readText');
+
+      expect(scan(io, cache, files)).toEqual(first);
+      expect(readText).not.toHaveBeenCalled();
+    });
+
+    // The relative imports are remembered too: the dangling check reads them on every build.
+    it('reports a remembered dangling import again', () => {
+      const io = createMemoryIo()
+        .setFile(out('a.js'), `import './gone.js';`)
+        .setMtime(out('a.js'), 1);
+      const cache: Cache = {};
+      scan(io, cache, browser('a.js'));
+
+      expect(scan(io, cache, browser('a.js')).dangling).toEqual([
+        { importer: 'a.js', specifier: './gone.js' },
+      ]);
+    });
+
+    it.each([
+      ['mtime', (io: ReturnType<typeof createMemoryIo>) => io.setMtime(out('a.js'), 2)],
+      ['ctime', (io: ReturnType<typeof createMemoryIo>) => io.setCtime(out('a.js'), 2)],
+      // Same mtime: memory IO keeps it across writes, as a coarse filesystem clock would.
+      ['size', (io: ReturnType<typeof createMemoryIo>) => io.setFile(out('a.js'), `import "xx";`)],
+    ])('reads a file again when its %s changes', (_, change) => {
+      const { io, cache, files } = twoFiles();
+      scan(io, cache, files);
+      change(io);
+      const readText = vi.spyOn(io, 'readText');
+
+      scan(io, cache, files);
+
+      expect(lexed(readText)).toEqual(['a.js']);
+    });
+
+    it('reports what an edited file imports now', () => {
+      const { io, cache, files } = twoFiles();
+      scan(io, cache, files);
+      io.setFile(out('a.js'), `import "z";`).setMtime(out('a.js'), 2);
+
+      const specifiers = scan(io, cache, files).unresolved.map(u => u.specifier);
+
+      expect(specifiers).toEqual(['y', 'z']);
+    });
+
+    // Chunks are named after their content, so merging would grow the scans all session.
+    it('keeps only the files of the last build', () => {
+      const { io, cache, files } = twoFiles();
+      scan(io, cache, files);
+      scan(io, cache, browser('b.js'));
+
+      expect(Object.keys(cache.importScans!)).toEqual([out('b.js')]);
+    });
+
+    // Only the lexing is remembered: what resolves depends on the config of each build.
+    it('applies the current externals to a remembered file', () => {
+      const { io, cache, files } = twoFiles();
+      expect(scan(io, cache, files, makeConfig({ externals: ['x'] })).unresolved).toHaveLength(1);
+
+      expect(scan(io, cache, files).unresolved.map(u => u.specifier)).toEqual(['x', 'y']);
+    });
+
+    it('reports a file the lexer cannot parse on every build', () => {
+      const io = createMemoryIo().setFile(out('a.js'), 'import "x"; )');
+      const cache: Cache = {};
+      scan(io, cache, browser('a.js'));
+
+      expect(scan(io, cache, browser('a.js')).unparsable).toHaveLength(1);
+    });
+
+    // lstat stamps the link, not the file it points at.
+    it('reads a symlinked file on every build', () => {
+      const io = createMemoryIo()
+        .setFile('/elsewhere/a.js', `import "x";`)
+        .setSymlink(out('a.js'), '/elsewhere/a.js');
+      const cache: Cache = {};
+      scan(io, cache, browser('a.js'));
+      const readText = vi.spyOn(io, 'readText');
+
+      scan(io, cache, browser('a.js'));
+
+      expect(lexed(readText)).toEqual(['a.js']);
+    });
+
+    // Two writes within one clock tick leave the same stamp, so a fresh stamp proves nothing yet.
+    it.each([
+      ['mtime', (io: ReturnType<typeof createMemoryIo>) => io.setMtime(out('a.js'), Date.now())],
+      // A copy that keeps the source's mtime still gets a new ctime.
+      ['ctime', (io: ReturnType<typeof createMemoryIo>) => io.setCtime(out('a.js'), Date.now())],
+    ])('reads a file with a %s under two seconds old again', (_, freshen) => {
+      const { io, cache, files } = twoFiles();
+      freshen(io);
+      scan(io, cache, files);
+      const readText = vi.spyOn(io, 'readText');
+
+      scan(io, cache, files);
+
+      expect(lexed(readText)).toEqual(['a.js']);
+    });
+  });
 });
 
 describe('validateBareImports', () => {
@@ -669,6 +810,7 @@ describe('validateBareImports', () => {
   const workspaceRoots: string[] = [];
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.useRealTimers();
     for (const root of workspaceRoots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -1035,6 +1177,21 @@ describe('validateBareImports', () => {
       expect(error).toHaveBeenCalledTimes(1);
       expect(warn).not.toHaveBeenCalled();
       expect(notice).toHaveBeenCalledWith('1 finding(s) unchanged since the last build.');
+    });
+
+    // Without the cache passed through, every spec above passes and nothing is remembered.
+    it('does not read an unchanged file again', () => {
+      quiet();
+      const { config, fedOptions, fedInfo, files } = setup(false);
+      // setup() just wrote the file; a stamp is only kept once it is older than a clock tick.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(Date.now() + 5000);
+      validateBareImports(config, fedOptions, fedInfo, files, FULL);
+      const readText = vi.spyOn(nodeIo, 'readText');
+
+      validateBareImports(config, fedOptions, fedInfo, files, REBUILD);
+
+      expect(readText).not.toHaveBeenCalled();
     });
 
     it('keeps the reported findings per federation cache', () => {
