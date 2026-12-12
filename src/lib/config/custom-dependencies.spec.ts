@@ -35,7 +35,7 @@ const resolve = (shared: SharedDependenciesConfig, io = workspace()) =>
   flattened(
     resolveSharedConfig(
       { io, repo: createPackageJsonRepository(io) },
-      { ...withNativeFederation({ shared }), shared },
+      { ...withNativeFederation({ name: 'mfe1', shared }), shared },
       WS,
       []
     )

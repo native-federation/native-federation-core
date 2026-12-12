@@ -52,9 +52,13 @@ function workspace(
 const resolve = async (
   io: MemoryIo,
   shared: (h: ConfigHelpers) => PackageJsonDependenciesBuilder | SharedDependenciesConfig,
-  config: Omit<FederationConfig, 'shared'> = {}
+  config: Omit<Partial<FederationConfig>, 'shared'> = {}
 ) => {
-  const declared = withNativeFederation({ ...config, shared: shared(helpersFor(io)) });
+  const declared = withNativeFederation({
+    name: 'mfe1',
+    ...config,
+    shared: shared(helpersFor(io)),
+  });
   return flattened(
     resolveSharedConfig(
       { io, repo: createPackageJsonRepository(io) },

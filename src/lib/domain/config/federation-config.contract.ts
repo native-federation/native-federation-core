@@ -59,7 +59,8 @@ export type NormalizedMappingPackage = Omit<
 export type NormalizedSharedMappingsConfig = Record<string, NormalizedMappingPackage>;
 
 export interface FederationConfig {
-  name?: string;
+  /** Unique name of this host or remote; also names its build cache folder. */
+  name: string;
   /** Exposed name -> file relative to the workspace root. */
   exposes?: Record<string, string | ExposeEntry>;
   shared?: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig>;

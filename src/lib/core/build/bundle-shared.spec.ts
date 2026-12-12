@@ -1138,6 +1138,50 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       ).rejects.toThrow('setup failed');
       expect(fake.calls.dispose).toEqual([]);
     });
+
+    // Shared bundles build in parallel, so an unnamed failure cannot be told apart from its siblings'.
+    it('names the failing package', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+      const adapter = createFakeBuildAdapter({
+        results: () => {
+          throw new Error('boom');
+        },
+      });
+      vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+
+      await expect(
+        bundleSharedCore(
+          { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+          planOf(fooWith()),
+          makeConfig(),
+          makeFedOptions()
+        )
+      ).rejects.toThrow('boom');
+      expect(error).toHaveBeenCalledWith("Error bundling shared package 'foo'");
+    });
+
+    it('names every package of a failing pool', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+      const adapter = createFakeBuildAdapter({
+        results: () => {
+          throw new Error('boom');
+        },
+      });
+      vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
+      const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+      const foo = fooWith().foo!;
+
+      await expect(
+        bundleSharedCore(
+          { io: mem, repo: repoAtVersion('2.0.0'), adapter },
+          planOf({ foo, bar: { ...foo, packageName: 'bar' } }),
+          makeConfig(),
+          makeFedOptions()
+        )
+      ).rejects.toThrow('boom');
+      expect(error).toHaveBeenCalledWith("Error bundling shared packages 'foo', 'bar'");
+    });
   });
 
   // A linked lib rebuilds under a fixed version, so the installed version cannot invalidate

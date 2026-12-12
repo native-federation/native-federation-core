@@ -11,6 +11,7 @@ import type { PackageFiles } from '../../domain/core/federation-cache.contract.j
 import type { HashPort, IoPort } from '../../domain/utils/io-port.contract.js';
 import { type NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
+import { formatList } from '../../utils/format-list.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { packageEntryPoints } from './shared-record.js';
 import type { ChunkNames } from '../../domain/core/chunk.js';
@@ -260,7 +261,10 @@ export async function bundleSharedCore(
 }
 
 function reportSharedBundleFailure(e: unknown, packages: NormalizedSharedDependenciesConfig): void {
-  logger.error('Error bundling shared npm package');
+  const names = Object.keys(packages);
+  logger.error(
+    `Error bundling shared ${names.length > 1 ? 'packages' : 'package'} ${formatList(names, 5)}`
+  );
   if (e instanceof Error) {
     logger.error(e.message);
   }

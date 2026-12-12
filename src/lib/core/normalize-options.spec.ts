@@ -1318,7 +1318,7 @@ describe('shared mappings from fromTsConfig', () => {
   // The walk starts from the exposed module, which imports what a row passes to `importing`.
   function normalizeDeclared(
     io: MemoryIo,
-    config: FederationConfig = {},
+    config: Partial<FederationConfig> = {},
     options: Partial<NFAdapterOptions> = {}
   ) {
     if (!io.exists(ENTRY)) io.setFile(ENTRY, '');
@@ -1861,7 +1861,7 @@ describe('providers', () => {
   // The exposed module imports @org/ui, so the walk publishes it.
   function normalizeWith(
     io: MemoryIo,
-    config: FederationConfig = {},
+    config: Partial<FederationConfig> = {},
     options: Partial<NFAdapterOptions> = {}
   ) {
     importing(io.setFile(path.join('/ws', 'libs/ui/index.ts'), ''), Object.keys(UI));
