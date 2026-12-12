@@ -34,8 +34,10 @@ export function matchesWildcard(value: string, pattern: string): boolean {
   return value.startsWith(prefix) && value.endsWith(suffix);
 }
 
-// Core's reading of a name in `bareImports` or `externals`, on the unresolved specifier: a name
-// also covers its subpaths, and the one '*' matches only where prefix and suffix do not overlap.
+/**
+ * Core's reading of a name in `bareImports` or `externals`, on the unresolved specifier: a name
+ * also covers its subpaths, and the one '*' matches only where prefix and suffix do not overlap.
+ */
 export function matchesName(specifier: string, pattern: string): boolean {
   const { prefix, suffix, hasWildcard } = parseWildcard(pattern);
   if (!hasWildcard) return specifier === pattern || specifier.startsWith(pattern + '/');

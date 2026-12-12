@@ -1,53 +1,69 @@
 // see docs/architecture/shared-packages.md
 export interface RequiredVersionOptions {
-  // Overrides the provided version: the range derives from it and the record publishes it.
+  /** Overrides the installed version: the range derives from it and the record publishes it. */
   version?: string;
-  // Default '~'.
+  /** Default: `'~'`. */
   range?: 'exact' | '^' | '~';
-  // Default true: zeroes the parts the range lets float.
+  /** Zeroes the parts the range lets float (`^17.0.0`). Default: `true`. */
   floor?: boolean;
 }
 
 export interface DependencyConfig {
+  /** One instance across host and remotes. Default: `true`. */
   singleton?: boolean;
+  /** The runtime throws on a version mismatch instead of warning. Default: `true`. */
   strictVersion?: boolean;
+  /** The accepted range. Default: `'auto'`: the declared range, else `~` on the installed one. */
   requiredVersion?: string | RequiredVersionOptions;
-  // Which entry points besides the main one are published; see SecondariesConfig.
+  /** Which entry points besides the main one are published. */
   secondaries?: SecondariesConfig;
-  /** Default 'package'. */
+  /** `'pool'` builds the packages of one `pool` label in one bundle. Default: `'package'`. */
   build?: 'package' | 'pool';
+  /** The label `build: 'pool'` groups by. */
   pool?: string;
-  /** Default true: the package's bundle splits shared code into chunks. */
+  /** The package's bundle splits shared code into chunks. Default: `true`. */
   chunks?: boolean;
+  /** Overrides the top-level `shareScope`. */
   shareScope?: string;
+  /** Fetched once the import map is in place, before anything imports it. Default: `false`. */
   preload?: boolean;
-  // Places the package outside node_modules; resolved from the workspace root. Only in
-  // `.override` and a hand-written key, since it names one package.
+  /**
+   * Places the package outside node_modules, relative to the workspace root. Only in `.override`
+   * and a hand-written key.
+   */
   packageJson?: string;
 }
 
-// Paths are relative to the package in `shared` ('.' is the main entry) and full specifiers in
-// `sharedMappings`; `*` matches any characters.
+/**
+ * Paths are relative to the package in `shared` ('.' is the main entry), full names in
+ * `sharedMappings`; `*` matches any characters.
+ */
 export interface SecondariesConfig {
-  // false: publish every explicit `exports` entry of a package something reaches. Default true.
+  /**
+   * `false` publishes every explicit `exports` entry of a package something reaches.
+   * Default: `true`.
+   */
   prune?: boolean;
-  // List the files under each wildcard export as entry points. Default false.
+  /** Lists the files under each wildcard export as entry points. Default: `false`. */
   glob?: boolean;
-  // Published even when nothing reaches them.
+  /** Published even when nothing reaches them. */
   include?: string[];
-  // Never published; wins over everything else.
+  /** Never published; wins over everything else. */
   exclude?: string[];
 }
 
-// A file with no package around it, published under its key; it is never looked up in node_modules.
+/** A file with no package around it, published under its key; never looked up in node_modules. */
 export interface CustomDependencyConfig extends Omit<
   DependencyConfig,
   'requiredVersion' | 'secondaries' | 'packageJson'
 > {
+  /** Relative to the workspace root. */
   entryPoint: string;
+  /** Exact semver. */
   version: string;
+  /** The file is ESM. Default: `false`. */
   esm?: boolean;
-  // false: published even when nothing imports it.
+  /** `false` publishes it even when nothing imports it. Default: `true`. */
   prune?: boolean;
 }
 
@@ -100,7 +116,7 @@ export interface NormalizedSharedPackage extends NormalizedDependencyConfig {
   entryPoints: Record<string, NormalizedEntryPoint>;
 }
 
-// Whole package name -> its config; normalize looks each one up from the workspace root.
+/** Whole package name -> its config; each is looked up from the workspace root. */
 export type PackagesConfig = Record<string, DependencyConfig>;
 
 export interface SharedDependenciesConfig {

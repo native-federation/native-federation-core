@@ -7,7 +7,11 @@ import type {
 import type { ConfigBuilder } from './config-builders.contract.js';
 import type { ChunkNames } from '../core/chunk.js';
 
-export type ExposeEntry = { file: string; element?: string };
+export type ExposeEntry = {
+  file: string;
+  /** Copied to the exposed module's record in remoteEntry.json. */
+  element?: string;
+};
 
 /** @deprecated A mapping package takes `MappingPackageConfig`. */
 export type MappingConfigInput = DependencyConfig;
@@ -15,18 +19,18 @@ export type MappingConfigInput = DependencyConfig;
 /** @deprecated `sharedMappings` takes `SharedMappingsConfig`, such as `fromTsConfig('tsconfig.json')`. */
 export type SharedMappingEntry = string;
 
-// `entries` maps a specifier, or a pattern with one '*', to a path relative to the workspace root
-// with the same '*'; see docs/architecture/mapping-packages.md.
+/** A workspace library shared as one package. */
 export type MappingPackageConfig = Omit<DependencyConfig, 'packageJson' | 'pool' | 'build'> & {
-  /** Default 'package', the only value: each mapping package is built in a bundle of its own. */
+  /** Each mapping package is built in a bundle of its own. */
   build?: 'package';
-  // Exact: what the library provides, instead of its package.json version.
+  /** The exact version the library provides. Default: its package.json version. */
   version?: string;
+  /** Specifier, or a pattern with one '*', -> path from the workspace root with the same '*'. */
   entries: Record<string, string>;
 };
 
-// A key is a package name, or a pattern with one '*' whose every match is a package of its own.
 export interface SharedMappingsConfig {
+  /** A key is a package name, or a pattern with one '*' whose every match is its own package. */
   packages: Record<string, MappingPackageConfig>;
 }
 
@@ -56,18 +60,22 @@ export type NormalizedSharedMappingsConfig = Record<string, NormalizedMappingPac
 
 export interface FederationConfig {
   name?: string;
+  /** Exposed name -> file relative to the workspace root. */
   exposes?: Record<string, string | ExposeEntry>;
   shared?: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig>;
-  /** The platform the shared packages resolve and build for. Default 'browser'. */
+  /** The platform the shared packages resolve and build for. Default: `'browser'`. */
   platform?: 'browser' | 'node';
+  /** Workspace libraries shared as packages, such as `fromTsConfig('tsconfig.json')`. */
   sharedMappings?: SharedMappingsConfig | ConfigBuilder<SharedMappingsConfig>;
-  // How core names chunks: `importPrefix` is the bare name they are imported under, `filePrefix`
-  // what their file names start with.
   chunkNames?: Partial<ChunkNames>;
+  /** Specifiers left bare and never published; they win over `shared` and `sharedMappings`. */
   externals?: string[];
+  /** The share scope of every package that sets none. Default: the global scope. */
   shareScope?: string;
   features?: {
+    /** Writes integrity hashes into remoteEntry.json. Default: `false`. */
     integrityHashes?: boolean;
+    /** A full build fails on a bare import remoteEntry.json does not declare. Default: `true`. */
     strictImports?: boolean;
   };
 }

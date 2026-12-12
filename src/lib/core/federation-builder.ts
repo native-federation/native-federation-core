@@ -25,15 +25,17 @@ export interface BuildHelperParams {
 
 export interface FederationBuilder {
   init(params: BuildHelperParams): Promise<FederationBuilder>;
-  // The first build after every init is a full build; later ones rebuild what changed.
+  /** The first build after every init is a full build; later ones rebuild what changed. */
   build(opts?: { modifiedFiles?: string[]; signal?: AbortSignal }): Promise<void>;
   close(): Promise<void>;
-  // For a bundle core does not build: take a new one at the start of each of its runs, since a
-  // resolver answers from the files as it first read them. Undefined when nothing is mapped.
+  /**
+   * For a bundle core does not build: take a new one at the start of each of its runs, since a
+   * resolver answers from the files as it first read them. Undefined when nothing is mapped.
+   */
   createMappingImportResolver(): MappingImportResolver | undefined;
   readonly federationInfo: FederationInfo;
   readonly outputFiles: OutputFile[] | undefined;
-  // What the mapping and exposed bundles' latest builds read: feed it to the watcher.
+  /** What the mapping and exposed bundles' latest builds read: feed it to the watcher. */
   readonly inputs: string[];
   readonly adapterData: Record<string, unknown> | undefined;
   readonly bareImports: string[];

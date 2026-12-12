@@ -9,6 +9,7 @@ import { CHUNK_FILE_PREFIX, CHUNK_PREFIX } from '../domain/core/chunk.js';
 // Bumped by every change to the declared config's shape; normalize reads only this one.
 export const DECLARED_CONFIG_VERSION = 'v5-next.3';
 
+/** Checks the config and fills its top-level defaults; builders in it are read at build start. */
 export function withNativeFederation(config: FederationConfig): DeclaredFederationConfig {
   assertNotPending(config.shared, 'shared', 'fromPackageJson');
   assertNotPending(config.sharedMappings, 'sharedMappings', 'fromTsConfig');

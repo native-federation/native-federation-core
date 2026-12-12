@@ -1,24 +1,30 @@
 import type { FederationCache } from './federation-cache.contract.js';
 import type { ModuleAnalysis, ModuleNavigator, ProviderContext } from './providers.contract.js';
 
-// An adapter's own options type holds one of these; it never extends it.
+/** An adapter's own options type holds one of these; it never extends it. */
 export interface NFAdapterOptions {
+  /** Every relative path in these options and in the config resolves against it. */
   workspaceRoot: string;
+  /** Where the remote's files and remoteEntry.json go. */
   outputPath: string;
   federationConfig: string;
   /** The tsconfig the build compiles with; read against `workspaceRoot`, a missing file throws. */
   tsConfig?: string;
+  /**
+   * Files the adapter builds with core's `bareImports` besides the exposed modules; each starts
+   * the walk.
+   */
   entryPoints?: string[];
+  /** A development build. Default: `false`. */
   dev?: boolean;
-  // Resolved against workspaceRoot; default `node_modules/.cache/native-federation`. Core keeps
-  // its files under `<cacheRoot>/<name>`.
+  /**
+   * Core keeps its files under `<cacheRoot>/<name>`. Default:
+   * `node_modules/.cache/native-federation`.
+   */
   cacheRoot?: string;
   /** Pass it only while build notifications are on; core publishes it on dev builds. */
   buildNotificationsEndpoint?: string;
-  /**
-   * Called at most once per normalize, only when needed: when the tsconfig paths are read or
-   * unused shared dependencies are pruned.
-   */
+  /** Called at most once per normalize, only when something is shared or mapped: the walk. */
   navigator?: (ctx: ProviderContext) => Promise<ModuleNavigator>;
   /** Called at most once per normalize, only when a shared mapping is published. */
   analysis?: (ctx: ProviderContext) => Promise<ModuleAnalysis>;
