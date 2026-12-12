@@ -78,7 +78,7 @@ Recorded so they are not proposed again:
   mappings. A session alive across an edit answers from its own program until the next `reset()`.
   On TypeScript 5.0-5.2 a file shared with a later program carries that program's resolutions, so
   the earlier session may instead answer with fewer names, decline, or follow an import as the disk
-  now resolves it to a file it holds.
+  now resolves it to a file it holds; never with a binding its program lacks.
 - A "does not re-export" warning prints once per run, whichever bundle met the import first.
 - A resolver taken once from `fb.createMappingImportResolver()` and kept answers from stale
   barrels.

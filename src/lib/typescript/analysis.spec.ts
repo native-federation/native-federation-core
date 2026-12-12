@@ -361,12 +361,9 @@ describe('parsed files shared across sessions', () => {
     expect(parsed('index.ts')).toBe(1);
   });
 
-  // Two resolvers over one provider can hold live sessions at once, sharing SourceFiles, and on
-  // TS 5.0-5.2 a program writes its module resolutions onto them. Harmless while both resolve the
-  // same way, which core guarantees (one navigator, one set of mappings); across an edit landing
-  // between the two programs the older session may decline until the next reset().
-  //
-  // Its answers about mid.ts, asked after the second program is built, are those of the disk.
+  // Two resolvers over one provider can hold live sessions at once, sharing SourceFiles; harmless
+  // while both resolve the same way, which core guarantees. mid.ts is first asked after the second
+  // program is built, so the first session reads what that program left on it. Edits: next row.
   it('lets two live sessions share files without disturbing each other', () => {
     const io = lib();
     const { open, total } = countingAnalysis(io, LIB_ALIASES);
@@ -394,12 +391,10 @@ describe('parsed files shared across sessions', () => {
   // as unresolved, answering with fewer names (here B without x). TS 5.3+ keeps resolutions on the
   // program, so the first session answers from its own snapshot. Either way it never answers with
   // names its own program lacks (y), and the next reset() opens a session on the current disk.
+  // Observed: ['B'] on 5.0.4 and 5.2.2, ['B', 'x'] on 5.3.3 and 6.0.3.
   it('answers with no more than its own program has once an edit lands between two live sessions', () => {
     const io = lib();
     const { open } = countingAnalysis(io, LIB_ALIASES);
-    const before = countingAnalysis(lib(), LIB_ALIASES)
-      .open(LIB_ROOTS)
-      .exports(f('mid.ts'), partial)!;
 
     const first = open(LIB_ROOTS);
     expect(names(first.exports(f('index.ts'), complete))).toEqual(['A']);
@@ -408,6 +403,6 @@ describe('parsed files shared across sessions', () => {
     open(LIB_ROOTS).exports(f('index.ts'), complete);
 
     const late = first.exports(f('mid.ts'), partial);
-    for (const name of late?.keys() ?? []) expect(before.has(name)).toBe(true);
+    expect([['B'], ['B', 'x']]).toContainEqual(names(late));
   });
 });
