@@ -2,7 +2,7 @@ import type {
   NormalizedFederationConfig,
   NormalizedSharedMappingsConfig,
 } from '../../domain/config/federation-config.contract.js';
-import { bundleNameOf } from '../../utils/normalize.js';
+import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
 import { bundleChunks, bundleNameClash } from './shared-bundle-plan.js';
 
 export interface MappingBundlePlan {
@@ -15,9 +15,15 @@ export interface MappingBundlePlan {
 /** Single source of truth for mapping package -> bundle(name), the counterpart of
  *  `planSharedBundles`. */
 export function planMappingBundles(config: NormalizedFederationConfig): MappingBundlePlan[] {
-  const taken = new Map<string, string>();
+  // Adapters key a bundle by its name alone, so a mapping may not take a shared bundle's either.
+  const taken = new Map(
+    Object.entries(config.shared).map(([name, pkg]) => [
+      sharedBundleOf(name, pkg, config.platform),
+      name,
+    ])
+  );
   return Object.entries(config.sharedMappings).map(([name, pkg]) => {
-    const bundleName = bundleNameOf('mapping', name);
+    const bundleName = mappingBundleOf(name);
     // Only a hash collision gets here.
     const other = taken.get(bundleName);
     if (other !== undefined) throw bundleNameClash(bundleName, [other, name]);

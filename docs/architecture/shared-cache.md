@@ -27,7 +27,8 @@
 - A field only `remoteEntry.json` reads stays out of the key: `requiredVersion`, `singleton`,
   `strictVersion`, `shareScope`, `pool` and `preload`, so changing one hits. `pool` reaches the
   bytes only through the bundle name, which names the cache entry; `shareScope` never reaches
-  them.
+  them. The config's `platform` stays out of the key too: the bundle name hashes it, so a browser
+  and a node build of one app keep entries of their own.
 - A dev build's entry is `<bundle>.dev`, its metadata and folder; a bundle name never holds a
   `.`, so no other bundle's entry can share it.
 - One path rule: the normalized config holds absolute paths (`packageJson`, a custom entry's
@@ -116,6 +117,8 @@ package instead of records (cache layout 5); the key is one tuple per package in
 segment per entry point, and the six publish-only fields leave it → 5.0 a dev entry is
 `<bundle>.dev` instead of `<bundle>-dev`, which a pool named `dev` could also spell → 5.0 a
 bundle name ends in a hash of the exact name, so each package's entry is its own (cache layout 6)
-→ 5.0 dev names hash the cache key instead of the whole config
+→ 5.0 dev names hash the cache key instead of the whole config → 5.0 the bundle name hashes the
+bundle's identity, the platform included, instead of carrying the platform as a prefix; the
+layout stays 6, as every name moves once (D74)
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

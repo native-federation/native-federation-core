@@ -11,7 +11,7 @@ import type {
 } from '../../domain/core/federation-info.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
-import { bundleNameOf } from '../../utils/normalize.js';
+import { mappingBundleOf, poolBundleOf } from '../../utils/normalize.js';
 import { createFederationCache } from '../cache/federation-cache.js';
 import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js';
 import { setBuildAdapter } from './build-adapter.js';
@@ -495,7 +495,7 @@ describe('buildForFederation — published chunk closures', () => {
     const warm = await build(makeFedOptions());
 
     expect(warm.adapter.calls.setup.map(s => s.name)).toEqual([
-      bundleNameOf('mapping', 'my-lib'),
+      mappingBundleOf('my-lib'),
       'mapping-or-exposed',
     ]);
     expect(warm.published).toEqual(cold.published);
@@ -510,7 +510,10 @@ describe('buildForFederation — published chunk closures', () => {
 
     const warm = await build(makeFedOptions(), config);
 
-    expect(warm.adapter.calls.setup.filter(s => !s.name.startsWith('mapping-'))).toEqual([]);
+    expect(warm.adapter.calls.setup.map(s => s.name)).toEqual([
+      mappingBundleOf('my-lib'),
+      'mapping-or-exposed',
+    ]);
     expect(record(warm.published, 'tslib').singleton).toBe(false);
   });
 
@@ -528,12 +531,12 @@ describe('buildForFederation — published chunk closures', () => {
       adapter.calls.setup.map(s => [s.name, s.options.entryPoints.map(ep => ep.fileName).sort()])
     );
     expect(fileNames).toEqual({
-      [bundleNameOf('browser-pool', 'vendor')]: [
+      [poolBundleOf('browser', 'vendor')]: [
         TSLIB,
         chartFile('extras.js'),
         chartFile('index.js'),
       ].sort(),
-      [bundleNameOf('mapping', 'my-lib')]: [MY_LIB],
+      [mappingBundleOf('my-lib')]: [MY_LIB],
       'mapping-or-exposed': [sourceOf('src/cart.ts'), sourceOf('src/home.ts')],
     });
   });
@@ -558,7 +561,7 @@ describe('buildForFederation — published chunk closures', () => {
     const purged = await build(makeFedOptions());
 
     expect(purged.adapter.calls.setup.map(s => s.name)).toContain(
-      bundleNameOf('browser-pool', 'vendor')
+      poolBundleOf('browser', 'vendor')
     );
     expect(purged.published).toEqual(cold.published);
   });

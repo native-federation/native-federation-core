@@ -4,7 +4,7 @@ import {
   type VersionSource,
 } from '../../config/__test-helpers__/mapping-packages.js';
 import { describe, expect, expectTypeOf, it, vi } from 'vitest';
-import { bundleNameOf } from '../../utils/normalize.js';
+import { mappingBundleOf } from '../../utils/normalize.js';
 import * as path from 'path';
 
 import { bundleExposedAndMappingsCore } from './bundle-exposed-and-mappings.js';
@@ -31,7 +31,7 @@ import type {
 import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 
-const m = (name: string) => bundleNameOf('mapping', name);
+const m = (name: string) => mappingBundleOf(name);
 
 // A run with the mapping records assembly makes from the entry files it cached.
 async function published(

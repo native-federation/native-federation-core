@@ -59,8 +59,8 @@ describe('getFilename', () => {
       sharedBundleOf('x', { ...pkg, build: 'pool', pool: 'dev' }, 'browser')
     );
 
-    expect(devPackage).toBe('browser-pool-91dd7983.dev.meta.json');
-    expect(devPool).toBe('browser-pool-dev-d55997bc.meta.json');
+    expect(devPackage).toBe('pool-ffbafa4f.dev.meta.json');
+    expect(devPool).toBe('dev-ab9449dc.meta.json');
   });
 });
 

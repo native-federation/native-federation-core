@@ -50,18 +50,28 @@ export function nameHash(name: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
-// The segment is for reading; the hash of the exact name keeps names that fold alike apart. A
-// segment never holds '-', so the suffix cannot be spelled by a longer name.
-export const bundleNameOf = (prefix: string, name: string): string =>
-  `${prefix}-${bundleSegment(name)}-${nameHash(name)}`;
+// The segment is for reading; the hash of the bundle's identity keeps every other bundle apart,
+// names that fold alike and the platforms included. JSON-encoded, so a pool label cannot spell
+// another identity; a segment never holds '-', so the suffix cannot be spelled by a longer name.
+const bundleNameOf = (segment: string, identity: readonly string[]): string =>
+  `${bundleSegment(segment)}-${nameHash(JSON.stringify(identity))}`;
+
+type Platform = 'browser' | 'node';
+
+export const packageBundleOf = (platform: Platform, name: string): string =>
+  bundleNameOf(name, [platform, name]);
+
+export const poolBundleOf = (platform: Platform, label: string): string =>
+  bundleNameOf(label, [platform, 'pool', label]);
+
+export const mappingBundleOf = (name: string): string => bundleNameOf(name, ['mapping', name]);
 
 export function sharedBundleOf(
   name: string,
   pkg: Pick<NormalizedSharedPackage, 'build' | 'pool'>,
-  platform: 'browser' | 'node'
+  platform: Platform
 ): string {
-  if (pkg.build === 'pool') {
-    return bundleNameOf(`${platform}-pool`, pkg.pool ?? '');
-  }
-  return bundleNameOf(platform, name);
+  return pkg.build === 'pool'
+    ? poolBundleOf(platform, pkg.pool ?? '')
+    : packageBundleOf(platform, name);
 }
