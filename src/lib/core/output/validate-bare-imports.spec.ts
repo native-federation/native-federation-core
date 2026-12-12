@@ -53,7 +53,6 @@ function makeConfig({
     exposes: {},
     shared: clustered(shared),
     sharedMappings: {},
-    chunks: true,
     externals: [],
     platform: 'browser',
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },

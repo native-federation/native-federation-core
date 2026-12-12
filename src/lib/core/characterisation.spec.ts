@@ -3417,6 +3417,44 @@ describe('characterisation: custom entries', () => {
   );
 });
 
+// Code splitting is set per package; the exposed bundle always splits (follow-ups/09).
+describe('characterisation: chunks', () => {
+  const files = { ...app({ a: '^1.0.0' }), ...installed('a', '1.0.0') };
+
+  intended('D75', 'a top-level chunks throws, naming the per-package form', async () => {
+    const outcome = await characterise({
+      files,
+      config: exposing(h => h.fromPackageJson('package.json', AUTO), {
+        chunks: false,
+      } as Partial<FederationConfig>),
+      scan: mainImports('a'),
+    });
+
+    expect(outcome).toEqual({
+      throws:
+        "Top-level chunks was removed in v5. Use chunks per package, fromPackageJson('package.json', " +
+        "{ chunks }) or fromTsConfig('tsconfig.json', { chunks }); the exposed modules always split. " +
+        'See https://native-federation.com/docs/v5/migration#chunks.',
+      warnings: [],
+    });
+  });
+
+  intended('D75', 'a package that sets no chunks splits; one that sets it decides', async () => {
+    const projection = projected(
+      await characterise({
+        files: { ...files, ...app({ a: '^1.0.0', b: '^1.0.0' }), ...installed('b', '1.0.0') },
+        config: exposing(h =>
+          h.fromPackageJson('package.json', AUTO).patch(['b'], { chunks: false })
+        ),
+        scan: mainImports('a', 'b'),
+      })
+    );
+
+    expect(projection.bundles[packageBundleOf('browser', 'a')]!.chunks).toBe(true);
+    expect(projection.bundles[packageBundleOf('browser', 'b')]!.chunks).toBe(false);
+  });
+});
+
 // One platform per build: the top-level one (follow-ups/09).
 describe('characterisation: platform', () => {
   const NODE = { platform: 'node' } as unknown as DependencyConfig;

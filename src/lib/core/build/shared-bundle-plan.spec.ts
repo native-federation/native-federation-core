@@ -16,10 +16,9 @@ function ext(overrides: Partial<FlatEntry> = {}): FlatEntry {
 
 function config(
   shared: Record<string, FlatEntry>,
-  chunks = true,
   platform: 'browser' | 'node' = 'browser'
 ): NormalizedFederationConfig {
-  return { chunks, platform, shared: clustered(shared) } as NormalizedFederationConfig;
+  return { platform, shared: clustered(shared) } as NormalizedFederationConfig;
 }
 
 const packagesOf = (plans: ReturnType<typeof planSharedBundles>) =>
@@ -45,7 +44,7 @@ describe('planSharedBundles', () => {
 
   it("names and builds every bundle for the config's platform", () => {
     const plans = planSharedBundles(
-      config({ a: ext(), libA: ext({ build: 'pool', pool: 'p1' }) }, true, 'node'),
+      config({ a: ext(), libA: ext({ build: 'pool', pool: 'p1' }) }, 'node'),
       []
     );
 
@@ -87,25 +86,18 @@ describe('planSharedBundles', () => {
   });
 
   // Without chunks an entry point would inline its siblings, a singleton's state included.
-  it('keeps its own entry points bare without chunks, global or its own', () => {
+  it('keeps its own entry points bare without chunks', () => {
     const bareImports = ['@scope/lib', '@scope/lib/sub', 'other'];
     const shared = (chunks?: boolean) => ({
       '@scope/lib': ext({ chunks }),
       '@scope/lib/sub': ext({ chunks }),
     });
 
-    expect(planSharedBundles(config(shared(), false), bareImports)[0]!.bareImports).toEqual(
+    expect(planSharedBundles(config(shared(false)), bareImports)[0]!.bareImports).toEqual(
       bareImports
     );
-    expect(planSharedBundles(config(shared(false), true), bareImports)[0]!.bareImports).toEqual(
-      bareImports
-    );
-    expect(planSharedBundles(config(shared(true), false), bareImports)[0]!.bareImports).toEqual([
-      'other',
-    ]);
-    expect(planSharedBundles(config(shared(), true), bareImports)[0]!.bareImports).toEqual([
-      'other',
-    ]);
+    expect(planSharedBundles(config(shared(true)), bareImports)[0]!.bareImports).toEqual(['other']);
+    expect(planSharedBundles(config(shared()), bareImports)[0]!.bareImports).toEqual(['other']);
   });
 
   // A custom key is a package of its own, so '@scope/lib' must not inline it.
@@ -330,7 +322,10 @@ describe('planSharedBundles', () => {
     });
 
     it('a pool of one without chunks keeps the full bareImports', () => {
-      const plans = planSharedBundles(config({ libA: pooled('p1') }, false), ['libA', 'libA/sub']);
+      const plans = planSharedBundles(config({ libA: pooled('p1', { chunks: false }) }), [
+        'libA',
+        'libA/sub',
+      ]);
 
       expect(plans[0]!.bareImports).toEqual(['libA', 'libA/sub']);
     });
@@ -343,7 +338,7 @@ describe('planSharedBundles', () => {
 
     it('lets a member that sets chunks decide it for the pool', () => {
       const plans = planSharedBundles(
-        config({ libA: pooled('p1'), libB: pooled('p1', { chunks: false }) }, true),
+        config({ libA: pooled('p1'), libB: pooled('p1', { chunks: false }) }),
         []
       );
 
@@ -357,13 +352,13 @@ describe('planSharedBundles', () => {
       planSharedBundles(cfg, []).map(p => [p.bundleName, p.chunks]);
 
     it("takes the package's chunks", () => {
-      const cfg = config({ '@org/a': ext({ chunks: false }) }, true);
+      const cfg = config({ '@org/a': ext({ chunks: false }) });
 
       expect(chunksOf(cfg)).toEqual([[packageBundleOf('browser', '@org/a'), false]]);
     });
 
-    it('falls back to the global chunks when no package in the bundle sets it', () => {
-      const cfg = config({ '@org/ui': ext() }, true);
+    it('splits when no package in the bundle sets chunks', () => {
+      const cfg = config({ '@org/ui': ext() });
 
       expect(chunksOf(cfg)).toEqual([[packageBundleOf('browser', '@org/ui'), true]]);
     });

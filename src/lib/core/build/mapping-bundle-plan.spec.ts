@@ -17,13 +17,11 @@ function mappingCfg(overrides: MappingCfg = {}): MappingCfg {
 
 function config(
   sharedMappings: ImportToPath,
-  packages: FixturePackages = {},
-  chunks = true
+  packages: FixturePackages = {}
 ): NormalizedFederationConfig {
   return {
     sharedMappings: mappingPackages(sharedMappings, packages),
     shared: {},
-    chunks,
   } as unknown as NormalizedFederationConfig;
 }
 
@@ -115,7 +113,7 @@ describe('planMappingBundles', () => {
     const chunksOf = (cfg: NormalizedFederationConfig) =>
       planMappingBundles(cfg).map(p => [p.bundleName, p.chunks]);
 
-    it("takes its package's chunks, else the global", () => {
+    it("takes its package's chunks, else splits", () => {
       const cfg = config(
         { '@org/a': './libs/a', '@org/b': './libs/b' },
         { '@org/a': mappingCfg({ chunks: false }) }

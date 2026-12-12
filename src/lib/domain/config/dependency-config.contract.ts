@@ -17,6 +17,7 @@ export interface DependencyConfig {
   /** Default 'package'. */
   build?: 'package' | 'pool';
   pool?: string;
+  /** Default true: the package's bundle splits shared code into chunks. */
   chunks?: boolean;
   shareScope?: string;
   preload?: boolean;

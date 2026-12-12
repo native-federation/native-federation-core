@@ -61,7 +61,6 @@ export interface FederationConfig {
   /** The platform the shared packages resolve and build for. Default 'browser'. */
   platform?: 'browser' | 'node';
   sharedMappings?: SharedMappingsConfig | ConfigBuilder<SharedMappingsConfig>;
-  chunks?: boolean;
   // How core names chunks: `importPrefix` is the bare name they are imported under, `filePrefix`
   // what their file names start with.
   chunkNames?: Partial<ChunkNames>;
@@ -78,7 +77,6 @@ export interface NormalizedFederationConfig {
   exposes: Record<string, ExposeEntry>;
   shared: NormalizedSharedDependenciesConfig;
   sharedMappings: NormalizedSharedMappingsConfig;
-  chunks: boolean;
   // Defaulted by withNativeFederation, checked by normalize.
   chunkNames: ChunkNames;
   externals: string[];

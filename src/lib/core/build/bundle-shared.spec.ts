@@ -111,7 +111,6 @@ function makeConfig(): NormalizedFederationConfig {
     exposes: {},
     shared: {},
     sharedMappings: {},
-    chunks: false,
     externals: [],
     platform: 'browser',
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },

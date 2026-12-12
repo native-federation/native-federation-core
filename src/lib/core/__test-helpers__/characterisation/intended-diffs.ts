@@ -288,6 +288,9 @@ export const INTENDED_DIFFS = {
       'E9',
     ],
   },
+  D75: {
+    was: 'a top-level `chunks` (default true) set the exposed bundle and every package bundle that set none (with-native-federation.ts, shared-bundle-plan.ts bundleChunks)',
+  },
 } satisfies Record<string, IntendedDiff>;
 
 export type IntendedDiffId = keyof typeof INTENDED_DIFFS;

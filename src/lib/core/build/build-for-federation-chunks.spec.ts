@@ -140,7 +140,6 @@ function makeConfig() {
       'tiny-lib': shared(TINY, VENDOR),
     }),
     sharedMappings: mappingPackages({ 'my-lib': MY_LIB }),
-    chunks: true,
     externals: [],
     platform: 'browser',
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },

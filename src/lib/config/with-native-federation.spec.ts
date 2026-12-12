@@ -19,7 +19,6 @@ describe('withNativeFederation', () => {
       $version: 'v5-next.3',
       name: '',
       exposes: {},
-      chunks: true,
       externals: [],
       platform: 'browser',
       features: {
@@ -237,5 +236,20 @@ describe('withNativeFederation', () => {
 
     expect(run).toThrow("Top-level skip was removed in v5. Use each builder's .skip([...]).");
     expect(run).toThrow(`${MIGRATION_GUIDE}#skip-list`);
+  });
+
+  // D75: chunks is set per package; the exposed modules always split.
+  it.each([true, false])('throws for a top-level chunks: %s, naming the guide', chunks => {
+    const run = () => withNativeFederation({ chunks } as FederationConfig);
+
+    expect(run).toThrow(
+      "Top-level chunks was removed in v5. Use chunks per package, fromPackageJson('package.json', " +
+        "{ chunks }) or fromTsConfig('tsconfig.json', { chunks }); the exposed modules always " +
+        `split. See ${MIGRATION_GUIDE}#chunks.`
+    );
+  });
+
+  it('writes no top-level chunks', () => {
+    expect(withNativeFederation({})).not.toHaveProperty('chunks');
   });
 });

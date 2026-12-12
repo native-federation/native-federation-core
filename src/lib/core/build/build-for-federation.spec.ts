@@ -70,7 +70,6 @@ function makeConfig(): NormalizedFederationConfig {
       react: {},
     }),
     sharedMappings: {},
-    chunks: false,
     externals: [],
     platform: 'browser',
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },

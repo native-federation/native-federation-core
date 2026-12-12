@@ -336,12 +336,12 @@ describe('normalizing shared', () => {
 
   describe('chunks on a shared package', () => {
     it('keeps chunks when set', async () => {
-      const result = await resolved({ chunks: false, shared: { react: { chunks: true } } });
+      const result = await resolved({ shared: { react: { chunks: true } } });
 
       expect(result['react']!.chunks).toBe(true);
     });
 
-    // Unset is no vote, so the planner can tell it from a value that happens to equal the global.
+    // Unset is no vote, so the planner can tell it from a value that happens to equal the default.
     it('leaves chunks unset', async () => {
       const result = await resolved({ shared: { react: {} } });
 
@@ -353,7 +353,7 @@ describe('normalizing shared', () => {
       vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const react = Object.freeze({ chunks: true });
 
-      await expect(resolved({ chunks: false, shared: { react } })).resolves.toBeDefined();
+      await expect(resolved({ shared: { react } })).resolves.toBeDefined();
       expect(react.chunks).toBe(true);
     });
 

@@ -116,7 +116,6 @@ function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig
     name: 'app',
     exposes: {},
     shared: {},
-    chunks: false,
     externals: [],
     platform: 'browser' as const,
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
@@ -166,45 +165,41 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(adapter.calls.build.map(c => c.name)).toEqual([m('foo'), 'mapping-or-exposed']);
   });
 
-  // Pins what each bundle's setup receives when no mapping sets chunks: the global value, for
-  // every bundle.
-  it.each([true, false])(
-    'sets up every bundle with the global chunks setting (%s)',
-    async chunks => {
-      const config = makeConfig({
-        chunks,
-        exposes: { './Comp': { file: './src/comp.ts' } },
-        sharedMappings: {
-          '@org/a': './libs/a',
-          '@org/b': './libs/b',
-          '@org/c/x': './libs/c/x',
-          '@org/c/y': './libs/c/y',
-        },
-        packages: {
-          '@org/b': { singleton: true, strictVersion: false, build: 'package' },
-          '@org/c/*': { singleton: true, strictVersion: false, build: 'package' },
-        },
-      });
-      const io = createMemoryIo();
-      const adapter = createFakeBuildAdapter({ io });
+  // Pins what each bundle's setup receives when no mapping sets chunks: every bundle splits.
+  it('sets up every bundle with chunks on when no mapping sets them', async () => {
+    const chunks = true;
+    const config = makeConfig({
+      exposes: { './Comp': { file: './src/comp.ts' } },
+      sharedMappings: {
+        '@org/a': './libs/a',
+        '@org/b': './libs/b',
+        '@org/c/x': './libs/c/x',
+        '@org/c/y': './libs/c/y',
+      },
+      packages: {
+        '@org/b': { singleton: true, strictVersion: false, build: 'package' },
+        '@org/c/*': { singleton: true, strictVersion: false, build: 'package' },
+      },
+    });
+    const io = createMemoryIo();
+    const adapter = createFakeBuildAdapter({ io });
 
-      await bundleExposedAndMappingsCore({ adapter, io }, config, makeFedOptions(), []);
+    await bundleExposedAndMappingsCore({ adapter, io }, config, makeFedOptions(), []);
 
-      expect(
-        adapter.calls.setup.map(c => ({
-          name: c.name,
-          chunks: c.options.chunks,
-          entryPoints: c.options.entryPoints.map(ep => ep.outName),
-        }))
-      ).toEqual([
-        { name: m('@org/a'), chunks, entryPoints: ['_org_a.js'] },
-        { name: m('@org/b'), chunks, entryPoints: ['_org_b.js'] },
-        { name: m('@org/c/x'), chunks, entryPoints: ['_org_c_x.js'] },
-        { name: m('@org/c/y'), chunks, entryPoints: ['_org_c_y.js'] },
-        { name: 'mapping-or-exposed', chunks, entryPoints: ['Comp.js'] },
-      ]);
-    }
-  );
+    expect(
+      adapter.calls.setup.map(c => ({
+        name: c.name,
+        chunks: c.options.chunks,
+        entryPoints: c.options.entryPoints.map(ep => ep.outName),
+      }))
+    ).toEqual([
+      { name: m('@org/a'), chunks, entryPoints: ['_org_a.js'] },
+      { name: m('@org/b'), chunks, entryPoints: ['_org_b.js'] },
+      { name: m('@org/c/x'), chunks, entryPoints: ['_org_c_x.js'] },
+      { name: m('@org/c/y'), chunks, entryPoints: ['_org_c_y.js'] },
+      { name: 'mapping-or-exposed', chunks, entryPoints: ['Comp.js'] },
+    ]);
+  });
 
   // core#196: output names keep only [A-Za-z0-9_], and a disk may ignore case, so two entries once
   // shared one file: a dev build served one for both, and a bundle holding both failed.
@@ -281,28 +276,25 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
   });
 
-  // Every bundle, split or not, and every output, assets included.
-  it.each([false, true])(
-    'throws on a reported asset missing from outdir (chunks: %s)',
-    async chunks => {
-      const io = createMemoryIo();
-      const adapter = createFakeBuildAdapter({
-        results: () => {
-          io.setFile('/ws/dist/Comp.js', 'export {};\n');
-          return [{ fileName: '/ws/dist/Comp.js' }, { fileName: '/ws/dist/Comp.css' }];
-        },
-      });
+  // Every output, assets included.
+  it('throws on a reported asset missing from outdir', async () => {
+    const io = createMemoryIo();
+    const adapter = createFakeBuildAdapter({
+      results: () => {
+        io.setFile('/ws/dist/Comp.js', 'export {};\n');
+        return [{ fileName: '/ws/dist/Comp.js' }, { fileName: '/ws/dist/Comp.css' }];
+      },
+    });
 
-      await expect(
-        bundleExposedAndMappingsCore(
-          { adapter, io },
-          makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks }),
-          makeFedOptions(),
-          []
-        )
-      ).rejects.toThrow("NFBuildAdapter.build returned '/ws/dist/Comp.css', missing from outdir");
-    }
-  );
+    await expect(
+      bundleExposedAndMappingsCore(
+        { adapter, io },
+        makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } }),
+        makeFedOptions(),
+        []
+      )
+    ).rejects.toThrow("NFBuildAdapter.build returned '/ws/dist/Comp.css', missing from outdir");
+  });
 
   // Dev, so no later read of the entry masks a check that skipped it.
   it('throws on a reported entry missing from outdir', async () => {
@@ -763,7 +755,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       const io = createMemoryIo();
       const config = makeConfig({
         exposes: { './Comp': { file: './src/comp.ts' } },
-        chunks: true,
       });
       const adapter = createFakeBuildAdapter({
         results: () => {
@@ -804,7 +795,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
     const result = await published(
       { adapter, io },
-      makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks: true }),
+      makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } }),
       makeFedOptions({ dev: true }),
       []
     );
@@ -822,22 +813,26 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const io = createMemoryIo();
     const adapter = createFakeBuildAdapter({
       results: () => {
-        io.setFile('/ws/dist/Comp.js', "export const l = () => import('./576.js');\n");
+        io.setFile('/ws/dist/foo.js', "export const l = () => import('./576.js');\n");
         io.setFile('/ws/dist/576.js', 'export const a = 1;\n');
-        return [{ fileName: '/ws/dist/Comp.js' }, { fileName: '/ws/dist/576.js' }];
+        return [{ fileName: '/ws/dist/foo.js' }, { fileName: '/ws/dist/576.js' }];
       },
     });
 
     const result = await published(
       { adapter, io },
-      makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks: false }),
+      makeConfig({
+        sharedMappings: { foo: './libs/foo' },
+        packages: { foo: { singleton: true, strictVersion: false, chunks: false } },
+      }),
       makeFedOptions(),
       []
     );
 
+    expect(adapter.calls.setup.map(c => c.options.chunks)).toEqual([false]);
     const [chunk] = chunkFiles(result);
     expect(chunk).toMatch(/^chunk-[A-Z2-7]{8}\.js$/);
-    expect(io.readText('/ws/dist/Comp.js')).toContain(
+    expect(io.readText('/ws/dist/foo.js')).toContain(
       `import('@nf-internal/${chunk!.slice(0, -3)}')`
     );
   });
@@ -848,7 +843,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const io = createMemoryIo().setFile('/ws/dist/stale-AAAAAAAA.js', 'export const s = 1;\n');
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' }, './Other': { file: './src/other.ts' } },
-      chunks: true,
     });
     const adapter = createFakeBuildAdapter({
       results: () => {
@@ -876,7 +870,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   // rewritten, and the entry's reference to it stays as written.
   it('neither renames nor rewrites a script reported as an asset', async () => {
     const io = createMemoryIo();
-    const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks: true });
+    const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
     const workerText = "import './chunk-AAAAAAAA.js';\n";
     const adapter = createFakeBuildAdapter({
       results: () => {
@@ -930,7 +924,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       packages: {
         '@org/a': { singleton: true, strictVersion: false, build: 'package' },
       },
-      chunks: true,
     });
     const io = createMemoryIo();
     const adapter = createFakeBuildAdapter({ io });
@@ -946,9 +939,9 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     for (const mapping of result.mappings) expect(mapping).not.toHaveProperty('bundle');
   });
 
-  it('sets up a mapping bundle with its own chunks and the exposed bundle with the global', async () => {
+  // The exposed bundle always splits, whatever the mappings set.
+  it('sets up a mapping bundle with its own chunks and the exposed bundle with chunks on', async () => {
     const config = makeConfig({
-      chunks: true,
       exposes: { './Comp': { file: './src/comp.ts' } },
       sharedMappings: { '@org/a': './libs/a', '@org/b': './libs/b' },
       packages: {
@@ -967,15 +960,13 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     ]);
   });
 
-  // Chunk naming follows each bundle's own chunks, so a mapping that splits while the global
-  // setting does not still gets its chunks content-named and imported as `@nf-internal/*`.
-  it('names the chunks of a mapping that splits when the global setting does not', async () => {
+  // A mapping that splits gets its chunks content-named and imported as `@nf-internal/*`.
+  it('names the chunks of a mapping that splits', async () => {
     const io = createMemoryIo();
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' } },
       sharedMappings: { foo: './libs/foo' },
       packages: { foo: { singleton: true, strictVersion: false, chunks: true } },
-      chunks: false,
     });
     const adapter = createFakeBuildAdapter({
       results: name => {
@@ -1000,7 +991,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' } },
       sharedMappings: { foo: './libs/foo' },
-      chunks: true,
     });
     // Adversarial fixture: a real bundler hashes a chunk's output bytes, so one name means one
     // set of bytes. Here both builds emit a differing chunk under one name, to pin that neither
@@ -1049,7 +1039,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       makeConfig({
         exposes: { './Comp': { file: './src/comp.ts' } },
         sharedMappings: { foo: './libs/foo' },
-        chunks: true,
         features: { ...makeConfig().features, integrityHashes: true },
       });
 
@@ -1204,7 +1193,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         { adapter, io },
         makeConfig({
           exposes: { './Comp': { file: './src/comp.ts' } },
-          chunks: true,
           features: { ...makeConfig().features, integrityHashes: true },
         }),
         makeFedOptions(),
@@ -1225,7 +1213,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         { adapter: createFakeBuildAdapter({ io }), io },
         makeConfig({
           exposes: { './Comp': { file: './src/comp.ts' } },
-          chunks: true,
         }),
         makeFedOptions(),
         []
@@ -1246,7 +1233,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       });
       const config = makeConfig({
         exposes: { './Comp': { file: './src/comp.ts' } },
-        chunks: true,
       });
       await bundleExposedAndMappingsCore({ adapter, io }, config, makeFedOptions(), []);
       const chunk = importedChunk(io, '/ws/dist/Comp.js');
@@ -1271,7 +1257,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
       const result = await bundleExposedAndMappingsCore(
         { adapter, io },
-        makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } }, chunks: true }),
+        makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } }),
         makeFedOptions({ outputPath: '/out/dist' }),
         []
       );
@@ -1297,7 +1283,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
           { adapter, io },
           makeConfig({
             exposes: { './Comp': { file: './src/comp.ts' } },
-            chunks: true,
             features: { ...makeConfig().features, integrityHashes: true },
           }),
           makeFedOptions(),
@@ -1308,7 +1293,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
     const chunkedComp = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' } },
-      chunks: true,
     });
 
     // A chunk in assets/ would be renamed there and published under `chunks` by a name that is not
@@ -1470,7 +1454,6 @@ describe('mapping output without declared packages', () => {
   // `*` key, and a library whose entries are two packages (`@org/b` declared, `@org/b/extra` not).
   const config = () =>
     makeConfig({
-      chunks: true,
       sharedMappings: {
         '@shared/components/table': './libs/components/table',
         '@shared/components/collapse': './libs/components/collapse',
@@ -1586,7 +1569,6 @@ describe('mapping output with declared packages', () => {
   const pkg = { singleton: true, strictVersion: false };
   const config = () =>
     makeConfig({
-      chunks: true,
       sharedMappings: {
         '@shared/components/table': './libs/components/table',
         '@shared/components/collapse': './libs/components/collapse',

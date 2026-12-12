@@ -29,6 +29,6 @@ export function planMappingBundles(config: NormalizedFederationConfig): MappingB
     if (other !== undefined) throw bundleNameClash(bundleName, [other, name]);
     taken.set(bundleName, name);
     const packages = { [name]: pkg };
-    return { bundleName, chunks: bundleChunks(bundleName, packages, config.chunks), packages };
+    return { bundleName, chunks: bundleChunks(bundleName, packages), packages };
   });
 }
