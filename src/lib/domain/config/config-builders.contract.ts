@@ -5,7 +5,7 @@ import type {
 } from './dependency-config.contract.js';
 import type { MappingPackageConfig, SharedMappingsConfig } from './federation-config.contract.js';
 
-/** Accepted wherever the value `get()` resolves to is. */
+/** A config field takes this builder or the value its `get()` resolves to. */
 export interface ConfigBuilder<T> {
   /** Core calls it when the build starts; never call it in the config. */
   get(context: { workspaceRoot: string }): Promise<T>;

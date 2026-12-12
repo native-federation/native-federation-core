@@ -21,7 +21,7 @@ export type SharedMappingEntry = string;
 
 /** A workspace library shared as one package. */
 export type MappingPackageConfig = Omit<DependencyConfig, 'packageJson' | 'pool' | 'build'> & {
-  /** Each mapping package is built in a bundle of its own. Default: `'package'`, the only value. */
+  /** Each mapping package is built in a bundle of its own. */
   build?: 'package';
   /** The exact version the library provides. Default: its package.json version. */
   version?: string;

@@ -7,7 +7,6 @@ export interface NFAdapterOptions {
   workspaceRoot: string;
   /** Where the remote's files and remoteEntry.json go. */
   outputPath: string;
-  /** The federation.config.mjs file. */
   federationConfig: string;
   /** The tsconfig the build compiles with; read against `workspaceRoot`, a missing file throws. */
   tsConfig?: string;
@@ -16,7 +15,7 @@ export interface NFAdapterOptions {
    * the walk.
    */
   entryPoints?: string[];
-  /** Entries keep unhashed names and remoteEntry.json carries dev info. Default: `false`. */
+  /** A development build. Default: `false`. */
   dev?: boolean;
   /**
    * Core keeps its files under `<cacheRoot>/<name>`. Default:

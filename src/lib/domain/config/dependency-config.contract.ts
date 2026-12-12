@@ -13,7 +13,7 @@ export interface DependencyConfig {
   singleton?: boolean;
   /** The runtime throws on a version mismatch instead of warning. Default: `true`. */
   strictVersion?: boolean;
-  /** The range the record accepts; it must admit the version. Default: `'auto'`. */
+  /** The accepted range. Default: `'auto'`: the declared range, else `~` on the installed one. */
   requiredVersion?: string | RequiredVersionOptions;
   /** Which entry points besides the main one are published. */
   secondaries?: SecondariesConfig;
