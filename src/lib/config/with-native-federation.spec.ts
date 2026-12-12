@@ -21,10 +21,15 @@ describe('withNativeFederation', () => {
       exposes: {},
       chunks: true,
       externals: [],
+      platform: 'browser',
       features: {
         integrityHashes: false,
       },
     });
+  });
+
+  it('passes a node platform on', () => {
+    expect(withNativeFederation({ platform: 'node' }).platform).toBe('node');
   });
 
   // The prefixes' only way in; normalize checks them.

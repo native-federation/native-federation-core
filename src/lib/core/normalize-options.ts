@@ -194,7 +194,7 @@ function providerContext(
     workspaceRoot,
     aliasSource: tsConfig ?? findAliasFileCore(io, workspaceRoot),
     tsConfig,
-    platform: declared.platform ?? 'browser',
+    platform: declared.platform,
   };
 }
 

@@ -56,6 +56,7 @@ function makeConfig({
     sharedMappings: {},
     chunks: true,
     externals: [],
+    platform: 'browser',
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       integrityHashes: false,

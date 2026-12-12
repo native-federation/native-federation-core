@@ -48,7 +48,7 @@ export interface WalkInput {
   sharedMappings: ImportToPath;
   lookup: MappingLookup<MappingPackageConfig>;
   shared: NormalizedSharedDependenciesConfig;
-  platform?: 'browser' | 'node';
+  platform: 'browser' | 'node';
 }
 
 // `publish` names the mappings published of what is reached so far. What it publishes that the
@@ -100,7 +100,7 @@ export function walk(
       seeds,
       { workspaceRoot, shared, importers },
       deps,
-      input.platform ?? 'browser',
+      input.platform,
       externals
     ),
     importers,

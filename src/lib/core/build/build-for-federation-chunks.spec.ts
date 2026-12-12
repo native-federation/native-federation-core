@@ -143,6 +143,7 @@ function makeConfig() {
     sharedMappings: mappingPackages({ 'my-lib': MY_LIB }),
     chunks: true,
     externals: [],
+    platform: 'browser',
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       integrityHashes: false,

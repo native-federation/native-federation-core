@@ -77,6 +77,7 @@ function makeConfig(overrides: Partial<DeclaredFederationConfig> = {}): Declared
     exposes: { './Comp': { file: './src/comp.ts' } },
     chunks: false,
     externals: [],
+    platform: 'browser',
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       integrityHashes: false,

@@ -53,7 +53,7 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
       strictImports: config.features?.strictImports ?? true,
     },
     ...(config.shareScope && { shareScope: config.shareScope }),
-    ...(config.platform && { platform: config.platform }),
+    platform: config.platform ?? 'browser',
   };
 
   return normalized;

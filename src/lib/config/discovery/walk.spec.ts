@@ -36,7 +36,8 @@ const walkWith =
     externals: readonly string[]
   ) =>
   (
-    config: Pick<WalkInput, 'exposes' | 'sharedMappings' | 'platform'> & {
+    config: Pick<WalkInput, 'exposes' | 'sharedMappings'> & {
+      platform?: WalkInput['platform'];
       mappingPackages: Record<string, MappingPackageConfig>;
       shared?: WalkInput['shared'];
     },
@@ -46,6 +47,7 @@ const walkWith =
       deps,
       {
         shared: {},
+        platform: 'browser',
         ...config,
         workspaceRoot,
         entryPoints,

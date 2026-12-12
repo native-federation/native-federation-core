@@ -61,6 +61,7 @@ export interface FederationConfig {
   name?: string;
   exposes?: Record<string, string | ExposeEntry>;
   shared?: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig>;
+  /** The platform the shared packages resolve and build for. Default 'browser'. */
   platform?: 'browser' | 'node';
   sharedMappings?: SharedMappingsConfig | ConfigBuilder<SharedMappingsConfig>;
   chunks?: boolean;
@@ -86,7 +87,7 @@ export interface NormalizedFederationConfig {
   externals: string[];
   // As declared; packages carry the effective one.
   shareScope?: string;
-  platform?: 'browser' | 'node';
+  platform: 'browser' | 'node';
   features: {
     integrityHashes: boolean;
     strictImports: boolean;

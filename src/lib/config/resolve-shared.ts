@@ -103,7 +103,7 @@ function listEntryPoints(
     packageJsonOf,
   }: { roots: Record<string, SharedEntryConfig>; packageJsonOf: (name: string) => string },
   policies: Policies,
-  platform: 'browser' | 'node' | undefined
+  platform: 'browser' | 'node'
 ): ListedPackage[] {
   return Object.entries(roots).map(([name, cfg]) => {
     const packageJson = packageJsonOf(name);
@@ -111,7 +111,7 @@ function listEntryPoints(
     const subpaths = listSecondaries(name, packageJson, policies[name]!, {
       io,
       repo,
-      platform: cfg.platform ?? platform ?? 'browser',
+      platform: cfg.platform ?? platform,
     });
     return {
       name,
@@ -256,7 +256,7 @@ function normalizeShared(
       version: cfg.version,
       ...(cfg.chunks !== undefined && { chunks: cfg.chunks }),
       ...(custom && { custom }),
-      platform: cfg.platform ?? platform ?? 'browser',
+      platform: cfg.platform ?? platform,
       build,
       ...(scope && { shareScope: scope }),
       ...(cfg.pool && { pool: cfg.pool }),

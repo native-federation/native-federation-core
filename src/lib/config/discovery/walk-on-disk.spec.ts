@@ -43,6 +43,7 @@ describe('workspace scan on a real disk', () => {
         workspaceRoot: root,
         entryPoints: entries,
         externals: [],
+        platform: 'browser',
         sharedMappings,
         lookup: mappingEntryOf(
           Object.fromEntries(

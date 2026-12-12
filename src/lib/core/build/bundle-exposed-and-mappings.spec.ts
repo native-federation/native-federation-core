@@ -118,6 +118,7 @@ function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig
     shared: {},
     chunks: false,
     externals: [],
+    platform: 'browser' as const,
     chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
     features: {
       integrityHashes: false,

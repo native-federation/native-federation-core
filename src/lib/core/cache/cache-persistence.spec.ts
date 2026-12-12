@@ -325,7 +325,7 @@ describe('getChecksumCore', () => {
       const custom = { 'my-lib': { entryPoint: 'vendor/my-lib.js', version: '1.0.0', esm } };
       const shared = resolveSharedConfig(
         { io: memory, repo: createPackageJsonRepository(memory) },
-        { shared: { custom } },
+        { shared: { custom }, platform: 'browser' },
         '/ws',
         []
       );
@@ -519,6 +519,7 @@ describe('getChecksumCore parity with bundleShared', () => {
       sharedMappings: {},
       chunks: true,
       externals: ['host-sdk'],
+      platform: 'browser',
       chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
       features: {
         integrityHashes: false,
@@ -618,7 +619,12 @@ describe('a workspace at two roots', () => {
       .override({ bar: { packageJson: `${barAt}/package.json`, requiredVersion: '^1.0.0' } })
       .custom({ legacy: { entryPoint: 'vendor/legacy.js', version: '1.0.0', esm: true } })
       .get({ workspaceRoot: root });
-    const shared = resolveSharedConfig({ io: mem, repo }, { shared: declared }, root, []);
+    const shared = resolveSharedConfig(
+      { io: mem, repo },
+      { shared: declared, platform: 'browser' },
+      root,
+      []
+    );
     expect(Object.keys(shared).sort()).toEqual(['bar', 'foo', 'legacy']);
 
     const config: NormalizedFederationConfig = {
@@ -628,6 +634,7 @@ describe('a workspace at two roots', () => {
       sharedMappings: mappingsAt(root),
       chunks: true,
       externals: [],
+      platform: 'browser',
       chunkNames: DEFAULT_CHUNK_NAMES,
       features: {
         integrityHashes: false,
