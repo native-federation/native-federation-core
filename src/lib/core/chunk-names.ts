@@ -4,8 +4,8 @@ import type { ChunkNames } from '../domain/core/chunk.js';
 
 // Bare and one segment: not empty, no `.` or `/` in front, no `/`, `\`, `:`, quote or backtick.
 const IMPORT_PREFIX = /^@?[\w-][\w.~-]*$/;
-// May be empty. A quote or backtick breaks the chunk-reference pattern; `?`, `#`, `%` or a space
-// an import map URL; a leading `.` makes every chunk a hidden file.
+// May be empty. A quote or backtick ends the specifier that names the chunk; `?`, `#`, `%` or a
+// space an import map URL; a leading `.` makes every chunk a hidden file.
 const FILE_PREFIX = /^(?:[A-Za-z0-9_-][A-Za-z0-9._-]*)?$/;
 
 // see docs/architecture/chunks.md

@@ -148,6 +148,8 @@
 - Publishing each chunk as a `shared` record of its own, with the bundler's relative imports
   left in exposed and mapping bundles (`features.denseChunking: false`, the 4.x default): a second
   shape for the same chunks, and a chunk record that looks like a package to the runtime.
+- Finding the references to rename by a pattern over quoted file names: it also rewrote a plain
+  string or comment that names a chunk or entry (follow-ups/02).
 - A top-level chunk list per bundle with a `bundle` name on each shared record (4.x
   `denseChunking`, the first 5.0 shape): a preload package in a combined or pool bundle preloaded
   every member's chunks, a lazy chunk preloaded with the static ones, and a package built in two
@@ -204,9 +206,9 @@
   serving build does not ship from another build, with its own copy.
 - Each member of a pool lists the chunks of code no member shares that it reaches, so those rows
   repeat across members. Sharing that dependency removes them.
-- A chunk or production entry reached other than through an import, such as
-  `new URL('./x.js', import.meta.url)`, keeps its old name in that reference and 404s. The
-  contract reports such a file as an asset, which is never renamed.
+- A reference to a renamed chunk or entry that is no import, such as
+  `new URL('./x.js', import.meta.url)`, keeps the old name and 404s. A file reached only that way
+  is an asset by contract and keeps its name.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
@@ -228,6 +230,7 @@ a bundle name carries a hash of the exact package name or pool label, so names t
 build apart and only a pool holds several packages (D72) → 5.0 every bundle is named
 `<segment>-<hash of its identity>`, the platform and kind in the hash instead of in words, and one
 clash check covers shared and mapping names (D74) → 5.0 `chunks` per package only, default `true`;
-the exposed bundle always splits (D75)
+the exposed bundle always splits (D75) → 5.0 a rename rewrites only the specifiers the import
+lexer reports
 Related: [Mapping packages](mapping-packages.md), [Build adapter](build-adapter.md),
 [Output files](output-files.md)

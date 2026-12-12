@@ -54,8 +54,7 @@ describe('renameByContentCore', () => {
     expect(io.readText(`/out/${target}`)).toBe('export const a = 1;\n');
   });
 
-  // The import prefix is matched literally. Without escaping, '.' would
-  // also match the 'x' in '@axb', and that reference would be renamed too.
+  // The import prefix is matched as a whole segment: a '.' in it matches only a '.'.
   it("updates '@a.b/' references under the import prefix '@a.b' and leaves '@axb/' alone", () => {
     const io = createMemoryIo()
       .setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n')
@@ -255,6 +254,42 @@ describe('renameByContentCore', () => {
         expect(io.exists(`/out/${relative}`)).toBe(true);
       }
     }
+  });
+
+  // The exposed bundle lexes its chunks first here; the output check reports the file.
+  it('renames a chunk the lexer cannot parse without throwing', () => {
+    const io = createMemoryIo().setFile('/out/chunk-AAAAAAAA.js', 'export const a = {;\n');
+
+    const renamed = renameByContentCore(
+      io,
+      '/out',
+      ['chunk-AAAAAAAA.js'],
+      [],
+      DEFAULT_CHUNK_NAMES,
+      new Map()
+    );
+
+    expect(io.readText(`/out/${renamed.get('chunk-AAAAAAAA.js')}`)).toBe('export const a = {;\n');
+  });
+
+  // A self-import is a cycle of one: its own name must not shape the hash.
+  it('names a chunk that imports itself after its content alone', () => {
+    const io = createMemoryIo()
+      .setFile('/out/chunk-AAAAAAAA.js', "export const l = () => import('./chunk-AAAAAAAA.js');\n")
+      .setFile('/out/chunk-BBBBBBBB.js', "export const l = () => import('./chunk-BBBBBBBB.js');\n");
+
+    const renamed = renameByContentCore(
+      io,
+      '/out',
+      ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
+      [],
+      DEFAULT_CHUNK_NAMES,
+      new Map()
+    );
+
+    const target = renamed.get('chunk-AAAAAAAA.js')!;
+    expect(renamed.get('chunk-BBBBBBBB.js')).toBe(target);
+    expect(io.readText(`/out/${target}`)).toBe(`export const l = () => import('./${target}');\n`);
   });
 
   it('moves the source map along and keeps the sourceMappingURL comment in step', () => {

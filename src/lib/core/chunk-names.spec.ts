@@ -37,8 +37,8 @@ describe('assertValidChunkNames', () => {
     expect(valid({ filePrefix })).not.toThrow();
   });
 
-  // Quotes and backticks break the chunk-reference pattern; `?`, `#`, `%` and spaces an import map
-  // URL; a `/` or `\` a flat file name; a leading `.` a hidden file that hosts may skip.
+  // Quotes and backticks end the specifier that names the chunk; `?`, `#`, `%` and spaces an import
+  // map URL; a `/` or `\` a flat file name; a leading `.` a hidden file that hosts may skip.
   it.each(["it's", 'a"b', 'a`b', 'a?b', 'a#b', 'a%b', 'a b', 'a/b', 'a\\b', '@scope-', '.', '.c-'])(
     "throws on the file prefix '%s', naming the federation config",
     filePrefix => {
