@@ -18,8 +18,9 @@
   extension, the stem being the entry's `outName` without its extension (a shared package's
   encoded name), in the same pass as the chunks: files are named dependencies first, a cycle as
   one unit, and every file that imports a renamed entry or chunk, by a static or dynamic import or
-  a re-export, is rewritten and its source map shifted. A dev entry keeps its `outName`. Records
-  and integrity use the final names.
+  a re-export, is rewritten and its source map shifted. Only those specifiers are rewritten, as
+  the import lexer reports them: a plain string naming a file keeps the old name. A dev entry
+  keeps its `outName`. Records and integrity use the final names.
 - A rename never removes a file another rename of the same bundle just wrote: every file's new
   text is computed before any file is removed or written. A renamed file's source map moves with
   it and names it in `file`; a map that does not parse fails the build, naming the map file.
@@ -136,9 +137,9 @@
   per bundler decides where a hash starts; a reference that changes length is carried into the
   source maps.
 - A file prefix with a character outside `[A-Za-z0-9._-]` breaks something downstream: a quote or
-  backtick the chunk-reference pattern, and `?`, `#`, `%` or a space an import map URL. One that
-  starts with `.` makes every chunk a hidden file, which static hosts and dev servers commonly
-  skip, so the chunks would 404 after a green build.
+  backtick the import specifier that names the chunk, and `?`, `#`, `%` or a space an import map
+  URL. One that starts with `.` makes every chunk a hidden file, which static hosts and dev
+  servers commonly skip, so the chunks would 404 after a green build.
 
 ## Rejected
 
@@ -203,9 +204,9 @@
   serving build does not ship from another build, with its own copy.
 - Each member of a pool lists the chunks of code no member shares that it reaches, so those rows
   repeat across members. Sharing that dependency removes them.
-- In production, a quoted `./<file>` naming a chunk or entry of the bundle is rewritten to its new
-  name even when it is no import, such as a plain string `'./C.js'`: references are found by a
-  pattern over quoted file names, not by lexing imports.
+- A chunk or production entry reached other than through an import, such as
+  `new URL('./x.js', import.meta.url)`, keeps its old name in that reference and 404s. The
+  contract reports such a file as an asset, which is never renamed.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,

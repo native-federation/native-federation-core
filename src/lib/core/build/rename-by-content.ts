@@ -6,6 +6,7 @@ import type {
 } from '../../domain/utils/io-port.contract.js';
 import { SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
 import { hashChunkContent, hashEntryContent } from '../../utils/hash.js';
+import { lexSpecifiers } from '../../utils/lex-imports.js';
 import {
   applyEdits,
   parseSourceMap,
@@ -17,15 +18,13 @@ import {
 
 type RenameDeps = FileReaderPort & FileWriterPort & HashPort;
 
-// `'./chunk-x.js'` as the bundler wrote it, or `'<importPrefix>/chunk-x'` after the rewrite, in
-// quotes or backticks (Rolldown's minified dynamic import).
-const CHUNK_NAME = `[^'"\`/]+`;
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const chunkReference = (importPrefix: string): RegExp =>
-  new RegExp(
-    `(['"\`])(?:\\.\\/(${CHUNK_NAME})|${escapeRegExp(importPrefix)}\\/(${CHUNK_NAME}))\\1`,
-    'g'
-  );
+// A specifier naming one of the files being renamed: `./x.js`, or `<importPrefix>/x` for a chunk.
+interface Reference {
+  start: number;
+  end: number;
+  file: string;
+  chunkImport: boolean;
+}
 
 // The bundler names a chunk after the build graph it belongs to, so the same bytes can land under
 // two names and different bytes under one. Core therefore names every chunk after a hash of the
@@ -42,7 +41,6 @@ export function renameByContentCore(
   { importPrefix, filePrefix }: ChunkNames,
   entryStems: ReadonlyMap<string, string>
 ): Map<string, string> {
-  const references = chunkReference(importPrefix);
   const files = [...chunks, ...entryStems.keys()];
   const fileSet = new Set(files);
   // Only a chunk is imported under the prefix.
@@ -60,39 +58,45 @@ export function renameByContentCore(
     return text;
   };
 
-  const chunkOf = (relative: string | undefined, bare: string | undefined): string | undefined => {
-    const file = relative !== undefined ? relative : byStem.get(bare!);
-    return file && fileSet.has(file) ? file : undefined;
-  };
+  // Only import specifiers are references: a plain string naming a file is left alone.
+  const referencesIn = (text: string, fileName: string): Reference[] =>
+    lexSpecifiers(text, fileName).flatMap(({ specifier, start, end }) => {
+      const chunkImport = specifier.startsWith(`${importPrefix}/`);
+      const file = chunkImport
+        ? byStem.get(specifier.slice(importPrefix.length + 1))
+        : specifier.startsWith('./')
+          ? specifier.slice(2)
+          : undefined;
+      return file !== undefined && fileSet.has(file) ? [{ start, end, file, chunkImport }] : [];
+    });
 
-  const referencedChunks = (text: string): string[] => {
-    const found: string[] = [];
-    for (const [, , relative, bare] of text.matchAll(references)) {
-      const file = chunkOf(relative, bare);
-      if (file) found.push(file);
+  const lexed = new Map<string, Reference[]>();
+  const referencesOf = (file: string): Reference[] => {
+    let references = lexed.get(file);
+    if (references === undefined) {
+      references = referencesIn(textOf(file), file);
+      lexed.set(file, references);
     }
-    return found;
+    return references;
   };
 
-  const renameEdits = (text: string): SpecifierEdit[] => {
-    const edits: SpecifierEdit[] = [];
-    for (const { 0: match, 2: relative, 3: bare, index } of text.matchAll(references)) {
-      const file = chunkOf(relative, bare);
-      const target = file && renamed.get(file);
-      if (!target || index === undefined) continue;
-      edits.push({
-        start: index + 1,
-        end: index + match.length - 1,
-        text: relative !== undefined ? `./${target}` : `${importPrefix}/${stemOf(target)}`,
-      });
-    }
-    return edits;
+  const editsFor = (
+    references: Reference[],
+    nameOf: (reference: Reference) => string | undefined
+  ): SpecifierEdit[] =>
+    references.flatMap(reference => {
+      const text = nameOf(reference);
+      return text === undefined ? [] : [{ start: reference.start, end: reference.end, text }];
+    });
+
+  const renamedName = ({ file, chunkImport }: Reference): string | undefined => {
+    const target = renamed.get(file);
+    if (target === undefined) return undefined;
+    return chunkImport ? `${importPrefix}/${stemOf(target)}` : `./${target}`;
   };
 
-  const withRenames = (text: string): string => applyEdits(text, renameEdits(text));
-
-  const bodyOf = (file: string): string =>
-    withRenames(textOf(file)).replace(SOURCE_MAP_COMMENT, '');
+  const bodyOf = (file: string, nameOf = renamedName): string =>
+    applyEdits(textOf(file), editsFor(referencesOf(file), nameOf)).replace(SOURCE_MAP_COMMENT, '');
 
   const assign = (file: string, identity: string): void => {
     const stem = entryStems.get(file);
@@ -113,23 +117,23 @@ export function renameByContentCore(
   // the referenced member, so the names it chose leave no trace in any member's name.
   const settleCycle = (members: string[]): void => {
     const cycle = new Set(members);
-    const canonical = (body: string, position: (file: string) => string): string =>
-      body.replace(references, (match, quote: string, relative?: string, bare?: string) => {
-        const file = chunkOf(relative, bare);
-        return file && cycle.has(file) ? `${quote}${position(file)}${quote}` : match;
-      });
-    const shape = new Map(members.map(file => [file, canonical(bodyOf(file), () => '#')]));
+    const canonical = (file: string, position: (file: string) => string): string =>
+      bodyOf(file, reference =>
+        cycle.has(reference.file) ? position(reference.file) : renamedName(reference)
+      );
+    const shape = new Map(members.map(file => [file, canonical(file, () => '#')]));
     const order = [...members].sort((a, b) => compare(shape.get(a)!, shape.get(b)!));
     const index = new Map(order.map((file, at) => [file, at]));
-    const unit = order.map(file => canonical(bodyOf(file), at => `#${index.get(at)}`)).join('\n');
+    const unit = order.map(file => canonical(file, at => `#${index.get(at)}`)).join('\n');
     const digest = io.hash('sha256', unit).base64();
     for (const file of order) assign(file, `${digest}\n${index.get(file)}`);
   };
 
-  const components = stronglyConnected(files, file => referencedChunks(textOf(file)));
+  const chunksOf = (file: string): string[] => referencesOf(file).map(({ file }) => file);
+  const components = stronglyConnected(files, chunksOf);
   for (const component of components) {
     const [only] = component;
-    if (component.length === 1 && !referencedChunks(textOf(only!)).includes(only!)) {
+    if (component.length === 1 && !chunksOf(only!).includes(only!)) {
       assign(only!, bodyOf(only!));
     } else {
       settleCycle(component);
@@ -143,7 +147,7 @@ export function renameByContentCore(
     const target = renamed.get(file)!;
     const source = path.join(dir, file);
     const text = textOf(file);
-    const edits = renameEdits(text);
+    const edits = editsFor(referencesOf(file), renamedName);
     const mapPath = `${source}.map`;
     const shifted = io.exists(mapPath)
       ? shiftSourceMapText(mapPath, io.readText(mapPath), text, edits)
@@ -166,7 +170,7 @@ export function renameByContentCore(
   for (const file of referrers) {
     const filePath = path.join(dir, file);
     const text = io.readText(filePath);
-    const edits = renameEdits(text);
+    const edits = editsFor(referencesIn(text, file), renamedName);
     if (edits.length === 0) continue;
     io.writeText(filePath, applyEdits(text, edits));
     shiftSourceMap(io, `${filePath}.map`, text, edits);

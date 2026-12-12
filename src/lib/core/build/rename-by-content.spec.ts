@@ -759,4 +759,57 @@ describe('renameByContentCore with entries', () => {
     expect(io.readText(`/out/${a}`)).toBe(`import '@nf-internal/${chunk.slice(0, -3)}';\n`);
     expect(io.readText(`/out/${chunk}`)).toBe(`export const l = () => import('./${a}');\n`);
   });
+
+  // Only import specifiers are references: a string or array that happens to name an entry is
+  // data, and stays as written (follow-ups/02).
+  it('leaves a plain string naming an entry alone', () => {
+    const io = createMemoryIo()
+      .setFile(
+        '/out/a.js',
+        "import './c.js';\nexport const s = 'cannot load ./c.js', list = ['./c.js'];\n"
+      )
+      .setFile('/out/c.js', 'export const c = 1;\n');
+
+    const renamed = rename(
+      io,
+      [],
+      [
+        ['a.js', 'a'],
+        ['c.js', 'c'],
+      ]
+    );
+
+    const c = renamed.get('c.js')!;
+    expect(c).toMatch(ENTRY('c'));
+    expect(io.readText(`/out/${renamed.get('a.js')}`)).toBe(
+      `import './${c}';\nexport const s = 'cannot load ./c.js', list = ['./c.js'];\n`
+    );
+  });
+
+  // Minified output has no spaces around specifiers: every form must still land on its span.
+  it('renames every specifier form in a minified file', () => {
+    const io = createMemoryIo()
+      .setFile(
+        '/out/a.js',
+        "import{b}from'./b.js';export*from'./c.js';export const l=()=>import('@nf-internal/chunk-DDDDDDDD');\n"
+      )
+      .setFile('/out/b.js', 'export const b = 1;\n')
+      .setFile('/out/c.js', 'export const c = 1;\n')
+      .setFile('/out/chunk-DDDDDDDD.js', 'export const d = 1;\n');
+
+    const renamed = rename(
+      io,
+      ['chunk-DDDDDDDD.js'],
+      [
+        ['a.js', 'a'],
+        ['b.js', 'b'],
+        ['c.js', 'c'],
+      ]
+    );
+
+    const [b, c, d] = ['b.js', 'c.js', 'chunk-DDDDDDDD.js'].map(file => renamed.get(file)!);
+    expect(io.readText(`/out/${renamed.get('a.js')}`)).toBe(
+      `import{b}from'./${b}';export*from'./${c}';export const l=()=>import('@nf-internal/${d!.slice(0, -3)}');\n`
+    );
+  });
 });
