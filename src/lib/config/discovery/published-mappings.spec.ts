@@ -82,10 +82,11 @@ describe('warnOnPublishedMappings', () => {
   const warnings = (
     table: ImportToPath,
     published: ImportToPath,
-    mappingImports: ReadonlyMap<string, string> = new Map()
+    mappingImports: ReadonlyMap<string, string> = new Map(),
+    externals: readonly string[] = []
   ) => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    warnOnPublishedMappings(table, published, mappingImports);
+    warnOnPublishedMappings(table, published, mappingImports, externals);
     return warn;
   };
 
@@ -130,6 +131,18 @@ describe('warnOnPublishedMappings', () => {
         "'libs/feature/index.ts' imports '@org/ui/button.js'"
       );
     });
+
+    // Something else provides an external at runtime, so the import map needs no key for it.
+    it.each([['@org/ui/button.js'], ['@org/ui/*']])(
+      'stays silent for a subpath an external matches (externals: %s)',
+      external => {
+        const warn = warnings({}, { '@org/ui': '/ws/libs/ui/index.ts' }, mappingImports, [
+          external,
+        ]);
+
+        expect(warn).not.toHaveBeenCalled();
+      }
+    );
 
     // An unshared mapping is not external, so the bundler inlines the subpath and it works.
     it('stays silent for a subpath of a mapping that is not shared', () => {
