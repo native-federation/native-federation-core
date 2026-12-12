@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { planSharedBundles } from './shared-bundle-plan.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
-import { packageBundleOf, poolBundleOf } from '../../utils/normalize.js';
+import { sharedBundleOf } from '../../utils/normalize.js';
 
 function ext(overrides: Partial<FlatEntry> = {}): FlatEntry {
   return {
@@ -36,8 +36,8 @@ describe('planSharedBundles', () => {
     );
 
     expect(packagesOf(plans)).toEqual([
-      [packageBundleOf('browser', 'a'), ['a']],
-      [packageBundleOf('browser', 'b'), ['b']],
+      [sharedBundleOf('a', { build: 'package' }, 'browser'), ['a']],
+      [sharedBundleOf('b', { build: 'package' }, 'browser'), ['b']],
     ]);
     expect(Object.keys(plans[0]!.packages['a']!.entryPoints)).toEqual(['a', 'a/sub']);
   });
@@ -49,8 +49,8 @@ describe('planSharedBundles', () => {
     );
 
     expect(plans.map(p => [p.bundleName, p.platform])).toEqual([
-      [packageBundleOf('node', 'a'), 'node'],
-      [poolBundleOf('node', 'p1'), 'node'],
+      [sharedBundleOf('a', { build: 'package' }, 'node'), 'node'],
+      [sharedBundleOf('p1', { build: 'pool', pool: 'p1' }, 'node'), 'node'],
     ]);
   });
 
@@ -70,7 +70,9 @@ describe('planSharedBundles', () => {
       'other',
     ]);
 
-    expect(plans[0]!.bundleName).toBe(packageBundleOf('browser', '@scope/lib'));
+    expect(plans[0]!.bundleName).toBe(
+      sharedBundleOf('@scope/lib', { build: 'package' }, 'browser')
+    );
     expect(plans[0]!.bareImports).toEqual(['other']);
   });
 
@@ -111,8 +113,8 @@ describe('planSharedBundles', () => {
     );
 
     expect(packagesOf(plans)).toEqual([
-      [packageBundleOf('browser', '@scope/lib'), ['@scope/lib']],
-      [packageBundleOf('browser', '@scope/lib/theme'), ['@scope/lib/theme']],
+      [sharedBundleOf('@scope/lib', { build: 'package' }, 'browser'), ['@scope/lib']],
+      [sharedBundleOf('@scope/lib/theme', { build: 'package' }, 'browser'), ['@scope/lib/theme']],
     ]);
     expect(plans[0]!.bareImports).toEqual(['@scope/lib/theme']);
     expect(plans[1]!.bareImports).toEqual(['@scope/lib']);
@@ -199,8 +201,8 @@ describe('planSharedBundles', () => {
     );
 
     expect(packagesOf(plans)).toEqual([
-      [packageBundleOf('browser', 'config/env'), ['config/env']],
-      [packageBundleOf('browser', 'config/flags'), ['config/flags']],
+      [sharedBundleOf('config/env', { build: 'package' }, 'browser'), ['config/env']],
+      [sharedBundleOf('config/flags', { build: 'package' }, 'browser'), ['config/flags']],
     ]);
   });
 
@@ -219,15 +221,17 @@ describe('planSharedBundles', () => {
         []
       );
 
-      expect(packagesOf(plans)).toEqual([[poolBundleOf('browser', 'p1'), ['libA', 'libB']]]);
+      expect(packagesOf(plans)).toEqual([
+        [sharedBundleOf('p1', { build: 'pool', pool: 'p1' }, 'browser'), ['libA', 'libB']],
+      ]);
     });
 
     it('gives each pool a bundle of its own', () => {
       const plans = planSharedBundles(config({ libA: pooled('p1'), libB: pooled('p2') }), []);
 
       expect(plans.map(p => p.bundleName)).toEqual([
-        poolBundleOf('browser', 'p1'),
-        poolBundleOf('browser', 'p2'),
+        sharedBundleOf('p1', { build: 'pool', pool: 'p1' }, 'browser'),
+        sharedBundleOf('p2', { build: 'pool', pool: 'p2' }, 'browser'),
       ]);
     });
 
@@ -250,8 +254,8 @@ describe('planSharedBundles', () => {
       );
 
       expect(plans.map(p => p.bundleName)).toEqual([
-        packageBundleOf('browser', 'pool-p1'),
-        poolBundleOf('browser', 'p1'),
+        sharedBundleOf('pool-p1', { build: 'package' }, 'browser'),
+        sharedBundleOf('p1', { build: 'pool', pool: 'p1' }, 'browser'),
       ]);
     });
 
@@ -269,7 +273,7 @@ describe('planSharedBundles', () => {
           []
         )
       ).toThrow(
-        `Packages 'libA', 'libB' are built in one bundle, '${poolBundleOf('browser', 'p1')}', but set ` +
+        `Packages 'libA', 'libB' are built in one bundle, '${sharedBundleOf('p1', { build: 'pool', pool: 'p1' }, 'browser')}', but set ` +
           'different shareScope; set the same value on all of them.'
       );
     });
@@ -281,7 +285,9 @@ describe('planSharedBundles', () => {
         []
       );
 
-      expect(packagesOf(plans)).toEqual([[poolBundleOf('browser', 'p1'), ['libA', 'libB']]]);
+      expect(packagesOf(plans)).toEqual([
+        [sharedBundleOf('p1', { build: 'pool', pool: 'p1' }, 'browser'), ['libA', 'libB']],
+      ]);
     });
 
     // Normalize fills an inherited scope, so it reaches the planner like an explicit one.
@@ -294,7 +300,9 @@ describe('planSharedBundles', () => {
         []
       );
 
-      expect(packagesOf(plans)).toEqual([[poolBundleOf('browser', 'p1'), ['libA', 'libB']]]);
+      expect(packagesOf(plans)).toEqual([
+        [sharedBundleOf('p1', { build: 'pool', pool: 'p1' }, 'browser'), ['libA', 'libB']],
+      ]);
     });
 
     // D72: the runtime compares labels as written, and so does the bundle name.
@@ -302,8 +310,8 @@ describe('planSharedBundles', () => {
       const plans = planSharedBundles(config({ libA: pooled('a.b'), libB: pooled('a_b') }), []);
 
       expect(packagesOf(plans)).toEqual([
-        [poolBundleOf('browser', 'a.b'), ['libA']],
-        [poolBundleOf('browser', 'a_b'), ['libB']],
+        [sharedBundleOf('a.b', { build: 'pool', pool: 'a.b' }, 'browser'), ['libA']],
+        [sharedBundleOf('a_b', { build: 'pool', pool: 'a_b' }, 'browser'), ['libB']],
       ]);
     });
 
@@ -311,7 +319,9 @@ describe('planSharedBundles', () => {
     it('builds a pooled package without build: pool in a bundle of its own', () => {
       const plans = planSharedBundles(config({ libA: ext({ pool: 'p1' }) }), []);
 
-      expect(plans.map(p => p.bundleName)).toEqual([packageBundleOf('browser', 'libA')]);
+      expect(plans.map(p => p.bundleName)).toEqual([
+        sharedBundleOf('libA', { build: 'package' }, 'browser'),
+      ]);
     });
 
     // D71: built like any one-package bundle.
@@ -354,13 +364,17 @@ describe('planSharedBundles', () => {
     it("takes the package's chunks", () => {
       const cfg = config({ '@org/a': ext({ chunks: false }) });
 
-      expect(chunksOf(cfg)).toEqual([[packageBundleOf('browser', '@org/a'), false]]);
+      expect(chunksOf(cfg)).toEqual([
+        [sharedBundleOf('@org/a', { build: 'package' }, 'browser'), false],
+      ]);
     });
 
     it('splits when no package in the bundle sets chunks', () => {
       const cfg = config({ '@org/ui': ext() });
 
-      expect(chunksOf(cfg)).toEqual([[packageBundleOf('browser', '@org/ui'), true]]);
+      expect(chunksOf(cfg)).toEqual([
+        [sharedBundleOf('@org/ui', { build: 'package' }, 'browser'), true],
+      ]);
     });
   });
 });

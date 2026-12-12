@@ -29,12 +29,7 @@ import {
 import type { ConfigHelpers } from '../config/__test-helpers__/config-helpers.js';
 import { fromPackageJson } from '../config/from-package-json.js';
 import { fromTsConfig } from '../typescript/from-ts-config.js';
-import {
-  mappingBundleOf,
-  packageBundleOf,
-  poolBundleOf,
-  inferPackageFromSecondary,
-} from '../utils/normalize.js';
+import { mappingBundleOf, inferPackageFromSecondary, sharedBundleOf } from '../utils/normalize.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 
@@ -338,12 +333,16 @@ describe('characterisation: testing rows R1-R10', () => {
 
       expect(projection).toEqual({
         bundles: {
-          [packageBundleOf('browser', 'a')]: { chunks: true, externals: [], platform: 'browser' },
+          [sharedBundleOf('a', { build: 'package' }, 'browser')]: {
+            chunks: true,
+            externals: [],
+            platform: 'browser',
+          },
         },
         mappings: {},
         shared: {
           a: {
-            bundle: packageBundleOf('browser', 'a'),
+            bundle: sharedBundleOf('a', { build: 'package' }, 'browser'),
             entry: 'node_modules/a/index.js',
             requiredVersion: '^1.0.0',
             singleton: true,
@@ -536,7 +535,9 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    expect(projection.shared['rxjs']).toMatchObject({ bundle: packageBundleOf('browser', 'rxjs') });
+    expect(projection.shared['rxjs']).toMatchObject({
+      bundle: sharedBundleOf('rxjs', { build: 'package' }, 'browser'),
+    });
   });
 
   intended('D66', "build: 'separate' throws, naming the guide", async () => {
@@ -1414,7 +1415,7 @@ describe('characterisation: config forms', () => {
         scan: mainImports('a', 'b'),
       })
     ).rejects.toThrow(
-      `Packages 'a', 'b' are built in one bundle, '${poolBundleOf('browser', 'p')}', but set ` +
+      `Packages 'a', 'b' are built in one bundle, '${sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')}', but set ` +
         'different chunks; set the same value on all of them.'
     );
   });
@@ -1446,9 +1447,15 @@ describe('characterisation: config forms', () => {
       )
     );
 
-    expect(Object.keys(projection.bundles)).toEqual([poolBundleOf('browser', 'p')]);
-    expect(projection.shared['a']!.bundle).toBe(poolBundleOf('browser', 'p'));
-    expect(projection.shared['b']!.bundle).toBe(poolBundleOf('browser', 'p'));
+    expect(Object.keys(projection.bundles)).toEqual([
+      sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser'),
+    ]);
+    expect(projection.shared['a']!.bundle).toBe(
+      sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')
+    );
+    expect(projection.shared['b']!.bundle).toBe(
+      sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')
+    );
     expect(records.map(r => [r.packageName, r.shareScope, r.pool])).toEqual([
       ['a', 'x', 'p'],
       ['b', 'x', 'p'],
@@ -1466,7 +1473,7 @@ describe('characterisation: config forms', () => {
         )
       )
     ).rejects.toThrow(
-      `Packages 'a', 'b' are built in one bundle, '${poolBundleOf('browser', 'p')}', but set ` +
+      `Packages 'a', 'b' are built in one bundle, '${sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')}', but set ` +
         'different shareScope; set the same value on all of them.'
     );
   });
@@ -1488,8 +1495,8 @@ describe('characterisation: config forms', () => {
         'scope. Give them one shareScope.',
     ]);
     expect(Object.keys(projection.bundles)).toEqual([
-      packageBundleOf('browser', 'a'),
-      packageBundleOf('browser', 'b'),
+      sharedBundleOf('a', { build: 'package' }, 'browser'),
+      sharedBundleOf('b', { build: 'package' }, 'browser'),
     ]);
   });
 
@@ -1513,8 +1520,12 @@ describe('characterisation: config forms', () => {
     );
 
     expect(Object.keys(projection.shared).sort()).toEqual(['a', 'a/sub']);
-    expect(projection.bundles[poolBundleOf('browser', 'p')]!.externals).not.toContain('a');
-    expect(projection.bundles[poolBundleOf('browser', 'p')]!.externals).not.toContain('a/sub');
+    expect(
+      projection.bundles[sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')]!.externals
+    ).not.toContain('a');
+    expect(
+      projection.bundles[sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')]!.externals
+    ).not.toContain('a/sub');
   });
 
   intended('D72', 'two names that fold alike build in bundles of their own', async () => {
@@ -1573,11 +1584,11 @@ describe('characterisation: config forms', () => {
     // The platform is in the hash, so a node build caches apart; a mapping is built for the browser.
     const node = projected(await characterise(row('node')));
     expect(Object.keys(node.bundles)).toEqual([
-      packageBundleOf('node', 'a'),
-      poolBundleOf('node', 'Vendor'),
+      sharedBundleOf('a', { build: 'package' }, 'node'),
+      sharedBundleOf('Vendor', { build: 'pool', pool: 'Vendor' }, 'node'),
       'org_ui-f960b8f2',
     ]);
-    expect(packageBundleOf('node', 'a')).not.toBe('a-28b6052e');
+    expect(sharedBundleOf('a', { build: 'package' }, 'node')).not.toBe('a-28b6052e');
   });
 
   intended('D27', 'one call with several files: the first declaring file wins', async () => {
@@ -3450,8 +3461,12 @@ describe('characterisation: chunks', () => {
       })
     );
 
-    expect(projection.bundles[packageBundleOf('browser', 'a')]!.chunks).toBe(true);
-    expect(projection.bundles[packageBundleOf('browser', 'b')]!.chunks).toBe(false);
+    expect(projection.bundles[sharedBundleOf('a', { build: 'package' }, 'browser')]!.chunks).toBe(
+      true
+    );
+    expect(projection.bundles[sharedBundleOf('b', { build: 'package' }, 'browser')]!.chunks).toBe(
+      false
+    );
   });
 });
 

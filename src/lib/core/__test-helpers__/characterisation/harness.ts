@@ -66,7 +66,7 @@ export interface Projection {
   mappings: Record<string, RecordProjection & { path: string }>;
   // `externals` holds each bundle's bareImports: the key keeps its old name, so the snapshot
   // stays as it was recorded.
-  bundles: Record<string, { platform?: string; chunks: boolean; externals?: string[] }>;
+  bundles: Record<string, { platform?: 'browser' | 'node'; chunks: boolean; externals?: string[] }>;
   warnings: string[];
 }
 
@@ -156,7 +156,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
 
   for (const plan of planSharedBundles(config, bareImports)) {
     for (const [name, pkg] of Object.entries(plan.packages)) {
-      const infos = packageEntryPoints(pkg, repo, config.platform);
+      const infos = packageEntryPoints(pkg, repo, plan.platform);
       if (infos.length === 0) continue;
       const entries = Object.fromEntries(
         infos.map(pi => [pi.packageName, relative(pi.entryPoint)])
@@ -168,7 +168,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
       }
     }
     projection.bundles[plan.bundleName] = {
-      platform: config.platform,
+      platform: plan.platform,
       chunks: plan.chunks,
       externals: [...plan.bareImports].sort(),
     };

@@ -4,9 +4,8 @@ import {
   nameHash,
   normalize,
   normalizePackageName,
-  packageBundleOf,
-  poolBundleOf,
   subpathOf,
+  sharedBundleOf,
 } from './normalize.js';
 
 describe('normalize', () => {
@@ -53,30 +52,36 @@ describe('bundle names', () => {
   it('D74: appends the hash of the JSON-encoded identity to its folded segment', () => {
     expect(nameHash('react')).toBe('58fd635c');
     expect(nameHash('["browser","react"]')).toBe('13d95522');
-    expect(packageBundleOf('browser', 'react')).toBe('react-13d95522');
-    expect(poolBundleOf('browser', 'Vendor')).toBe('vendor-ffcd0001');
+    expect(sharedBundleOf('react', { build: 'package' }, 'browser')).toBe('react-13d95522');
+    expect(sharedBundleOf('Vendor', { build: 'pool', pool: 'Vendor' }, 'browser')).toBe(
+      'vendor-ffcd0001'
+    );
     expect(mappingBundleOf('@foo/bar')).toBe('foo_bar-70cc7059');
   });
 
   // The platform is in the hash, so a browser and a node build keep their cache folders apart.
   it('D74: keeps the platforms apart', () => {
-    expect(packageBundleOf('node', 'react')).toBe('react-fb0ebf56');
-    expect(poolBundleOf('node', 'vendor')).not.toBe(poolBundleOf('browser', 'vendor'));
+    expect(sharedBundleOf('react', { build: 'package' }, 'node')).toBe('react-fb0ebf56');
+    expect(sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'node')).not.toBe(
+      sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'browser')
+    );
   });
 
   it('D74: keeps a package, a pool and a mapping of one name apart', () => {
     const names = [
-      packageBundleOf('browser', 'vendor'),
-      poolBundleOf('browser', 'vendor'),
+      sharedBundleOf('vendor', { build: 'package' }, 'browser'),
+      sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'browser'),
       mappingBundleOf('vendor'),
     ];
     expect(new Set(names).size).toBe(3);
   });
 
   it('keeps names that fold alike apart, case included', () => {
-    expect(packageBundleOf('browser', '@foo/bar')).not.toBe(packageBundleOf('browser', 'foo-bar'));
-    expect(packageBundleOf('browser', 'Foo')).toBe('foo-a85a2f35');
-    expect(packageBundleOf('browser', 'foo')).toBe('foo-8f533a15');
+    expect(sharedBundleOf('@foo/bar', { build: 'package' }, 'browser')).not.toBe(
+      sharedBundleOf('foo-bar', { build: 'package' }, 'browser')
+    );
+    expect(sharedBundleOf('Foo', { build: 'package' }, 'browser')).toBe('foo-a85a2f35');
+    expect(sharedBundleOf('foo', { build: 'package' }, 'browser')).toBe('foo-8f533a15');
   });
 
   // Hashed as UTF-8 bytes, so the name is the same whatever the platform's string encoding.

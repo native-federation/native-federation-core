@@ -11,7 +11,7 @@ import type {
 } from '../../domain/core/federation-info.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
-import { mappingBundleOf, poolBundleOf } from '../../utils/normalize.js';
+import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
 import { createFederationCache } from '../cache/federation-cache.js';
 import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js';
 import { setBuildAdapter } from './build-adapter.js';
@@ -530,7 +530,7 @@ describe('buildForFederation — published chunk closures', () => {
       adapter.calls.setup.map(s => [s.name, s.options.entryPoints.map(ep => ep.fileName).sort()])
     );
     expect(fileNames).toEqual({
-      [poolBundleOf('browser', 'vendor')]: [
+      [sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'browser')]: [
         TSLIB,
         chartFile('extras.js'),
         chartFile('index.js'),
@@ -560,7 +560,7 @@ describe('buildForFederation — published chunk closures', () => {
     const purged = await build(makeFedOptions());
 
     expect(purged.adapter.calls.setup.map(s => s.name)).toContain(
-      poolBundleOf('browser', 'vendor')
+      sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'browser')
     );
     expect(purged.published).toEqual(cold.published);
   });

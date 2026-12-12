@@ -56,12 +56,10 @@ export function nameHash(name: string): string {
 const bundleNameOf = (segment: string, identity: readonly string[]): string =>
   `${bundleSegment(segment)}-${nameHash(JSON.stringify(identity))}`;
 
-type Platform = 'browser' | 'node';
-
-export const packageBundleOf = (platform: Platform, name: string): string =>
+const packageBundleOf = (platform: 'browser' | 'node', name: string): string =>
   bundleNameOf(name, [platform, name]);
 
-export const poolBundleOf = (platform: Platform, label: string): string =>
+const poolBundleOf = (platform: 'browser' | 'node', label: string): string =>
   bundleNameOf(label, [platform, 'pool', label]);
 
 export const mappingBundleOf = (name: string): string => bundleNameOf(name, ['mapping', name]);
@@ -69,7 +67,7 @@ export const mappingBundleOf = (name: string): string => bundleNameOf(name, ['ma
 export function sharedBundleOf(
   name: string,
   pkg: Pick<NormalizedSharedPackage, 'build' | 'pool'>,
-  platform: Platform
+  platform: 'browser' | 'node'
 ): string {
   return pkg.build === 'pool'
     ? poolBundleOf(platform, pkg.pool ?? '')

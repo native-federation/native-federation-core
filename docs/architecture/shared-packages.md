@@ -242,7 +242,6 @@
   or built in a second build.
 - A top-level `chunks` beside the per-package one: two places for one bundle setting, with a
   fallback rule between them (follow-ups/09).
-
 - A recorded call log in `shared` (`{ base, ops, projectPaths }`, 5.0 prereleases up to next.2),
   replayed in normalize: the config object held the call history, a hand-written map took a second
   path that skipped the version rules, and an adapter could not tell what a config shares without

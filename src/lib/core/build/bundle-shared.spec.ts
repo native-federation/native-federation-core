@@ -426,7 +426,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   // A cached bundle is built against one bare import list; serving it against another either leaves a
   // bare import nothing resolves or keeps a private copy of what is now shared.
   describe('cache entries built against other bare imports', () => {
-    const SEPARATE = { ...BUILD_OPTIONS, bundleName: 'browser-foo' };
+    const SEPARATE = { ...BUILD_OPTIONS, bundleName: 'foo-bundle' };
     const sharedBundles: Record<string, FlatEntry> = {
       foo: {
         packageName: 'foo',
@@ -1843,7 +1843,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     const bundle = (name: string) =>
       bundleSharedCore(
         { io: mem, repo: emptyRepo, adapter: sharingAdapter() },
-        planOf(pkg(name), [], { platform: 'browser', bundleName: `browser-${name}`, chunks: true }),
+        planOf(pkg(name), [], { platform: 'browser', bundleName: `${name}-bundle`, chunks: true }),
         makeConfig(),
         makeFedOptions()
       );
@@ -1853,8 +1853,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     const chunkOf = (result: typeof a) =>
       result.outputFiles.map(f => f.fileName).find(f => f !== files(result)[0]!)!;
     expect(chunkOf(a)).toBe(chunkOf(b));
-    expect(mem.isFile(path.join('/cache', 'browser-a', chunkOf(a)))).toBe(true);
-    expect(mem.isFile(path.join('/cache', 'browser-b', chunkOf(b)))).toBe(true);
+    expect(mem.isFile(path.join('/cache', 'a-bundle', chunkOf(a)))).toBe(true);
+    expect(mem.isFile(path.join('/cache', 'b-bundle', chunkOf(b)))).toBe(true);
     expect(mem.isFile(path.join('/ws/dist', chunkOf(a)))).toBe(true);
   });
 });

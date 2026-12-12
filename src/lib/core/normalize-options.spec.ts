@@ -356,7 +356,7 @@ describe('normalizeFederationOptionsCore', () => {
         );
 
       const first = await normalize();
-      addSharedToCache(first.options.federationCache, 'browser-pool-vendor', {
+      addSharedToCache(first.options.federationCache, 'vendor-bundle', {
         entries: { a: { a: 'a.js' } },
         outputFiles: [{ fileName: 'a.js', platform: 'browser' }],
       });

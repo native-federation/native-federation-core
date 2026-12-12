@@ -426,7 +426,7 @@ describe('normalizing shared', () => {
     );
   });
 
-  // The check reads the label as written; all of these build `browser-pool-`.
+  // The check reads the label as written, however it folds into the bundle name.
   it.each(['-', '_', 'ü'])("accepts build: 'pool' with pool: %j", async pool => {
     const result = await resolved({ shared: { libA: { build: 'pool', pool } } });
 
