@@ -395,6 +395,8 @@ lifetime.
 5. Run `pnpm lint` and fix issues
 6. Run `pnpm build` to verify it compiles and emits declarations
 7. Comments are fine but be very conservative. Only comment what's really important (the why).
+   Public API is the exception: an exported declaration consumers hover gets a one-line `/** */`
+   when it says what the name and type do not (meaning, default, a constraint), default last.
 8. If the change alters a rule, edit its page in `docs/architecture/`; if it replaces a design,
    also append to History and move the old design to Rejected ([docs/README.md](docs/README.md)).
 

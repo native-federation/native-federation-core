@@ -47,6 +47,10 @@ interface Source {
   base: BaseConfig;
 }
 
+/**
+ * Shares the dependencies of these package.json files, relative to the workspace root, each with
+ * `base`; the first file that declares a name wins.
+ */
 export const fromPackageJson = (
   from: string | string[],
   base?: BaseConfig

@@ -5,29 +5,38 @@ import type {
 } from './dependency-config.contract.js';
 import type { MappingPackageConfig, SharedMappingsConfig } from './federation-config.contract.js';
 
-// `withNativeFederation` accepts a builder wherever it accepts the value `get()` resolves to.
+/** Accepted wherever the value `get()` resolves to is. */
 export interface ConfigBuilder<T> {
+  /** Core calls it when the build starts; never call it in the config. */
   get(context: { workspaceRoot: string }): Promise<T>;
 }
 
-// Reads its files in get(), which normalize calls.
+/**
+ * Calls apply in the order written. A name is a package key that covers the keys under it at a '/';
+ * a `*` in it is literal.
+ */
 export interface PackageJsonDependenciesBuilder extends ConfigBuilder<SharedDependenciesConfig> {
+  /** Keeps only these packages. Throws on a name that matches nothing. */
   only(names: string[]): PackageJsonDependenciesBuilder;
   skip(names: string[]): PackageJsonDependenciesBuilder;
+  /** Replaces each package's config with its own, without the base, adding it if missing. */
   override(packages: Record<string, DependencyConfig>): PackageJsonDependenciesBuilder;
+  /** Merges `cfg` into these packages' config. Throws on a name that matches nothing. */
   patch(
     names: string[],
     cfg: Partial<Omit<DependencyConfig, 'packageJson'>>
   ): PackageJsonDependenciesBuilder;
-  // Merges into the entries of earlier calls; the later call wins per name.
+  /** Shares single files with no package around them; a later call wins per key. */
   custom(entries: Record<string, CustomDependencyConfig>): PackageJsonDependenciesBuilder;
 }
 
-// Names are package keys, as in fromPackageJson; `entries` come from the tsconfig `paths`.
+/** Calls apply in the order written; names are package keys, as in `fromPackageJson`. */
 export interface TsConfigMappingsBuilder extends ConfigBuilder<SharedMappingsConfig> {
+  /** Keeps only these packages. Throws on a name no paths key yields. */
   only(names: string[]): TsConfigMappingsBuilder;
   skip(names: string[]): TsConfigMappingsBuilder;
+  /** Merges `cfg` into these packages' config. Throws on a name no paths key yields. */
   patch(names: string[], cfg: Omit<MappingPackageConfig, 'entries'>): TsConfigMappingsBuilder;
-  // Moves every entry at or under `name` into one package, from the base cfg.
+  /** Moves every entry at or under `name` into one package, from the base cfg. */
   package(name: string, cfg?: Omit<MappingPackageConfig, 'entries'>): TsConfigMappingsBuilder;
 }

@@ -3,8 +3,9 @@ export const CHUNK_FILE_PREFIX = 'chunk-';
 
 // How core names chunks, defaults filled in.
 export interface ChunkNames {
+  /** The bare name chunks are imported under. Default: `'@nf-internal'`. */
   importPrefix: string;
-  // What every chunk's file name starts with: `<filePrefix><hash>` and its script extension.
+  /** What every chunk's file name starts with: `<filePrefix><hash>`. Default: `'chunk-'`. */
   filePrefix: string;
 }
 

@@ -32,6 +32,7 @@ interface Source {
   base: BaseConfig;
 }
 
+/** One mapping package per `paths` key of this tsconfig (from the workspace root), with `base`. */
 export const fromTsConfig = (from: string, base?: BaseConfig): TsConfigMappingsBuilder =>
   fromTsConfigCore(nodeIo, from, base);
 
