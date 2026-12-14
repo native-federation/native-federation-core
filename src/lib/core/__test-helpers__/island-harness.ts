@@ -181,9 +181,9 @@ export interface Island {
   // The labels of the bundles the save rebuilt, in build order, and the modifiedFiles each got.
   save(change: Save): Promise<{ rebuilt: string[]; modifiedFiles: Record<string, string[]> }>;
   // The selective build's output equals a fresh init and full build of the same disk, but for the
-  // `stale` files (remoteEntry.json or an output file), a Limit the row names; with none, so do
-  // its inputs.
-  expectMatchesFullBuild(opts?: { stale?: string[] }): Promise<void>;
+  // `stale` files (remoteEntry.json or an output file), a Limit the row names; so do its inputs,
+  // unless the row says they differ.
+  expectMatchesFullBuild(opts?: { stale?: string[]; inputsDiffer?: boolean }): Promise<void>;
   // For a save that changes what init read: equals a rebuild of every bundle on the same cache.
   expectMatchesRebuildAll(opts?: { stale?: string[] }): Promise<void>;
   // The next build of that bundle throws.
@@ -278,7 +278,7 @@ export async function createIsland(
         ),
       };
     },
-    async expectMatchesFullBuild({ stale = [] } = {}) {
+    async expectMatchesFullBuild({ stale = [], inputsDiffer = false } = {}) {
       const oracle = await (
         await freshBuilder()
       ).init({
@@ -289,7 +289,7 @@ export async function createIsland(
       const expected = published(oracle, 'oracle');
       await oracle.close();
       expectSame(published(fb, 'dist'), expected, stale);
-      if (stale.length === 0) expect([...fb.inputs].sort()).toEqual([...oracle.inputs].sort());
+      if (!inputsDiffer) expect([...fb.inputs].sort()).toEqual([...oracle.inputs].sort());
     },
     async expectMatchesRebuildAll({ stale = [] } = {}) {
       const before = published(fb, 'dist');

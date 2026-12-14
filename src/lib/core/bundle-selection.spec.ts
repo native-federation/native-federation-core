@@ -24,6 +24,8 @@ interface Step extends Save {
   oracle?: 'full' | 'rebuildAll';
   // The files that differ from the oracle's, a Limit the row names.
   stale?: string[];
+  // A Limit row whose bundles read other files than a full build's.
+  inputsDiffer?: boolean;
 }
 
 interface Row {
@@ -249,7 +251,7 @@ const ROWS: Row[] = [
     steps: [
       all(
         { 'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, '') },
-        { stale: ['_org_b.js', '_org_c.js', 'remoteEntry.json'] }
+        { stale: ['_org_b.js', '_org_c.js', 'remoteEntry.json'], inputsDiffer: true }
       ),
     ],
   },
@@ -375,7 +377,10 @@ describe('bundle selection: what each bundle is told changed', () => {
   });
 });
 
-async function expectOracle(island: Island, { oracle, stale }: Step): Promise<void> {
+async function expectOracle(
+  island: Island,
+  { oracle, stale, inputsDiffer }: Step
+): Promise<void> {
   if (oracle === 'rebuildAll') await island.expectMatchesRebuildAll({ stale });
-  else await island.expectMatchesFullBuild({ stale });
+  else await island.expectMatchesFullBuild({ stale, inputsDiffer });
 }
