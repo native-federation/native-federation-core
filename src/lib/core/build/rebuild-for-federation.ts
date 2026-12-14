@@ -17,7 +17,8 @@ export async function rebuildForFederation(
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
   modifiedFiles: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  isNew?: (file: string) => boolean
 ): Promise<FederationInfo> {
   await rebuildAffectedShared(config, fedOptions, bareImports, modifiedFiles, signal);
 
@@ -29,7 +30,8 @@ export async function rebuildForFederation(
     fedOptions,
     bareImports,
     modifiedFiles,
-    signal
+    signal,
+    isNew
   );
   logger.measure(start, 'To re-bundle all internal libraries and exposed modules.');
 

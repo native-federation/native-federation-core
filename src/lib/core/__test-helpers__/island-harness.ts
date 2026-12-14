@@ -7,6 +7,7 @@ import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { typescriptAnalysis, typescriptNavigator } from '../../../typescript.js';
 import { createGraphBuildAdapter, type GraphAdapterOptions } from './graph-build-adapter.js';
 import type { FederationBuilder } from '../federation-builder.js';
+import { createNfWatcherCore } from '../../utils/file-watcher.js';
 
 // The workspace every row starts from. Each library is a mapping package, so a bundle of its own;
 // E is the exposed app. The comments say which row a file serves.
@@ -171,6 +172,8 @@ export interface Save {
   files: Record<string, string | null>;
   // What modifiedFiles names, when not every key of `files`.
   modified?: string[];
+  // Build without core's watcher, so every file no bundle read counts as created.
+  watcher?: false;
 }
 
 export interface Island {
@@ -183,6 +186,10 @@ export interface Island {
   expectMatchesRebuildAll(opts?: { stale?: boolean }): Promise<void>;
   // The next build of that bundle throws.
   failNext(label: string): void;
+  // Writes the files and reports them to the watcher, without a build.
+  change(files: Save['files']): void;
+  // Inits the builder again, so the next save is a full build; the watcher stays.
+  reinit(): Promise<void>;
 }
 
 export async function createIsland(
@@ -235,6 +242,17 @@ export async function createIsland(
   const fb = await (await freshBuilder()).init({ options: options('dist', '.cache'), adapter });
   await fb.build();
 
+  // Core's watcher over the workspace, its events fired by save() rather than by the disk, so
+  // what it classifies as created does not depend on fs.watch timing.
+  let fire: (filename: string) => void = () => {};
+  const watcher = createNfWatcherCore(nodeIo, {
+    watch: (_, __, onEvent) => {
+      fire = onEvent;
+      return { close: () => {} };
+    },
+  });
+  watcher.addPaths(root);
+
   const published = (builder: FederationBuilder, outdir: string) => ({
     remoteEntry: JSON.parse(nodeIo.readText(abs(`${outdir}/remoteEntry.json`))),
     files: Object.fromEntries(
@@ -245,6 +263,14 @@ export async function createIsland(
     ),
   });
 
+  const change = (files: Save['files']) => {
+    for (const [rel, text] of Object.entries(files)) {
+      if (text === null) nodeIo.removeDir(abs(rel));
+      else write(rel, text);
+      fire(rel);
+    }
+  };
+
   return {
     root,
     failNext(label) {
@@ -254,13 +280,17 @@ export async function createIsland(
         throw new Error(`${label} failed`);
       });
     },
-    async save({ files, modified = Object.keys(files) }) {
-      for (const [rel, text] of Object.entries(files)) {
-        if (text === null) nodeIo.removeDir(abs(rel));
-        else write(rel, text);
-      }
+    async reinit() {
+      await fb.init({ options: options('dist', '.cache'), adapter });
+    },
+    change,
+    async save({ files, modified = Object.keys(files), watcher: useWatcher }) {
+      change(files);
       build.mockClear();
-      await fb.build({ modifiedFiles: modified.map(abs) });
+      await fb.build({
+        modifiedFiles: modified.map(abs),
+        ...(useWatcher !== false && { watcher }),
+      });
       const calls = build.mock.calls.map(([name, opts]) => [labels.get(name)!, opts] as const);
       return {
         rebuilt: calls.map(([label]) => label),

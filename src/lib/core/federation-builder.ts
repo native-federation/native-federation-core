@@ -17,6 +17,8 @@ import { collectInputs, collectOutputFiles } from './cache/federation-cache.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import { mappingImportResolverFor } from '../config/mapping-imports.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
+import type { NfFileWatcher } from '../domain/utils/file-watcher.contract.js';
+import { createdFilesSource } from '../utils/file-watcher.js';
 
 export interface BuildHelperParams {
   options: NFAdapterOptions;
@@ -26,7 +28,12 @@ export interface BuildHelperParams {
 export interface FederationBuilder {
   init(params: BuildHelperParams): Promise<FederationBuilder>;
   /** The first build after every init is a full build; later ones rebuild what changed. */
-  build(opts?: { modifiedFiles?: string[]; signal?: AbortSignal }): Promise<void>;
+  build(opts?: {
+    modifiedFiles?: string[];
+    signal?: AbortSignal;
+    /** Core's watcher (`createNfWatcher`), so it can tell an edited file from a created one. */
+    watcher?: NfFileWatcher;
+  }): Promise<void>;
   close(): Promise<void>;
   /**
    * For a bundle core does not build: take a new one at the start of each of its runs, since a
@@ -63,6 +70,8 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
 }
 
 const build: FederationBuilder['build'] = async (opts = {}) => {
+  const source = opts.watcher && createdFilesSource(opts.watcher);
+  const created = source?.snapshotCreated();
   if (builtCache !== options.federationCache) {
     const cache = options.federationCache;
     fedInfo = await buildForFederation(config, options, bareImports, opts.signal);
@@ -73,9 +82,11 @@ const build: FederationBuilder['build'] = async (opts = {}) => {
       options,
       bareImports,
       opts.modifiedFiles ?? [],
-      opts.signal
+      opts.signal,
+      created && (file => created.isNew(file))
     );
   }
+  if (created) source?.consumeCreated(created);
 };
 
 async function close(): Promise<void> {

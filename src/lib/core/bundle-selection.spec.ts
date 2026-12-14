@@ -12,8 +12,9 @@ import type { GraphAdapterOptions } from './__test-helpers__/graph-build-adapter
 
 // Which mapping and exposed bundles a watch rebuild builds, against what a fresh full build of the
 // same disk writes. Row ids follow the table in the contract/06 plan (§5.1); rows the graph adapter
-// models the same way share one case, named after both ids. No watcher is passed, so every file no
-// bundle read counts as created and selects its neighbourhood.
+// models the same way share one case, named after both ids. Each save reaches core's watcher as one
+// event per written or deleted path, so an edit to a file no bundle read selects nothing, and a
+// created one selects its neighbourhood.
 //
 // The oracle: after each save, the parsed remoteEntry.json and the bytes of every listed file equal
 // a fresh init and full build into another outdir and cache. Rows marked † change what init read,
@@ -85,7 +86,7 @@ const ROWS: Row[] = [
   {
     id: '6',
     change: 't.ts, a re-export B deep-imports, gets its own z',
-    steps: [step(NEAR_A, { 'libs/a/t.ts': `export const z = 'own';\n` })],
+    steps: [step(['B'], { 'libs/a/t.ts': `export const z = 'own';\n` })],
   },
   {
     id: '7',
@@ -166,7 +167,7 @@ const ROWS: Row[] = [
   {
     id: '20, edit',
     change: 'edit the root README.md',
-    steps: [step('all', { 'README.md': '# ws, edited\n' })],
+    steps: [step([], { 'README.md': '# ws, edited\n' })],
   },
   {
     id: '20, create',
@@ -193,7 +194,7 @@ const ROWS: Row[] = [
     id: '21, spec',
     change: "edit a spec beside A's file, then create one",
     steps: [
-      step(NEAR_A, { 'libs/a/x.spec.ts': `import { x } from './x';\nx;\n` }),
+      step([], { 'libs/a/x.spec.ts': `import { x } from './x';\nx;\n` }),
       step(NEAR_A, { 'libs/a/y.spec.ts': `import { y } from './y';\n` }),
     ],
   },
@@ -294,7 +295,8 @@ const ROWS: Row[] = [
     // time is the same case to the graph adapter.
     id: '35, 36',
     change: "edit A's template, which B embeds at compile time",
-    steps: [step(['A'], { 'libs/a/templates/card.html': '<p>a, edited</p>\n' }, { stale: true })],
+    // No bundle lists the template, so the edit selects nothing: A never read it either.
+    steps: [step([], { 'libs/a/templates/card.html': '<p>a, edited</p>\n' }, { stale: true })],
   },
   {
     id: '37',
@@ -353,7 +355,7 @@ describe('bundle selection: what each bundle is told changed', () => {
       files: { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` },
     });
 
-    expect(models.modifiedFiles).toEqual({ B: ['libs/b/models.ts'] });
+    expect(models.modifiedFiles).toEqual({});
     expect(edit.modifiedFiles).toEqual({ A: ['libs/b/models.ts', 'libs/a/internal.ts'] });
     await island.expectMatchesFullBuild();
   });
@@ -375,6 +377,50 @@ describe('bundle selection: what each bundle is told changed', () => {
       C: ['shared/u.ts', 'libs/d/index.ts'],
       D: ['shared/u.ts', 'libs/d/index.ts'],
     });
+    await island.expectMatchesFullBuild();
+  });
+});
+
+describe('bundle selection: what the watcher counts as created', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const spec = 'libs/a/y.spec.ts';
+
+  it('without a watcher, an edit to a file no bundle read counts as created', async () => {
+    const island = await createIsland();
+
+    const { rebuilt } = await island.save({
+      files: { 'README.md': '# ws, edited\n' },
+      watcher: false,
+    });
+
+    expect(rebuilt.sort()).toEqual(ALL);
+  });
+
+  // The adapter reports the failed run's files again; they still count as created.
+  it('a failed run consumes nothing', async () => {
+    const island = await createIsland();
+
+    island.failNext('E');
+    await expect(island.save({ files: { [spec]: `export const ys = 1;\n` } })).rejects.toThrow(
+      'E failed'
+    );
+    const { rebuilt } = await island.save({ files: {}, modified: [spec] });
+
+    expect(rebuilt.sort()).toEqual([...NEAR_A].sort());
+    await island.expectMatchesFullBuild();
+  });
+
+  it('a full build after a re-init consumes the creates before it', async () => {
+    const island = await createIsland();
+
+    island.change({ [spec]: `export const ys = 1;\n` });
+    await island.reinit();
+    const full = await island.save({ files: {}, modified: [] });
+    const next = await island.save({ files: {}, modified: [spec] });
+
+    expect(full.rebuilt.sort()).toEqual(ALL);
+    expect(next.rebuilt).toEqual([]);
     await island.expectMatchesFullBuild();
   });
 });

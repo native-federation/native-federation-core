@@ -87,10 +87,11 @@ export function reaskDecisions(
   return flipped;
 }
 
-// Without a watcher's listing, every file no bundle read counts as created (PR 3 classifies).
+// Without core's watcher, every file no bundle read counts as created.
 export function selectionPaths(
   io: FileReaderPort,
-  plans: ReadonlyArray<{ bundleName: string; entryPoints: ReadonlyArray<{ fileName: string }> }>
+  plans: ReadonlyArray<{ bundleName: string; entryPoints: ReadonlyArray<{ fileName: string }> }>,
+  isNew: (file: string) => boolean = () => true
 ): SelectionPaths {
   const fold = (p: string) => toPosix(p).toLowerCase();
   const canonicalFile = (file: string) => fold(realDirCore(io, file));
@@ -100,7 +101,7 @@ export function selectionPaths(
     canonicalFile,
     canonicalDir,
     exists: file => io.exists(file),
-    isNew: () => true,
+    isNew,
     mappingsContaining: file => {
       folders ??= plans.flatMap(plan =>
         plan.entryPoints.map(ep => ({

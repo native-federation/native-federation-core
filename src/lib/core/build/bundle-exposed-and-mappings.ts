@@ -54,7 +54,8 @@ export async function bundleExposedAndMappings(
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
   modifiedFiles?: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  isNew?: (file: string) => boolean
 ): Promise<ArtifactInfo> {
   return bundleExposedAndMappingsCore(
     { adapter: getBuildAdapter(), io: nodeIo },
@@ -62,7 +63,8 @@ export async function bundleExposedAndMappings(
     fedOptions,
     bareImports,
     modifiedFiles,
-    signal
+    signal,
+    isNew
   );
 }
 
@@ -72,7 +74,8 @@ export async function bundleExposedAndMappingsCore(
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
   modifiedFiles?: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  isNew?: (file: string) => boolean
 ): Promise<ArtifactInfo> {
   if (signal?.aborted) {
     throw new AbortedError('[bundle-exposed-and-mappings] Aborted before bundling');
@@ -120,7 +123,7 @@ export async function bundleExposedAndMappingsCore(
   startBundleRun(cache, bundleNames, modifiedFiles);
   const tableKey = resolver?.tableKey() ?? '';
   const selection = modifiedFiles
-    ? selectRebuild(io, cache, resolver, tableKey, mappingPlans, bundleNames, modifiedFiles)
+    ? selectRebuild(io, cache, resolver, tableKey, mappingPlans, bundleNames, modifiedFiles, isNew)
     : 'all';
   const isSelected = (bundle: string) => selection === 'all' || selection.has(bundle);
   markUnfinished(cache, bundleNames.filter(isSelected));
@@ -245,7 +248,8 @@ function selectRebuild(
   tableKey: string,
   plans: ReadonlyArray<{ bundleName: string; entryPoints: EntryPoint[] }>,
   bundleNames: string[],
-  modifiedFiles: string[]
+  modifiedFiles: string[],
+  isNew?: (file: string) => boolean
 ): ReadonlySet<string> | 'all' {
   const flipped = resolver ? reaskDecisions(cache, resolver, bundleNames) : new Set<string>();
   if (cache.mappingTable !== tableKey) return 'all';
@@ -255,7 +259,7 @@ function selectRebuild(
     cache.unfinished ?? [],
     flipped,
     modifiedFiles,
-    selectionPaths(io, plans)
+    selectionPaths(io, plans, isNew)
   );
 }
 
