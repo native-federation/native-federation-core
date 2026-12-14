@@ -203,8 +203,8 @@
 - A colliding name is suffixed in config order, so reordering the colliding keys still swaps
   their file names and the chunks they lead to.
 - Every package is a bundle, so more packages cost more cold-build time and memory: shared
-  bundles run at once, mapping bundles one after another. A watch save rebuilds every mapping
-  bundle until a rebuild selects them by their `inputs`. `build: 'pool'`, or `.package()` for
+  bundles run at once, mapping bundles one after another. A watch save rebuilds only the
+  bundles it reaches ([File watcher](file-watcher.md)). `build: 'pool'`, or `.package()` for
   mappings, puts several in one.
 - No setting turns splitting off for the exposed bundle; a remote whose exposed modules must not
   share chunks exposes them from separate builds.
