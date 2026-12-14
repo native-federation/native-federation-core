@@ -4,10 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ALL,
   FIXTURE,
-  createIsland,
-  type Island,
+  createWorkspace,
+  type Workspace,
   type Save,
-} from './__test-helpers__/island-harness.js';
+} from './__test-helpers__/workspace-harness.js';
 import type { GraphAdapterOptions } from './__test-helpers__/graph-build-adapter.js';
 
 // Which mapping and exposed bundles a watch rebuild builds, against what a fresh full build of the
@@ -370,13 +370,13 @@ describe('bundle selection: rows against a full build', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each(ROWS.map(row => [`${row.id}: ${row.change}`, row] as const))('%s', async (_, row) => {
-    const island = await createIsland(row.adapter, { dev: row.dev });
-    row.prepare?.(island.root);
+    const ws = await createWorkspace(row.adapter, { dev: row.dev });
+    row.prepare?.(ws.root);
 
     for (const step of row.steps) {
-      const { rebuilt } = await island.save(step);
+      const { rebuilt } = await ws.save(step);
       expect([...rebuilt].sort()).toEqual(step.rebuilt === 'all' ? ALL : [...step.rebuilt].sort());
-      await expectOracle(island, step);
+      await expectOracle(ws, step);
     }
   });
 
@@ -390,42 +390,40 @@ describe('bundle selection: what each bundle is told changed', () => {
   // The deletion changes the mapping table, so the run builds all and fails at A. Its restore
   // gives the table back: A rebuilds directly, and the bundles that run left unfinished with it.
   it("14: deleting A's barrel fails the run, restoring it rebuilds what it left", async () => {
-    const island = await createIsland();
+    const ws = await createWorkspace();
 
-    await expect(island.save({ files: { 'libs/a/index.ts': null } })).rejects.toThrow(
-      /Cannot resolve/
-    );
+    await expect(ws.save({ files: { 'libs/a/index.ts': null } })).rejects.toThrow(/Cannot resolve/);
     // N reads nothing of A's: only the table guard's all-run builds it.
-    expect(island.attempted()).toEqual(['N', 'A']);
-    const { rebuilt } = await island.save({ files: { 'libs/a/index.ts': barrel } });
+    expect(ws.attempted()).toEqual(['N', 'A']);
+    const { rebuilt } = await ws.save({ files: { 'libs/a/index.ts': barrel } });
 
     expect(rebuilt.sort()).toEqual(ALL.filter(label => label !== 'N'));
-    await island.expectMatchesFullBuild();
+    await ws.expectMatchesFullBuild();
   });
 
   it('28, 29: a skipped bundle gets the files it missed at its next build', async () => {
-    const island = await createIsland();
+    const ws = await createWorkspace();
 
-    const models = await island.save({
+    const models = await ws.save({
       files: { 'libs/b/models.ts': `export interface Model { id: number }\n` },
     });
-    const edit = await island.save({
+    const edit = await ws.save({
       files: { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` },
     });
 
     expect(models.modifiedFiles).toEqual({});
     expect(edit.modifiedFiles).toEqual({ A: ['libs/b/models.ts', 'libs/a/internal.ts'] });
-    await island.expectMatchesFullBuild();
+    await ws.expectMatchesFullBuild();
   });
 
   it('30: the bundle that threw and the ones after it build at the next save', async () => {
-    const island = await createIsland();
+    const ws = await createWorkspace();
 
-    island.failNext('C');
+    ws.failNext('C');
     await expect(
-      island.save({ files: { 'shared/u.ts': `export const u = 'u, failed';\n` } })
+      ws.save({ files: { 'shared/u.ts': `export const u = 'u, failed';\n` } })
     ).rejects.toThrow('C failed');
-    const next = await island.save({
+    const next = await ws.save({
       files: { 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` },
     });
 
@@ -435,19 +433,19 @@ describe('bundle selection: what each bundle is told changed', () => {
       C: ['shared/u.ts', 'libs/d/index.ts'],
       D: ['shared/u.ts', 'libs/d/index.ts'],
     });
-    await island.expectMatchesFullBuild();
+    await ws.expectMatchesFullBuild();
   });
 
   it('30, aborted early: a run aborted before selecting still hands its files on', async () => {
-    const island = await createIsland();
+    const ws = await createWorkspace();
 
     await expect(
-      island.save({
+      ws.save({
         files: { 'libs/a/y.ts': `export const y = 'y, aborted';\n` },
         signal: AbortSignal.abort(),
       })
     ).rejects.toThrow(/Aborted/);
-    const next = await island.save({
+    const next = await ws.save({
       files: { 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` },
     });
 
@@ -455,7 +453,7 @@ describe('bundle selection: what each bundle is told changed', () => {
     expect(Object.values(next.modifiedFiles)).toEqual(
       ['C', 'D'].map(() => ['libs/a/y.ts', 'libs/d/index.ts'])
     );
-    await island.expectMatchesFullBuild();
+    await ws.expectMatchesFullBuild();
   });
 });
 
@@ -465,9 +463,9 @@ describe('bundle selection: what the watcher counts as created', () => {
   const spec = 'libs/a/y.spec.ts';
 
   it('without a watcher, an edit to a file no bundle read counts as created', async () => {
-    const island = await createIsland();
+    const ws = await createWorkspace();
 
-    const { rebuilt } = await island.save({
+    const { rebuilt } = await ws.save({
       files: { 'README.md': '# ws, edited\n' },
       watcher: false,
     });
@@ -477,37 +475,34 @@ describe('bundle selection: what the watcher counts as created', () => {
 
   // The adapter reports the failed run's files again; they still count as created.
   it('a failed run consumes nothing', async () => {
-    const island = await createIsland();
+    const ws = await createWorkspace();
 
-    island.failNext('E');
-    await expect(island.save({ files: { [spec]: `export const ys = 1;\n` } })).rejects.toThrow(
+    ws.failNext('E');
+    await expect(ws.save({ files: { [spec]: `export const ys = 1;\n` } })).rejects.toThrow(
       'E failed'
     );
-    const { rebuilt } = await island.save({ files: {}, modified: [spec] });
+    const { rebuilt } = await ws.save({ files: {}, modified: [spec] });
 
     expect(rebuilt.sort()).toEqual([...NEAR_A].sort());
-    await island.expectMatchesFullBuild();
+    await ws.expectMatchesFullBuild();
   });
 
   it('a full build after a re-init consumes the creates before it', async () => {
-    const island = await createIsland();
+    const ws = await createWorkspace();
 
-    island.change({ [spec]: `export const ys = 1;\n` });
-    await island.reinit();
-    const full = await island.save({ files: {}, modified: [] });
-    const next = await island.save({ files: {}, modified: [spec] });
+    ws.change({ [spec]: `export const ys = 1;\n` });
+    await ws.reinit();
+    const full = await ws.save({ files: {}, modified: [] });
+    const next = await ws.save({ files: {}, modified: [spec] });
 
     expect(full.rebuilt.sort()).toEqual(ALL);
     expect(next.rebuilt).toEqual([]);
-    await island.expectMatchesFullBuild();
+    await ws.expectMatchesFullBuild();
   });
 });
 
-async function expectOracle(
-  island: Island,
-  { oracle, stale, staleUntilInit }: Step
-): Promise<void> {
-  if (oracle === 'rebuildAll') await island.expectMatchesRebuildAll({ stale });
-  else await island.expectMatchesFullBuild({ stale });
-  if (staleUntilInit) await island.expectMatchesFullBuild({ stale: staleUntilInit });
+async function expectOracle(ws: Workspace, { oracle, stale, staleUntilInit }: Step): Promise<void> {
+  if (oracle === 'rebuildAll') await ws.expectMatchesRebuildAll({ stale });
+  else await ws.expectMatchesFullBuild({ stale });
+  if (staleUntilInit) await ws.expectMatchesFullBuild({ stale: staleUntilInit });
 }

@@ -144,7 +144,7 @@ export const ALL = [...Object.values(LABELS), 'E'].sort();
 
 const config = {
   $version: DECLARED_CONFIG_VERSION,
-  name: 'islands',
+  name: 'workspace',
   exposes: { './Home': { file: './apps/e/home.ts' } },
   shared: {},
   sharedMappings: {
@@ -158,7 +158,7 @@ const config = {
   features: { integrityHashes: true, strictImports: true },
 };
 
-let islands = 0;
+let workspaces = 0;
 
 // A builder from a module graph of its own, so the oracle's init leaves the one under test alone.
 async function freshBuilder(): Promise<FederationBuilder> {
@@ -180,7 +180,7 @@ export interface Save {
   signal?: AbortSignal;
 }
 
-export interface Island {
+export interface Workspace {
   root: string;
   // The labels of the bundles the save rebuilt, in build order, and the modifiedFiles each got.
   save(change: Save): Promise<{ rebuilt: string[]; modifiedFiles: Record<string, string[]> }>;
@@ -199,11 +199,14 @@ export interface Island {
   attempted(): string[];
 }
 
-export async function createIsland(
+export async function createWorkspace(
   adapterOptions: Omit<GraphAdapterOptions, 'io'> = {},
   { dev = true }: { dev?: boolean } = {}
-): Promise<Island> {
-  const root = path.join(nodeIo.realpath(os.tmpdir()), `nf-islands-${process.pid}-${++islands}`);
+): Promise<Workspace> {
+  const root = path.join(
+    nodeIo.realpath(os.tmpdir()),
+    `nf-workspace-${process.pid}-${++workspaces}`
+  );
   nodeIo.removeDir(root);
   onTestFinished(() => nodeIo.removeDir(root));
   const abs = (rel: string) => path.join(root, rel);
@@ -247,9 +250,6 @@ export async function createIsland(
   const realBuild = adapter.build.bind(adapter);
   const build = vi.spyOn(adapter, 'build');
 
-  const fb = await (await freshBuilder()).init({ options: options('dist', '.cache'), adapter });
-  await fb.build();
-
   // Core's watcher over the workspace, its events fired by save() rather than by the disk, so
   // what it classifies as created does not depend on fs.watch timing.
   let fire: (filename: string) => void = () => {};
@@ -260,6 +260,10 @@ export async function createIsland(
     },
   });
   watcher.addPaths(root);
+
+  const fb = await (await freshBuilder()).init({ options: options('dist', '.cache'), adapter });
+  // The first build that takes the watcher lists the workspace.
+  await fb.build({ watcher });
 
   const published = (builder: FederationBuilder, outdir: string) => ({
     remoteEntry: JSON.parse(nodeIo.readText(abs(`${outdir}/remoteEntry.json`))),
