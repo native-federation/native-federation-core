@@ -14,6 +14,8 @@ import { sameStamp, stampOf } from '../../utils/file-stamp.js';
 import { matchesName } from '../../utils/path-patterns.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
+import { isChunkImport } from '../../domain/core/chunk.js';
+import { chunkImportsOf } from './chunk-maps.js';
 import { formatList } from '../../utils/format-list.js';
 
 interface UnresolvedImport {
@@ -65,7 +67,6 @@ export function validateBareImports(
     files,
     config,
     federationInfo,
-    config.chunkNames.importPrefix,
     federationCache.unpublished,
     federationCache.importScans
   );
@@ -143,12 +144,11 @@ export function findUnresolvedImportsCore(
   files: OutputFile[],
   config: NormalizedFederationConfig,
   federationInfo: DenseFederationInfo,
-  importPrefix: string,
   unpublished: Readonly<Record<string, Unpublished>> = {},
   previousScans: ImportScans = {}
 ): BareImportScan {
   const declared = declaredSpecifiers(federationInfo);
-  const isChunkImport = (specifier: string) => specifier.startsWith(importPrefix + '/');
+  const isChunk = (specifier: string) => isChunkImport(specifier, federationInfo.chunkImportPrefix);
   const importersBySpecifier = new Map<string, string[]>();
   const published = new Set(files.map(f => f.fileName));
   const dangling: BareImportScan['dangling'] = [];
@@ -179,8 +179,8 @@ export function findUnresolvedImportsCore(
     }
     for (const specifier of imports.bare) {
       if (declared.has(specifier)) continue;
-      // Only the owner maps decide a chunk import; see docs/architecture/published-imports.md.
-      const userImport = !isChunkImport(specifier);
+      // Only the chunk lists decide a chunk import; see docs/architecture/published-imports.md.
+      const userImport = !isChunk(specifier);
       if (userImport && config.externals.some(e => matchesName(specifier, e))) continue;
       if (userImport && file.platform === 'node' && isBuiltin(specifier)) continue;
 
@@ -193,7 +193,7 @@ export function findUnresolvedImportsCore(
   const unresolved = [...importersBySpecifier]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([specifier, importers]): UnresolvedImport => {
-      const kind = isChunkImport(specifier) ? 'unlisted-chunk' : 'unresolved';
+      const kind = isChunk(specifier) ? 'unlisted-chunk' : 'unresolved';
       const reason = explain(
         specifier,
         kind,
@@ -229,9 +229,7 @@ function declaredSpecifiers(federationInfo: DenseFederationInfo): Set<string> {
   for (const shared of federationInfo.shared) {
     Object.keys(shared.entries).forEach(key => declared.add(key));
   }
-  for (const owner of [...federationInfo.shared, ...federationInfo.exposes]) {
-    Object.keys(owner.chunks ?? {}).forEach(key => declared.add(key));
-  }
+  for (const name of chunkImportsOf(federationInfo).keys()) declared.add(name);
   return declared;
 }
 

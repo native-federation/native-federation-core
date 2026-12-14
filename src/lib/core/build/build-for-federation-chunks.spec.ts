@@ -6,6 +6,7 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type {
+  ChunkFiles,
   DenseSharedInfo,
   FederationInfo,
 } from '../../domain/core/federation-info.contract.js';
@@ -190,9 +191,13 @@ function fileWith(marker: string): string {
 const exposedChunks = (info: FederationInfo) =>
   Object.fromEntries(info.exposes.map(e => [e.key, e.chunks]));
 
-const row = (marker: string, initial: boolean) => {
-  const file = fileWith(marker);
-  return [toChunkImport(file), initial ? { file, initial } : { file }];
+// The lists an owner publishes for the chunks carrying these markers.
+const listed = (initial: string[], lazy: string[] = []): ChunkFiles => {
+  const files = (markers: string[]) => markers.map(fileWith).sort();
+  return {
+    ...(initial.length > 0 && { initial: files(initial) }),
+    ...(lazy.length > 0 && { lazy: files(lazy) }),
+  };
 };
 
 const record = (info: FederationInfo, packageName: string) =>
@@ -204,23 +209,17 @@ const record = (info: FederationInfo, packageName: string) =>
 const remoteEntry = (): FederationInfo => ({
   $version: 'v5',
   name: 'mfe',
+  chunkImportPrefix: '@nf-internal',
   exposes: [
     {
       key: './Home',
       outFileName: 'Home.fDFvGlBAlH.js',
-      chunks: {
-        '@nf-internal/chunk-E4LY4AS4': { file: 'chunk-E4LY4AS4.js', initial: true },
-        '@nf-internal/chunk-O4YEPRQO': { file: 'chunk-O4YEPRQO.js', initial: true },
-        '@nf-internal/chunk-MV6JVKWS': { file: 'chunk-MV6JVKWS.js' },
-      },
+      chunks: { initial: ['chunk-E4LY4AS4.js', 'chunk-O4YEPRQO.js'], lazy: ['chunk-MV6JVKWS.js'] },
     },
     {
       key: './Cart',
       outFileName: 'Cart.mdbJfupSpW.js',
-      chunks: {
-        '@nf-internal/chunk-O4YEPRQO': { file: 'chunk-O4YEPRQO.js', initial: true },
-        '@nf-internal/chunk-U2RE6XH5': { file: 'chunk-U2RE6XH5.js', initial: true },
-      },
+      chunks: { initial: ['chunk-O4YEPRQO.js', 'chunk-U2RE6XH5.js'] },
     },
   ],
   shared: [
@@ -231,11 +230,8 @@ const remoteEntry = (): FederationInfo => ({
         'chart-lib/extras': 'chart_lib_extras.1EbMVlnLBX.js',
       },
       chunks: {
-        '@nf-internal/chunk-3KTDL4MO': { file: 'chunk-3KTDL4MO.js', initial: true },
-        '@nf-internal/chunk-AR7ZSCZJ': { file: 'chunk-AR7ZSCZJ.js', initial: true },
-        '@nf-internal/chunk-E4TBSRPU': { file: 'chunk-E4TBSRPU.js' },
-        '@nf-internal/chunk-OCDHTTJP': { file: 'chunk-OCDHTTJP.js' },
-        '@nf-internal/chunk-SDY535X5': { file: 'chunk-SDY535X5.js', initial: true },
+        initial: ['chunk-3KTDL4MO.js', 'chunk-AR7ZSCZJ.js', 'chunk-SDY535X5.js'],
+        lazy: ['chunk-E4TBSRPU.js', 'chunk-OCDHTTJP.js'],
       },
       preload: true,
       requiredVersion: '^1.0.0',
@@ -246,10 +242,7 @@ const remoteEntry = (): FederationInfo => ({
     {
       packageName: 'tslib',
       entries: { tslib: 'tslib.A6K4Jc0jY_.js' },
-      chunks: {
-        '@nf-internal/chunk-3JS3MFFU': { file: 'chunk-3JS3MFFU.js', initial: true },
-        '@nf-internal/chunk-U2RE6XH5': { file: 'chunk-U2RE6XH5.js', initial: true },
-      },
+      chunks: { initial: ['chunk-3JS3MFFU.js', 'chunk-U2RE6XH5.js'] },
       pool: 'vendor',
       requiredVersion: '^1.0.0',
       singleton: true,
@@ -268,9 +261,7 @@ const remoteEntry = (): FederationInfo => ({
     {
       packageName: 'my-lib',
       entries: { 'my-lib': 'my_lib.yw_W0WFuVG.js' },
-      chunks: {
-        '@nf-internal/chunk-4A5BQSGU': { file: 'chunk-4A5BQSGU.js', initial: true },
-      },
+      chunks: { initial: ['chunk-4A5BQSGU.js'] },
       requiredVersion: '~1.0.0',
       singleton: true,
       strictVersion: true,
@@ -370,12 +361,8 @@ describe('buildForFederation — published chunk closures', () => {
     const home = published.exposes.find(e => e.key === './Home')!.outFileName;
     expect(fs.readFileSync(path.join(dist, home), 'utf-8')).toContain('@nf-internal/chunk-');
     expect(exposedChunks(published)).toEqual({
-      './Home': Object.fromEntries([
-        row('home-core', true),
-        row('exposed-shared', true),
-        row('home-route', false),
-      ]),
-      './Cart': Object.fromEntries([row('exposed-shared', true), row('common', true)]),
+      './Home': listed(['home-core', 'exposed-shared'], ['home-route']),
+      './Cart': listed(['exposed-shared', 'common']),
     });
     expect(fileWith('home-core')).not.toBe('chunk-HOMEAAAA.js');
   });
@@ -386,40 +373,30 @@ describe('buildForFederation — published chunk closures', () => {
     const { published } = await build();
 
     expect(record(published, 'chart-lib').chunks).toEqual(
-      Object.fromEntries([
-        row('chart-core', true),
-        row('chart-deep', true),
-        row('extras-core', true),
-        row('chart-lazy', false),
-        row('chart-deep-lazy', false),
-      ])
+      listed(['chart-core', 'chart-deep', 'extras-core'], ['chart-lazy', 'chart-deep-lazy'])
     );
   });
 
   it('lists the chunks of a mapping record', async () => {
     const { published } = await build();
 
-    expect(record(published, 'my-lib').chunks).toEqual(
-      Object.fromEntries([row('my-lib-core', true)])
-    );
+    expect(record(published, 'my-lib').chunks).toEqual(listed(['my-lib-core']));
   });
 
   it('lists a chunk an exposed module and a shared record both reach in both maps', async () => {
     const { published } = await build();
-    const [key, entry] = row('common', true);
+    const common = fileWith('common');
 
-    expect(record(published, 'tslib').chunks).toHaveProperty([key as string], entry);
-    expect(published.exposes.find(e => e.key === './Cart')!.chunks).toHaveProperty(
-      [key as string],
-      entry
-    );
+    expect(record(published, 'tslib').chunks!.initial).toContain(common);
+    expect(published.exposes.find(e => e.key === './Cart')!.chunks!.initial).toContain(common);
   });
 
-  it('writes initial only as true and omits an empty map', async () => {
+  it('omits an empty list and an empty map', async () => {
     const { published } = await build();
 
     expect(record(published, 'tiny-lib')).not.toHaveProperty('chunks');
-    expect(JSON.stringify(published)).not.toContain('"initial":false');
+    expect(published.exposes.find(e => e.key === './Cart')!.chunks).not.toHaveProperty('lazy');
+    expect(JSON.stringify(published)).not.toMatch(/"(initial|lazy)":\[\]/);
   });
 
   // Each record lists its own chunks, so a bundle name or a list per bundle has nothing to add.
@@ -669,32 +646,39 @@ describe('buildForFederation — published chunk closures', () => {
   });
 
   // Every reader takes the configured prefix. One reader left on the default would leave
-  // `@nf-internal` in a file or break the strict bare-import check.
-  it('publishes the same chunks under the configured import prefix, and @nf-internal nowhere', async () => {
-    const defaults = await build(makeFedOptions());
-    fs.rmSync(dist, { recursive: true });
-    fs.mkdirSync(dist);
-
-    const custom = await build(makeFedOptions(), {
+  // `@nf-internal` in a file or break the strict bare-import check, which is the forward oracle;
+  // this is the reverse one: every listed file is imported in its owner's code under the
+  // published prefix, or relatively from a chunk of an exposed bundle.
+  it('publishes the chunks under the configured import prefix, and @nf-internal nowhere', async () => {
+    const { published } = await build(makeFedOptions(), {
       ...makeConfig(),
       chunkNames: { importPrefix: '@acme-chunks', filePrefix: 'chunk-' },
     });
 
+    expect(published.chunkImportPrefix).toBe('@acme-chunks');
     for (const file of fs.readdirSync(dist)) {
       expect(fs.readFileSync(path.join(dist, file), 'utf-8'), file).not.toContain('@nf-internal');
     }
-    const home = custom.published.exposes.find(e => e.key === './Home')!.outFileName;
-    expect(fs.readFileSync(path.join(dist, home), 'utf-8')).toContain('@acme-chunks/chunk-');
-    // Entry names follow their bytes, which hold the prefix, so only the shape is compared.
-    const chunkKeys = (info: FederationInfo) =>
-      [...info.exposes, ...(info.shared as DenseSharedInfo[])].map(owner =>
-        Object.keys(owner.chunks ?? {})
-      );
-    const customKeys = chunkKeys(custom.published);
-    expect(customKeys.map(keys => keys.length)).toEqual(
-      chunkKeys(defaults.published).map(keys => keys.length)
-    );
-    expect(customKeys.flat().every(key => key.startsWith('@acme-chunks/chunk-'))).toBe(true);
+    const owners = [
+      ...published.exposes.map(e => ({ roots: [e.outFileName], chunks: e.chunks })),
+      ...(published.shared as DenseSharedInfo[]).map(s => ({
+        roots: Object.values(s.entries),
+        chunks: s.chunks,
+      })),
+    ];
+    for (const { roots, chunks } of owners) {
+      const files = [...(chunks?.initial ?? []), ...(chunks?.lazy ?? [])];
+      const code = [...roots, ...files]
+        .map(file => fs.readFileSync(path.join(dist, file), 'utf-8'))
+        .join('\n');
+      for (const file of files) {
+        const imported =
+          code.includes(`'${toChunkImport(file, '@acme-chunks')}'`) ||
+          code.includes(`"${toChunkImport(file, '@acme-chunks')}"`) ||
+          code.includes(`./${file}`);
+        expect(imported, `${roots[0]} lists ${file}`).toBe(true);
+      }
+    }
   });
 
   // Every chunk file, shared and exposed, takes the prefix, and so does every import of it.
@@ -704,13 +688,12 @@ describe('buildForFederation — published chunk closures', () => {
       chunkNames: { importPrefix: '@nf-internal', filePrefix: 'c.' },
     });
 
-    const rows = [...published.exposes, ...(published.shared as DenseSharedInfo[])].flatMap(owner =>
-      Object.entries(owner.chunks ?? {})
+    const files = [...published.exposes, ...(published.shared as DenseSharedInfo[])].flatMap(
+      owner => [...(owner.chunks?.initial ?? []), ...(owner.chunks?.lazy ?? [])]
     );
-    expect(rows.length).toBeGreaterThan(0);
-    for (const [key, { file }] of rows) {
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) {
       expect(file).toMatch(/^c\.[A-Z2-7]{8}\.js$/);
-      expect(key).toBe(toChunkImport(file));
       expect(fs.existsSync(path.join(dist, file))).toBe(true);
     }
     expect(fs.readdirSync(dist).filter(file => file.startsWith('chunk-'))).toEqual([]);

@@ -288,12 +288,8 @@ describe('rebuildForFederation — exposed chunk closures', () => {
     write({ 'home.js': `import './chunk-NEW.js';`, 'chunk-NEW.js': '' });
     const second = await rebuildForFederation(config(), options, ['a'], ['/src/home.ts']);
 
-    expect(first.exposes[0]!.chunks).toEqual({
-      '@nf-internal/chunk-OLD': { file: 'chunk-OLD.js', initial: true },
-    });
-    expect(second.exposes[0]!.chunks).toEqual({
-      '@nf-internal/chunk-NEW': { file: 'chunk-NEW.js', initial: true },
-    });
+    expect(first.exposes[0]!.chunks).toEqual({ initial: ['chunk-OLD.js'] });
+    expect(second.exposes[0]!.chunks).toEqual({ initial: ['chunk-NEW.js'] });
   });
 
   // A shared record whose bundle the rebuild kept still gets its map, read from the files on disk;
@@ -328,8 +324,8 @@ describe('rebuildForFederation — exposed chunk closures', () => {
     expect(
       Object.fromEntries(info.shared.map(s => [s.packageName, (s as DenseSharedInfo).chunks]))
     ).toEqual({
-      a: { '@nf-internal/chunk-A': { file: 'chunk-A.js', initial: true } },
-      lib: { '@nf-internal/chunk-L': { file: 'chunk-L.js', initial: true } },
+      a: { initial: ['chunk-A.js'] },
+      lib: { initial: ['chunk-L.js'] },
     });
   });
 });

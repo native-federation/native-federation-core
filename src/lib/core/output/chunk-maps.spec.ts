@@ -8,7 +8,6 @@ import type {
 import type { DenseFederationInfo } from './write-federation-info.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { withChunkMapsCore, ownerChunks, readImportGraph } from './chunk-maps.js';
-import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
 
 const OUT = path.resolve('/ws/dist');
 
@@ -25,89 +24,74 @@ const graph = (edges: Record<string, string[]>) => (fileName: string) => {
   };
 };
 
-const initial = (file: string) => ({ file, initial: true as const });
-const lazy = (file: string) => ({ file });
-
 describe('ownerChunks', () => {
   it.each([
-    ['no imports', {}, ['entry.js'], {}],
+    ['no imports', {}, ['entry.js'], undefined],
     [
       'a chain',
       { 'entry.js': ['a.js'], 'a.js': ['b.js'] },
       ['entry.js'],
-      { '@nf-internal/a': initial('a.js'), '@nf-internal/b': initial('b.js') },
+      { initial: ['a.js', 'b.js'] },
     ],
     [
       'a diamond, deduped',
       { 'entry.js': ['a.js', 'b.js'], 'a.js': ['c.js'], 'b.js': ['c.js'] },
       ['entry.js'],
-      {
-        '@nf-internal/a': initial('a.js'),
-        '@nf-internal/b': initial('b.js'),
-        '@nf-internal/c': initial('c.js'),
-      },
+      { initial: ['a.js', 'b.js', 'c.js'] },
     ],
     [
       'a cycle',
       { 'entry.js': ['a.js'], 'a.js': ['b.js'], 'b.js': ['a.js'] },
       ['entry.js'],
-      { '@nf-internal/a': initial('a.js'), '@nf-internal/b': initial('b.js') },
+      { initial: ['a.js', 'b.js'] },
     ],
     // The runtime fetches the roots themselves; listing them would preload them twice.
     [
       'a chunk importing its root',
       { 'entry.js': ['a.js'], 'a.js': ['entry.js'] },
       ['entry.js'],
-      { '@nf-internal/a': initial('a.js') },
+      { initial: ['a.js'] },
     ],
     [
       'several roots, each excluded',
       { 'x.js': ['y.js', 'c.js'], 'y.js': ['d.js'] },
       ['x.js', 'y.js'],
-      { '@nf-internal/c': initial('c.js'), '@nf-internal/d': initial('d.js') },
+      { initial: ['c.js', 'd.js'] },
     ],
     // A lazy route's chunk is listed, so the runtime can map it, but not preloaded.
-    [
-      'a lazy chunk',
-      { 'entry.js': ['lazy:route.js'] },
-      ['entry.js'],
-      { '@nf-internal/route': lazy('route.js') },
-    ],
+    ['a lazy chunk', { 'entry.js': ['lazy:route.js'] }, ['entry.js'], { lazy: ['route.js'] }],
     // What a lazy chunk imports statically is still only needed once the route loads.
     [
       'the static imports of a lazy chunk',
       { 'entry.js': ['lazy:route.js'], 'route.js': ['deep.js'] },
       ['entry.js'],
-      { '@nf-internal/route': lazy('route.js'), '@nf-internal/deep': lazy('deep.js') },
+      { lazy: ['deep.js', 'route.js'] },
     ],
     // One static path to a chunk is enough to need it up front.
     [
       'a chunk reached both lazily and statically',
       { 'entry.js': ['lazy:route.js', 'a.js'], 'route.js': ['a.js'], 'a.js': ['lazy:route.js'] },
       ['entry.js'],
-      { '@nf-internal/a': initial('a.js'), '@nf-internal/route': lazy('route.js') },
+      { initial: ['a.js'], lazy: ['route.js'] },
     ],
-    ['a root imported lazily', { 'entry.js': ['lazy:entry.js'] }, ['entry.js'], {}],
-    // The key is the import name the built files use, extension dropped.
+    // Each list sorted whatever the import order, and a file in one list only: a.js is also
+    // reached through the lazy m.js.
+    [
+      'lists sorted and disjoint',
+      { 'entry.js': ['z.js', 'lazy:m.js', 'a.js', 'lazy:b.js'], 'm.js': ['a.js'] },
+      ['entry.js'],
+      { initial: ['a.js', 'z.js'], lazy: ['b.js', 'm.js'] },
+    ],
+    ['a root imported lazily', { 'entry.js': ['lazy:entry.js'] }, ['entry.js'], undefined],
     [
       'an .mjs chunk',
       { 'entry.mjs': ['chunk-AB12.mjs'] },
       ['entry.mjs'],
-      { '@nf-internal/chunk-AB12': initial('chunk-AB12.mjs') },
+      { initial: ['chunk-AB12.mjs'] },
     ],
   ])('%s', (_name, edges, roots, expected) => {
-    // Strict: a lazy row has no `initial` key at all, not `initial: undefined`.
-    expect(ownerChunks(roots, graph(edges), CHUNK_PREFIX)).toStrictEqual(expected);
-  });
-
-  // toEqual ignores key order; this pins it, so remoteEntry.json only changes when the files do.
-  it('orders rows by file name', () => {
-    const rows = ownerChunks(
-      ['entry.js'],
-      graph({ 'entry.js': ['z.js', 'lazy:m.js', 'a.js'] }),
-      CHUNK_PREFIX
-    );
-    expect(Object.values(rows).map(r => r.file)).toEqual(['a.js', 'm.js', 'z.js']);
+    // Strict: an empty list is omitted, not written as [] or undefined.
+    expect(ownerChunks(roots, graph(edges))).toStrictEqual(expected);
   });
 });
 
@@ -115,7 +99,7 @@ describe('readImportGraph', () => {
   const importsOf = (files: Record<string, string>, listed = Object.keys(files)) => {
     const io = createMemoryIo();
     for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
-    return readImportGraph(io, OUT, browser(...listed), CHUNK_PREFIX);
+    return readImportGraph(io, OUT, browser(...listed), '@nf-internal');
   };
 
   it('follows a dense chunk import back to its file', () => {
@@ -220,8 +204,14 @@ describe('withChunkMapsCore', () => {
   function run(files: Record<string, string>, info: Partial<DenseFederationInfo>) {
     const io = createMemoryIo();
     for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
-    const federationInfo: DenseFederationInfo = { name: 'mfe', exposes: [], shared: [], ...info };
-    return withChunkMapsCore(io, OUT, browser(...Object.keys(files)), federationInfo, CHUNK_PREFIX);
+    const federationInfo: DenseFederationInfo = {
+      name: 'mfe',
+      chunkImportPrefix: '@nf-internal',
+      exposes: [],
+      shared: [],
+      ...info,
+    };
+    return withChunkMapsCore(io, OUT, browser(...Object.keys(files)), federationInfo);
   }
 
   it('lists the chunk closure of each exposed module', () => {
@@ -239,20 +229,17 @@ describe('withChunkMapsCore', () => {
       {
         key: './Home',
         outFileName: 'home.js',
-        chunks: {
-          '@nf-internal/chunk-A': { file: 'chunk-A.js', initial: true },
-          '@nf-internal/chunk-B': { file: 'chunk-B.js', initial: true },
-        },
+        chunks: { initial: ['chunk-A.js', 'chunk-B.js'] },
       },
       {
         key: './Cart',
         outFileName: 'cart.js',
-        chunks: { '@nf-internal/chunk-B': { file: 'chunk-B.js', initial: true } },
+        chunks: { initial: ['chunk-B.js'] },
       },
     ]);
   });
 
-  it('lists lazy chunks without initial, next to initial ones', () => {
+  it('lists lazy chunks apart from initial ones', () => {
     const result = run(
       {
         'home.js': `import './chunk-A.js'; const r = () => import('./chunk-R.js');`,
@@ -264,9 +251,8 @@ describe('withChunkMapsCore', () => {
     );
 
     expect(result.exposes[0]!.chunks).toEqual({
-      '@nf-internal/chunk-A': { file: 'chunk-A.js', initial: true },
-      '@nf-internal/chunk-R': { file: 'chunk-R.js' },
-      '@nf-internal/chunk-D': { file: 'chunk-D.js' },
+      initial: ['chunk-A.js'],
+      lazy: ['chunk-D.js', 'chunk-R.js'],
     });
   });
 
@@ -298,11 +284,7 @@ describe('withChunkMapsCore', () => {
 
     expect(result.shared[0]).toEqual({
       ...core,
-      chunks: {
-        '@nf-internal/chunk-C': { file: 'chunk-C.js', initial: true },
-        '@nf-internal/chunk-L': { file: 'chunk-L.js' },
-        '@nf-internal/chunk-R': { file: 'chunk-R.js', initial: true },
-      },
+      chunks: { initial: ['chunk-C.js', 'chunk-R.js'], lazy: ['chunk-L.js'] },
     });
   });
 

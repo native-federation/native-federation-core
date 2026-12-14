@@ -45,7 +45,6 @@ import type {
 import { addSharedToCache } from './cache/federation-cache.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { helpersFor } from '../config/__test-helpers__/config-helpers.js';
-import { CHUNK_PREFIX } from '../domain/core/chunk.js';
 import { DECLARED_CONFIG_VERSION, withNativeFederation } from '../config/with-native-federation.js';
 import type * as processModule from 'process';
 
@@ -1665,8 +1664,7 @@ describe('adapter externals', () => {
       '/ws/dist',
       [{ fileName: 'a.js', platform: 'browser' }],
       config,
-      { name: 'host', shared: [], exposes: [] },
-      CHUNK_PREFIX
+      { name: 'host', chunkImportPrefix: '@nf-internal', shared: [], exposes: [] }
     );
 
     expect(scan.unresolved).toEqual([]);

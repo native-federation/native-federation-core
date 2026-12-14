@@ -17,8 +17,7 @@ export function finalizeFederationBuild(
   const federationInfo = assembleFederationInfo(config, fedOptions, artifactInfo);
   recordArtifactFiles(fedOptions.federationCache, artifactInfo);
   const outputFiles = collectOutputFiles(fedOptions.federationCache);
-  const { importPrefix } = config.chunkNames;
-  const published = withChunkMaps(fedOptions, outputFiles, federationInfo, importPrefix);
+  const published = withChunkMaps(fedOptions, outputFiles, federationInfo);
   validateOutputFiles(fedOptions, published, outputFiles);
   validateBareImports(config, fedOptions, published, outputFiles, { fullReport });
   writeFederationOutputs(published, fedOptions);

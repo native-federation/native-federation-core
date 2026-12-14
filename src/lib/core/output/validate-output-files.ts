@@ -6,6 +6,7 @@ import { resolveOutputPath } from '../../utils/output-path.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { formatList } from '../../utils/format-list.js';
 import type { DenseFederationInfo } from './write-federation-info.js';
+import { chunkImportsOf } from './chunk-maps.js';
 
 export function validateOutputFiles(
   fedOptions: NormalizedFederationOptions,
@@ -46,8 +47,6 @@ function publishedFileNames(federationInfo: DenseFederationInfo): Set<string> {
   for (const shared of federationInfo.shared) {
     Object.values(shared.entries).forEach(name => names.add(name));
   }
-  for (const owner of [...federationInfo.shared, ...federationInfo.exposes]) {
-    Object.values(owner.chunks ?? {}).forEach(({ file }) => names.add(file));
-  }
+  for (const file of chunkImportsOf(federationInfo).values()) names.add(file);
   return names;
 }

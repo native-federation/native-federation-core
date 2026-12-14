@@ -28,6 +28,7 @@ const record = (
 
 const info = (fields: Partial<DenseFederationInfo>): DenseFederationInfo => ({
   name: 'mfe',
+  chunkImportPrefix: '@nf-internal',
   shared: [],
   exposes: [],
   ...fields,
@@ -84,10 +85,7 @@ describe('writeFederationOutputs', () => {
           record(
             '@angular/core',
             { '@angular/core': 'core.js' },
-            {
-              '@nf-internal/chunk-YSTJXBMP': { file: 'chunk-YSTJXBMP.js', initial: true },
-              '@nf-internal/chunk-NUORN2G7': { file: 'chunk-NUORN2G7.js', initial: true },
-            }
+            { initial: ['chunk-NUORN2G7.js', 'chunk-YSTJXBMP.js'] }
           ),
           record('rxjs', { rxjs: 'rxjs.js' }),
         ],
@@ -95,7 +93,7 @@ describe('writeFederationOutputs', () => {
           {
             key: './Home',
             outFileName: 'Home.js',
-            chunks: { '@nf-internal/chunk-NUORN2G7': { file: 'chunk-NUORN2G7.js' } },
+            chunks: { lazy: ['chunk-NUORN2G7.js'] },
           },
         ],
       }),
@@ -107,6 +105,23 @@ describe('writeFederationOutputs', () => {
       rxjs: 'rxjs.js',
       '@nf-internal/chunk-NUORN2G7': 'chunk-NUORN2G7.js',
       '@nf-internal/chunk-YSTJXBMP': 'chunk-YSTJXBMP.js',
+    });
+  });
+
+  // The import name is derived from the prefix on the info and the file, extension dropped.
+  it('maps a chunk under a custom prefix, an .mjs file included', () => {
+    writeFederationOutputs(
+      info({
+        chunkImportPrefix: '@acme-chunks',
+        exposes: [
+          { key: './Home', outFileName: 'Home.js', chunks: { initial: ['chunk-AB12.mjs'] } },
+        ],
+      }),
+      fedOptions()
+    );
+
+    expect(vi.mocked(writeImportMapCore).mock.lastCall![1]).toEqual({
+      '@acme-chunks/chunk-AB12': 'chunk-AB12.mjs',
     });
   });
 

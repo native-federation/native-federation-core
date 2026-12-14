@@ -1,6 +1,11 @@
 export interface FederationInfo {
   $version?: string;
   name: string;
+  /**
+   * The bare name this build's chunks are imported under (`chunkNames.importPrefix`), not the
+   * file prefix. It describes the built files, so a hook must not rewrite it.
+   */
+  chunkImportPrefix: string;
   exposes: ExposesInfo[];
   shared: Array<SharedInfo | DenseSharedInfo>;
   integrity?: IntegrityMap;
@@ -9,7 +14,7 @@ export interface FederationInfo {
 
 export type DenseSharedInfo = Omit<SharedInfo, 'outFileName'> & {
   entries: Record<string, string>;
-  chunks?: ChunkMap;
+  chunks?: ChunkFiles;
 };
 
 export type SharedInfo = {
@@ -28,10 +33,13 @@ export type SharedInfo = {
   };
 };
 
-export type ChunkInfo = Record<string, string[]>;
-
-// Keyed by the chunk's import name; see docs/architecture/chunks.md
-export type ChunkMap = Record<string, { file: string; initial?: true }>;
+/**
+ * The chunk files an owner reaches, each a base name imported as
+ * `<chunkImportPrefix>/<file without /\.(m|c)?js$/>`, under the prefix of the remote that built
+ * it. `initial` is the static closure, `lazy` the rest; each list sorted, the two disjoint, an
+ * empty one omitted. See docs/architecture/chunks.md.
+ */
+export type ChunkFiles = { initial?: string[]; lazy?: string[] };
 
 export type IntegrityMap = Record<string, string>;
 
@@ -45,7 +53,7 @@ export interface OutputFile {
 export interface ExposesInfo {
   key: string;
   outFileName: string;
-  chunks?: ChunkMap;
+  chunks?: ChunkFiles;
   element?: string;
   dev?: {
     entryPoint: string;

@@ -10,7 +10,6 @@ import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../../utils/logger.js';
 import type { DenseFederationInfo } from './write-federation-info.js';
 import { findUnresolvedImportsCore, validateBareImports } from './validate-bare-imports.js';
-import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 import type { FederationCache, Unpublished } from '../../domain/core/federation-cache.contract.js';
@@ -65,7 +64,7 @@ function makeConfig({
 }
 
 function info(overrides: Partial<DenseFederationInfo> = {}): DenseFederationInfo {
-  return { name: 'host', shared: [], exposes: [], ...overrides };
+  return { name: 'host', chunkImportPrefix: '@nf-internal', shared: [], exposes: [], ...overrides };
 }
 
 // The files the build reported writing; what is scanned no longer depends on remoteEntry.json.
@@ -77,16 +76,13 @@ const node = (...fileNames: string[]): OutputFile[] =>
 const FULL = { fullReport: true };
 const REBUILD = { fullReport: false };
 
-// The default prefix unless a row names one.
 const unresolvedImports = (
   io: FileReaderPort,
   outputDir: string,
   files: OutputFile[],
   config: NormalizedFederationConfig,
-  federationInfo: DenseFederationInfo,
-  importPrefix = CHUNK_PREFIX
-) =>
-  findUnresolvedImportsCore(io, outputDir, files, config, federationInfo, importPrefix).unresolved;
+  federationInfo: DenseFederationInfo
+) => findUnresolvedImportsCore(io, outputDir, files, config, federationInfo).unresolved;
 
 describe('findUnresolvedImportsCore', () => {
   // core#168 case 1: provideAnimationsAsync() lazily imports a secondary the scan pruned.
@@ -141,17 +137,9 @@ describe('findUnresolvedImportsCore', () => {
     const reasonFor = (unpublished: Unpublished) => {
       const io = createMemoryIo().setFile(out('main.js'), `import "p/a";`);
       const config = makeConfig({ shared: { p: ext() } });
-      const scan = findUnresolvedImportsCore(
-        io,
-        OUT,
-        browser('main.js'),
-        config,
-        info(),
-        CHUNK_PREFIX,
-        {
-          'p/a': unpublished,
-        }
-      );
+      const scan = findUnresolvedImportsCore(io, OUT, browser('main.js'), config, info(), {
+        'p/a': unpublished,
+      });
       return scan.unresolved[0]!.reason;
     };
 
@@ -302,13 +290,13 @@ describe('findUnresolvedImportsCore', () => {
           {
             key: './main',
             outFileName: 'main.js',
-            chunks: { '@nf-internal/chunk-B': { file: 'chunk-B.js', initial: true } },
+            chunks: { initial: ['chunk-B.js'] },
           },
         ],
         shared: [
           {
             ...shared('rxjs', 'rxjs.js'),
-            chunks: { '@nf-internal/chunk-A': { file: 'chunk-A.js' } },
+            chunks: { lazy: ['chunk-A.js'] },
           },
         ],
       })
@@ -338,9 +326,9 @@ describe('findUnresolvedImportsCore', () => {
     expect(result[0]!.reason).toContain('did not return the chunk');
   });
 
-  // The import prefix decides which bare names are chunks, so an unlisted
+  // The info's import prefix decides which bare names are chunks, so an unlisted
   // name under it fails like W4, and '@nf-internal' becomes an ordinary package scope.
-  it('classifies chunk imports by the import prefix it is given', () => {
+  it('classifies chunk imports by the import prefix of the federation info', () => {
     const io = createMemoryIo().setFile(
       out('main.js'),
       `import "@acme-chunks/chunk-X"; import "@nf-internal/chunk-Y";`
@@ -351,13 +339,38 @@ describe('findUnresolvedImportsCore', () => {
       OUT,
       browser('main.js'),
       makeConfig(),
-      info({ exposes: [{ key: './main', outFileName: 'main.js' }] }),
-      '@acme-chunks'
+      info({
+        chunkImportPrefix: '@acme-chunks',
+        exposes: [{ key: './main', outFileName: 'main.js' }],
+      })
     );
 
     expect(result.map(r => [r.specifier, r.kind])).toEqual([
       ['@acme-chunks/chunk-X', 'unlisted-chunk'],
       ['@nf-internal/chunk-Y', 'unresolved'],
+    ]);
+  });
+
+  // A listed file declares only its name under the info's prefix: built code that imports it
+  // under another prefix is no listed chunk.
+  it('reports a listed chunk imported under another prefix than the info names', () => {
+    const io = createMemoryIo().setFile(
+      out('main.js'),
+      `import "@acme-chunks/chunk-L"; import "@nf-internal/chunk-L";`
+    );
+
+    const result = unresolvedImports(
+      io,
+      OUT,
+      browser('main.js'),
+      makeConfig(),
+      info({
+        exposes: [{ key: './main', outFileName: 'main.js', chunks: { initial: ['chunk-L.js'] } }],
+      })
+    );
+
+    expect(result.map(r => [r.specifier, r.kind])).toEqual([
+      ['@acme-chunks/chunk-L', 'unresolved'],
     ]);
   });
 
@@ -379,7 +392,7 @@ describe('findUnresolvedImportsCore', () => {
           {
             key: './main',
             outFileName: 'main.js',
-            chunks: { '@nf-internal/chunk-L': { file: 'chunk-L.js', initial: true } },
+            chunks: { initial: ['chunk-L.js'] },
           },
         ],
       })
@@ -566,8 +579,7 @@ describe('findUnresolvedImportsCore', () => {
       makeConfig(),
       info({
         shared: [shared('a', 'a.js'), shared('b', 'b.js'), shared('s', 'styles.css')],
-      }),
-      CHUNK_PREFIX
+      })
     );
 
     expect(result).toMatchObject({
@@ -581,14 +593,7 @@ describe('findUnresolvedImportsCore', () => {
   it('skips a reported script that is not in the output folder', () => {
     const io = createMemoryIo().setFile(out('chunks/chunk-A.js'), `import "missing";`);
 
-    const result = findUnresolvedImportsCore(
-      io,
-      OUT,
-      browser('chunk-A.js'),
-      makeConfig(),
-      info(),
-      CHUNK_PREFIX
-    );
+    const result = findUnresolvedImportsCore(io, OUT, browser('chunk-A.js'), makeConfig(), info());
 
     expect(result).toMatchObject({ unresolved: [], dangling: [], unparsable: [] });
   });
@@ -606,8 +611,7 @@ describe('findUnresolvedImportsCore', () => {
       OUT,
       browser('a.js', 'b.js'),
       makeConfig(),
-      info(),
-      CHUNK_PREFIX
+      info()
     );
 
     expect(dangling).toEqual([
@@ -627,8 +631,7 @@ describe('findUnresolvedImportsCore', () => {
       OUT,
       browser('a.js', 'b.js', 'a.css'),
       makeConfig(),
-      info(),
-      CHUNK_PREFIX
+      info()
     );
 
     expect(dangling).toEqual([]);
@@ -642,8 +645,7 @@ describe('findUnresolvedImportsCore', () => {
       OUT,
       browser('a.js', 'b.js'),
       makeConfig(),
-      info(),
-      CHUNK_PREFIX
+      info()
     );
 
     expect(dangling).toEqual([]);
@@ -658,8 +660,7 @@ describe('findUnresolvedImportsCore', () => {
       OUT,
       browser('a.js'),
       makeConfig(),
-      info(),
-      CHUNK_PREFIX
+      info()
     );
 
     expect(unresolved).toEqual([]);
@@ -682,7 +683,6 @@ describe('findUnresolvedImportsCore', () => {
         files,
         config,
         info(),
-        CHUNK_PREFIX,
         {},
         cache.importScans
       );
@@ -993,8 +993,8 @@ describe('validateBareImports', () => {
       );
     });
 
-    // The wrapper hands the configured prefix to the scan; on the default it would be an ordinary
-    // unresolved import, which only warns.
+    // The wrapper takes the prefix from the federation info; on the default it would be an
+    // ordinary unresolved import, which only warns.
     it('fails a full build under a custom prefix without strictImports', () => {
       vi.spyOn(logger, 'error').mockImplementation(() => undefined);
       const { config, fedOptions, fedInfo, files } = withUnlistedChunk(false);
@@ -1002,7 +1002,7 @@ describe('validateBareImports', () => {
         path.join(fedOptions.workspaceRoot, 'dist', 'a.js'),
         `import "@acme/chunk-X";`
       );
-      config.chunkNames = { importPrefix: '@acme', filePrefix: 'chunk-' };
+      fedInfo.chunkImportPrefix = '@acme';
 
       expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
         /^1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
