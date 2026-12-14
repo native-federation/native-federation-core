@@ -49,15 +49,19 @@
 - Every path is compared in one spelling: its folder's real path through the nearest existing
   ancestor, case-folded.
 - Core's own files are never pending: anything under its cache folder (`<cacheRoot>/<name>`), and
-  exactly the files it wrote (every listed output file, `remoteEntry.json`, `importmap.json`).
-- Every island rebuilds on an empty `modifiedFiles`, or when the mapping table (each specifier and
+  exactly the files it wrote (every listed output file, `remoteEntry.json`, `importmap.json`) or
+  removed in the last run (the bundler's names of the files it renamed), in that one spelling.
+  Never the whole output folder: a source may live under it.
+- Every island rebuilds on an empty `modifiedFiles`, and each is told `[]`, or when the mapping table (each specifier and
   the entry file it resolves to) differs from the one the last selection saw.
 - A skipped island keeps its record (`inputs`, files, decisions, and the exposed bundle's
   records), its files on disk and its entry files. Its next build gets every file changed since
   its last successful build.
 - A successful build replaces the decisions of every importer it asked the resolver about, keeps
   those of the importers it did not ask about, and drops those of importers no longer in its
-  `inputs`; a full build replaces them all.
+  `inputs`, and of importers it was told were edited (in its `modifiedFiles` because a run
+  reported them, not only because a decision flipped) that asked nothing; a full build replaces
+  them all. Importers are matched in the one spelling.
 - A replayed event is dropped only when the file is provably unchanged. Every ambiguous case is
   delivered.
 - A watch that fails to open is reported, not swallowed.
@@ -125,8 +129,9 @@
   matches no bundle. Each bundle gets a resolver of its own instead.
 - Replacing a bundle's decisions on each build: a bundler that skips its hook for an unchanged
   file would drop a decision, and core cannot see that.
-- Replacing the decisions of the importers a build was told of: a bundler that skips its hook for
-  a told file would drop a decision too, and its flip would not recur.
+- Replacing the decisions of every importer a build was told of: a bundler that skips its hook for
+  a file only a flip put in `modifiedFiles` would drop a decision too, and its flip would not
+  recur. Only a reported edit that asked nothing drops them.
 - One list of the files no selection had looked at yet beside each island's pending files: the
   pending files already hold them.
 - The exposed bundle always rebuilding: it is an island like the others.
@@ -138,7 +143,8 @@
   elision), const enums and declaration files, and type errors in a skipped dependant stay stale
   until the dependant is saved, or after a restart.
 - A bundler that caches resolutions and skips its hook for a file in `modifiedFiles` keeps an old
-  rewrite. The flip recurs on every save, so it is visible.
+  rewrite. When only a flip put the file there, the flip recurs on every save, so it is visible;
+  when a run reported the file edited, its decisions are dropped and the rewrite stays stale.
 - A file a bundle read but did not list in `inputs` leaves its output stale; so does an unlisted
   tsconfig.
 - Files read only at setup or `init` (`.browserslistrc`, the federation config, a folder key's

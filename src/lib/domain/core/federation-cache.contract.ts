@@ -24,13 +24,16 @@ export interface Unpublished {
 // names, so the inputs and the files always come from the same run.
 export interface BuiltBundle {
   inputs: string[];
-  // The inputs with symlinks resolved and case folded, the spelling selection compares.
+  // The inputs with symlinks resolved and case folded, the spelling selection compares; sorted.
   canonicalInputs: string[];
   files: OutputFile[];
   decisions: Decisions;
   // The exposed bundle's records.
   exposes?: ExposesInfo[];
 }
+
+// What a build produces, before core records its decisions.
+export type BundleRecord = Omit<BuiltBundle, 'decisions'>;
 
 // Importer -> imported file -> the resolver's answer to an import that crossed into another
 // mapping. See docs/architecture/file-watcher.md.
@@ -54,10 +57,15 @@ export type FederationCache = {
   builtBundles?: Record<string, BuiltBundle>;
   // Keyed like builtBundles: every file changed since that bundle's last successful build.
   pendingFiles?: Record<string, string[]>;
+  // The pending files a flip added that no run reported, by bundle; cleared when it builds.
+  flippedOnly?: Record<string, string[]>;
   // Bundles a rebuild set out to build that have not built successfully since.
   unfinished?: string[];
   // Every importer each bundle's build in flight asked the resolver about, with its answers.
   stagedDecisions?: Record<string, Decisions>;
+  // The bundler's file names the last run's renames removed from the outdir: a watcher reports
+  // their deletes on the next run, and they are core's own.
+  renamedAway?: string[];
   // The resolver's table key at the last selection.
   mappingTableKey?: string;
   // Core-owned: set while a shared bundle run is in flight, and left set when it fails.

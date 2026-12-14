@@ -31,6 +31,8 @@ interface Step extends Save {
   staleUntilInit?: string[];
   // `stale`, when the bundler caches sources and resolutions.
   staleWhenCaching?: string[];
+  // A Limit row whose bundles read other files than a full build's.
+  inputsDiffer?: boolean;
 }
 
 interface Row {
@@ -133,7 +135,11 @@ const ROWS: Row[] = [
       step(
         ['F'],
         { 'libs/f/src.ts': `export const f = 'file';\n` },
-        { oracle: 'rebuildAll', staleUntilInit: ['_org_f.js', 'remoteEntry.json'] }
+        {
+          oracle: 'rebuildAll',
+          staleUntilInit: ['_org_f.js', 'remoteEntry.json'],
+          inputsDiffer: true,
+        }
       ),
     ],
   },
@@ -281,9 +287,18 @@ const ROWS: Row[] = [
     ],
   },
   {
+    // Every bundle but A keeps internal.ts pending; told of it, a caching bundler would keep B's
+    // old text.
     id: '31',
-    change: 'an empty modifiedFiles',
-    steps: [step('all', {})],
+    change: "edit A's internal file, then B's file with an empty modifiedFiles",
+    steps: [
+      step(['A'], { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` }),
+      step(
+        'all',
+        { 'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = 1;\n` },
+        { modified: [] }
+      ),
+    ],
   },
   {
     // Limit: core tells a bundle the spelling the watcher reported, so a bundler that caches by
@@ -341,6 +356,39 @@ const ROWS: Row[] = [
     ],
   },
   {
+    // extra.ts asks the resolver nothing once it imports nothing, but its build was told it was
+    // edited, so its old decision goes: the barrel's change does not reach B, now or later.
+    id: '33, importer imports nothing',
+    change:
+      "B inlines a file deep-importing A's inner, which then drops the import; A's barrel drops inner",
+    steps: [
+      step(['B'], {
+        'libs/b/extra.ts': `import { inner } from '../a/internal';\nexport const e = inner;\n`,
+        'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}import { e } from './extra';\nexport const be = e;\n`,
+      }),
+      step(['B'], { 'libs/b/extra.ts': `export const e = 'inner';\n` }),
+      step(['A', 'E'], {
+        'libs/a/index.ts': barrel.replace(`export { inner } from './internal';\n`, ''),
+      }),
+      step([], { 'docs/guide.md': '# guide, edited\n' }),
+    ],
+  },
+  {
+    id: '33, importer imports only packages',
+    change: 'as above, but extra.ts keeps a bare import of @org/n',
+    steps: [
+      step(['B'], {
+        'libs/b/extra.ts': `import { inner } from '../a/internal';\nexport const e = inner;\n`,
+        'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}import { e } from './extra';\nexport const be = e;\n`,
+      }),
+      step(['B'], { 'libs/b/extra.ts': `import { n } from '@org/n';\nexport const e = n;\n` }),
+      step(['A', 'E'], {
+        'libs/a/index.ts': barrel.replace(`export { inner } from './internal';\n`, ''),
+      }),
+      step([], { 'docs/guide.md': '# guide, edited\n' }),
+    ],
+  },
+  {
     // A bundler that caches resolutions would keep B's old rewrite of x, but the flip puts B's
     // importers in its modifiedFiles. B's build after u.ts asks nothing about b/index.ts, so the
     // decision it recorded there must outlive that build for the flip to find it.
@@ -364,12 +412,12 @@ const ROWS: Row[] = [
       step(
         ['A', 'B', 'C'],
         { 'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, '') },
-        { stale: STALE_FLIP, staleWhenCaching: STALE_FLIP }
+        { stale: STALE_FLIP, staleWhenCaching: STALE_FLIP, inputsDiffer: true }
       ),
       step(
         ['B', 'C'],
         { 'docs/guide.md': '# guide, edited\n' },
-        { stale: STALE_FLIP, staleWhenCaching: STALE_FLIP }
+        { stale: STALE_FLIP, staleWhenCaching: STALE_FLIP, inputsDiffer: true }
       ),
     ],
   },
@@ -464,6 +512,7 @@ describe('bundle selection: what each bundle is told changed', () => {
   it("core's own files add nothing to the pending lists and select nothing", async () => {
     const ws = await createWorkspace();
     const [cacheFolder] = fs.readdirSync(path.join(ws.root, '.cache'));
+    fs.symlinkSync(path.join(ws.root, 'dist'), path.join(ws.root, 'linked-dist'), 'dir');
 
     const own = await ws.save({
       files: {},
@@ -471,6 +520,9 @@ describe('bundle selection: what each bundle is told changed', () => {
         'dist/remoteEntry.json',
         'dist/importmap.json',
         'dist/_org_a.js',
+        // The same files, spelled as selection spells them.
+        'DIST/_org_b.js',
+        'linked-dist/_org_c.js',
         `.cache/${cacheFolder}/any.json`,
       ],
     });
@@ -480,6 +532,50 @@ describe('bundle selection: what each bundle is told changed', () => {
 
     expect(own.rebuilt).toEqual([]);
     expect(next.modifiedFiles).toEqual({ A: ['libs/a/internal.ts'] });
+  });
+
+  // The graph adapter names a chunk after its source; core renames it after its bytes and removes
+  // the bundler's name, whose delete a watcher reports at the next save.
+  it("the bundler's names core renamed away select nothing at the next save", async () => {
+    const ws = await createWorkspace();
+    await ws.save({
+      files: {
+        'apps/e/lazy.ts': `export const late = 'late';\n`,
+        'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const late = () => import('./lazy');\n`,
+      },
+    });
+
+    const deletes = await ws.save({
+      files: {},
+      modified: ['dist/chunk-lazy.js', 'dist/chunk-lazy.js.map'],
+    });
+    const next = await ws.save({
+      files: { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` },
+    });
+
+    expect(fs.existsSync(path.join(ws.root, 'dist/chunk-lazy.js'))).toBe(false);
+    expect(deletes.rebuilt).toEqual([]);
+    expect(next.modifiedFiles).toEqual({
+      A: ['apps/e/lazy.ts', 'apps/e/home.ts', 'libs/a/internal.ts'],
+    });
+  });
+
+  // Exact paths, not the whole outdir: some workspaces keep sources inside it.
+  it('a source under the outdir still selects its island', async () => {
+    const ws = await createWorkspace();
+    await ws.save({
+      files: {
+        'dist/src/extra.ts': `export const e = 'e';\n`,
+        'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}import { e } from '../../dist/src/extra';\nexport const be = e;\n`,
+      },
+    });
+
+    const { rebuilt } = await ws.save({
+      files: { 'dist/src/extra.ts': `export const e = 'e, edited';\n` },
+    });
+
+    expect(rebuilt).toEqual(['B']);
+    await ws.expectMatchesFullBuild();
   });
 
   it('28, 29: a skipped bundle gets the files it missed at its next build', async () => {
@@ -628,8 +724,11 @@ describe('bundle selection: what the watcher counts as created', () => {
   });
 });
 
-async function expectOracle(ws: Workspace, { oracle, stale, staleUntilInit }: Step): Promise<void> {
+async function expectOracle(
+  ws: Workspace,
+  { oracle, stale, staleUntilInit, inputsDiffer }: Step
+): Promise<void> {
   if (oracle === 'rebuildAll') await ws.expectMatchesRebuildAll({ stale });
-  else await ws.expectMatchesFullBuild({ stale });
-  if (staleUntilInit) await ws.expectMatchesFullBuild({ stale: staleUntilInit });
+  else await ws.expectMatchesFullBuild({ stale, inputsDiffer });
+  if (staleUntilInit) await ws.expectMatchesFullBuild({ stale: staleUntilInit, inputsDiffer });
 }

@@ -1,4 +1,4 @@
-import type { BuiltBundle, FederationCache } from '../../domain/core/federation-cache.contract.js';
+import type { BundleRecord, FederationCache } from '../../domain/core/federation-cache.contract.js';
 import type { OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { SharedBundleResult } from '../build/bundle-shared.js';
 
@@ -64,12 +64,30 @@ export function startBundleRun(
   modifiedFiles: string[] | undefined
 ): void {
   if (!modifiedFiles) {
-    Object.assign(cache, { builtBundles: {}, pendingFiles: {}, unfinished: [] });
+    Object.assign(cache, { builtBundles: {}, pendingFiles: {}, flippedOnly: {}, unfinished: [] });
   }
-  for (const name of bundleNames) addPendingFiles(cache, name, modifiedFiles ?? []);
+  const reported = new Set(modifiedFiles);
+  for (const name of bundleNames) {
+    addPendingFiles(cache, name, modifiedFiles ?? []);
+    const flipped = cache.flippedOnly?.[name]?.filter(file => !reported.has(file));
+    if (flipped) cache.flippedOnly = { ...cache.flippedOnly, [name]: flipped };
+  }
 }
 
-export function addPendingFiles(cache: FederationCache, name: string, files: string[]): void {
+// A flipped importer joins the pending files; one no run reported stays apart, as unedited.
+export function addFlippedFiles(cache: FederationCache, name: string, importers: string[]): void {
+  const pending = new Set(cache.pendingFiles?.[name]);
+  cache.flippedOnly = {
+    ...cache.flippedOnly,
+    [name]: union(
+      cache.flippedOnly?.[name] ?? [],
+      importers.filter(file => !pending.has(file))
+    ),
+  };
+  addPendingFiles(cache, name, importers);
+}
+
+function addPendingFiles(cache: FederationCache, name: string, files: string[]): void {
   cache.pendingFiles = {
     ...cache.pendingFiles,
     [name]: union(cache.pendingFiles?.[name] ?? [], files),
@@ -80,26 +98,34 @@ export function markUnfinished(cache: FederationCache, names: Iterable<string>):
   cache.unfinished = union(cache.unfinished ?? [], [...names]);
 }
 
-// An importer the build asked the resolver about takes this build's answers; a bundler may skip the
-// resolver for any other, so its old ones stay while the bundle still reads it. See
-// docs/architecture/file-watcher.md.
+// An importer the build asked the resolver about takes this build's answers. A bundler may skip the
+// resolver for any other, so its old ones stay while the bundle still reads it, unless the build
+// was told it was edited: then it asks nothing because it imports nothing that crosses. `told` is
+// the build's modifiedFiles. See docs/architecture/file-watcher.md.
 export function commitBuiltBundle(
   cache: FederationCache,
   name: string,
-  built: Omit<BuiltBundle, 'decisions'>,
-  canonicalFile: (file: string) => string
+  built: BundleRecord,
+  canonicalFile: (file: string) => string,
+  told: readonly string[] = []
 ): void {
   const { [name]: asked = {}, ...staged } = cache.stagedDecisions ?? {};
   const reads = new Set(built.canonicalInputs);
-  const kept = Object.entries(cache.builtBundles?.[name]?.decisions ?? {}).filter(
-    ([importer]) => asked[importer] === undefined && reads.has(canonicalFile(importer))
-  );
+  const flipped = new Set(cache.flippedOnly?.[name]);
+  const edited = new Set(told.filter(file => !flipped.has(file)).map(canonicalFile));
+  const askedAbout = new Set(Object.keys(asked).map(canonicalFile));
+  const kept = Object.entries(cache.builtBundles?.[name]?.decisions ?? {}).filter(([importer]) => {
+    const file = canonicalFile(importer);
+    return !askedAbout.has(file) && !edited.has(file) && reads.has(file);
+  });
   const answered = Object.entries(asked).filter(([, answers]) => Object.keys(answers).length > 0);
   const decisions = Object.fromEntries([...kept, ...answered]);
   cache.builtBundles = { ...cache.builtBundles, [name]: { ...built, decisions } };
   cache.stagedDecisions = staged;
   const { [name]: _done, ...pending } = cache.pendingFiles ?? {};
   cache.pendingFiles = pending;
+  const { [name]: _flipped, ...flippedOnly } = cache.flippedOnly ?? {};
+  cache.flippedOnly = flippedOnly;
   cache.unfinished = cache.unfinished?.filter(bundle => bundle !== name);
 }
 

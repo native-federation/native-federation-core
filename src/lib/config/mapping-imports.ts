@@ -8,7 +8,7 @@ import type {
 } from '../domain/core/federation-cache.contract.js';
 import { isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
-import { createRealPaths } from '../utils/real-dir.js';
+import { createRealPaths } from '../utils/real-paths.js';
 import { logger } from '../utils/logger.js';
 import type {
   AliasMap,
@@ -131,8 +131,6 @@ export function createMappingImportResolverCore(
   let resolved: ReturnType<typeof resolveMappings> | null = null;
   const warned = new Set<string>();
 
-  // Mapping dirs are real paths, while a bundler may hand over a path through a symlinked dir
-  // (`preserveSymlinks`, an npm-linked workspace package). Only the dir: the target is unresolved.
   const real = createRealPaths(io);
 
   /**

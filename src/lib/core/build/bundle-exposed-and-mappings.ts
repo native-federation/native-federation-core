@@ -1,9 +1,9 @@
 import path from 'path';
 
 import type { ArtifactInfo, IntegrityMap } from '../../domain/core/federation-info.contract.js';
-import type { IoPort } from '../../domain/utils/io-port.contract.js';
+import type { FileReaderPort, IoPort } from '../../domain/utils/io-port.contract.js';
 import type {
-  BuiltBundle,
+  BundleRecord,
   FederationCache,
   ResettableMappingResolver,
 } from '../../domain/core/federation-cache.contract.js';
@@ -34,21 +34,22 @@ import {
 } from './build-adapter.js';
 import {
   EXPOSED_BUNDLE,
+  islandNames,
   planMappingBundles,
   type MappingBundlePlan,
 } from './mapping-bundle-plan.js';
 import { mappingImportResolverFor } from '../../config/mapping-imports.js';
 import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
 import {
-  addPendingFiles,
+  addFlippedFiles,
   builtBundleFiles,
   collectOutputFiles,
   commitBuiltBundle,
   markUnfinished,
   startBundleRun,
 } from '../cache/federation-cache.js';
-import { selectIslands, selectionPaths } from './select-islands.js';
-import { isUnderDir, toPosix } from '../../utils/path-patterns.js';
+import { canonicalPaths, selectIslands, selectionPaths } from './select-islands.js';
+import { isUnderDir } from '../../utils/path-patterns.js';
 
 // Shared mappings and exposed modules build separately so the bundler cannot factor one chunk out
 // of both: the exposed module would keep this build's copy while the import map may serve the
@@ -58,32 +59,42 @@ import { isUnderDir, toPosix } from '../../utils/path-patterns.js';
 export function startExposedAndMappingRun(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  modifiedFiles: string[] | undefined
+  modifiedFiles: string[] | undefined,
+  io: FileReaderPort = nodeIo
 ): MappingBundlePlan[] {
   const plans = planMappingBundles(config);
+  const cache = fedOptions.federationCache;
   startBundleRun(
-    fedOptions.federationCache,
-    [...plans.map(plan => plan.bundleName), EXPOSED_BUNDLE],
-    modifiedFiles && withoutOwnFiles(fedOptions, modifiedFiles)
+    cache,
+    islandNames(plans),
+    modifiedFiles && withoutOwnFiles(io, fedOptions, modifiedFiles)
   );
+  cache.renamedAway = [];
   return plans;
 }
 
-// A watcher over the workspace reports core's own writes back; they are never a source.
-function withoutOwnFiles(fedOptions: NormalizedFederationOptions, files: string[]): string[] {
+// A watcher over the workspace reports core's own writes back; they are never a source. Exactly
+// those files, not the outdir: a source may live under it.
+function withoutOwnFiles(
+  io: FileReaderPort,
+  fedOptions: NormalizedFederationOptions,
+  files: string[]
+): string[] {
   const { federationCache: cache } = fedOptions;
+  const { canonicalFile, canonicalDir } = canonicalPaths(io);
   const outdir = resolveOutputPath(fedOptions);
   const own = new Set(
     [
       ...collectOutputFiles(cache).map(file => file.fileName),
+      ...(cache.renamedAway ?? []),
       'remoteEntry.json',
       'importmap.json',
-    ].map(name => toPosix(path.resolve(outdir, name)))
+    ].map(name => canonicalFile(path.resolve(outdir, name)))
   );
-  const cachePath = path.resolve(cache.cachePath);
+  const cacheDir = canonicalDir(cache.cachePath);
   return files.filter(file => {
-    const absolute = path.resolve(file);
-    return !own.has(toPosix(absolute)) && !isUnderDir(absolute, cachePath);
+    const canonical = canonicalFile(file);
+    return !own.has(canonical) && !isUnderDir(canonical, cacheDir);
   });
 }
 
@@ -114,7 +125,7 @@ export async function bundleExposedAndMappingsCore(
   modifiedFiles?: string[],
   signal?: AbortSignal
 ): Promise<ArtifactInfo> {
-  const plans = startExposedAndMappingRun(config, fedOptions, modifiedFiles);
+  const plans = startExposedAndMappingRun(config, fedOptions, modifiedFiles, deps.io);
   return runExposedAndMappings(deps, config, fedOptions, plans, bareImports, modifiedFiles, signal);
 }
 
@@ -170,19 +181,22 @@ export async function runExposedAndMappings(
   resolver?.reset();
 
   const outdir = resolveOutputPath(fedOptions);
-  const islands = [...mappingPlans, { bundleName: EXPOSED_BUNDLE, entryPoints: exposes }];
-  const islandNames = islands.map(island => island.bundleName);
-  const paths = selectionPaths(io, islands, deps.isNew);
+  const islands = islandNames(plans);
+  const paths = selectionPaths(
+    io,
+    [...mappingPlans, { bundleName: EXPOSED_BUNDLE, entryPoints: exposes }],
+    deps.isNew
+  );
   const { selection, tableKey, flipped } = selectIslands(
     cache,
     resolver,
-    islandNames,
+    islands,
     modifiedFiles,
     paths
   );
-  for (const [island, importers] of flipped) addPendingFiles(cache, island, importers);
+  for (const [island, importers] of flipped) addFlippedFiles(cache, island, importers);
   const isSelected = (bundle: string) => selection === 'all' || selection.has(bundle);
-  const selected = islandNames.filter(isSelected);
+  const selected = islands.filter(isSelected);
   markUnfinished(cache, selected);
   // Here, not after the run: an island a failed run built answered from this table.
   cache.mappingTableKey = tableKey;
@@ -194,10 +208,12 @@ export async function runExposedAndMappings(
     entryPoints: EntryPoint[],
     chunks: boolean,
     kind: NFBundleKind
-  ): Promise<{ entries: Map<string, string>; record: Omit<BuiltBundle, 'decisions'> }> => {
+  ): Promise<{ entries: Map<string, string>; record: BundleRecord; told?: string[] }> => {
     if (entryPoints.length === 0) {
       return { entries: new Map(), record: { inputs: [], canonicalInputs: [], files: [] } };
     }
+    // An empty modifiedFiles means unknown, so the bundle trusts no cache: never its pending list.
+    const told = modifiedFiles?.length ? cache.pendingFiles?.[bundleName] : modifiedFiles;
 
     let result: NFBundleResult;
     let outputs: BundleOutputs;
@@ -214,10 +230,7 @@ export async function runExposedAndMappings(
         });
       }
 
-      result = await deps.adapter.build(bundleName, {
-        signal,
-        modifiedFiles: modifiedFiles && cache.pendingFiles?.[bundleName],
-      });
+      result = await deps.adapter.build(bundleName, { signal, modifiedFiles: told });
 
       if (signal?.aborted) {
         throw new AbortedError('[bundle-exposed-and-mappings] Aborted after bundle');
@@ -233,18 +246,20 @@ export async function runExposedAndMappings(
       throw error;
     }
 
-    const { files, entries } = finalizeBundleOutputs(io, outputs, {
+    const { files, entries, removed } = finalizeBundleOutputs(io, outputs, {
       hashEntries: !fedOptions.dev,
       outdir,
       chunkNames: config.chunkNames,
     });
+    cache.renamedAway = [...(cache.renamedAway ?? []), ...removed];
     if (fedOptions.dev && result.inputs.length === 0) warnNoInputs(cache, bundleName);
     const inputs = withNearestPackageJsons(io, result.inputs, fedOptions.workspaceRoot);
     return {
       entries,
+      told,
       record: {
         inputs,
-        canonicalInputs: inputs.map(paths.canonicalFile),
+        canonicalInputs: inputs.map(paths.canonicalFile).sort(),
         files: toOutputFiles(files, 'browser'),
       },
     };
@@ -253,13 +268,13 @@ export async function runExposedAndMappings(
   for (const plan of mappingPlans.filter(plan => isSelected(plan.bundleName))) {
     logger.info(`Bundling shared mappings with bundle type '${plan.bundleName}'`);
     const start = process.hrtime();
-    const { entries, record } = await buildBundle(
+    const { entries, record, told } = await buildBundle(
       plan.bundleName,
       plan.entryPoints,
       plan.chunks,
       'mapping'
     );
-    commitBuiltBundle(cache, plan.bundleName, record, paths.canonicalFile);
+    commitBuiltBundle(cache, plan.bundleName, record, paths.canonicalFile, told);
     const built = plan.entryPoints.map(ep => ({ ...ep, outName: entries.get(ep.outName)! }));
     cache.mappingEntryFiles = { ...cache.mappingEntryFiles, ...packageFiles(built) };
 
@@ -271,7 +286,7 @@ export async function runExposedAndMappings(
     if (exposes.length > 0) logger.info('Bundling exposed modules');
     const exposedStart = process.hrtime();
     // see docs/architecture/chunks.md
-    const { entries, record } = await buildBundle(EXPOSED_BUNDLE, exposes, true, 'exposed');
+    const { entries, record, told } = await buildBundle(EXPOSED_BUNDLE, exposes, true, 'exposed');
     exposedResult = exposes.map(item => ({
       key: item.key,
       outFileName: entries.get(item.outName)!,
@@ -279,11 +294,11 @@ export async function runExposedAndMappings(
       dev: !fedOptions.dev ? undefined : { entryPoint: normalize(item.fileName) },
     }));
     const exposed = { ...record, exposes: exposedResult };
-    commitBuiltBundle(cache, EXPOSED_BUNDLE, exposed, paths.canonicalFile);
+    commitBuiltBundle(cache, EXPOSED_BUNDLE, exposed, paths.canonicalFile, told);
     if (exposes.length > 0) logger.measure(exposedStart, 'Bundling exposed modules');
   }
 
-  logger.verbose(`Rebuilt ${selected.length} of ${islandNames.length} islands.`);
+  logger.verbose(`Rebuilt ${selected.length} of ${islands.length} islands.`);
 
   // Over every kept file, not only this run's; after the renames so SRI matches the final bytes.
   const integrity: IntegrityMap | undefined = config.features.integrityHashes
@@ -372,7 +387,7 @@ function finalizeBundleOutputs(
     outdir,
     chunkNames,
   }: { hashEntries: boolean; outdir: string; chunkNames: ChunkNames }
-): { files: string[]; entries: Map<string, string> } {
+): { files: string[]; entries: Map<string, string>; removed: string[] } {
   const entryFiles = [...entries.values()];
   assertWrittenToOutdir(io, [...entryFiles, ...chunks, ...assets], outdir);
   // A bundler may emit a chunk for a dynamic import even when told not to split.
@@ -404,6 +419,7 @@ function finalizeBundleOutputs(
     entries: new Map(
       [...entries].map(([outName, file]) => [outName, path.basename(renamedPath(file, renamed))])
     ),
+    removed: [...renamed.keys()].flatMap(name => [name, `${name}.map`]),
   };
 }
 
