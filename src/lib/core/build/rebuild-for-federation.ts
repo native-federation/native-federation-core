@@ -1,8 +1,5 @@
 import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
-import {
-  bundleExposedAndMappingsCore,
-  startExposedAndMappingRun,
-} from './bundle-exposed-and-mappings.js';
+import { runExposedAndMappings, startExposedAndMappingRun } from './bundle-exposed-and-mappings.js';
 import { getBuildAdapter } from './build-adapter.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
@@ -33,21 +30,22 @@ export async function rebuildForFederationCore(
   modifiedFiles: string[],
   { signal, isNew }: { signal?: AbortSignal; isNew?: (file: string) => boolean }
 ): Promise<FederationInfo> {
-  startExposedAndMappingRun(config, fedOptions.federationCache, modifiedFiles);
+  const plans = startExposedAndMappingRun(config, fedOptions, modifiedFiles);
   await rebuildAffectedShared(config, fedOptions, bareImports, modifiedFiles, signal);
 
-  logger.info(`Re-bundling all internal libraries and exposed modules..'`);
+  logger.info('Rebuilding the islands a change reaches');
   const start = process.hrtime();
 
-  const artifactInfo = await bundleExposedAndMappingsCore(
+  const artifactInfo = await runExposedAndMappings(
     { adapter: getBuildAdapter(), io: nodeIo, isNew },
     config,
     fedOptions,
+    plans,
     bareImports,
     modifiedFiles,
     signal
   );
-  logger.measure(start, 'To re-bundle all internal libraries and exposed modules.');
+  logger.measure(start, 'To rebuild the islands a change reaches.');
 
   if (signal?.aborted)
     throw new AbortedError('[rebuildForFederation] After exposed-and-mappings bundle');

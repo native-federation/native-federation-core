@@ -23,34 +23,41 @@
   whether to watch them and prints any hint about the ones it leaves unwatched, since only it knows
   the name of its own option.
 - A watch rebuild builds only the islands a change reaches. Each mapping bundle and the exposed
-  bundle is an island (shared bundles follow the package rule above). A rebuild builds an island
-  when:
-  - **direct**: a modified file is in its last `inputs`, to which core adds the nearest
-    `package.json` at or above each input's folder;
-  - **flip**: one of its recorded resolver decisions, re-asked in this run's session before the
-    first build, answers differently; the importer joins the bundle's `modifiedFiles`;
+  bundle is an island (shared bundles follow the package rule above). Every island collects the
+  files changed since its last successful build (its pending files, which become its
+  `modifiedFiles`), and a rebuild builds it when:
+  - **direct**: a pending file is in its last `inputs`, to which core adds the nearest
+    `package.json` at or above each input's folder, inside the workspace;
+  - **flip**: one of its recorded [decisions](../glossary.md), re-asked quietly in this run's
+    session before the first build, answers differently; the importer joins its `modifiedFiles`;
   - **unfinished**: a run selected it and it has not built successfully since;
-  - **nearby**: a created file lies in its neighbourhood (one of its inputs or decision targets
-    is under the file's real folder, or the folder of one of its mapping entry files holds the
-    file), or a deleted path held one of its inputs.
-- An edited file no bundle read selects nothing. Core's watcher tells an edit from a create: it
-  lists its watched folders at the first `fb.build` that takes it, a folder added later at once,
-  and a new folder on its first event. An event for a listed path is an edit, an atomic save onto
-  one included; any other existing path is a create, the new folder itself included, and a
-  deletion drops the path and every listed path under it. The adapter passes the watcher to
-  `fb.build({ modifiedFiles, watcher })`: a run takes the creates seen so far, and only a
-  successful one forgets them, those its `modifiedFiles` name (a full build: all). Without a
-  watcher, for a path it never saw, or for one changed before the listing, a file no bundle read
-  counts as created.
+  - **nearby**: a pending file was created in its neighbourhood (one of its inputs or decision
+    targets is under the file's folder, or the folder of one of its entry files, mapping or
+    exposed, holds the file), or a deleted pending path held one of its inputs.
+- A pending file is classified by kind first: deleted (gone from disk), created (core's watcher
+  saw it appear; without the watcher, no island read it) or edited. An edited file reaches only
+  the islands that read it; a created one reaches those and its neighbourhood, even when an island
+  read it.
+- Core's watcher tells an edit from a create: it lists its watched folders at the first `fb.build`
+  that takes it, a folder added later at once, and a new folder on its first event. An event for
+  a listed path is an edit, an atomic save onto one included; any other existing path is a create,
+  the new folder itself included, and a deletion drops the path and every listed path under it.
+  The adapter passes the watcher to `fb.build({ modifiedFiles, watcher })`: a run takes the
+  creates seen so far, and only a successful one forgets them, those its `modifiedFiles` name (a
+  run that builds all: every one). Without a watcher, for a path it never saw, or for one changed
+  before the listing, a file no island read counts as created.
+- Every path is compared in one spelling: its folder's real path through the nearest existing
+  ancestor, case-folded.
+- Core's own files are never pending: anything under its cache folder (`<cacheRoot>/<name>`), and
+  exactly the files it wrote (every listed output file, `remoteEntry.json`, `importmap.json`).
 - Every island rebuilds on an empty `modifiedFiles`, or when the mapping table (each specifier and
-  the entry file it resolves to) differs from the last successful run's.
+  the entry file it resolves to) differs from the one the last selection saw.
 - A skipped island keeps its record (`inputs`, files, decisions, and the exposed bundle's
   records), its files on disk and its entry files. Its next build gets every file changed since
   its last successful build.
-- A successful build replaces the decisions of the importers in its `modifiedFiles` and keeps the
-  others; a full build replaces them all.
-- A direct hit compares paths as reported (posix); the neighbourhood and deleted paths compare
-  real paths, case-folded, through the nearest existing ancestor.
+- A successful build replaces the decisions of every importer it asked the resolver about, keeps
+  those of the importers it did not ask about, and drops those of importers no longer in its
+  `inputs`; a full build replaces them all.
 - A replayed event is dropped only when the file is provably unchanged. Every ambiguous case is
   delivered.
 - A watch that fails to open is reported, not swallowed.
@@ -65,8 +72,13 @@
   inline the file ([Mapping imports](mapping-imports.md)).
 - A decision depends on the disk and the mapping table only, so re-asking it in a fresh session
   tells whether the bundle that asked would now build differently. A bundler may skip its resolve
-  hook for a file it did not rebuild, so only a decision about a file it was told of is dropped when
-  not repeated, and the flip names the importer in `modifiedFiles` so the bundler asks again.
+  hook for a file it did not rebuild, told of it or not, so an importer's decisions are replaced
+  only when the build asked about it, and the flip names the importer in `modifiedFiles` so the
+  bundler asks again. The re-ask is quiet: only a bundler's own call warns.
+- An island selects against its own pending files, so a run that stopped before selecting, or
+  skipped the island, still reaches it at its next run.
+- The table key is stored as soon as a run selects: an island a failed run built answered from that
+  table, so the run that restores the old one must rebuild it too.
 - A created file can change what an existing import resolves to (a `foo.ts` beside `foo/index.ts`,
   a glob match) without touching any input or decision, hence the neighbourhood.
 - An edit is told from a create when the event arrives: by the run, a new file and an edited one
@@ -113,6 +125,10 @@
   matches no bundle. Each bundle gets a resolver of its own instead.
 - Replacing a bundle's decisions on each build: a bundler that skips its hook for an unchanged
   file would drop a decision, and core cannot see that.
+- Replacing the decisions of the importers a build was told of: a bundler that skips its hook for
+  a told file would drop a decision too, and its flip would not recur.
+- One list of the files no selection had looked at yet beside each island's pending files: the
+  pending files already hold them.
 - The exposed bundle always rebuilding: it is an island like the others.
 
 ## Limits
@@ -127,8 +143,10 @@
   tsconfig.
 - Files read only at setup or `init` (`.browserslistrc`, the federation config, a folder key's
   resolved entry file) and `paths` edits need a new `init`.
-- A file created in a shared parent folder selects every island below it; so does every save of
-  an unread file when the adapter passes no watcher to `fb.build`.
+- A file created in a shared parent folder selects every island below it, and without core's
+  watcher every save of an unread file does too.
+- A bundler that caches by the spelling it read, not the one reported (a path through a
+  symlinked folder), keeps the old text: core passes the reported spelling on.
 - A symlink retarget of a path never recorded is not seen.
 - Once any decision is recorded, every save re-asks them all: about one analysis program over
   the mappings per save, which a run that asks the resolver pays anyway.
@@ -146,7 +164,7 @@
 
 Enforced by: `src/lib/utils/file-watcher.spec.ts`, `src/lib/utils/io/node-io-adapter.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/cache/federation-cache.spec.ts`,
-`src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/build/select-bundles.spec.ts`,
+`src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/build/select-islands.spec.ts`,
 `src/lib/core/bundle-selection.spec.ts`
 Issues: core#182, core#225, angular-adapter#94
 History: the adapter fed its bundler cache → 5.0 the watcher follows `fb.inputs`. Linked dirs:

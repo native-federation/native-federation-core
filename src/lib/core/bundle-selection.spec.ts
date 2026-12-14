@@ -28,6 +28,8 @@ interface Step extends Save {
   stale?: string[];
   // A † row that a fresh init would also build differently: the files that differ then.
   staleUntilInit?: string[];
+  // `stale`, when the bundler caches sources and resolutions.
+  staleWhenCaching?: string[];
 }
 
 interface Row {
@@ -47,6 +49,8 @@ const step = (rebuilt: Step['rebuilt'], files: Save['files'], extra: Partial<Ste
 });
 // Every bundle with an input or a decision target under libs/a: what a file created there selects.
 const NEAR_A = ['A', 'sub', 'B', 'C', 'E'];
+
+const STALE_FLIP = ['_org_b.js', '_org_c.js', 'remoteEntry.json'];
 
 const ROWS: Row[] = [
   {
@@ -156,6 +160,16 @@ const ROWS: Row[] = [
     id: '19',
     change: "the first file in A's empty glob folder",
     steps: [step(['A'], { 'libs/a/pages/one.ts': `export const one = 1;\n` })],
+  },
+  {
+    id: '19, exposed',
+    change: 'the first file in a new folder the exposed app globs',
+    steps: [
+      step(['E'], {
+        'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const routes = import.meta.glob('./routes/*.ts');\n`,
+      }),
+      step(['E'], { 'apps/e/routes/r1.ts': `export const r1 = 1;\n` }),
+    ],
   },
   {
     id: '19, new subfolder',
@@ -271,16 +285,18 @@ const ROWS: Row[] = [
     steps: [step('all', {})],
   },
   {
+    // Limit: core tells a bundle the spelling the watcher reported, so a bundler that caches by
+    // the spelling it read keeps the old text.
     id: '32, symlink',
-    change: "edit B's file, reported through a symlinked folder",
+    change: "edit B's file twice, reported through a symlinked folder",
     prepare: root => fs.symlinkSync(path.join(root, 'libs/b'), path.join(root, 'linked-b'), 'dir'),
-    steps: [
+    steps: [1, 2].map(more =>
       step(
         ['B'],
-        { 'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = 1;\n` },
-        { modified: ['linked-b/index.ts'] }
-      ),
-    ],
+        { 'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = ${more};\n` },
+        { modified: ['linked-b/index.ts'], staleWhenCaching: ['_org_b.js', 'remoteEntry.json'] }
+      )
+    ),
   },
   {
     id: '33',
@@ -309,15 +325,51 @@ const ROWS: Row[] = [
     ],
   },
   {
+    // extra.ts leaves B's inputs, so its decision goes with it, though no build asked about it.
+    id: '33, unread importer',
+    change: "B inlines a file deep-importing A's inner, then stops; A's barrel drops inner",
+    steps: [
+      step(['B'], {
+        'libs/b/extra.ts': `import { inner } from '../a/internal';\nexport const e = inner;\n`,
+        'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}import { e } from './extra';\nexport const be = e;\n`,
+      }),
+      step(['B'], { 'libs/b/index.ts': FIXTURE['libs/b/index.ts']! }),
+      step(['A', 'E'], {
+        'libs/a/index.ts': barrel.replace(`export { inner } from './internal';\n`, ''),
+      }),
+    ],
+  },
+  {
     // A bundler that caches resolutions would keep B's old rewrite of x, but the flip puts B's
-    // importers in its modifiedFiles.
+    // importers in its modifiedFiles. B's build after u.ts asks nothing about b/index.ts, so the
+    // decision it recorded there must outlive that build for the flip to find it.
     id: '34',
-    change: "a bundler that caches resolutions; A's barrel drops x",
+    change: "a bundler that caches resolutions; edit u.ts, then A's barrel drops x",
     adapter: { cachesResolutions: true },
     steps: [
+      step(['B', 'C'], { 'shared/u.ts': `export const u = 'u, edited';\n` }),
       step(['A', 'B', 'C'], {
         'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, ''),
       }),
+    ],
+  },
+  {
+    // Limit: a bundler that skips the resolver even for a file it is told of keeps its old
+    // rewrites, so the answers recorded for B and C stay, and their flip recurs on every save.
+    id: '34, never re-asks',
+    change: "a bundler that never asks twice; A's barrel drops x, then a doc is edited",
+    adapter: { cachesResolutions: 'always' },
+    steps: [
+      step(
+        ['A', 'B', 'C'],
+        { 'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, '') },
+        { stale: STALE_FLIP, staleWhenCaching: STALE_FLIP }
+      ),
+      step(
+        ['B', 'C'],
+        { 'docs/guide.md': '# guide, edited\n' },
+        { stale: STALE_FLIP, staleWhenCaching: STALE_FLIP }
+      ),
     ],
   },
   {
@@ -366,17 +418,24 @@ const ROWS: Row[] = [
   },
 ];
 
-describe('bundle selection: rows against a full build', () => {
+// A bundler that keeps what it read and resolved of every file it is not told changed.
+const CACHING = { cachesSources: true, cachesResolutions: true } as const;
+
+describe.each([
+  ['rows against a full build', {}],
+  ['rows against a full build, with a caching bundler', CACHING],
+] as const)('bundle selection: %s', (_, bundler) => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each(ROWS.map(row => [`${row.id}: ${row.change}`, row] as const))('%s', async (_, row) => {
-    const ws = await createWorkspace(row.adapter, { dev: row.dev });
+    const ws = await createWorkspace({ ...bundler, ...row.adapter }, { dev: row.dev });
     row.prepare?.(ws.root);
 
     for (const step of row.steps) {
       const { rebuilt } = await ws.save(step);
       expect([...rebuilt].sort()).toEqual(step.rebuilt === 'all' ? ALL : [...step.rebuilt].sort());
-      await expectOracle(ws, step);
+      const stale = (bundler === CACHING && step.staleWhenCaching) || step.stale;
+      await expectOracle(ws, { ...step, stale });
     }
   });
 
@@ -387,9 +446,9 @@ describe('bundle selection: rows against a full build', () => {
 describe('bundle selection: what each bundle is told changed', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  // The deletion changes the mapping table, so the run builds all and fails at A. Its restore
-  // gives the table back: A rebuilds directly, and the bundles that run left unfinished with it.
-  it("14: deleting A's barrel fails the run, restoring it rebuilds what it left", async () => {
+  // The deletion changes the mapping table, so the run builds all and fails at A, after N built
+  // against the table without A. The restore changes the table back, so it builds all again.
+  it("14: deleting A's barrel fails the run, restoring it rebuilds all", async () => {
     const ws = await createWorkspace();
 
     await expect(ws.save({ files: { 'libs/a/index.ts': null } })).rejects.toThrow(/Cannot resolve/);
@@ -397,8 +456,29 @@ describe('bundle selection: what each bundle is told changed', () => {
     expect(ws.attempted()).toEqual(['N', 'A']);
     const { rebuilt } = await ws.save({ files: { 'libs/a/index.ts': barrel } });
 
-    expect(rebuilt.sort()).toEqual(ALL.filter(label => label !== 'N'));
+    expect(rebuilt.sort()).toEqual(ALL);
     await ws.expectMatchesFullBuild();
+  });
+
+  it("core's own files add nothing to the pending lists and select nothing", async () => {
+    const ws = await createWorkspace();
+    const [cacheFolder] = fs.readdirSync(path.join(ws.root, '.cache'));
+
+    const own = await ws.save({
+      files: {},
+      modified: [
+        'dist/remoteEntry.json',
+        'dist/importmap.json',
+        'dist/_org_a.js',
+        `.cache/${cacheFolder}/any.json`,
+      ],
+    });
+    const next = await ws.save({
+      files: { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` },
+    });
+
+    expect(own.rebuilt).toEqual([]);
+    expect(next.modifiedFiles).toEqual({ A: ['libs/a/internal.ts'] });
   });
 
   it('28, 29: a skipped bundle gets the files it missed at its next build', async () => {

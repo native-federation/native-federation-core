@@ -43,11 +43,13 @@
   bundle's context only through `build`: a context the bundler rebuilds on its own (its own watch
   mode) keeps answering from the run it was last built in.
 - Use the resolver a bundle's `setup` received for that bundle only, and call it for the relative
-  imports of every file in `modifiedFiles`: core records each bundle's answers to decide what a
-  later save rebuilds ([File watcher](file-watcher.md)).
+  imports of every file of that bundle in `modifiedFiles`: core records each bundle's answers to
+  decide what a later save rebuilds ([File watcher](file-watcher.md)).
 - A rebuild passes each mapping and exposed bundle's `build` its `modifiedFiles`: every file changed
   since that bundle's last successful build. A bundle a failed run never reached still gets the
-  files that run saw, on top of the next run's.
+  files that run saw, on top of the next run's. An empty list means unknown: the bundler trusts no
+  cache. A rebuild handed an empty `modifiedFiles` means the same to core: it rebuilds every
+  island.
 - Pass core's watcher with the files it reported, `fb.build({ modifiedFiles, watcher })`, so core
   can tell an edit from a create. Without it, every changed file no bundle read counts as created
   and rebuilds the islands near it.

@@ -29,6 +29,7 @@ export interface FederationBuilder {
   init(params: BuildHelperParams): Promise<FederationBuilder>;
   /** The first build after every init is a full build; later ones rebuild what changed. */
   build(opts?: {
+    /** On a rebuild, the files changed since the last; empty or missing means unknown: rebuild all. */
     modifiedFiles?: string[];
     signal?: AbortSignal;
     /**
@@ -91,8 +92,10 @@ const build: FederationBuilder['build'] = async (opts = {}) => {
       }
     );
   }
-  // A create still in the watcher's debounce window is not in this run's modifiedFiles: keep it.
-  created?.consume(full ? undefined : (opts.modifiedFiles ?? []));
+  // A create still in the watcher's debounce window is not in this run's modifiedFiles: keep it. A
+  // run that builds all, as an empty modifiedFiles does, consumes every create.
+  const all = full || !opts.modifiedFiles?.length;
+  created?.consume(all ? undefined : opts.modifiedFiles);
 };
 
 async function close(): Promise<void> {
