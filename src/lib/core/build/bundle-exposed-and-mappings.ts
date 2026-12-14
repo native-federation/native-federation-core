@@ -216,10 +216,9 @@ export async function runExposedAndMappings(
         });
       }
 
-      result = await deps.adapter.build(bundleName, {
-        signal,
-        modifiedFiles: modifiedFiles && cache.pendingFiles?.[bundleName],
-      });
+      // An empty modifiedFiles means unknown, so the bundle trusts no cache: never its pending list.
+      const told = modifiedFiles?.length ? cache.pendingFiles?.[bundleName] : modifiedFiles;
+      result = await deps.adapter.build(bundleName, { signal, modifiedFiles: told });
 
       if (signal?.aborted) {
         throw new AbortedError('[bundle-exposed-and-mappings] Aborted after bundle');

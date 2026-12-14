@@ -285,9 +285,18 @@ const ROWS: Row[] = [
     ],
   },
   {
+    // Every bundle but A keeps internal.ts pending; told of it, a caching bundler would keep B's
+    // old text.
     id: '31',
-    change: 'an empty modifiedFiles',
-    steps: [step('all', {})],
+    change: "edit A's internal file, then B's file with an empty modifiedFiles",
+    steps: [
+      step(['A'], { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` }),
+      step(
+        'all',
+        { 'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = 1;\n` },
+        { modified: [] }
+      ),
+    ],
   },
   {
     // Limit: core tells a bundle the spelling the watcher reported, so a bundler that caches by
