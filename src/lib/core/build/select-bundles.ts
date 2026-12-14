@@ -5,9 +5,41 @@ import type {
   ResettableMappingResolver,
 } from '../../domain/core/federation-cache.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import { toPosix } from '../../utils/path-patterns.js';
-import { realDirCore, realPathCore } from '../../utils/real-dir.js';
-import { addPendingFiles } from '../cache/federation-cache.js';
+import { isUnderDir, toPosix } from '../../utils/path-patterns.js';
+import { realPathCore } from '../../utils/real-dir.js';
+import { addPendingFiles, parseDecisionKey } from '../cache/federation-cache.js';
+import { EXPOSED_BUNDLE } from './mapping-bundle-plan.js';
+
+type SelectionPlan = { bundleName: string; entryPoints: ReadonlyArray<{ fileName: string }> };
+type Selection = ReadonlySet<string> | 'all';
+
+// A selective rebuild needs every bundle's record; a changed mapping table rebuilds all. A full
+// build (no modifiedFiles) builds all and re-asks nothing.
+export function selectRebuild(
+  io: FileReaderPort,
+  cache: FederationCache,
+  resolver: ResettableMappingResolver | undefined,
+  plans: readonly SelectionPlan[],
+  modifiedFiles: readonly string[] | undefined
+): { selection: Selection; tableKey: string } {
+  const tableKey = resolver?.tableKey() ?? '';
+  if (!modifiedFiles) return { selection: 'all', tableKey };
+  const bundles = [...plans.map(plan => plan.bundleName), EXPOSED_BUNDLE];
+  const built = cache.builtBundles ?? {};
+  const flipped = resolver ? reaskDecisions(built, resolver, bundles) : new Map<string, string[]>();
+  // Before the table check, so a flipped importer reaches its bundle on a run that builds all too.
+  for (const [bundle, importers] of flipped) addPendingFiles(cache, bundle, importers);
+  if (cache.mappingTableKey !== tableKey) return { selection: 'all', tableKey };
+  const selection = selectBundles(
+    bundles,
+    built,
+    cache.unfinished ?? [],
+    new Set(flipped.keys()),
+    modifiedFiles.length === 0 ? [] : (cache.unselected ?? []),
+    selectionPaths(io, plans)
+  );
+  return { selection, tableKey };
+}
 
 export interface SelectionPaths {
   // One spelling for paths that name the same file: symlinks resolved, case folded.
@@ -47,20 +79,19 @@ export function selectBundles(
   const canonical = records.map(({ bundle, inputs, decisions }) => ({
     bundle,
     inputs: inputs.map(paths.canonicalFile),
-    targets: Object.keys(decisions).map(key => paths.canonicalFile(key.split('\0')[1]!)),
+    targets: Object.keys(decisions).map(key => paths.canonicalFile(parseDecisionKey(key).imported)),
   }));
-  const under = (file: string, dir: string) => file === dir || file.startsWith(`${dir}/`);
 
   for (const file of unread) {
     if (!paths.exists(file)) {
       const gone = paths.canonicalFile(file);
       for (const { bundle, inputs } of canonical) {
-        if (inputs.some(input => under(input, gone))) selected.add(bundle);
+        if (inputs.some(input => isUnderDir(input, gone))) selected.add(bundle);
       }
     } else if (paths.isNew(file)) {
       const dir = paths.canonicalDir(path.dirname(file));
       for (const { bundle, inputs, targets } of canonical) {
-        if ([...inputs, ...targets].some(read => under(read, dir))) selected.add(bundle);
+        if ([...inputs, ...targets].some(read => isUnderDir(read, dir))) selected.add(bundle);
       }
       for (const bundle of paths.mappingsContaining(file)) selected.add(bundle);
     }
@@ -68,33 +99,35 @@ export function selectBundles(
   return selected;
 }
 
-// Re-asks every recorded decision in this run's session, before any bundle builds: a bundle whose
-// answer changed is selected, and its importer joins the bundle's modifiedFiles.
+// Re-asks every recorded decision in this run's session, before any bundle builds: the importers
+// whose answer changed, by bundle.
 export function reaskDecisions(
-  cache: FederationCache,
+  built: Readonly<Record<string, BuiltBundle>>,
   resolver: ResettableMappingResolver,
   bundles: readonly string[]
-): Set<string> {
-  const flipped = new Set<string>();
+): Map<string, string[]> {
+  const flipped = new Map<string, string[]>();
   for (const bundle of bundles) {
-    for (const [key, answer] of Object.entries(cache.builtBundles?.[bundle]?.decisions ?? {})) {
-      const [importer, imported] = key.split('\0') as [string, string];
+    for (const [key, answer] of Object.entries(built[bundle]?.decisions ?? {})) {
+      const { importer, imported } = parseDecisionKey(key);
       if (resolver.decide(imported, importer) === answer) continue;
-      flipped.add(bundle);
-      addPendingFiles(cache, bundle, [importer]);
+      flipped.set(bundle, [...(flipped.get(bundle) ?? []), importer]);
     }
   }
   return flipped;
 }
 
 // Without a watcher's listing, every file no bundle read counts as created (PR 3 classifies).
-export function selectionPaths(
-  io: FileReaderPort,
-  plans: ReadonlyArray<{ bundleName: string; entryPoints: ReadonlyArray<{ fileName: string }> }>
-): SelectionPaths {
+function selectionPaths(io: FileReaderPort, plans: readonly SelectionPlan[]): SelectionPaths {
   const fold = (p: string) => toPosix(p).toLowerCase();
-  const canonicalFile = (file: string) => fold(realDirCore(io, file));
-  const canonicalDir = (dir: string) => fold(realPathCore(io, dir));
+  const realDirs = new Map<string, string>();
+  const canonicalDir = (dir: string) => {
+    let real = realDirs.get(dir);
+    if (real === undefined) realDirs.set(dir, (real = fold(realPathCore(io, dir))));
+    return real;
+  };
+  const canonicalFile = (file: string) =>
+    `${canonicalDir(path.dirname(path.resolve(file)))}/${fold(path.basename(file))}`;
   let folders: Array<{ bundle: string; dir: string }> | undefined;
   return {
     canonicalFile,
@@ -111,7 +144,7 @@ export function selectionPaths(
       const target = canonicalFile(file);
       return [
         ...new Set(
-          folders.filter(({ dir }) => target.startsWith(`${dir}/`)).map(({ bundle }) => bundle)
+          folders.filter(({ dir }) => isUnderDir(target, dir)).map(({ bundle }) => bundle)
         ),
       ];
     },

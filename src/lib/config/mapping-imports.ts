@@ -8,7 +8,7 @@ import type {
 } from '../domain/core/federation-cache.contract.js';
 import { isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
-import { realDirCore } from '../utils/real-dir.js';
+import { realPathCore } from '../utils/real-dir.js';
 import { logger } from '../utils/logger.js';
 import type {
   AliasMap,
@@ -137,7 +137,7 @@ export function createMappingImportResolverCore(
   const realDir = (file: string): string => {
     const dir = path.dirname(file);
     let real = realDirs.get(dir);
-    if (real === undefined) realDirs.set(dir, (real = path.dirname(realDirCore(io, file))));
+    if (real === undefined) realDirs.set(dir, (real = realPathCore(io, dir)));
     return path.join(real, path.basename(file));
   };
 

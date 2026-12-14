@@ -1,5 +1,8 @@
 import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
-import { bundleExposedAndMappings, startExposedAndMappingRun } from './bundle-exposed-and-mappings.js';
+import {
+  bundleExposedAndMappings,
+  startExposedAndMappingRun,
+} from './bundle-exposed-and-mappings.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import { AbortedError } from '../../utils/errors.js';
