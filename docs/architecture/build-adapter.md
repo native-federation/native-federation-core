@@ -82,8 +82,10 @@
   least two shared packages, so shared bundles build in parallel. The full build throws on every
   output and bare-import rule; the rebuild only warns on findings, so the spec fails on a warning.
   The same spec checks that a file only a plugin reads is in `fb.inputs`, after the build and after
-  the rebuild, whose `modifiedFiles` names that file, so the rebuild really builds its bundle. Core
-  exports no conformance kit.
+  the rebuild, whose `modifiedFiles` names that file, so the rebuild really builds its bundle. After
+  a rebuild whose save flips a deep import (a barrel drops a name another library deep-imports),
+  and after a save that skips a bundle, `remoteEntry.json` and every listed file equal those of a
+  fresh full build. Core exports no conformance kit.
 
 ## Why
 
