@@ -305,7 +305,8 @@ await fb.build(); // full build; later calls rebuild what changed
   ([Build adapter](docs/architecture/build-adapter.md)).
 - Prove the contract in CI with a real full build and one rebuild through `fb.build()`, from an
   empty `cacheRoot`: the full build throws on a broken rule, the rebuild warns. Check that a file
-  only a plugin reads is in `fb.inputs` ([Build adapter](docs/architecture/build-adapter.md)).
+  only a plugin reads is in `fb.inputs`, and name it in the rebuild's `modifiedFiles` so the
+  rebuild builds its bundle ([Build adapter](docs/architecture/build-adapter.md)).
 
 ## Watch mode
 

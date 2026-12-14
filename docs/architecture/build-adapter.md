@@ -82,7 +82,8 @@
   least two shared packages, so shared bundles build in parallel. The full build throws on every
   output and bare-import rule; the rebuild only warns on findings, so the spec fails on a warning.
   The same spec checks that a file only a plugin reads is in `fb.inputs`, after the build and after
-  the rebuild. Core exports no conformance kit.
+  the rebuild, whose `modifiedFiles` names that file, so the rebuild really builds its bundle. Core
+  exports no conformance kit.
 
 ## Why
 
