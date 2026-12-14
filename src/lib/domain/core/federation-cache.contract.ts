@@ -13,6 +13,13 @@ export interface Unpublished {
   importer: string;
 }
 
+// A mapping or exposed bundle's last successful build, written once its files took their final
+// names, so the inputs and the files always come from the same run.
+export interface BuiltBundle {
+  inputs: string[];
+  files: OutputFile[];
+}
+
 // Package name -> specifier -> the entry file a bundle wrote for it.
 export type PackageFiles = Record<string, Record<string, string>>;
 
@@ -27,11 +34,12 @@ export type FederationCache = {
   sharedFiles?: Record<string, OutputFile[]>;
   // What the adapter's cacheData returned per shared bundle, from the build or its cache entry.
   adapterData?: Record<string, unknown>;
-  // Replaced on every build, never merged.
-  artifactFiles?: OutputFile[];
-  // Keyed by mapping or exposed bundle name: the inputs its latest build reported, replaced on
-  // every build of that bundle. A new cache per `init` starts it empty.
-  bundleInputs?: Record<string, string[]>;
+  // Keyed by mapping or exposed bundle name; a full build starts it empty.
+  builtBundles?: Record<string, BuiltBundle>;
+  // Keyed like builtBundles: every file changed since that bundle's last successful build.
+  pendingFiles?: Record<string, string[]>;
+  // Bundles a rebuild set out to build that have not built successfully since.
+  unfinished?: string[];
   // Core-owned: set while a shared bundle run is in flight, and left set when it fails.
   sharedRunIncomplete?: boolean;
   // Core-owned: the resolver mapping and exposed bundles were set up with, reset every run.

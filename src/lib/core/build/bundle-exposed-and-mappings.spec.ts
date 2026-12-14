@@ -331,15 +331,23 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       });
       const fedOptions = makeFedOptions();
 
+      const inputsOf = () =>
+        Object.fromEntries(
+          Object.entries(fedOptions.federationCache.builtBundles ?? {}).map(([name, built]) => [
+            name,
+            built.inputs,
+          ])
+        );
+
       await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, []);
-      expect(fedOptions.federationCache.bundleInputs).toEqual({
+      expect(inputsOf()).toEqual({
         [m('@org/a')]: [`/ws/${m('@org/a')}/0.ts`, '/ws/libs/shared.ts'],
         'mapping-or-exposed': ['/ws/mapping-or-exposed/0.ts', '/ws/libs/shared.ts'],
       });
 
       round = 1;
       await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, [], ['/ws/x.ts']);
-      expect(fedOptions.federationCache.bundleInputs).toEqual({
+      expect(inputsOf()).toEqual({
         [m('@org/a')]: [`/ws/${m('@org/a')}/1.ts`, '/ws/libs/shared.ts'],
         'mapping-or-exposed': ['/ws/mapping-or-exposed/1.ts', '/ws/libs/shared.ts'],
       });

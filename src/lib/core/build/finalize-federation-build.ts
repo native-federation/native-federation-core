@@ -3,7 +3,7 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { assembleFederationInfo } from './assemble-federation-info.js';
 import { withChunkMaps } from '../output/chunk-maps.js';
-import { collectOutputFiles, recordArtifactFiles } from '../cache/federation-cache.js';
+import { collectOutputFiles } from '../cache/federation-cache.js';
 import { validateBareImports } from '../output/validate-bare-imports.js';
 import { validateOutputFiles } from '../output/validate-output-files.js';
 import { writeFederationOutputs } from '../output/write-federation-outputs.js';
@@ -15,7 +15,6 @@ export function finalizeFederationBuild(
   { fullReport }: { fullReport: boolean }
 ): FederationInfo {
   const federationInfo = assembleFederationInfo(config, fedOptions, artifactInfo);
-  recordArtifactFiles(fedOptions.federationCache, artifactInfo);
   const outputFiles = collectOutputFiles(fedOptions.federationCache);
   const published = withChunkMaps(fedOptions, outputFiles, federationInfo);
   validateOutputFiles(fedOptions, published, outputFiles);
