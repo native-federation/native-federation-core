@@ -21,7 +21,7 @@ import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 vi.mock('../output/write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));
 vi.mock('../output/write-import-map.js', () => ({ writeImportMapCore: vi.fn() }));
 vi.mock('./bundle-exposed-and-mappings.js', () => ({
-  bundleExposedAndMappings: vi.fn(async () => ({ exposes: [], outputFiles: [] })),
+  bundleExposedAndMappings: vi.fn(async () => ({ exposes: [] })),
 }));
 
 vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.fn() }));
@@ -62,10 +62,10 @@ const { writeFederationInfo } = await import('../output/write-federation-info.js
 const { bundleExposedAndMappings } = await import('./bundle-exposed-and-mappings.js');
 
 // Like the real one, the mocked bundle step leaves its files in the cache's bundle record.
-const builtOnce = (artifactInfo: ArtifactInfo) =>
+const builtOnce = (artifactInfo: ArtifactInfo, files: OutputFile[] = []) =>
   vi.mocked(bundleExposedAndMappings).mockImplementationOnce(async (_config, fedOptions) => {
     fedOptions.federationCache.builtBundles = {
-      'mapping-or-exposed': { inputs: [], files: artifactInfo.outputFiles ?? [] },
+      'mapping-or-exposed': { inputs: [], files },
     };
     return artifactInfo;
   });
@@ -214,10 +214,7 @@ describe('buildForFederation — output files (core#177)', () => {
       { fileName: 'Comp.js', platform: 'browser' },
       { fileName: 'chunk-X.js', platform: 'browser' },
     ];
-    builtOnce({
-      exposes: [],
-      outputFiles: artifacts,
-    });
+    builtOnce({ exposes: [] }, artifacts);
     const config = makeConfig();
     const fedOptions = makeFedOptions({});
     bundled = {
@@ -246,10 +243,7 @@ describe('buildForFederation — output files (core#177)', () => {
     workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-strict-'));
     fs.mkdirSync(path.join(workspaceRoot, 'dist'));
     fs.writeFileSync(path.join(workspaceRoot, 'dist', 'Comp.js'), `import "@angular/common/http";`);
-    builtOnce({
-      exposes: [],
-      outputFiles: [{ fileName: 'Comp.js', platform: 'browser' }],
-    });
+    builtOnce({ exposes: [] }, [{ fileName: 'Comp.js', platform: 'browser' }]);
     const config = makeConfig();
     config.features.strictImports = true;
 
@@ -269,10 +263,9 @@ describe('buildForFederation — output files (core#177)', () => {
     workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-wiped-'));
     fs.mkdirSync(path.join(workspaceRoot, 'dist'));
     fs.writeFileSync(path.join(workspaceRoot, 'dist', 'Comp.js'), 'export {};');
-    builtOnce({
-      exposes: [{ key: './Comp', outFileName: 'Comp.js' }],
-      outputFiles: [{ fileName: 'Comp.js', platform: 'browser' }],
-    });
+    builtOnce({ exposes: [{ key: './Comp', outFileName: 'Comp.js' }] }, [
+      { fileName: 'Comp.js', platform: 'browser' },
+    ]);
     const fedOptions = makeFedOptions({}, { workspaceRoot });
     bundled = {
       'vendor-bundle': {

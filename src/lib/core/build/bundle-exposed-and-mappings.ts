@@ -214,16 +214,15 @@ export async function bundleExposedAndMappingsCore(
   if (exposes.length > 0) logger.measure(exposedStart, 'Bundling exposed modules');
 
   // Over every kept file, not only this run's; after the renames so SRI matches the final bytes.
-  const outputFiles = builtBundleFiles(cache);
   const integrity: IntegrityMap | undefined = config.features.integrityHashes
     ? computeIntegrityMapCore(
         io,
-        outputFiles.map(file => file.fileName),
+        builtBundleFiles(cache).map(file => file.fileName),
         outdir
       )
     : undefined;
 
-  return { exposes: exposedResult, integrity, outputFiles };
+  return { exposes: exposedResult, integrity };
 }
 
 // Only how often the warning repeats, so it may sit beside the cache (AGENTS.md, "Build state").
