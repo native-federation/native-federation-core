@@ -303,6 +303,12 @@ await fb.build(); // full build; later calls rebuild what changed
   keep your own caches outside `<cacheRoot>/<name>`.
 - Follow the seed-or-check rule for every bundle you build yourself with core's `bareImports`
   ([Build adapter](docs/architecture/build-adapter.md)).
+- Prove the contract in CI with a real full build and one rebuild through `fb.build()`, from an
+  empty `cacheRoot`: the full build throws on a broken rule, the rebuild warns. Check that a file
+  only a plugin reads is in `fb.inputs`, and name it in the rebuild's `modifiedFiles` so the
+  rebuild builds its bundle. After a save that flips a deep import (a barrel drops a name another
+  library deep-imports) and after one that skips a bundle, `remoteEntry.json` and every listed file
+  equal a fresh full build's ([Build adapter](docs/architecture/build-adapter.md)).
 
 ## Watch mode
 
