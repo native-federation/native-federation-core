@@ -9,6 +9,7 @@ import {
   type Save,
 } from './__test-helpers__/workspace-harness.js';
 import type { GraphAdapterOptions } from './__test-helpers__/graph-build-adapter.js';
+import { nodeIo } from '../utils/io/node-io-adapter.js';
 
 // Which mapping and exposed bundles a watch rebuild builds, against what a fresh full build of the
 // same disk writes. Row ids follow the table in the contract/06 plan (§5.1); rows the graph adapter
@@ -288,13 +289,13 @@ const ROWS: Row[] = [
     // Limit: core tells a bundle the spelling the watcher reported, so a bundler that caches by
     // the spelling it read keeps the old text.
     id: '32, symlink',
-    change: "edit B's file twice, reported through a symlinked folder",
+    change: "edit B's file twice through a symlinked folder: a create, then an edit",
     prepare: root => fs.symlinkSync(path.join(root, 'libs/b'), path.join(root, 'linked-b'), 'dir'),
     steps: [1, 2].map(more =>
       step(
         ['B'],
-        { 'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = ${more};\n` },
-        { modified: ['linked-b/index.ts'], staleWhenCaching: ['_org_b.js', 'remoteEntry.json'] }
+        { 'linked-b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = ${more};\n` },
+        { staleWhenCaching: ['_org_b.js', 'remoteEntry.json'] }
       )
     ),
   },
@@ -577,6 +578,52 @@ describe('bundle selection: what the watcher counts as created', () => {
 
     expect(full.rebuilt.sort()).toEqual(ALL);
     expect(next.rebuilt).toEqual([]);
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('a rebuild with an empty modifiedFiles consumes the creates before it', async () => {
+    const ws = await createWorkspace();
+
+    ws.change({ [spec]: `export const ys = 1;\n` });
+    const all = await ws.save({ files: {}, modified: [] });
+    const next = await ws.save({ files: {}, modified: [spec] });
+
+    expect(all.rebuilt.sort()).toEqual(ALL);
+    expect(next.rebuilt).toEqual([]);
+  });
+
+  // B and C deep-import A's unpublished foo2/index.ts and inline it. foo2.ts is created while C
+  // builds, and C reads it; B, which still inlines the shadowed foo2/index.ts, must rebuild too.
+  it('a create an island already read still reaches its neighbourhood', async () => {
+    const ws = await createWorkspace();
+    const b = FIXTURE['libs/b/index.ts']!;
+    const c = FIXTURE['libs/c/index.ts']!;
+    await ws.save({
+      files: {
+        'libs/a/foo2/index.ts': `export const foo2 = 'dir';\n`,
+        'libs/b/index.ts': `${b}import { foo2 } from '../a/foo2';\nexport const bf = foo2;\n`,
+        'libs/c/index.ts': `${c}import { foo2 } from '../a/foo2';\nexport const cf = foo2;\n`,
+      },
+    });
+
+    const foo2 = path.join(ws.root, 'libs/a/foo2.ts');
+    const readText = nodeIo.readText.bind(nodeIo);
+    vi.spyOn(nodeIo, 'readText').mockImplementation(file => {
+      if (file.endsWith(path.join('libs', 'c', 'index.ts')) && !nodeIo.exists(foo2)) {
+        ws.change({ 'libs/a/foo2.ts': `export const foo2 = 'file';\n` });
+      }
+      return readText(file);
+    });
+    const during = await ws.save({
+      files: {
+        'libs/c/index.ts': `${c}import { foo2 } from '../a/foo2';\nexport const cf = [foo2];\n`,
+      },
+    });
+    vi.mocked(nodeIo.readText).mockRestore();
+    const next = await ws.save({ files: {}, modified: ['libs/a/foo2.ts'] });
+
+    expect(during.rebuilt).toEqual(['C']);
+    expect(next.rebuilt).toContain('B');
     await ws.expectMatchesFullBuild();
   });
 });
