@@ -80,6 +80,15 @@
   not one bundle's inputs. Config files need not be listed.
 - When core needs a fact only the bundler knows, the adapter reports it through a contract field;
   core does not guess per bundler.
+- An adapter proves the contract with a real build through core, in its own CI: a full
+  `fb.build()` and one rebuild (`fb.build({ modifiedFiles })`), from an empty `cacheRoot` with at
+  least two shared packages, so shared bundles build in parallel. The full build throws on every
+  output and bare-import rule; the rebuild only warns on findings, so the spec fails on a warning.
+  The same spec checks that a file only a plugin reads is in `fb.inputs`, after the build and after
+  the rebuild, whose `modifiedFiles` names that file, so the rebuild really builds its bundle. After
+  a rebuild whose save flips a deep import (a barrel drops a name another library deep-imports),
+  and after a save that skips a bundle, `remoteEntry.json` and every listed file equal those of a
+  fresh full build. Core exports no conformance kit.
 
 ## Why
 
@@ -102,6 +111,11 @@
   entries by file name (`<name>-<hash>`) and taking every non-entry script for a chunk went with
   it: an exposed `./chunk` was read as the bundler's `chunk-<hash>` file, and a worker was renamed
   as a chunk.
+- A `./testing` entry point (`checkBuildOutput`, `runAdapterLifecycle`,
+  `checkResolutionAgreement`): the first re-ran the checks `fb.build()` already runs, the second
+  covered cases a real build already catches or none can observe (`dispose()`), and the third was
+  already a spec of the TypeScript navigator. Each would be a permanent export no consumer needs
+  yet; deferred to a 5.x minor, once an adapter asks for a check a real build cannot give.
 - A `'sourcemap'` output kind: core pairs a map with its file by the name `<file>.map`, cache hits
   included, and a kind cannot say which file a map belongs to.
 - Per-bundle options carrying compile context and core's state (`NFBuildAdapterOptions` with
@@ -130,6 +144,8 @@
 - A bundle built without a registered adapter keys by core's inputs alone.
 - Core cannot tell whether `inputs` is complete: a file a plugin reads on the side and leaves out
   is not watched.
+- Core's checks are necessary, not sufficient: a build that passes them can still be wrong at
+  runtime.
 - Until core takes an adapter's checked outputs, a bundle the adapter builds after `fb.build()`
   with core's `bareImports` is covered only when its entry is a starting file; a package only such a
   bundle imports is pruned and inlined instead.
@@ -149,6 +165,7 @@ passes `projectPath` to `fromPackageJson()`, else the workspace root's `package.
 → 5.0 a config names the `package.json` files in `fromPackageJson(from)`, relative to the
 workspace root, and normalize calls its `get({ workspaceRoot })` → 5.0 `platform` is the
 config's on every shared bundle, bundle names carry no kind or platform word, and the exposed
-bundle always splits (follow-ups/09)
+bundle always splits (follow-ups/09) → 5.0 no conformance kit, deferred to 5.x: a real build
+through core is the check
 Related: [Externals](externals.md), [Output files](output-files.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md), [Mapping imports](mapping-imports.md)
