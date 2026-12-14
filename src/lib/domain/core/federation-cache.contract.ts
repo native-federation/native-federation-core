@@ -32,6 +32,9 @@ export interface BuiltBundle {
   exposes?: ExposesInfo[];
 }
 
+// What a build produces, before core records its decisions.
+export type BundleRecord = Omit<BuiltBundle, 'decisions'>;
+
 // Importer -> imported file -> the resolver's answer to an import that crossed into another
 // mapping. See docs/architecture/file-watcher.md.
 export type Decisions = Record<string, Record<string, string | null>>;

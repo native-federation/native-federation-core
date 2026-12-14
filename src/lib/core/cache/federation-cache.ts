@@ -1,4 +1,4 @@
-import type { BuiltBundle, FederationCache } from '../../domain/core/federation-cache.contract.js';
+import type { BundleRecord, FederationCache } from '../../domain/core/federation-cache.contract.js';
 import type { OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { SharedBundleResult } from '../build/bundle-shared.js';
 
@@ -86,7 +86,7 @@ export function markUnfinished(cache: FederationCache, names: Iterable<string>):
 export function commitBuiltBundle(
   cache: FederationCache,
   name: string,
-  built: Omit<BuiltBundle, 'decisions'>,
+  built: BundleRecord,
   canonicalFile: (file: string) => string
 ): void {
   const { [name]: asked = {}, ...staged } = cache.stagedDecisions ?? {};

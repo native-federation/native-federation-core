@@ -15,6 +15,11 @@ export interface MappingBundlePlan {
   packages: NormalizedSharedMappingsConfig;
 }
 
+// Every mapping and exposed bundle a run may build, mappings first.
+export function islandNames(plans: readonly MappingBundlePlan[]): string[] {
+  return [...plans.map(plan => plan.bundleName), EXPOSED_BUNDLE];
+}
+
 /** Single source of truth for mapping package -> bundle(name), the counterpart of
  *  `planSharedBundles`. */
 export function planMappingBundles(config: NormalizedFederationConfig): MappingBundlePlan[] {

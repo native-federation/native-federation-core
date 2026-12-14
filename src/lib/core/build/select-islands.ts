@@ -6,7 +6,7 @@ import type {
 } from '../../domain/core/federation-cache.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { isUnderDir, toPosix } from '../../utils/path-patterns.js';
-import { createRealPaths } from '../../utils/real-dir.js';
+import { createRealPaths } from '../../utils/real-paths.js';
 
 export type Selection = ReadonlySet<string> | 'all';
 type IslandPlan = { bundleName: string; entryPoints: ReadonlyArray<{ fileName: string }> };
@@ -17,7 +17,8 @@ export interface SelectionPaths {
   canonicalDir(dir: string): string;
   // The islands with an entry point in a folder that holds the file.
   islandsContaining(file: string): ReadonlySet<string>;
-  // Created since the last run, as core's watcher saw it; without one, no island read the file.
+  // Created since the last run, as core's watcher saw it. Without a watcher, a file no island read
+  // counts as created.
   isNew?(file: string): boolean;
   exists(file: string): boolean;
 }
@@ -69,10 +70,13 @@ function reachOf(
 ): (file: string) => ReadonlySet<string> {
   const records = islands.map(island => {
     const { canonicalInputs, decisions } = built[island]!;
-    const targets = Object.values(decisions).flatMap(answers =>
-      Object.keys(answers).map(paths.canonicalFile)
-    );
-    return { island, inputs: canonicalInputs, targets };
+    let targets: string[] | undefined;
+    // Only a created file needs them.
+    const targetsOf = () =>
+      (targets ??= Object.values(decisions).flatMap(answers =>
+        Object.keys(answers).map(paths.canonicalFile)
+      ));
+    return { island, inputs: canonicalInputs, targetsOf };
   });
   const readers = new Map<string, string[]>();
   for (const { island, inputs } of records) {
@@ -90,8 +94,8 @@ function reachOf(
     if (!created) return new Set(direct);
     const dir = paths.canonicalDir(path.dirname(path.resolve(file)));
     const near = records.filter(
-      ({ inputs, targets }) =>
-        inputs.some(input => isUnderDir(input, dir)) || targets.some(t => isUnderDir(t, dir))
+      ({ inputs, targetsOf }) =>
+        inputs.some(input => isUnderDir(input, dir)) || targetsOf().some(t => isUnderDir(t, dir))
     );
     const reached = new Set([...direct, ...near.map(({ island }) => island)]);
     for (const island of paths.islandsContaining(file)) reached.add(island);
@@ -125,7 +129,6 @@ export function reaskDecisions(
   return flipped;
 }
 
-// isNew: which files core's watcher saw created; without it, a file no island read counts.
 export function selectionPaths(
   io: FileReaderPort,
   plans: readonly IslandPlan[],

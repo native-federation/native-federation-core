@@ -3,7 +3,7 @@ import path from 'path';
 import type { ArtifactInfo, IntegrityMap } from '../../domain/core/federation-info.contract.js';
 import type { IoPort } from '../../domain/utils/io-port.contract.js';
 import type {
-  BuiltBundle,
+  BundleRecord,
   FederationCache,
   ResettableMappingResolver,
 } from '../../domain/core/federation-cache.contract.js';
@@ -34,6 +34,7 @@ import {
 } from './build-adapter.js';
 import {
   EXPOSED_BUNDLE,
+  islandNames,
   planMappingBundles,
   type MappingBundlePlan,
 } from './mapping-bundle-plan.js';
@@ -63,7 +64,7 @@ export function startExposedAndMappingRun(
   const plans = planMappingBundles(config);
   startBundleRun(
     fedOptions.federationCache,
-    [...plans.map(plan => plan.bundleName), EXPOSED_BUNDLE],
+    islandNames(plans),
     modifiedFiles && withoutOwnFiles(fedOptions, modifiedFiles)
   );
   return plans;
@@ -169,19 +170,21 @@ export async function runExposedAndMappings(
   resolver?.reset();
 
   const outdir = resolveOutputPath(fedOptions);
-  const islands = [...mappingPlans, { bundleName: EXPOSED_BUNDLE, entryPoints: exposes }];
-  const islandNames = islands.map(island => island.bundleName);
-  const paths = selectionPaths(io, islands);
+  const islands = islandNames(plans);
+  const paths = selectionPaths(io, [
+    ...mappingPlans,
+    { bundleName: EXPOSED_BUNDLE, entryPoints: exposes },
+  ]);
   const { selection, tableKey, flipped } = selectIslands(
     cache,
     resolver,
-    islandNames,
+    islands,
     modifiedFiles,
     paths
   );
   for (const [island, importers] of flipped) addPendingFiles(cache, island, importers);
   const isSelected = (bundle: string) => selection === 'all' || selection.has(bundle);
-  const selected = islandNames.filter(isSelected);
+  const selected = islands.filter(isSelected);
   markUnfinished(cache, selected);
   // Here, not after the run: an island a failed run built answered from this table.
   cache.mappingTableKey = tableKey;
@@ -193,7 +196,7 @@ export async function runExposedAndMappings(
     entryPoints: EntryPoint[],
     chunks: boolean,
     kind: NFBundleKind
-  ): Promise<{ entries: Map<string, string>; record: Omit<BuiltBundle, 'decisions'> }> => {
+  ): Promise<{ entries: Map<string, string>; record: BundleRecord }> => {
     if (entryPoints.length === 0) {
       return { entries: new Map(), record: { inputs: [], canonicalInputs: [], files: [] } };
     }
@@ -282,7 +285,7 @@ export async function runExposedAndMappings(
     if (exposes.length > 0) logger.measure(exposedStart, 'Bundling exposed modules');
   }
 
-  logger.verbose(`Rebuilt ${selected.length} of ${islandNames.length} islands.`);
+  logger.verbose(`Rebuilt ${selected.length} of ${islands.length} islands.`);
 
   // Over every kept file, not only this run's; after the renames so SRI matches the final bytes.
   const integrity: IntegrityMap | undefined = config.features.integrityHashes
