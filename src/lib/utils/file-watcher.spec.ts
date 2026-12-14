@@ -755,6 +755,28 @@ describe('createNfWatcherCore: created or edited', () => {
     }
   });
 
+  // A run told nothing in particular (an empty modifiedFiles) took its snapshot after c.ts was
+  // delivered and while d.ts waited out the debounce: d.ts reaches the next run as created.
+  it('consumes, when given no modifiedFiles, only the creates delivered by the snapshot', () => {
+    vi.useFakeTimers();
+    try {
+      const { watcher, write } = setup(50);
+
+      write('src/c.ts');
+      vi.advanceTimersByTime(50);
+      write('src/d.ts');
+      watcher.snapshotCreated().consume();
+      vi.advanceTimersByTime(50);
+      const next = watcher.snapshotCreated();
+
+      expect([...watcher.get()]).toEqual([at('src/c.ts'), at('src/d.ts')]);
+      expect(next.isNew(at('src/c.ts'))).toBe(false);
+      expect(next.isNew(at('src/d.ts'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('consumes only the creates in the modifiedFiles it is given', () => {
     const { watcher, write } = setup();
 

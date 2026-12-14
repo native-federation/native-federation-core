@@ -43,8 +43,9 @@
   a listed path is an edit, an atomic save onto one included; any other existing path is a create,
   the new folder itself included, and a deletion drops the path and every listed path under it.
   The adapter passes the watcher to `fb.build({ modifiedFiles, watcher })`: a run takes the
-  creates seen so far, and only a successful one forgets them, those its `modifiedFiles` name (a
-  run that builds all: every one). Without a watcher, for a path it never saw, or for one changed
+  creates seen so far, and only a successful one forgets them, those at or under a path its
+  `modifiedFiles` name (a run that builds all: those the watcher had delivered when it started).
+  Without a watcher, for a path it never saw, or for one changed
   before the listing, a file no island read counts as created.
 - Every path is compared in one spelling: its folder's real path through the nearest existing
   ancestor, case-folded.

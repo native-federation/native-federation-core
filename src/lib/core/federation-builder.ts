@@ -93,7 +93,8 @@ const build: FederationBuilder['build'] = async (opts = {}) => {
     );
   }
   // A create still in the watcher's debounce window is not in this run's modifiedFiles: keep it. A
-  // run that builds all, as an empty modifiedFiles does, consumes every create.
+  // run that builds all, as an empty modifiedFiles does, consumes the creates the watcher had
+  // delivered when it started.
   const all = full || !opts.modifiedFiles?.length;
   created?.consume(all ? undefined : opts.modifiedFiles);
 };

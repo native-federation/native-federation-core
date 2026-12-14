@@ -11,8 +11,8 @@ import { type FileStamp, sameStamp, stampOf } from './file-stamp.js';
 interface CreatedFiles {
   // Created since the last successful run, or never seen by the watcher, as of the snapshot.
   isNew(file: string): boolean;
-  // Forgets the snapshot's creates among `modifiedFiles` (all of them when undefined), but not a
-  // path created again since.
+  // Forgets the snapshot's creates at or under a path of `modifiedFiles`, or when undefined, of
+  // what the watcher had delivered by the snapshot; never a path created again since.
   consume(modifiedFiles?: readonly string[]): void;
 }
 
@@ -283,15 +283,17 @@ export function createNfWatcherCore(
       unlisted = undefined;
       const taken = new Map(created);
       const knownThen = new Set(known);
+      // A create still in the debounce window reaches a later run, which must see it as created.
+      const delivered = new Set(dirtyPaths);
       return {
         isNew: file => {
           const key = toPosix(file);
           return taken.has(key) || !knownThen.has(key);
         },
         consume: modifiedFiles => {
-          const told = modifiedFiles && new Set(modifiedFiles.map(toPosix));
+          const told = modifiedFiles ? new Set(modifiedFiles.map(toPosix)) : delivered;
           for (const [path, version] of taken) {
-            if ((!told || told.has(path)) && created.get(path) === version) created.delete(path);
+            if (atOrUnder(path, told) && created.get(path) === version) created.delete(path);
           }
         },
       };
@@ -318,6 +320,14 @@ export function createNfWatcherCore(
       watchFailures = 0;
     },
   };
+}
+
+// A folder's event stands for the files created with it.
+function atOrUnder(path: string, paths: ReadonlySet<string>): boolean {
+  for (let at = path; ; at = toPosix(dirname(at))) {
+    if (paths.has(at)) return true;
+    if (toPosix(dirname(at)) === at) return false;
+  }
 }
 
 interface DirWatch {
