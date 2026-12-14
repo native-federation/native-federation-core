@@ -171,6 +171,7 @@ export interface Save {
   files: Record<string, string | null>;
   // What modifiedFiles names, when not every key of `files`.
   modified?: string[];
+  signal?: AbortSignal;
 }
 
 export interface Island {
@@ -254,13 +255,13 @@ export async function createIsland(
         throw new Error(`${label} failed`);
       });
     },
-    async save({ files, modified = Object.keys(files) }) {
+    async save({ files, modified = Object.keys(files), signal }) {
       for (const [rel, text] of Object.entries(files)) {
         if (text === null) nodeIo.removeDir(abs(rel));
         else write(rel, text);
       }
       build.mockClear();
-      await fb.build({ modifiedFiles: modified.map(abs) });
+      await fb.build({ modifiedFiles: modified.map(abs), signal });
       const calls = build.mock.calls.map(([name, opts]) => [labels.get(name)!, opts] as const);
       return {
         rebuilt: calls.map(([label]) => label),

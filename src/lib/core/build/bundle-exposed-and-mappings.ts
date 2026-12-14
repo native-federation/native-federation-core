@@ -42,6 +42,16 @@ import { builtBundleFiles, commitBuiltBundle, startBundleRun } from '../cache/fe
 // The exposed build's name is hard-coded in the orchestrator, which registers it for every remote.
 const EXPOSED_BUNDLE = 'mapping-or-exposed';
 
+// Idempotent: a rebuild records its files before anything can throw; a direct call still does.
+export function startExposedAndMappingRun(
+  config: NormalizedFederationConfig,
+  cache: FederationCache,
+  modifiedFiles: string[] | undefined
+): void {
+  const bundleNames = planMappingBundles(config).map(plan => plan.bundleName);
+  startBundleRun(cache, [...bundleNames, EXPOSED_BUNDLE], modifiedFiles);
+}
+
 export async function bundleExposedAndMappings(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
@@ -109,11 +119,7 @@ export async function bundleExposedAndMappingsCore(
   resolveMappingImport?.reset();
 
   const outdir = resolveOutputPath(fedOptions);
-  startBundleRun(
-    cache,
-    [...mappingPlans.map(plan => plan.bundleName), EXPOSED_BUNDLE],
-    modifiedFiles
-  );
+  startExposedAndMappingRun(config, cache, modifiedFiles);
 
   // Returns each entry's final file name, renamed before the next bundle builds, so the two never
   // hold the bundler's names at once.

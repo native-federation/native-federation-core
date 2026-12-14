@@ -334,6 +334,23 @@ describe('bundle selection: what each bundle is told changed', () => {
     );
     await island.expectMatchesFullBuild();
   });
+
+  it('30, aborted early: a run aborted before the mapping phase still hands its files on', async () => {
+    const island = await createIsland();
+
+    await expect(
+      island.save({
+        files: { 'libs/a/y.ts': `export const y = 'y, aborted';\n` },
+        signal: AbortSignal.abort(),
+      })
+    ).rejects.toThrow(/Aborted/);
+    const next = await island.save({ files: { 'shared/u.ts': `export const u = 'u, next';\n` } });
+
+    expect(Object.values(next.modifiedFiles)).toEqual(
+      ALL.map(() => ['libs/a/y.ts', 'shared/u.ts'])
+    );
+    await island.expectMatchesFullBuild();
+  });
 });
 
 async function expectOracle(island: Island, oracle: Step['oracle'] = 'full'): Promise<void> {
