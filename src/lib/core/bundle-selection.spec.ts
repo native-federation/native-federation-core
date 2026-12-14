@@ -21,14 +21,16 @@ import type { GraphAdapterOptions } from './__test-helpers__/graph-build-adapter
 
 interface Step extends Save {
   rebuilt: 'all';
-  // 'stale': the output differs from a full build, a Limit the row names.
-  oracle?: 'full' | 'rebuildAll' | 'stale';
+  oracle?: 'full' | 'rebuildAll';
+  // The files that differ from the oracle's, a Limit the row names.
+  stale?: string[];
 }
 
 interface Row {
   id: string;
   change: string;
   adapter?: Omit<GraphAdapterOptions, 'io'>;
+  dev?: false;
   prepare?: (root: string) => void;
   steps: Step[];
 }
@@ -188,10 +190,10 @@ const ROWS: Row[] = [
     steps: [all({ 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` })],
   },
   {
-    id: '25 †',
+    id: '25',
     change: 'edit tsconfig.base.json, listed in inputs',
     adapter: { readsConfig: { file: 'tsconfig.base.json', listed: true } },
-    steps: [all({ 'tsconfig.base.json': '{}\n' }, { oracle: 'rebuildAll' })],
+    steps: [all({ 'tsconfig.base.json': '{}\n' })],
   },
   {
     id: '26 †',
@@ -247,7 +249,7 @@ const ROWS: Row[] = [
     steps: [
       all(
         { 'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, '') },
-        { oracle: 'stale' }
+        { stale: ['_org_b.js', '_org_c.js', 'remoteEntry.json'] }
       ),
     ],
   },
@@ -265,19 +267,39 @@ const ROWS: Row[] = [
       all({ 'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, '') }),
     ],
   },
+  {
+    id: 'chunk',
+    change: 'E splits a lazy chunk off, then a library-only edit',
+    steps: [
+      all({
+        'apps/e/lazy.ts': `export const late = 'late';\n`,
+        'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const late = () => import('./lazy');\n`,
+      }),
+      all({ 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` }),
+    ],
+  },
+  {
+    id: 'production',
+    change: "hashed entry names: edit A's internal file, then a library only",
+    dev: false,
+    steps: [
+      all({ 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` }),
+      all({ 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` }),
+    ],
+  },
 ];
 
 describe('bundle selection: rows against a full build', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each(ROWS.map(row => [`${row.id}: ${row.change}`, row] as const))('%s', async (_, row) => {
-    const island = await createIsland(row.adapter);
+    const island = await createIsland(row.adapter, { dev: row.dev });
     row.prepare?.(island.root);
 
     for (const step of row.steps) {
       const { rebuilt } = await island.save(step);
       expect(rebuilt.sort()).toEqual(ALL);
-      await expectOracle(island, step.oracle);
+      await expectOracle(island, step);
     }
   });
 
@@ -353,7 +375,7 @@ describe('bundle selection: what each bundle is told changed', () => {
   });
 });
 
-async function expectOracle(island: Island, oracle: Step['oracle'] = 'full'): Promise<void> {
-  if (oracle === 'rebuildAll') await island.expectMatchesRebuildAll();
-  else await island.expectMatchesFullBuild({ stale: oracle === 'stale' });
+async function expectOracle(island: Island, { oracle, stale }: Step): Promise<void> {
+  if (oracle === 'rebuildAll') await island.expectMatchesRebuildAll({ stale });
+  else await island.expectMatchesFullBuild({ stale });
 }
