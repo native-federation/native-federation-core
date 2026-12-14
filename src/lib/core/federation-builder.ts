@@ -12,7 +12,7 @@ import type {
   MappingImportResolver,
   NFBuildAdapter,
 } from '../domain/core/build-adapter.contract.js';
-import { rebuildForFederation } from './build/rebuild-for-federation.js';
+import { rebuildForFederationCore } from './build/rebuild-for-federation.js';
 import { collectInputs, collectOutputFiles } from './cache/federation-cache.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import { mappingImportResolverFor } from '../config/mapping-imports.js';
@@ -31,7 +31,10 @@ export interface FederationBuilder {
   build(opts?: {
     modifiedFiles?: string[];
     signal?: AbortSignal;
-    /** Core's watcher (`createNfWatcher`), so it can tell an edited file from a created one. */
+    /**
+     * Core's watcher (`createNfWatcher`), one per builder, so a rebuild can tell an edited file
+     * from a created one. Another watcher is ignored.
+     */
     watcher?: NfFileWatcher;
   }): Promise<void>;
   close(): Promise<void>;
@@ -70,23 +73,26 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
 }
 
 const build: FederationBuilder['build'] = async (opts = {}) => {
-  const source = opts.watcher && createdFilesSource(opts.watcher);
-  const created = source?.snapshotCreated();
-  if (builtCache !== options.federationCache) {
+  const created = opts.watcher && createdFilesSource(opts.watcher)?.snapshotCreated();
+  const full = builtCache !== options.federationCache;
+  if (full) {
     const cache = options.federationCache;
     fedInfo = await buildForFederation(config, options, bareImports, opts.signal);
     builtCache = cache;
   } else {
-    fedInfo = await rebuildForFederation(
+    fedInfo = await rebuildForFederationCore(
       config,
       options,
       bareImports,
       opts.modifiedFiles ?? [],
-      opts.signal,
-      created && (file => created.isNew(file))
+      {
+        signal: opts.signal,
+        isNew: created?.isNew,
+      }
     );
   }
-  if (created) source?.consumeCreated(created);
+  // A create still in the watcher's debounce window is not in this run's modifiedFiles: keep it.
+  created?.consume(full ? undefined : (opts.modifiedFiles ?? []));
 };
 
 async function close(): Promise<void> {

@@ -63,8 +63,7 @@ export async function bundleExposedAndMappings(
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
   modifiedFiles?: string[],
-  signal?: AbortSignal,
-  isNew?: (file: string) => boolean
+  signal?: AbortSignal
 ): Promise<ArtifactInfo> {
   return bundleExposedAndMappingsCore(
     { adapter: getBuildAdapter(), io: nodeIo },
@@ -72,19 +71,18 @@ export async function bundleExposedAndMappings(
     fedOptions,
     bareImports,
     modifiedFiles,
-    signal,
-    isNew
+    signal
   );
 }
 
+// isNew: which modified files core's watcher saw created; without it, every unread file counts.
 export async function bundleExposedAndMappingsCore(
-  deps: { adapter: NFBuildAdapter; io?: IoPort },
+  deps: { adapter: NFBuildAdapter; io?: IoPort; isNew?: (file: string) => boolean },
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
   modifiedFiles?: string[],
-  signal?: AbortSignal,
-  isNew?: (file: string) => boolean
+  signal?: AbortSignal
 ): Promise<ArtifactInfo> {
   if (signal?.aborted) {
     throw new AbortedError('[bundle-exposed-and-mappings] Aborted before bundling');
@@ -135,7 +133,7 @@ export async function bundleExposedAndMappingsCore(
     resolver,
     mappingPlans,
     modifiedFiles,
-    isNew
+    deps.isNew
   );
   const isSelected = (bundle: string) => selection === 'all' || selection.has(bundle);
   const bundleNames = [...mappingPlans.map(plan => plan.bundleName), EXPOSED_BUNDLE];

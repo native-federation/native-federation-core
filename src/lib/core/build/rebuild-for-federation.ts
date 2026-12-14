@@ -1,8 +1,9 @@
 import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
 import {
-  bundleExposedAndMappings,
+  bundleExposedAndMappingsCore,
   startExposedAndMappingRun,
 } from './bundle-exposed-and-mappings.js';
+import { getBuildAdapter } from './build-adapter.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import { AbortedError } from '../../utils/errors.js';
@@ -20,8 +21,17 @@ export async function rebuildForFederation(
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
   modifiedFiles: string[],
-  signal?: AbortSignal,
-  isNew?: (file: string) => boolean
+  signal?: AbortSignal
+): Promise<FederationInfo> {
+  return rebuildForFederationCore(config, fedOptions, bareImports, modifiedFiles, { signal });
+}
+
+export async function rebuildForFederationCore(
+  config: NormalizedFederationConfig,
+  fedOptions: NormalizedFederationOptions,
+  bareImports: string[],
+  modifiedFiles: string[],
+  { signal, isNew }: { signal?: AbortSignal; isNew?: (file: string) => boolean }
 ): Promise<FederationInfo> {
   startExposedAndMappingRun(config, fedOptions.federationCache, modifiedFiles);
   await rebuildAffectedShared(config, fedOptions, bareImports, modifiedFiles, signal);
@@ -29,13 +39,13 @@ export async function rebuildForFederation(
   logger.info(`Re-bundling all internal libraries and exposed modules..'`);
   const start = process.hrtime();
 
-  const artifactInfo = await bundleExposedAndMappings(
+  const artifactInfo = await bundleExposedAndMappingsCore(
+    { adapter: getBuildAdapter(), io: nodeIo, isNew },
     config,
     fedOptions,
     bareImports,
     modifiedFiles,
-    signal,
-    isNew
+    signal
   );
   logger.measure(start, 'To re-bundle all internal libraries and exposed modules.');
 

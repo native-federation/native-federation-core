@@ -9,21 +9,21 @@ import { type FileStamp, sameStamp, stampOf } from './file-stamp.js';
 // What fb.build reads from core's own watcher: which modified files are new. Kept off the public
 // NfFileWatcher type so only core takes and consumes snapshots.
 interface CreatedFiles {
-  // Created since the last successful run, or never seen by the watcher.
+  // Created since the last successful run, or never seen by the watcher, as of the snapshot.
   isNew(file: string): boolean;
+  // Forgets the snapshot's creates among `modifiedFiles` (all of them when undefined), but not a
+  // path created again since.
+  consume(modifiedFiles?: readonly string[]): void;
 }
 
 interface CreatedFilesSource {
+  // The first snapshot lists the watched folders.
   snapshotCreated(): CreatedFiles;
-  // Forgets the snapshot's creates, but not a path created again since.
-  consumeCreated(snapshot: CreatedFiles): void;
 }
 
 export function createdFilesSource(watcher: NfFileWatcher): CreatedFilesSource | undefined {
   const source = watcher as Partial<CreatedFilesSource>;
-  return typeof source.snapshotCreated === 'function' && typeof source.consumeCreated === 'function'
-    ? (source as CreatedFilesSource)
-    : undefined;
+  return typeof source.snapshotCreated === 'function' ? (source as CreatedFilesSource) : undefined;
 }
 
 export function createNfWatcher(options: NfFileWatcherOptions = {}): NfFileWatcher {
@@ -118,15 +118,34 @@ export function createNfWatcherCore(
   // other existing path is a create. See docs/architecture/file-watcher.md.
   const known = new Set<string>();
   const knownDirs = new Set<string>();
-  // Add-only until consumed; the version tells a path created again after a snapshot.
+  const children = new Map<string, Set<string>>();
+  // Add-only until consumed or deleted; the version tells a path created again after a snapshot.
   const created = new Map<string, number>();
   let createVersion = 0;
-  const snapshots = new WeakMap<CreatedFiles, ReadonlyMap<string, number>>();
+  // Folders wait to be listed until the first snapshot, so a watcher no build reads lists nothing.
+  let unlisted: string[] | undefined = [];
+
+  const remember = (path: string) => {
+    known.add(path);
+    const parent = toPosix(dirname(path));
+    let siblings = children.get(parent);
+    if (!siblings) children.set(parent, (siblings = new Set()));
+    siblings.add(path);
+  };
+
+  const forget = (path: string) => {
+    known.delete(path);
+    created.delete(path);
+    children.get(toPosix(dirname(path)))?.delete(path);
+    if (!knownDirs.delete(path)) return;
+    for (const child of children.get(path) ?? []) forget(child);
+    children.delete(path);
+  };
 
   // Symlinks are not followed, so a link cycle cannot recurse; node_modules is never an input.
   const listDir = (dir: string, asCreated: boolean) => {
     knownDirs.add(dir);
-    known.add(dir);
+    remember(dir);
     for (const name of io.readDir(dir)) {
       const entry = toPosix(join(dir, name));
       if (known.has(entry)) continue;
@@ -134,24 +153,18 @@ export function createNfWatcherCore(
         if (name !== 'node_modules') listDir(entry, asCreated);
         continue;
       }
-      known.add(entry);
+      remember(entry);
       if (asCreated) created.set(entry, ++createVersion);
     }
   };
 
   const classify = (path: string) => {
-    if (!io.exists(path)) {
-      known.delete(path);
-      if (!knownDirs.delete(path)) return;
-      for (const set of [known, knownDirs]) {
-        for (const p of set) if (isUnderDir(p, path)) set.delete(p);
-      }
-      return;
-    }
+    if (!isOutsideNodeModules(path)) return;
+    if (!io.exists(path)) return forget(path);
     if (known.has(path)) return;
-    if (io.isDirectory(path) && !io.stat(path)?.isSymbolicLink) return listDir(path, true);
-    known.add(path);
     created.set(path, ++createVersion);
+    if (io.isDirectory(path) && !io.stat(path)?.isSymbolicLink) return listDir(path, true);
+    remember(path);
   };
 
   // Warn once, then fall back to debug: descriptor exhaustion fails every
@@ -211,7 +224,8 @@ export function createNfWatcherCore(
         if (io.isDirectory(p)) {
           const dir = dirKey(p);
           if (watchers.has(dir) || coversDir(dir, shouldPoll)) continue;
-          listDir(dir, false);
+          if (unlisted) unlisted.push(dir);
+          else listDir(dir, false);
           try {
             watchers.set(dir, {
               handle: watch(p, { recursive: true, poll }, filename => {
@@ -233,7 +247,7 @@ export function createNfWatcherCore(
         const key = toPosix(p);
         if (trackedFiles.has(key)) continue;
         trackedFiles.add(key);
-        if (io.exists(key)) known.add(key);
+        if (io.exists(key)) remember(key);
         // Seed so the first replay after startup is already recognised as one.
         if (dedupeReplays && !lastSeen.has(key)) {
           const identity = identityOf(key);
@@ -265,21 +279,22 @@ export function createNfWatcherCore(
     mutate: fn => fn(dirtyPaths),
 
     snapshotCreated() {
+      for (const dir of unlisted ?? []) listDir(dir, false);
+      unlisted = undefined;
       const taken = new Map(created);
-      const snapshot: CreatedFiles = {
+      const knownThen = new Set(known);
+      return {
         isNew: file => {
           const key = toPosix(file);
-          return taken.has(key) || !known.has(key);
+          return taken.has(key) || !knownThen.has(key);
+        },
+        consume: modifiedFiles => {
+          const told = modifiedFiles && new Set(modifiedFiles.map(toPosix));
+          for (const [path, version] of taken) {
+            if ((!told || told.has(path)) && created.get(path) === version) created.delete(path);
+          }
         },
       };
-      snapshots.set(snapshot, taken);
-      return snapshot;
-    },
-
-    consumeCreated(snapshot) {
-      for (const [path, version] of snapshots.get(snapshot) ?? []) {
-        if (created.get(path) === version) created.delete(path);
-      }
     },
 
     async close() {
@@ -294,6 +309,11 @@ export function createNfWatcherCore(
       // warn again on the first failure.
       trackedFiles.clear();
       lastSeen.clear();
+      known.clear();
+      knownDirs.clear();
+      children.clear();
+      created.clear();
+      unlisted = [];
       deliveredThisTurn.clear();
       watchFailures = 0;
     },

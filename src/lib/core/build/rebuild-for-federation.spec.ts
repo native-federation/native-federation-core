@@ -16,9 +16,10 @@ import type { PackageFiles } from '../../domain/core/federation-cache.contract.j
 vi.mock('../output/write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));
 vi.mock('../output/write-import-map.js', () => ({ writeImportMapCore: vi.fn() }));
 vi.mock('./bundle-exposed-and-mappings.js', () => ({
-  bundleExposedAndMappings: vi.fn(async () => ({ exposes: [] })),
+  bundleExposedAndMappingsCore: vi.fn(async () => ({ exposes: [] })),
   startExposedAndMappingRun: vi.fn(),
 }));
+vi.mock('./build-adapter.js', () => ({ getBuildAdapter: vi.fn() }));
 vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.fn() }));
 vi.mock('../output/validate-output-files.js', () => ({ validateOutputFiles: vi.fn() }));
 vi.mock('../cache/cache-persistence.js', () => ({
@@ -41,13 +42,13 @@ vi.mock('./build-for-federation.js', () => ({
 const { rebuildForFederation } = await import('./rebuild-for-federation.js');
 const { executeSharedBundlePlans } = await import('./build-for-federation.js');
 const { affectedSharedKeys } = await import('./resolve-shared-dirs.js');
-const { bundleExposedAndMappings } = await import('./bundle-exposed-and-mappings.js');
+const { bundleExposedAndMappingsCore } = await import('./bundle-exposed-and-mappings.js');
 const { validateBareImports } = await import('../output/validate-bare-imports.js');
 const { collectOutputFiles } = await import('../cache/federation-cache.js');
 
 // Like the real one, the mocked bundle step leaves its files in the cache's bundle record.
 const builtOnce = (artifactInfo: ArtifactInfo, files: OutputFile[] = []) =>
-  vi.mocked(bundleExposedAndMappings).mockImplementationOnce(async (_config, fedOptions) => {
+  vi.mocked(bundleExposedAndMappingsCore).mockImplementationOnce(async (_deps, _config, fedOptions) => {
     fedOptions.federationCache.builtBundles = {
       'mapping-or-exposed': { inputs: [], files, decisions: {} },
     };
@@ -56,7 +57,7 @@ const builtOnce = (artifactInfo: ArtifactInfo, files: OutputFile[] = []) =>
 
 // Like the real one, each call merges the mapping entry files it built into the cache.
 const mappingsPerCall = (mappings: () => PackageFiles) =>
-  vi.mocked(bundleExposedAndMappings).mockImplementation(async (_config, fedOptions) => {
+  vi.mocked(bundleExposedAndMappingsCore).mockImplementation(async (_deps, _config, fedOptions) => {
     const cache = fedOptions.federationCache;
     cache.mappingEntryFiles = { ...cache.mappingEntryFiles, ...mappings() };
     return { exposes: [] };

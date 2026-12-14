@@ -625,13 +625,15 @@ describe('createNfWatcherCore: created or edited', () => {
   const dir = path.resolve('/proj');
   const at = (rel: string) => posix(path.join(dir, rel));
   // A watcher over /proj after its listing, which holds src/a.ts and src/b.ts.
-  const setup = () => {
+  const setup = (debounceMs = 0) => {
     const io = createMemoryIo()
       .setDir(dir)
       .setFile(path.join(dir, 'src/a.ts'), 'a')
       .setFile(path.join(dir, 'src/b.ts'), 'b');
-    const watcher = createNfWatcherCore(io, { dedupeReplays: false });
+    const watcher = createNfWatcherCore(io, { dedupeReplays: false, debounceMs });
     watcher.addPaths(dir);
+    // The first build's snapshot lists the folders.
+    watcher.snapshotCreated();
     const write = (rel: string, text = 'new') => {
       io.setFile(path.join(dir, rel), text);
       io.emit(dir, rel);
@@ -693,9 +695,10 @@ describe('createNfWatcherCore: created or edited', () => {
     io.emit(dir, 'lib');
     const snapshot = watcher.snapshotCreated();
 
+    expect(snapshot.isNew(at('lib'))).toBe(true);
     expect(snapshot.isNew(at('lib/x.ts'))).toBe(true);
     expect(snapshot.isNew(at('lib/deep/y.ts'))).toBe(true);
-    watcher.consumeCreated(snapshot);
+    snapshot.consume();
     expect(watcher.snapshotCreated().isNew(at('lib/deep/y.ts'))).toBe(false);
   });
 
@@ -715,7 +718,7 @@ describe('createNfWatcherCore: created or edited', () => {
     write('src/c.ts');
     const snapshot = watcher.snapshotCreated();
     write('src/d.ts');
-    watcher.consumeCreated(snapshot);
+    snapshot.consume();
     const next = watcher.snapshotCreated();
 
     expect(next.isNew(at('src/c.ts'))).toBe(false);
@@ -729,9 +732,39 @@ describe('createNfWatcherCore: created or edited', () => {
     const snapshot = watcher.snapshotCreated();
     remove('src/c.ts');
     write('src/c.ts', 'c, again');
-    watcher.consumeCreated(snapshot);
+    snapshot.consume();
 
     expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(true);
+  });
+
+  // The run took its snapshot while c.ts waited out the debounce, so its modifiedFiles lack it.
+  it('keeps a create still in the debounce window for the run that receives it', () => {
+    vi.useFakeTimers();
+    try {
+      const { watcher, write } = setup(50);
+
+      write('src/c.ts');
+      const run = watcher.snapshotCreated();
+      run.consume([...watcher.get()]);
+      vi.advanceTimersByTime(50);
+
+      expect([...watcher.get()]).toEqual([at('src/c.ts')]);
+      expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('consumes only the creates in the modifiedFiles it is given', () => {
+    const { watcher, write } = setup();
+
+    write('src/c.ts');
+    write('src/d.ts');
+    watcher.snapshotCreated().consume([at('src/c.ts')]);
+    const next = watcher.snapshotCreated();
+
+    expect(next.isNew(at('src/c.ts'))).toBe(false);
+    expect(next.isNew(at('src/d.ts'))).toBe(true);
   });
 
   it('keeps every create when a run fails and consumes nothing', () => {
@@ -750,13 +783,41 @@ describe('createNfWatcherCore: created or edited', () => {
     remove('src/c.ts');
     const snapshot = watcher.snapshotCreated();
     expect(snapshot.isNew(at('src/c.ts'))).toBe(true);
-    watcher.consumeCreated(snapshot);
+    snapshot.consume();
     write('src/c.ts', 'c, again');
     const again = watcher.snapshotCreated();
-    watcher.consumeCreated(again);
+    again.consume();
     write('src/c.ts', 'c, edited');
 
     expect(again.isNew(at('src/c.ts'))).toBe(true);
+    expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(false);
+  });
+
+  // An adapter that passes no watcher to fb.build never pays for the listing.
+  it('lists nothing before the first snapshot, and counts a path changed before it as created', () => {
+    const io = createMemoryIo()
+      .setDir(dir)
+      .setFile(path.join(dir, 'src/a.ts'), 'a')
+      .setFile(path.join(dir, 'src/b.ts'), 'b');
+    const readDir = vi.spyOn(io, 'readDir');
+    const watcher = createNfWatcherCore(io, { dedupeReplays: false });
+    watcher.addPaths(dir);
+    io.setFile(path.join(dir, 'src/a.ts'), 'a, edited');
+    io.emit(dir, 'src/a.ts');
+
+    expect(readDir).not.toHaveBeenCalled();
+    const snapshot = watcher.snapshotCreated();
+    expect(snapshot.isNew(at('src/a.ts'))).toBe(true);
+    expect(snapshot.isNew(at('src/b.ts'))).toBe(false);
+  });
+
+  it('forgets every create on close, and lists again at the next snapshot', async () => {
+    const { watcher, write } = setup();
+
+    write('src/c.ts');
+    await watcher.close();
+    watcher.addPaths(dir);
+
     expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(false);
   });
 
