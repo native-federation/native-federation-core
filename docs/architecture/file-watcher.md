@@ -33,8 +33,13 @@
   - **nearby**: a created file lies in its neighbourhood (one of its inputs or decision targets
     is under the file's real folder, or its mapping package's folder holds the file), or a
     deleted path held one of its inputs.
-- An edited file no bundle read selects nothing. Core cannot yet tell an edit from a create, so
-  every file no bundle read counts as created.
+- An edited file no bundle read selects nothing. Core's watcher tells an edit from a create: it
+  lists each watched folder once, and a new folder on its first event. An event for a listed path
+  is an edit, an atomic save onto one included; any other existing path is a create, and a
+  deleted folder drops every listed path under it. The adapter passes the watcher to
+  `fb.build({ modifiedFiles, watcher })`: a run takes the creates seen so far, and only a
+  successful one, a full build included, forgets them. Without a watcher, or for a path it never
+  saw, a file no bundle read counts as created.
 - Every island rebuilds on an empty `modifiedFiles`, or when the mapping table (each specifier and
   the entry file it resolves to) differs from the last successful run's.
 - A skipped island keeps its record (`inputs`, files, decisions, and the exposed bundle's
@@ -61,6 +66,9 @@
   the flip names the importer in `modifiedFiles` so the bundler asks again.
 - A created file can change what an existing import resolves to (a `foo.ts` beside `foo/index.ts`,
   a glob match) without touching any input or decision, hence the neighbourhood.
+- An edit is told from a create when the event arrives: by the run, a new file and an edited one
+  look alike on disk. A run forgets only the creates it took, so one that arrives during the run,
+  or a path deleted and created again, still counts at the next; a failed run forgets none.
 
 - In watch mode a missed change is silent: the dev server keeps serving the last bundle until it
   is restarted, and a library that never reloads looks broken.
@@ -116,8 +124,8 @@
   tsconfig.
 - Files read only at setup or `init` (`.browserslistrc`, the federation config, a folder key's
   resolved entry file) and `paths` edits need a new `init`.
-- A file created in a shared parent folder selects every island below it, and without a way to
-  tell creates from edits every save of an unread file does too.
+- A file created in a shared parent folder selects every island below it; so does every save of
+  an unread file when the adapter passes no watcher to `fb.build`.
 - A symlink retarget of a path never recorded is not seen.
 - Once any decision is recorded, every save re-asks them all: about one analysis program over
   the mappings per save, which a run that asks the resolver pays anyway.

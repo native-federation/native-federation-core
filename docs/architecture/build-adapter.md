@@ -48,6 +48,9 @@
 - A rebuild passes each mapping and exposed bundle's `build` its `modifiedFiles`: every file changed
   since that bundle's last successful build. A bundle a failed run never reached still gets the
   files that run saw, on top of the next run's.
+- Pass core's watcher with the files it reported, `fb.build({ modifiedFiles, watcher })`, so core
+  can tell an edit from a create. Without it, every changed file no bundle read counts as created
+  and rebuilds the islands near it.
 - Seed or check: every bundle an adapter builds with core's `bareImports` is either a starting file
   of the walk (`entryPoints`) or hands its output files to core's bare-import check, because the
   check scans only the files core built, and a declared package that only such a bundle imports
