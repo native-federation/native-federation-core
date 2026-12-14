@@ -85,8 +85,9 @@ export interface NFBundleOptions {
   /** Read as matchesName does, relative imports too; a match stays as written, never resolved. */
   bareImports: readonly string[];
   /**
-   * Mapping and exposed bundles, when the config maps anything. Keep the function for the life of
-   * the context: core starts its session anew at the start of every run.
+   * Mapping and exposed bundles, when the config maps anything; for that bundle only. Call it for
+   * the relative imports of every file in `modifiedFiles`. Keep the function for the life of the
+   * context: core starts its session anew at the start of every run.
    */
   resolveMappingImport?: MappingImportResolver;
   /** Absolute; every output goes flat into it. */
@@ -118,7 +119,10 @@ export type NFBundleOutput =
 export interface NFBundleResult {
   /** Every file the build wrote, chunks, source maps and assets included. */
   outputs: NFBundleOutput[];
-  /** Absolute paths of every file whose change can change this bundle's output; may be empty. */
+  /**
+   * Absolute paths of every file whose change can change this bundle's output, the config files
+   * read included (the tsconfig `extends` chain too); may be empty.
+   */
   inputs: string[];
 }
 

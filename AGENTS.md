@@ -308,13 +308,12 @@ await fb.build(); // full build; later calls rebuild what changed
 ## Watch mode
 
 During development builds core can emit build notifications, and `rebuildForFederation()`
-re-bundles only what changed: each mapping bundle and the exposed bundle is an island, rebuilt when a
-modified file is in its `inputs`, a recorded resolver decision flips, its last build failed, or a
-file is created or deleted near it ([File watcher](docs/architecture/file-watcher.md)). Adapters can drive their rebuild loop with core's watcher
+re-bundles only what changed: each mapping bundle and the exposed bundle is an island, rebuilt
+when a modified file is in its `inputs`, a recorded resolver decision flips, its last build failed,
+or a file is created or deleted near it. Adapters can drive their rebuild loop with core's watcher
 ([File watcher](docs/architecture/file-watcher.md)), fed from `fb.inputs` through
-`syncNfFileWatcher`. A consumer that only
-uses the `onChange` listener must still call `clear()`, or the dirty set grows for the process
-lifetime.
+`syncNfFileWatcher`. A consumer that only uses the `onChange` listener must still call `clear()`,
+or the dirty set grows for the process lifetime.
 
 **Key files**:
 
