@@ -19,7 +19,7 @@ export const FIXTURE: Record<string, string> = {
     `export { x } from './x';`,
     `export { z } from './z';`,
     `export { inner } from './internal';`,
-    `export { foo } from './foo';`,
+    `export { foo } from './foo/index';`,
     `export { bar } from './bar';`,
     `export type { tv } from './tv';`,
     `export * from '@org/n';`,
@@ -42,9 +42,10 @@ export const FIXTURE: Record<string, string> = {
   'libs/a/other.ts': `export const other = 'other';\n`,
   'libs/a/star.ts': `export const s = 's';\n`,
   'libs/a/foo/index.ts': `export const foo = 'foo';\n`,
-  // bar.ts shadows bar/index.ts until it is deleted (row 13).
+  // bar.ts shadows bar/index.ts until it is deleted (row 13); then B's import of it declines, as
+  // A's barrel does not publish extra.
   'libs/a/bar.ts': `export const bar = 'bar';\n`,
-  'libs/a/bar/index.ts': `export const bar = 'bar/index';\n`,
+  'libs/a/bar/index.ts': `export const bar = 'bar/index';\nexport const extra = 'extra';\n`,
   'libs/a/template.html': `<p>a</p>\n`,
   'libs/a/x.spec.ts': `import { x } from './x';\n`,
   'libs/a/widgets/w1.ts': `export const w1 = 'w1';\n`,
@@ -180,7 +181,8 @@ export interface Island {
   // The labels of the bundles the save rebuilt, in build order, and the modifiedFiles each got.
   save(change: Save): Promise<{ rebuilt: string[]; modifiedFiles: Record<string, string[]> }>;
   // The selective build's output equals a fresh init and full build of the same disk, but for the
-  // `stale` files (remoteEntry.json or an output file), a Limit the row names.
+  // `stale` files (remoteEntry.json or an output file), a Limit the row names; with none, so do
+  // its inputs.
   expectMatchesFullBuild(opts?: { stale?: string[] }): Promise<void>;
   // For a save that changes what init read: equals a rebuild of every bundle on the same cache.
   expectMatchesRebuildAll(opts?: { stale?: string[] }): Promise<void>;
@@ -287,6 +289,7 @@ export async function createIsland(
       const expected = published(oracle, 'oracle');
       await oracle.close();
       expectSame(published(fb, 'dist'), expected, stale);
+      if (stale.length === 0) expect([...fb.inputs].sort()).toEqual([...oracle.inputs].sort());
     },
     async expectMatchesRebuildAll({ stale = [] } = {}) {
       const before = published(fb, 'dist');
