@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addFlippedFiles,
   addSharedToCache,
   collectInputs,
   collectOutputFiles,
@@ -218,6 +219,45 @@ describe('startBundleRun and commitBuiltBundle', () => {
     commitAsked(cache, ['b.ts'], {});
 
     expect(cache.builtBundles!['a']!.decisions).toEqual({});
+  });
+
+  // The selection's spelling: symlinks resolved, case folded; here only the fold.
+  it('matches an importer asked about in another spelling', () => {
+    const cache = createFederationCache('/cache');
+    const fold = (file: string) => file.toLowerCase();
+    commitAsked(cache, ['b.ts'], { 'B.ts': { 'x.ts': '@org/a' } });
+    cache.stagedDecisions = { a: { 'b.ts': { 'y.ts': null } } };
+    commitBuiltBundle(cache, 'a', { ...built, inputs: ['b.ts'], canonicalInputs: ['b.ts'] }, fold);
+
+    expect(cache.builtBundles!['a']!.decisions).toEqual({ 'b.ts': { 'y.ts': null } });
+  });
+
+  // An edited importer that asked nothing imports nothing that crosses any more. One only a flip
+  // put in the list may have been skipped by a bundler that caches resolutions: it keeps its own.
+  it('drops the decisions of an edited importer that asked nothing, not of a flipped one', () => {
+    const cache = createFederationCache('/cache');
+    const inputs = ['/ws/b.ts', '/ws/c.ts'];
+    const decisions = { '/ws/b.ts': { 'x.ts': '@org/a' }, '/ws/c.ts': { 'x.ts': '@org/a' } };
+    commitAsked(cache, inputs, decisions);
+
+    startBundleRun(cache, ['a'], ['/ws/b.ts']);
+    addFlippedFiles(cache, 'a', ['/ws/b.ts', '/ws/c.ts']);
+    expect(cache.flippedOnly).toEqual({ a: ['/ws/c.ts'] });
+    const told = cache.pendingFiles!['a']!;
+    commitBuiltBundle(cache, 'a', { ...built, inputs, canonicalInputs: inputs }, same, told);
+
+    expect(cache.builtBundles!['a']!.decisions).toEqual({ '/ws/c.ts': { 'x.ts': '@org/a' } });
+    expect(cache.flippedOnly).toEqual({});
+  });
+
+  it('counts a flipped file as edited once a run reports it', () => {
+    const cache = createFederationCache('/cache');
+    startBundleRun(cache, ['a', 'b'], undefined);
+    addFlippedFiles(cache, 'a', ['/ws/c.ts']);
+    startBundleRun(cache, ['a', 'b'], ['/ws/c.ts']);
+
+    expect(cache.flippedOnly).toEqual({ a: [] });
+    expect(cache.pendingFiles).toEqual({ a: ['/ws/c.ts'], b: ['/ws/c.ts'] });
   });
 });
 

@@ -354,6 +354,39 @@ const ROWS: Row[] = [
     ],
   },
   {
+    // extra.ts asks the resolver nothing once it imports nothing, but its build was told it was
+    // edited, so its old decision goes: the barrel's change does not reach B, now or later.
+    id: '33, importer imports nothing',
+    change:
+      "B inlines a file deep-importing A's inner, which then drops the import; A's barrel drops inner",
+    steps: [
+      step(['B'], {
+        'libs/b/extra.ts': `import { inner } from '../a/internal';\nexport const e = inner;\n`,
+        'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}import { e } from './extra';\nexport const be = e;\n`,
+      }),
+      step(['B'], { 'libs/b/extra.ts': `export const e = 'inner';\n` }),
+      step(['A', 'E'], {
+        'libs/a/index.ts': barrel.replace(`export { inner } from './internal';\n`, ''),
+      }),
+      step([], { 'docs/guide.md': '# guide, edited\n' }),
+    ],
+  },
+  {
+    id: '33, importer imports only packages',
+    change: 'as above, but extra.ts keeps a bare import of @org/n',
+    steps: [
+      step(['B'], {
+        'libs/b/extra.ts': `import { inner } from '../a/internal';\nexport const e = inner;\n`,
+        'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}import { e } from './extra';\nexport const be = e;\n`,
+      }),
+      step(['B'], { 'libs/b/extra.ts': `import { n } from '@org/n';\nexport const e = n;\n` }),
+      step(['A', 'E'], {
+        'libs/a/index.ts': barrel.replace(`export { inner } from './internal';\n`, ''),
+      }),
+      step([], { 'docs/guide.md': '# guide, edited\n' }),
+    ],
+  },
+  {
     // A bundler that caches resolutions would keep B's old rewrite of x, but the flip puts B's
     // importers in its modifiedFiles. B's build after u.ts asks nothing about b/index.ts, so the
     // decision it recorded there must outlive that build for the flip to find it.

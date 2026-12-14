@@ -41,7 +41,7 @@ import {
 import { mappingImportResolverFor } from '../../config/mapping-imports.js';
 import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
 import {
-  addPendingFiles,
+  addFlippedFiles,
   builtBundleFiles,
   collectOutputFiles,
   commitBuiltBundle,
@@ -192,7 +192,7 @@ export async function runExposedAndMappings(
     modifiedFiles,
     paths
   );
-  for (const [island, importers] of flipped) addPendingFiles(cache, island, importers);
+  for (const [island, importers] of flipped) addFlippedFiles(cache, island, importers);
   const isSelected = (bundle: string) => selection === 'all' || selection.has(bundle);
   const selected = islands.filter(isSelected);
   markUnfinished(cache, selected);
@@ -206,10 +206,12 @@ export async function runExposedAndMappings(
     entryPoints: EntryPoint[],
     chunks: boolean,
     kind: NFBundleKind
-  ): Promise<{ entries: Map<string, string>; record: BundleRecord }> => {
+  ): Promise<{ entries: Map<string, string>; record: BundleRecord; told?: string[] }> => {
     if (entryPoints.length === 0) {
       return { entries: new Map(), record: { inputs: [], canonicalInputs: [], files: [] } };
     }
+    // An empty modifiedFiles means unknown, so the bundle trusts no cache: never its pending list.
+    const told = modifiedFiles?.length ? cache.pendingFiles?.[bundleName] : modifiedFiles;
 
     let result: NFBundleResult;
     let outputs: BundleOutputs;
@@ -226,8 +228,6 @@ export async function runExposedAndMappings(
         });
       }
 
-      // An empty modifiedFiles means unknown, so the bundle trusts no cache: never its pending list.
-      const told = modifiedFiles?.length ? cache.pendingFiles?.[bundleName] : modifiedFiles;
       result = await deps.adapter.build(bundleName, { signal, modifiedFiles: told });
 
       if (signal?.aborted) {
@@ -254,6 +254,7 @@ export async function runExposedAndMappings(
     const inputs = withNearestPackageJsons(io, result.inputs, fedOptions.workspaceRoot);
     return {
       entries,
+      told,
       record: {
         inputs,
         canonicalInputs: inputs.map(paths.canonicalFile).sort(),
@@ -265,13 +266,13 @@ export async function runExposedAndMappings(
   for (const plan of mappingPlans.filter(plan => isSelected(plan.bundleName))) {
     logger.info(`Bundling shared mappings with bundle type '${plan.bundleName}'`);
     const start = process.hrtime();
-    const { entries, record } = await buildBundle(
+    const { entries, record, told } = await buildBundle(
       plan.bundleName,
       plan.entryPoints,
       plan.chunks,
       'mapping'
     );
-    commitBuiltBundle(cache, plan.bundleName, record, paths.canonicalFile);
+    commitBuiltBundle(cache, plan.bundleName, record, paths.canonicalFile, told);
     const built = plan.entryPoints.map(ep => ({ ...ep, outName: entries.get(ep.outName)! }));
     cache.mappingEntryFiles = { ...cache.mappingEntryFiles, ...packageFiles(built) };
 
@@ -283,7 +284,7 @@ export async function runExposedAndMappings(
     if (exposes.length > 0) logger.info('Bundling exposed modules');
     const exposedStart = process.hrtime();
     // see docs/architecture/chunks.md
-    const { entries, record } = await buildBundle(EXPOSED_BUNDLE, exposes, true, 'exposed');
+    const { entries, record, told } = await buildBundle(EXPOSED_BUNDLE, exposes, true, 'exposed');
     exposedResult = exposes.map(item => ({
       key: item.key,
       outFileName: entries.get(item.outName)!,
@@ -291,7 +292,7 @@ export async function runExposedAndMappings(
       dev: !fedOptions.dev ? undefined : { entryPoint: normalize(item.fileName) },
     }));
     const exposed = { ...record, exposes: exposedResult };
-    commitBuiltBundle(cache, EXPOSED_BUNDLE, exposed, paths.canonicalFile);
+    commitBuiltBundle(cache, EXPOSED_BUNDLE, exposed, paths.canonicalFile, told);
     if (exposes.length > 0) logger.measure(exposedStart, 'Bundling exposed modules');
   }
 
