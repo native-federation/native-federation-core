@@ -11,14 +11,15 @@
   paths key or leave it out. Any other name is published as written, npm-style or not, `#`,
   spaces and case-only twins included.
 - After `remoteEntry.json` is assembled, core reads every script the build wrote and checks each
-  bare import against what `remoteEntry.json` declares, the keys of its owners' chunk maps and
-  `externals`, and each relative import, resolved against its importer, against the files the
-  build reported. Each finding is one of four kinds, and one rule decides whether it fails or
-  warns:
+  bare import against what `remoteEntry.json` declares and `externals`, and each relative import,
+  resolved against its importer, against the files the build reported. The declared chunk
+  imports are `<chunkImportPrefix>/<name>` for each file an owner's chunk lists name, the prefix
+  taken from `remoteEntry.json` itself. Each finding is one of four kinds, and one rule decides
+  whether it fails or warns:
   - an unresolved bare import fails a full build with `features.strictImports`, which is on by
     default, and warns with `strictImports: false`;
-  - a chunk import (under the import prefix, `@nf-internal` by default) that no owner's chunk map
-    lists fails a full build whatever `strictImports` says. Only the owner maps decide a chunk
+  - a chunk import (under the import prefix, `@nf-internal` by default) that no owner's chunk list
+    names fails a full build whatever `strictImports` says. Only the chunk lists decide a chunk
     import: `externals`, however broad, never cover it;
   - a relative import (static, dynamic or a re-export) that names no published file, once a
     `?…` or `#…` suffix is stripped, fails a full build whatever `strictImports` says;

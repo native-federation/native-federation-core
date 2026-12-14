@@ -15,7 +15,7 @@
     written from a tsconfig's `paths` by `fromTsConfig`. See
     [Shared mappings](architecture/shared-mappings.md).
 - **Chunk import**: a bare import under `chunkNames.importPrefix` (`@nf-internal` by default) that
-  core writes for a split-out chunk. Only an owner's chunk map resolves it; no external covers it.
+  core writes for a split-out chunk. Only an owner's chunk list declares it; no external covers it.
   See [Chunks](architecture/chunks.md).
 - **Starting file**: a file the walk starts from: each module in `exposes`, each file in the
   adapter's `entryPoints`, and each entry published unreached (an `include`, a custom
