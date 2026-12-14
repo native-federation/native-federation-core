@@ -11,10 +11,13 @@ import { createRealPaths } from '../../utils/real-paths.js';
 export type Selection = ReadonlySet<string> | 'all';
 type IslandPlan = { bundleName: string; entryPoints: ReadonlyArray<{ fileName: string }> };
 
-export interface SelectionPaths {
-  // One spelling for paths that name the same file: symlinks resolved, case folded.
+// One spelling for paths that name the same file: symlinks resolved, case folded.
+export interface CanonicalPaths {
   canonicalFile(file: string): string;
   canonicalDir(dir: string): string;
+}
+
+export interface SelectionPaths extends CanonicalPaths {
   // The islands with an entry point in a folder that holds the file.
   islandsContaining(file: string): ReadonlySet<string>;
   // Created since the last run, as core's watcher saw it. Without a watcher, a file no island read
@@ -86,7 +89,7 @@ function reachOf(
   const classify = (file: string): ReadonlySet<string> => {
     const real = paths.canonicalFile(file);
     if (!paths.exists(file)) {
-      const gone = records.filter(({ inputs }) => inputs.some(input => isUnderDir(input, real)));
+      const gone = records.filter(({ inputs }) => hasPathUnder(inputs, real));
       return new Set(gone.map(({ island }) => island));
     }
     const direct = readers.get(real) ?? [];
@@ -95,7 +98,7 @@ function reachOf(
     const dir = paths.canonicalDir(path.dirname(path.resolve(file)));
     const near = records.filter(
       ({ inputs, targetsOf }) =>
-        inputs.some(input => isUnderDir(input, dir)) || targetsOf().some(t => isUnderDir(t, dir))
+        hasPathUnder(inputs, dir) || targetsOf().some(t => isUnderDir(t, dir))
     );
     const reached = new Set([...direct, ...near.map(({ island }) => island)]);
     for (const island of paths.islandsContaining(file)) reached.add(island);
@@ -129,17 +132,44 @@ export function reaskDecisions(
   return flipped;
 }
 
+// A path at or under dir in sorted paths: dir itself, or the run of paths that start `dir/`.
+function hasPathUnder(sorted: readonly string[], dir: string): boolean {
+  const prefix = `${dir.replace(/\/+$/, '')}/`;
+  return (
+    sorted[lowerBound(sorted, dir)] === dir ||
+    !!sorted[lowerBound(sorted, prefix)]?.startsWith(prefix)
+  );
+}
+
+function lowerBound(sorted: readonly string[], value: string): number {
+  let low = 0;
+  let high = sorted.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (sorted[mid]! < value) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+export function canonicalPaths(io: FileReaderPort): CanonicalPaths {
+  const real = createRealPaths(io);
+  const fold = (p: string) => toPosix(p).toLowerCase();
+  return {
+    canonicalFile: file => fold(real.file(file)),
+    canonicalDir: dir => fold(real.dir(dir)),
+  };
+}
+
 export function selectionPaths(
   io: FileReaderPort,
   plans: readonly IslandPlan[],
   isNew?: (file: string) => boolean
 ): SelectionPaths {
-  const real = createRealPaths(io);
-  const fold = (p: string) => toPosix(p).toLowerCase();
-  const canonicalDir = (dir: string) => fold(real.dir(dir));
+  const { canonicalFile, canonicalDir } = canonicalPaths(io);
   let folders: Array<{ island: string; dir: string }> | undefined;
   return {
-    canonicalFile: file => fold(real.file(file)),
+    canonicalFile,
     canonicalDir,
     exists: file => io.exists(file),
     isNew,
@@ -150,7 +180,7 @@ export function selectionPaths(
           dir: canonicalDir(path.dirname(ep.fileName)),
         }))
       );
-      const target = fold(real.file(file));
+      const target = canonicalFile(file);
       return new Set(
         folders.filter(({ dir }) => isUnderDir(target, dir)).map(({ island }) => island)
       );

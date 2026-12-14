@@ -14,7 +14,7 @@ import { reaskDecisions, selectIslands, type SelectionPaths } from './select-isl
 const fold = (file: string) => toPosix(file).toLowerCase();
 const record = (inputs: string[], decisions: Decisions = {}): BuiltBundle => ({
   inputs,
-  canonicalInputs: inputs.map(fold),
+  canonicalInputs: inputs.map(fold).sort(),
   files: [],
   decisions,
 });

@@ -1,7 +1,7 @@
 import path from 'path';
 
 import type { ArtifactInfo, IntegrityMap } from '../../domain/core/federation-info.contract.js';
-import type { IoPort } from '../../domain/utils/io-port.contract.js';
+import type { FileReaderPort, IoPort } from '../../domain/utils/io-port.contract.js';
 import type {
   BundleRecord,
   FederationCache,
@@ -48,8 +48,8 @@ import {
   markUnfinished,
   startBundleRun,
 } from '../cache/federation-cache.js';
-import { selectIslands, selectionPaths } from './select-islands.js';
-import { isUnderDir, toPosix } from '../../utils/path-patterns.js';
+import { canonicalPaths, selectIslands, selectionPaths } from './select-islands.js';
+import { isUnderDir } from '../../utils/path-patterns.js';
 
 // Shared mappings and exposed modules build separately so the bundler cannot factor one chunk out
 // of both: the exposed module would keep this build's copy while the import map may serve the
@@ -59,32 +59,42 @@ import { isUnderDir, toPosix } from '../../utils/path-patterns.js';
 export function startExposedAndMappingRun(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  modifiedFiles: string[] | undefined
+  modifiedFiles: string[] | undefined,
+  io: FileReaderPort = nodeIo
 ): MappingBundlePlan[] {
   const plans = planMappingBundles(config);
+  const cache = fedOptions.federationCache;
   startBundleRun(
-    fedOptions.federationCache,
+    cache,
     islandNames(plans),
-    modifiedFiles && withoutOwnFiles(fedOptions, modifiedFiles)
+    modifiedFiles && withoutOwnFiles(io, fedOptions, modifiedFiles)
   );
+  cache.renamedAway = [];
   return plans;
 }
 
-// A watcher over the workspace reports core's own writes back; they are never a source.
-function withoutOwnFiles(fedOptions: NormalizedFederationOptions, files: string[]): string[] {
+// A watcher over the workspace reports core's own writes back; they are never a source. Exactly
+// those files, not the outdir: a source may live under it.
+function withoutOwnFiles(
+  io: FileReaderPort,
+  fedOptions: NormalizedFederationOptions,
+  files: string[]
+): string[] {
   const { federationCache: cache } = fedOptions;
+  const { canonicalFile, canonicalDir } = canonicalPaths(io);
   const outdir = resolveOutputPath(fedOptions);
   const own = new Set(
     [
       ...collectOutputFiles(cache).map(file => file.fileName),
+      ...(cache.renamedAway ?? []),
       'remoteEntry.json',
       'importmap.json',
-    ].map(name => toPosix(path.resolve(outdir, name)))
+    ].map(name => canonicalFile(path.resolve(outdir, name)))
   );
-  const cachePath = path.resolve(cache.cachePath);
+  const cacheDir = canonicalDir(cache.cachePath);
   return files.filter(file => {
-    const absolute = path.resolve(file);
-    return !own.has(toPosix(absolute)) && !isUnderDir(absolute, cachePath);
+    const canonical = canonicalFile(file);
+    return !own.has(canonical) && !isUnderDir(canonical, cacheDir);
   });
 }
 
@@ -115,7 +125,7 @@ export async function bundleExposedAndMappingsCore(
   modifiedFiles?: string[],
   signal?: AbortSignal
 ): Promise<ArtifactInfo> {
-  const plans = startExposedAndMappingRun(config, fedOptions, modifiedFiles);
+  const plans = startExposedAndMappingRun(config, fedOptions, modifiedFiles, deps.io);
   return runExposedAndMappings(deps, config, fedOptions, plans, bareImports, modifiedFiles, signal);
 }
 
@@ -234,18 +244,19 @@ export async function runExposedAndMappings(
       throw error;
     }
 
-    const { files, entries } = finalizeBundleOutputs(io, outputs, {
+    const { files, entries, removed } = finalizeBundleOutputs(io, outputs, {
       hashEntries: !fedOptions.dev,
       outdir,
       chunkNames: config.chunkNames,
     });
+    cache.renamedAway = [...(cache.renamedAway ?? []), ...removed];
     if (fedOptions.dev && result.inputs.length === 0) warnNoInputs(cache, bundleName);
     const inputs = withNearestPackageJsons(io, result.inputs, fedOptions.workspaceRoot);
     return {
       entries,
       record: {
         inputs,
-        canonicalInputs: inputs.map(paths.canonicalFile),
+        canonicalInputs: inputs.map(paths.canonicalFile).sort(),
         files: toOutputFiles(files, 'browser'),
       },
     };
@@ -373,7 +384,7 @@ function finalizeBundleOutputs(
     outdir,
     chunkNames,
   }: { hashEntries: boolean; outdir: string; chunkNames: ChunkNames }
-): { files: string[]; entries: Map<string, string> } {
+): { files: string[]; entries: Map<string, string>; removed: string[] } {
   const entryFiles = [...entries.values()];
   assertWrittenToOutdir(io, [...entryFiles, ...chunks, ...assets], outdir);
   // A bundler may emit a chunk for a dynamic import even when told not to split.
@@ -405,6 +416,7 @@ function finalizeBundleOutputs(
     entries: new Map(
       [...entries].map(([outName, file]) => [outName, path.basename(renamedPath(file, renamed))])
     ),
+    removed: [...renamed.keys()].flatMap(name => [name, `${name}.map`]),
   };
 }
 

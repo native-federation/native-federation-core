@@ -486,6 +486,7 @@ describe('bundle selection: what each bundle is told changed', () => {
   it("core's own files add nothing to the pending lists and select nothing", async () => {
     const island = await createIsland();
     const [cacheFolder] = fs.readdirSync(path.join(island.root, '.cache'));
+    fs.symlinkSync(path.join(island.root, 'dist'), path.join(island.root, 'linked-dist'), 'dir');
 
     const own = await island.save({
       files: {},
@@ -493,6 +494,9 @@ describe('bundle selection: what each bundle is told changed', () => {
         'dist/remoteEntry.json',
         'dist/importmap.json',
         'dist/_org_a.js',
+        // The same files, spelled as selection spells them.
+        'DIST/_org_b.js',
+        'linked-dist/_org_c.js',
         `.cache/${cacheFolder}/any.json`,
       ],
     });
@@ -502,6 +506,50 @@ describe('bundle selection: what each bundle is told changed', () => {
 
     expect(own.rebuilt).toEqual([]);
     expect(next.modifiedFiles).toEqual({ A: ['libs/a/internal.ts'] });
+  });
+
+  // The graph adapter names a chunk after its source; core renames it after its bytes and removes
+  // the bundler's name, whose delete a watcher reports at the next save.
+  it("the bundler's names core renamed away select nothing at the next save", async () => {
+    const island = await createIsland();
+    await island.save({
+      files: {
+        'apps/e/lazy.ts': `export const late = 'late';\n`,
+        'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const late = () => import('./lazy');\n`,
+      },
+    });
+
+    const deletes = await island.save({
+      files: {},
+      modified: ['dist/chunk-lazy.js', 'dist/chunk-lazy.js.map'],
+    });
+    const next = await island.save({
+      files: { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` },
+    });
+
+    expect(fs.existsSync(path.join(island.root, 'dist/chunk-lazy.js'))).toBe(false);
+    expect(deletes.rebuilt).toEqual([]);
+    expect(next.modifiedFiles).toEqual({
+      A: ['apps/e/lazy.ts', 'apps/e/home.ts', 'libs/a/internal.ts'],
+    });
+  });
+
+  // Exact paths, not the whole outdir: some workspaces keep sources inside it.
+  it('a source under the outdir still selects its island', async () => {
+    const island = await createIsland();
+    await island.save({
+      files: {
+        'dist/src/extra.ts': `export const e = 'e';\n`,
+        'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}import { e } from '../../dist/src/extra';\nexport const be = e;\n`,
+      },
+    });
+
+    const { rebuilt } = await island.save({
+      files: { 'dist/src/extra.ts': `export const e = 'e, edited';\n` },
+    });
+
+    expect(rebuilt).toEqual(['B']);
+    await island.expectMatchesFullBuild();
   });
 
   it('28, 29: a skipped bundle gets the files it missed at its next build', async () => {

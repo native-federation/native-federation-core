@@ -24,7 +24,7 @@ export interface Unpublished {
 // names, so the inputs and the files always come from the same run.
 export interface BuiltBundle {
   inputs: string[];
-  // The inputs with symlinks resolved and case folded, the spelling selection compares.
+  // The inputs with symlinks resolved and case folded, the spelling selection compares; sorted.
   canonicalInputs: string[];
   files: OutputFile[];
   decisions: Decisions;
@@ -61,6 +61,9 @@ export type FederationCache = {
   unfinished?: string[];
   // Every importer each bundle's build in flight asked the resolver about, with its answers.
   stagedDecisions?: Record<string, Decisions>;
+  // The bundler's file names the last run's renames removed from the outdir: a watcher reports
+  // their deletes on the next run, and they are core's own.
+  renamedAway?: string[];
   // The resolver's table key at the last selection.
   mappingTableKey?: string;
   // Core-owned: set while a shared bundle run is in flight, and left set when it fails.
