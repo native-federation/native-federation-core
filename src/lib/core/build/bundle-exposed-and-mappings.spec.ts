@@ -13,13 +13,14 @@ import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js
 import { logger } from '../../utils/logger.js';
 import { integrityForFileCore } from '../../utils/hash.js';
 import { assembleFederationInfo } from './assemble-federation-info.js';
+import { collectOutputFiles } from '../cache/federation-cache.js';
 import type {
   NormalizedFederationConfig,
   NormalizedSharedMappingsConfig,
 } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
-import type { ArtifactInfo, DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
+import type { DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
 import type {
   EntryPoint,
   MappingImportResolver,
@@ -41,17 +42,17 @@ async function published(
   bareImports: string[]
 ) {
   const info = await bundleExposedAndMappingsCore(deps, config, fedOptions, bareImports);
-  return { ...info, mappings: assembleFederationInfo(config, fedOptions, info).shared };
+  return {
+    ...info,
+    mappings: assembleFederationInfo(config, fedOptions, info).shared,
+    outputFiles: collectOutputFiles(fedOptions.federationCache),
+  };
 }
 
 const entryFiles = (records: DenseSharedInfo[]) => records.flatMap(r => Object.values(r.entries));
 
 // The chunk files a build wrote: every script that is not an entry.
-const chunkFiles = ({
-  outputFiles = [],
-  exposes,
-  mappings,
-}: ArtifactInfo & { mappings: DenseSharedInfo[] }) => {
+const chunkFiles = ({ outputFiles, exposes, mappings }: Awaited<ReturnType<typeof published>>) => {
   const entries = new Set([...exposes.map(e => e.outFileName), ...entryFiles(mappings)]);
   return outputFiles
     .map(f => f.fileName)
@@ -903,14 +904,9 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       },
     });
 
-    const result = await bundleExposedAndMappingsCore(
-      { adapter, io },
-      config,
-      makeFedOptions(),
-      []
-    );
+    const result = await published({ adapter, io }, config, makeFedOptions(), []);
 
-    expect(result.outputFiles!.map(f => f.fileName)).toContain('chunk-WORKER01.js');
+    expect(result.outputFiles.map(f => f.fileName)).toContain('chunk-WORKER01.js');
     expect(io.readText('/ws/dist/chunk-WORKER01.js')).toBe(workerText);
     expect(io.readText('/ws/dist/Comp.js')).toContain("new URL('./chunk-WORKER01.js'");
   });
@@ -1064,7 +1060,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     it('reports mapping and exposed chunks among the written files', async () => {
       const io = createMemoryIo();
 
-      const result = await bundleExposedAndMappingsCore(
+      const result = await published(
         { adapter: chunkedFixture(io), io },
         chunkedConfig(),
         makeFedOptions(),
@@ -1085,7 +1081,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
           'foo.js.map',
         ].sort()
       );
-      expect(result.outputFiles!.every(f => f.platform === 'browser')).toBe(true);
+      expect(result.outputFiles.every(f => f.platform === 'browser')).toBe(true);
     });
 
     it('hashes chunks into the integrity map', async () => {
@@ -1104,7 +1100,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     it('keeps the integrity keys equal to the written scripts', async () => {
       const io = createMemoryIo();
 
-      const result = await bundleExposedAndMappingsCore(
+      const result = await published(
         { adapter: chunkedFixture(io), io },
         chunkedConfig(),
         makeFedOptions(),
@@ -1117,21 +1113,18 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     it('lists the content-renamed chunks, not the bundler names', async () => {
       const io = createMemoryIo();
 
-      const result = await bundleExposedAndMappingsCore(
+      const result = await published(
         { adapter: chunkedFixture(io), io },
         chunkedConfig(),
         makeFedOptions(),
         []
       );
 
-      const published = [
-        importedChunk(io, '/ws/dist/foo.js'),
-        importedChunk(io, '/ws/dist/Comp.js'),
-      ];
-      expect(scripts(result.outputFiles)).toEqual(['Comp.js', 'foo.js', ...published].sort());
+      const chunks = [importedChunk(io, '/ws/dist/foo.js'), importedChunk(io, '/ws/dist/Comp.js')];
+      expect(scripts(result.outputFiles)).toEqual(['Comp.js', 'foo.js', ...chunks].sort());
       expect(names(result.outputFiles)).not.toContain('chunk-MAPPING1.js');
       // The renamed chunk carries its source map along.
-      for (const chunk of published) expect(names(result.outputFiles)).toContain(`${chunk}.map`);
+      for (const chunk of chunks) expect(names(result.outputFiles)).toContain(`${chunk}.map`);
       expect(names(result.outputFiles).every(f => io.isFile(`/ws/dist/${f}`))).toBe(true);
     });
 
@@ -1204,7 +1197,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         },
       });
 
-      const result = await bundleExposedAndMappingsCore(
+      const result = await published(
         { adapter, io },
         makeConfig({
           exposes: { './Comp': { file: './src/comp.ts' } },
@@ -1253,12 +1246,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       const chunk = importedChunk(io, '/ws/dist/Comp.js');
       io.setFile(`/ws/dist/${chunk}.map`, '{}');
 
-      const result = await bundleExposedAndMappingsCore(
-        { adapter, io },
-        config,
-        makeFedOptions(),
-        []
-      );
+      const result = await published({ adapter, io }, config, makeFedOptions(), []);
 
       expect(names(result.outputFiles)).toEqual(['Comp.js', chunk].sort());
     });
@@ -1270,7 +1258,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         results: [{ fileName: '/out/dist/Comp.js' }, { fileName: '/out/dist/chunk-AAAAAAAA.js' }],
       });
 
-      const result = await bundleExposedAndMappingsCore(
+      const result = await published(
         { adapter, io },
         makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } }),
         makeFedOptions({ outputPath: '/out/dist' }),

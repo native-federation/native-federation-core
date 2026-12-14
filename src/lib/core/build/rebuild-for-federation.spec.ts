@@ -16,7 +16,8 @@ import type { PackageFiles } from '../../domain/core/federation-cache.contract.j
 vi.mock('../output/write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));
 vi.mock('../output/write-import-map.js', () => ({ writeImportMapCore: vi.fn() }));
 vi.mock('./bundle-exposed-and-mappings.js', () => ({
-  bundleExposedAndMappings: vi.fn(async () => ({ exposes: [], outputFiles: [] })),
+  bundleExposedAndMappings: vi.fn(async () => ({ exposes: [] })),
+  startExposedAndMappingRun: vi.fn(),
 }));
 vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.fn() }));
 vi.mock('../output/validate-output-files.js', () => ({ validateOutputFiles: vi.fn() }));
@@ -45,10 +46,10 @@ const { validateBareImports } = await import('../output/validate-bare-imports.js
 const { collectOutputFiles } = await import('../cache/federation-cache.js');
 
 // Like the real one, the mocked bundle step leaves its files in the cache's bundle record.
-const builtOnce = (artifactInfo: ArtifactInfo) =>
+const builtOnce = (artifactInfo: ArtifactInfo, files: OutputFile[] = []) =>
   vi.mocked(bundleExposedAndMappings).mockImplementationOnce(async (_config, fedOptions) => {
     fedOptions.federationCache.builtBundles = {
-      'mapping-or-exposed': { inputs: [], files: artifactInfo.outputFiles ?? [], decisions: {} },
+      'mapping-or-exposed': { inputs: [], files, decisions: {} },
     };
     return artifactInfo;
   });
@@ -58,7 +59,7 @@ const mappingsPerCall = (mappings: () => PackageFiles) =>
   vi.mocked(bundleExposedAndMappings).mockImplementation(async (_config, fedOptions) => {
     const cache = fedOptions.federationCache;
     cache.mappingEntryFiles = { ...cache.mappingEntryFiles, ...mappings() };
-    return { exposes: [], outputFiles: [] };
+    return { exposes: [] };
   });
 
 // Declares every shared entry point and mapping a spec's entry files name, as a build does.
@@ -145,7 +146,7 @@ describe('rebuildForFederation — output files (core#177)', () => {
   const browser = (...fileNames: string[]): OutputFile[] =>
     fileNames.map(fileName => ({ fileName, platform: 'browser' }));
   const artifactsWrite = (...fileNames: string[]) =>
-    builtOnce({ exposes: [], outputFiles: browser(...fileNames) });
+    builtOnce({ exposes: [] }, browser(...fileNames));
 
   it('replaces the artifact files on every rebuild', async () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set());
@@ -281,10 +282,10 @@ describe('rebuildForFederation — exposed chunk closures', () => {
     for (const [name, code] of Object.entries(files)) {
       fs.writeFileSync(path.join(workspaceRoot, 'dist', name), code);
     }
-    builtOnce({
-      exposes: [{ key: './Home', outFileName: 'home.js' }],
-      outputFiles: Object.keys(files).map(fileName => ({ fileName, platform: 'browser' })),
-    });
+    builtOnce(
+      { exposes: [{ key: './Home', outFileName: 'home.js' }] },
+      Object.keys(files).map(fileName => ({ fileName, platform: 'browser' }))
+    );
   };
 
   // Chunks are named by content, so an edit renames them; a watch rebuild must publish the new
@@ -319,10 +320,10 @@ describe('rebuildForFederation — exposed chunk closures', () => {
       fs.writeFileSync(path.join(workspaceRoot, 'dist', name), code);
     }
     options.federationCache.mappingEntryFiles = { lib: { lib: 'lib.js' } };
-    builtOnce({
-      exposes: [],
-      outputFiles: Object.keys(files).map(fileName => ({ fileName, platform: 'browser' })),
-    });
+    builtOnce(
+      { exposes: [] },
+      Object.keys(files).map(fileName => ({ fileName, platform: 'browser' }))
+    );
 
     const info = await rebuildForFederation(
       config({ mappings: ['lib'] }),

@@ -51,6 +51,8 @@ export type FederationCache = {
   pendingFiles?: Record<string, string[]>;
   // Bundles a rebuild set out to build that have not built successfully since.
   unfinished?: string[];
+  // Files a rebuild recorded that no selection has looked at yet: a run that stopped before it.
+  unselected?: string[];
   // What each bundle's resolver answered during its build in flight.
   stagedDecisions?: Record<string, Record<string, string | null>>;
   // The resolver's table key at the last successful run.

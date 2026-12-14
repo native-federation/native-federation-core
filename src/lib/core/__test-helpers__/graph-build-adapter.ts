@@ -14,9 +14,11 @@ import type {
 // - `import.meta.glob('<pattern>')` inlines every match, sorted;
 // - `// embed: <path>` copies a file in at compile time without listing it (the author-coupling
 //   Limit: a template or a const enum another package owns);
-// - a relative `import()` is inlined, never asked; a bare specifier is left as written.
-// An entry's output is one comment line per inlined file holding its text, then its bare imports,
-// so any change to what it inlined or rewrote changes its bytes.
+// - a relative `import()` splits its target into a chunk, `chunk-<basename>.js`, never asked; a bare
+//   specifier is left as written.
+// A module's output (an entry or a chunk) is one comment line per inlined file holding its text,
+// then its bare imports and chunk imports, so any change to what it inlined or rewrote changes its
+// bytes.
 export interface GraphAdapterOptions {
   io: IoPort;
   // A file every build reads, as a tsconfig; listed or not in `inputs`.
@@ -66,7 +68,17 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     const config = options.readsConfig && io.readText(options.readsConfig.file);
     if (options.readsConfig?.listed) inputs.add(options.readsConfig.file);
 
-    const outputs = setup.entryPoints.map(({ fileName, outName }) => {
+    const outputs: NFBundleResult['outputs'] = [];
+    const chunks = new Set<string>();
+    const ask = (target: string, importer: string): string | null => {
+      const key = `${name}\0${importer}\0${target}`;
+      const cached = options.cachesResolutions && !opts?.modifiedFiles?.includes(importer);
+      if (cached && answers.has(key)) return answers.get(key)!;
+      const answer = setup.resolveMappingImport?.(target, importer) ?? null;
+      answers.set(key, answer);
+      return answer;
+    };
+    const emit = (entryFile: string, outName: string): string => {
       const lines: string[] = config ? [`// config ${JSON.stringify(config)}`] : [];
       const bare = new Set<string>();
       const seen = new Set<string>();
@@ -85,8 +97,17 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
           }
         }
         for (const [, dynamic] of source.matchAll(DYNAMIC)) {
-          if (dynamic!.startsWith('.')) visit(resolveFile(path.resolve(dir, dynamic!)));
-          else bare.add(`import(${JSON.stringify(dynamic)});`);
+          if (!dynamic!.startsWith('.')) {
+            bare.add(`import(${JSON.stringify(dynamic)});`);
+            continue;
+          }
+          const target = resolveFile(path.resolve(dir, dynamic!));
+          const chunk = `chunk-${path.basename(target, path.extname(target))}.js`;
+          if (!chunks.has(chunk)) {
+            chunks.add(chunk);
+            outputs.push({ fileName: emit(target, chunk), kind: 'chunk' });
+          }
+          bare.add(`import(${JSON.stringify(`./${chunk}`)});`);
         }
         for (const [, from, sideEffect] of source.matchAll(STATIC)) {
           const specifier = (from ?? sideEffect)!;
@@ -104,20 +125,19 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
           }
         }
       };
-      const ask = (target: string, importer: string): string | null => {
-        const key = `${name}\0${importer}\0${target}`;
-        const cached = options.cachesResolutions && !opts?.modifiedFiles?.includes(importer);
-        if (cached && answers.has(key)) return answers.get(key)!;
-        const answer = setup.resolveMappingImport?.(target, importer) ?? null;
-        answers.set(key, answer);
-        return answer;
-      };
-      visit(resolveFile(fileName));
+      visit(entryFile);
 
       const out = path.join(setup.outdir, outName);
       io.writeText(out, [...lines, ...[...bare].sort(), 'export {};', ''].join('\n'));
-      return { fileName: out, kind: 'entry' as const, entry: outName };
-    });
+      return out;
+    };
+    for (const { fileName, outName } of setup.entryPoints) {
+      outputs.push({
+        fileName: emit(resolveFile(fileName), outName),
+        kind: 'entry',
+        entry: outName,
+      });
+    }
     return { outputs, inputs: [...inputs] };
   };
 

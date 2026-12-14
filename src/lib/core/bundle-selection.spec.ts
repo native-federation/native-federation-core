@@ -23,16 +23,17 @@ interface Step extends Save {
   rebuilt: 'all' | readonly string[];
   // Compare against a rebuild of every bundle instead of a fresh full build (the † rows).
   oracle?: 'rebuildAll';
-  // The output differs from the oracle's: a Limit the row names.
-  stale?: boolean;
-  // A † row that a fresh init would also build differently: a Limit the row names.
-  staleUntilInit?: true;
+  // The files that differ from the oracle's, a Limit the row names.
+  stale?: string[];
+  // A † row that a fresh init would also build differently: the files that differ then.
+  staleUntilInit?: string[];
 }
 
 interface Row {
   id: string;
   change: string;
   adapter?: Omit<GraphAdapterOptions, 'io'>;
+  dev?: false;
   prepare?: (root: string) => void;
   steps: Step[];
 }
@@ -129,7 +130,7 @@ const ROWS: Row[] = [
       step(
         ['F'],
         { 'libs/f/src.ts': `export const f = 'file';\n` },
-        { oracle: 'rebuildAll', staleUntilInit: true }
+        { oracle: 'rebuildAll', staleUntilInit: ['_org_f.js', 'remoteEntry.json'] }
       ),
     ],
   },
@@ -222,17 +223,35 @@ const ROWS: Row[] = [
     ],
   },
   {
-    id: '25 †',
+    id: '25',
     change: 'edit tsconfig.base.json, listed in inputs',
     adapter: { readsConfig: { file: 'tsconfig.base.json', listed: true } },
-    steps: [step('all', { 'tsconfig.base.json': '{}\n' }, { oracle: 'rebuildAll' })],
+    steps: [step('all', { 'tsconfig.base.json': '{}\n' })],
   },
   {
     id: '26 †',
     change: 'edit a tsconfig the adapter does not list',
     adapter: { readsConfig: { file: 'config/tsconfig.app.json', listed: false } },
     steps: [
-      step([], { 'config/tsconfig.app.json': '{}\n' }, { oracle: 'rebuildAll', stale: true }),
+      step(
+        [],
+        { 'config/tsconfig.app.json': '{}\n' },
+        {
+          oracle: 'rebuildAll',
+          stale: [
+            'Home.js',
+            '_org_a.js',
+            '_org_a_sub.js',
+            '_org_b.js',
+            '_org_c.js',
+            '_org_d.js',
+            '_org_f.js',
+            '_org_n.js',
+            '_org_util.js',
+            'remoteEntry.json',
+          ],
+        }
+      ),
     ],
   },
   {
@@ -294,7 +313,13 @@ const ROWS: Row[] = [
     // time is the same case to the graph adapter.
     id: '35, 36',
     change: "edit A's template, which B embeds at compile time",
-    steps: [step(['A'], { 'libs/a/templates/card.html': '<p>a, edited</p>\n' }, { stale: true })],
+    steps: [
+      step(
+        ['A'],
+        { 'libs/a/templates/card.html': '<p>a, edited</p>\n' },
+        { stale: ['_org_b.js', 'remoteEntry.json'] }
+      ),
+    ],
   },
   {
     id: '37',
@@ -306,13 +331,33 @@ const ROWS: Row[] = [
       }),
     ],
   },
+  {
+    id: 'chunk',
+    change: 'E splits a lazy chunk off, then a library-only edit',
+    steps: [
+      step(['E'], {
+        'apps/e/lazy.ts': `export const late = 'late';\n`,
+        'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const late = () => import('./lazy');\n`,
+      }),
+      step(['D'], { 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` }),
+    ],
+  },
+  {
+    id: 'production',
+    change: "hashed entry names: edit A's internal file, then a library only",
+    dev: false,
+    steps: [
+      step(['A'], { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` }),
+      step(['D'], { 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` }),
+    ],
+  },
 ];
 
 describe('bundle selection: rows against a full build', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each(ROWS.map(row => [`${row.id}: ${row.change}`, row] as const))('%s', async (_, row) => {
-    const island = await createIsland(row.adapter);
+    const island = await createIsland(row.adapter, { dev: row.dev });
     row.prepare?.(island.root);
 
     for (const step of row.steps) {
@@ -377,13 +422,33 @@ describe('bundle selection: what each bundle is told changed', () => {
     });
     await island.expectMatchesFullBuild();
   });
+
+  it('30, aborted early: a run aborted before selecting still hands its files on', async () => {
+    const island = await createIsland();
+
+    await expect(
+      island.save({
+        files: { 'libs/a/y.ts': `export const y = 'y, aborted';\n` },
+        signal: AbortSignal.abort(),
+      })
+    ).rejects.toThrow(/Aborted/);
+    const next = await island.save({
+      files: { 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` },
+    });
+
+    expect(next.rebuilt.sort()).toEqual(['C', 'D']);
+    expect(Object.values(next.modifiedFiles)).toEqual(
+      ['C', 'D'].map(() => ['libs/a/y.ts', 'libs/d/index.ts'])
+    );
+    await island.expectMatchesFullBuild();
+  });
 });
 
 async function expectOracle(
   island: Island,
-  { oracle, stale = false, staleUntilInit }: Step
+  { oracle, stale, staleUntilInit }: Step
 ): Promise<void> {
   if (oracle === 'rebuildAll') await island.expectMatchesRebuildAll({ stale });
   else await island.expectMatchesFullBuild({ stale });
-  if (staleUntilInit) await island.expectMatchesFullBuild({ stale: true });
+  if (staleUntilInit) await island.expectMatchesFullBuild({ stale: staleUntilInit });
 }

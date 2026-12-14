@@ -63,7 +63,9 @@ export function startBundleRun(
   bundleNames: string[],
   modifiedFiles: string[] | undefined
 ): void {
-  if (!modifiedFiles) Object.assign(cache, { builtBundles: {}, pendingFiles: {}, unfinished: [] });
+  if (!modifiedFiles) {
+    Object.assign(cache, { builtBundles: {}, pendingFiles: {}, unfinished: [], unselected: [] });
+  } else cache.unselected = union(cache.unselected ?? [], modifiedFiles);
   for (const name of bundleNames) addPendingFiles(cache, name, modifiedFiles ?? []);
 }
 

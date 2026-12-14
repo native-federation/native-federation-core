@@ -49,6 +49,16 @@ import { reaskDecisions, selectBundles, selectionPaths } from './select-bundles.
 // The exposed build's name is hard-coded in the orchestrator, which registers it for every remote.
 const EXPOSED_BUNDLE = 'mapping-or-exposed';
 
+// Idempotent: a rebuild records its files before anything can throw; a direct call still does.
+export function startExposedAndMappingRun(
+  config: NormalizedFederationConfig,
+  cache: FederationCache,
+  modifiedFiles: string[] | undefined
+): void {
+  const bundleNames = planMappingBundles(config).map(plan => plan.bundleName);
+  startBundleRun(cache, [...bundleNames, EXPOSED_BUNDLE], modifiedFiles);
+}
+
 export async function bundleExposedAndMappings(
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
@@ -117,13 +127,22 @@ export async function bundleExposedAndMappingsCore(
 
   const outdir = resolveOutputPath(fedOptions);
   const bundleNames = [...mappingPlans.map(plan => plan.bundleName), EXPOSED_BUNDLE];
-  startBundleRun(cache, bundleNames, modifiedFiles);
+  startExposedAndMappingRun(config, cache, modifiedFiles);
   const tableKey = resolver?.tableKey() ?? '';
   const selection = modifiedFiles
-    ? selectRebuild(io, cache, resolver, tableKey, mappingPlans, bundleNames, modifiedFiles)
+    ? selectRebuild(
+        io,
+        cache,
+        resolver,
+        tableKey,
+        mappingPlans,
+        bundleNames,
+        modifiedFiles.length === 0 ? [] : (cache.unselected ?? [])
+      )
     : 'all';
   const isSelected = (bundle: string) => selection === 'all' || selection.has(bundle);
   markUnfinished(cache, bundleNames.filter(isSelected));
+  cache.unselected = [];
 
   // Returns each entry's final file name, renamed before the next bundle builds, so the two never
   // hold the bundler's names at once.
@@ -225,16 +244,15 @@ export async function bundleExposedAndMappingsCore(
   );
 
   // Over every kept file, not only this run's; after the renames so SRI matches the final bytes.
-  const outputFiles = builtBundleFiles(cache);
   const integrity: IntegrityMap | undefined = config.features.integrityHashes
     ? computeIntegrityMapCore(
         io,
-        outputFiles.map(file => file.fileName),
+        builtBundleFiles(cache).map(file => file.fileName),
         outdir
       )
     : undefined;
 
-  return { exposes: exposedResult, integrity, outputFiles };
+  return { exposes: exposedResult, integrity };
 }
 
 // A selective rebuild needs every bundle's record; a changed mapping table rebuilds all.

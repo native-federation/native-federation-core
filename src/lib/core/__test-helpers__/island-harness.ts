@@ -1,5 +1,6 @@
 import * as os from 'os';
 import * as path from 'path';
+import { isDeepStrictEqual } from 'util';
 import { expect, onTestFinished, vi } from 'vitest';
 import { DECLARED_CONFIG_VERSION } from '../../config/with-native-federation.js';
 import type { NFAdapterOptions } from '../../domain/core/federation-options.contract.js';
@@ -171,22 +172,25 @@ export interface Save {
   files: Record<string, string | null>;
   // What modifiedFiles names, when not every key of `files`.
   modified?: string[];
+  signal?: AbortSignal;
 }
 
 export interface Island {
   root: string;
   // The labels of the bundles the save rebuilt, in build order, and the modifiedFiles each got.
   save(change: Save): Promise<{ rebuilt: string[]; modifiedFiles: Record<string, string[]> }>;
-  // The selective build's output equals a fresh init and full build of the same disk.
-  expectMatchesFullBuild(opts?: { stale?: boolean }): Promise<void>;
+  // The selective build's output equals a fresh init and full build of the same disk, but for the
+  // `stale` files (remoteEntry.json or an output file), a Limit the row names.
+  expectMatchesFullBuild(opts?: { stale?: string[] }): Promise<void>;
   // For a save that changes what init read: equals a rebuild of every bundle on the same cache.
-  expectMatchesRebuildAll(opts?: { stale?: boolean }): Promise<void>;
+  expectMatchesRebuildAll(opts?: { stale?: string[] }): Promise<void>;
   // The next build of that bundle throws.
   failNext(label: string): void;
 }
 
 export async function createIsland(
-  adapterOptions: Omit<GraphAdapterOptions, 'io'> = {}
+  adapterOptions: Omit<GraphAdapterOptions, 'io'> = {},
+  { dev = true }: { dev?: boolean } = {}
 ): Promise<Island> {
   const root = path.join(nodeIo.realpath(os.tmpdir()), `nf-islands-${process.pid}-${++islands}`);
   nodeIo.removeDir(root);
@@ -214,7 +218,7 @@ export async function createIsland(
     navigator: typescriptNavigator,
     analysis: typescriptAnalysis,
     cacheRoot,
-    dev: true,
+    dev,
   });
 
   const adapter = createGraphBuildAdapter(resolved(adapterOptions));
@@ -254,13 +258,13 @@ export async function createIsland(
         throw new Error(`${label} failed`);
       });
     },
-    async save({ files, modified = Object.keys(files) }) {
+    async save({ files, modified = Object.keys(files), signal }) {
       for (const [rel, text] of Object.entries(files)) {
         if (text === null) nodeIo.removeDir(abs(rel));
         else write(rel, text);
       }
       build.mockClear();
-      await fb.build({ modifiedFiles: modified.map(abs) });
+      await fb.build({ modifiedFiles: modified.map(abs), signal });
       const calls = build.mock.calls.map(([name, opts]) => [labels.get(name)!, opts] as const);
       return {
         rebuilt: calls.map(([label]) => label),
@@ -272,7 +276,7 @@ export async function createIsland(
         ),
       };
     },
-    async expectMatchesFullBuild({ stale = false } = {}) {
+    async expectMatchesFullBuild({ stale = [] } = {}) {
       const oracle = await (
         await freshBuilder()
       ).init({
@@ -282,15 +286,25 @@ export async function createIsland(
       await oracle.build();
       const expected = published(oracle, 'oracle');
       await oracle.close();
-      const actual = published(fb, 'dist');
-      if (stale) expect(actual).not.toEqual(expected);
-      else expect(actual).toEqual(expected);
+      expectSame(published(fb, 'dist'), expected, stale);
     },
-    async expectMatchesRebuildAll({ stale = false } = {}) {
+    async expectMatchesRebuildAll({ stale = [] } = {}) {
       const before = published(fb, 'dist');
       await fb.build({ modifiedFiles: [] });
-      if (stale) expect(before).not.toEqual(published(fb, 'dist'));
-      else expect(before).toEqual(published(fb, 'dist'));
+      expectSame(before, published(fb, 'dist'), stale);
     },
   };
+}
+
+interface Published {
+  remoteEntry: unknown;
+  files: Record<string, string>;
+}
+
+function expectSame(actual: Published, expected: Published, stale: string[]): void {
+  const names = new Set([...Object.keys(actual.files), ...Object.keys(expected.files)]);
+  const differ = [...names].filter(name => actual.files[name] !== expected.files[name]);
+  if (!isDeepStrictEqual(actual.remoteEntry, expected.remoteEntry)) differ.push('remoteEntry.json');
+  expect(differ.sort()).toEqual([...stale].sort());
+  if (stale.length === 0) expect(actual).toEqual(expected);
 }

@@ -452,10 +452,22 @@ describe('buildForFederation — published chunk closures', () => {
       );
       const specifiers = entries.map(([specifier]) => specifier);
       expect(new Set(specifiers).size).toBe(specifiers.length);
-      const imports = Object.entries(readImportMap().imports).filter(
-        ([specifier]) => !specifier.startsWith('@nf-internal/')
-      );
+      const rows = Object.entries(readImportMap().imports);
+      const isChunk = (specifier: string) =>
+        specifier.startsWith(`${published.chunkImportPrefix}/`);
+      const imports = rows.filter(([specifier]) => !isChunk(specifier));
       expect(Object.fromEntries(imports)).toEqual(Object.fromEntries(entries));
+
+      // The chunk rows are derived from the published lists alone, byte for byte: each owner's
+      // files in one sorted run, exposed modules first, a file listed twice keeping its first row.
+      const chunkRows = new Map<string, string>();
+      for (const { chunks } of [...published.exposes, ...(published.shared as DenseSharedInfo[])]) {
+        for (const file of [...(chunks?.initial ?? []), ...(chunks?.lazy ?? [])].sort()) {
+          const specifier = toChunkImport(file, published.chunkImportPrefix);
+          if (!chunkRows.has(specifier)) chunkRows.set(specifier, `./${file}`);
+        }
+      }
+      expect(rows.filter(([specifier]) => isChunk(specifier))).toStrictEqual([...chunkRows]);
     }
   );
 
