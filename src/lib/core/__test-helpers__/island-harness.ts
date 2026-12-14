@@ -37,6 +37,8 @@ export const FIXTURE: Record<string, string> = {
   // A re-export shim B deep-imports (row 6).
   'libs/a/t.ts': `export { z } from './z';\n`,
   'libs/a/y.ts': `export const y = 'y';\n`,
+  // Inert until a file in the program imports it; then t.ts publishes more than A's barrel (row 7).
+  'libs/a/re.ts': `declare module './t' {\n  export const extra: string;\n}\nexport const re = 're';\n`,
   'libs/a/tv.ts': `export const tv = 'tv';\n`,
   'libs/a/internal.ts': `export const inner = 'inner';\n`,
   'libs/a/other.ts': `export const other = 'other';\n`,
@@ -186,6 +188,10 @@ export interface Island {
   expectMatchesRebuildAll(opts?: { stale?: string[] }): Promise<void>;
   // The next build of that bundle throws.
   failNext(label: string): void;
+  // The labels the last save asked the adapter to build, a failed save included.
+  attempted(): string[];
+  // fb.inputs, relative to the root.
+  inputs(): string[];
 }
 
 export async function createIsland(
@@ -251,6 +257,8 @@ export async function createIsland(
 
   return {
     root,
+    attempted: () => build.mock.calls.map(([name]) => labels.get(name)!),
+    inputs: () => fb.inputs.map(file => path.relative(root, file).split(path.sep).join('/')),
     failNext(label) {
       build.mockImplementation(async (name, opts) => {
         if (labels.get(name) !== label) return realBuild(name, opts);

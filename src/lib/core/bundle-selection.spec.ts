@@ -89,14 +89,11 @@ const ROWS: Row[] = [
     steps: [step(NEAR_A, { 'libs/a/t.ts': `export const z = 'own';\n` })],
   },
   {
+    // B's decision names b/index.ts and t.ts; it flips through x.ts and re.ts. An unread file such
+    // as the plan's other.ts is outside the analysis program, so it cannot flip anything.
     id: '7',
-    change: 'an unrelated other.ts pulls a new re.ts into the program',
-    steps: [
-      step(NEAR_A, {
-        'libs/a/re.ts': `export const re = 're';\n`,
-        'libs/a/other.ts': `import './re';\nexport const other = 'other';\n`,
-      }),
-    ],
+    change: "x.ts, which A's barrel reaches, imports re.ts, which augments the t.ts B deep-imports",
+    steps: [step(['A', 'B'], { 'libs/a/x.ts': `import './re';\n${FIXTURE['libs/a/x.ts']}` })],
   },
   {
     id: '8',
@@ -297,6 +294,20 @@ const ROWS: Row[] = [
     ],
   },
   {
+    // B's build was told of its file, so the decision it no longer asks is dropped, not kept.
+    id: '33, removed',
+    change: "B adds then removes a deep import of A's inner, then A's barrel drops it",
+    steps: [
+      step(['B'], {
+        'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}import { inner } from '../a/internal';\nexport const bi = inner;\n`,
+      }),
+      step(['B'], { 'libs/b/index.ts': FIXTURE['libs/b/index.ts']! }),
+      step(['A', 'E'], {
+        'libs/a/index.ts': barrel.replace(`export { inner } from './internal';\n`, ''),
+      }),
+    ],
+  },
+  {
     // A bundler that caches resolutions would keep B's old rewrite of x, but the flip puts B's
     // importers in its modifiedFiles.
     id: '34',
@@ -382,10 +393,20 @@ describe('bundle selection: what each bundle is told changed', () => {
     await expect(island.save({ files: { 'libs/a/index.ts': null } })).rejects.toThrow(
       /Cannot resolve/
     );
+    // N reads nothing of A's: only the table guard's all-run builds it.
+    expect(island.attempted()).toEqual(['N', 'A']);
     const { rebuilt } = await island.save({ files: { 'libs/a/index.ts': barrel } });
 
     expect(rebuilt.sort()).toEqual(ALL.filter(label => label !== 'N'));
     await island.expectMatchesFullBuild();
+  });
+
+  // Until the watcher tells edits from creates, the neighbourhood selects util for any unread file
+  // in its folder, so row 27 alone cannot show the package.json is listed.
+  it('27: core lists the nearest package.json the adapter read without listing it', async () => {
+    const island = await createIsland();
+
+    expect(island.inputs()).toContain('libs/util/package.json');
   });
 
   it('28, 29: a skipped bundle gets the files it missed at its next build', async () => {

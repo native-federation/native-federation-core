@@ -10,7 +10,8 @@ import type {
 // - a relative static import goes to the resolver the bundle's setup received: a rewrite stays a
 //   bare import, a decline inlines the file and makes it an input;
 // - `./foo` resolves like a bundler: the file, `foo.ts`, `foo.js`, then `foo/index.ts`;
-// - `#name` resolves through the `imports` of the nearest package.json, read as an input;
+// - `#name` resolves through the `imports` of the nearest package.json, which it does not list, like
+//   a bundler that does not report it: core adds it;
 // - `import.meta.glob('<pattern>')` inlines every match, sorted;
 // - `// embed: <path>` copies a file in at compile time without listing it (the author-coupling
 //   Limit: a template or a const enum another package owns);
@@ -46,12 +47,11 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     return found;
   };
 
-  const resolveHash = (specifier: string, importer: string): { file: string; via: string } => {
+  const resolveHash = (specifier: string, importer: string): string => {
     let dir = path.dirname(importer);
     while (!io.isFile(path.join(dir, 'package.json'))) dir = path.dirname(dir);
-    const via = path.join(dir, 'package.json');
-    const target = JSON.parse(io.readText(via)).imports[specifier];
-    return { file: resolveFile(path.join(dir, target)), via };
+    const target = JSON.parse(io.readText(path.join(dir, 'package.json'))).imports[specifier];
+    return resolveFile(path.join(dir, target));
   };
 
   const build = async (
@@ -112,9 +112,7 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
         for (const [, from, sideEffect] of source.matchAll(STATIC)) {
           const specifier = (from ?? sideEffect)!;
           if (specifier.startsWith('#')) {
-            const { file: target, via } = resolveHash(specifier, file);
-            read(via);
-            visit(target);
+            visit(resolveHash(specifier, file));
           } else if (!specifier.startsWith('.')) {
             bare.add(`import ${JSON.stringify(specifier)};`);
           } else {
