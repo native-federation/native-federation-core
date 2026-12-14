@@ -16,11 +16,15 @@ export const DEFAULT_CHUNK_NAMES: ChunkNames = {
 
 export const SCRIPT_EXTENSION = /\.(m|c)?js$/;
 
-export function toChunkImport(fileName: string, prefix: string = CHUNK_PREFIX): string {
+export function toChunkImport(fileName: string, importPrefix: string): string {
   if (fileName.startsWith('./')) {
     fileName = fileName.slice(2);
   }
 
   const packageName = fileName.replace(SCRIPT_EXTENSION, '');
-  return prefix + '/' + packageName;
+  return importPrefix + '/' + packageName;
+}
+
+export function isChunkImport(specifier: string, importPrefix: string): boolean {
+  return specifier.startsWith(importPrefix + '/');
 }

@@ -124,6 +124,15 @@ describe('buildForFederation — dense shared records', () => {
     expect(info.shared.every(s => 'entries' in s && !('outFileName' in s))).toBe(true);
   });
 
+  // The runtime reads the prefix from the entry, so it is written even when nothing split.
+  it('writes the import prefix and no chunks on a build that splits nothing', async () => {
+    const info = await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);
+
+    expect(info.chunkImportPrefix).toBe('@nf-internal');
+    for (const owner of [...info.exposes, ...info.shared])
+      expect(owner).not.toHaveProperty('chunks');
+  });
+
   it("names each builder's .skip() in the build-start notice", async () => {
     const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
     await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);

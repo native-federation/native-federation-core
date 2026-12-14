@@ -11,7 +11,7 @@ vi.mock('typescript', () => {
 it.each([
   ['.', './index.js', 'federationBuilder'],
   ['./config', './config.js', 'withNativeFederation'],
-  ['./domain', './domain.js', 'CHUNK_PREFIX'],
+  ['./domain', './domain.js', 'BuildNotificationType'],
   ['./internal', './internal.js', 'matchesName'],
   ['./internal/browser', './internal/browser.js', 'AbortedError'],
   ['./typescript', './typescript.js', 'typescriptNavigator'],

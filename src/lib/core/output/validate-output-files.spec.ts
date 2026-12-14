@@ -27,17 +27,18 @@ function shared(packageName: string, entries: Record<string, string>): DenseShar
 // and the chunk maps of both kinds of owner.
 const INFO: DenseFederationInfo = {
   name: 'mfe',
+  chunkImportPrefix: '@nf-internal',
   exposes: [
     {
       key: './Comp',
       outFileName: 'Comp.js',
-      chunks: { '@nf-internal/chunk-A': { file: 'chunk-A.js', initial: true } },
+      chunks: { initial: ['chunk-A.js'] },
     },
   ],
   shared: [
     {
       ...shared('rxjs', { rxjs: 'rxjs.js' }),
-      chunks: { '@nf-internal/chunk-B': { file: 'chunk-B.js' } },
+      chunks: { lazy: ['chunk-B.js'] },
     },
     shared('@angular/core', {
       '@angular/core': 'core.js',

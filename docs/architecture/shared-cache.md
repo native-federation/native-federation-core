@@ -54,7 +54,7 @@
   (`cacheData`).
 - A shared run replaces the previous results only when every shared bundle has finished. A failed
   run keeps the last complete set, and the next build redoes every shared bundle.
-- Chunk maps are not cached: every build derives them from the files a hit copies back, so a warm
+- Chunk lists are not cached: every build derives them from the files a hit copies back, so a warm
   build publishes what a cold one does. A change to what a cache entry stores within one minor
   bumps the cache layout, which purges the whole folder once.
 - Deleting the cache folder is always safe.

@@ -6,6 +6,7 @@ import type { NFAdapterOptions } from '../../domain/core/federation-options.cont
 
 const info = (): FederationInfo => ({
   name: 'remote',
+  chunkImportPrefix: '@nf-internal',
   shared: [],
   exposes: [],
 });

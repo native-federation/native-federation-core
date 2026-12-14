@@ -1372,7 +1372,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(mem.isFile('/ws/dist/chunk-AAAAAAAA.js')).toBe(false);
 
       const entry = mem.readText(path.join('/ws/dist', files(result)[0]!));
-      expect(entry).toContain(toChunkImport(chunk!));
+      expect(entry).toContain(toChunkImport(chunk!, '@nf-internal'));
       expect(entry).not.toContain('AAAAAAAA');
     });
 
@@ -1398,7 +1398,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       const [chunk] = chunksOf(result);
       const entry = mem.readText(path.join('/ws/dist', files(result)[0]!));
-      expect(entry).toContain(`import(\`${toChunkImport(chunk!)}\`)`);
+      expect(entry).toContain(`import(\`${toChunkImport(chunk!, '@nf-internal')}\`)`);
       expect(entry).toContain("import'./foo.css'");
       expect(entry).not.toContain('AAAAAAAA');
     });
@@ -1460,7 +1460,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       const [chunk] = chunksOf(result);
       const entry = mem.readText(path.join('/ws/dist', files(result)[0]!));
-      expect(entry).toContain(toChunkImport(chunk!));
+      expect(entry).toContain(toChunkImport(chunk!, '@nf-internal'));
     });
 
     // A bundler may import one entry from another. Only reported chunks become @nf-internal/*: an
