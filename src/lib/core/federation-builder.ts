@@ -26,7 +26,11 @@ export interface BuildHelperParams {
 export interface FederationBuilder {
   init(params: BuildHelperParams): Promise<FederationBuilder>;
   /** The first build after every init is a full build; later ones rebuild what changed. */
-  build(opts?: { modifiedFiles?: string[]; signal?: AbortSignal }): Promise<void>;
+  build(opts?: {
+    /** On a rebuild, the files changed since the last; empty or missing means unknown: rebuild all. */
+    modifiedFiles?: string[];
+    signal?: AbortSignal;
+  }): Promise<void>;
   close(): Promise<void>;
   /**
    * For a bundle core does not build: take a new one at the start of each of its runs, since a

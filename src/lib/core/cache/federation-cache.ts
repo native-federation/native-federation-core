@@ -64,8 +64,8 @@ export function startBundleRun(
   modifiedFiles: string[] | undefined
 ): void {
   if (!modifiedFiles) {
-    Object.assign(cache, { builtBundles: {}, pendingFiles: {}, unfinished: [], unselected: [] });
-  } else cache.unselected = union(cache.unselected ?? [], modifiedFiles);
+    Object.assign(cache, { builtBundles: {}, pendingFiles: {}, unfinished: [] });
+  }
   for (const name of bundleNames) addPendingFiles(cache, name, modifiedFiles ?? []);
 }
 
@@ -80,23 +80,24 @@ export function markUnfinished(cache: FederationCache, names: Iterable<string>):
   cache.unfinished = union(cache.unfinished ?? [], [...names]);
 }
 
-export const decisionKey = (importer: string, imported: string): string =>
-  `${importer}\0${imported}`;
-
-export function parseDecisionKey(key: string): { importer: string; imported: string } {
-  const [importer, imported] = key.split('\0') as [string, string];
-  return { importer, imported };
-}
-
-// The build answers again for the importers it was told of; a bundler may skip the resolver for any
-// other file, so their decisions are kept. See docs/architecture/file-watcher.md.
-export function commitBuiltBundle(cache: FederationCache, name: string, built: BuiltBundle): void {
-  const told = new Set(cache.pendingFiles?.[name]);
+// An importer the build asked the resolver about takes this build's answers; a bundler may skip the
+// resolver for any other, so its old ones stay while the bundle still reads it. See
+// docs/architecture/file-watcher.md.
+export function commitBuiltBundle(
+  cache: FederationCache,
+  name: string,
+  built: Omit<BuiltBundle, 'decisions'>,
+  canonicalFile: (file: string) => string
+): void {
+  const { [name]: asked = {}, ...staged } = cache.stagedDecisions ?? {};
+  const reads = new Set(built.canonicalInputs);
   const kept = Object.entries(cache.builtBundles?.[name]?.decisions ?? {}).filter(
-    ([key]) => !told.has(parseDecisionKey(key).importer)
+    ([importer]) => asked[importer] === undefined && reads.has(canonicalFile(importer))
   );
-  const decisions = { ...Object.fromEntries(kept), ...built.decisions };
+  const answered = Object.entries(asked).filter(([, answers]) => Object.keys(answers).length > 0);
+  const decisions = Object.fromEntries([...kept, ...answered]);
   cache.builtBundles = { ...cache.builtBundles, [name]: { ...built, decisions } };
+  cache.stagedDecisions = staged;
   const { [name]: _done, ...pending } = cache.pendingFiles ?? {};
   cache.pendingFiles = pending;
   cache.unfinished = cache.unfinished?.filter(bundle => bundle !== name);

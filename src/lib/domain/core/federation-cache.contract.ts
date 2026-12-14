@@ -6,8 +6,9 @@ import type { ModuleAnalysis, ModuleNavigator } from './providers.contract.js';
 // would go stale.
 export type ResettableMappingResolver = MappingImportResolver & {
   reset(): void;
-  // The resolver's answer, or undefined for an import that crosses into no other mapping.
-  decide(importedFile: string, importerFile: string): string | null | undefined;
+  // The resolver's answer, or undefined for an import that crosses into no other mapping; quiet
+  // when core re-asks, so only a bundler's own calls warn.
+  decide(importedFile: string, importerFile: string, quiet?: boolean): string | null | undefined;
   // Changes when a mapping's specifier or resolved entry file does.
   tableKey(): string;
 };
@@ -23,13 +24,17 @@ export interface Unpublished {
 // names, so the inputs and the files always come from the same run.
 export interface BuiltBundle {
   inputs: string[];
+  // The inputs with symlinks resolved and case folded, the spelling selection compares.
+  canonicalInputs: string[];
   files: OutputFile[];
-  // decisionKey(importer, imported) -> the resolver's answer to an import that crossed into another
-  // mapping, for every build since the last full one.
-  decisions: Record<string, string | null>;
+  decisions: Decisions;
   // The exposed bundle's records.
   exposes?: ExposesInfo[];
 }
+
+// Importer -> imported file -> the resolver's answer to an import that crossed into another
+// mapping. See docs/architecture/file-watcher.md.
+export type Decisions = Record<string, Record<string, string | null>>;
 
 // Package name -> specifier -> the entry file a bundle wrote for it.
 export type PackageFiles = Record<string, Record<string, string>>;
@@ -51,11 +56,9 @@ export type FederationCache = {
   pendingFiles?: Record<string, string[]>;
   // Bundles a rebuild set out to build that have not built successfully since.
   unfinished?: string[];
-  // Files a rebuild recorded that no selection has looked at yet: a run that stopped before it.
-  unselected?: string[];
-  // What each bundle's resolver answered during its build in flight.
-  stagedDecisions?: Record<string, Record<string, string | null>>;
-  // The resolver's table key at the last successful run.
+  // Every importer each bundle's build in flight asked the resolver about, with its answers.
+  stagedDecisions?: Record<string, Decisions>;
+  // The resolver's table key at the last selection.
   mappingTableKey?: string;
   // Core-owned: set while a shared bundle run is in flight, and left set when it fails.
   sharedRunIncomplete?: boolean;

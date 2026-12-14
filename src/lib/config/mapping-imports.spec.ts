@@ -852,6 +852,17 @@ describe('createMappingImportResolverCore — the unpublished-target warning', (
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
+  // Core re-asks recorded decisions before any bundle builds; only the bundler's own call warns.
+  it('stays silent on a quiet re-ask, and still warns at the next real lookup', () => {
+    const resolve = createMappingImportResolverCore(MAPPINGS, hidden());
+
+    expect(resolve.decide(f('libs/ui/src/badge.component'), APP, true)).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+
+    resolve(f('libs/ui/src/badge.component'), APP);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it('stays silent when the barrel is the unreadable half, which is not the user\u2019s to fix', () => {
     // The barrel re-exports a package, so its surface is a lower bound rather than a refusal.
     const io = createMemoryIo()
