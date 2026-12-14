@@ -45,8 +45,8 @@
   The adapter passes the watcher to `fb.build({ modifiedFiles, watcher })`: a run takes the
   creates seen so far, and only a successful one forgets them, those at or under a path its
   `modifiedFiles` name (a run that builds all: those the watcher had delivered when it started).
-  Without a watcher, for a path it never saw, or for one changed
-  before the listing, a file no island read counts as created.
+  Without a watcher, for a path it never saw, or for one changed before the listing, a file no
+  island read counts as created.
 - Every path is compared in one spelling: its folder's real path through the nearest existing
   ancestor, case-folded.
 - Core's own files are never pending: anything under its cache folder (`<cacheRoot>/<name>`), and

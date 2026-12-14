@@ -719,7 +719,7 @@ describe('bundle selection: what the watcher counts as created', () => {
     const next = await ws.save({ files: {}, modified: ['libs/a/foo2.ts'] });
 
     expect(during.rebuilt).toEqual(['C']);
-    expect(next.rebuilt).toContain('B');
+    expect(next.rebuilt.sort()).toEqual([...NEAR_A].sort());
     await ws.expectMatchesFullBuild();
   });
 });
