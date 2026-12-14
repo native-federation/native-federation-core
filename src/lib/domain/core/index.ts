@@ -5,7 +5,7 @@ export type {
   ExposesInfo,
   /** @deprecated Only `bundleExposedAndMappings` returns it; removed from the API in v5. */
   ArtifactInfo,
-  ChunkFiles,
+  ChunkImport,
   IntegrityMap,
   OutputFile,
 } from './federation-info.contract.js';

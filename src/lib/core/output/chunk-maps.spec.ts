@@ -7,7 +7,14 @@ import type {
 } from '../../domain/core/federation-info.contract.js';
 import type { DenseFederationInfo } from './write-federation-info.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
-import { withChunkMapsCore, ownerChunks, readImportGraph } from './chunk-maps.js';
+import {
+  assertNoChunkNameCollision,
+  withChunkMapsCore,
+  ownerChunks,
+  readImportGraph,
+} from './chunk-maps.js';
+import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
+import { chunkSpecifier } from '../../domain/core/chunk.js';
 
 const OUT = path.resolve('/ws/dist');
 
@@ -23,6 +30,15 @@ const graph = (edges: Record<string, string[]>) => (fileName: string) => {
     dynamic: deps.filter(d => d.startsWith('lazy:')).map(d => d.slice('lazy:'.length)),
   };
 };
+
+type Lists = { initial?: string[]; lazy?: string[] };
+
+// The tables read as two lists; a record holds one list of tuples sorted by specifier.
+const asTuples = ({ initial = [], lazy = [] }: Lists, bare = false) =>
+  [
+    ...initial.map(file => [chunkSpecifier(file, bare), file, 'eager']),
+    ...lazy.map(file => [chunkSpecifier(file, bare), file, 'lazy']),
+  ].sort(([a], [b]) => (a! < b! ? -1 : 1));
 
 describe('ownerChunks', () => {
   it.each([
@@ -89,25 +105,38 @@ describe('ownerChunks', () => {
       ['entry.mjs'],
       { initial: ['chunk-AB12.mjs'] },
     ],
-  ])('%s', (_name, edges, roots, expected) => {
-    // Strict: an empty list is omitted, not written as [] or undefined.
-    expect(ownerChunks(roots, graph(edges))).toStrictEqual(expected);
+  ])('%s', (_name, edges, roots, expected?: Lists) => {
+    // Strict: an owner with no chunk gets undefined, not [].
+    expect(ownerChunks(roots, graph(edges), false)).toStrictEqual(expected && asTuples(expected));
+  });
+
+  // features.chunksInImportMap: the specifier is the stem the built code imports.
+  it('names each chunk by its bare stem under features.chunksInImportMap', () => {
+    const edges = { 'entry.mjs': ['chunk-AB12.mjs', 'lazy:chunk-CD34.js'] };
+    expect(ownerChunks(['entry.mjs'], graph(edges), true)).toStrictEqual([
+      ['chunk-AB12', 'chunk-AB12.mjs', 'eager'],
+      ['chunk-CD34', 'chunk-CD34.js', 'lazy'],
+    ]);
   });
 });
 
 describe('readImportGraph', () => {
-  const importsOf = (files: Record<string, string>, listed = Object.keys(files)) => {
+  const importsOf = (files: Record<string, string>, listed = Object.keys(files), bare = false) => {
     const io = createMemoryIo();
     for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
-    return readImportGraph(io, OUT, browser(...listed), '@nf-internal');
+    return readImportGraph(io, OUT, browser(...listed), bare ? Object.keys(files) : []);
   };
+  const bareImportsOf = (files: Record<string, string>) =>
+    importsOf(files, Object.keys(files), true);
 
-  it('follows a dense chunk import back to its file', () => {
-    const of = importsOf({
-      'entry.js': `import '@nf-internal/chunk-AB12';`,
-      'chunk-AB12.js': '',
-    });
+  it('follows a bare chunk import back to its file under features.chunksInImportMap', () => {
+    const of = bareImportsOf({ 'entry.js': `import 'chunk-AB12';`, 'chunk-AB12.js': '' });
     expect(of('entry.js')).toEqual({ static: ['chunk-AB12.js'], dynamic: [] });
+  });
+
+  it('stops at a bare name spelled like a chunk without features.chunksInImportMap', () => {
+    const of = importsOf({ 'entry.js': `import 'chunk-AB12';`, 'chunk-AB12.js': '' });
+    expect(of('entry.js')).toEqual({ static: [], dynamic: [] });
   });
 
   it('follows a relative chunk import', () => {
@@ -118,10 +147,10 @@ describe('readImportGraph', () => {
     expect(of('entry.js')).toEqual({ static: ['chunk-AB12.js'], dynamic: [] });
   });
 
-  // toChunkImport drops any script extension, so the reverse lookup must find an .mjs chunk too.
+  // The bare stem drops any script extension, so the reverse lookup must find an .mjs chunk too.
   it('follows imports to .mjs chunks', () => {
-    const of = importsOf({
-      'entry.mjs': `import '@nf-internal/chunk-AB12'; import './chunk-CD34.mjs';`,
+    const of = bareImportsOf({
+      'entry.mjs': `import 'chunk-AB12'; import './chunk-CD34.mjs';`,
       'chunk-AB12.mjs': '',
       'chunk-CD34.mjs': '',
     });
@@ -131,9 +160,9 @@ describe('readImportGraph', () => {
     });
   });
 
-  it('separates literal dynamic imports, relative and dense', () => {
-    const of = importsOf({
-      'entry.js': `import './chunk-A.js'; const r = () => [import('./chunk-B.js'), import('@nf-internal/chunk-C')];`,
+  it('separates literal dynamic imports, relative and bare', () => {
+    const of = bareImportsOf({
+      'entry.js': `import './chunk-A.js'; const r = () => [import('./chunk-B.js'), import('chunk-C')];`,
       'chunk-A.js': '',
       'chunk-B.js': '',
       'chunk-C.js': '',
@@ -201,25 +230,19 @@ describe('withChunkMapsCore', () => {
     ...extra,
   });
 
-  function run(files: Record<string, string>, info: Partial<DenseFederationInfo>) {
+  function run(files: Record<string, string>, info: Partial<DenseFederationInfo>, bare = false) {
     const io = createMemoryIo();
     for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
-    const federationInfo: DenseFederationInfo = {
-      name: 'mfe',
-      chunkImportPrefix: '@nf-internal',
-      exposes: [],
-      shared: [],
-      ...info,
-    };
-    return withChunkMapsCore(io, OUT, browser(...Object.keys(files)), federationInfo);
+    const federationInfo: DenseFederationInfo = { name: 'mfe', exposes: [], shared: [], ...info };
+    return withChunkMapsCore(io, OUT, browser(...Object.keys(files)), federationInfo, bare);
   }
 
   it('lists the chunk closure of each exposed module', () => {
     const result = run(
       {
-        'home.js': `import '@nf-internal/chunk-A'; import 'rxjs';`,
+        'home.js': `import './chunk-A.js'; import 'rxjs';`,
         'cart.js': `import './chunk-B.js';`,
-        'chunk-A.js': `import '@nf-internal/chunk-B';`,
+        'chunk-A.js': `import './chunk-B.js';`,
         'chunk-B.js': '',
       },
       { exposes: [exposed('./Home', 'home.js'), exposed('./Cart', 'cart.js')] }
@@ -229,13 +252,44 @@ describe('withChunkMapsCore', () => {
       {
         key: './Home',
         outFileName: 'home.js',
-        chunks: { initial: ['chunk-A.js', 'chunk-B.js'] },
+        chunks: [
+          ['./chunk-A.js', 'chunk-A.js', 'eager'],
+          ['./chunk-B.js', 'chunk-B.js', 'eager'],
+        ],
       },
       {
         key: './Cart',
         outFileName: 'cart.js',
-        chunks: { initial: ['chunk-B.js'] },
+        chunks: [['./chunk-B.js', 'chunk-B.js', 'eager']],
       },
+    ]);
+  });
+
+  // A dev mapping entry may be named after its package; its import stays the import map's.
+  it('never takes a bare import of a published entry for a chunk', () => {
+    const result = run(
+      { 'home.js': `import 'foo';`, 'foo.js': '' },
+      { exposes: [exposed('./Home', 'home.js')], shared: [shared('foo', { foo: 'foo.js' })] },
+      true
+    );
+
+    expect(result.exposes[0]).not.toHaveProperty('chunks');
+  });
+
+  it('lists bare stems under features.chunksInImportMap', () => {
+    const result = run(
+      {
+        'home.js': `import 'chunk-A'; const r = () => import('chunk-B');`,
+        'chunk-A.js': '',
+        'chunk-B.js': '',
+      },
+      { exposes: [exposed('./Home', 'home.js')] },
+      true
+    );
+
+    expect(result.exposes[0]!.chunks).toEqual([
+      ['chunk-A', 'chunk-A.js', 'eager'],
+      ['chunk-B', 'chunk-B.js', 'lazy'],
     ]);
   });
 
@@ -250,10 +304,11 @@ describe('withChunkMapsCore', () => {
       { exposes: [exposed('./Home', 'home.js')] }
     );
 
-    expect(result.exposes[0]!.chunks).toEqual({
-      initial: ['chunk-A.js'],
-      lazy: ['chunk-D.js', 'chunk-R.js'],
-    });
+    expect(result.exposes[0]!.chunks).toEqual([
+      ['./chunk-A.js', 'chunk-A.js', 'eager'],
+      ['./chunk-D.js', 'chunk-D.js', 'lazy'],
+      ['./chunk-R.js', 'chunk-R.js', 'lazy'],
+    ]);
   });
 
   it('omits chunks when the module reaches none', () => {
@@ -284,7 +339,7 @@ describe('withChunkMapsCore', () => {
 
     expect(result.shared[0]).toEqual({
       ...core,
-      chunks: { initial: ['chunk-C.js', 'chunk-R.js'], lazy: ['chunk-L.js'] },
+      chunks: asTuples({ initial: ['chunk-C.js', 'chunk-R.js'], lazy: ['chunk-L.js'] }),
     });
   });
 
@@ -309,5 +364,46 @@ describe('withChunkMapsCore', () => {
     );
     expect(record).not.toHaveProperty('chunks');
     expect(expose).not.toHaveProperty('chunks');
+  });
+});
+
+describe('assertNoChunkNameCollision', () => {
+  const config = (chunksInImportMap: boolean, externals: string[] = []) =>
+    ({ externals, features: { chunksInImportMap } }) as unknown as NormalizedFederationConfig;
+  const info = (specifier: string): DenseFederationInfo => ({
+    name: 'mfe',
+    exposes: [{ key: './Home', outFileName: 'home.js', chunks: [[specifier, 'c.js', 'eager']] }],
+    shared: [
+      {
+        singleton: true,
+        strictVersion: true,
+        requiredVersion: '^1.0.0',
+        packageName: 'lib',
+        entries: { lib: 'lib.js', 'lib/x': 'lib_x.js' },
+      },
+    ],
+  });
+
+  // The stem would be one more key in the owner's scope, shadowing or shadowed by the package.
+  it.each([['lib'], ['lib/x']])('fails when a bare chunk name equals the published %s', name => {
+    expect(() => assertNoChunkNameCollision(config(true), info(name))).toThrow(
+      `The chunk 'c.js' is imported as '${name}', which is also a shared, mapped or external name`
+    );
+  });
+
+  it('fails when a bare chunk name equals an external', () => {
+    expect(() => assertNoChunkNameCollision(config(true, ['c']), info('c'))).toThrow(
+      "imported as 'c'"
+    );
+  });
+
+  // Equality only: a wildcard external never covers a chunk.
+  it.each([
+    [true, 'c', ['*']],
+    [false, 'lib', []],
+  ])('accepts chunksInImportMap %s, chunk %s, externals %j', (flag, specifier, externals) => {
+    expect(() =>
+      assertNoChunkNameCollision(config(flag, externals), info(specifier))
+    ).not.toThrow();
   });
 });

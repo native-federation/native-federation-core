@@ -31,6 +31,7 @@ function writeConfig(config: Partial<DeclaredFederationConfig>) {
     features: {
       integrityHashes: false,
       strictImports: true,
+      chunksInImportMap: false,
     },
     ...config,
   };

@@ -20,7 +20,7 @@ describe('withNativeFederation', () => {
     const result = declare({});
 
     expect(result).toMatchObject({
-      $version: 'v5-next.3',
+      $version: 'v5-next.4',
       name: '',
       exposes: {},
       externals: [],
@@ -35,24 +35,22 @@ describe('withNativeFederation', () => {
     expect(declare({ platform: 'node' }).platform).toBe('node');
   });
 
-  // The prefixes' only way in; normalize checks them.
-  it('fills in the chunk prefixes, and passes configured ones on', () => {
-    expect(declare({}).chunkNames).toEqual({
-      importPrefix: '@nf-internal',
-      filePrefix: 'chunk-',
-    });
-    expect(declare({ chunkNames: {} }).chunkNames).toEqual({
-      importPrefix: '@nf-internal',
-      filePrefix: 'chunk-',
-    });
-    expect(declare({ chunkNames: { importPrefix: '@acme' } }).chunkNames).toEqual({
-      importPrefix: '@acme',
-      filePrefix: 'chunk-',
-    });
-    expect(declare({ chunkNames: { filePrefix: '' } }).chunkNames).toEqual({
-      importPrefix: '@nf-internal',
-      filePrefix: '',
-    });
+  // The prefix's only way in; normalize checks it.
+  it('fills in the chunk file prefix, and passes a configured one on', () => {
+    expect(declare({}).chunkNames).toEqual({ filePrefix: 'chunk-' });
+    expect(declare({ chunkNames: {} }).chunkNames).toEqual({ filePrefix: 'chunk-' });
+    expect(declare({ chunkNames: { filePrefix: '' } }).chunkNames).toEqual({ filePrefix: '' });
+  });
+
+  // Chunks are imported relatively, so the bare name they were imported under is gone.
+  it('throws for chunkNames.importPrefix', () => {
+    expect(() =>
+      declare({ chunkNames: { importPrefix: '@nf-internal' } as FederationConfig['chunkNames'] })
+    ).toThrow(
+      'chunkNames.importPrefix was removed in v5. Use features.chunksInImportMap: true if chunks ' +
+        'must resolve through the import map; by default they are imported relatively. See ' +
+        'https://native-federation.com/docs/v5/migration#chunk-import-prefix.'
+    );
   });
 
   // Normalize applies the default when the build starts.
@@ -179,6 +177,7 @@ describe('withNativeFederation', () => {
     expect(result.features).toEqual({
       integrityHashes: true,
       strictImports: true,
+      chunksInImportMap: false,
     });
   });
 
@@ -189,6 +188,13 @@ describe('withNativeFederation', () => {
     const result = declare({ features: { strictImports } });
 
     expect(result.features.strictImports).toBe(expected);
+  });
+
+  it.each([
+    [undefined, false],
+    [true, true],
+  ])('reads chunksInImportMap %s as %s', (chunksInImportMap, expected) => {
+    expect(declare({ features: { chunksInImportMap } }).features.chunksInImportMap).toBe(expected);
   });
 
   // The flags left the config; a config that still sets them builds dense without a word,

@@ -1,7 +1,7 @@
 import * as path from 'path';
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import type { FileReaderPort, FileWriterPort } from '../../domain/utils/io-port.contract.js';
-import { toChunkImport } from '../../domain/core/chunk.js';
+import { chunkSpecifier } from '../../domain/core/chunk.js';
 import { lexSpecifiers } from '../../utils/lex-imports.js';
 
 export interface SpecifierEdit {
@@ -14,18 +14,17 @@ export interface SpecifierEdit {
 
 // The edits are the only change, so the bundler's source map stays valid once `shiftSourceMap`
 // moves the columns after an edit on the same line.
-export function collectChunkImportEdits(
+export function collectBareChunkEdits(
   sourceCode: string,
   fileName: string,
-  chunkFiles: ReadonlySet<string>,
-  importPrefix: string
+  chunkFiles: ReadonlySet<string>
 ): SpecifierEdit[] {
   const edits: SpecifierEdit[] = [];
 
   for (const { specifier, start, end } of lexSpecifiers(sourceCode, fileName)) {
     // A wildcard in `bareImports` also keeps relative imports such as `./styles.css`.
     if (!specifier.startsWith('./') || !chunkFiles.has(specifier.slice(2))) continue;
-    edits.push({ start, end, text: toChunkImport(specifier, importPrefix) });
+    edits.push({ start, end, text: chunkSpecifier(specifier.slice(2), true) });
   }
 
   return edits;
@@ -129,19 +128,14 @@ export function shiftSourceMap(
   if (shifted !== mapText) io.writeText(mapPath, shifted);
 }
 
-export function rewriteChunkImportsCore(
+// Only under features.chunksInImportMap; see docs/architecture/chunks.md.
+export function bareChunkImportsCore(
   io: FileReaderPort & FileWriterPort,
   filePath: string,
-  chunkFiles: ReadonlySet<string>,
-  importPrefix: string
+  chunkFiles: ReadonlySet<string>
 ): void {
   const sourceCode = io.readText(filePath);
-  const edits = collectChunkImportEdits(
-    sourceCode,
-    path.basename(filePath),
-    chunkFiles,
-    importPrefix
-  );
+  const edits = collectBareChunkEdits(sourceCode, path.basename(filePath), chunkFiles);
   if (edits.length === 0) return;
 
   io.writeText(filePath, applyEdits(sourceCode, edits));

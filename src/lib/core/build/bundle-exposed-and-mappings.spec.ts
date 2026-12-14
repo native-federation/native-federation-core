@@ -60,9 +60,9 @@ const chunkFiles = ({ outputFiles, exposes, mappings }: Awaited<ReturnType<typeo
     .sort();
 };
 
-// The chunk an entry imports, by the file name its `@nf-internal` import stands for.
+// The chunk an entry imports, by its relative import.
 const importedChunk = (io: ReturnType<typeof createMemoryIo>, entryFile: string) =>
-  /@nf-internal\/(chunk-[A-Z2-7]{8})/.exec(io.readText(entryFile))![1] + '.js';
+  /\.\/(chunk-[A-Z2-7]{8}\.js)/.exec(io.readText(entryFile))![1];
 
 // Core checks that every reported file is in outdir, so the files a fake reports are written to
 // memory.
@@ -119,10 +119,11 @@ function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig
     shared: {},
     externals: [],
     platform: 'browser' as const,
-    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
+    chunkNames: { filePrefix: 'chunk-' },
     features: {
       integrityHashes: false,
       strictImports: false,
+      chunksInImportMap: false,
     },
     ...overrides,
   });
@@ -787,9 +788,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       expect(chunk).not.toBe('chunk-AAAAAAAA.js');
       expect(io.isFile(`/ws/dist/${chunk}`)).toBe(true);
       expect(io.isFile('/ws/dist/chunk-AAAAAAAA.js')).toBe(false);
-      expect(io.readText('/ws/dist/Comp.js')).toContain(
-        `@nf-internal/${chunk!.replace(/\.js$/, '')}`
-      );
+      expect(io.readText('/ws/dist/Comp.js')).toContain(`./${chunk}`);
       expect(io.readText('/ws/dist/Comp.js')).not.toContain('AAAAAAAA');
     }
   );
@@ -819,13 +818,11 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const [chunk] = chunkFiles(result);
     expect(chunk).toMatch(/^chunk-[A-Z2-7]{8}\.js$/);
     expect(result.exposes[0]!.outFileName).toBe('Comp.js');
-    expect(io.readText('/ws/dist/Comp.js')).toBe(
-      `export * from '@nf-internal/${chunk!.replace(/\.js$/, '')}';\n`
-    );
+    expect(io.readText('/ws/dist/Comp.js')).toBe(`export * from './${chunk}';\n`);
   });
 
   // A bundler may emit a chunk for a dynamic import although the bundle does not split.
-  it('names and prefixes a reported chunk with chunks off', async () => {
+  it('names a reported chunk with chunks off', async () => {
     const io = createMemoryIo();
     const adapter = createFakeBuildAdapter({
       results: () => {
@@ -848,17 +845,16 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(adapter.calls.setup.map(c => c.options.chunks)).toEqual([false]);
     const [chunk] = chunkFiles(result);
     expect(chunk).toMatch(/^chunk-[A-Z2-7]{8}\.js$/);
-    expect(io.readText('/ws/dist/foo.js')).toContain(
-      `import('@nf-internal/${chunk!.slice(0, -3)}')`
-    );
+    expect(io.readText('/ws/dist/foo.js')).toContain(`import('./${chunk}')`);
   });
 
   // A chunk is a non-entry script the adapter reported: an entry, or a file left in the folder by
-  // an earlier build, is no chunk and keeps its relative import.
-  it('rewrites only the reported chunks of a bundle', async () => {
+  // an earlier build, is no chunk and keeps its relative import under features.chunksInImportMap.
+  it('makes only the reported chunks of a bundle bare', async () => {
     const io = createMemoryIo().setFile('/ws/dist/stale-AAAAAAAA.js', 'export const s = 1;\n');
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' }, './Other': { file: './src/other.ts' } },
+      features: { integrityHashes: false, strictImports: false, chunksInImportMap: true },
     });
     const adapter = createFakeBuildAdapter({
       results: () => {
@@ -879,7 +875,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const comp = io.readText('/ws/dist/Comp.js');
     expect(comp).toContain("import './Other.js';");
     expect(comp).toContain("import './stale-AAAAAAAA.js';");
-    expect(comp).toMatch(/from '@nf-internal\/chunk-[A-Z2-7]{8}'/);
+    expect(comp).toMatch(/from 'chunk-[A-Z2-7]{8}';/);
   });
 
   // A worker is loaded by URL, not imported: reported as an asset, it is neither renamed nor
@@ -971,7 +967,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     ]);
   });
 
-  // A mapping that splits gets its chunks content-named and imported as `@nf-internal/*`.
+  // A mapping that splits gets its chunks content-named and imported relatively.
   it('names the chunks of a mapping that splits', async () => {
     const io = createMemoryIo();
     const config = makeConfig({
@@ -994,7 +990,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const result = await published({ adapter, io }, config, makeFedOptions(), []);
 
     expect(chunkFiles(result)).toEqual([expect.stringMatching(/^chunk-[A-Z2-7]{8}\.js$/)]);
-    expect(io.readText('/ws/dist/foo.js')).toMatch(/from '@nf-internal\/chunk-[A-Z2-7]{8}'/);
+    expect(io.readText('/ws/dist/foo.js')).toMatch(/from '\.\/chunk-[A-Z2-7]{8}\.js'/);
   });
 
   it('keeps a mapping chunk and an exposed chunk in separate bundles', async () => {
@@ -1143,7 +1139,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       const [foo] = entryFiles(result.mappings);
       expect([comp, foo]).toEqual([hashed('Comp'), hashed('foo')]);
       expect(io.exists('/ws/dist/Comp.js')).toBe(false);
-      expect(io.readText(`/ws/dist/${comp}`)).toMatch(/@nf-internal\/chunk-[A-Z2-7]{8}/);
+      expect(io.readText(`/ws/dist/${comp}`)).toMatch(/\.\/chunk-[A-Z2-7]{8}\.js/);
       expect(names(result.outputFiles)).toEqual(expect.arrayContaining([comp, `${comp}.map`, foo]));
       expect(Object.keys(result.integrity!).sort()).toEqual(scripts(result.outputFiles));
       expect(result.integrity![comp!]).toBe(integrityForFileCore(io, `/ws/dist/${comp}`));

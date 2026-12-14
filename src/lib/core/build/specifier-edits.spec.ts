@@ -1,43 +1,36 @@
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import { describe, expect, it } from 'vitest';
-import {
-  applyEdits,
-  collectChunkImportEdits,
-  rewriteChunkImportsCore,
-} from './rewrite-chunk-imports.js';
+import { applyEdits, collectBareChunkEdits, bareChunkImportsCore } from './specifier-edits.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
-import { CHUNK_PREFIX } from '../../domain/core/chunk.js';
 
 const CHUNKS = new Set(['dep.js', 'side.js']);
 
 const rewrite = (source: string): string => {
   const io = createMemoryIo().setFile('/chunk.js', source);
-  rewriteChunkImportsCore(io, '/chunk.js', CHUNKS, CHUNK_PREFIX);
+  bareChunkImportsCore(io, '/chunk.js', CHUNKS);
   return io.readText('/chunk.js');
 };
 
-describe('rewriteChunkImportsCore', () => {
-  it('rewrites relative static import specifiers to the chunk prefix', () => {
-    expect(rewrite(`import { a } from './dep.js';`)).toContain('@nf-internal/dep');
+describe('bareChunkImportsCore', () => {
+  it('rewrites relative static import specifiers to the bare stem', () => {
+    expect(rewrite(`import { a } from './dep.js';`)).toBe(`import { a } from 'dep';`);
   });
 
   it('rewrites relative export-from specifiers', () => {
-    expect(rewrite(`export { a } from './dep.js';`)).toContain('@nf-internal/dep');
+    expect(rewrite(`export { a } from './dep.js';`)).toBe(`export { a } from 'dep';`);
   });
 
   it('rewrites dynamic import() specifiers', () => {
-    expect(rewrite(`const m = import('./dep.js');`)).toContain('@nf-internal/dep');
+    expect(rewrite(`const m = import('./dep.js');`)).toContain('dep');
   });
 
   it('rewrites side-effect imports', () => {
-    expect(rewrite(`import './dep.js';`)).toBe(`import '@nf-internal/dep';`);
+    expect(rewrite(`import './dep.js';`)).toBe(`import 'dep';`);
   });
 
   // Rolldown with Oxc minification prints a dynamic chunk import this way.
   it('rewrites a dynamic import written as a template literal and keeps its backticks', () => {
-    expect(rewrite('const m=()=>import(`./dep.js`);')).toBe(
-      'const m=()=>import(`@nf-internal/dep`);'
-    );
+    expect(rewrite('const m=()=>import(`./dep.js`);')).toBe('const m=()=>import(`dep`);');
   });
 
   // The lexer reports no specifier for a literal with a substitution, so it cannot be a chunk.
@@ -58,21 +51,20 @@ describe('rewriteChunkImportsCore', () => {
   it('leaves bare specifiers untouched', () => {
     const out = rewrite(`import 'react';`);
     expect(out).toContain("'react'");
-    expect(out).not.toContain('@nf-internal');
   });
 
   it('changes nothing but the specifiers', () => {
     const source = `import{a as b}from"./dep.js";const  x =   b;\n\n// kept as is\nexport{x}\n`;
-    expect(rewrite(source)).toBe(source.replace('./dep.js', '@nf-internal/dep'));
+    expect(rewrite(source)).toBe(source.replace('./dep.js', 'dep'));
   });
 
   // On the string itself: the memory IO decodes with TextDecoder, which already drops the BOM.
   // es-module-lexer finds no import that directly follows one.
   it('rewrites a chunk import that directly follows a BOM, and keeps the BOM', () => {
     const source = `\uFEFFimport './dep.js';`;
-    expect(
-      applyEdits(source, collectChunkImportEdits(source, 'chunk.js', CHUNKS, CHUNK_PREFIX))
-    ).toBe(`\uFEFFimport '@nf-internal/dep';`);
+    expect(applyEdits(source, collectBareChunkEdits(source, 'chunk.js', CHUNKS))).toBe(
+      `\uFEFFimport 'dep';`
+    );
   });
 
   it('does not write a file without chunk imports', () => {
@@ -83,7 +75,7 @@ describe('rewriteChunkImportsCore', () => {
       writes.push(p);
       original(p, data);
     };
-    rewriteChunkImportsCore(io, '/chunk.js', CHUNKS, CHUNK_PREFIX);
+    bareChunkImportsCore(io, '/chunk.js', CHUNKS);
     expect(writes).toEqual([]);
   });
 
@@ -108,12 +100,12 @@ describe('rewriteChunkImportsCore', () => {
       .setFile('/chunk.js', source)
       .setFile('/chunk.js.map', JSON.stringify(map));
 
-    rewriteChunkImportsCore(io, '/chunk.js', CHUNKS, CHUNK_PREFIX);
+    bareChunkImportsCore(io, '/chunk.js', CHUNKS);
 
     const rewritten = io.readText('/chunk.js');
     // Without both edits the columns would not move and the assertions below would prove nothing.
-    expect(rewritten).toContain('"@nf-internal/dep"');
-    expect(rewritten).toContain('"@nf-internal/side"');
+    expect(rewritten).toContain('"dep"');
+    expect(rewritten).toContain('"side"');
     const shifted = JSON.parse(io.readText('/chunk.js.map'));
     const [line1, line2] = decode(shifted.mappings);
 

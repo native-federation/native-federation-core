@@ -14,12 +14,10 @@ import { sameStamp, stampOf } from '../../utils/file-stamp.js';
 import { matchesName } from '../../utils/path-patterns.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
-import { isChunkImport } from '../../domain/core/chunk.js';
-import { chunkImportsOf } from './chunk-maps.js';
+import { allChunkImports } from './chunk-maps.js';
 import { formatList } from '../../utils/format-list.js';
 
 interface UnresolvedImport {
-  kind: 'unresolved' | 'unlisted-chunk';
   specifier: string;
   importers: string[];
   reason: string;
@@ -40,7 +38,7 @@ type Imports = ReturnType<typeof readImports>;
 // A younger stamp can share a clock tick with the next write (FAT ticks in 2 s): git's racy-index rule.
 const RACY_STAMP_MS = 2000;
 
-type FindingKind = UnresolvedImport['kind'] | 'dangling' | 'unparsable';
+type FindingKind = 'unresolved' | 'dangling' | 'unparsable';
 
 interface Finding {
   kind: FindingKind;
@@ -108,7 +106,6 @@ export function validateBareImports(
 
 const PROBLEM: Record<FindingKind, (count: number) => string> = {
   unresolved: n => `${n} bare import(s) cannot be resolved from remoteEntry.json`,
-  'unlisted-chunk': n => `${n} chunk(s) not listed in remoteEntry.json`,
   dangling: n => `${n} relative import(s) name no published file`,
   unparsable: n => `${n} file(s) could not be scanned`,
 };
@@ -128,8 +125,8 @@ function toFindings({ unresolved, dangling, unparsable }: BareImportScan): Findi
         `Could not scan '${fileName}': ${error}. ` +
         'Core reads only ESM; report this to your build adapter.',
     })),
-    ...unresolved.map(({ kind, specifier, importers, reason }) => ({
-      kind,
+    ...unresolved.map(({ specifier, importers, reason }) => ({
+      kind: 'unresolved' as const,
       specifier,
       message: `'${specifier}' will not resolve (imported by ${formatList(importers, 3)}). ${reason}`,
     })),
@@ -148,7 +145,6 @@ export function findUnresolvedImportsCore(
   previousScans: ImportScans = {}
 ): BareImportScan {
   const declared = declaredSpecifiers(federationInfo);
-  const isChunk = (specifier: string) => isChunkImport(specifier, federationInfo.chunkImportPrefix);
   const importersBySpecifier = new Map<string, string[]>();
   const published = new Set(files.map(f => f.fileName));
   const dangling: BareImportScan['dangling'] = [];
@@ -179,10 +175,8 @@ export function findUnresolvedImportsCore(
     }
     for (const specifier of imports.bare) {
       if (declared.has(specifier)) continue;
-      // Only the chunk lists decide a chunk import; see docs/architecture/published-imports.md.
-      const userImport = !isChunk(specifier);
-      if (userImport && config.externals.some(e => matchesName(specifier, e))) continue;
-      if (userImport && file.platform === 'node' && isBuiltin(specifier)) continue;
+      if (config.externals.some(e => matchesName(specifier, e))) continue;
+      if (file.platform === 'node' && isBuiltin(specifier)) continue;
 
       const importers = importersBySpecifier.get(specifier) ?? [];
       if (!importers.includes(file.fileName)) importers.push(file.fileName);
@@ -193,15 +187,13 @@ export function findUnresolvedImportsCore(
   const unresolved = [...importersBySpecifier]
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([specifier, importers]): UnresolvedImport => {
-      const kind = isChunk(specifier) ? 'unlisted-chunk' : 'unresolved';
       const reason = explain(
         specifier,
-        kind,
         config,
         declared,
         Object.hasOwn(unpublished, specifier) ? unpublished[specifier] : undefined
       );
-      return { kind, specifier, importers, reason };
+      return { specifier, importers, reason };
     });
   return { unresolved, dangling, unparsable, scans };
 }
@@ -229,25 +221,16 @@ function declaredSpecifiers(federationInfo: DenseFederationInfo): Set<string> {
   for (const shared of federationInfo.shared) {
     Object.keys(shared.entries).forEach(key => declared.add(key));
   }
-  for (const name of chunkImportsOf(federationInfo).keys()) declared.add(name);
+  for (const [specifier] of allChunkImports(federationInfo)) declared.add(specifier);
   return declared;
 }
 
 function explain(
   specifier: string,
-  kind: UnresolvedImport['kind'],
   config: NormalizedFederationConfig,
   declared: ReadonlySet<string>,
   unpublished: Unpublished | undefined
 ): string {
-  if (kind === 'unlisted-chunk') {
-    return (
-      'No record in remoteEntry.json lists this chunk. Either nothing imports the file that ' +
-      'imports it, or the build adapter did not return the chunk. If neither, report it to ' +
-      'Native Federation.'
-    );
-  }
-
   const mapping = Object.values(config.sharedMappings)
     .flatMap(pkg => Object.keys(pkg.entryPoints))
     .find(m => specifier.startsWith(m + '/'));

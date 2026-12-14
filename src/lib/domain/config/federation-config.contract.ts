@@ -78,6 +78,11 @@ export interface FederationConfig {
     integrityHashes?: boolean;
     /** A full build fails on a bare import remoteEntry.json does not declare. Default: `true`. */
     strictImports?: boolean;
+    /**
+     * Chunks are imported by bare name (the file stem) and listed in the import map, not by
+     * relative path. Default: `false`.
+     */
+    chunksInImportMap?: boolean;
   };
 }
 
@@ -95,6 +100,7 @@ export interface NormalizedFederationConfig {
   features: {
     integrityHashes: boolean;
     strictImports: boolean;
+    chunksInImportMap: boolean;
   };
 }
 

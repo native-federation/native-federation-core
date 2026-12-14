@@ -4,7 +4,7 @@ import type {
   FileWriterPort,
   HashPort,
 } from '../../domain/utils/io-port.contract.js';
-import { SCRIPT_EXTENSION, toChunkImport, type ChunkNames } from '../../domain/core/chunk.js';
+import { chunkSpecifier, SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
 import { hashChunkContent, hashEntryContent } from '../../utils/hash.js';
 import { lexSpecifiers, type SpecifierSpan } from '../../utils/lex-imports.js';
 import {
@@ -14,16 +14,16 @@ import {
   shiftSourceMapText,
   SOURCE_MAP_COMMENT,
   type SpecifierEdit,
-} from './rewrite-chunk-imports.js';
+} from './specifier-edits.js';
 
 type RenameDeps = FileReaderPort & FileWriterPort & HashPort;
 
-// A specifier naming one of the files being renamed: `./x.js`, or `<importPrefix>/x` for a chunk.
+// A specifier naming one of the files being renamed: `./x.js`, or a chunk's bare stem `x`.
 interface Reference {
   start: number;
   end: number;
   file: string;
-  chunkImport: boolean;
+  bare: boolean;
 }
 
 // The bundler names a chunk after the build graph it belongs to, so the same bytes can land under
@@ -38,12 +38,15 @@ export function renameByContentCore(
   dir: string,
   chunks: string[],
   referrers: string[],
-  { importPrefix, filePrefix }: ChunkNames,
-  entryStems: ReadonlyMap<string, string>
+  { filePrefix }: ChunkNames,
+  entryStems: ReadonlyMap<string, string>,
+  bareChunks: boolean
 ): Map<string, string> {
   const files = [...chunks, ...entryStems.keys()];
   const fileSet = new Set(files);
-  const byChunkImport = new Map(chunks.map(file => [toChunkImport(file, importPrefix), file]));
+  const byBareName = new Map(
+    bareChunks ? chunks.map(file => [chunkSpecifier(file, true), file]) : []
+  );
   const renamed = new Map<string, string>();
   const identities = new Map<string, string>();
   const texts = new Map<string, string>();
@@ -68,9 +71,9 @@ export function renameByContentCore(
     }
     return specifiers.flatMap(({ specifier, start, end }) => {
       const relative = specifier.startsWith('./') ? specifier.slice(2) : undefined;
-      const file = relative ?? byChunkImport.get(specifier);
+      const file = relative ?? byBareName.get(specifier);
       return file !== undefined && fileSet.has(file)
-        ? [{ start, end, file, chunkImport: relative === undefined }]
+        ? [{ start, end, file, bare: relative === undefined }]
         : [];
     });
   };
@@ -94,10 +97,9 @@ export function renameByContentCore(
       return text === undefined ? [] : [{ start: reference.start, end: reference.end, text }];
     });
 
-  const renamedName = ({ file, chunkImport }: Reference): string | undefined => {
+  const renamedName = ({ file, bare }: Reference): string | undefined => {
     const target = renamed.get(file);
-    if (target === undefined) return undefined;
-    return chunkImport ? toChunkImport(target, importPrefix) : `./${target}`;
+    return target === undefined ? undefined : chunkSpecifier(target, bare);
   };
 
   const bodyOf = (file: string, nameOf = renamedName): string =>

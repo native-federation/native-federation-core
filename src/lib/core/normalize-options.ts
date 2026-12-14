@@ -37,7 +37,7 @@ import { createPackageJsonRepository } from '../utils/io/package-json-repository
 import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
-import { assertNoImportPrefixCollision, assertValidChunkNames } from './chunk-names.js';
+import { assertValidChunkNames } from './chunk-names.js';
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
@@ -113,9 +113,6 @@ export async function normalizeFederationOptionsCore(
   await attachAnalysis(options, context, normalizedOptions.federationCache, config);
 
   const resolved = finishMappings(deps.io, config, paths.workspaceRoot);
-  // After expansion, which can turn a broad key such as `@*` into a name under the prefix; before
-  // the adapter's externals merge, so a collision names where the name came from.
-  assertNoImportPrefixCollision(resolved, adapter?.externals ?? []);
   if (!adapter?.externals?.length) return { config: resolved, options: normalizedOptions };
   return { config: { ...resolved, externals }, options: normalizedOptions };
 }

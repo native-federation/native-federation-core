@@ -15,7 +15,7 @@ import { formatList } from '../../utils/format-list.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { packageEntryPoints } from './shared-record.js';
 import type { ChunkNames } from '../../domain/core/chunk.js';
-import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
+import { bareChunkImportsCore } from './specifier-edits.js';
 import { renameByContentCore } from './rename-by-content.js';
 import { hashBuildMetadata } from '../../utils/hash.js';
 import {
@@ -229,7 +229,8 @@ export async function bundleSharedCore(
     entryPoints.map(ep => ep.outName),
     outputs.chunks.map(chunk => path.basename(chunk)),
     entryStems,
-    config.chunkNames
+    config.chunkNames,
+    config.features.chunksInImportMap
   );
   for (const ep of entryPoints) ep.outName = renamed.get(ep.outName) ?? ep.outName;
   const persistedFiles = cachedFiles.map(file => renamed.get(file) ?? file);
@@ -330,12 +331,14 @@ function finalizeSharedOutputs(
   entries: string[],
   chunks: string[],
   entryStems: Map<string, string>,
-  chunkNames: ChunkNames
+  chunkNames: ChunkNames,
+  bareChunks: boolean
 ): Map<string, string> {
-  const chunkFiles = new Set(chunks);
-
-  for (const file of [...entries, ...chunks]) {
-    rewriteChunkImportsCore(io, path.join(bundleDir, file), chunkFiles, chunkNames.importPrefix);
+  if (bareChunks) {
+    const chunkFiles = new Set(chunks);
+    for (const file of [...entries, ...chunks]) {
+      bareChunkImportsCore(io, path.join(bundleDir, file), chunkFiles);
+    }
   }
 
   // Chunks and production entries are published under their file name, so the name has to say
@@ -347,7 +350,8 @@ function finalizeSharedOutputs(
     chunks,
     entries.filter(file => !entryStems.has(file)),
     chunkNames,
-    entryStems
+    entryStems,
+    bareChunks
   );
   for (const [file, target] of renames) {
     renamed.set(file, target);

@@ -23,7 +23,7 @@ import type {
   NFBundleKind,
   NFBundleResult,
 } from '../../domain/core/build-adapter.contract.js';
-import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
+import { bareChunkImportsCore } from './specifier-edits.js';
 import { SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
 import { renameByContentCore } from './rename-by-content.js';
 import {
@@ -266,6 +266,7 @@ export async function runExposedAndMappings(
       hashEntries: !fedOptions.dev,
       outdir,
       chunkNames: config.chunkNames,
+      bareChunks: config.features.chunksInImportMap,
     });
     cache.renamedAway = [...(cache.renamedAway ?? []), ...removed];
     if (fedOptions.dev && result.inputs.length === 0) warnNoInputs(cache, bundleName);
@@ -402,16 +403,14 @@ function finalizeBundleOutputs(
     hashEntries,
     outdir,
     chunkNames,
-  }: { hashEntries: boolean; outdir: string; chunkNames: ChunkNames }
+    bareChunks,
+  }: { hashEntries: boolean; outdir: string; chunkNames: ChunkNames; bareChunks: boolean }
 ): { files: string[]; entries: Map<string, string>; removed: string[] } {
   const entryFiles = [...entries.values()];
   assertWrittenToOutdir(io, [...entryFiles, ...chunks, ...assets], outdir);
-  // A bundler may emit a chunk for a dynamic import even when told not to split.
-  if (chunks.length > 0) {
+  if (bareChunks && chunks.length > 0) {
     const chunkFiles = new Set(chunks.map(chunk => path.basename(chunk)));
-    for (const entryFile of entryFiles) {
-      rewriteChunkImportsCore(io, entryFile, chunkFiles, chunkNames.importPrefix);
-    }
+    for (const file of [...entryFiles, ...chunks]) bareChunkImportsCore(io, file, chunkFiles);
   }
   const entryStems = new Map(
     hashEntries
@@ -428,7 +427,8 @@ function finalizeBundleOutputs(
     // Only a chunk's rename reaches an entry that keeps its name.
     hashEntries || chunks.length === 0 ? [] : entryFiles.map(entry => path.basename(entry)),
     chunkNames,
-    entryStems
+    entryStems,
+    bareChunks
   );
   return {
     files: [...entryFiles, ...chunks, ...assets].map(file => renamedPath(file, renamed)),

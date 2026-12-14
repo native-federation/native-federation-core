@@ -155,8 +155,8 @@ const config = {
   },
   externals: [],
   platform: 'browser',
-  chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
-  features: { integrityHashes: true, strictImports: true },
+  chunkNames: { filePrefix: 'chunk-' },
+  features: { integrityHashes: true, strictImports: true, chunksInImportMap: false },
 };
 
 let workspaces = 0;

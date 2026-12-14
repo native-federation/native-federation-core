@@ -3,7 +3,7 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { bundleSharedCore, type SharedBundleResult } from './bundle-shared.js';
 import type { SharedBundlePlan } from './shared-bundle-plan.js';
-import { DEFAULT_CHUNK_NAMES, toChunkImport, type ChunkNames } from '../../domain/core/chunk.js';
+import { DEFAULT_CHUNK_NAMES, type ChunkNames } from '../../domain/core/chunk.js';
 import {
   getChecksumCore,
   parseBuilderVersion,
@@ -113,10 +113,11 @@ function makeConfig(): NormalizedFederationConfig {
     sharedMappings: {},
     externals: [],
     platform: 'browser',
-    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
+    chunkNames: { filePrefix: 'chunk-' },
     features: {
       integrityHashes: false,
       strictImports: false,
+      chunksInImportMap: false,
     },
   };
 }
@@ -1010,62 +1011,39 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
   });
 
-  // A cached bundle holds its chunk imports already rewritten under the prefix.
-  describe('chunk import prefix invalidation', () => {
-    const prefixedBuild = async (mem: ReturnType<typeof createMemoryIo>, importPrefix: string) => {
+  // A cached bundle holds its chunk imports as written: relative, or bare under the flag.
+  describe('chunk naming invalidation', () => {
+    const flaggedBuild = async (
+      mem: ReturnType<typeof createMemoryIo>,
+      chunksInImportMap: boolean
+    ) => {
       const adapter = createFakeBuildAdapter({ io: mem });
+      const config = makeConfig();
       await bundleSharedCore(
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         planOf(fooWith()),
-        { ...makeConfig(), chunkNames: { ...DEFAULT_CHUNK_NAMES, importPrefix } },
+        { ...config, features: { ...config.features, chunksInImportMap } },
         makeFedOptions()
       );
       return adapter;
     };
 
-    it('re-uses the cached shared bundle when the prefix is unchanged', async () => {
+    it('re-uses the cached shared bundle when features.chunksInImportMap is unchanged', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      await prefixedBuild(mem, '@acme-chunks');
-      const adapter = await prefixedBuild(mem, '@acme-chunks');
+      await flaggedBuild(mem, true);
+      const adapter = await flaggedBuild(mem, true);
 
       expect(adapter.calls.setup).toHaveLength(0);
     });
 
-    it('rebuilds when the prefix changed under an unchanged config', async () => {
+    it('rebuilds when features.chunksInImportMap changed under an unchanged config', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      await prefixedBuild(mem, '@nf-internal');
-      const adapter = await prefixedBuild(mem, '@acme-chunks');
+      await flaggedBuild(mem, false);
+      const adapter = await flaggedBuild(mem, true);
 
       expect(adapter.calls.setup).toHaveLength(1);
-    });
-
-    // Keyed by name and only when not the default, so default keys stay as they were and a name
-    // added later moves no key that sets only the prefix.
-    it('keys a custom prefix, and the default not at all', () => {
-      const key = (chunkNames: ChunkNames) =>
-        getChecksumCore(
-          createMemoryIo(),
-          '/ws',
-          clustered(fooWith()),
-          chunkNames,
-          '0',
-          '',
-          {},
-          {},
-          {}
-        );
-
-      expect(key({ importPrefix: '@nf-internal', filePrefix: 'chunk-' })).toBe(
-        key(DEFAULT_CHUNK_NAMES)
-      );
-      expect(key({ importPrefix: '@acme-chunks', filePrefix: 'chunk-' })).not.toBe(
-        key(DEFAULT_CHUNK_NAMES)
-      );
-      expect(key({ importPrefix: '@acme-chunks', filePrefix: 'chunk-' })).not.toBe(
-        key({ importPrefix: '@acme', filePrefix: 'chunk-' })
-      );
     });
 
     // A cached bundle holds its chunks under their file names, so a new file prefix must miss.
@@ -1083,13 +1061,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           {}
         );
 
-      const keys = [
-        key({}),
-        key({ filePrefix: 'c.' }),
-        key({ filePrefix: '' }),
-        key({ importPrefix: '@acme-chunks' }),
-        key({ importPrefix: '@acme-chunks', filePrefix: 'c.' }),
-      ];
+      const keys = [key({}), key({ filePrefix: 'c.' }), key({ filePrefix: '' })];
       expect(new Set(keys).size).toBe(keys.length);
       expect(key({ filePrefix: 'chunk-' })).toBe(key({}));
     });
@@ -1318,7 +1290,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         asset?: boolean;
         entryText?: string;
         chunks?: boolean;
-        importPrefix?: string;
+        chunksInImportMap?: boolean;
       } = {}
     ) => {
       const adapter: FakeBuildAdapter = createFakeBuildAdapter({
@@ -1344,10 +1316,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       });
       const config = makeConfig();
       config.features.integrityHashes = !!opts.integrityHashes;
-      config.chunkNames = {
-        ...DEFAULT_CHUNK_NAMES,
-        importPrefix: opts.importPrefix ?? '@nf-internal',
-      };
+      config.features.chunksInImportMap = !!opts.chunksInImportMap;
       const result = await bundleSharedCore(
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         planOf(fooWith(), [], {
@@ -1372,21 +1341,17 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(mem.isFile('/ws/dist/chunk-AAAAAAAA.js')).toBe(false);
 
       const entry = mem.readText(path.join('/ws/dist', files(result)[0]!));
-      expect(entry).toContain(toChunkImport(chunk!, '@nf-internal'));
-      expect(entry).not.toContain('AAAAAAAA');
+      expect(entry).toBe(`export * from './${chunk}';\n`);
     });
 
-    it('rewrites chunk imports under the configured import prefix', async () => {
+    it('imports chunks by bare stem under features.chunksInImportMap', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      const result = await chunkedBuild(mem, 'export const a = 1;\n', {
-        importPrefix: '@acme-chunks',
-      });
+      const result = await chunkedBuild(mem, 'export const a = 1;\n', { chunksInImportMap: true });
 
       const [chunk] = chunksOf(result);
       const entry = mem.readText(path.join('/ws/dist', files(result)[0]!));
-      expect(entry).toContain(toChunkImport(chunk!, '@acme-chunks'));
-      expect(entry).not.toContain('@nf-internal');
+      expect(entry).toBe(`export * from '${chunk!.slice(0, -3)}';\n`);
     });
 
     it('follows a backtick chunk import and leaves a relative CSS import as written', async () => {
@@ -1398,7 +1363,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       const [chunk] = chunksOf(result);
       const entry = mem.readText(path.join('/ws/dist', files(result)[0]!));
-      expect(entry).toContain(`import(\`${toChunkImport(chunk!, '@nf-internal')}\`)`);
+      expect(entry).toContain(`import(\`./${chunk}\`)`);
       expect(entry).toContain("import'./foo.css'");
       expect(entry).not.toContain('AAAAAAAA');
     });
@@ -1451,20 +1416,23 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(entry).toContain("new URL('./chunk-WORKER01.js'");
     });
 
-    // The entry's import is rewritten to `@nf-internal/*` whatever `chunks` says; the owner map of
-    // the record lists it once remoteEntry.json is assembled.
-    it('rewrites the import of a chunk a bundle told not to split emits', async () => {
+    // The entry's import follows the rename whatever `chunks` says; the owner map of the record
+    // lists it once remoteEntry.json is assembled.
+    it('renames the import of a chunk a bundle told not to split emits', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      const result = await chunkedBuild(mem, 'export const a = 1;\n', { chunks: false });
+      const result = await chunkedBuild(mem, 'export const a = 1;\n', {
+        chunks: false,
+        chunksInImportMap: true,
+      });
 
       const [chunk] = chunksOf(result);
       const entry = mem.readText(path.join('/ws/dist', files(result)[0]!));
-      expect(entry).toContain(toChunkImport(chunk!, '@nf-internal'));
+      expect(entry).toBe(`export * from '${chunk!.slice(0, -3)}';\n`);
     });
 
-    // A bundler may import one entry from another. Only reported chunks become @nf-internal/*: an
-    // entry is published under its own name, so it is never a chunk.
+    // A bundler may import one entry from another. Only reported chunks are renamed or made bare:
+    // an entry is published under its own name, so it is never a chunk.
     it('leaves an import of another entry relative and unlisted', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
       const adapter: FakeBuildAdapter = createFakeBuildAdapter({
@@ -1481,6 +1449,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         },
       });
       const config = makeConfig();
+      config.features.chunksInImportMap = true;
 
       const result = await bundleSharedCore(
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },

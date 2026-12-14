@@ -23,18 +23,22 @@ describe('writeImportMapCore', () => {
     expect(readMap(io).imports).toEqual({ react: './react.js' });
   });
 
-  it('includes integrity only for referenced urls', () => {
+  // A relative chunk import has no row, but the browser checks it against the integrity map too.
+  it('includes integrity for every script, mapped or not', () => {
     const io = createMemoryIo();
     writeImportMapCore(io, { react: 'react.js' }, opts(), {
       'react.js': 'sha384-abc',
-      'unused.js': 'sha384-xyz',
+      'chunk-A.js': 'sha384-xyz',
     });
-    expect(readMap(io).integrity).toEqual({ './react.js': 'sha384-abc' });
+    expect(readMap(io).integrity).toEqual({
+      './react.js': 'sha384-abc',
+      './chunk-A.js': 'sha384-xyz',
+    });
   });
 
-  it('omits the integrity field when nothing matches', () => {
+  it('omits the integrity field when the integrity map is empty', () => {
     const io = createMemoryIo();
-    writeImportMapCore(io, { react: 'react.js' }, opts(), { 'other.js': 'sha384-abc' });
+    writeImportMapCore(io, { react: 'react.js' }, opts(), {});
     expect(readMap(io)).not.toHaveProperty('integrity');
   });
 

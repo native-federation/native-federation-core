@@ -20,11 +20,9 @@ export function writeImportMapCore(
   };
 
   if (fileIntegrity) {
+    // Every script, not only the mapped ones: a relative chunk import is checked by URL too.
     const integrity: IntegrityMap = {};
-    for (const url of Object.values(relative)) {
-      const sri = fileIntegrity[url.slice(2)];
-      if (sri) integrity[url] = sri;
-    }
+    for (const [file, sri] of Object.entries(fileIntegrity)) integrity[`./${file}`] = sri;
     if (Object.keys(integrity).length > 0) {
       importMap.integrity = integrity;
     }

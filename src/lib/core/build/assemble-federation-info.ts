@@ -46,7 +46,6 @@ export function assembleFederationInfo(
 
   const federationInfo: DenseFederationInfo = {
     name: config.name,
-    chunkImportPrefix: config.chunkNames.importPrefix,
     shared: [
       ...records(config.shared, federationCache.sharedEntryFiles),
       ...records(config.sharedMappings, federationCache.mappingEntryFiles, devOf),

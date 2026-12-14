@@ -1,10 +1,11 @@
 import * as path from 'path';
 import type { ImportSpecifier } from 'es-module-lexer/minimal';
-import type { ChunkFiles, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type { ChunkImport, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { DenseFederationInfo } from './write-federation-info.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import { isChunkImport, toChunkImport } from '../../domain/core/chunk.js';
+import { chunkSpecifier } from '../../domain/core/chunk.js';
 import { isScript } from '../../utils/script-file.js';
 import { lexImports } from '../../utils/lex-imports.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
@@ -34,53 +35,65 @@ function closure(roots: readonly string[], next: (fileName: string) => readonly 
   return reached;
 }
 
-export function ownerChunks(roots: readonly string[], graph: ImportGraph): ChunkFiles | undefined {
-  const staticClosure = closure(roots, f => graph(f).static);
+export function ownerChunks(
+  roots: readonly string[],
+  graph: ImportGraph,
+  bare: boolean
+): ChunkImport[] | undefined {
+  const eager = closure(roots, f => graph(f).static);
   const all = closure(roots, f => {
     const g = graph(f);
     return [...g.static, ...g.dynamic];
   });
+  if (all.size === 0) return undefined;
 
-  const initial = [...staticClosure].sort();
-  const lazy = [...all].filter(file => !staticClosure.has(file)).sort();
-  if (initial.length === 0 && lazy.length === 0) return undefined;
-  return {
-    ...(initial.length > 0 && { initial }),
-    ...(lazy.length > 0 && { lazy }),
-  };
+  return [...all]
+    .map((file): ChunkImport => [
+      chunkSpecifier(file, bare),
+      file,
+      eager.has(file) ? 'eager' : 'lazy',
+    ])
+    .sort(([a], [b]) => (a < b ? -1 : 1));
 }
 
-// Import name -> file. Each owner's files in one sorted run keep the import map's row order.
-export function chunkImportsOf(info: DenseFederationInfo): Map<string, string> {
-  const imports = new Map<string, string>();
-  for (const { chunks } of [...info.exposes, ...info.shared]) {
-    for (const file of [...(chunks?.initial ?? []), ...(chunks?.lazy ?? [])].sort()) {
-      imports.set(toChunkImport(file, info.chunkImportPrefix), file);
-    }
+export function allChunkImports(info: DenseFederationInfo): ChunkImport[] {
+  return [...info.exposes, ...info.shared].flatMap(owner => owner.chunks ?? []);
+}
+
+// Under features.chunksInImportMap a chunk's stem is a key in the owner's import map scope.
+export function assertNoChunkNameCollision(
+  config: NormalizedFederationConfig,
+  info: DenseFederationInfo
+): void {
+  if (!config.features.chunksInImportMap) return;
+  const taken = new Set([...info.shared.flatMap(s => Object.keys(s.entries)), ...config.externals]);
+  const clash = allChunkImports(info).find(([specifier]) => taken.has(specifier));
+  if (clash) {
+    throw new Error(
+      `The chunk '${clash[1]}' is imported as '${clash[0]}', which is also a shared, mapped or ` +
+        'external name (features.chunksInImportMap). Set chunkNames.filePrefix so chunk names ' +
+        'cannot match it.'
+    );
   }
-  return imports;
 }
 
-// Edges are imports between this build's own scripts: relative ones and its chunks under the
-// import prefix. Any other bare specifier is resolved by the import map, possibly to another
-// build's file, so the walk stops there. A non-literal `import(x)` is no edge: bundlers split
-// only on literal ones.
+// Edges are imports between this build's own scripts: relative ones and the bare stems of
+// `bareFiles`, its chunks under features.chunksInImportMap. Any other bare specifier is resolved
+// by the import map, possibly to another build's file, so the walk stops there. A non-literal
+// `import(x)` is no edge: bundlers split only on literal ones.
 export function readImportGraph(
   io: FileReaderPort,
   outputDir: string,
   files: readonly OutputFile[],
-  importPrefix: string
+  bareFiles: readonly string[] = []
 ): ImportGraph {
   const scripts = new Set(files.map(f => f.fileName).filter(isScript));
-  const byChunkImport = new Map(
-    [...scripts].map(fileName => [toChunkImport(fileName, importPrefix), fileName])
-  );
+  const byBareName = new Map(bareFiles.map(fileName => [chunkSpecifier(fileName, true), fileName]));
   const memo = new Map<string, FileImports>();
   const none: FileImports = { static: [], dynamic: [] };
 
   const resolve = (specifier: string): string | undefined => {
-    if (isChunkImport(specifier, importPrefix)) return byChunkImport.get(specifier);
-    if (!specifier.startsWith('./')) return undefined;
+    if (!specifier.startsWith('./')) return byBareName.get(specifier);
     const fileName = path.posix.normalize(specifier);
     return scripts.has(fileName) ? fileName : undefined;
   };
@@ -120,11 +133,20 @@ export function withChunkMapsCore(
   io: FileReaderPort,
   outputDir: string,
   files: readonly OutputFile[],
-  federationInfo: DenseFederationInfo
+  federationInfo: DenseFederationInfo,
+  bare: boolean
 ): DenseFederationInfo {
-  const graph = readImportGraph(io, outputDir, files, federationInfo.chunkImportPrefix);
+  // An entry is no chunk: a dev entry named `foo.js` must not take the import of package `foo`.
+  const roots = new Set([
+    ...federationInfo.exposes.map(e => e.outFileName),
+    ...federationInfo.shared.flatMap(s => Object.values(s.entries)),
+  ]);
+  const bareFiles = bare
+    ? files.map(f => f.fileName).filter(file => isScript(file) && !roots.has(file))
+    : [];
+  const graph = readImportGraph(io, outputDir, files, bareFiles);
   const withChunks = <T extends object>(owner: T, roots: readonly string[]): T => {
-    const chunks = ownerChunks(roots, graph);
+    const chunks = ownerChunks(roots, graph, bare);
     return chunks ? { ...owner, chunks } : owner;
   };
 
@@ -136,9 +158,16 @@ export function withChunkMapsCore(
 }
 
 export function withChunkMaps(
+  config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
   files: readonly OutputFile[],
   federationInfo: DenseFederationInfo
 ): DenseFederationInfo {
-  return withChunkMapsCore(nodeIo, resolveOutputPath(fedOptions), files, federationInfo);
+  return withChunkMapsCore(
+    nodeIo,
+    resolveOutputPath(fedOptions),
+    files,
+    federationInfo,
+    config.features.chunksInImportMap
+  );
 }

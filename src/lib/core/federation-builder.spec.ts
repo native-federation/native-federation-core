@@ -204,8 +204,7 @@ describe('federationBuilder after a second init', () => {
     vi.mocked(buildForFederation).mockImplementationOnce(
       () =>
         new Promise(resolve => {
-          finishFirstBuild = () =>
-            resolve({ name: 'mfe1', chunkImportPrefix: '@nf-internal', exposes: [], shared: [] });
+          finishFirstBuild = () => resolve({ name: 'mfe1', exposes: [], shared: [] });
         })
     );
 

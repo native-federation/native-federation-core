@@ -1,7 +1,7 @@
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { type DenseFederationInfo, writeFederationInfo } from './write-federation-info.js';
 import { writeImportMapCore } from './write-import-map.js';
-import { chunkImportsOf } from './chunk-maps.js';
+import { allChunkImports } from './chunk-maps.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 
 export function writeFederationOutputs(
@@ -15,6 +15,9 @@ export function writeFederationOutputs(
 function importsOf(info: DenseFederationInfo): Record<string, string> {
   const imports: Record<string, string> = {};
   for (const record of info.shared) Object.assign(imports, record.entries);
-  for (const [name, file] of chunkImportsOf(info)) imports[name] = file;
+  // A relative chunk import resolves without the import map.
+  for (const [specifier, file] of allChunkImports(info)) {
+    if (!specifier.startsWith('./')) imports[specifier] = file;
+  }
   return imports;
 }

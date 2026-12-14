@@ -520,10 +520,11 @@ describe('getChecksumCore parity with bundleShared', () => {
       sharedMappings: {},
       externals: ['host-sdk'],
       platform: 'browser',
-      chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
+      chunkNames: { filePrefix: 'chunk-' },
       features: {
         integrityHashes: false,
         strictImports: false,
+        chunksInImportMap: false,
       },
     };
     const bareImports = ['foo', 'rxjs', 'host-sdk'];
@@ -638,6 +639,7 @@ describe('a workspace at two roots', () => {
       features: {
         integrityHashes: false,
         strictImports: false,
+        chunksInImportMap: false,
       },
     };
     const cachePath = path.join(root, 'cache');
@@ -802,7 +804,7 @@ describe('prepareCacheCore', () => {
     expect(files.sort()).toEqual(
       ['/cache/.nf-cache.json', '/cache/foo.ABC.js'].map(f => path.resolve(f).replace(/\\/g, '/'))
     );
-    expect(stamp(io)).toEqual({ layout: 6, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 7, version: '4.8.0' });
   });
 
   // A misdirected cachePath ('.' with project 'src') must not delete the folder it lands on.
@@ -813,7 +815,7 @@ describe('prepareCacheCore', () => {
 
     expect(io.isFile('/cache/main.ts')).toBe(true);
     expect(io.isFile('/cache/app/app.ts')).toBe(true);
-    expect(stamp(io)).toEqual({ layout: 6, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 7, version: '4.8.0' });
   });
 
   it('keeps the cache when only the patch version changed', () => {
@@ -839,16 +841,20 @@ describe('prepareCacheCore', () => {
   });
 
   // Layout 2 metadata carries per-bundle chunk lists and record bundle names, which no build reads;
-  // layout 4 metadata holds shared records instead of entry files.
-  it.each([2, 4])('purges the cache when the layout changed under the same minor (%s)', layout => {
-    const io = createMemoryIo()
-      .setFile('/cache/.nf-cache.json', JSON.stringify({ layout, version: '4.8.0' }))
-      .setFile('/cache/x/a.js', 'A');
+  // layout 4 metadata holds shared records instead of entry files; layout 6 bundles import their
+  // chunks as `@nf-internal/<stem>`, which no import map maps any more.
+  it.each([2, 4, 6])(
+    'purges the cache when the layout changed under the same minor (%s)',
+    layout => {
+      const io = createMemoryIo()
+        .setFile('/cache/.nf-cache.json', JSON.stringify({ layout, version: '4.8.0' }))
+        .setFile('/cache/x/a.js', 'A');
 
-    prepareCacheCore(io, '/cache', '4.8.0');
+      prepareCacheCore(io, '/cache', '4.8.0');
 
-    expect(io.isFile('/cache/x/a.js')).toBe(false);
-  });
+      expect(io.isFile('/cache/x/a.js')).toBe(false);
+    }
+  );
 
   it('purges the cache when the stamp cannot be parsed', () => {
     const io = createMemoryIo()
