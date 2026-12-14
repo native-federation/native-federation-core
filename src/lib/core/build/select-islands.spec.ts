@@ -6,7 +6,13 @@ import type {
   ResettableMappingResolver,
 } from '../../domain/core/federation-cache.contract.js';
 import { toPosix } from '../../utils/path-patterns.js';
-import { reaskDecisions, selectIslands, type SelectionPaths } from './select-islands.js';
+import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
+import {
+  reaskDecisions,
+  selectIslands,
+  selectionPaths,
+  type SelectionPaths,
+} from './select-islands.js';
 
 // The pure rules, over a made-up disk: a lowercased posix path stands in for the real, case-folded
 // one. bundle-selection.spec.ts runs the same rules through a real build against a full build.
@@ -217,6 +223,43 @@ describe('selectIslands', () => {
         paths()
       ).selection
     ).toBe('all');
+  });
+});
+
+// The real spelling over a disk that ignores case, as macOS and Windows do.
+describe('selectionPaths', () => {
+  const io = createMemoryIo({ caseInsensitive: true })
+    .setFile('/ws/libs/a/index.ts', '')
+    .setFile('/ws/libs/a.ts', '');
+  const real = selectionPaths(io, [
+    { bundleName: 'a', entryPoints: [{ fileName: '/ws/libs/a/index.ts' }] },
+  ]);
+  const cache = (): FederationCache => ({
+    cachePath: '/cache',
+    mappingTableKey: '',
+    builtBundles: {
+      a: {
+        inputs: [],
+        canonicalInputs: [real.canonicalFile('/ws/libs/a.ts')],
+        files: [],
+        decisions: {},
+      },
+    },
+    pendingFiles: { a: ['/WS/Libs/A.ts'] },
+  });
+
+  it('spells a file the same in any case', () => {
+    expect(real.canonicalFile('/WS/Libs/A.ts')).toBe(real.canonicalFile('/ws/libs/a.ts'));
+    expect([...real.islandsContaining('/WS/LIBS/A/new.ts')]).toEqual(['a']);
+  });
+
+  it('selects the island that read a file reported in another case', () => {
+    const { selection } = selectIslands(cache(), undefined, ['a'], ['/WS/Libs/A.ts'], {
+      ...real,
+      isNew: () => false,
+    });
+
+    expect(selection).toEqual(new Set(['a']));
   });
 });
 
