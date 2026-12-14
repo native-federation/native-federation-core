@@ -319,7 +319,7 @@ or the dirty set grows for the process lifetime.
 
 - `src/lib/domain/core/build-notification-options.contract.ts` - Contract for notifications
 - `src/lib/core/build/rebuild-for-federation.ts` - Incremental rebuild logic
-- `src/lib/core/build/select-bundles.ts` - Which mapping and exposed bundles a rebuild builds
+- `src/lib/core/build/select-islands.ts` - Which mapping and exposed bundles a rebuild builds
 - `src/lib/utils/file-watcher.ts` - `createNfWatcher` / `syncNfFileWatcher`
 
 ## Testing
