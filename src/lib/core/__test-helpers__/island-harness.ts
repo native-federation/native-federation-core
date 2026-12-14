@@ -44,7 +44,7 @@ export const FIXTURE: Record<string, string> = {
   // bar.ts shadows bar/index.ts until it is deleted (row 13).
   'libs/a/bar.ts': `export const bar = 'bar';\n`,
   'libs/a/bar/index.ts': `export const bar = 'bar/index';\n`,
-  'libs/a/template.html': `<p>a</p>\n`,
+  'libs/a/templates/card.html': `<p>a</p>\n`,
   'libs/a/x.spec.ts': `import { x } from './x';\n`,
   'libs/a/widgets/w1.ts': `export const w1 = 'w1';\n`,
   'libs/a/sub/index.ts': `export const st = 'st';\n`,
@@ -60,7 +60,7 @@ export const FIXTURE: Record<string, string> = {
     `export const b = [x, z, foo, bar, s, u, w];`,
     `export const lazy = () => import('@org/a');`,
     // A compile-time read of A's file, outside B's inputs (row 35).
-    `// embed: ../a/template.html`,
+    `// embed: ../a/templates/card.html`,
     '',
   ].join('\n'),
   'libs/b/models.ts': `export interface Model { id: string }\n`,
@@ -107,7 +107,7 @@ export const FIXTURE: Record<string, string> = {
     '',
   ].join('\n'),
   'tsconfig.base.json': `{ "compilerOptions": { "strict": true } }\n`,
-  'tsconfig.app.json': `{ "extends": "./tsconfig.base.json" }\n`,
+  'config/tsconfig.app.json': `{ "extends": "../tsconfig.base.json" }\n`,
   'README.md': '# ws\n',
   'docs/guide.md': '# guide\n',
   'docs/old.md': '# old\n',
@@ -180,7 +180,7 @@ export interface Island {
   // The selective build's output equals a fresh init and full build of the same disk.
   expectMatchesFullBuild(opts?: { stale?: boolean }): Promise<void>;
   // For a save that changes what init read: equals a rebuild of every bundle on the same cache.
-  expectMatchesRebuildAll(): Promise<void>;
+  expectMatchesRebuildAll(opts?: { stale?: boolean }): Promise<void>;
   // The next build of that bundle throws.
   failNext(label: string): void;
 }
@@ -286,10 +286,11 @@ export async function createIsland(
       if (stale) expect(actual).not.toEqual(expected);
       else expect(actual).toEqual(expected);
     },
-    async expectMatchesRebuildAll() {
+    async expectMatchesRebuildAll({ stale = false } = {}) {
       const before = published(fb, 'dist');
       await fb.build({ modifiedFiles: [] });
-      expect(before).toEqual(published(fb, 'dist'));
+      if (stale) expect(before).not.toEqual(published(fb, 'dist'));
+      else expect(before).toEqual(published(fb, 'dist'));
     },
   };
 }

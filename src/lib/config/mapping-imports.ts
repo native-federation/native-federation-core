@@ -8,6 +8,7 @@ import type {
 } from '../domain/core/federation-cache.contract.js';
 import { isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
+import { realDirCore } from '../utils/real-dir.js';
 import { logger } from '../utils/logger.js';
 import type {
   AliasMap,
@@ -136,7 +137,7 @@ export function createMappingImportResolverCore(
   const realDir = (file: string): string => {
     const dir = path.dirname(file);
     let real = realDirs.get(dir);
-    if (real === undefined) realDirs.set(dir, (real = io.realpath(dir)));
+    if (real === undefined) realDirs.set(dir, (real = path.dirname(realDirCore(io, file))));
     return path.join(real, path.basename(file));
   };
 
@@ -178,23 +179,24 @@ export function createMappingImportResolverCore(
     );
   };
 
-  const resolveImport = (importedFile: string, importerFile: string): string | null => {
+  // Undefined when the import crosses into no other mapping: only those answers couple two bundles.
+  const decide = (importedFile: string, importerFile: string): string | null | undefined => {
     const { root, mappings, session, resolve } = (resolved ??= resolveMappings());
 
     // Both checks below are prefix tests, which an unnormalized `..` into a mapped lib slips past.
     const imported = realDir(path.resolve(importedFile));
 
     const importedPosix = toPosix(imported);
-    if (!importedPosix.startsWith(root)) return null;
+    if (!importedPosix.startsWith(root)) return undefined;
     const tail = importedPosix.slice(root.length);
     const containing = mappings.filter(m => tail === m.tail || tail.startsWith(m.tailPrefix));
-    if (containing.length === 0) return null;
+    if (containing.length === 0) return undefined;
 
     // Excluded, or the mapped lib's own bundle would import itself.
     const importer = realDir(path.resolve(importerFile));
     const reachableFrom = containing.filter(m => !isUnderDir(importer, m.dir));
     // Nothing below can rewrite or warn when empty, and the two calls it skips build the program.
-    if (reachableFrom.length === 0) return null;
+    if (reachableFrom.length === 0) return undefined;
 
     const target = resolvePath(resolve, imported);
     if (!target) return null;
@@ -233,5 +235,13 @@ export function createMappingImportResolverCore(
     realDirs.clear();
   };
 
-  return Object.assign(resolveImport, { reset });
+  const resolveImport = (importedFile: string, importerFile: string): string | null =>
+    decide(importedFile, importerFile) ?? null;
+
+  const tableKey = (): string => {
+    const { mappings } = (resolved ??= resolveMappings());
+    return JSON.stringify(mappings.map(m => [m.importName, m.entryPoint]));
+  };
+
+  return Object.assign(resolveImport, { reset, decide, tableKey });
 }

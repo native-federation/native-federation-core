@@ -12,17 +12,19 @@ import type { GraphAdapterOptions } from './__test-helpers__/graph-build-adapter
 
 // Which mapping and exposed bundles a watch rebuild builds, against what a fresh full build of the
 // same disk writes. Row ids follow the table in the contract/06 plan (§5.1); rows the graph adapter
-// models the same way share one case, named after both ids. Every save still rebuilds every
-// bundle: each row expects 'all' until selection lands.
+// models the same way share one case, named after both ids. No watcher is passed, so every file no
+// bundle read counts as created and selects its neighbourhood.
 //
 // The oracle: after each save, the parsed remoteEntry.json and the bytes of every listed file equal
 // a fresh init and full build into another outdir and cache. Rows marked † change what init read,
 // so they compare against a rebuild of every bundle on the same cache instead.
 
 interface Step extends Save {
-  rebuilt: 'all';
-  // 'stale': the output differs from a full build, a Limit the row names.
-  oracle?: 'full' | 'rebuildAll' | 'stale';
+  rebuilt: 'all' | readonly string[];
+  // Compare against a rebuild of every bundle instead of a fresh full build (the † rows).
+  oracle?: 'rebuildAll';
+  // The output differs from the oracle's: a Limit the row names.
+  stale?: boolean;
 }
 
 interface Row {
@@ -34,48 +36,60 @@ interface Row {
 }
 
 const barrel = FIXTURE['libs/a/index.ts']!;
-const all = (files: Save['files'], extra: Partial<Step> = {}): Step => ({
+const step = (rebuilt: Step['rebuilt'], files: Save['files'], extra: Partial<Step> = {}): Step => ({
   files,
-  rebuilt: 'all',
+  rebuilt,
   ...extra,
 });
+// Every bundle with an input or a decision target under libs/a: what a file created there selects.
+const NEAR_A = ['A', 'sub', 'B', 'C', 'E'];
 
 const ROWS: Row[] = [
   {
     id: '1, 10',
     change: "edit A's internal file, API unchanged; B imports @org/a lazily",
-    steps: [all({ 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` })],
+    steps: [step(['A'], { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` })],
   },
   {
     id: '2, 12',
     change: "A's barrel drops the x B rewrote, and w.ts (inlined by B and C) deep-imports",
-    steps: [all({ 'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, '') })],
+    steps: [
+      step(['A', 'B', 'C'], {
+        'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, ''),
+      }),
+    ],
   },
   {
     id: '3',
     change: "A's barrel adds the y C inlined",
-    steps: [all({ 'libs/a/index.ts': `${barrel}export { y } from './y';\n` })],
+    steps: [step(['A', 'C'], { 'libs/a/index.ts': `${barrel}export { y } from './y';\n` })],
   },
   {
     id: '4',
     change: "export type -> a value export in A's barrel",
-    steps: [all({ 'libs/a/index.ts': barrel.replace('export type { tv }', 'export { tv }') })],
+    steps: [
+      step(['A', 'C'], {
+        'libs/a/index.ts': barrel.replace('export type { tv }', 'export { tv }'),
+      }),
+    ],
   },
   {
     id: '5',
     change: 'N adds an s that clashes with star.ts under export *',
-    steps: [all({ 'libs/n/index.ts': `export const n = 'n';\nexport const s = 'ns';\n` })],
+    steps: [
+      step(['N', 'B'], { 'libs/n/index.ts': `export const n = 'n';\nexport const s = 'ns';\n` }),
+    ],
   },
   {
     id: '6',
     change: 't.ts, a re-export B deep-imports, gets its own z',
-    steps: [all({ 'libs/a/t.ts': `export const z = 'own';\n` })],
+    steps: [step(NEAR_A, { 'libs/a/t.ts': `export const z = 'own';\n` })],
   },
   {
     id: '7',
     change: 'an unrelated other.ts pulls a new re.ts into the program',
     steps: [
-      all({
+      step(NEAR_A, {
         'libs/a/re.ts': `export const re = 're';\n`,
         'libs/a/other.ts': `import './re';\nexport const other = 'other';\n`,
       }),
@@ -84,126 +98,142 @@ const ROWS: Row[] = [
   {
     id: '8',
     change: 'edit the y C inlined',
-    steps: [all({ 'libs/a/y.ts': `export const y = 'y, edited';\n` })],
+    steps: [step(['C'], { 'libs/a/y.ts': `export const y = 'y, edited';\n` })],
   },
   {
     id: '9',
     change: 'edit u.ts, inlined by B and C',
-    steps: [all({ 'shared/u.ts': `export const u = 'u, edited';\n` })],
+    steps: [step(['B', 'C'], { 'shared/u.ts': `export const u = 'u, edited';\n` })],
   },
   {
     id: '11',
     change: "nested: sub's barrel adds the t A's x inlined",
-    steps: [all({ 'libs/a/sub/index.ts': `export const st = 'st';\nexport { t } from './t';\n` })],
+    steps: [
+      step(['sub', 'A'], {
+        'libs/a/sub/index.ts': `export const st = 'st';\nexport { t } from './t';\n`,
+      }),
+    ],
   },
   {
     id: '13',
     change: "delete bar.ts, B's rewrite target, so bar/index.ts takes its place",
-    steps: [all({ 'libs/a/bar.ts': null })],
+    steps: [step(['A', 'B'], { 'libs/a/bar.ts': null })],
   },
   {
+    // Normalize resolved the folder key to src/index.ts, so the table keeps it until a new init.
     id: '15 †',
     change: 'create libs/f/src.ts beside the folder key libs/f/src',
-    steps: [all({ 'libs/f/src.ts': `export const f = 'file';\n` }, { oracle: 'rebuildAll' })],
+    steps: [
+      step(['F'], { 'libs/f/src.ts': `export const f = 'file';\n` }, { oracle: 'rebuildAll' }),
+    ],
   },
   {
     id: '16',
     change: 'create foo.ts beside the foo/index.ts B rewrote onto',
-    steps: [all({ 'libs/a/foo.ts': `export const foo = 'shadow';\n` })],
+    steps: [step(NEAR_A, { 'libs/a/foo.ts': `export const foo = 'shadow';\n` })],
   },
   {
     id: '17',
     change: 'create q.ts shadowing the q/index.ts A and C read',
-    steps: [all({ 'shared/q.ts': `export const q = 'shadow';\n` })],
+    steps: [step(['A', 'B', 'C'], { 'shared/q.ts': `export const q = 'shadow';\n` })],
   },
   {
     id: '18',
     change: 'create legacy.ts beside the legacy.js C read',
-    steps: [all({ 'libs/c/legacy.ts': `export const legacy = 'ts';\n` })],
+    steps: [step(['C'], { 'libs/c/legacy.ts': `export const legacy = 'ts';\n` })],
   },
   {
     id: '18, two levels up',
     change: 'create shared/deep/v.ts shadowing the v/index.ts C read',
-    steps: [all({ 'shared/deep/v.ts': `export const v = 'shadow';\n` })],
+    steps: [step(['C'], { 'shared/deep/v.ts': `export const v = 'shadow';\n` })],
   },
   {
     id: '19',
     change: "the first file in A's empty glob folder",
-    steps: [all({ 'libs/a/pages/one.ts': `export const one = 1;\n` })],
+    steps: [step(['A'], { 'libs/a/pages/one.ts': `export const one = 1;\n` })],
   },
   {
     id: '19, new subfolder',
     change: "a glob match in a new subfolder of A's",
-    steps: [all({ 'libs/a/parts/p1/index.ts': `export const p1 = 1;\n` })],
+    steps: [step(['A'], { 'libs/a/parts/p1/index.ts': `export const p1 = 1;\n` })],
   },
   {
     id: '20, edit',
     change: 'edit the root README.md',
-    steps: [all({ 'README.md': '# ws, edited\n' })],
+    steps: [step('all', { 'README.md': '# ws, edited\n' })],
   },
   {
     id: '20, create',
     change: 'create a root NOTES.md',
-    steps: [all({ 'NOTES.md': '# notes\n' })],
+    steps: [step('all', { 'NOTES.md': '# notes\n' })],
   },
   {
     id: '21, doc',
     change: 'edit a doc, then create one',
-    steps: [all({ 'docs/guide.md': '# guide, edited\n' }), all({ 'docs/new.md': '# new\n' })],
+    steps: [
+      step([], { 'docs/guide.md': '# guide, edited\n' }),
+      step([], { 'docs/new.md': '# new\n' }),
+    ],
   },
   {
     id: "21, another app's file",
     change: "edit another app's file, then create one",
     steps: [
-      all({ 'apps/other/main.ts': `export const other = 2;\n` }),
-      all({ 'apps/other/new.ts': `export const fresh = 1;\n` }),
+      step([], { 'apps/other/main.ts': `export const other = 2;\n` }),
+      step([], { 'apps/other/new.ts': `export const fresh = 1;\n` }),
     ],
   },
   {
     id: '21, spec',
     change: "edit a spec beside A's file, then create one",
     steps: [
-      all({ 'libs/a/x.spec.ts': `import { x } from './x';\nx;\n` }),
-      all({ 'libs/a/y.spec.ts': `import { y } from './y';\n` }),
+      step(NEAR_A, { 'libs/a/x.spec.ts': `import { x } from './x';\nx;\n` }),
+      step(NEAR_A, { 'libs/a/y.spec.ts': `import { y } from './y';\n` }),
     ],
   },
   {
     id: '22, unread file',
     change: 'delete an unread file',
-    steps: [all({ 'docs/old.md': null })],
+    steps: [step([], { 'docs/old.md': null })],
   },
   {
     id: '22, folder',
     change: "delete a folder holding A's inputs, as one event",
-    steps: [all({ 'libs/a/widgets': null })],
+    steps: [step(['A'], { 'libs/a/widgets': null })],
   },
   {
     id: '23',
     change: "edit the exposed app's own file",
-    steps: [all({ 'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const more = 1;\n` })],
+    steps: [
+      step(['E'], { 'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const more = 1;\n` }),
+    ],
   },
   {
     id: '24',
     change: 'edit a library only',
-    steps: [all({ 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` })],
+    steps: [
+      step(['D'], { 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` }),
+    ],
   },
   {
     id: '25 †',
     change: 'edit tsconfig.base.json, listed in inputs',
     adapter: { readsConfig: { file: 'tsconfig.base.json', listed: true } },
-    steps: [all({ 'tsconfig.base.json': '{}\n' }, { oracle: 'rebuildAll' })],
+    steps: [step('all', { 'tsconfig.base.json': '{}\n' }, { oracle: 'rebuildAll' })],
   },
   {
     id: '26 †',
     change: 'edit a tsconfig the adapter does not list',
-    adapter: { readsConfig: { file: 'tsconfig.app.json', listed: false } },
-    steps: [all({ 'tsconfig.app.json': '{}\n' }, { oracle: 'rebuildAll' })],
+    adapter: { readsConfig: { file: 'config/tsconfig.app.json', listed: false } },
+    steps: [
+      step([], { 'config/tsconfig.app.json': '{}\n' }, { oracle: 'rebuildAll', stale: true }),
+    ],
   },
   {
     id: '27',
     change: "edit the imports of libs/util's package.json",
     steps: [
-      all({
+      step(['util'], {
         'libs/util/package.json': JSON.stringify({
           name: '@org/util',
           version: '1.0.0',
@@ -215,14 +245,15 @@ const ROWS: Row[] = [
   {
     id: '31',
     change: 'an empty modifiedFiles',
-    steps: [all({})],
+    steps: [step('all', {})],
   },
   {
     id: '32, symlink',
     change: "edit B's file, reported through a symlinked folder",
     prepare: root => fs.symlinkSync(path.join(root, 'libs/b'), path.join(root, 'linked-b'), 'dir'),
     steps: [
-      all(
+      step(
+        ['B'],
         { 'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = 1;\n` },
         { modified: ['linked-b/index.ts'] }
       ),
@@ -232,37 +263,41 @@ const ROWS: Row[] = [
     id: '33',
     change: "B adds a deep import of A's inner, then A's barrel drops it",
     steps: [
-      all({
+      step(['B'], {
         'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}import { inner } from '../a/internal';\nexport const bi = inner;\n`,
       }),
-      all({ 'libs/a/index.ts': barrel.replace(`export { inner } from './internal';\n`, '') }),
+      step(['A', 'B', 'E'], {
+        'libs/a/index.ts': barrel.replace(`export { inner } from './internal';\n`, ''),
+      }),
     ],
   },
   {
-    // A bundler that caches resolutions keeps B's old rewrite of x: B's file is not in its
-    // modifiedFiles, and nothing puts it there until a flip does.
+    // A bundler that caches resolutions would keep B's old rewrite of x, but the flip puts B's
+    // importers in its modifiedFiles.
     id: '34',
     change: "a bundler that caches resolutions; A's barrel drops x",
     adapter: { cachesResolutions: true },
     steps: [
-      all(
-        { 'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, '') },
-        { oracle: 'stale' }
-      ),
+      step(['A', 'B', 'C'], {
+        'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, ''),
+      }),
     ],
   },
   {
-    // A const enum B reads from A at compile time is the same case to the graph adapter.
+    // Author coupling: B stays stale until it is saved. A const enum B reads from A at compile
+    // time is the same case to the graph adapter.
     id: '35, 36',
     change: "edit A's template, which B embeds at compile time",
-    steps: [all({ 'libs/a/template.html': '<p>a, edited</p>\n' })],
+    steps: [step(['A'], { 'libs/a/templates/card.html': '<p>a, edited</p>\n' }, { stale: true })],
   },
   {
     id: '37',
     change: "a save that reads nothing, then A's barrel drops x",
     steps: [
-      all({ 'README.md': '# ws, edited\n' }),
-      all({ 'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, '') }),
+      step([], { 'docs/guide.md': '# guide, edited\n' }),
+      step(['A', 'B', 'C'], {
+        'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, ''),
+      }),
     ],
   },
 ];
@@ -276,8 +311,8 @@ describe('bundle selection: rows against a full build', () => {
 
     for (const step of row.steps) {
       const { rebuilt } = await island.save(step);
-      expect(rebuilt.sort()).toEqual(ALL);
-      await expectOracle(island, step.oracle);
+      expect([...rebuilt].sort()).toEqual(step.rebuilt === 'all' ? ALL : [...step.rebuilt].sort());
+      await expectOracle(island, step);
     }
   });
 
@@ -288,7 +323,9 @@ describe('bundle selection: rows against a full build', () => {
 describe('bundle selection: what each bundle is told changed', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("14: deleting A's barrel fails the run, restoring it rebuilds all", async () => {
+  // The deletion changes the mapping table, so the run builds all and fails at A. Its restore
+  // gives the table back: A rebuilds directly, and the bundles that run left unfinished with it.
+  it("14: deleting A's barrel fails the run, restoring it rebuilds what it left", async () => {
     const island = await createIsland();
 
     await expect(island.save({ files: { 'libs/a/index.ts': null } })).rejects.toThrow(
@@ -296,11 +333,11 @@ describe('bundle selection: what each bundle is told changed', () => {
     );
     const { rebuilt } = await island.save({ files: { 'libs/a/index.ts': barrel } });
 
-    expect(rebuilt.sort()).toEqual(ALL);
+    expect(rebuilt.sort()).toEqual(ALL.filter(label => label !== 'N'));
     await island.expectMatchesFullBuild();
   });
 
-  it('28, 29: every bundle gets the files of its own save', async () => {
+  it('28, 29: a skipped bundle gets the files it missed at its next build', async () => {
     const island = await createIsland();
 
     const models = await island.save({
@@ -310,33 +347,33 @@ describe('bundle selection: what each bundle is told changed', () => {
       files: { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` },
     });
 
-    expect(Object.values(models.modifiedFiles)).toEqual(ALL.map(() => ['libs/b/models.ts']));
-    expect(Object.values(edit.modifiedFiles)).toEqual(ALL.map(() => ['libs/a/internal.ts']));
+    expect(models.modifiedFiles).toEqual({ B: ['libs/b/models.ts'] });
+    expect(edit.modifiedFiles).toEqual({ A: ['libs/b/models.ts', 'libs/a/internal.ts'] });
     await island.expectMatchesFullBuild();
   });
 
-  it('30: after a bundle throws, it and the bundles after it get the failed files too', async () => {
+  it('30: the bundle that threw and the ones after it build at the next save', async () => {
     const island = await createIsland();
-    const order = (await island.save({ files: {} })).rebuilt;
-    const failing = order[1]!;
 
-    island.failNext(failing);
+    island.failNext('C');
     await expect(
-      island.save({ files: { 'libs/a/y.ts': `export const y = 'y, failed';\n` } })
-    ).rejects.toThrow(`${failing} failed`);
-    const next = await island.save({ files: { 'shared/u.ts': `export const u = 'u, next';\n` } });
+      island.save({ files: { 'shared/u.ts': `export const u = 'u, failed';\n` } })
+    ).rejects.toThrow('C failed');
+    const next = await island.save({
+      files: { 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` },
+    });
 
-    expect(next.rebuilt).toEqual(order);
-    expect(next.modifiedFiles).toEqual(
-      Object.fromEntries(
-        order.map((label, i) => [label, i < 1 ? ['shared/u.ts'] : ['libs/a/y.ts', 'shared/u.ts']])
-      )
-    );
+    // B built before C threw; D was never selected but still heard of u.ts.
+    expect(next.rebuilt).toEqual(['C', 'D']);
+    expect(next.modifiedFiles).toEqual({
+      C: ['shared/u.ts', 'libs/d/index.ts'],
+      D: ['shared/u.ts', 'libs/d/index.ts'],
+    });
     await island.expectMatchesFullBuild();
   });
 });
 
-async function expectOracle(island: Island, oracle: Step['oracle'] = 'full'): Promise<void> {
-  if (oracle === 'rebuildAll') await island.expectMatchesRebuildAll();
-  else await island.expectMatchesFullBuild({ stale: oracle === 'stale' });
+async function expectOracle(island: Island, { oracle, stale = false }: Step): Promise<void> {
+  if (oracle === 'rebuildAll') await island.expectMatchesRebuildAll({ stale });
+  else await island.expectMatchesFullBuild({ stale });
 }

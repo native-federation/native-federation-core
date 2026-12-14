@@ -5,6 +5,7 @@ import {
   collectOutputFiles,
   commitBuiltBundle,
   createFederationCache,
+  markUnfinished,
   startBundleRun,
   withStagedShared,
 } from './federation-cache.js';
@@ -72,7 +73,7 @@ describe('collectOutputFiles', () => {
       'b-bundle': browser('b.js', 'chunk-SAME.js'),
       'c-bundle': [{ fileName: 'chunk-SAME.js', platform: 'node' }],
     };
-    commitBuiltBundle(cache, 'exposed', { inputs: [], files: browser('Comp.js') });
+    commitBuiltBundle(cache, 'exposed', { inputs: [], files: browser('Comp.js'), decisions: {} });
 
     expect(collectOutputFiles(cache)).toEqual([
       { fileName: 'a.js', platform: 'node' },
@@ -87,7 +88,7 @@ describe('collectOutputFiles', () => {
   it('reflects shared files replaced after the bundle records were written', () => {
     const cache = createFederationCache('/cache');
     cache.sharedFiles = { shared: browser('a.old.js') };
-    commitBuiltBundle(cache, 'exposed', { inputs: [], files: browser('Comp.js') });
+    commitBuiltBundle(cache, 'exposed', { inputs: [], files: browser('Comp.js'), decisions: {} });
 
     cache.sharedFiles = { shared: browser('a.new.js') };
 
@@ -96,10 +97,18 @@ describe('collectOutputFiles', () => {
 
   it("keeps a bundle's files until its next record replaces them", () => {
     const cache = createFederationCache('/cache');
-    commitBuiltBundle(cache, 'lib', { inputs: [], files: browser('lib.js', 'chunk-OLD.js') });
-    commitBuiltBundle(cache, 'exposed', { inputs: [], files: browser('Comp.js') });
+    commitBuiltBundle(cache, 'lib', {
+      inputs: [],
+      files: browser('lib.js', 'chunk-OLD.js'),
+      decisions: {},
+    });
+    commitBuiltBundle(cache, 'exposed', { inputs: [], files: browser('Comp.js'), decisions: {} });
 
-    commitBuiltBundle(cache, 'lib', { inputs: [], files: browser('lib.js', 'chunk-NEW.js') });
+    commitBuiltBundle(cache, 'lib', {
+      inputs: [],
+      files: browser('lib.js', 'chunk-NEW.js'),
+      decisions: {},
+    });
 
     expect(collectOutputFiles(cache)).toEqual(browser('lib.js', 'chunk-NEW.js', 'Comp.js'));
   });
@@ -107,7 +116,7 @@ describe('collectOutputFiles', () => {
 
 // What each mapping or exposed bundle is told changed: everything since its last successful build.
 describe('startBundleRun and commitBuiltBundle', () => {
-  const built = { inputs: [], files: [] };
+  const built = { inputs: [], files: [], decisions: {} };
 
   it('hands a bundle the files of a failed run on top of the next run', () => {
     const cache = createFederationCache('/cache');
@@ -116,6 +125,7 @@ describe('startBundleRun and commitBuiltBundle', () => {
     commitBuiltBundle(cache, 'b', built);
 
     startBundleRun(cache, ['a', 'b'], ['/ws/x.ts']);
+    markUnfinished(cache, ['a', 'b']);
     commitBuiltBundle(cache, 'a', built);
     // b threw: the run ends here.
     expect(cache.unfinished).toEqual(['b']);
@@ -126,18 +136,24 @@ describe('startBundleRun and commitBuiltBundle', () => {
       a: ['/ws/y.ts', '/ws/x.ts'],
       b: ['/ws/x.ts', '/ws/y.ts'],
     });
-    expect(cache.unfinished).toEqual(['b', 'a']);
   });
 
-  it('starts every record over on a full build', () => {
+  // A bundler may skip the resolver for a file it did not rebuild, so a rebuild adds decisions.
+  it('keeps the union of decisions until a full build starts the records over', () => {
     const cache = createFederationCache('/cache');
     startBundleRun(cache, ['a'], undefined);
-    commitBuiltBundle(cache, 'a', { inputs: ['/ws/a.ts'], files: browser('a.js') });
-    startBundleRun(cache, ['a'], ['/ws/a.ts']);
+    commitBuiltBundle(cache, 'a', { ...built, decisions: { 'b.ts\0x.ts': '@org/a' } });
+    startBundleRun(cache, ['a'], ['/ws/c.ts']);
+    commitBuiltBundle(cache, 'a', { ...built, decisions: { 'c.ts\0y.ts': null } });
+
+    expect(cache.builtBundles!['a']!.decisions).toEqual({
+      'b.ts\0x.ts': '@org/a',
+      'c.ts\0y.ts': null,
+    });
 
     startBundleRun(cache, ['a'], undefined);
 
-    expect(cache).toMatchObject({ builtBundles: {}, pendingFiles: { a: [] }, unfinished: ['a'] });
+    expect(cache).toMatchObject({ builtBundles: {}, pendingFiles: { a: [] }, unfinished: [] });
   });
 });
 
@@ -149,10 +165,12 @@ describe('collectInputs', () => {
     commitBuiltBundle(cache, 'mapping-bundle', {
       inputs: ['/ws/libs/a.ts', '/ws/libs/shared.ts'],
       files: [],
+      decisions: {},
     });
     commitBuiltBundle(cache, 'mapping-or-exposed', {
       inputs: ['/ws/src/comp.ts', '/ws/libs/shared.ts'],
       files: [],
+      decisions: {},
     });
 
     expect(collectInputs(cache)).toEqual([

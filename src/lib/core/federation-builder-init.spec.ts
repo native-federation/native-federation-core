@@ -71,7 +71,8 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
   it('builds in full, then rebuilds, and publishes what fb holds', async () => {
     writeConfig({ externals: ['host-sdk'] });
     const { federationBuilder } = await import('./federation-builder.js');
-    const adapter = Object.assign(createFakeBuildAdapter({ io: nodeIo }), {
+    const home = path.join(workspaceRoot, 'src/home.ts');
+    const adapter = Object.assign(createFakeBuildAdapter({ io: nodeIo, inputs: () => [home] }), {
       externals: ['dev-client'],
     });
 
@@ -148,7 +149,11 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
       const { logger } = await import('../utils/logger.js');
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       let contents = 'export {};\n';
-      const adapter = createFakeBuildAdapter({ io: nodeIo, contents: () => contents });
+      const adapter = createFakeBuildAdapter({
+        io: nodeIo,
+        contents: () => contents,
+        inputs: () => [path.join(workspaceRoot, 'src/home.ts')],
+      });
 
       const fb = await federationBuilder.init({ options: options(), adapter });
       await fb.build();

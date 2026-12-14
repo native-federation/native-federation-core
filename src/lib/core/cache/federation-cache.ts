@@ -57,22 +57,32 @@ export async function withStagedShared(
 }
 
 // Before the first build of a run: every bundle gets this run's files on top of those it has not
-// built since, so a bundle a failed run never reached still hears of them.
+// built since, so a bundle the run skips or a failed run never reached still hears of them.
 export function startBundleRun(
   cache: FederationCache,
   bundleNames: string[],
   modifiedFiles: string[] | undefined
 ): void {
   if (!modifiedFiles) Object.assign(cache, { builtBundles: {}, pendingFiles: {}, unfinished: [] });
-  const pending = cache.pendingFiles ?? {};
-  cache.pendingFiles = Object.fromEntries(
-    bundleNames.map(name => [name, union(pending[name] ?? [], modifiedFiles ?? [])])
-  );
-  cache.unfinished = union(cache.unfinished ?? [], bundleNames);
+  for (const name of bundleNames) addPendingFiles(cache, name, modifiedFiles ?? []);
 }
 
+export function addPendingFiles(cache: FederationCache, name: string, files: string[]): void {
+  cache.pendingFiles = {
+    ...cache.pendingFiles,
+    [name]: union(cache.pendingFiles?.[name] ?? [], files),
+  };
+}
+
+export function markUnfinished(cache: FederationCache, names: Iterable<string>): void {
+  cache.unfinished = union(cache.unfinished ?? [], [...names]);
+}
+
+// Decisions are a union: a bundler may skip the resolver for a file it did not rebuild. See
+// docs/architecture/file-watcher.md.
 export function commitBuiltBundle(cache: FederationCache, name: string, built: BuiltBundle): void {
-  cache.builtBundles = { ...cache.builtBundles, [name]: built };
+  const decisions = { ...cache.builtBundles?.[name]?.decisions, ...built.decisions };
+  cache.builtBundles = { ...cache.builtBundles, [name]: { ...built, decisions } };
   const { [name]: _done, ...pending } = cache.pendingFiles ?? {};
   cache.pendingFiles = pending;
   cache.unfinished = cache.unfinished?.filter(bundle => bundle !== name);

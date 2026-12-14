@@ -48,7 +48,7 @@ const { collectOutputFiles } = await import('../cache/federation-cache.js');
 const builtOnce = (artifactInfo: ArtifactInfo) =>
   vi.mocked(bundleExposedAndMappings).mockImplementationOnce(async (_config, fedOptions) => {
     fedOptions.federationCache.builtBundles = {
-      'mapping-or-exposed': { inputs: [], files: artifactInfo.outputFiles ?? [] },
+      'mapping-or-exposed': { inputs: [], files: artifactInfo.outputFiles ?? [], decisions: {} },
     };
     return artifactInfo;
   });

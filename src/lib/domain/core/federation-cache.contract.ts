@@ -1,10 +1,16 @@
-import type { IntegrityMap, OutputFile } from './federation-info.contract.js';
+import type { ExposesInfo, IntegrityMap, OutputFile } from './federation-info.contract.js';
 import type { MappingImportResolver } from './build-adapter.contract.js';
 import type { ModuleAnalysis, ModuleNavigator } from './providers.contract.js';
 
 // Core resets it at the start of every run: a bundler context outlives the run, so its session
 // would go stale.
-export type ResettableMappingResolver = MappingImportResolver & { reset(): void };
+export type ResettableMappingResolver = MappingImportResolver & {
+  reset(): void;
+  // The resolver's answer, or undefined for an import that crosses into no other mapping.
+  decide(importedFile: string, importerFile: string): string | null | undefined;
+  // Changes when a mapping's specifier or resolved entry file does.
+  tableKey(): string;
+};
 
 // Why the walk reached an entry point of a shared package that is not published, and the first
 // file or package folder that imports it.
@@ -18,6 +24,11 @@ export interface Unpublished {
 export interface BuiltBundle {
   inputs: string[];
   files: OutputFile[];
+  // `${importer}\0${imported}` -> the resolver's answer to an import that crossed into another
+  // mapping, for every build since the last full one.
+  decisions: Record<string, string | null>;
+  // The exposed bundle's records.
+  exposes?: ExposesInfo[];
 }
 
 // Package name -> specifier -> the entry file a bundle wrote for it.
@@ -40,6 +51,10 @@ export type FederationCache = {
   pendingFiles?: Record<string, string[]>;
   // Bundles a rebuild set out to build that have not built successfully since.
   unfinished?: string[];
+  // What each bundle's resolver answered during its build in flight.
+  stagedDecisions?: Record<string, Record<string, string | null>>;
+  // The resolver's table key at the last successful run.
+  mappingTable?: string;
   // Core-owned: set while a shared bundle run is in flight, and left set when it fails.
   sharedRunIncomplete?: boolean;
   // Core-owned: the resolver mapping and exposed bundles were set up with, reset every run.
