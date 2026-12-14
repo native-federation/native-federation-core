@@ -87,7 +87,7 @@ export function addFlippedFiles(cache: FederationCache, name: string, importers:
   addPendingFiles(cache, name, importers);
 }
 
-export function addPendingFiles(cache: FederationCache, name: string, files: string[]): void {
+function addPendingFiles(cache: FederationCache, name: string, files: string[]): void {
   cache.pendingFiles = {
     ...cache.pendingFiles,
     [name]: union(cache.pendingFiles?.[name] ?? [], files),
