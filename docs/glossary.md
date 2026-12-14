@@ -14,9 +14,9 @@
   - **Shared mapping**: a workspace library `sharedMappings` lists by specifier and path, often
     written from a tsconfig's `paths` by `fromTsConfig`. See
     [Shared mappings](architecture/shared-mappings.md).
-- **Chunk import**: a bare import under `chunkNames.importPrefix` (`@nf-internal` by default) that
-  core writes for a split-out chunk. Only an owner's chunk list declares it; no external covers it.
-  See [Chunks](architecture/chunks.md).
+- **Chunk import**: an import of a split-out chunk, relative as the bundler wrote it
+  (`./chunk-x.js`), or the chunk's bare file stem (`chunk-x`) under `features.chunksInImportMap`.
+  Each owner's `chunks` lists it literally. See [Chunks](architecture/chunks.md).
 - **Island**: a mapping bundle or the exposed bundle: built, and swapped at runtime, on its own. A
   watch rebuild builds only the islands a change reaches. See
   [File watcher](architecture/file-watcher.md).
@@ -36,8 +36,8 @@
   `rxjs` or `@org/ui`. In the browser only the import map resolves it.
 - **`bareImports`**: the list of names and patterns the bundler leaves bare: every dependency plus
   every external (`getBareImports`, `fb.bareImports`, `NFBundleOptions.bareImports`), read with
-  `matchesName`. Per bundle, a package's own bundle drops that package. Chunk imports are bare
-  imports in the output but never in the list.
+  `matchesName`. Per bundle, a package's own bundle drops that package. Chunk imports are never in
+  the list.
 - **Published**: listed in `remoteEntry.json`, so the runtime adds it to the import map. Every bare
-  import in the output must be published, be an external or be a listed chunk import. See
+  import in the output must be published, be an external or be a listed bare chunk import. See
   [Published imports](architecture/published-imports.md).

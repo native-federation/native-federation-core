@@ -166,10 +166,11 @@ export default withNativeFederation({
   // the build starts (omit to share no mapping)
   sharedMappings: fromTsConfig('tsconfig.json').package('@my-org/ui'),
 
-  chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' }, // Chunk import and file names (defaults)
+  chunkNames: { filePrefix: 'chunk-' }, // What chunk file names start with (default)
 
   features: {
     strictImports: true, // Default: a full build fails on a bare import remoteEntry.json does not declare; rebuilds warn
+    chunksInImportMap: false, // Default: chunks are imported relatively; true imports them by bare stem via the import map
   },
 });
 ```
@@ -235,17 +236,20 @@ export default withNativeFederation({
   one file with no package around it (`packageInfo` throws); `prune: false` publishes it unreached.
 - **`packageJson`**: on an `.override` or a hand-written key, places that package outside
   `node_modules` by its package.json; in `.patch()` or the base cfg it throws.
-- **`preload`**: on a shared package or a mapping, asks the runtime to fetch it, with the `initial`
+- **`preload`**: on a shared package or a mapping, asks the runtime to fetch it, with the `'eager'`
   chunks its record lists, once the import map is in place, before anything imports it.
 - **`externals`**: specifiers left bare and never published; something else provides them. The walk
   stops at them, so what only an external imports is not shared. Externals win: a name also in
-  `shared` or `sharedMappings` is not built or published, and core warns. They never cover a
-  chunk import, however broad the wildcard.
+  `shared` or `sharedMappings` is not built or published, and core warns. A chunk import is
+  relative by default; under `features.chunksInImportMap` a chunk stem equal to an external fails
+  the build, and a wildcard never covers a listed chunk.
 - **`features.strictImports`**: on by default; a full build fails on a bare import
   `remoteEntry.json` does not declare. Rebuilds always warn.
-- **`chunkNames.importPrefix`**: one bare segment (letters, digits, `-`, `_`, `.`, `~`, an optional
-  leading `@`). Normalize throws when a shared, mapped or external name equals it or sits under
-  it, such as an external `@x/*` with prefix `@x`; a broad wildcard (`@*`, `*`) is fine.
+- **`features.chunksInImportMap`**: off by default, and chunk imports stay relative
+  (`./chunk-x.js`). On, core rewrites every chunk import to the file stem (`chunk-x`), each owner's
+  `chunks` lists it, and `importmap.json` maps it; a stem equal to a shared, mapped or external
+  name fails the build. Redirects, symlinked node deployments and workers break it
+  ([Chunks](docs/architecture/chunks.md)). `chunkNames.importPrefix` throws, naming this flag.
 - **`chunkNames.filePrefix`**: what every chunk's file name starts with, `<filePrefix><hash>`;
   letters, digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
 - **`sharedMappings`**: `{ packages }`, each value a config plus `entries` (specifier or one-`*`

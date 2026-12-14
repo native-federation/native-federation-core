@@ -12,15 +12,12 @@
   spaces and case-only twins included.
 - After `remoteEntry.json` is assembled, core reads every script the build wrote and checks each
   bare import against what `remoteEntry.json` declares and `externals`, and each relative import,
-  resolved against its importer, against the files the build reported. The declared chunk
-  imports are `<chunkImportPrefix>/<name>` for each file an owner's chunk lists name, the prefix
-  taken from `remoteEntry.json` itself. Each finding is one of four kinds, and one rule decides
-  whether it fails or warns:
+  resolved against its importer, against the files the build reported. A chunk import is
+  relative by default; under `features.chunksInImportMap` the specifiers of the owners' `chunks`
+  are declared too (see [Chunks](chunks.md)). Each finding is one of three kinds, and one rule
+  decides whether it fails or warns:
   - an unresolved bare import fails a full build with `features.strictImports`, which is on by
     default, and warns with `strictImports: false`;
-  - a chunk import (under the import prefix, `@nf-internal` by default) that no owner's chunk list
-    names fails a full build whatever `strictImports` says. Only the chunk lists decide a chunk
-    import: `externals`, however broad, never cover it;
   - a relative import (static, dynamic or a re-export) that names no published file, once a
     `?…` or `#…` suffix is stripped, fails a full build whatever `strictImports` says;
   - a script the check could not scan fails a full build whatever `strictImports` says.
@@ -32,8 +29,7 @@
   keeps running. The first build of a watch session is a full build and fails like any other; so
   does the next full build.
 - A watch rebuild whose specifiers are the same as the previous build's only notes how many there
-  are. Unlisted chunks take part in that comparison like any other specifier; a file that could
-  not be scanned has no specifier and is reported on every rebuild.
+  are. A file that could not be scanned has no specifier and is reported on every rebuild.
 - The check reads the files in the output directory, so cached bundles are covered too, and it
   never passes a file it could not read.
 - A rebuild reads again only the scripts whose mtime, ctime or size changed; what each file
@@ -60,14 +56,10 @@
   or a lazy import on a path that is never taken.
 - A rebuild never fails: an import added during a watch session warns, and the restart or the next
   full build reports it as an error. Failing would stop the dev loop on every half-written edit.
-- An unlisted chunk can never load: only core writes names under the import prefix, and the
-  import map holds only the chunks an owner lists, so the miss is a build defect, not a config
-  choice: the build adapter did not return the chunk, or a script no owner reaches imports it.
-  Only a shared bundle can hold such a script: elsewhere core rewrites chunk imports in the
-  entries alone.
 - A relative import that names no published file 404s in the browser, and nothing else sees it:
   the output check reads only reported names. It catches a rename in core or an adapter that
-  missed an importer.
+  missed an importer, and a chunk the adapter did not report, so a chunk import needs no check of
+  its own.
 - A script the check cannot scan is the only way the chunk-map walk misses an edge, so passing it
   would publish maps that may be incomplete.
 - Specifiers, not importers, are compared across rebuilds because chunks are named after their
@@ -75,9 +67,12 @@
 
 ## Rejected
 
-- Reporting an unlisted chunk or an unscannable file like any unresolved import, failing only with
-  `features.strictImports` (4.x): both mean the published maps are wrong, which no config can make
-  right.
+- Reporting an unscannable file like any unresolved import, failing only with
+  `features.strictImports` (4.x): it means the published maps may be wrong, which no config can
+  make right.
+- An unlisted-chunk finding for a bare import under the chunk import prefix (the 5.0
+  pre-releases): chunk imports are relative now, and the dangling-import check covers a missing
+  chunk.
 - `strictImports` off by default (4.x): an entry point the bundler left bare but nothing publishes,
   such as an unpublished subpath of a shared package, built fine and failed in the browser.
 - A strict rebuild that fails (4.x): watch mode stopped on an import the next restart would report
@@ -102,7 +97,9 @@ unscannable files fail every full build → 5.0 a dangling relative import fails
 5.0 `strictImports` on by default and for full builds only; every rebuild warns. An unpublished
 subpath named `keepAll` → 5.0 the reason the walk recorded, or `secondaries.include`. Mapping
 names: barrels only, a warning for a non-npm name → 5.0 one error for a non-barrel name or one a URL
-does not keep bare, no npm rule
+does not keep bare, no npm rule. Chunk imports under a prefix → 5.0 relative; the unlisted-chunk
+finding removed, and under `features.chunksInImportMap` the owners' `chunks` declare the bare
+chunk names
 Related: [Externals](externals.md), [Shared packages](shared-packages.md),
 [Shared mappings](shared-mappings.md), [Output files](output-files.md),
 [Mapping imports](mapping-imports.md)
