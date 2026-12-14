@@ -282,6 +282,10 @@ await fb.build(); // full build; later calls rebuild what changed
 - Write ESM, flat into `outdir`; core reads only ESM syntax.
 - `build` returns every file it wrote, chunks, source maps and assets included, on a rebuild too,
   and its `inputs` (absolute, per bundle, may be empty): an `NFBundleResult`.
+- List in `inputs` the config files a bundle read too, the tsconfig `extends` chain included: a
+  rebuild skips a bundle whose `inputs` miss the changed file.
+- Pass core's watcher (`createNfWatcher`) to `fb.build({ modifiedFiles, watcher })`, one watcher
+  per builder, so a rebuild tells a created file from an edited one.
 - Report each output's `kind` and, on an entry, its `entry`: a dynamically imported module is a
   `'chunk'`, a source map or a worker an `'asset'`. Core names chunks and production entries.
 - Read `bareImports` the way `matchesName` does; widen bundler externals that match exactly.
