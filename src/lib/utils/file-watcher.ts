@@ -8,7 +8,7 @@ import { type FileStamp, sameStamp, stampOf } from './file-stamp.js';
 
 // What fb.build reads from core's own watcher: which modified files are new. Kept off the public
 // NfFileWatcher type so only core takes and consumes snapshots.
-export interface CreatedFiles {
+interface CreatedFiles {
   // Created since the last successful run, or never seen by the watcher.
   isNew(file: string): boolean;
 }
