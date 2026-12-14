@@ -29,6 +29,8 @@ interface Step extends Save {
   staleUntilInit?: string[];
   // `stale`, when the bundler caches sources and resolutions.
   staleWhenCaching?: string[];
+  // A Limit row whose bundles read other files than a full build's.
+  inputsDiffer?: boolean;
 }
 
 interface Row {
@@ -131,7 +133,11 @@ const ROWS: Row[] = [
       step(
         ['F'],
         { 'libs/f/src.ts': `export const f = 'file';\n` },
-        { oracle: 'rebuildAll', staleUntilInit: ['_org_f.js', 'remoteEntry.json'] }
+        {
+          oracle: 'rebuildAll',
+          staleUntilInit: ['_org_f.js', 'remoteEntry.json'],
+          inputsDiffer: true,
+        }
       ),
     ],
   },
@@ -362,12 +368,12 @@ const ROWS: Row[] = [
       step(
         ['A', 'B', 'C'],
         { 'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, '') },
-        { stale: STALE_FLIP, staleWhenCaching: STALE_FLIP }
+        { stale: STALE_FLIP, staleWhenCaching: STALE_FLIP, inputsDiffer: true }
       ),
       step(
         ['B', 'C'],
         { 'docs/guide.md': '# guide, edited\n' },
-        { stale: STALE_FLIP, staleWhenCaching: STALE_FLIP }
+        { stale: STALE_FLIP, staleWhenCaching: STALE_FLIP, inputsDiffer: true }
       ),
     ],
   },
@@ -547,9 +553,11 @@ describe('bundle selection: what each bundle is told changed', () => {
 
 async function expectOracle(
   island: Island,
-  { oracle, stale, staleUntilInit }: Step
+  { oracle, stale, staleUntilInit, inputsDiffer }: Step
 ): Promise<void> {
   if (oracle === 'rebuildAll') await island.expectMatchesRebuildAll({ stale });
-  else await island.expectMatchesFullBuild({ stale });
-  if (staleUntilInit) await island.expectMatchesFullBuild({ stale: staleUntilInit });
+  else await island.expectMatchesFullBuild({ stale, inputsDiffer });
+  if (staleUntilInit) {
+    await island.expectMatchesFullBuild({ stale: staleUntilInit, inputsDiffer });
+  }
 }
