@@ -48,7 +48,12 @@ import {
   markUnfinished,
   startBundleRun,
 } from '../cache/federation-cache.js';
-import { canonicalPaths, selectIslands, selectionPaths } from './select-islands.js';
+import {
+  canonicalPaths,
+  selectIslands,
+  selectionPaths,
+  type SelectionPaths,
+} from './select-islands.js';
 import { isUnderDir } from '../../utils/path-patterns.js';
 
 // Shared mappings and exposed modules build separately so the bundler cannot factor one chunk out
@@ -115,7 +120,7 @@ export async function bundleExposedAndMappings(
   );
 }
 
-type Deps = { adapter: NFBuildAdapter; io?: IoPort; isNew?: (file: string) => boolean };
+type Deps = { adapter: NFBuildAdapter; io?: IoPort; isNew?: SelectionPaths['isNew'] };
 
 export async function bundleExposedAndMappingsCore(
   deps: Deps,
@@ -129,8 +134,7 @@ export async function bundleExposedAndMappingsCore(
   return runExposedAndMappings(deps, config, fedOptions, plans, bareImports, modifiedFiles, signal);
 }
 
-// After startExposedAndMappingRun, with the plans it returned. isNew: which modified files core's
-// watcher saw created.
+// After startExposedAndMappingRun, with the plans it returned.
 export async function runExposedAndMappings(
   deps: Deps,
   config: NormalizedFederationConfig,
