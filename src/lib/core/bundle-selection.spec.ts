@@ -25,6 +25,8 @@ interface Step extends Save {
   oracle?: 'rebuildAll';
   // The output differs from the oracle's: a Limit the row names.
   stale?: boolean;
+  // A † row that a fresh init would also build differently: a Limit the row names.
+  staleUntilInit?: true;
 }
 
 interface Row {
@@ -122,9 +124,13 @@ const ROWS: Row[] = [
   {
     // Normalize resolved the folder key to src/index.ts, so the table keeps it until a new init.
     id: '15 †',
-    change: 'create libs/f/src.ts beside the folder key libs/f/src',
+    change: 'a file created beside a folder key needs a new init',
     steps: [
-      step(['F'], { 'libs/f/src.ts': `export const f = 'file';\n` }, { oracle: 'rebuildAll' }),
+      step(
+        ['F'],
+        { 'libs/f/src.ts': `export const f = 'file';\n` },
+        { oracle: 'rebuildAll', staleUntilInit: true }
+      ),
     ],
   },
   {
@@ -373,7 +379,11 @@ describe('bundle selection: what each bundle is told changed', () => {
   });
 });
 
-async function expectOracle(island: Island, { oracle, stale = false }: Step): Promise<void> {
+async function expectOracle(
+  island: Island,
+  { oracle, stale = false, staleUntilInit }: Step
+): Promise<void> {
   if (oracle === 'rebuildAll') await island.expectMatchesRebuildAll({ stale });
   else await island.expectMatchesFullBuild({ stale });
+  if (staleUntilInit) await island.expectMatchesFullBuild({ stale: true });
 }
