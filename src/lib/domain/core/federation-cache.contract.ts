@@ -24,7 +24,7 @@ export interface Unpublished {
 export interface BuiltBundle {
   inputs: string[];
   files: OutputFile[];
-  // `${importer}\0${imported}` -> the resolver's answer to an import that crossed into another
+  // decisionKey(importer, imported) -> the resolver's answer to an import that crossed into another
   // mapping, for every build since the last full one.
   decisions: Record<string, string | null>;
   // The exposed bundle's records.
@@ -51,10 +51,12 @@ export type FederationCache = {
   pendingFiles?: Record<string, string[]>;
   // Bundles a rebuild set out to build that have not built successfully since.
   unfinished?: string[];
+  // Files a rebuild recorded that no selection has looked at yet: a run that stopped before it.
+  unselected?: string[];
   // What each bundle's resolver answered during its build in flight.
   stagedDecisions?: Record<string, Record<string, string | null>>;
   // The resolver's table key at the last successful run.
-  mappingTable?: string;
+  mappingTableKey?: string;
   // Core-owned: set while a shared bundle run is in flight, and left set when it fails.
   sharedRunIncomplete?: boolean;
   // Core-owned: the resolver mapping and exposed bundles were set up with, reset every run.

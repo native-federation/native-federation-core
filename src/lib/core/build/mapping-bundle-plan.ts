@@ -5,6 +5,9 @@ import type {
 import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
 import { bundleChunks, bundleNameClash } from './shared-bundle-plan.js';
 
+// The exposed build's name is hard-coded in the orchestrator, which registers it for every remote.
+export const EXPOSED_BUNDLE = 'mapping-or-exposed';
+
 export interface MappingBundlePlan {
   bundleName: string;
   chunks: boolean;

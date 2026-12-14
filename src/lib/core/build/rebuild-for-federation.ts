@@ -1,5 +1,8 @@
 import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
-import { bundleExposedAndMappings } from './bundle-exposed-and-mappings.js';
+import {
+  bundleExposedAndMappings,
+  startExposedAndMappingRun,
+} from './bundle-exposed-and-mappings.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import { AbortedError } from '../../utils/errors.js';
@@ -20,6 +23,7 @@ export async function rebuildForFederation(
   signal?: AbortSignal,
   isNew?: (file: string) => boolean
 ): Promise<FederationInfo> {
+  startExposedAndMappingRun(config, fedOptions.federationCache, modifiedFiles);
   await rebuildAffectedShared(config, fedOptions, bareImports, modifiedFiles, signal);
 
   logger.info(`Re-bundling all internal libraries and exposed modules..'`);

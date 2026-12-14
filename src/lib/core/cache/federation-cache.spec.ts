@@ -155,6 +155,23 @@ describe('startBundleRun and commitBuiltBundle', () => {
 
     expect(cache).toMatchObject({ builtBundles: {}, pendingFiles: { a: [] }, unfinished: [] });
   });
+
+  // The build was told of b.ts, so it answered for it again: what it did not repeat is gone.
+  it("replaces the decisions of the importers in the bundle's modifiedFiles", () => {
+    const cache = createFederationCache('/cache');
+    startBundleRun(cache, ['a'], undefined);
+    commitBuiltBundle(cache, 'a', {
+      ...built,
+      decisions: { 'b.ts\0x.ts': '@org/a', 'b.ts\0y.ts': null, 'c.ts\0z.ts': null },
+    });
+    startBundleRun(cache, ['a'], ['b.ts']);
+    commitBuiltBundle(cache, 'a', { ...built, decisions: { 'b.ts\0y.ts': '@org/a' } });
+
+    expect(cache.builtBundles!['a']!.decisions).toEqual({
+      'b.ts\0y.ts': '@org/a',
+      'c.ts\0z.ts': null,
+    });
+  });
 });
 
 // fb.inputs: what the adapter's builder hands syncNfFileWatcher.

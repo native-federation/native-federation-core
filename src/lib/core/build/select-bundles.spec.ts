@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { BuiltBundle } from '../../domain/core/federation-cache.contract.js';
-import { selectBundles, type SelectionPaths } from './select-bundles.js';
+import type {
+  BuiltBundle,
+  ResettableMappingResolver,
+} from '../../domain/core/federation-cache.contract.js';
+import { reaskDecisions, selectBundles, type SelectionPaths } from './select-bundles.js';
 
 // The pure rules, over a made-up disk: a lowercased path stands in for the real, case-folded one.
 // bundle-selection.spec.ts runs the same rules through a real build against a full build.
@@ -120,5 +123,24 @@ describe('selectBundles', () => {
     expect(selectBundles(bundles, partial, [], new Set(), ['/ws/libs/a/x.ts'], paths())).toBe(
       'all'
     );
+  });
+});
+
+describe('reaskDecisions', () => {
+  // b's one decision rewrote foo/index.ts to @org/a; the resolver now inlines it.
+  it('returns the importers whose answer changed, by bundle, and leaves the records alone', () => {
+    const resolver = { decide: () => null } as unknown as ResettableMappingResolver;
+    const before = structuredClone(built);
+
+    expect(reaskDecisions(built, resolver, bundles)).toEqual(
+      new Map([['b', ['/ws/libs/b/index.ts']]])
+    );
+    expect(built).toEqual(before);
+  });
+
+  it('returns nothing when every answer holds', () => {
+    const resolver = { decide: () => '@org/a' } as unknown as ResettableMappingResolver;
+
+    expect(reaskDecisions(built, resolver, bundles)).toEqual(new Map());
   });
 });

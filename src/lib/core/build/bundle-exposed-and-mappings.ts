@@ -32,22 +32,31 @@ import {
   packageFiles,
   type KeyedEntryPoint,
 } from './build-adapter.js';
-import { planMappingBundles } from './mapping-bundle-plan.js';
+import { EXPOSED_BUNDLE, planMappingBundles } from './mapping-bundle-plan.js';
 import { mappingImportResolverFor } from '../../config/mapping-imports.js';
 import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
 import {
   builtBundleFiles,
   commitBuiltBundle,
+  decisionKey,
   markUnfinished,
   startBundleRun,
 } from '../cache/federation-cache.js';
-import { reaskDecisions, selectBundles, selectionPaths } from './select-bundles.js';
+import { selectRebuild } from './select-bundles.js';
 
 // Shared mappings and exposed modules build separately so the bundler cannot factor one chunk out
 // of both: the exposed module would keep this build's copy while the import map may serve the
 // mapping from another remote, with a copy of its own.
-// The exposed build's name is hard-coded in the orchestrator, which registers it for every remote.
-const EXPOSED_BUNDLE = 'mapping-or-exposed';
+
+// Idempotent: a rebuild records its files before anything can throw; a direct call still does.
+export function startExposedAndMappingRun(
+  config: NormalizedFederationConfig,
+  cache: FederationCache,
+  modifiedFiles: string[] | undefined
+): void {
+  const bundleNames = planMappingBundles(config).map(plan => plan.bundleName);
+  startBundleRun(cache, [...bundleNames, EXPOSED_BUNDLE], modifiedFiles);
+}
 
 export async function bundleExposedAndMappings(
   config: NormalizedFederationConfig,
@@ -119,14 +128,20 @@ export async function bundleExposedAndMappingsCore(
   resolver?.reset();
 
   const outdir = resolveOutputPath(fedOptions);
-  const bundleNames = [...mappingPlans.map(plan => plan.bundleName), EXPOSED_BUNDLE];
-  startBundleRun(cache, bundleNames, modifiedFiles);
-  const tableKey = resolver?.tableKey() ?? '';
-  const selection = modifiedFiles
-    ? selectRebuild(io, cache, resolver, tableKey, mappingPlans, bundleNames, modifiedFiles, isNew)
-    : 'all';
+  startExposedAndMappingRun(config, cache, modifiedFiles);
+  const { selection, tableKey } = selectRebuild(
+    io,
+    cache,
+    resolver,
+    mappingPlans,
+    modifiedFiles,
+    isNew
+  );
   const isSelected = (bundle: string) => selection === 'all' || selection.has(bundle);
-  markUnfinished(cache, bundleNames.filter(isSelected));
+  const bundleNames = [...mappingPlans.map(plan => plan.bundleName), EXPOSED_BUNDLE];
+  const selected = bundleNames.filter(isSelected);
+  markUnfinished(cache, selected);
+  cache.unselected = [];
 
   // Returns each entry's final file name, renamed before the next bundle builds, so the two never
   // hold the bundler's names at once.
@@ -183,7 +198,7 @@ export async function bundleExposedAndMappingsCore(
     return {
       entries,
       record: {
-        inputs: withPackageScopes(io, result.inputs),
+        inputs: withNearestPackageJsons(io, result.inputs),
         files: toOutputFiles(files, 'browser'),
         decisions: cache.stagedDecisions[bundleName] ?? {},
       },
@@ -222,45 +237,19 @@ export async function bundleExposedAndMappingsCore(
     if (exposes.length > 0) logger.measure(exposedStart, 'Bundling exposed modules');
   }
 
-  cache.mappingTable = tableKey;
-  logger.verbose(
-    `Rebuilt ${bundleNames.filter(isSelected).length} of ${bundleNames.length} bundles.`
-  );
+  cache.mappingTableKey = tableKey;
+  logger.verbose(`Rebuilt ${selected.length} of ${bundleNames.length} bundles.`);
 
   // Over every kept file, not only this run's; after the renames so SRI matches the final bytes.
-  const outputFiles = builtBundleFiles(cache);
   const integrity: IntegrityMap | undefined = config.features.integrityHashes
     ? computeIntegrityMapCore(
         io,
-        outputFiles.map(file => file.fileName),
+        builtBundleFiles(cache).map(file => file.fileName),
         outdir
       )
     : undefined;
 
-  return { exposes: exposedResult, integrity, outputFiles };
-}
-
-// A selective rebuild needs every bundle's record; a changed mapping table rebuilds all.
-function selectRebuild(
-  io: IoPort,
-  cache: FederationCache,
-  resolver: ResettableMappingResolver | undefined,
-  tableKey: string,
-  plans: ReadonlyArray<{ bundleName: string; entryPoints: EntryPoint[] }>,
-  bundleNames: string[],
-  modifiedFiles: string[],
-  isNew?: (file: string) => boolean
-): ReadonlySet<string> | 'all' {
-  const flipped = resolver ? reaskDecisions(cache, resolver, bundleNames) : new Set<string>();
-  if (cache.mappingTable !== tableKey) return 'all';
-  return selectBundles(
-    bundleNames,
-    cache.builtBundles ?? {},
-    cache.unfinished ?? [],
-    flipped,
-    modifiedFiles,
-    selectionPaths(io, plans, isNew)
-  );
+  return { exposes: exposedResult, integrity };
 }
 
 // Records the answers to imports that cross into another mapping, for the bundle in flight.
@@ -273,7 +262,7 @@ function recordingResolver(
     const answer = resolver.decide(importedFile, importerFile);
     if (answer !== undefined) {
       const staged = (cache.stagedDecisions ??= {});
-      (staged[bundleName] ??= {})[`${importerFile}\0${importedFile}`] = answer;
+      (staged[bundleName] ??= {})[decisionKey(importerFile, importedFile)] = answer;
     }
     return answer ?? null;
   };
@@ -281,18 +270,19 @@ function recordingResolver(
 
 // Node resolution reads the nearest package.json for `imports`, `exports` and `type`, which a
 // re-asked decision starts below; core adds it so adapters need not.
-function withPackageScopes(io: IoPort, inputs: string[]): string[] {
-  const scopes = new Map<string, string | null>();
-  const scopeOf = (dir: string): string | null => {
-    let scope = scopes.get(dir);
-    if (scope !== undefined) return scope;
+function withNearestPackageJsons(io: IoPort, inputs: string[]): string[] {
+  const nearest = new Map<string, string | null>();
+  const nearestTo = (dir: string): string | null => {
+    if (nearest.has(dir)) return nearest.get(dir)!;
     const file = path.join(dir, 'package.json');
     const parent = path.dirname(dir);
-    scope = io.isFile(file) ? file : parent === dir ? null : scopeOf(parent);
-    scopes.set(dir, scope);
-    return scope;
+    let found: string | null = null;
+    if (io.isFile(file)) found = file;
+    else if (parent !== dir) found = nearestTo(parent);
+    nearest.set(dir, found);
+    return found;
   };
-  const found = inputs.map(input => scopeOf(path.dirname(input)));
+  const found = inputs.map(input => nearestTo(path.dirname(input)));
   return [...new Set([...inputs, ...found.filter((file): file is string => file !== null)])];
 }
 

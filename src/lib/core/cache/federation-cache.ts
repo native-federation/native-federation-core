@@ -63,7 +63,9 @@ export function startBundleRun(
   bundleNames: string[],
   modifiedFiles: string[] | undefined
 ): void {
-  if (!modifiedFiles) Object.assign(cache, { builtBundles: {}, pendingFiles: {}, unfinished: [] });
+  if (!modifiedFiles) {
+    Object.assign(cache, { builtBundles: {}, pendingFiles: {}, unfinished: [], unselected: [] });
+  } else cache.unselected = union(cache.unselected ?? [], modifiedFiles);
   for (const name of bundleNames) addPendingFiles(cache, name, modifiedFiles ?? []);
 }
 
@@ -78,10 +80,22 @@ export function markUnfinished(cache: FederationCache, names: Iterable<string>):
   cache.unfinished = union(cache.unfinished ?? [], [...names]);
 }
 
-// Decisions are a union: a bundler may skip the resolver for a file it did not rebuild. See
-// docs/architecture/file-watcher.md.
+export const decisionKey = (importer: string, imported: string): string =>
+  `${importer}\0${imported}`;
+
+export function parseDecisionKey(key: string): { importer: string; imported: string } {
+  const [importer, imported] = key.split('\0') as [string, string];
+  return { importer, imported };
+}
+
+// The build answers again for the importers it was told of; a bundler may skip the resolver for any
+// other file, so their decisions are kept. See docs/architecture/file-watcher.md.
 export function commitBuiltBundle(cache: FederationCache, name: string, built: BuiltBundle): void {
-  const decisions = { ...cache.builtBundles?.[name]?.decisions, ...built.decisions };
+  const told = new Set(cache.pendingFiles?.[name]);
+  const kept = Object.entries(cache.builtBundles?.[name]?.decisions ?? {}).filter(
+    ([key]) => !told.has(parseDecisionKey(key).importer)
+  );
+  const decisions = { ...Object.fromEntries(kept), ...built.decisions };
   cache.builtBundles = { ...cache.builtBundles, [name]: { ...built, decisions } };
   const { [name]: _done, ...pending } = cache.pendingFiles ?? {};
   cache.pendingFiles = pending;
