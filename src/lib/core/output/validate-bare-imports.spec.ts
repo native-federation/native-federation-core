@@ -289,9 +289,9 @@ describe('findUnresolvedImportsCore', () => {
       makeConfig(),
       info({
         exposes: [
-          { key: './main', outFileName: 'main.js', chunks: [['chunk-B', 'chunk-B.js', 'eager']] },
+          { key: './main', outFileName: 'main.js', chunks: [[1, 'chunk-B.js', 'chunk-B']] },
         ],
-        shared: [{ ...shared('rxjs', 'rxjs.js'), chunks: [['chunk-A', 'chunk-A.js', 'lazy']] }],
+        shared: [{ ...shared('rxjs', 'rxjs.js'), chunks: [[0, 'chunk-A.js', 'chunk-A']] }],
       })
     );
 

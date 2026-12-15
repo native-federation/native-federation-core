@@ -107,6 +107,7 @@ describe('staleCacheReason', () => {
     checksum: 'x',
     entries: {},
     files: [],
+    chunks: [],
     builtBareImports: ['rxjs', '@angular/core'],
     keptBareImports: ['rxjs/operators', '@angular/core'],
     ...fields,

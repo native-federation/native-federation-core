@@ -78,9 +78,7 @@ describe('writeFederationOutputs', () => {
     writeFederationOutputs(
       info({
         shared: [
-          record('@angular/core', { '@angular/core': 'core.js' }, [
-            ['./chunk-NUORN2G7.js', 'chunk-NUORN2G7.js', 'eager'],
-          ]),
+          record('@angular/core', { '@angular/core': 'core.js' }, [[1, 'chunk-NUORN2G7.js']]),
         ],
       }),
       fedOptions()
@@ -97,8 +95,8 @@ describe('writeFederationOutputs', () => {
       info({
         shared: [
           record('@angular/core', { '@angular/core': 'core.js' }, [
-            ['chunk-NUORN2G7', 'chunk-NUORN2G7.js', 'eager'],
-            ['chunk-YSTJXBMP', 'chunk-YSTJXBMP.js', 'eager'],
+            [1, 'chunk-NUORN2G7.js', 'chunk-NUORN2G7'],
+            [1, 'chunk-YSTJXBMP.js', 'chunk-YSTJXBMP'],
           ]),
         ],
         exposes: [
@@ -106,8 +104,8 @@ describe('writeFederationOutputs', () => {
             key: './Home',
             outFileName: 'Home.js',
             chunks: [
-              ['chunk-AB12', 'chunk-AB12.mjs', 'eager'],
-              ['chunk-NUORN2G7', 'chunk-NUORN2G7.js', 'lazy'],
+              [1, 'chunk-AB12.mjs', 'chunk-AB12'],
+              [0, 'chunk-NUORN2G7.js', 'chunk-NUORN2G7'],
             ],
           },
         ],

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import type {
+  ChunkImport,
   DenseSharedInfo,
   ExposesInfo,
   OutputFile,
@@ -14,12 +15,16 @@ import {
   readImportGraph,
 } from './chunk-maps.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import { chunkSpecifier } from '../../domain/core/chunk.js';
 
 const OUT = path.resolve('/ws/dist');
 
+// A bundle reports which of its files are chunks; these fixtures name them `chunk-*`.
 const browser = (...fileNames: string[]): OutputFile[] =>
-  fileNames.map(fileName => ({ fileName, platform: 'browser' }));
+  fileNames.map(fileName =>
+    fileName.startsWith('chunk-')
+      ? { fileName, platform: 'browser', chunk: true }
+      : { fileName, platform: 'browser' }
+  );
 
 // A plain object stands in for the lexed graph: each value lists what a key imports statically, and
 // after a `lazy:` prefix, through a literal import().
@@ -31,14 +36,13 @@ const graph = (edges: Record<string, string[]>) => (fileName: string) => {
   };
 };
 
-type Lists = { initial?: string[]; lazy?: string[] };
-
-// The tables read as two lists; a record holds one list of tuples sorted by specifier.
-const asTuples = ({ initial = [], lazy = [] }: Lists, bare = false) =>
-  [
-    ...initial.map(file => [chunkSpecifier(file, bare), file, 'eager']),
-    ...lazy.map(file => [chunkSpecifier(file, bare), file, 'lazy']),
-  ].sort(([a], [b]) => (a! < b! ? -1 : 1));
+// In these tables every file but the roots is a chunk.
+const chunksBut = (edges: Record<string, string[]>, roots: string[]) =>
+  new Set(
+    [...Object.keys(edges), ...Object.values(edges).flat()]
+      .map(d => d.replace(/^lazy:/, ''))
+      .filter(file => !roots.includes(file))
+  );
 
 describe('ownerChunks', () => {
   it.each([
@@ -47,75 +51,107 @@ describe('ownerChunks', () => {
       'a chain',
       { 'entry.js': ['a.js'], 'a.js': ['b.js'] },
       ['entry.js'],
-      { initial: ['a.js', 'b.js'] },
+      [
+        [1, 'a.js'],
+        [1, 'b.js'],
+      ],
     ],
     [
       'a diamond, deduped',
       { 'entry.js': ['a.js', 'b.js'], 'a.js': ['c.js'], 'b.js': ['c.js'] },
       ['entry.js'],
-      { initial: ['a.js', 'b.js', 'c.js'] },
+      [
+        [1, 'a.js'],
+        [1, 'b.js'],
+        [1, 'c.js'],
+      ],
     ],
     [
       'a cycle',
       { 'entry.js': ['a.js'], 'a.js': ['b.js'], 'b.js': ['a.js'] },
       ['entry.js'],
-      { initial: ['a.js', 'b.js'] },
+      [
+        [1, 'a.js'],
+        [1, 'b.js'],
+      ],
     ],
     // The runtime fetches the roots themselves; listing them would preload them twice.
     [
       'a chunk importing its root',
       { 'entry.js': ['a.js'], 'a.js': ['entry.js'] },
       ['entry.js'],
-      { initial: ['a.js'] },
+      [[1, 'a.js']],
     ],
     [
       'several roots, each excluded',
       { 'x.js': ['y.js', 'c.js'], 'y.js': ['d.js'] },
       ['x.js', 'y.js'],
-      { initial: ['c.js', 'd.js'] },
+      [
+        [1, 'c.js'],
+        [1, 'd.js'],
+      ],
     ],
     // A lazy route's chunk is listed, so the runtime can map it, but not preloaded.
-    ['a lazy chunk', { 'entry.js': ['lazy:route.js'] }, ['entry.js'], { lazy: ['route.js'] }],
+    ['a lazy chunk', { 'entry.js': ['lazy:route.js'] }, ['entry.js'], [[0, 'route.js']]],
     // What a lazy chunk imports statically is still only needed once the route loads.
     [
       'the static imports of a lazy chunk',
       { 'entry.js': ['lazy:route.js'], 'route.js': ['deep.js'] },
       ['entry.js'],
-      { lazy: ['deep.js', 'route.js'] },
+      [
+        [0, 'deep.js'],
+        [0, 'route.js'],
+      ],
     ],
     // One static path to a chunk is enough to need it up front.
     [
       'a chunk reached both lazily and statically',
       { 'entry.js': ['lazy:route.js', 'a.js'], 'route.js': ['a.js'], 'a.js': ['lazy:route.js'] },
       ['entry.js'],
-      { initial: ['a.js'], lazy: ['route.js'] },
+      [
+        [1, 'a.js'],
+        [0, 'route.js'],
+      ],
     ],
-    // Each list sorted whatever the import order, and a file in one list only: a.js is also
-    // reached through the lazy m.js.
+    // Sorted by file whatever the import order; a.js is eager though also reached through the
+    // lazy m.js.
     [
-      'lists sorted and disjoint',
+      'sorted by file, each file once',
       { 'entry.js': ['z.js', 'lazy:m.js', 'a.js', 'lazy:b.js'], 'm.js': ['a.js'] },
       ['entry.js'],
-      { initial: ['a.js', 'z.js'], lazy: ['b.js', 'm.js'] },
+      [
+        [1, 'a.js'],
+        [0, 'b.js'],
+        [0, 'm.js'],
+        [1, 'z.js'],
+      ],
     ],
     ['a root imported lazily', { 'entry.js': ['lazy:entry.js'] }, ['entry.js'], undefined],
-    [
-      'an .mjs chunk',
-      { 'entry.mjs': ['chunk-AB12.mjs'] },
-      ['entry.mjs'],
-      { initial: ['chunk-AB12.mjs'] },
-    ],
-  ])('%s', (_name, edges, roots, expected?: Lists) => {
+    ['an .mjs chunk', { 'entry.mjs': ['chunk-AB12.mjs'] }, ['entry.mjs'], [[1, 'chunk-AB12.mjs']]],
+  ])('%s', (_name, edges: Record<string, string[]>, roots, expected) => {
     // Strict: an owner with no chunk gets undefined, not [].
-    expect(ownerChunks(roots, graph(edges), false)).toStrictEqual(expected && asTuples(expected));
+    expect(ownerChunks(roots, graph(edges), chunksBut(edges, roots), false)).toStrictEqual(
+      expected
+    );
+  });
+
+  // Rollup-family bundlers import one entry from another: the walk goes through it, but the entry
+  // is listed by its own owner, never as a chunk.
+  it("walks through another owner's entry without listing it", () => {
+    const edges = { 'a.js': ['b.js'], 'b.js': ['chunk-B.js'] };
+    expect(ownerChunks(['a.js'], graph(edges), new Set(['chunk-B.js']), true)).toStrictEqual([
+      [1, 'chunk-B.js', 'chunk-B'],
+    ]);
   });
 
   // features.chunksInImportMap: the specifier is the stem the built code imports.
   it('names each chunk by its bare stem under features.chunksInImportMap', () => {
     const edges = { 'entry.mjs': ['chunk-AB12.mjs', 'lazy:chunk-CD34.js'] };
-    expect(ownerChunks(['entry.mjs'], graph(edges), true)).toStrictEqual([
-      ['chunk-AB12', 'chunk-AB12.mjs', 'eager'],
-      ['chunk-CD34', 'chunk-CD34.js', 'lazy'],
+    expect(
+      ownerChunks(['entry.mjs'], graph(edges), chunksBut(edges, ['entry.mjs']), true)
+    ).toStrictEqual([
+      [1, 'chunk-AB12.mjs', 'chunk-AB12'],
+      [0, 'chunk-CD34.js', 'chunk-CD34'],
     ]);
   });
 });
@@ -124,7 +160,7 @@ describe('readImportGraph', () => {
   const importsOf = (files: Record<string, string>, listed = Object.keys(files), bare = false) => {
     const io = createMemoryIo();
     for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
-    return readImportGraph(io, OUT, browser(...listed), bare ? Object.keys(files) : []);
+    return readImportGraph(io, OUT, browser(...listed), bare);
   };
   const bareImportsOf = (files: Record<string, string>) =>
     importsOf(files, Object.keys(files), true);
@@ -253,23 +289,35 @@ describe('withChunkMapsCore', () => {
         key: './Home',
         outFileName: 'home.js',
         chunks: [
-          ['./chunk-A.js', 'chunk-A.js', 'eager'],
-          ['./chunk-B.js', 'chunk-B.js', 'eager'],
+          [1, 'chunk-A.js'],
+          [1, 'chunk-B.js'],
         ],
       },
       {
         key: './Cart',
         outFileName: 'cart.js',
-        chunks: [['./chunk-B.js', 'chunk-B.js', 'eager']],
+        chunks: [[1, 'chunk-B.js']],
       },
     ]);
   });
 
-  // A dev mapping entry may be named after its package; its import stays the import map's.
-  it('never takes a bare import of a published entry for a chunk', () => {
+  // A dev entry may be named after its package, and a worker is an asset: a bare import that
+  // spells either stays the import map's, so the walk does not go on into what they import.
+  it('takes a bare import only for a file the bundle reported as a chunk', () => {
     const result = run(
-      { 'home.js': `import 'foo';`, 'foo.js': '' },
-      { exposes: [exposed('./Home', 'home.js')], shared: [shared('foo', { foo: 'foo.js' })] },
+      {
+        'home.js': `import 'foo'; import 'cart'; import 'worker';`,
+        'cart.js': `import './chunk-C.js';`,
+        'foo.js': `import './chunk-F.js';`,
+        'worker.js': `import './chunk-W.js';`,
+        'chunk-C.js': '',
+        'chunk-F.js': '',
+        'chunk-W.js': '',
+      },
+      {
+        exposes: [exposed('./Home', 'home.js'), exposed('./Cart', 'cart.js')],
+        shared: [shared('foo', { foo: 'foo.js' })],
+      },
       true
     );
 
@@ -288,8 +336,8 @@ describe('withChunkMapsCore', () => {
     );
 
     expect(result.exposes[0]!.chunks).toEqual([
-      ['chunk-A', 'chunk-A.js', 'eager'],
-      ['chunk-B', 'chunk-B.js', 'lazy'],
+      [1, 'chunk-A.js', 'chunk-A'],
+      [0, 'chunk-B.js', 'chunk-B'],
     ]);
   });
 
@@ -305,9 +353,9 @@ describe('withChunkMapsCore', () => {
     );
 
     expect(result.exposes[0]!.chunks).toEqual([
-      ['./chunk-A.js', 'chunk-A.js', 'eager'],
-      ['./chunk-D.js', 'chunk-D.js', 'lazy'],
-      ['./chunk-R.js', 'chunk-R.js', 'lazy'],
+      [1, 'chunk-A.js'],
+      [0, 'chunk-D.js'],
+      [0, 'chunk-R.js'],
     ]);
   });
 
@@ -339,7 +387,11 @@ describe('withChunkMapsCore', () => {
 
     expect(result.shared[0]).toEqual({
       ...core,
-      chunks: asTuples({ initial: ['chunk-C.js', 'chunk-R.js'], lazy: ['chunk-L.js'] }),
+      chunks: [
+        [1, 'chunk-C.js'],
+        [0, 'chunk-L.js'],
+        [1, 'chunk-R.js'],
+      ],
     });
   });
 
@@ -368,11 +420,11 @@ describe('withChunkMapsCore', () => {
 });
 
 describe('assertNoChunkNameCollision', () => {
-  const config = (chunksInImportMap: boolean, externals: string[] = []) =>
-    ({ externals, features: { chunksInImportMap } }) as unknown as NormalizedFederationConfig;
-  const info = (specifier: string): DenseFederationInfo => ({
+  const config = (externals: string[] = []) =>
+    ({ externals }) as unknown as NormalizedFederationConfig;
+  const info = (chunk: ChunkImport): DenseFederationInfo => ({
     name: 'mfe',
-    exposes: [{ key: './Home', outFileName: 'home.js', chunks: [[specifier, 'c.js', 'eager']] }],
+    exposes: [{ key: './Home', outFileName: 'home.js', chunks: [chunk] }],
     shared: [
       {
         singleton: true,
@@ -386,24 +438,24 @@ describe('assertNoChunkNameCollision', () => {
 
   // The stem would be one more key in the owner's scope, shadowing or shadowed by the package.
   it.each([['lib'], ['lib/x']])('fails when a bare chunk name equals the published %s', name => {
-    expect(() => assertNoChunkNameCollision(config(true), info(name))).toThrow(
+    expect(() => assertNoChunkNameCollision(config(), info([1, 'c.js', name]))).toThrow(
       `The chunk 'c.js' is imported as '${name}', which is also a shared, mapped or external name`
     );
   });
 
   it('fails when a bare chunk name equals an external', () => {
-    expect(() => assertNoChunkNameCollision(config(true, ['c']), info('c'))).toThrow(
+    expect(() => assertNoChunkNameCollision(config(['c']), info([1, 'c.js', 'c']))).toThrow(
       "imported as 'c'"
     );
   });
 
-  // Equality only: a wildcard external never covers a chunk.
+  // Equality only: a wildcard external never covers a chunk. A relative import is no import map key.
   it.each([
-    [true, 'c', ['*']],
-    [false, 'lib', []],
-  ])('accepts chunksInImportMap %s, chunk %s, externals %j', (flag, specifier, externals) => {
+    ['a bare chunk under a wildcard external', [1, 'c.js', 'c'], ['*']],
+    ['a relative chunk', [1, 'lib.js'], ['lib']],
+  ] as const)('accepts %s', (_name, chunk, externals) => {
     expect(() =>
-      assertNoChunkNameCollision(config(flag, externals), info(specifier))
+      assertNoChunkNameCollision(config([...externals]), info([...chunk]))
     ).not.toThrow();
   });
 });

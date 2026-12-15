@@ -14,9 +14,7 @@ import { logger } from '../../utils/logger.js';
 import { formatList } from '../../utils/format-list.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { packageEntryPoints } from './shared-record.js';
-import type { ChunkNames } from '../../domain/core/chunk.js';
-import { bareChunkImportsCore } from './specifier-edits.js';
-import { renameByContentCore } from './rename-by-content.js';
+import { renameByContentCore, type ChunkNaming } from './rename-by-content.js';
 import { hashBuildMetadata } from '../../utils/hash.js';
 import {
   cacheEntryCore,
@@ -144,7 +142,7 @@ export async function bundleSharedCore(
     return {
       entries: cacheMetadata.entries,
       integrity,
-      outputFiles: toOutputFiles(cacheMetadata.files, platform),
+      outputFiles: toOutputFiles(cacheMetadata.files, platform, cacheMetadata.chunks),
       adapterData: deps.adapter.cacheData ? deepFreeze(cacheMetadata.adapterData) : undefined,
     };
   }
@@ -223,17 +221,18 @@ export async function bundleSharedCore(
   );
   // An adapter may name an entry itself; from here on it goes by that name.
   for (const ep of entryPoints) ep.outName = path.basename(outputs.entries.get(ep.outName)!);
+  const chunks = outputs.chunks.map(chunk => path.basename(chunk));
   const renamed = finalizeSharedOutputs(
     deps.io,
     bundleCache.dir,
     entryPoints.map(ep => ep.outName),
-    outputs.chunks.map(chunk => path.basename(chunk)),
+    chunks,
     entryStems,
-    config.chunkNames,
-    config.features.chunksInImportMap
+    { ...config.chunkNames, bareChunks: config.features.chunksInImportMap }
   );
   for (const ep of entryPoints) ep.outName = renamed.get(ep.outName) ?? ep.outName;
   const persistedFiles = cachedFiles.map(file => renamed.get(file) ?? file);
+  const persistedChunks = chunks.map(file => renamed.get(file) ?? file);
   const entries = packageFiles(entryPoints);
 
   // Must run after finalizeSharedOutputs so SRI matches the bytes copied to dist.
@@ -245,6 +244,7 @@ export async function bundleSharedCore(
     checksum,
     entries,
     files: persistedFiles,
+    chunks: persistedChunks,
     integrity,
     builtBareImports: bareImports,
     keptBareImports: keptBareImportsCore(deps.io, bundleCache.dir, persistedFiles, bareImports),
@@ -256,7 +256,7 @@ export async function bundleSharedCore(
   return {
     entries,
     integrity,
-    outputFiles: toOutputFiles(persistedFiles, platform),
+    outputFiles: toOutputFiles(persistedFiles, platform, persistedChunks),
     adapterData,
   };
 }
@@ -331,16 +331,8 @@ function finalizeSharedOutputs(
   entries: string[],
   chunks: string[],
   entryStems: Map<string, string>,
-  chunkNames: ChunkNames,
-  bareChunks: boolean
+  naming: ChunkNaming
 ): Map<string, string> {
-  if (bareChunks) {
-    const chunkFiles = new Set(chunks);
-    for (const file of [...entries, ...chunks]) {
-      bareChunkImportsCore(io, path.join(bundleDir, file), chunkFiles);
-    }
-  }
-
   // Chunks and production entries are published under their file name, so the name has to say
   // what the bytes are.
   const renamed = new Map<string, string>();
@@ -349,9 +341,8 @@ function finalizeSharedOutputs(
     bundleDir,
     chunks,
     entries.filter(file => !entryStems.has(file)),
-    chunkNames,
-    entryStems,
-    bareChunks
+    naming,
+    entryStems
   );
   for (const [file, target] of renames) {
     renamed.set(file, target);

@@ -14,7 +14,7 @@ import { sameStamp, stampOf } from '../../utils/file-stamp.js';
 import { matchesName } from '../../utils/path-patterns.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
-import { allChunkImports } from './chunk-maps.js';
+import { bareChunkImports } from './chunk-maps.js';
 import { formatList } from '../../utils/format-list.js';
 
 interface UnresolvedImport {
@@ -221,7 +221,7 @@ function declaredSpecifiers(federationInfo: DenseFederationInfo): Set<string> {
   for (const shared of federationInfo.shared) {
     Object.keys(shared.entries).forEach(key => declared.add(key));
   }
-  for (const [specifier] of allChunkImports(federationInfo)) declared.add(specifier);
+  for (const [specifier] of bareChunkImports(federationInfo)) declared.add(specifier);
   return declared;
 }
 

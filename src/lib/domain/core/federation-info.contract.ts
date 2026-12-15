@@ -29,13 +29,12 @@ export type SharedInfo = {
 };
 
 /**
- * A chunk an owner reaches: the specifier its code imports the chunk by (`./chunk-x.js`, or the
- * bare `chunk-x` under `features.chunksInImportMap`), the chunk's file, and whether it is in the
- * owner's static closure (`'eager'`) or reached only through `import()` (`'lazy'`). A runtime
- * treats a missing `load` as `'lazy'`. An owner's list is sorted by specifier. See
- * docs/architecture/chunks.md.
+ * A chunk an owner reaches: `1` when it is in the owner's static closure (preload it), `0` when it
+ * is reached only through `import()`; the chunk's file; and the specifier the built code imports
+ * it by, left out when it is `./<file>` (a bare `chunk-x` under `features.chunksInImportMap`).
+ * An owner's list is sorted by file. See docs/architecture/chunks.md.
  */
-export type ChunkImport = [specifier: string, file: string, load?: 'eager' | 'lazy'];
+export type ChunkImport = [eager: 0 | 1, file: string, specifier?: string];
 
 export type IntegrityMap = Record<string, string>;
 
@@ -44,6 +43,7 @@ export type IntegrityMap = Record<string, string>;
 export interface OutputFile {
   fileName: string;
   platform: 'browser' | 'node';
+  chunk?: true;
 }
 
 export interface ExposesInfo {

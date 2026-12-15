@@ -5,7 +5,7 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import type { DenseFederationInfo } from './write-federation-info.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import { chunkSpecifier } from '../../domain/core/chunk.js';
+import { chunkStem } from '../../domain/core/chunk.js';
 import { isScript } from '../../utils/script-file.js';
 import { lexImports } from '../../utils/lex-imports.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
@@ -35,29 +35,39 @@ function closure(roots: readonly string[], next: (fileName: string) => readonly 
   return reached;
 }
 
+// Every chunk the owner's roots reach, also through another owner's entry; that entry is no chunk
+// and is listed by its own owner.
 export function ownerChunks(
   roots: readonly string[],
   graph: ImportGraph,
-  bare: boolean
+  chunks: ReadonlySet<string>,
+  bareChunks: boolean
 ): ChunkImport[] | undefined {
   const eager = closure(roots, f => graph(f).static);
   const all = closure(roots, f => {
     const g = graph(f);
     return [...g.static, ...g.dynamic];
   });
-  if (all.size === 0) return undefined;
+  const listed = [...all].filter(file => chunks.has(file)).sort();
+  if (listed.length === 0) return undefined;
 
-  return [...all]
-    .map((file): ChunkImport => [
-      chunkSpecifier(file, bare),
-      file,
-      eager.has(file) ? 'eager' : 'lazy',
-    ])
-    .sort(([a], [b]) => (a < b ? -1 : 1));
+  return listed.map((file): ChunkImport => {
+    const load = eager.has(file) ? 1 : 0;
+    return bareChunks ? [load, file, chunkStem(file)] : [load, file];
+  });
 }
 
 export function allChunkImports(info: DenseFederationInfo): ChunkImport[] {
   return [...info.exposes, ...info.shared].flatMap(owner => owner.chunks ?? []);
+}
+
+// The chunk imports an import map resolves: a relative one resolves against its importer.
+export function bareChunkImports(
+  info: DenseFederationInfo
+): Array<[specifier: string, file: string]> {
+  return allChunkImports(info).flatMap(([, file, specifier = `./${file}`]) =>
+    specifier.startsWith('./') ? [] : [[specifier, file] as [string, string]]
+  );
 }
 
 // Under features.chunksInImportMap a chunk's stem is a key in the owner's import map scope.
@@ -65,9 +75,10 @@ export function assertNoChunkNameCollision(
   config: NormalizedFederationConfig,
   info: DenseFederationInfo
 ): void {
-  if (!config.features.chunksInImportMap) return;
+  const bare = bareChunkImports(info);
+  if (bare.length === 0) return;
   const taken = new Set([...info.shared.flatMap(s => Object.keys(s.entries)), ...config.externals]);
-  const clash = allChunkImports(info).find(([specifier]) => taken.has(specifier));
+  const clash = bare.find(([specifier]) => taken.has(specifier));
   if (clash) {
     throw new Error(
       `The chunk '${clash[1]}' is imported as '${clash[0]}', which is also a shared, mapped or ` +
@@ -77,18 +88,20 @@ export function assertNoChunkNameCollision(
   }
 }
 
-// Edges are imports between this build's own scripts: relative ones and the bare stems of
-// `bareFiles`, its chunks under features.chunksInImportMap. Any other bare specifier is resolved
-// by the import map, possibly to another build's file, so the walk stops there. A non-literal
-// `import(x)` is no edge: bundlers split only on literal ones.
+// Edges are imports between this build's own scripts: relative ones, and under `bareChunks` the
+// stems of its chunks. Any other bare specifier is resolved by the import map, possibly to another
+// build's file, so the walk stops there. A non-literal `import(x)` is no edge: bundlers split only
+// on literal ones.
 export function readImportGraph(
   io: FileReaderPort,
   outputDir: string,
   files: readonly OutputFile[],
-  bareFiles: readonly string[] = []
+  bareChunks = false
 ): ImportGraph {
   const scripts = new Set(files.map(f => f.fileName).filter(isScript));
-  const byBareName = new Map(bareFiles.map(fileName => [chunkSpecifier(fileName, true), fileName]));
+  const byBareName = new Map(
+    bareChunks ? files.filter(f => f.chunk).map(f => [chunkStem(f.fileName), f.fileName]) : []
+  );
   const memo = new Map<string, FileImports>();
   const none: FileImports = { static: [], dynamic: [] };
 
@@ -134,19 +147,12 @@ export function withChunkMapsCore(
   outputDir: string,
   files: readonly OutputFile[],
   federationInfo: DenseFederationInfo,
-  bare: boolean
+  bareChunks: boolean
 ): DenseFederationInfo {
-  // An entry is no chunk: a dev entry named `foo.js` must not take the import of package `foo`.
-  const roots = new Set([
-    ...federationInfo.exposes.map(e => e.outFileName),
-    ...federationInfo.shared.flatMap(s => Object.values(s.entries)),
-  ]);
-  const bareFiles = bare
-    ? files.map(f => f.fileName).filter(file => isScript(file) && !roots.has(file))
-    : [];
-  const graph = readImportGraph(io, outputDir, files, bareFiles);
+  const chunkFiles = new Set(files.filter(f => f.chunk).map(f => f.fileName));
+  const graph = readImportGraph(io, outputDir, files, bareChunks);
   const withChunks = <T extends object>(owner: T, roots: readonly string[]): T => {
-    const chunks = ownerChunks(roots, graph, bare);
+    const chunks = ownerChunks(roots, graph, chunkFiles, bareChunks);
     return chunks ? { ...owner, chunks } : owner;
   };
 

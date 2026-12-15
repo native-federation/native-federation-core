@@ -31,13 +31,13 @@ const INFO: DenseFederationInfo = {
     {
       key: './Comp',
       outFileName: 'Comp.js',
-      chunks: [['./chunk-A.js', 'chunk-A.js', 'eager']],
+      chunks: [[1, 'chunk-A.js']],
     },
   ],
   shared: [
     {
       ...shared('rxjs', { rxjs: 'rxjs.js' }),
-      chunks: [['./chunk-B.js', 'chunk-B.js', 'lazy']],
+      chunks: [[0, 'chunk-B.js']],
     },
     shared('@angular/core', {
       '@angular/core': 'core.js',

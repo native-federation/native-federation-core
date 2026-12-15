@@ -12,8 +12,7 @@ export const DEFAULT_CHUNK_NAMES: ChunkNames = {
 
 export const SCRIPT_EXTENSION = /\.(m|c)?js$/;
 
-// What built code imports a chunk file by: `./x.js`, or its stem `x` under
-// features.chunksInImportMap. See docs/architecture/chunks.md.
-export function chunkSpecifier(fileName: string, bare: boolean): string {
-  return bare ? fileName.replace(SCRIPT_EXTENSION, '') : `./${fileName}`;
+// What built code imports a chunk by under features.chunksInImportMap. See docs/architecture/chunks.md.
+export function chunkStem(fileName: string): string {
+  return fileName.replace(SCRIPT_EXTENSION, '');
 }

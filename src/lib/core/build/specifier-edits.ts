@@ -1,8 +1,5 @@
-import * as path from 'path';
 import { decode, encode } from '@jridgewell/sourcemap-codec';
 import type { FileReaderPort, FileWriterPort } from '../../domain/utils/io-port.contract.js';
-import { chunkSpecifier } from '../../domain/core/chunk.js';
-import { lexSpecifiers } from '../../utils/lex-imports.js';
 
 export interface SpecifierEdit {
   /** Offset of the first character of the specifier text (inside the quotes). */
@@ -14,22 +11,6 @@ export interface SpecifierEdit {
 
 // The edits are the only change, so the bundler's source map stays valid once `shiftSourceMap`
 // moves the columns after an edit on the same line.
-export function collectBareChunkEdits(
-  sourceCode: string,
-  fileName: string,
-  chunkFiles: ReadonlySet<string>
-): SpecifierEdit[] {
-  const edits: SpecifierEdit[] = [];
-
-  for (const { specifier, start, end } of lexSpecifiers(sourceCode, fileName)) {
-    // A wildcard in `bareImports` also keeps relative imports such as `./styles.css`.
-    if (!specifier.startsWith('./') || !chunkFiles.has(specifier.slice(2))) continue;
-    edits.push({ start, end, text: chunkSpecifier(specifier.slice(2), true) });
-  }
-
-  return edits;
-}
-
 export function applyEdits(sourceCode: string, edits: SpecifierEdit[]): string {
   let result = '';
   let last = 0;
@@ -126,20 +107,6 @@ export function shiftSourceMap(
   const mapText = io.readText(mapPath);
   const shifted = shiftSourceMapText(mapPath, mapText, sourceCode, edits);
   if (shifted !== mapText) io.writeText(mapPath, shifted);
-}
-
-// Only under features.chunksInImportMap; see docs/architecture/chunks.md.
-export function bareChunkImportsCore(
-  io: FileReaderPort & FileWriterPort,
-  filePath: string,
-  chunkFiles: ReadonlySet<string>
-): void {
-  const sourceCode = io.readText(filePath);
-  const edits = collectBareChunkEdits(sourceCode, path.basename(filePath), chunkFiles);
-  if (edits.length === 0) return;
-
-  io.writeText(filePath, applyEdits(sourceCode, edits));
-  shiftSourceMap(io, `${filePath}.map`, sourceCode, edits);
 }
 
 export const SOURCE_MAP_COMMENT = /\/\/# sourceMappingURL=\S+\s*$/;

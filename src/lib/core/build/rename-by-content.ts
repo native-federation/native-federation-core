@@ -4,7 +4,7 @@ import type {
   FileWriterPort,
   HashPort,
 } from '../../domain/utils/io-port.contract.js';
-import { chunkSpecifier, SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
+import { chunkStem, SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
 import { hashChunkContent, hashEntryContent } from '../../utils/hash.js';
 import { lexSpecifiers, type SpecifierSpan } from '../../utils/lex-imports.js';
 import {
@@ -18,12 +18,17 @@ import {
 
 type RenameDeps = FileReaderPort & FileWriterPort & HashPort;
 
-// A specifier naming one of the files being renamed: `./x.js`, or a chunk's bare stem `x`.
+// A relative specifier (`./x.js`) naming one of the files being renamed.
 interface Reference {
   start: number;
   end: number;
   file: string;
-  bare: boolean;
+}
+
+// The build's chunkNames, and whether chunks are imported by their bare stem
+// (features.chunksInImportMap).
+export interface ChunkNaming extends ChunkNames {
+  bareChunks?: boolean;
 }
 
 // The bundler names a chunk after the build graph it belongs to, so the same bytes can land under
@@ -31,22 +36,21 @@ interface Reference {
 // bytes that will be served, dependencies first, because renaming a file changes the text of
 // everything that imports it. `chunks` are named `<filePrefix><hash>`, and the entries in
 // `entryStems` `<stem>.<hash>`, in the same pass, so an entry importing another follows its rename;
-// `referrers` only get their references updated. A renamed file's old name is removed: in the
-// shared cache, metadata does not track it, so clear() could not reap it.
+// `referrers` only get their references updated. Under `bareChunks` a reference to a chunk is
+// written as the target's stem, before hashing, so a name is a hash of the served bytes. A
+// renamed file's old name is removed: in the shared cache, metadata does not track it, so clear()
+// could not reap it.
 export function renameByContentCore(
   io: RenameDeps,
   dir: string,
   chunks: string[],
   referrers: string[],
-  { filePrefix }: ChunkNames,
-  entryStems: ReadonlyMap<string, string>,
-  bareChunks: boolean
+  { filePrefix, bareChunks = false }: ChunkNaming,
+  entryStems: ReadonlyMap<string, string>
 ): Map<string, string> {
   const files = [...chunks, ...entryStems.keys()];
   const fileSet = new Set(files);
-  const byBareName = new Map(
-    bareChunks ? chunks.map(file => [chunkSpecifier(file, true), file]) : []
-  );
+  const chunkSet = new Set(chunks);
   const renamed = new Map<string, string>();
   const identities = new Map<string, string>();
   const texts = new Map<string, string>();
@@ -70,11 +74,8 @@ export function renameByContentCore(
       return [];
     }
     return specifiers.flatMap(({ specifier, start, end }) => {
-      const relative = specifier.startsWith('./') ? specifier.slice(2) : undefined;
-      const file = relative ?? byBareName.get(specifier);
-      return file !== undefined && fileSet.has(file)
-        ? [{ start, end, file, bare: relative === undefined }]
-        : [];
+      const file = specifier.slice(2);
+      return specifier.startsWith('./') && fileSet.has(file) ? [{ start, end, file }] : [];
     });
   };
 
@@ -97,9 +98,10 @@ export function renameByContentCore(
       return text === undefined ? [] : [{ start: reference.start, end: reference.end, text }];
     });
 
-  const renamedName = ({ file, bare }: Reference): string | undefined => {
+  const renamedName = ({ file }: Reference): string | undefined => {
     const target = renamed.get(file);
-    return target === undefined ? undefined : chunkSpecifier(target, bare);
+    if (target === undefined) return undefined;
+    return bareChunks && chunkSet.has(file) ? chunkStem(target) : `./${target}`;
   };
 
   const bodyOf = (file: string, nameOf = renamedName): string =>

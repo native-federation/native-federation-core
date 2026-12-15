@@ -37,6 +37,7 @@ const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   checksum: 'abc',
   entries: {},
   files: [],
+  chunks: [],
   builtBareImports: [],
   keptBareImports: [],
   ...over,

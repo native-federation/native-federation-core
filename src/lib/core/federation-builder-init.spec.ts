@@ -27,7 +27,7 @@ function writeConfig(config: Partial<DeclaredFederationConfig>) {
     chunks: false,
     externals: [],
     platform: 'browser',
-    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
+    chunkNames: { filePrefix: 'chunk-' },
     features: {
       integrityHashes: false,
       strictImports: true,

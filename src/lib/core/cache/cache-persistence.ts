@@ -56,7 +56,7 @@ const adapterState = (key: SharedCacheKey | undefined): string => {
   return `:adapter=${JSON.stringify([key.adapter, options])}`;
 };
 
-// A cached bundle holds its chunk imports already rewritten. Only names that differ from the
+// A cached bundle holds its chunks under their final names. Only names that differ from the
 // default are keyed, by name, so default keys stay as they were and a new name moves no key.
 const chunkNamesState = (names: ChunkNames): string => {
   const changed = (Object.keys(names) as Array<keyof ChunkNames>)
@@ -122,6 +122,7 @@ export type CacheMetadata = {
   entries: PackageFiles;
   integrity?: IntegrityMap;
   files: string[];
+  chunks: string[];
   // Checked on a hit against the current plan (cache-validity.ts).
   builtBareImports: string[];
   keptBareImports: string[];

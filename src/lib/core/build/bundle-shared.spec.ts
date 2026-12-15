@@ -1416,8 +1416,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(entry).toContain("new URL('./chunk-WORKER01.js'");
     });
 
-    // The entry's import follows the rename whatever `chunks` says; the owner map of the record
-    // lists it once remoteEntry.json is assembled.
+    // The entry's import follows the rename whatever `chunks` says; the record's chunk list
+    // names it once remoteEntry.json is assembled.
     it('renames the import of a chunk a bundle told not to split emits', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 

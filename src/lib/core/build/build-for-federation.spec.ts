@@ -138,10 +138,9 @@ describe('buildForFederation — dense shared records', () => {
     expect(info.shared.every(s => 'entries' in s && !('outFileName' in s))).toBe(true);
   });
 
-  it('writes no chunks and no import prefix on a build that splits nothing', async () => {
+  it('writes no chunks on a build that splits nothing', async () => {
     const info = await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);
 
-    expect(info).not.toHaveProperty('chunkImportPrefix');
     for (const owner of [...info.exposes, ...info.shared])
       expect(owner).not.toHaveProperty('chunks');
   });

@@ -18,7 +18,7 @@ import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js
 import { setBuildAdapter } from './build-adapter.js';
 import { buildForFederation } from './build-for-federation.js';
 import { rebuildForFederation } from './rebuild-for-federation.js';
-import { chunkSpecifier } from '../../domain/core/chunk.js';
+import { chunkStem } from '../../domain/core/chunk.js';
 import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
@@ -27,9 +27,10 @@ import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.
 // core does the rest (renaming chunks by content, the records, and under
 // features.chunksInImportMap rewriting chunk imports to bare stems).
 //
-// Every expectation below is written by hand from the import graph of the fixture, never by
-// lexing the output: a lexer-based oracle would repeat the implementation's walk and share its
-// mistakes. Chunks core renames by content are looked up by a marker comment in their bytes.
+// Every chunk list below is written by hand from the import graph of the fixture, never by lexing
+// the output: a lexer-based oracle would repeat the implementation's walk and share its mistakes.
+// Chunks core renames by content are looked up by a marker comment in their bytes. The specs on
+// chunk imports on disk match quoted specifiers, a membership check, not a closure.
 
 let workspaceRoot: string;
 let dist: string;
@@ -196,9 +197,11 @@ const exposedChunks = (info: FederationInfo) =>
 
 // The tuples an owner publishes for the chunks carrying these markers.
 const listed = (eager: string[], lazy: string[] = [], bare = false): ChunkImport[] => {
-  const tuples = (markers: string[], load: 'eager' | 'lazy') =>
-    markers.map(fileWith).map((file): ChunkImport => [chunkSpecifier(file, bare), file, load]);
-  return [...tuples(eager, 'eager'), ...tuples(lazy, 'lazy')].sort(([a], [b]) => (a < b ? -1 : 1));
+  const tuples = (markers: string[], load: 0 | 1) =>
+    markers
+      .map(fileWith)
+      .map((file): ChunkImport => (bare ? [load, file, chunkStem(file)] : [load, file]));
+  return [...tuples(eager, 1), ...tuples(lazy, 0)].sort(([, a], [, b]) => (a < b ? -1 : 1));
 };
 
 const filesOf = (chunks: ChunkImport[] | undefined) => (chunks ?? []).map(([, file]) => file);
@@ -226,17 +229,17 @@ const remoteEntry = (): FederationInfo => ({
       key: './Home',
       outFileName: 'Home.kr9uwudepm.js',
       chunks: [
-        ['./chunk-E4LY4AS4.js', 'chunk-E4LY4AS4.js', 'eager'],
-        ['./chunk-MV6JVKWS.js', 'chunk-MV6JVKWS.js', 'lazy'],
-        ['./chunk-O4YEPRQO.js', 'chunk-O4YEPRQO.js', 'eager'],
+        [1, 'chunk-E4LY4AS4.js'],
+        [0, 'chunk-MV6JVKWS.js'],
+        [1, 'chunk-O4YEPRQO.js'],
       ],
     },
     {
       key: './Cart',
       outFileName: 'Cart.Cm_8wSwFKe.js',
       chunks: [
-        ['./chunk-O4YEPRQO.js', 'chunk-O4YEPRQO.js', 'eager'],
-        ['./chunk-U2RE6XH5.js', 'chunk-U2RE6XH5.js', 'eager'],
+        [1, 'chunk-O4YEPRQO.js'],
+        [1, 'chunk-U2RE6XH5.js'],
       ],
     },
   ],
@@ -248,11 +251,11 @@ const remoteEntry = (): FederationInfo => ({
         'chart-lib/extras': 'chart_lib_extras.m_i1nERkcp.js',
       },
       chunks: [
-        ['./chunk-73TKEKZO.js', 'chunk-73TKEKZO.js', 'eager'],
-        ['./chunk-DDRR2KHV.js', 'chunk-DDRR2KHV.js', 'eager'],
-        ['./chunk-E4TBSRPU.js', 'chunk-E4TBSRPU.js', 'lazy'],
-        ['./chunk-OCDHTTJP.js', 'chunk-OCDHTTJP.js', 'lazy'],
-        ['./chunk-SDY535X5.js', 'chunk-SDY535X5.js', 'eager'],
+        [1, 'chunk-73TKEKZO.js'],
+        [1, 'chunk-DDRR2KHV.js'],
+        [0, 'chunk-E4TBSRPU.js'],
+        [0, 'chunk-OCDHTTJP.js'],
+        [1, 'chunk-SDY535X5.js'],
       ],
       preload: true,
       requiredVersion: '^1.0.0',
@@ -264,8 +267,8 @@ const remoteEntry = (): FederationInfo => ({
       packageName: 'tslib',
       entries: { tslib: 'tslib.VTI-7ZJCZi.js' },
       chunks: [
-        ['./chunk-3JS3MFFU.js', 'chunk-3JS3MFFU.js', 'eager'],
-        ['./chunk-U2RE6XH5.js', 'chunk-U2RE6XH5.js', 'eager'],
+        [1, 'chunk-3JS3MFFU.js'],
+        [1, 'chunk-U2RE6XH5.js'],
       ],
       pool: 'vendor',
       requiredVersion: '^1.0.0',
@@ -276,7 +279,7 @@ const remoteEntry = (): FederationInfo => ({
     {
       packageName: 'tiny-lib',
       entries: { 'tiny-lib': 'tiny_lib.mbu0Y1MMT1.js' },
-      chunks: [['./chunk-U2RE6XH5.js', 'chunk-U2RE6XH5.js', 'eager']],
+      chunks: [[1, 'chunk-U2RE6XH5.js']],
       pool: 'vendor',
       requiredVersion: '^1.0.0',
       singleton: true,
@@ -286,7 +289,7 @@ const remoteEntry = (): FederationInfo => ({
     {
       packageName: 'my-lib',
       entries: { 'my-lib': 'my_lib.nHg2DaVl8e.js' },
-      chunks: [['./chunk-4A5BQSGU.js', 'chunk-4A5BQSGU.js', 'eager']],
+      chunks: [[1, 'chunk-4A5BQSGU.js']],
       requiredVersion: '~1.0.0',
       singleton: true,
       strictVersion: true,
@@ -414,12 +417,8 @@ describe('buildForFederation — published chunk closures', () => {
     const { published } = await build();
     const common = fileWith('common');
 
-    expect(record(published, 'tslib').chunks).toContainEqual([`./${common}`, common, 'eager']);
-    expect(published.exposes.find(e => e.key === './Cart')!.chunks).toContainEqual([
-      `./${common}`,
-      common,
-      'eager',
-    ]);
+    expect(record(published, 'tslib').chunks).toContainEqual([1, common]);
+    expect(published.exposes.find(e => e.key === './Cart')!.chunks).toContainEqual([1, common]);
   });
 
   // One pool bundle builds both packages, so both import the one copy of common relatively.
@@ -429,7 +428,7 @@ describe('buildForFederation — published chunk closures', () => {
 
     for (const name of ['tslib', 'tiny-lib']) {
       const { chunks, entries } = record(published, name);
-      expect(chunks, name).toContainEqual([`./${common}`, common, 'eager']);
+      expect(chunks, name).toContainEqual([1, common]);
       const entry = fs.readFileSync(path.join(dist, entries[name]!), 'utf-8');
       expect(entry, name).toContain(`'./${common}'`);
     }
@@ -520,22 +519,31 @@ describe('buildForFederation — published chunk closures', () => {
 
   // A cache hit skips the adapter for shared bundles, so everything published about them comes from
   // the cache entry and the files it copies back.
-  // Mapping bundles are uncached, so only they are set up again.
-  it('hits every shared bundle on a second build of an unchanged config and writes the same files', async () => {
-    const cold = await build(makeFedOptions());
-    const coldMap = readImportMap();
-    fs.rmSync(dist, { recursive: true });
-    fs.mkdirSync(dist);
+  // Mapping bundles are uncached, so only they are set up again. Under features.chunksInImportMap
+  // the cached bundles carry bare chunk imports, and the hit must list them the same way.
+  it.each([false, true])(
+    'hits every shared bundle on a second build of an unchanged config and writes the same files (chunksInImportMap %s)',
+    async chunksInImportMap => {
+      const config = () => {
+        const c = makeConfig();
+        c.features.chunksInImportMap = chunksInImportMap;
+        return c;
+      };
+      const cold = await build(makeFedOptions(), config());
+      const coldMap = readImportMap();
+      fs.rmSync(dist, { recursive: true });
+      fs.mkdirSync(dist);
 
-    const warm = await build(makeFedOptions());
+      const warm = await build(makeFedOptions(), config());
 
-    expect(warm.adapter.calls.setup.map(s => s.name)).toEqual([
-      mappingBundleOf('my-lib'),
-      'mapping-or-exposed',
-    ]);
-    expect(warm.published).toEqual(cold.published);
-    expect(readImportMap()).toEqual(coldMap);
-  });
+      expect(warm.adapter.calls.setup.map(s => s.name)).toEqual([
+        mappingBundleOf('my-lib'),
+        'mapping-or-exposed',
+      ]);
+      expect(warm.published).toEqual(cold.published);
+      expect(readImportMap()).toEqual(coldMap);
+    }
+  );
 
   // singleton never reaches the bytes, so the edit hits, and the record still takes the new value.
   it('hits after a singleton edit and publishes the new singleton', async () => {
@@ -601,15 +609,68 @@ describe('buildForFederation — published chunk closures', () => {
     expect(purged.published).toEqual(cold.published);
   });
 
-  // A watch rebuild re-runs the exposed and mapping bundles and keeps the shared ones.
-  it('publishes the same remoteEntry.json after a watch rebuild', async () => {
-    const fedOptions = makeFedOptions();
-    const fresh = await build(fedOptions);
+  // A watch rebuild re-runs the exposed and mapping bundles and keeps the shared ones, in a
+  // production and a dev build.
+  it.each([
+    [false, false],
+    [true, false],
+    [true, true],
+  ])(
+    'publishes the same remoteEntry.json after a watch rebuild (chunksInImportMap %s, dev %s)',
+    async (chunksInImportMap, dev) => {
+      const config = () => {
+        const c = makeConfig();
+        c.features.chunksInImportMap = chunksInImportMap;
+        return c;
+      };
+      const fedOptions = { ...makeFedOptions(), dev };
+      const fresh = await build(fedOptions, config());
 
-    await rebuildForFederation(makeConfig(), fedOptions, BARE_IMPORTS, [sourceOf('src/home.ts')]);
+      await rebuildForFederation(config(), fedOptions, BARE_IMPORTS, [sourceOf('src/home.ts')]);
 
-    expect(readPublished()).toEqual(fresh.published);
+      expect(readPublished()).toEqual(fresh.published);
+    }
+  );
+
+  // Under features.chunksInImportMap a chunk stem is an import map key; one an external takes too
+  // fails the full build. Chunk names are content hashes, so a first build tells the stem.
+  it('fails the build when a bare chunk name equals an external', async () => {
+    const config = () => {
+      const c = makeConfig();
+      c.features.chunksInImportMap = true;
+      return c;
+    };
+    await build(makeFedOptions(), config());
+    const stem = fileWith('home-core').replace(/\.js$/, '');
+
+    const clashing = config();
+    clashing.externals = [...clashing.externals, stem];
+    await expect(build(makeFedOptions(), clashing)).rejects.toThrow(
+      `is imported as '${stem}', which is also a shared, mapped or external name`
+    );
   });
+
+  // The adapter must return every chunk it wrote; one it leaves out is no published file, so the
+  // relative import of it fails the full build, whatever strictImports says.
+  it.each([true, false])(
+    'fails the build when the adapter does not return a chunk it wrote (strictImports %s)',
+    async strictImports => {
+      const adapter = bundlerAdapter();
+      const buildBundle = adapter.build.bind(adapter);
+      adapter.build = async (name, opts) => {
+        const result = await buildBundle(name, opts);
+        const outputs = result.outputs.filter(o => !o.fileName.endsWith('chunk-ROUTEAAA.js'));
+        return { ...result, outputs };
+      };
+      setBuildAdapter(adapter);
+      const config = makeConfig();
+      config.features.strictImports = strictImports;
+
+      await expect(buildForFederation(config, makeFedOptions(), BARE_IMPORTS)).rejects.toThrow(
+        'relative import(s) name no published file'
+      );
+    }
+  );
 
   // dev, outputPath, the cache and the notifications endpoint are run facts that never change
   // what is published: same keys, versions and flags, same bundle per entry point, same bare imports
@@ -672,9 +733,9 @@ describe('buildForFederation — published chunk closures', () => {
     });
   });
 
-  // The output check must see the owner maps: chart-lazy is named by chart-lib's map alone, so a
-  // check run on the info before the maps are added would only warn about it.
-  it('fails the build when a chunk an owner map lists is gone from the output folder', async () => {
+  // The output check must see the chunk lists: chart-lazy is named by chart-lib's list alone, so a
+  // check run on the info before the lists are added would only warn about it.
+  it('fails the build when a listed chunk is gone from the output folder', async () => {
     const adapter = bundlerAdapter();
     const buildBundle = adapter.build.bind(adapter);
     let deleted: string | undefined;
@@ -718,21 +779,24 @@ describe('buildForFederation — published chunk closures', () => {
     it('imports every chunk relatively by default, and names only published files', async () => {
       const { published } = await build();
 
-      expect(published).not.toHaveProperty('chunkImportPrefix');
       const files = publishedFiles(published);
       for (const file of scripts()) {
-        expect(read(file), file).not.toContain('@nf-internal');
         for (const specifier of relativeImports(read(file))) {
           expect(files.has(specifier.slice(2)), `${file} imports ${specifier}`).toBe(true);
         }
       }
       for (const { roots, chunks } of ownersOf(published)) {
         const code = [...roots, ...filesOf(chunks)].map(read).join('\n');
-        for (const [specifier, file] of chunks ?? []) {
-          expect(specifier).toBe(`./${file}`);
-          expect(code, `${roots[0]} lists ${file}`).toContain(`'${specifier}'`);
+        for (const [, file, specifier] of chunks ?? []) {
+          expect(specifier, file).toBeUndefined();
+          expect(code, `${roots[0]} lists ${file}`).toContain(`'./${file}'`);
         }
       }
+    });
+
+    it('writes no chunk row into importmap.json by default', async () => {
+      await build();
+
       expect(Object.keys(readImportMap().imports).filter(key => key.includes('chunk-'))).toEqual(
         []
       );
@@ -755,10 +819,10 @@ describe('buildForFederation — published chunk closures', () => {
       const rows = new Map<string, string>();
       for (const { roots, chunks } of ownersOf(published)) {
         const code = [...roots, ...filesOf(chunks)].map(read).join('\n');
-        for (const [specifier, file] of chunks ?? []) {
+        for (const [, file, specifier] of chunks ?? []) {
           expect(specifier).toBe(file.replace(/\.m?js$/, ''));
           expect(code, `${roots[0]} lists ${file}`).toContain(`'${specifier}'`);
-          rows.set(specifier, `./${file}`);
+          rows.set(specifier!, `./${file}`);
         }
       }
       const { imports } = readImportMap();

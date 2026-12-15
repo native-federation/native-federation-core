@@ -23,9 +23,8 @@ import type {
   NFBundleKind,
   NFBundleResult,
 } from '../../domain/core/build-adapter.contract.js';
-import { bareChunkImportsCore } from './specifier-edits.js';
-import { SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
-import { renameByContentCore } from './rename-by-content.js';
+import { SCRIPT_EXTENSION } from '../../domain/core/chunk.js';
+import { renameByContentCore, type ChunkNaming } from './rename-by-content.js';
 import {
   adapterEntryPoints,
   getBuildAdapter,
@@ -262,11 +261,10 @@ export async function runExposedAndMappings(
       throw error;
     }
 
-    const { files, entries, removed } = finalizeBundleOutputs(io, outputs, {
+    const { files, chunkFiles, entries, removed } = finalizeBundleOutputs(io, outputs, {
       hashEntries: !fedOptions.dev,
       outdir,
-      chunkNames: config.chunkNames,
-      bareChunks: config.features.chunksInImportMap,
+      naming: { ...config.chunkNames, bareChunks: config.features.chunksInImportMap },
     });
     cache.renamedAway = [...(cache.renamedAway ?? []), ...removed];
     if (fedOptions.dev && result.inputs.length === 0) warnNoInputs(cache, bundleName);
@@ -277,7 +275,7 @@ export async function runExposedAndMappings(
       record: {
         inputs,
         canonicalInputs: inputs.map(paths.canonicalFile).sort(),
-        files: toOutputFiles(files, 'browser'),
+        files: toOutputFiles(files, 'browser', chunkFiles),
       },
     };
   };
@@ -399,19 +397,10 @@ function flatOutNames(stems: string[]): string[] {
 function finalizeBundleOutputs(
   io: IoPort,
   { entries, chunks, assets }: BundleOutputs,
-  {
-    hashEntries,
-    outdir,
-    chunkNames,
-    bareChunks,
-  }: { hashEntries: boolean; outdir: string; chunkNames: ChunkNames; bareChunks: boolean }
-): { files: string[]; entries: Map<string, string>; removed: string[] } {
+  { hashEntries, outdir, naming }: { hashEntries: boolean; outdir: string; naming: ChunkNaming }
+): { files: string[]; chunkFiles: string[]; entries: Map<string, string>; removed: string[] } {
   const entryFiles = [...entries.values()];
   assertWrittenToOutdir(io, [...entryFiles, ...chunks, ...assets], outdir);
-  if (bareChunks && chunks.length > 0) {
-    const chunkFiles = new Set(chunks.map(chunk => path.basename(chunk)));
-    for (const file of [...entryFiles, ...chunks]) bareChunkImportsCore(io, file, chunkFiles);
-  }
   const entryStems = new Map(
     hashEntries
       ? [...entries].map(([outName, file]) => [
@@ -426,12 +415,12 @@ function finalizeBundleOutputs(
     chunks.map(chunk => path.basename(chunk)),
     // Only a chunk's rename reaches an entry that keeps its name.
     hashEntries || chunks.length === 0 ? [] : entryFiles.map(entry => path.basename(entry)),
-    chunkNames,
-    entryStems,
-    bareChunks
+    naming,
+    entryStems
   );
   return {
     files: [...entryFiles, ...chunks, ...assets].map(file => renamedPath(file, renamed)),
+    chunkFiles: chunks.map(file => renamedPath(file, renamed)),
     entries: new Map(
       [...entries].map(([outName, file]) => [outName, path.basename(renamedPath(file, renamed))])
     ),
