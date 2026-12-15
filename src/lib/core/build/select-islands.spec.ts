@@ -8,6 +8,7 @@ import type {
 import { toPosix } from '../../utils/path-patterns.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import {
+  canonicalPaths,
   reaskDecisions,
   selectIslands,
   selectionPaths,
@@ -191,6 +192,20 @@ describe('selectIslands', () => {
     expect(select([...modifiedFiles], disk, seeds)).toEqual(expected);
   });
 
+  // libs/ab starts with libs/a but is not under it.
+  it('a deleted folder does not reach a sibling that shares its prefix', () => {
+    const cache: FederationCache = {
+      cachePath: '/cache',
+      builtBundles: { ab: record(['/ws/libs/ab/x.ts']) },
+      mappingTableKey: '',
+      pendingFiles: { ab: ['/ws/libs/a'] },
+    };
+
+    const { selection } = selectIslands(cache, resolver(), ['ab'], ['/ws/libs/a'], paths());
+
+    expect([...(selection as ReadonlySet<string>)]).toEqual([]);
+  });
+
   it('selects each island against its own pending files', () => {
     const cache: FederationCache = {
       cachePath: '/cache',
@@ -231,7 +246,7 @@ describe('selectionPaths', () => {
   const io = createMemoryIo({ caseInsensitive: true })
     .setFile('/ws/libs/a/index.ts', '')
     .setFile('/ws/libs/a.ts', '');
-  const real = selectionPaths(io, [
+  const real = selectionPaths(io, canonicalPaths(io), [
     { bundleName: 'a', entryPoints: [{ fileName: '/ws/libs/a/index.ts' }] },
   ]);
   const cache = (): FederationCache => ({

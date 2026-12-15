@@ -30,7 +30,7 @@ export async function rebuildForFederationCore(
   modifiedFiles: string[],
   { signal, isNew }: { signal?: AbortSignal; isNew?: (file: string) => boolean }
 ): Promise<FederationInfo> {
-  const plans = startExposedAndMappingRun(config, fedOptions, modifiedFiles);
+  const run = startExposedAndMappingRun(config, fedOptions, modifiedFiles);
   await rebuildAffectedShared(config, fedOptions, bareImports, modifiedFiles, signal);
 
   logger.info('Rebuilding the islands a change reaches');
@@ -40,7 +40,7 @@ export async function rebuildForFederationCore(
     { adapter: getBuildAdapter(), io: nodeIo, isNew },
     config,
     fedOptions,
-    plans,
+    run,
     bareImports,
     modifiedFiles,
     signal

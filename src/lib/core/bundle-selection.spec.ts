@@ -560,6 +560,31 @@ describe('bundle selection: what each bundle is told changed', () => {
     });
   });
 
+  // The deletes may arrive a run late, so the names stay core's own for two runs, and no longer.
+  it("the bundler's names core renamed away stay its own for two runs", async () => {
+    const ws = await createWorkspace();
+    const edit = (text: string) => ({
+      files: { 'libs/a/internal.ts': `export const inner = '${text}';\n` },
+    });
+    const deletes = { files: {}, modified: ['dist/chunk-lazy.js', 'dist/chunk-lazy.js.map'] };
+    await ws.save({
+      files: {
+        'apps/e/lazy.ts': `export const late = 'late';\n`,
+        'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const late = () => import('./lazy');\n`,
+      },
+    });
+    await ws.save(edit('inner, edited'));
+
+    const late = await ws.save(deletes);
+    const afterLate = await ws.save(edit('inner, edited again'));
+    await ws.save(deletes);
+    const afterWindow = await ws.save(edit('inner, edited once more'));
+
+    expect(late.rebuilt).toEqual([]);
+    expect(afterLate.modifiedFiles).toEqual({ A: ['libs/a/internal.ts'] });
+    expect(afterWindow.modifiedFiles).toEqual({ A: [...deletes.modified, 'libs/a/internal.ts'] });
+  });
+
   // Exact paths, not the whole outdir: some workspaces keep sources inside it.
   it('a source under the outdir still selects its island', async () => {
     const ws = await createWorkspace();

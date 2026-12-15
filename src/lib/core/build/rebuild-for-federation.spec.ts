@@ -17,7 +17,7 @@ vi.mock('../output/write-federation-info.js', () => ({ writeFederationInfo: vi.f
 vi.mock('../output/write-import-map.js', () => ({ writeImportMapCore: vi.fn() }));
 vi.mock('./bundle-exposed-and-mappings.js', () => ({
   runExposedAndMappings: vi.fn(async () => ({ exposes: [] })),
-  startExposedAndMappingRun: vi.fn(() => []),
+  startExposedAndMappingRun: vi.fn(() => ({ plans: [] })),
 }));
 vi.mock('./build-adapter.js', () => ({ getBuildAdapter: vi.fn() }));
 vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.fn() }));

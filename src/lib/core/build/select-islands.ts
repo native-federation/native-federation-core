@@ -163,10 +163,10 @@ export function canonicalPaths(io: FileReaderPort): CanonicalPaths {
 
 export function selectionPaths(
   io: FileReaderPort,
+  { canonicalFile, canonicalDir }: CanonicalPaths,
   plans: readonly IslandPlan[],
   isNew?: (file: string) => boolean
 ): SelectionPaths {
-  const { canonicalFile, canonicalDir } = canonicalPaths(io);
   let folders: Array<{ island: string; dir: string }> | undefined;
   return {
     canonicalFile,
