@@ -250,7 +250,6 @@ export default withNativeFederation({
   `chunks` row carries it as its specifier, and `importmap.json` maps it (so that file serves one
   remote); a stem equal to a shared, mapped or external name fails the build. Redirects, symlinked
   node deployments and workers break it ([Chunks](docs/architecture/chunks.md)).
-  `chunkNames.importPrefix` throws, naming this flag.
 - **`chunkNames.filePrefix`**: what every chunk's file name starts with, `<filePrefix><hash>`;
   letters, digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
 - **`sharedMappings`**: `{ packages }`, each value a config plus `entries` (specifier or one-`*`

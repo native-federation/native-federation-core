@@ -7,7 +7,8 @@
 - Chunks are published as unshared and scoped to the remote that emitted them. A chunk name is
   only meaningful within its own build, not a share key.
 - A chunk is an output the adapter reports as `kind: 'chunk'`, and nothing else: a script the
-  entries reach by import. Core names every chunk `<filePrefix><hash>` after the bytes it serves,
+  entries reach by import. Core keeps that mark on every output file, cached shared bundles
+  included, so an entry or an asset is never a chunk, whatever it is named. Core names every chunk `<filePrefix><hash>` after the bytes it serves,
   keeping its script extension (`.js`, or `.mjs` for an `.mjs` chunk), in every mode, dev
   included, whatever the bundler called it, and whether or not the bundle splits: identical bytes
   keep one name across rebuilds and changed bytes always get a new one. `chunkNames.filePrefix` in
@@ -53,12 +54,8 @@
   `remoteEntry.json` names a chunk: there is no list per bundle and no bundle name on a record.
   Records are made from the config and the entry files, one per package, and get their lists from
   the files on disk, so a cached bundle publishes the same lists as a fresh one.
-- A chunk is a file the adapter reported as one (`kind: 'chunk'`); core keeps that on every output
-  file, cached shared bundles included. An entry or an asset is never a chunk, whatever it is
-  named.
 - A chunk import stays what the bundler wrote, relative (`./chunk-x.js`), in every entry and chunk
-  of every bundle kind; a rename only points it at the new name. Setting `chunkNames.importPrefix`
-  throws, naming `features.chunksInImportMap`.
+  of every bundle kind; a rename only points it at the new name.
 - `features.chunksInImportMap` (default `false`) makes every chunk import bare: the rename writes
   each relative import of a chunk, in every entry and chunk of every bundle kind, as the chunk's
   new file stem (`chunk-x` for `chunk-x.js`), before hashing, so a name is a hash of the bytes
@@ -99,7 +96,7 @@
 - `importmap.json` has no chunk rows by default; under the flag it has one per bare specifier
   the owners list. Its `integrity` covers every script `remoteEntry.json` has a hash for, chunks
   included, whether a row maps it or not.
-- A chunk several owners reach is listed by each of them, with that owner's own `load`. Lists are
+- A chunk several owners reach is listed by each of them, with that owner's own eager flag. Lists are
   never deduplicated across owners.
 - A package's entry points are never split across bundles, so a shared or mapping package is
   built in one bundle and publishes one record (see [Mapping packages](mapping-packages.md)).
@@ -130,10 +127,9 @@
   with same-named chunks from two remotes all keep working. The browser checks it against the
   import map's `integrity` by URL, so dropping the rows loses no subresource integrity as long as
   the runtime keys `integrity` by the URL the files are served from (see Limits).
-- The flag is for a host that wants chunks in the import map: central control over chunk URLs,
-  or chunk integrity behind a redirect, where a row keyed by the requested URL still applies. It
-  costs an import map row per chunk and breaks workers and symlinked node deployments (see
-  Limits).
+- The flag is for a host that wants central control over chunk URLs through the import map. It
+  costs an import map row per chunk and breaks redirects, workers and symlinked node deployments
+  (see Limits).
 - A tuple keeps the load mode, the file and the specifier of one chunk together, in the fewest
   bytes: the load mode as `0`/`1`, and the specifier only where it is not `./<file>`, so the
   default writes no specifier at all. Where it is written it is literal, so a runtime that maps
