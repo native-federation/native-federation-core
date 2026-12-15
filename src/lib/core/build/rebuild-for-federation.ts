@@ -12,6 +12,7 @@ import { affectedSharedKeys, resolveSharedPackageDirs } from './resolve-shared-d
 import { cacheEntryCore } from '../cache/cache-persistence.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import type { IoPort } from '../../domain/utils/io-port.contract.js';
+import type { SelectionPaths } from './select-islands.js';
 
 export async function rebuildForFederation(
   config: NormalizedFederationConfig,
@@ -28,7 +29,7 @@ export async function rebuildForFederationCore(
   fedOptions: NormalizedFederationOptions,
   bareImports: string[],
   modifiedFiles: string[],
-  { signal, isNew }: { signal?: AbortSignal; isNew?: (file: string) => boolean }
+  { signal, isNew }: { signal?: AbortSignal; isNew?: SelectionPaths['isNew'] }
 ): Promise<FederationInfo> {
   const run = startExposedAndMappingRun(config, fedOptions, modifiedFiles);
   await rebuildAffectedShared(config, fedOptions, bareImports, modifiedFiles, signal);
