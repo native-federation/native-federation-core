@@ -20,6 +20,7 @@ import type {
   EntryPoint,
   NFBuildAdapter,
   NFBundleKind,
+  NFBundleResult,
 } from '../../domain/core/build-adapter.contract.js';
 import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
 import { SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
@@ -33,12 +34,23 @@ import {
 import { planMappingBundles } from './mapping-bundle-plan.js';
 import { mappingImportResolverFor } from '../../config/mapping-imports.js';
 import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
+import { builtBundleFiles, commitBuiltBundle, startBundleRun } from '../cache/federation-cache.js';
 
 // Shared mappings and exposed modules build separately so the bundler cannot factor one chunk out
 // of both: the exposed module would keep this build's copy while the import map may serve the
 // mapping from another remote, with a copy of its own.
 // The exposed build's name is hard-coded in the orchestrator, which registers it for every remote.
 const EXPOSED_BUNDLE = 'mapping-or-exposed';
+
+// Idempotent: a rebuild records its files before anything can throw; a direct call still does.
+export function startExposedAndMappingRun(
+  config: NormalizedFederationConfig,
+  cache: FederationCache,
+  modifiedFiles: string[] | undefined
+): void {
+  const bundleNames = planMappingBundles(config).map(plan => plan.bundleName);
+  startBundleRun(cache, [...bundleNames, EXPOSED_BUNDLE], modifiedFiles);
+}
 
 export async function bundleExposedAndMappings(
   config: NormalizedFederationConfig,
@@ -106,14 +118,24 @@ export async function bundleExposedAndMappingsCore(
   const resolveMappingImport = cache.mappingResolver;
   resolveMappingImport?.reset();
 
-  const runBuild = async (
+  const outdir = resolveOutputPath(fedOptions);
+  startExposedAndMappingRun(config, cache, modifiedFiles);
+
+  // Returns each entry's final file name, renamed before the next bundle builds, so the two never
+  // hold the bundler's names at once.
+  const buildBundle = async (
     bundleName: string,
     entryPoints: EntryPoint[],
     chunks: boolean,
     kind: NFBundleKind
-  ): Promise<BundleOutputs> => {
-    if (entryPoints.length === 0) return { entries: new Map(), chunks: [], assets: [] };
+  ): Promise<Map<string, string>> => {
+    if (entryPoints.length === 0) {
+      commitBuiltBundle(cache, bundleName, { inputs: [], files: [] });
+      return new Map();
+    }
 
+    let result: NFBundleResult;
+    let outputs: BundleOutputs;
     try {
       if (!modifiedFiles) {
         await deps.adapter.setup(bundleName, {
@@ -121,49 +143,47 @@ export async function bundleExposedAndMappingsCore(
           entryPoints: adapterEntryPoints(entryPoints),
           bareImports,
           resolveMappingImport,
-          outdir: resolveOutputPath(fedOptions),
+          outdir,
           chunks,
         });
       }
 
-      const result = await deps.adapter.build(bundleName, { signal, modifiedFiles });
+      result = await deps.adapter.build(bundleName, {
+        signal,
+        modifiedFiles: modifiedFiles && cache.pendingFiles?.[bundleName],
+      });
 
       if (signal?.aborted) {
         throw new AbortedError('[bundle-exposed-and-mappings] Aborted after bundle');
       }
-      const outputs = readBundleOutputs(
+      outputs = readBundleOutputs(
         result,
         entryPoints.map(ep => ep.outName)
       );
-      cache.bundleInputs = { ...cache.bundleInputs, [bundleName]: result.inputs };
-      if (fedOptions.dev && result.inputs.length === 0) warnNoInputs(cache, bundleName);
-      return outputs;
     } catch (error) {
       if (!(error instanceof AbortedError)) {
         logger.error('Error building federation artifacts');
       }
       throw error;
     }
-  };
 
-  const written: string[] = [];
-
-  // Renamed before the next build runs, so the two never hold the bundler's names at once.
-  const collectBundleOutputs = (outputs: BundleOutputs): Map<string, string> => {
     const { files, entries } = finalizeBundleOutputs(io, outputs, {
       hashEntries: !fedOptions.dev,
-      outdir: resolveOutputPath(fedOptions),
+      outdir,
       chunkNames: config.chunkNames,
     });
-    written.push(...files);
+    commitBuiltBundle(cache, bundleName, {
+      inputs: result.inputs,
+      files: toOutputFiles(files, 'browser'),
+    });
+    if (fedOptions.dev && result.inputs.length === 0) warnNoInputs(cache, bundleName);
     return entries;
   };
 
   for (const plan of mappingPlans) {
     logger.info(`Bundling shared mappings with bundle type '${plan.bundleName}'`);
     const start = process.hrtime();
-    const results = await runBuild(plan.bundleName, plan.entryPoints, plan.chunks, 'mapping');
-    const entryFiles = collectBundleOutputs(results);
+    const entryFiles = await buildBundle(plan.bundleName, plan.entryPoints, plan.chunks, 'mapping');
     const built = plan.entryPoints.map(ep => ({ ...ep, outName: entryFiles.get(ep.outName)! }));
     cache.mappingEntryFiles = { ...cache.mappingEntryFiles, ...packageFiles(built) };
 
@@ -173,8 +193,7 @@ export async function bundleExposedAndMappingsCore(
   if (exposes.length > 0) logger.info('Bundling exposed modules');
   const exposedStart = process.hrtime();
   // see docs/architecture/chunks.md
-  const exposedResults = await runBuild(EXPOSED_BUNDLE, exposes, true, 'exposed');
-  const exposedFiles = collectBundleOutputs(exposedResults);
+  const exposedFiles = await buildBundle(EXPOSED_BUNDLE, exposes, true, 'exposed');
 
   const exposedResult: Array<ExposesInfo> = [];
 
@@ -194,17 +213,16 @@ export async function bundleExposedAndMappingsCore(
 
   if (exposes.length > 0) logger.measure(exposedStart, 'Bundling exposed modules');
 
-  const outputPaths = [...new Set(written)];
-  // Must run after the renames so SRI matches the final on-disk bytes.
+  // Over every kept file, not only this run's; after the renames so SRI matches the final bytes.
   const integrity: IntegrityMap | undefined = config.features.integrityHashes
-    ? computeIntegrityMapCore(io, outputPaths, '')
+    ? computeIntegrityMapCore(
+        io,
+        builtBundleFiles(cache).map(file => file.fileName),
+        outdir
+      )
     : undefined;
 
-  return {
-    exposes: exposedResult,
-    integrity,
-    outputFiles: toOutputFiles(outputPaths, 'browser'),
-  };
+  return { exposes: exposedResult, integrity };
 }
 
 // Only how often the warning repeats, so it may sit beside the cache (AGENTS.md, "Build state").

@@ -1,5 +1,5 @@
-import type { FederationCache } from '../../domain/core/federation-cache.contract.js';
-import type { ArtifactInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type { BuiltBundle, FederationCache } from '../../domain/core/federation-cache.contract.js';
+import type { OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { SharedBundleResult } from '../build/bundle-shared.js';
 
 export function createFederationCache(cachePath: string): FederationCache {
@@ -56,24 +56,55 @@ export async function withStagedShared(
   cache.sharedRunIncomplete = false;
 }
 
-// Replaced, never merged: a rebuild's chunks need not keep their names, and stale ones stay on disk.
-export function recordArtifactFiles(cache: FederationCache, artifactInfo: ArtifactInfo): void {
-  cache.artifactFiles = artifactInfo.outputFiles ?? [];
+// Before the first build of a run: every bundle gets this run's files on top of those it has not
+// built since, so a bundle a failed run never reached still hears of them.
+export function startBundleRun(
+  cache: FederationCache,
+  bundleNames: string[],
+  modifiedFiles: string[] | undefined
+): void {
+  if (!modifiedFiles) Object.assign(cache, { builtBundles: {}, pendingFiles: {}, unfinished: [] });
+  const pending = cache.pendingFiles ?? {};
+  cache.pendingFiles = Object.fromEntries(
+    bundleNames.map(name => [name, union(pending[name] ?? [], modifiedFiles ?? [])])
+  );
+  cache.unfinished = union(cache.unfinished ?? [], bundleNames);
+}
+
+export function commitBuiltBundle(cache: FederationCache, name: string, built: BuiltBundle): void {
+  cache.builtBundles = { ...cache.builtBundles, [name]: built };
+  const { [name]: _done, ...pending } = cache.pendingFiles ?? {};
+  cache.pendingFiles = pending;
+  cache.unfinished = cache.unfinished?.filter(bundle => bundle !== name);
+}
+
+// A rebuild's chunks need not keep their names: a bundle's record holds only its latest files, and
+// stale ones stay on disk unlisted.
+export function builtBundleFiles(cache: FederationCache): OutputFile[] {
+  return uniqueByName(Object.values(cache.builtBundles ?? {}).flatMap(built => built.files));
 }
 
 export function collectOutputFiles(cache: FederationCache): OutputFile[] {
-  const byName = new Map<string, OutputFile>();
-  for (const file of [
+  return uniqueByName([
     ...Object.values(cache.sharedFiles ?? {}).flat(),
-    ...(cache.artifactFiles ?? []),
-  ]) {
-    // Bundles write flat into one folder, so two that emit the same content-named chunk share one
-    // file. 'browser' wins: the browser can load it, so a built-in it imports is a real break.
+    ...builtBundleFiles(cache),
+  ]);
+}
+
+// Bundles write flat into one folder, so two that emit the same content-named chunk share one file.
+// 'browser' wins: the browser can load it, so a built-in it imports is a real break.
+function uniqueByName(files: OutputFile[]): OutputFile[] {
+  const byName = new Map<string, OutputFile>();
+  for (const file of files) {
     if (byName.get(file.fileName)?.platform !== 'browser') byName.set(file.fileName, file);
   }
   return [...byName.values()];
 }
 
 export function collectInputs(cache: FederationCache): string[] {
-  return [...new Set(Object.values(cache.bundleInputs ?? {}).flat())];
+  return [...new Set(Object.values(cache.builtBundles ?? {}).flatMap(built => built.inputs))];
+}
+
+function union(a: string[], b: string[]): string[] {
+  return [...new Set([...a, ...b])];
 }

@@ -17,7 +17,12 @@ vi.mock('./build/build-for-federation.js', () => ({
     fedOptions.federationCache.sharedFiles = {
       'vendor-bundle': [{ fileName: 'react.js', platform: 'browser' }],
     };
-    fedOptions.federationCache.artifactFiles = [{ fileName: 'Component.js', platform: 'browser' }];
+    fedOptions.federationCache.builtBundles = {
+      'mapping-or-exposed': {
+        inputs: [],
+        files: [{ fileName: 'Component.js', platform: 'browser' }],
+      },
+    };
     return { name: 'mfe1', exposes: [], shared: [] };
   }),
 }));

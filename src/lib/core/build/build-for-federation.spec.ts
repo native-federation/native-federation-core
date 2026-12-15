@@ -2,7 +2,11 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { DenseSharedInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type {
+  ArtifactInfo,
+  DenseSharedInfo,
+  OutputFile,
+} from '../../domain/core/federation-info.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
@@ -17,7 +21,7 @@ import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 vi.mock('../output/write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));
 vi.mock('../output/write-import-map.js', () => ({ writeImportMapCore: vi.fn() }));
 vi.mock('./bundle-exposed-and-mappings.js', () => ({
-  bundleExposedAndMappings: vi.fn(async () => ({ exposes: [], outputFiles: [] })),
+  bundleExposedAndMappings: vi.fn(async () => ({ exposes: [] })),
 }));
 
 vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.fn() }));
@@ -56,6 +60,15 @@ const { validateOutputFiles } = await import('../output/validate-output-files.js
 const { collectOutputFiles } = await import('../cache/federation-cache.js');
 const { writeFederationInfo } = await import('../output/write-federation-info.js');
 const { bundleExposedAndMappings } = await import('./bundle-exposed-and-mappings.js');
+
+// Like the real one, the mocked bundle step leaves its files in the cache's bundle record.
+const builtOnce = (artifactInfo: ArtifactInfo, files: OutputFile[] = []) =>
+  vi.mocked(bundleExposedAndMappings).mockImplementationOnce(async (_config, fedOptions) => {
+    fedOptions.federationCache.builtBundles = {
+      'mapping-or-exposed': { inputs: [], files },
+    };
+    return artifactInfo;
+  });
 
 // Declares the packages seededShared() builds, so remoteEntry.json assembly makes their records.
 function makeConfig(): NormalizedFederationConfig {
@@ -201,10 +214,7 @@ describe('buildForFederation — output files (core#177)', () => {
       { fileName: 'Comp.js', platform: 'browser' },
       { fileName: 'chunk-X.js', platform: 'browser' },
     ];
-    vi.mocked(bundleExposedAndMappings).mockResolvedValueOnce({
-      exposes: [],
-      outputFiles: artifacts,
-    });
+    builtOnce({ exposes: [] }, artifacts);
     const config = makeConfig();
     const fedOptions = makeFedOptions({});
     bundled = {
@@ -233,10 +243,7 @@ describe('buildForFederation — output files (core#177)', () => {
     workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-strict-'));
     fs.mkdirSync(path.join(workspaceRoot, 'dist'));
     fs.writeFileSync(path.join(workspaceRoot, 'dist', 'Comp.js'), `import "@angular/common/http";`);
-    vi.mocked(bundleExposedAndMappings).mockResolvedValueOnce({
-      exposes: [],
-      outputFiles: [{ fileName: 'Comp.js', platform: 'browser' }],
-    });
+    builtOnce({ exposes: [] }, [{ fileName: 'Comp.js', platform: 'browser' }]);
     const config = makeConfig();
     config.features.strictImports = true;
 
@@ -256,10 +263,9 @@ describe('buildForFederation — output files (core#177)', () => {
     workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-wiped-'));
     fs.mkdirSync(path.join(workspaceRoot, 'dist'));
     fs.writeFileSync(path.join(workspaceRoot, 'dist', 'Comp.js'), 'export {};');
-    vi.mocked(bundleExposedAndMappings).mockResolvedValueOnce({
-      exposes: [{ key: './Comp', outFileName: 'Comp.js' }],
-      outputFiles: [{ fileName: 'Comp.js', platform: 'browser' }],
-    });
+    builtOnce({ exposes: [{ key: './Comp', outFileName: 'Comp.js' }] }, [
+      { fileName: 'Comp.js', platform: 'browser' },
+    ]);
     const fedOptions = makeFedOptions({}, { workspaceRoot });
     bundled = {
       'vendor-bundle': {

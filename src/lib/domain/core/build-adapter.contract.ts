@@ -38,7 +38,10 @@ export interface NFBuildAdapter {
   build(
     name: string,
     opts?: {
-      /** Authoritative: hand it to the bundler, whose own change detection may see nothing. */
+      /**
+       * Every file changed since this bundle's last successful build. Authoritative: hand it to the
+       * bundler, whose own change detection may see nothing.
+       */
       modifiedFiles?: string[];
       signal?: AbortSignal;
     }
