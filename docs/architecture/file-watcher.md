@@ -120,7 +120,7 @@
   file would drop a decision, and core cannot see that.
 - Replacing the decisions of every importer a build was told of: a bundler that skips its hook for
   a file only a flip put in `modifiedFiles` would drop a decision too, and its flip would not
-  recur. Only a reported edit that asked nothing drops them.
+  recur.
 - One list of the files no selection had looked at yet beside each island's pending files: the
   pending files already hold them.
 - The exposed bundle always rebuilding: it is an island like the others.
@@ -161,5 +161,6 @@ Issues: core#182, core#225, angular-adapter#94
 History: the adapter fed its bundler cache → 5.0 the watcher follows `fb.inputs`. Linked dirs:
 symlinked packages outside `node_modules` → 5.0 every package outside it, placed ones included.
 Affected shared keys: per entry point → 5.0 per package. Every save rebuilt every mapping bundle
-→ 5.0 the islands a change reaches
+→ 5.0 the islands a change reaches. Decisions kept for every importer a build did not ask about →
+5.0 dropped too for an edited one that asked nothing
 Related: [Shared cache](shared-cache.md) (linked packages), [Shared mappings](shared-mappings.md)
