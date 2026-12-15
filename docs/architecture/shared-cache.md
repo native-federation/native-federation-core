@@ -37,9 +37,10 @@
   entry path in a dev name. So one workspace at two roots shares a key and gets the same file
   names.
   Every feature flag joins the key but a check-only one (`strictImports`), which only decides
-  whether a finished build throws; `chunksInImportMap` joins it, since a cached bundle holds its
-  chunk imports as written. Chunk names that differ from the defaults (a custom file prefix) join
-  it by name, next to that identity; the defaults add nothing, so existing keys stay valid.
+  whether a finished build throws. `chunkFiles` fields that differ from the defaults (a custom
+  prefix, `relative: false`) join it by name, since a cached bundle holds its chunks under their
+  final names and its chunk imports as written; the defaults add nothing, so existing keys stay
+  valid.
 - In a dev build, a shared entry file's name hashes its version, its entry point, its content
   signal and the bundle's cache key, so a hit and a fresh build agree, and a change the key does
   not read never renames it. A rebuild under an unchanged key, such as a stale `bareImports` or an
@@ -122,7 +123,7 @@ bundle name ends in a hash of the exact name, so each package's entry is its own
 → 5.0 dev names hash the cache key instead of the whole config → 5.0 the bundle name hashes the
 bundle's identity, the platform included, instead of carrying the platform as a prefix; the
 layout stays 6, as every name moves once (D74) → 5.0 cached bundles import their chunks
-relatively, or by bare stem under `features.chunksInImportMap`, instead of under the chunk import
+relatively, or by bare stem with `chunkFiles.relative: false`, instead of under the chunk import
 prefix, and the metadata lists the bundle's chunks (cache layout 7)
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

@@ -16,7 +16,7 @@
   a later bundle that deletes an earlier one's files is caught before anything is published.
 - Adapters post-process from `outputFiles`, not from a glob or from `remoteEntry.json`.
 - `importmap.json` maps every bare specifier `remoteEntry.json` publishes, one entry each: shared
-  packages, shared mappings, and under `features.chunksInImportMap` the bare chunk imports the
+  packages, shared mappings, and with `chunkFiles.relative: false` the bare chunk imports the
   owners list; a relative chunk import needs no row. Its `integrity` covers every file
   `remoteEntry.json` has a hash for, chunks included. It is read from the published records, so
   the two files cannot disagree, and its keys follow record order. A host without the runtime

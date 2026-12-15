@@ -15,7 +15,7 @@
     written from a tsconfig's `paths` by `fromTsConfig`. See
     [Shared mappings](architecture/shared-mappings.md).
 - **Chunk import**: an import of a split-out chunk, relative as the bundler wrote it
-  (`./chunk-x.js`), or the chunk's bare file stem (`chunk-x`) under `features.chunksInImportMap`.
+  (`./chunk-x.js`), or the chunk's bare file stem (`chunk-x`) with `chunkFiles.relative: false`.
   Each owner's `chunks` lists the file, and the bare specifier when there is one. See [Chunks](architecture/chunks.md).
 - **Island**: a mapping bundle or the exposed bundle: built, and swapped at runtime, on its own. A
   watch rebuild builds only the islands a change reaches. See

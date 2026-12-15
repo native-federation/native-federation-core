@@ -166,11 +166,11 @@ export default withNativeFederation({
   // the build starts (omit to share no mapping)
   sharedMappings: fromTsConfig('tsconfig.json').package('@my-org/ui'),
 
-  chunkNames: { filePrefix: 'chunk-' }, // What chunk file names start with (default)
+  // What chunk file names start with, and whether code imports chunks relatively (defaults)
+  chunkFiles: { prefix: 'chunk-', relative: true },
 
   features: {
     strictImports: true, // Default: a full build fails on a bare import remoteEntry.json does not declare; rebuilds warn
-    chunksInImportMap: false, // Default: chunks are imported relatively; true imports them by bare stem via the import map
   },
 });
 ```
@@ -241,17 +241,17 @@ export default withNativeFederation({
 - **`externals`**: specifiers left bare and never published; something else provides them. The walk
   stops at them, so what only an external imports is not shared. Externals win: a name also in
   `shared` or `sharedMappings` is not built or published, and core warns. A chunk import is
-  relative by default; under `features.chunksInImportMap` a chunk stem equal to an external fails
+  relative by default; with `chunkFiles.relative: false` a chunk stem equal to an external fails
   the build, and a wildcard never covers a listed chunk.
 - **`features.strictImports`**: on by default; a full build fails on a bare import
   `remoteEntry.json` does not declare. Rebuilds always warn.
-- **`features.chunksInImportMap`**: off by default, and chunk imports stay relative
-  (`./chunk-x.js`). On, core writes every chunk import as the file stem (`chunk-x`), each owner's
-  `chunks` row carries it as its specifier, and `importmap.json` maps it (so that file serves one
-  remote); a stem equal to a shared, mapped or external name fails the build. Redirects, symlinked
-  node deployments and workers break it ([Chunks](docs/architecture/chunks.md)).
-- **`chunkNames.filePrefix`**: what every chunk's file name starts with, `<filePrefix><hash>`;
-  letters, digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
+- **`chunkFiles.prefix`**: what every chunk's file name starts with, `<prefix><hash>`; letters,
+  digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
+- **`chunkFiles.relative`**: `true` by default, and chunk imports stay relative (`./chunk-x.js`).
+  `false` writes every chunk import as the file stem (`chunk-x`), each owner's `chunks` row carries
+  it as its specifier, and `importmap.json` maps it (so that file serves one remote); a stem equal
+  to a shared, mapped or external name fails the build. Redirects, symlinked node deployments and
+  workers break it ([Chunks](docs/architecture/chunks.md)).
 - **`sharedMappings`**: `{ packages }`, each value a config plus `entries` (specifier or one-`*`
   pattern -> path relative to the workspace root, a `*` key's path with a `*` too); it can be
   written by hand and needs no tsconfig. The walk resolves mapped specifiers from it. Two
