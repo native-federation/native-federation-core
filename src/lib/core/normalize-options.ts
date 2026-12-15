@@ -349,7 +349,8 @@ function resolveCacheRoot(
 }
 
 // A config another core copy's withNativeFederation built (a 4.x install, another prerelease)
-// has another shape; reading it would fail somewhere far from the cause.
+// has another shape; reading it would fail somewhere far from the cause. Within 5.x the format
+// stays: a field a later minor adds is optional on the declared config and defaulted in normalize.
 function assertDeclaredByThisCore(fullConfigPath: string, declared: { $version?: unknown }): void {
   if (declared.$version === DECLARED_CONFIG_VERSION) return;
   const found =

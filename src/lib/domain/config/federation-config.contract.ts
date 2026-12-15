@@ -100,6 +100,7 @@ export interface DeclaredFederationConfig extends Omit<
   NormalizedFederationConfig,
   'shared' | 'sharedMappings'
 > {
+  // A field a 5.x minor adds is optional here, so an older 5.x core's declared config normalizes.
   /** The format `withNativeFederation` wrote; normalize reads only its own. */
   $version: string;
   // Builders until normalize calls their get().

@@ -38,8 +38,9 @@ export type ChunkImport = [eager: 0 | 1, file: string, specifier?: string];
 export type IntegrityMap = Record<string, string>;
 
 // A file the build wrote into the output folder: scripts, their source maps and any other asset.
-// Never published. `fileName` is the base name, since adapters write flat into outdir.
+// Never published.
 export interface OutputFile {
+  /** The base name: adapters write flat into the output folder. */
   fileName: string;
   platform: 'browser' | 'node';
   /** Set when the adapter reported the file as `kind: 'chunk'`. */

@@ -13,7 +13,6 @@ it.each([
   ['./config', './config.js', 'withNativeFederation'],
   ['./domain', './domain.js', 'BuildNotificationType'],
   ['./internal', './internal.js', 'matchesName'],
-  ['./internal/browser', './internal/browser.js', 'AbortedError'],
   ['./typescript', './typescript.js', 'typescriptNavigator'],
 ])('loads %s without TypeScript', async (_, file, name) => {
   await expect(import(file)).resolves.toHaveProperty(name);

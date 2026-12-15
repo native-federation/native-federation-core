@@ -14,14 +14,10 @@ const ENTRIES = {
   './config': 'config.ts',
   './domain': 'domain.ts',
   './internal': 'internal.ts',
-  './internal/browser': 'internal/browser.ts',
   './typescript': 'typescript.ts',
 } as const;
 
 type Entry = keyof typeof ENTRIES;
-
-// Imported by the orchestrator and other browser bundles, so nothing they reach may need Node.
-const BROWSER_SAFE: Entry[] = ['./domain', './internal/browser'];
 
 const entryFile = (entry: Entry) => path.join(SRC, ENTRIES[entry]);
 
@@ -114,22 +110,14 @@ function nonRelativeImportsReachedFrom(file: string): string[] {
   return found;
 }
 
-// Both tests read it; each run builds a full program over every entry.
-let surfaceOnce: Promise<Record<string, string[]>> | undefined;
-const cachedSurface = () => (surfaceOnce ??= surface());
-
 describe('public API', () => {
   it('exports exactly the snapshotted names from each entry point', async () => {
-    expect(await cachedSurface()).toMatchSnapshot();
+    expect(await surface()).toMatchSnapshot();
   }, 60_000);
 
-  it('keeps ./internal a superset of ./internal/browser', async () => {
-    const all = await cachedSurface();
-    expect(all['./internal/browser']!.filter(e => !all['./internal']!.includes(e))).toEqual([]);
-  }, 60_000);
-
-  it.each(BROWSER_SAFE)('%s reaches no Node built-in or package at runtime', entry => {
-    expect(nonRelativeImportsReachedFrom(entryFile(entry))).toEqual([]);
+  // Imported by the orchestrator and other browser bundles, so nothing it reaches may need Node.
+  it('./domain reaches no Node built-in or package at runtime', () => {
+    expect(nonRelativeImportsReachedFrom(entryFile('./domain'))).toEqual([]);
   });
 
   // Guards the walk itself: an empty result above only means something if it can find one.

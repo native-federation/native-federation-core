@@ -65,11 +65,6 @@
       "import": "./dist/internal.js",
       "default": "./dist/internal.js"
     },
-    "./internal/browser": {
-      "types": "./dist/internal/browser.d.ts",
-      "import": "./dist/internal/browser.js",
-      "default": "./dist/internal/browser.js"
-    },
     "./typescript": {
       "types": "./dist/typescript.d.ts",
       "import": "./dist/typescript.js",

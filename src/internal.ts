@@ -1,7 +1,11 @@
 // Adapter toolkit. May change between minors, so pin core with `~`. Exported functions take no io
 // ports: a `*Core` variant keeps the port and stays unexported.
 
-export * from './internal/browser.js';
+export { AbortedError } from './lib/utils/errors.js';
+export type {
+  DeclaredFederationConfig,
+  NormalizedFederationConfig,
+} from './lib/domain/config/federation-config.contract.js';
 
 export { toDiskCase } from './lib/utils/disk-case.js';
 export { logger, setLogLevel } from './lib/utils/logger.js';

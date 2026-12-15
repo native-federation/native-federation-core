@@ -6,7 +6,8 @@ import type {
 import { removedInV5 } from './migration-guide.js';
 import { DEFAULT_CHUNK_FILES } from '../domain/core/chunk.js';
 
-// Bumped by every change to the declared config's shape; normalize reads only this one.
+// Changed only in a major (and by a prerelease that changes the shape); normalize reads only this
+// one. Within 5.x a new field is optional on the declared config and normalize defaults it.
 export const DECLARED_CONFIG_VERSION = 'v5-next.4';
 
 /** Checks the config and fills its top-level defaults; builders in it are read at build start. */
