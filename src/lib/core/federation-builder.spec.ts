@@ -49,6 +49,30 @@ describe('federationBuilder.outputFiles (core#177)', () => {
 describe('federationBuilder.init', () => {
   beforeEach(() => vi.resetModules());
 
+  it('resolves to a builder that builds', async () => {
+    const { federationBuilder } = await import('./federation-builder.js');
+    const builder = await federationBuilder.init({ options: {} as FederationOptions, adapter });
+    await builder.build();
+
+    expect(builder.federationInfo.name).toBe('mfe1');
+    expect(builder.outputFiles).toHaveLength(2);
+    expect(builder.externals).toEqual([]);
+
+    await builder.close();
+    expect(adapter.dispose).toHaveBeenCalledOnce();
+  });
+
+  // Code written before init resolved to anything mixes the two freely.
+  it('shares its state with the federationBuilder singleton', async () => {
+    const { federationBuilder } = await import('./federation-builder.js');
+    const builder = await federationBuilder.init({ options: {} as FederationOptions, adapter });
+    await federationBuilder.build();
+
+    expect(builder.federationInfo).toBe(federationBuilder.federationInfo);
+    expect(builder.outputFiles).toEqual(federationBuilder.outputFiles);
+    expect(builder.config).toBe(federationBuilder.config);
+  });
+
   it("passes the adapter's externals to normalize", async () => {
     const { federationBuilder } = await import('./federation-builder.js');
     const { normalizeFederationOptions } = await import('./normalize-options.js');

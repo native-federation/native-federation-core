@@ -16,6 +16,7 @@ exports[`public API > exports exactly the snapshotted names from each entry poin
     "ExposesInfo: type",
     "ExternalConfig: type",
     "ExternalsCacheKey: type",
+    "FederationBuilder: type",
     "FederationCache: type",
     "FederationConfig: type",
     "FederationInfo: type",
