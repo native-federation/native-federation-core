@@ -57,7 +57,7 @@ write into `dist/` with `rootDir: src`, so JS and types land side by side.
 
 ### Package exports (via `package.json` exports)
 
-- `.` - Main build API: `federationBuilder`, `buildForFederation`, etc.
+- `.` - Main build API: `federationBuilder`
 - `./config` - Configuration utilities: `withNativeFederation`, `shareAll`, `share`
 - `./domain` - Type definitions and contracts (browser-safe)
 - `./internal` - Adapter-facing helpers (`matchesExternal`, the file watcher, `toDiskCase`); not
@@ -175,7 +175,7 @@ export default withNativeFederation({
   `chunks` only applies together with a `build`; `build: 'pool'` builds the packages of one `pool`
   label in one bundle, so unshared code they share is split out once. A mapping gets its own
   bundle with `build: 'separate'` or `'package'`.
-- **`.only(patterns)`** narrows either builder's selection; `.filter()` is the same method, and
+- **`.only(patterns)`** narrows either builder's selection; `.filter()` is its deprecated alias, and
   calls of both union.
 - **`fromPackageJson(...).patch()`** merges field by field in call order;
   **`mappingsFromWorkspace().patch()`** emits first-match-wins entries.
@@ -195,8 +195,8 @@ Detail lives in `src/lib/domain/core/build-adapter.contract.ts`; the why in
 - Write ESM, flat into `outdir`; core reads only ESM syntax.
 - `build` returns every file it wrote, chunks, source maps and assets included, on a rebuild too.
 - Read `external` the way `matchesExternal` does; widen bundler externals that match exactly.
-- Imports the adapter adds itself go in `NFBuildAdapter.externals`, passed via `NFAdapterInput`
-  when the adapter normalizes the config itself.
+- Imports the adapter adds itself go in `NFBuildAdapter.externals`; `federationBuilder.init()` adds them
+  to the config's externals.
 - Write each entry as its `outName`, or set `entry` on its result.
 - A config helper that reads a `projectPath` resolves it with `inferProjectPath` (`./internal`),
   while the config evaluates, so it reads the same folder as `fromPackageJson()`.
@@ -303,7 +303,7 @@ lifetime.
 1. Check `federation.config.mjs` configuration
 2. Verify externals are properly excluded
 3. Check the shared cache in `node_modules/.cache/native-federation`
-4. Enable verbose logging in `federationBuilder.init({ options: { verbose: true } })`
+4. Enable verbose logging with `setLogLevel('verbose')` (`./internal`) before `federationBuilder.init()`
 5. Look at generated `remoteEntry.json` files
 6. Check the import map in browser DevTools
 

@@ -5,9 +5,12 @@ export interface FederationOptions {
   workspaceRoot: string;
   outputPath: string;
   federationConfig: string;
+  /** @deprecated Leave it out: the config's `name` names the cache folder. */
   projectName?: string;
+  /** @deprecated Leave it out; delete the cache folder to rebuild the shared bundles. */
   cacheExternalArtifacts?: boolean;
   tsConfig?: string;
+  /** @deprecated Call `setLogLevel('verbose')` from `@softarc/native-federation/internal`. */
   verbose?: boolean;
   dev?: boolean;
   watch?: boolean;

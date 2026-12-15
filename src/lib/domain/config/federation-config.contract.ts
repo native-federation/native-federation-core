@@ -73,6 +73,7 @@ export interface FederationConfig {
     denseChunking?: boolean;
     denseExternals?: boolean;
     integrityHashes?: boolean;
+    /** @deprecated Leave it out: it is on by default. */
     synthesizeCjsExports?: boolean;
     strictImports?: boolean;
   };

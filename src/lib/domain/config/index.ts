@@ -16,6 +16,7 @@ export type {
   FederationConfig,
   MappingConfigInput,
   SharedMappingEntry,
+  /** @deprecated Use `mappingsFromWorkspace().package(prefix, cfg)`. */
   SharedMappingPackageEntry,
 } from './federation-config.contract.js';
 export type { PreparedSkipList, SkipFn, SkipList, SkipListEntry } from './skip-list.contract.js';

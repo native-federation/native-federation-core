@@ -77,23 +77,31 @@ async function close(): Promise<void> {
 export const federationBuilder = {
   /** Loads and normalizes the config, and resolves to the builder. */
   init,
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   build,
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   close,
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   get federationInfo() {
     return fedInfo;
   },
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   get outputFiles(): OutputFile[] | undefined {
     return options && collectOutputFiles(options.federationCache);
   },
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   get adapterData(): Record<string, unknown> | undefined {
     return options?.federationCache.adapterData;
   },
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   get externals(): string[] {
     return externals;
   },
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   get config(): NormalizedFederationConfig {
     return config;
   },
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   get options(): NormalizedFederationOptions {
     return options;
   },
