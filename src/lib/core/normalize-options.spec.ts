@@ -11,10 +11,7 @@ import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
 import { setBuildAdapter } from './build/build-adapter.js';
 import { getBareImports } from './build/get-bare-imports.js';
 import { findUnresolvedImportsCore } from './output/validate-bare-imports.js';
-import type {
-  NFBuildAdapter,
-  NFBuildAdapterOptions,
-} from '../domain/core/build-adapter.contract.js';
+import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../utils/logger.js';
 import type {
@@ -24,7 +21,6 @@ import type {
   SharedMappingsConfig,
 } from '../domain/config/federation-config.contract.js';
 import type {
-  FederationOptions,
   NFAdapterOptions,
   NormalizedFederationOptions,
 } from '../domain/core/federation-options.contract.js';
@@ -1763,7 +1759,6 @@ describe('run input types', () => {
     expectTypeOf<NFAdapterOptions>().not.toHaveProperty('watch');
     expectTypeOf<NFAdapterOptions>().not.toHaveProperty('watchLinkedDeps');
     expectTypeOf<NFAdapterOptions>().not.toHaveProperty('buildNotifications');
-    expectTypeOf<NFBuildAdapterOptions>().not.toHaveProperty('watch');
     expectTypeOf<NFAdapterOptions>().not.toHaveProperty('cache');
     expectTypeOf<NormalizedFederationOptions>().not.toHaveProperty('cache');
     expectTypeOf<NormalizedFederationOptions>().not.toHaveProperty('cacheRoot');
@@ -1773,9 +1768,8 @@ describe('run input types', () => {
     );
   });
 
-  it('carries the cache root and keeps FederationOptions as an alias', () => {
+  it('carries the cache root', () => {
     expectTypeOf<NFAdapterOptions['cacheRoot']>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<FederationOptions>().toEqualTypeOf<NFAdapterOptions>();
   });
 
   it('normalizes from the options and an optional adapter, with no positional cache', () => {

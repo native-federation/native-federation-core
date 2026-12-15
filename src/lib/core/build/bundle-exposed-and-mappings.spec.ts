@@ -25,7 +25,6 @@ import type {
   EntryPoint,
   MappingImportResolver,
   NFBuildAdapter,
-  NFBuildAdapterOptions,
   NFBundleOptions,
   SharedCacheKey,
 } from '../../domain/core/build-adapter.contract.js';
@@ -1742,18 +1741,5 @@ describe('per-bundle options types', () => {
   it('require sharedCacheKey and drop externalsCacheKey', () => {
     expectTypeOf<NFBuildAdapter['sharedCacheKey']>().toEqualTypeOf<SharedCacheKey>();
     expectTypeOf<NFBuildAdapter>().not.toHaveProperty('externalsCacheKey');
-  });
-
-  it('keep NFBuildAdapterOptions as an alias', () => {
-    expectTypeOf<NFBuildAdapterOptions>().toEqualTypeOf<NFBundleOptions>();
-    const options: NFBundleOptions = {
-      kind: 'shared',
-      entryPoints: [],
-      bareImports: [],
-      outdir: '/out',
-      // @ts-expect-error The mapping resolver replaces the mapped paths.
-      mappedPaths: {},
-    };
-    void options;
   });
 });

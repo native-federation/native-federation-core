@@ -1,8 +1,27 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import ts from 'typescript';
 import { lexImports } from './lib/utils/lex-imports.js';
+import type {
+  AliasMap,
+  AnalysisSession,
+  BindingId,
+  ChunkImport,
+  DenseSharedInfo,
+  FederationOptions,
+  ImportEdge,
+  ModuleAnalysis,
+  ModuleNavigator,
+  NFAdapterOptions,
+  NFBuildAdapterOptions,
+  NFBuildAdapterResult,
+  NFBundleOptions,
+  NFBundleOutput,
+  Resolve,
+  ResolveScope,
+  SharedInfo,
+} from './domain.js';
 
 // Every export of every package.json entry, so a change to the public surface shows up as a snapshot
 // diff in review. See core#157 for what each entry is for.
@@ -125,5 +144,45 @@ describe('public API', () => {
     expect(nonRelativeImportsReachedFrom(entryFile('./internal'))).toContainEqual(
       expect.stringMatching(/ -> (node:)?fs$/)
     );
+  });
+});
+
+// public-api.md freezes these within 5.x beyond their names. The pins are stricter than the rule: a
+// new optional member fails them too. Editing a line here is the review signal. `pnpm typecheck`
+// catches a broken pin, not vitest, which runs the bodies empty.
+describe('frozen within 5.x', () => {
+  it('keeps what a provider implements or returns', () => {
+    expectTypeOf<AliasMap>().toEqualTypeOf<Readonly<Record<string, readonly string[]>>>();
+    expectTypeOf<BindingId>().toEqualTypeOf<string>();
+    expectTypeOf<ImportEdge>().toEqualTypeOf<{
+      specifier: string;
+      file: string | null;
+      kind: 'value' | 'type' | 'asset';
+    }>();
+    expectTypeOf<ModuleNavigator>().toEqualTypeOf<{
+      aliases: () => AliasMap;
+      resolve: (specifier: string, fromFile: string, scope: ResolveScope) => string | null;
+      imports: (file: string, scope: ResolveScope) => readonly ImportEdge[];
+    }>();
+    expectTypeOf<ModuleAnalysis>().toEqualTypeOf<{
+      session: (roots: readonly string[], resolve: Resolve) => AnalysisSession;
+    }>();
+    expectTypeOf<AnalysisSession>().toEqualTypeOf<{
+      exports: (
+        file: string,
+        options: { complete: boolean }
+      ) => ReadonlyMap<string, BindingId> | null;
+    }>();
+  });
+
+  it('keeps the ChunkImport columns', () => {
+    expectTypeOf<ChunkImport>().toEqualTypeOf<[eager: 0 | 1, file: string, specifier?: string]>();
+  });
+
+  it('keeps the deprecated aliases', () => {
+    expectTypeOf<FederationOptions>().toEqualTypeOf<NFAdapterOptions>();
+    expectTypeOf<NFBuildAdapterOptions>().toEqualTypeOf<NFBundleOptions>();
+    expectTypeOf<NFBuildAdapterResult>().toEqualTypeOf<NFBundleOutput>();
+    expectTypeOf<DenseSharedInfo>().toEqualTypeOf<SharedInfo>();
   });
 });
