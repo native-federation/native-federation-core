@@ -50,6 +50,9 @@
   files that run saw, on top of the next run's. An empty list means unknown: the bundler trusts no
   cache. A rebuild handed an empty `modifiedFiles` means the same to core: it rebuilds every
   island.
+- Pass core's watcher with the files it reported, `fb.build({ modifiedFiles, watcher })`, so core
+  can tell an edit from a create. Without it, every changed file no bundle read counts as created
+  and rebuilds the islands near it.
 - Seed or check: every bundle an adapter builds with core's `bareImports` is either a starting file
   of the walk (`entryPoints`) or hands its output files to core's bare-import check, because the
   check scans only the files core built, and a declared package that only such a bundle imports

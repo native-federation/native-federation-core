@@ -4,16 +4,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ALL,
   FIXTURE,
-  createIsland,
-  type Island,
+  createWorkspace,
+  type Workspace,
   type Save,
-} from './__test-helpers__/island-harness.js';
+} from './__test-helpers__/workspace-harness.js';
 import type { GraphAdapterOptions } from './__test-helpers__/graph-build-adapter.js';
+import { nodeIo } from '../utils/io/node-io-adapter.js';
 
 // Which mapping and exposed bundles a watch rebuild builds, against what a fresh full build of the
 // same disk writes. Row ids follow the table in the contract/06 plan (§5.1); rows the graph adapter
-// models the same way share one case, named after both ids. No watcher is passed, so every file no
-// bundle read counts as created and selects its neighbourhood.
+// models the same way share one case, named after both ids. Each save reaches core's watcher as one
+// event per written or deleted path, so an edit to a file no bundle read selects nothing, and a
+// created one selects its neighbourhood.
 //
 // The oracle: after each save, the parsed remoteEntry.json and the bytes of every listed file equal
 // a fresh init and full build into another outdir and cache. Rows marked † change what init read,
@@ -92,7 +94,7 @@ const ROWS: Row[] = [
   {
     id: '6',
     change: 't.ts, a re-export B deep-imports, gets its own z',
-    steps: [step(NEAR_A, { 'libs/a/t.ts': `export const z = 'own';\n` })],
+    steps: [step(['B'], { 'libs/a/t.ts': `export const z = 'own';\n` })],
   },
   {
     // B's decision names b/index.ts and t.ts; it flips through x.ts and re.ts. An unread file such
@@ -184,7 +186,7 @@ const ROWS: Row[] = [
   {
     id: '20, edit',
     change: 'edit the root README.md',
-    steps: [step('all', { 'README.md': '# ws, edited\n' })],
+    steps: [step([], { 'README.md': '# ws, edited\n' })],
   },
   {
     id: '20, create',
@@ -211,7 +213,7 @@ const ROWS: Row[] = [
     id: '21, spec',
     change: "edit a spec beside A's file, then create one",
     steps: [
-      step(NEAR_A, { 'libs/a/x.spec.ts': `import { x } from './x';\nx;\n` }),
+      step([], { 'libs/a/x.spec.ts': `import { x } from './x';\nx;\n` }),
       step(NEAR_A, { 'libs/a/y.spec.ts': `import { y } from './y';\n` }),
     ],
   },
@@ -302,13 +304,13 @@ const ROWS: Row[] = [
     // Limit: core tells a bundle the spelling the watcher reported, so a bundler that caches by
     // the spelling it read keeps the old text.
     id: '32, symlink',
-    change: "edit B's file twice, reported through a symlinked folder",
+    change: "edit B's file twice through a symlinked folder: a create, then an edit",
     prepare: root => fs.symlinkSync(path.join(root, 'libs/b'), path.join(root, 'linked-b'), 'dir'),
     steps: [1, 2].map(more =>
       step(
         ['B'],
-        { 'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = ${more};\n` },
-        { modified: ['linked-b/index.ts'], staleWhenCaching: ['_org_b.js', 'remoteEntry.json'] }
+        { 'linked-b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = ${more};\n` },
+        { staleWhenCaching: ['_org_b.js', 'remoteEntry.json'] }
       )
     ),
   },
@@ -424,9 +426,10 @@ const ROWS: Row[] = [
     // time is the same case to the graph adapter.
     id: '35, 36',
     change: "edit A's template, which B embeds at compile time",
+    // No bundle lists the template, so the edit selects nothing: A never read it either.
     steps: [
       step(
-        ['A'],
+        [],
         { 'libs/a/templates/card.html': '<p>a, edited</p>\n' },
         { stale: ['_org_b.js', 'remoteEntry.json'] }
       ),
@@ -474,14 +477,14 @@ describe.each([
   afterEach(() => vi.restoreAllMocks());
 
   it.each(ROWS.map(row => [`${row.id}: ${row.change}`, row] as const))('%s', async (_, row) => {
-    const island = await createIsland({ ...bundler, ...row.adapter }, { dev: row.dev });
-    row.prepare?.(island.root);
+    const ws = await createWorkspace({ ...bundler, ...row.adapter }, { dev: row.dev });
+    row.prepare?.(ws.root);
 
     for (const step of row.steps) {
-      const { rebuilt } = await island.save(step);
+      const { rebuilt } = await ws.save(step);
       expect([...rebuilt].sort()).toEqual(step.rebuilt === 'all' ? ALL : [...step.rebuilt].sort());
       const stale = (bundler === CACHING && step.staleWhenCaching) || step.stale;
-      await expectOracle(island, { ...step, stale });
+      await expectOracle(ws, { ...step, stale });
     }
   });
 
@@ -495,33 +498,23 @@ describe('bundle selection: what each bundle is told changed', () => {
   // The deletion changes the mapping table, so the run builds all and fails at A, after N built
   // against the table without A. The restore changes the table back, so it builds all again.
   it("14: deleting A's barrel fails the run, restoring it rebuilds all", async () => {
-    const island = await createIsland();
+    const ws = await createWorkspace();
 
-    await expect(island.save({ files: { 'libs/a/index.ts': null } })).rejects.toThrow(
-      /Cannot resolve/
-    );
+    await expect(ws.save({ files: { 'libs/a/index.ts': null } })).rejects.toThrow(/Cannot resolve/);
     // N reads nothing of A's: only the table guard's all-run builds it.
-    expect(island.attempted()).toEqual(['N', 'A']);
-    const { rebuilt } = await island.save({ files: { 'libs/a/index.ts': barrel } });
+    expect(ws.attempted()).toEqual(['N', 'A']);
+    const { rebuilt } = await ws.save({ files: { 'libs/a/index.ts': barrel } });
 
     expect(rebuilt.sort()).toEqual(ALL);
-    await island.expectMatchesFullBuild();
-  });
-
-  // Until the watcher tells edits from creates, the neighbourhood selects util for any unread file
-  // in its folder, so row 27 alone cannot show the package.json is listed.
-  it('27: core lists the nearest package.json the adapter read without listing it', async () => {
-    const island = await createIsland();
-
-    expect(island.inputs()).toContain('libs/util/package.json');
+    await ws.expectMatchesFullBuild();
   });
 
   it("core's own files add nothing to the pending lists and select nothing", async () => {
-    const island = await createIsland();
-    const [cacheFolder] = fs.readdirSync(path.join(island.root, '.cache'));
-    fs.symlinkSync(path.join(island.root, 'dist'), path.join(island.root, 'linked-dist'), 'dir');
+    const ws = await createWorkspace();
+    const [cacheFolder] = fs.readdirSync(path.join(ws.root, '.cache'));
+    fs.symlinkSync(path.join(ws.root, 'dist'), path.join(ws.root, 'linked-dist'), 'dir');
 
-    const own = await island.save({
+    const own = await ws.save({
       files: {},
       modified: [
         'dist/remoteEntry.json',
@@ -533,7 +526,7 @@ describe('bundle selection: what each bundle is told changed', () => {
         `.cache/${cacheFolder}/any.json`,
       ],
     });
-    const next = await island.save({
+    const next = await ws.save({
       files: { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` },
     });
 
@@ -544,23 +537,23 @@ describe('bundle selection: what each bundle is told changed', () => {
   // The graph adapter names a chunk after its source; core renames it after its bytes and removes
   // the bundler's name, whose delete a watcher reports at the next save.
   it("the bundler's names core renamed away select nothing at the next save", async () => {
-    const island = await createIsland();
-    await island.save({
+    const ws = await createWorkspace();
+    await ws.save({
       files: {
         'apps/e/lazy.ts': `export const late = 'late';\n`,
         'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const late = () => import('./lazy');\n`,
       },
     });
 
-    const deletes = await island.save({
+    const deletes = await ws.save({
       files: {},
       modified: ['dist/chunk-lazy.js', 'dist/chunk-lazy.js.map'],
     });
-    const next = await island.save({
+    const next = await ws.save({
       files: { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` },
     });
 
-    expect(fs.existsSync(path.join(island.root, 'dist/chunk-lazy.js'))).toBe(false);
+    expect(fs.existsSync(path.join(ws.root, 'dist/chunk-lazy.js'))).toBe(false);
     expect(deletes.rebuilt).toEqual([]);
     expect(next.modifiedFiles).toEqual({
       A: ['apps/e/lazy.ts', 'apps/e/home.ts', 'libs/a/internal.ts'],
@@ -569,23 +562,23 @@ describe('bundle selection: what each bundle is told changed', () => {
 
   // The deletes may arrive a run late, so the names stay core's own for two runs, and no longer.
   it("the bundler's names core renamed away stay its own for two runs", async () => {
-    const island = await createIsland();
+    const ws = await createWorkspace();
     const edit = (text: string) => ({
       files: { 'libs/a/internal.ts': `export const inner = '${text}';\n` },
     });
     const deletes = { files: {}, modified: ['dist/chunk-lazy.js', 'dist/chunk-lazy.js.map'] };
-    await island.save({
+    await ws.save({
       files: {
         'apps/e/lazy.ts': `export const late = 'late';\n`,
         'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const late = () => import('./lazy');\n`,
       },
     });
-    await island.save(edit('inner, edited'));
+    await ws.save(edit('inner, edited'));
 
-    const late = await island.save(deletes);
-    const afterLate = await island.save(edit('inner, edited again'));
-    await island.save(deletes);
-    const afterWindow = await island.save(edit('inner, edited once more'));
+    const late = await ws.save(deletes);
+    const afterLate = await ws.save(edit('inner, edited again'));
+    await ws.save(deletes);
+    const afterWindow = await ws.save(edit('inner, edited once more'));
 
     expect(late.rebuilt).toEqual([]);
     expect(afterLate.modifiedFiles).toEqual({ A: ['libs/a/internal.ts'] });
@@ -594,45 +587,45 @@ describe('bundle selection: what each bundle is told changed', () => {
 
   // Exact paths, not the whole outdir: some workspaces keep sources inside it.
   it('a source under the outdir still selects its island', async () => {
-    const island = await createIsland();
-    await island.save({
+    const ws = await createWorkspace();
+    await ws.save({
       files: {
         'dist/src/extra.ts': `export const e = 'e';\n`,
         'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}import { e } from '../../dist/src/extra';\nexport const be = e;\n`,
       },
     });
 
-    const { rebuilt } = await island.save({
+    const { rebuilt } = await ws.save({
       files: { 'dist/src/extra.ts': `export const e = 'e, edited';\n` },
     });
 
     expect(rebuilt).toEqual(['B']);
-    await island.expectMatchesFullBuild();
+    await ws.expectMatchesFullBuild();
   });
 
   it('28, 29: a skipped bundle gets the files it missed at its next build', async () => {
-    const island = await createIsland();
+    const ws = await createWorkspace();
 
-    const models = await island.save({
+    const models = await ws.save({
       files: { 'libs/b/models.ts': `export interface Model { id: number }\n` },
     });
-    const edit = await island.save({
+    const edit = await ws.save({
       files: { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` },
     });
 
-    expect(models.modifiedFiles).toEqual({ B: ['libs/b/models.ts'] });
+    expect(models.modifiedFiles).toEqual({});
     expect(edit.modifiedFiles).toEqual({ A: ['libs/b/models.ts', 'libs/a/internal.ts'] });
-    await island.expectMatchesFullBuild();
+    await ws.expectMatchesFullBuild();
   });
 
   it('30: the bundle that threw and the ones after it build at the next save', async () => {
-    const island = await createIsland();
+    const ws = await createWorkspace();
 
-    island.failNext('C');
+    ws.failNext('C');
     await expect(
-      island.save({ files: { 'shared/u.ts': `export const u = 'u, failed';\n` } })
+      ws.save({ files: { 'shared/u.ts': `export const u = 'u, failed';\n` } })
     ).rejects.toThrow('C failed');
-    const next = await island.save({
+    const next = await ws.save({
       files: { 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` },
     });
 
@@ -642,19 +635,19 @@ describe('bundle selection: what each bundle is told changed', () => {
       C: ['shared/u.ts', 'libs/d/index.ts'],
       D: ['shared/u.ts', 'libs/d/index.ts'],
     });
-    await island.expectMatchesFullBuild();
+    await ws.expectMatchesFullBuild();
   });
 
   it('30, aborted early: a run aborted before selecting still hands its files on', async () => {
-    const island = await createIsland();
+    const ws = await createWorkspace();
 
     await expect(
-      island.save({
+      ws.save({
         files: { 'libs/a/y.ts': `export const y = 'y, aborted';\n` },
         signal: AbortSignal.abort(),
       })
     ).rejects.toThrow(/Aborted/);
-    const next = await island.save({
+    const next = await ws.save({
       files: { 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` },
     });
 
@@ -662,17 +655,116 @@ describe('bundle selection: what each bundle is told changed', () => {
     expect(Object.values(next.modifiedFiles)).toEqual(
       ['C', 'D'].map(() => ['libs/a/y.ts', 'libs/d/index.ts'])
     );
-    await island.expectMatchesFullBuild();
+    await ws.expectMatchesFullBuild();
+  });
+});
+
+describe('bundle selection: what the watcher counts as created', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const spec = 'libs/a/y.spec.ts';
+
+  it('without a watcher, an edit to a file no bundle read counts as created', async () => {
+    const ws = await createWorkspace();
+
+    const { rebuilt } = await ws.save({
+      files: { 'README.md': '# ws, edited\n' },
+      watcher: false,
+    });
+
+    expect(rebuilt.sort()).toEqual(ALL);
+  });
+
+  // The adapter reports the failed run's files again; they still count as created.
+  it('a failed run consumes nothing', async () => {
+    const ws = await createWorkspace();
+
+    ws.failNext('E');
+    await expect(ws.save({ files: { [spec]: `export const ys = 1;\n` } })).rejects.toThrow(
+      'E failed'
+    );
+    const { rebuilt } = await ws.save({ files: {}, modified: [spec] });
+
+    expect(rebuilt.sort()).toEqual([...NEAR_A].sort());
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('a full build after a re-init consumes the creates before it', async () => {
+    const ws = await createWorkspace();
+
+    ws.change({ [spec]: `export const ys = 1;\n` });
+    await ws.reinit();
+    const full = await ws.save({ files: {}, modified: [] });
+    const next = await ws.save({ files: {}, modified: [spec] });
+
+    expect(full.rebuilt.sort()).toEqual(ALL);
+    expect(next.rebuilt).toEqual([]);
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('a rebuild with an empty modifiedFiles consumes the creates before it', async () => {
+    const ws = await createWorkspace();
+
+    ws.change({ [spec]: `export const ys = 1;\n` });
+    const all = await ws.save({ files: {}, modified: [] });
+    const next = await ws.save({ files: {}, modified: [spec] });
+
+    expect(all.rebuilt.sort()).toEqual(ALL);
+    expect(next.rebuilt).toEqual([]);
+  });
+
+  it('a rebuild with an empty modifiedFiles after a clear() consumes the creates before it', async () => {
+    const ws = await createWorkspace();
+
+    ws.change({ [spec]: `export const ys = 1;\n` });
+    const all = await ws.save({ files: {}, modified: [], clear: true });
+    const next = await ws.save({ files: {}, modified: [spec] });
+
+    expect(all.rebuilt.sort()).toEqual(ALL);
+    expect(next.rebuilt).toEqual([]);
+  });
+
+  // B and C deep-import A's unpublished foo2/index.ts and inline it. foo2.ts is created while C
+  // builds, and C reads it; B, which still inlines the shadowed foo2/index.ts, must rebuild too.
+  it('a create an island already read still reaches its neighbourhood', async () => {
+    const ws = await createWorkspace();
+    const b = FIXTURE['libs/b/index.ts']!;
+    const c = FIXTURE['libs/c/index.ts']!;
+    await ws.save({
+      files: {
+        'libs/a/foo2/index.ts': `export const foo2 = 'dir';\n`,
+        'libs/b/index.ts': `${b}import { foo2 } from '../a/foo2';\nexport const bf = foo2;\n`,
+        'libs/c/index.ts': `${c}import { foo2 } from '../a/foo2';\nexport const cf = foo2;\n`,
+      },
+    });
+
+    const foo2 = path.join(ws.root, 'libs/a/foo2.ts');
+    const readText = nodeIo.readText.bind(nodeIo);
+    vi.spyOn(nodeIo, 'readText').mockImplementation(file => {
+      if (file.endsWith(path.join('libs', 'c', 'index.ts')) && !nodeIo.exists(foo2)) {
+        ws.change({ 'libs/a/foo2.ts': `export const foo2 = 'file';\n` });
+      }
+      return readText(file);
+    });
+    const during = await ws.save({
+      files: {
+        'libs/c/index.ts': `${c}import { foo2 } from '../a/foo2';\nexport const cf = [foo2];\n`,
+      },
+    });
+    vi.mocked(nodeIo.readText).mockRestore();
+    const next = await ws.save({ files: {}, modified: ['libs/a/foo2.ts'] });
+
+    expect(during.rebuilt).toEqual(['C']);
+    expect(next.rebuilt.sort()).toEqual([...NEAR_A].sort());
+    await ws.expectMatchesFullBuild();
   });
 });
 
 async function expectOracle(
-  island: Island,
+  ws: Workspace,
   { oracle, stale, staleUntilInit, inputsDiffer }: Step
 ): Promise<void> {
-  if (oracle === 'rebuildAll') await island.expectMatchesRebuildAll({ stale });
-  else await island.expectMatchesFullBuild({ stale, inputsDiffer });
-  if (staleUntilInit) {
-    await island.expectMatchesFullBuild({ stale: staleUntilInit, inputsDiffer });
-  }
+  if (oracle === 'rebuildAll') await ws.expectMatchesRebuildAll({ stale });
+  else await ws.expectMatchesFullBuild({ stale, inputsDiffer });
+  if (staleUntilInit) await ws.expectMatchesFullBuild({ stale: staleUntilInit, inputsDiffer });
 }

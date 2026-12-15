@@ -53,6 +53,7 @@ import {
   selectIslands,
   selectionPaths,
   type CanonicalPaths,
+  type SelectionPaths,
 } from './select-islands.js';
 import { isUnderDir } from '../../utils/path-patterns.js';
 
@@ -129,7 +130,7 @@ export async function bundleExposedAndMappings(
   );
 }
 
-type Deps = { adapter: NFBuildAdapter; io?: IoPort };
+type Deps = { adapter: NFBuildAdapter; io?: IoPort; isNew?: SelectionPaths['isNew'] };
 
 export async function bundleExposedAndMappingsCore(
   deps: Deps,
@@ -195,10 +196,12 @@ export async function runExposedAndMappings(
 
   const outdir = resolveOutputPath(fedOptions);
   const islands = islandNames(plans);
-  const paths = selectionPaths(io, canonical, [
-    ...mappingPlans,
-    { bundleName: EXPOSED_BUNDLE, entryPoints: exposes },
-  ]);
+  const paths = selectionPaths(
+    io,
+    canonical,
+    [...mappingPlans, { bundleName: EXPOSED_BUNDLE, entryPoints: exposes }],
+    deps.isNew
+  );
   const { selection, tableKey, flipped } = selectIslands(
     cache,
     resolver,

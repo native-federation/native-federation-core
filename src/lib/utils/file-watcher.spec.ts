@@ -621,6 +621,297 @@ describe('createNfWatcherCore replay dedupe', () => {
   });
 });
 
+describe('createNfWatcherCore: created or edited', () => {
+  const dir = path.resolve('/proj');
+  const at = (rel: string) => posix(path.join(dir, rel));
+  // A watcher over /proj after its listing, which holds src/a.ts and src/b.ts.
+  const setup = (debounceMs = 0) => {
+    const io = createMemoryIo()
+      .setDir(dir)
+      .setFile(path.join(dir, 'src/a.ts'), 'a')
+      .setFile(path.join(dir, 'src/b.ts'), 'b');
+    const watcher = createNfWatcherCore(io, { dedupeReplays: false, debounceMs });
+    watcher.addPaths(dir);
+    // The first build's snapshot lists the folders.
+    watcher.snapshotCreated();
+    const write = (rel: string, text = 'new') => {
+      io.setFile(path.join(dir, rel), text);
+      io.emit(dir, rel);
+    };
+    const remove = (rel: string) => {
+      io.removeDir(path.join(dir, rel));
+      io.emit(dir, rel);
+    };
+    return { io, watcher, write, remove };
+  };
+
+  it('counts an edit to a listed file as an edit', () => {
+    const { watcher, write } = setup();
+
+    write('src/a.ts', 'a, edited');
+
+    expect(watcher.snapshotCreated().isNew(at('src/a.ts'))).toBe(false);
+  });
+
+  it('counts a new file as created', () => {
+    const { watcher, write } = setup();
+
+    write('src/c.ts');
+
+    expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(true);
+  });
+
+  it('forgets a deleted file', () => {
+    const { watcher, remove } = setup();
+
+    remove('src/a.ts');
+
+    expect(watcher.snapshotCreated().isNew(at('src/a.ts'))).toBe(true);
+  });
+
+  // An editor writes a temp file, then renames it onto the file it saves.
+  it('counts an atomic save onto a listed file as an edit', () => {
+    const { io, watcher, write } = setup();
+
+    write('src/a.ts.tmp', 'a, edited');
+    io.remove(path.join(dir, 'src/a.ts.tmp'));
+    io.emit(dir, 'src/a.ts.tmp');
+    write('src/a.ts', 'a, edited');
+
+    expect(watcher.snapshotCreated().isNew(at('src/a.ts'))).toBe(false);
+  });
+
+  it('counts a path it never saw as new', () => {
+    const { watcher } = setup();
+
+    expect(watcher.snapshotCreated().isNew(posix('/elsewhere/x.ts'))).toBe(true);
+  });
+
+  // A folder moved in arrives as one event; its files are created with it.
+  it('counts every file of a new folder as created on its first event', () => {
+    const { io, watcher } = setup();
+
+    io.setFile(path.join(dir, 'lib/x.ts'), 'x').setFile(path.join(dir, 'lib/deep/y.ts'), 'y');
+    io.emit(dir, 'lib');
+    const snapshot = watcher.snapshotCreated();
+
+    expect(snapshot.isNew(at('lib'))).toBe(true);
+    expect(snapshot.isNew(at('lib/x.ts'))).toBe(true);
+    expect(snapshot.isNew(at('lib/deep/y.ts'))).toBe(true);
+    snapshot.consume([], true);
+    expect(watcher.snapshotCreated().isNew(at('lib/deep/y.ts'))).toBe(false);
+  });
+
+  it('forgets every file under a deleted folder, so a re-created one counts as created', () => {
+    const { watcher, write, remove } = setup();
+
+    remove('src');
+    expect(watcher.snapshotCreated().isNew(at('src/b.ts'))).toBe(true);
+    write('src/b.ts', 'b, again');
+
+    expect(watcher.snapshotCreated().isNew(at('src/b.ts'))).toBe(true);
+  });
+
+  it('consumes the snapshot only, keeping a create that came after it', () => {
+    const { watcher, write } = setup();
+
+    write('src/c.ts');
+    const snapshot = watcher.snapshotCreated();
+    write('src/d.ts');
+    snapshot.consume([], true);
+    const next = watcher.snapshotCreated();
+
+    expect(next.isNew(at('src/c.ts'))).toBe(false);
+    expect(next.isNew(at('src/d.ts'))).toBe(true);
+  });
+
+  it('keeps a path deleted and created again after the snapshot', () => {
+    const { watcher, write, remove } = setup();
+
+    write('src/c.ts');
+    const snapshot = watcher.snapshotCreated();
+    remove('src/c.ts');
+    write('src/c.ts', 'c, again');
+    snapshot.consume([], true);
+
+    expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(true);
+  });
+
+  // The run took its snapshot while c.ts waited out the debounce, so its modifiedFiles lack it.
+  it('keeps a create still in the debounce window for the run that receives it', () => {
+    vi.useFakeTimers();
+    try {
+      const { watcher, write } = setup(50);
+
+      write('src/c.ts');
+      const run = watcher.snapshotCreated();
+      run.consume([...watcher.get()], false);
+      vi.advanceTimersByTime(50);
+
+      expect([...watcher.get()]).toEqual([at('src/c.ts')]);
+      expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A run told nothing in particular (an empty modifiedFiles) took its snapshot after c.ts was
+  // delivered and while d.ts waited out the debounce: d.ts reaches the next run as created.
+  it('consumes, when given no modifiedFiles, only the creates delivered by the snapshot', () => {
+    vi.useFakeTimers();
+    try {
+      const { watcher, write } = setup(50);
+
+      write('src/c.ts');
+      vi.advanceTimersByTime(50);
+      write('src/d.ts');
+      watcher.snapshotCreated().consume([], true);
+      vi.advanceTimersByTime(50);
+      const next = watcher.snapshotCreated();
+
+      expect([...watcher.get()]).toEqual([at('src/c.ts'), at('src/d.ts')]);
+      expect(next.isNew(at('src/c.ts'))).toBe(false);
+      expect(next.isNew(at('src/d.ts'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A loop that reads get(), then clear()s, then builds all: what it read was delivered.
+  it('consumes, after a clear(), the delivered creates of a run that built all', () => {
+    vi.useFakeTimers();
+    try {
+      const { watcher, write } = setup(50);
+
+      write('src/c.ts');
+      vi.advanceTimersByTime(50);
+      write('src/d.ts');
+      watcher.clear();
+      watcher.snapshotCreated().consume([], true);
+      vi.advanceTimersByTime(50);
+      const next = watcher.snapshotCreated();
+
+      expect(next.isNew(at('src/c.ts'))).toBe(false);
+      expect(next.isNew(at('src/d.ts'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A folder moved in while the run started: its files wait with its event.
+  it('keeps, after a run that built all, the files of a folder still in the debounce window', () => {
+    vi.useFakeTimers();
+    try {
+      const { io, watcher } = setup(50);
+
+      io.setFile(path.join(dir, 'lib/x.ts'), 'x');
+      io.emit(dir, 'lib');
+      watcher.snapshotCreated().consume([], true);
+      vi.advanceTimersByTime(50);
+
+      expect(watcher.snapshotCreated().isNew(at('lib/x.ts'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A folder's event says nothing of a file created under it later: the run told [src] took its
+  // snapshot while c.ts waited out the debounce.
+  it('consumes exactly the paths a run is told, not the creates under a told folder', () => {
+    vi.useFakeTimers();
+    try {
+      const { io, watcher, write } = setup(50);
+
+      io.emit(dir, 'src');
+      vi.advanceTimersByTime(50);
+      write('src/c.ts');
+      watcher.snapshotCreated().consume([at('src')], false);
+      vi.advanceTimersByTime(50);
+
+      expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('consumes only the creates in the modifiedFiles it is given', () => {
+    const { watcher, write } = setup();
+
+    write('src/c.ts');
+    write('src/d.ts');
+    watcher.snapshotCreated().consume([at('src/c.ts')], false);
+    const next = watcher.snapshotCreated();
+
+    expect(next.isNew(at('src/c.ts'))).toBe(false);
+    expect(next.isNew(at('src/d.ts'))).toBe(true);
+  });
+
+  it('keeps every create when a run fails and consumes nothing', () => {
+    const { watcher, write } = setup();
+
+    write('src/c.ts');
+    watcher.snapshotCreated();
+
+    expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(true);
+  });
+
+  it('consumes a create that was deleted before the run', () => {
+    const { watcher, write, remove } = setup();
+
+    write('src/c.ts');
+    remove('src/c.ts');
+    const snapshot = watcher.snapshotCreated();
+    expect(snapshot.isNew(at('src/c.ts'))).toBe(true);
+    snapshot.consume([], true);
+    write('src/c.ts', 'c, again');
+    const again = watcher.snapshotCreated();
+    again.consume([], true);
+    write('src/c.ts', 'c, edited');
+
+    expect(again.isNew(at('src/c.ts'))).toBe(true);
+    expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(false);
+  });
+
+  // An adapter that passes no watcher to fb.build never pays for the listing.
+  it('lists nothing before the first snapshot, and counts a path changed before it as created', () => {
+    const io = createMemoryIo()
+      .setDir(dir)
+      .setFile(path.join(dir, 'src/a.ts'), 'a')
+      .setFile(path.join(dir, 'src/b.ts'), 'b');
+    const readDir = vi.spyOn(io, 'readDir');
+    const watcher = createNfWatcherCore(io, { dedupeReplays: false });
+    watcher.addPaths(dir);
+    io.setFile(path.join(dir, 'src/a.ts'), 'a, edited');
+    io.emit(dir, 'src/a.ts');
+
+    expect(readDir).not.toHaveBeenCalled();
+    const snapshot = watcher.snapshotCreated();
+    expect(snapshot.isNew(at('src/a.ts'))).toBe(true);
+    expect(snapshot.isNew(at('src/b.ts'))).toBe(false);
+  });
+
+  it('forgets every create on close, and lists again at the next snapshot', async () => {
+    const { watcher, write } = setup();
+
+    write('src/c.ts');
+    await watcher.close();
+    watcher.addPaths(dir);
+
+    expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(false);
+  });
+
+  it('counts an edit to a tracked file as an edit', () => {
+    const file = path.resolve('/proj/file.ts');
+    const io = createMemoryIo().setFile(file, '');
+    const watcher = createNfWatcherCore(io, { dedupeReplays: false });
+
+    watcher.addPaths(file);
+    emitFile(io, file);
+
+    expect(watcher.snapshotCreated().isNew(posix(file))).toBe(false);
+  });
+});
+
 describe('syncNfFileWatcher', () => {
   const collect = (inputs: Iterable<string>, linkedDirs?: string[]): string[] => {
     const added: string[] = [];

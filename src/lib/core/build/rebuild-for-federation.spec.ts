@@ -19,10 +19,7 @@ vi.mock('./bundle-exposed-and-mappings.js', () => ({
   runExposedAndMappings: vi.fn(async () => ({ exposes: [] })),
   startExposedAndMappingRun: vi.fn(() => ({ plans: [] })),
 }));
-vi.mock('./build-adapter.js', async original => ({
-  ...(await original()),
-  getBuildAdapter: vi.fn(),
-}));
+vi.mock('./build-adapter.js', () => ({ getBuildAdapter: vi.fn() }));
 vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.fn() }));
 vi.mock('../output/validate-output-files.js', () => ({ validateOutputFiles: vi.fn() }));
 vi.mock('../cache/cache-persistence.js', () => ({

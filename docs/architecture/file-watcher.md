@@ -36,7 +36,18 @@
     exposed, holds the file), or a deleted pending path held one of its inputs.
 - A pending file is classified by kind first: deleted (gone from disk), created (core's watcher
   saw it appear; without the watcher, no island read it) or edited. An edited file reaches only
-  the islands that read it; a created one reaches those and its neighbourhood.
+  the islands that read it; a created one reaches those and its neighbourhood, even when an island
+  read it.
+- Core's watcher tells an edit from a create: it lists its watched folders at the first `fb.build`
+  that takes it, a folder added later at once, and a new folder on its first event. An event for
+  a listed path is an edit, an atomic save onto one included; any other existing path is a create,
+  the new folder itself included, and a deletion drops the path and every listed path under it.
+  The adapter passes the watcher to `fb.build({ modifiedFiles, watcher })`: a run takes the
+  creates seen so far, and only a successful one forgets them: those its `modifiedFiles` name,
+  and after a run that builds all, every one not at or under a path still in the watcher's
+  debounce window when the run started.
+  Without a watcher, for a path it never saw, or for one changed before the listing, a file no
+  island read counts as created.
 - Every path is compared in one spelling: its folder's real path through the nearest existing
   ancestor, case-folded.
 - Core's own files are never pending: anything under its cache folder (`<cacheRoot>/<name>`), and
@@ -78,6 +89,12 @@
   table, so the run that restores the old one must rebuild it too.
 - A created file can change what an existing import resolves to (a `foo.ts` beside `foo/index.ts`,
   a glob match) without touching any input or decision, hence the neighbourhood.
+- An edit is told from a create when the event arrives: by the run, a new file and an edited one
+  look alike on disk. A run forgets only the creates it took and was told of, or when it builds
+  all, those no longer waiting out the debounce: an adapter may `clear()` the watcher before it
+  builds, so its dirty set cannot tell what was delivered. One that arrives during the run or still waits out the
+  debounce, or a path deleted and created again, still counts at the next; a failed run forgets
+  none. A folder in `modifiedFiles` names only itself: a file created under it may still wait.
 - In watch mode a missed change is silent: the dev server keeps serving the last bundle until it
   is restarted, and a library that never reloads looks broken.
 - Native file watching fails in the ways that matter here. Editors that save by replacing the file
@@ -147,6 +164,10 @@
   the mappings per save, which a run that asks the resolver pays anyway.
 - A nested `package.json` (a `{ "type": "module" }` in a subfolder) hides the package root's from
   the nearest lookup, so an `exports` edit at the root needs another save.
+- Core's watcher lists its folders once, at the first build that takes it: typically 30-70 ms,
+  about 2 s for 61k entries.
+- A bundle that is rarely selected keeps every file changed since its last build in
+  `pendingFiles`, so the list grows until it builds.
 - Core's checks are necessary, not sufficient.
 - Watching a mapping's source folder recursively (`sharedMappingDirs`) has the same gap: its files
   go quiet after their first replacing save. Pass the mapping files as inputs too, or poll.
