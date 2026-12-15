@@ -151,11 +151,14 @@
 
 ## Limits
 
-- Builds of two builders may overlap when each builder has its own adapter instance, its own
-  `<cacheRoot>/<name>` folder (see [Shared cache](shared-cache.md)) and its own `outputPath`. An
-  adapter keys its contexts by bundle name, which two builders can share (every exposed bundle has
+- Builds of two builders may overlap when each builder has its own adapter instance, its own watcher,
+  its own `<cacheRoot>/<name>` folder (see [Shared cache](shared-cache.md)) and its own `outputPath`.
+  An adapter keys its contexts by bundle name, which two builders can share (every exposed bundle has
   the same one), and `close()` disposes all of them. Core checks none of this.
 - Builds of one builder must not overlap: they share its cache and its output files.
+- A dev server that calls `init` again for the same app shares the cache folder and `outputPath` with
+  the old builder. Abort the old builder's running build and await its rejection before the new
+  builder builds; otherwise the old build can write its `remoteEntry.json` over the newer one.
 - The log level is process state, so it applies to every builder.
 - That an adapter's options type holds rather than extends `NFAdapterOptions` is guidance; nothing
   enforces it.

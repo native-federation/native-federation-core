@@ -27,7 +27,8 @@ export interface BuildHelperParams {
 
 /**
  * What `federationBuilder.init` returns. Builds of two builders may overlap when each has its own
- * adapter, cache folder (`<cacheRoot>/<name>`) and `outputPath`; builds of one builder may not.
+ * adapter, watcher, cache folder (`<cacheRoot>/<name>`) and `outputPath`; builds of one builder may
+ * not.
  */
 export interface FederationBuilder {
   /** Builds in full until one succeeds; later builds rebuild what changed. */
