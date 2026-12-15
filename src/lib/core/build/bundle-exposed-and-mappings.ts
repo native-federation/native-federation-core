@@ -48,12 +48,23 @@ import {
   markUnfinished,
   startBundleRun,
 } from '../cache/federation-cache.js';
-import { canonicalPaths, selectIslands, selectionPaths } from './select-islands.js';
+import {
+  canonicalPaths,
+  selectIslands,
+  selectionPaths,
+  type CanonicalPaths,
+} from './select-islands.js';
 import { isUnderDir } from '../../utils/path-patterns.js';
 
 // Shared mappings and exposed modules build separately so the bundler cannot factor one chunk out
 // of both: the exposed module would keep this build's copy while the import map may serve the
 // mapping from another remote, with a copy of its own.
+
+// What a run's start hands its bundling: the plans, and one realpath cache for the run.
+export interface ExposedAndMappingRun {
+  plans: MappingBundlePlan[];
+  paths: CanonicalPaths;
+}
 
 // Once per run, before anything can throw, so a run that fails or aborts still hands its files on.
 export function startExposedAndMappingRun(
@@ -61,27 +72,28 @@ export function startExposedAndMappingRun(
   fedOptions: NormalizedFederationOptions,
   modifiedFiles: string[] | undefined,
   io: FileReaderPort = nodeIo
-): MappingBundlePlan[] {
+): ExposedAndMappingRun {
   const plans = planMappingBundles(config);
+  const paths = canonicalPaths(io);
   const cache = fedOptions.federationCache;
   startBundleRun(
     cache,
     islandNames(plans),
-    modifiedFiles && withoutOwnFiles(io, fedOptions, modifiedFiles)
+    modifiedFiles && withoutOwnFiles(paths, fedOptions, modifiedFiles),
+    paths.canonicalFile
   );
   cache.renamedAway = [];
-  return plans;
+  return { plans, paths };
 }
 
 // A watcher over the workspace reports core's own writes back; they are never a source. Exactly
 // those files, not the outdir: a source may live under it.
 function withoutOwnFiles(
-  io: FileReaderPort,
+  { canonicalFile, canonicalDir }: CanonicalPaths,
   fedOptions: NormalizedFederationOptions,
   files: string[]
 ): string[] {
   const { federationCache: cache } = fedOptions;
-  const { canonicalFile, canonicalDir } = canonicalPaths(io);
   const outdir = resolveOutputPath(fedOptions);
   const own = new Set(
     [
@@ -125,16 +137,16 @@ export async function bundleExposedAndMappingsCore(
   modifiedFiles?: string[],
   signal?: AbortSignal
 ): Promise<ArtifactInfo> {
-  const plans = startExposedAndMappingRun(config, fedOptions, modifiedFiles, deps.io);
-  return runExposedAndMappings(deps, config, fedOptions, plans, bareImports, modifiedFiles, signal);
+  const run = startExposedAndMappingRun(config, fedOptions, modifiedFiles, deps.io);
+  return runExposedAndMappings(deps, config, fedOptions, run, bareImports, modifiedFiles, signal);
 }
 
-// After startExposedAndMappingRun, with the plans it returned.
+// After startExposedAndMappingRun, with what it returned.
 export async function runExposedAndMappings(
   deps: Deps,
   config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
-  plans: readonly MappingBundlePlan[],
+  { plans, paths: canonical }: ExposedAndMappingRun,
   bareImports: string[],
   modifiedFiles?: string[],
   signal?: AbortSignal
@@ -181,7 +193,7 @@ export async function runExposedAndMappings(
 
   const outdir = resolveOutputPath(fedOptions);
   const islands = islandNames(plans);
-  const paths = selectionPaths(io, [
+  const paths = selectionPaths(io, canonical, [
     ...mappingPlans,
     { bundleName: EXPOSED_BUNDLE, entryPoints: exposes },
   ]);
@@ -192,7 +204,8 @@ export async function runExposedAndMappings(
     modifiedFiles,
     paths
   );
-  for (const [island, importers] of flipped) addFlippedFiles(cache, island, importers);
+  for (const [island, importers] of flipped)
+    addFlippedFiles(cache, island, importers, paths.canonicalFile);
   const isSelected = (bundle: string) => selection === 'all' || selection.has(bundle);
   const selected = islands.filter(isSelected);
   markUnfinished(cache, selected);

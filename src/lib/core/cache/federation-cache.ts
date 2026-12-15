@@ -61,27 +61,34 @@ export async function withStagedShared(
 export function startBundleRun(
   cache: FederationCache,
   bundleNames: string[],
-  modifiedFiles: string[] | undefined
+  modifiedFiles: string[] | undefined,
+  canonicalFile: (file: string) => string
 ): void {
   if (!modifiedFiles) {
     Object.assign(cache, { builtBundles: {}, pendingFiles: {}, flippedOnly: {}, unfinished: [] });
   }
-  const reported = new Set(modifiedFiles);
+  const reported = new Set(modifiedFiles?.map(canonicalFile));
   for (const name of bundleNames) {
     addPendingFiles(cache, name, modifiedFiles ?? []);
-    const flipped = cache.flippedOnly?.[name]?.filter(file => !reported.has(file));
-    if (flipped) cache.flippedOnly = { ...cache.flippedOnly, [name]: flipped };
+    const { [name]: flipped = [], ...others } = cache.flippedOnly ?? {};
+    const left = flipped.filter(file => !reported.has(file));
+    cache.flippedOnly = left.length ? { ...others, [name]: left } : others;
   }
 }
 
 // A flipped importer joins the pending files; one no run reported stays apart, as unedited.
-export function addFlippedFiles(cache: FederationCache, name: string, importers: string[]): void {
-  const pending = new Set(cache.pendingFiles?.[name]);
+export function addFlippedFiles(
+  cache: FederationCache,
+  name: string,
+  importers: string[],
+  canonicalFile: (file: string) => string
+): void {
+  const pending = new Set(cache.pendingFiles?.[name]?.map(canonicalFile));
   cache.flippedOnly = {
     ...cache.flippedOnly,
     [name]: union(
       cache.flippedOnly?.[name] ?? [],
-      importers.filter(file => !pending.has(file))
+      importers.map(canonicalFile).filter(file => !pending.has(file))
     ),
   };
   addPendingFiles(cache, name, importers);
@@ -112,7 +119,7 @@ export function commitBuiltBundle(
   const { [name]: asked = {}, ...staged } = cache.stagedDecisions ?? {};
   const reads = new Set(built.canonicalInputs);
   const flipped = new Set(cache.flippedOnly?.[name]);
-  const edited = new Set(told.filter(file => !flipped.has(file)).map(canonicalFile));
+  const edited = new Set(told.map(canonicalFile).filter(file => !flipped.has(file)));
   const askedAbout = new Set(Object.keys(asked).map(canonicalFile));
   const kept = Object.entries(cache.builtBundles?.[name]?.decisions ?? {}).filter(([importer]) => {
     const file = canonicalFile(importer);

@@ -8,6 +8,7 @@ import type {
 import { toPosix } from '../../utils/path-patterns.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import {
+  canonicalPaths,
   reaskDecisions,
   selectIslands,
   selectionPaths,
@@ -245,7 +246,7 @@ describe('selectionPaths', () => {
   const io = createMemoryIo({ caseInsensitive: true })
     .setFile('/ws/libs/a/index.ts', '')
     .setFile('/ws/libs/a.ts', '');
-  const real = selectionPaths(io, [
+  const real = selectionPaths(io, canonicalPaths(io), [
     { bundleName: 'a', entryPoints: [{ fileName: '/ws/libs/a/index.ts' }] },
   ]);
   const cache = (): FederationCache => ({
