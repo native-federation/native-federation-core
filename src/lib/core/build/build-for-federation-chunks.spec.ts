@@ -7,7 +7,7 @@ import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type {
   ChunkImport,
-  DenseSharedInfo,
+  SharedInfo,
   FederationInfo,
 } from '../../domain/core/federation-info.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
@@ -209,14 +209,14 @@ const filesOf = (chunks: ChunkImport[] | undefined) => (chunks ?? []).map(([, fi
 // Every owner with the files it starts from and the chunks it lists.
 const ownersOf = (info: FederationInfo) => [
   ...info.exposes.map(e => ({ roots: [e.outFileName], chunks: e.chunks })),
-  ...(info.shared as DenseSharedInfo[]).map(s => ({
+  ...info.shared.map(s => ({
     roots: Object.values(s.entries),
     chunks: s.chunks,
   })),
 ];
 
 const record = (info: FederationInfo, packageName: string) =>
-  info.shared.find(s => s.packageName === packageName) as DenseSharedInfo;
+  info.shared.find(s => s.packageName === packageName) as SharedInfo;
 
 // The whole wire format a runtime reads: shared packages, a mapping, exposed modules and split
 // chunks, written out by hand (no snapshot file) so a format change shows up as an edit to this
@@ -312,12 +312,12 @@ function devRemoteEntry(): FederationInfo {
     'tiny_lib.mbu0Y1MMT1.js': devName('tiny_lib'),
     'my_lib.nHg2DaVl8e.js': 'my_lib.js',
   };
-  for (const record of info.shared as DenseSharedInfo[]) {
+  for (const record of info.shared) {
     for (const key of Object.keys(record.entries)) {
       record.entries[key] = devNames[record.entries[key]!]!;
     }
   }
-  (info.shared[3] as DenseSharedInfo).dev = { entryPoint: MY_LIB };
+  info.shared[3]!.dev = { entryPoint: MY_LIB };
   const [home, cart] = info.exposes;
   info.exposes = [
     { ...home!, outFileName: 'Home.js', dev: { entryPoint: sourceOf('src/home.ts') } },
@@ -481,7 +481,7 @@ describe('buildForFederation — published chunk closures', () => {
       expect(published).toEqual(expected());
       // The import map lists exactly the published entries, each specifier once, each url
       // relative to the import map (core#310); a relative chunk import needs no row.
-      const entries = (published.shared as DenseSharedInfo[]).flatMap(r =>
+      const entries = published.shared.flatMap(r =>
         Object.entries(r.entries).map(([specifier, file]) => [specifier, `./${file}`])
       );
       const specifiers = entries.map(([specifier]) => specifier);
@@ -685,7 +685,7 @@ describe('buildForFederation — published chunk closures', () => {
       shared: info.shared
         .map(s => {
           const { packageName, version, requiredVersion, singleton, strictVersion } = s;
-          const keys = Object.keys((s as DenseSharedInfo).entries).sort();
+          const keys = Object.keys(s.entries).sort();
           return { packageName, version, requiredVersion, singleton, strictVersion, keys };
         })
         .sort((a, b) => a.packageName.localeCompare(b.packageName)),

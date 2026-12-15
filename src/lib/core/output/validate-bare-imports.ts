@@ -1,11 +1,10 @@
 import * as path from 'path';
 import { isBuiltin } from 'module';
-import type { OutputFile } from '../../domain/core/federation-info.contract.js';
+import type { FederationInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { FederationCache, Unpublished } from '../../domain/core/federation-cache.contract.js';
-import type { DenseFederationInfo } from './write-federation-info.js';
 import { isScript } from '../../utils/script-file.js';
 import { inferPackageFromSecondary, subpathOf } from '../../utils/normalize.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
@@ -52,7 +51,7 @@ const reportedSpecifiers = new WeakMap<FederationCache, string>();
 export function validateBareImports(
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,
-  federationInfo: DenseFederationInfo,
+  federationInfo: FederationInfo,
   files: OutputFile[],
   { fullReport }: { fullReport: boolean }
 ): void {
@@ -140,7 +139,7 @@ export function findUnresolvedImportsCore(
   outputDir: string,
   files: OutputFile[],
   config: NormalizedFederationConfig,
-  federationInfo: DenseFederationInfo,
+  federationInfo: FederationInfo,
   unpublished: Readonly<Record<string, Unpublished>> = {},
   previousScans: ImportScans = {}
 ): BareImportScan {
@@ -216,7 +215,7 @@ function scanImports(
   return { imports, keep: { ...stampOf(stat), ...kept } };
 }
 
-function declaredSpecifiers(federationInfo: DenseFederationInfo): Set<string> {
+function declaredSpecifiers(federationInfo: FederationInfo): Set<string> {
   const declared = new Set<string>();
   for (const shared of federationInfo.shared) {
     Object.keys(shared.entries).forEach(key => declared.add(key));

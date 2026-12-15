@@ -10,12 +10,10 @@ import type { PackageFiles } from '../../domain/core/federation-cache.contract.j
 // resolveSharedPackageDirs / affectedSharedKeys / cacheEntryCore all run for real
 // against the injected memory-io, so this exercises the actual resolution path.
 vi.mock('./build-for-federation.js', () => ({
-  executeSharedBundlePlans: vi.fn(
-    async (_plans, _config, fedOptions: BuildContext) => {
-      // Like the real one, it replaces the cached shared entry files rather than adding to them.
-      fedOptions.federationCache.sharedEntryFiles = { a: { a: 'a.fresh.js' } };
-    }
-  ),
+  executeSharedBundlePlans: vi.fn(async (_plans, _config, fedOptions: BuildContext) => {
+    // Like the real one, it replaces the cached shared entry files rather than adding to them.
+    fedOptions.federationCache.sharedEntryFiles = { a: { a: 'a.fresh.js' } };
+  }),
 }));
 
 const { rebuildAffectedShared } = await import('./rebuild-for-federation.js');

@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type {
   ArtifactInfo,
-  DenseSharedInfo,
+  SharedInfo,
   OutputFile,
 } from '../../domain/core/federation-info.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
@@ -117,7 +117,7 @@ const seededShared = (): PackageFiles => ({
   tslib: { tslib: 'tslib.js' },
 });
 
-describe('buildForFederation — dense shared records', () => {
+describe('buildForFederation — shared records', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -125,9 +125,9 @@ describe('buildForFederation — dense shared records', () => {
   it('makes one record per package', async () => {
     const info = await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);
 
-    // @angular/common + secondary collapse into one dense object; tslib into another.
+    // @angular/common + secondary collapse into one record; tslib into another.
     expect(info.shared).toHaveLength(2);
-    const [angular, tslib] = info.shared as [DenseSharedInfo, DenseSharedInfo];
+    const [angular, tslib] = info.shared as [SharedInfo, SharedInfo];
     expect(angular.packageName).toBe('@angular/common');
     expect(angular.entries).toEqual({
       '@angular/common': 'common.js',
@@ -157,7 +157,7 @@ describe('buildForFederation — dense shared records', () => {
     const imports = vi.mocked(writeImportMapCore).mock.calls[0]![1];
 
     expect(imports).toEqual(
-      Object.fromEntries(info.shared.flatMap(s => Object.entries((s as DenseSharedInfo).entries)))
+      Object.fromEntries(info.shared.flatMap(s => Object.entries(s.entries)))
     );
   });
 });

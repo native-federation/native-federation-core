@@ -20,7 +20,7 @@ import type {
 } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
-import type { DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
+import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type {
   EntryPoint,
   MappingImportResolver,
@@ -49,7 +49,7 @@ async function published(
   };
 }
 
-const entryFiles = (records: DenseSharedInfo[]) => records.flatMap(r => Object.values(r.entries));
+const entryFiles = (records: SharedInfo[]) => records.flatMap(r => Object.values(r.entries));
 
 // The files core marked as chunks, from what the adapter reported.
 const chunkFiles = ({ outputFiles }: Awaited<ReturnType<typeof published>>) =>
@@ -126,9 +126,7 @@ function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig
   });
 }
 
-function makeFedOptions(
-  overrides: Partial<BuildContext> = {}
-): BuildContext {
+function makeFedOptions(overrides: Partial<BuildContext> = {}): BuildContext {
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
@@ -1613,10 +1611,10 @@ describe('mapping output with declared packages', () => {
     ]);
   });
 
-  it('publishes one dense record per declared package', async () => {
+  it('publishes one record per declared package', async () => {
     const { info } = await build();
 
-    expect(info.shared.map(s => ('entries' in s ? [s.packageName, s.entries] : s))).toEqual([
+    expect(info.shared.map(s => [s.packageName, s.entries])).toEqual([
       [
         '@shared/components/table',
         { '@shared/components/table': hashed('_shared_components_table') },

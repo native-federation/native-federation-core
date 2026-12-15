@@ -1,16 +1,15 @@
 import * as path from 'path';
-import type { OutputFile } from '../../domain/core/federation-info.contract.js';
+import type { FederationInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { formatList } from '../../utils/format-list.js';
-import type { DenseFederationInfo } from './write-federation-info.js';
 import { allChunkImports } from './chunk-maps.js';
 
 export function validateOutputFiles(
   fedOptions: BuildContext,
-  federationInfo: DenseFederationInfo,
+  federationInfo: FederationInfo,
   files: OutputFile[]
 ): void {
   validateOutputFilesCore(nodeIo, resolveOutputPath(fedOptions), federationInfo, files);
@@ -21,7 +20,7 @@ export function validateOutputFiles(
 export function validateOutputFilesCore(
   io: FileReaderPort,
   outputDir: string,
-  federationInfo: DenseFederationInfo,
+  federationInfo: FederationInfo,
   files: OutputFile[]
 ): void {
   const missing = files
@@ -42,7 +41,7 @@ export function validateOutputFilesCore(
   throw new Error(`${subject}, ${cause}`);
 }
 
-function publishedFileNames(federationInfo: DenseFederationInfo): Set<string> {
+function publishedFileNames(federationInfo: FederationInfo): Set<string> {
   const names = new Set(federationInfo.exposes.map(exposed => exposed.outFileName));
   for (const shared of federationInfo.shared) {
     Object.values(shared.entries).forEach(name => names.add(name));

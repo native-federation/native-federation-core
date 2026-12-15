@@ -121,9 +121,7 @@ function makeConfig(): NormalizedFederationConfig {
   };
 }
 
-function makeFedOptions(
-  overrides: Partial<BuildContext> = {}
-): BuildContext {
+function makeFedOptions(overrides: Partial<BuildContext> = {}): BuildContext {
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',

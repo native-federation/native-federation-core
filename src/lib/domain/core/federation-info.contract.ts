@@ -2,15 +2,10 @@ export interface FederationInfo {
   $version?: string;
   name: string;
   exposes: ExposesInfo[];
-  shared: Array<SharedInfo | DenseSharedInfo>;
+  shared: SharedInfo[];
   integrity?: IntegrityMap;
   buildNotificationsEndpoint?: string;
 }
-
-export type DenseSharedInfo = Omit<SharedInfo, 'outFileName'> & {
-  entries: Record<string, string>;
-  chunks?: ChunkImport[];
-};
 
 export type SharedInfo = {
   singleton: boolean;
@@ -20,13 +15,17 @@ export type SharedInfo = {
   packageName: string;
   shareScope?: string;
   pool?: string;
-  outFileName: string;
   // see docs/architecture/shared-packages.md
   preload?: true;
   dev?: {
     entryPoint: string;
   };
+  entries: Record<string, string>;
+  chunks?: ChunkImport[];
 };
+
+/** @deprecated Renamed to `SharedInfo`. */
+export type DenseSharedInfo = SharedInfo;
 
 /**
  * A chunk an owner reaches: `1` when it is in the owner's static closure (preload it), `0` when it

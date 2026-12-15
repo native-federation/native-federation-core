@@ -24,7 +24,7 @@ import { createPackageJsonRepository } from '../../../utils/io/package-json-repo
 import { logger } from '../../../utils/logger.js';
 import type { FederationConfig } from '../../../domain/config/federation-config.contract.js';
 import type { NFAdapterOptions } from '../../../domain/core/federation-options.contract.js';
-import type { DenseSharedInfo } from '../../../domain/core/federation-info.contract.js';
+import type { SharedInfo } from '../../../domain/core/federation-info.contract.js';
 import type { Unpublished } from '../../../domain/core/federation-cache.contract.js';
 import type { NormalizedSharedDependenciesConfig } from '../../../domain/config/dependency-config.contract.js';
 import { helpersFor, type ConfigHelpers } from '../../../config/__test-helpers__/config-helpers.js';
@@ -74,7 +74,7 @@ export interface Projection {
 export interface Built {
   projection: Projection;
   // The shared records, each entry mapped to its source file in place of a built one.
-  records: DenseSharedInfo[];
+  records: SharedInfo[];
   // Mapping specifier -> its mapping package.
   mappingPackageOf: ReadonlyMap<string, string>;
   bareImports: string[];
@@ -152,7 +152,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
 
   const bareImports = getBareImports(config);
   const projection: Projection = { shared: {}, mappings: {}, bundles: {}, warnings };
-  const records: DenseSharedInfo[] = [];
+  const records: SharedInfo[] = [];
 
   for (const plan of planSharedBundles(config, bareImports)) {
     for (const [name, pkg] of Object.entries(plan.packages)) {
@@ -202,7 +202,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   };
 }
 
-function projectRecord(bundle: string, record: DenseSharedInfo): RecordProjection {
+function projectRecord(bundle: string, record: SharedInfo): RecordProjection {
   return {
     bundle,
     version: record.version,

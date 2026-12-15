@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import type {
+  FederationInfo,
   ChunkImport,
-  DenseSharedInfo,
+  SharedInfo,
   ExposesInfo,
   OutputFile,
 } from '../../domain/core/federation-info.contract.js';
-import type { DenseFederationInfo } from './write-federation-info.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import {
   assertNoChunkNameCollision,
@@ -253,8 +253,8 @@ describe('withChunkMapsCore', () => {
   const shared = (
     packageName: string,
     entries: Record<string, string>,
-    extra: Partial<DenseSharedInfo> = {}
-  ): DenseSharedInfo => ({
+    extra: Partial<SharedInfo> = {}
+  ): SharedInfo => ({
     singleton: true,
     strictVersion: true,
     requiredVersion: '^1.0.0',
@@ -264,10 +264,10 @@ describe('withChunkMapsCore', () => {
     ...extra,
   });
 
-  function run(files: Record<string, string>, info: Partial<DenseFederationInfo>, bare = false) {
+  function run(files: Record<string, string>, info: Partial<FederationInfo>, bare = false) {
     const io = createMemoryIo();
     for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
-    const federationInfo: DenseFederationInfo = { name: 'mfe', exposes: [], shared: [], ...info };
+    const federationInfo: FederationInfo = { name: 'mfe', exposes: [], shared: [], ...info };
     return withChunkMapsCore(io, OUT, browser(...Object.keys(files)), federationInfo, !bare);
   }
 
@@ -420,7 +420,7 @@ describe('withChunkMapsCore', () => {
 describe('assertNoChunkNameCollision', () => {
   const config = (externals: string[] = []) =>
     ({ externals }) as unknown as NormalizedFederationConfig;
-  const info = (chunk: ChunkImport): DenseFederationInfo => ({
+  const info = (chunk: ChunkImport): FederationInfo => ({
     name: 'mfe',
     exposes: [{ key: './Home', outFileName: 'home.js', chunks: [chunk] }],
     shared: [

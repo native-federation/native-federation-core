@@ -8,7 +8,7 @@ import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type {
   ArtifactInfo,
-  DenseSharedInfo,
+  SharedInfo,
   OutputFile,
 } from '../../domain/core/federation-info.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
@@ -195,7 +195,7 @@ describe('rebuildForFederation — output files (core#177)', () => {
 // Issue #109: a rebuild that emitted flat entries while the remotes stayed dense let a secondary
 // entry point (e.g. @angular/core/rxjs-interop) resolve to a different provider than its primary,
 // loading Angular twice.
-describe('rebuildForFederation — dense shared records', () => {
+describe('rebuildForFederation — shared records', () => {
   const angular = (): PackageFiles => ({
     '@angular/core': {
       '@angular/core': 'core.js',
@@ -219,7 +219,7 @@ describe('rebuildForFederation — dense shared records', () => {
     );
 
     expect(info.shared).toHaveLength(1);
-    const [core] = info.shared as [DenseSharedInfo];
+    const [core] = info.shared as [SharedInfo];
     expect(core.packageName).toBe('@angular/core');
     expect(core.entries).toEqual({
       '@angular/core': 'core.js',
@@ -336,9 +336,7 @@ describe('rebuildForFederation — exposed chunk closures', () => {
       ['/src/lib.ts']
     );
 
-    expect(
-      Object.fromEntries(info.shared.map(s => [s.packageName, (s as DenseSharedInfo).chunks]))
-    ).toEqual({
+    expect(Object.fromEntries(info.shared.map(s => [s.packageName, s.chunks]))).toEqual({
       a: [[1, 'chunk-A.js']],
       lib: [[1, 'chunk-L.js']],
     });
