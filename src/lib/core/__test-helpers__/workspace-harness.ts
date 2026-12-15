@@ -178,6 +178,8 @@ export interface Save {
   modified?: string[];
   // Build without core's watcher, so every file no bundle read counts as created.
   watcher?: false;
+  // Clear the watcher's dirty set before building, as a loop that reads get() and clear()s first.
+  clear?: true;
   signal?: AbortSignal;
 }
 
@@ -299,8 +301,9 @@ export async function createWorkspace(
       await fb.init({ options: options('dist', '.cache'), adapter });
     },
     change,
-    async save({ files, modified = Object.keys(files), watcher: useWatcher, signal }) {
+    async save({ files, modified = Object.keys(files), watcher: useWatcher, clear, signal }) {
       change(files);
+      if (clear) watcher.clear();
       build.mockClear();
       await fb.build({
         modifiedFiles: modified.map(abs),

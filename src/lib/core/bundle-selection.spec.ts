@@ -713,6 +713,17 @@ describe('bundle selection: what the watcher counts as created', () => {
     expect(next.rebuilt).toEqual([]);
   });
 
+  it('a rebuild with an empty modifiedFiles after a clear() consumes the creates before it', async () => {
+    const ws = await createWorkspace();
+
+    ws.change({ [spec]: `export const ys = 1;\n` });
+    const all = await ws.save({ files: {}, modified: [], clear: true });
+    const next = await ws.save({ files: {}, modified: [spec] });
+
+    expect(all.rebuilt.sort()).toEqual(ALL);
+    expect(next.rebuilt).toEqual([]);
+  });
+
   // B and C deep-import A's unpublished foo2/index.ts and inline it. foo2.ts is created while C
   // builds, and C reads it; B, which still inlines the shadowed foo2/index.ts, must rebuild too.
   it('a create an island already read still reaches its neighbourhood', async () => {

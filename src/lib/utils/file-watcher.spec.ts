@@ -698,7 +698,7 @@ describe('createNfWatcherCore: created or edited', () => {
     expect(snapshot.isNew(at('lib'))).toBe(true);
     expect(snapshot.isNew(at('lib/x.ts'))).toBe(true);
     expect(snapshot.isNew(at('lib/deep/y.ts'))).toBe(true);
-    snapshot.consume();
+    snapshot.consume([], true);
     expect(watcher.snapshotCreated().isNew(at('lib/deep/y.ts'))).toBe(false);
   });
 
@@ -718,7 +718,7 @@ describe('createNfWatcherCore: created or edited', () => {
     write('src/c.ts');
     const snapshot = watcher.snapshotCreated();
     write('src/d.ts');
-    snapshot.consume();
+    snapshot.consume([], true);
     const next = watcher.snapshotCreated();
 
     expect(next.isNew(at('src/c.ts'))).toBe(false);
@@ -732,7 +732,7 @@ describe('createNfWatcherCore: created or edited', () => {
     const snapshot = watcher.snapshotCreated();
     remove('src/c.ts');
     write('src/c.ts', 'c, again');
-    snapshot.consume();
+    snapshot.consume([], true);
 
     expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(true);
   });
@@ -745,7 +745,7 @@ describe('createNfWatcherCore: created or edited', () => {
 
       write('src/c.ts');
       const run = watcher.snapshotCreated();
-      run.consume([...watcher.get()]);
+      run.consume([...watcher.get()], false);
       vi.advanceTimersByTime(50);
 
       expect([...watcher.get()]).toEqual([at('src/c.ts')]);
@@ -765,7 +765,7 @@ describe('createNfWatcherCore: created or edited', () => {
       write('src/c.ts');
       vi.advanceTimersByTime(50);
       write('src/d.ts');
-      watcher.snapshotCreated().consume();
+      watcher.snapshotCreated().consume([], true);
       vi.advanceTimersByTime(50);
       const next = watcher.snapshotCreated();
 
@@ -777,12 +777,69 @@ describe('createNfWatcherCore: created or edited', () => {
     }
   });
 
+  // A loop that reads get(), then clear()s, then builds all: what it read was delivered.
+  it('consumes, after a clear(), the delivered creates of a run that built all', () => {
+    vi.useFakeTimers();
+    try {
+      const { watcher, write } = setup(50);
+
+      write('src/c.ts');
+      vi.advanceTimersByTime(50);
+      write('src/d.ts');
+      watcher.clear();
+      watcher.snapshotCreated().consume([], true);
+      vi.advanceTimersByTime(50);
+      const next = watcher.snapshotCreated();
+
+      expect(next.isNew(at('src/c.ts'))).toBe(false);
+      expect(next.isNew(at('src/d.ts'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A folder moved in while the run started: its files wait with its event.
+  it('keeps, after a run that built all, the files of a folder still in the debounce window', () => {
+    vi.useFakeTimers();
+    try {
+      const { io, watcher } = setup(50);
+
+      io.setFile(path.join(dir, 'lib/x.ts'), 'x');
+      io.emit(dir, 'lib');
+      watcher.snapshotCreated().consume([], true);
+      vi.advanceTimersByTime(50);
+
+      expect(watcher.snapshotCreated().isNew(at('lib/x.ts'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // A folder's event says nothing of a file created under it later: the run told [src] took its
+  // snapshot while c.ts waited out the debounce.
+  it('consumes exactly the paths a run is told, not the creates under a told folder', () => {
+    vi.useFakeTimers();
+    try {
+      const { io, watcher, write } = setup(50);
+
+      io.emit(dir, 'src');
+      vi.advanceTimersByTime(50);
+      write('src/c.ts');
+      watcher.snapshotCreated().consume([at('src')], false);
+      vi.advanceTimersByTime(50);
+
+      expect(watcher.snapshotCreated().isNew(at('src/c.ts'))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('consumes only the creates in the modifiedFiles it is given', () => {
     const { watcher, write } = setup();
 
     write('src/c.ts');
     write('src/d.ts');
-    watcher.snapshotCreated().consume([at('src/c.ts')]);
+    watcher.snapshotCreated().consume([at('src/c.ts')], false);
     const next = watcher.snapshotCreated();
 
     expect(next.isNew(at('src/c.ts'))).toBe(false);
@@ -805,10 +862,10 @@ describe('createNfWatcherCore: created or edited', () => {
     remove('src/c.ts');
     const snapshot = watcher.snapshotCreated();
     expect(snapshot.isNew(at('src/c.ts'))).toBe(true);
-    snapshot.consume();
+    snapshot.consume([], true);
     write('src/c.ts', 'c, again');
     const again = watcher.snapshotCreated();
-    again.consume();
+    again.consume([], true);
     write('src/c.ts', 'c, edited');
 
     expect(again.isNew(at('src/c.ts'))).toBe(true);
