@@ -3,17 +3,12 @@
 
 export * from './internal/browser.js';
 
-export {
-  /** @deprecated Might be removed in v5. */
-  hashFile,
-} from './lib/utils/hash.js';
 export { toDiskCase } from './lib/utils/disk-case.js';
 export { logger, setLogLevel } from './lib/utils/logger.js';
 
 export { RebuildQueue, type TrackResult } from './lib/core/rebuild-queue.js';
 
 export { getDefaultCachePath } from './lib/core/cache/cache-persistence.js';
-export { collectOutputFiles } from './lib/core/cache/federation-cache.js';
 
 export type {
   NfFileWatcher,

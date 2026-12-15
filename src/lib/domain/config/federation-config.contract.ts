@@ -13,12 +13,6 @@ export type ExposeEntry = {
   element?: string;
 };
 
-/** @deprecated A mapping package takes `MappingPackageConfig`. */
-export type MappingConfigInput = DependencyConfig;
-
-/** @deprecated `sharedMappings` takes `SharedMappingsConfig`, such as `fromTsConfig('tsconfig.json')`. */
-export type SharedMappingEntry = string;
-
 /** A workspace library shared as one package. */
 export type MappingPackageConfig = Omit<DependencyConfig, 'packageJson' | 'pool' | 'build'> & {
   /** Each mapping package is built in a bundle of its own. */

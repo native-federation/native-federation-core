@@ -12,8 +12,6 @@ export type {
 } from './config-builders.contract.js';
 export type {
   FederationConfig,
-  MappingConfigInput,
   MappingPackageConfig,
-  SharedMappingEntry,
   SharedMappingsConfig,
 } from './federation-config.contract.js';

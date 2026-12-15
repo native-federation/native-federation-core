@@ -4,14 +4,12 @@ import {
   hashBuildMetadata,
   hashChunkContent,
   hashEntryContent,
-  hashFileCore,
   integrityForFileCore,
 } from './hash.js';
 import { createMemoryIo } from './io/__test-helpers__/memory-io.js';
 
 const io = createMemoryIo();
 
-const sha256hex = (data: string) => crypto.createHash('sha256').update(data).digest('hex');
 const sri = (data: string, algo: 'sha256' | 'sha384' | 'sha512') =>
   `${algo}-${crypto.createHash(algo).update(data).digest('base64')}`;
 const dense = (data: string) =>
@@ -52,18 +50,6 @@ describe('hashEntryContent and hashBuildMetadata', () => {
 
   it('differ for different inputs', () => {
     expect(hashBuildMetadata(io, 'a')).not.toBe(hashBuildMetadata(io, 'b'));
-  });
-});
-
-describe('hashFileCore', () => {
-  it('returns the sha256 hex digest of the file contents', () => {
-    const files = createMemoryIo().setFile('/a.js', 'hello world');
-    expect(hashFileCore(files, '/a.js')).toBe(sha256hex('hello world'));
-  });
-
-  it('produces identical hashes for identical bytes', () => {
-    const files = createMemoryIo().setFile('/a.js', 'same').setFile('/b.js', 'same');
-    expect(hashFileCore(files, '/a.js')).toBe(hashFileCore(files, '/b.js'));
   });
 });
 

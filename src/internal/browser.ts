@@ -2,7 +2,6 @@
 
 export { AbortedError } from '../lib/utils/errors.js';
 
-export type { PathToImport } from '../lib/domain/utils/mapped-path.contract.js';
 export type {
   NormalizedDependencyConfig,
   NormalizedSharedDependenciesConfig,

@@ -1,12 +1,3 @@
-export interface NFBuildAdapterContext<TBundlerContext = unknown> {
-  ctx: TBundlerContext;
-  outdir: string;
-  dev: boolean;
-  name: string;
-  /** @deprecated Core never reads this context; it moves to the adapters in v5. */
-  isMappingOrExposed: boolean;
-}
-
 export interface SharedCacheKey {
   adapter: string;
   options?: Record<string, string | number | boolean>;
