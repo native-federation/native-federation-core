@@ -58,8 +58,9 @@
   full build reports it as an error. Failing would stop the dev loop on every half-written edit.
 - A relative import that names no published file 404s in the browser, and nothing else sees it:
   the output check reads only reported names. It catches a rename in core or an adapter that
-  missed an importer, and a chunk the adapter did not report, so a chunk import needs no check of
-  its own.
+  missed an importer, and a chunk the adapter did not report, so a relative chunk import needs no
+  check of its own. Under `features.chunksInImportMap` a bare import of a chunk the adapter did
+  not report is an unresolved bare import, so it follows `strictImports`.
 - A script the check cannot scan is the only way the chunk-map walk misses an edge, so passing it
   would publish maps that may be incomplete.
 - Specifiers, not importers, are compared across rebuilds because chunks are named after their

@@ -236,7 +236,7 @@ export default withNativeFederation({
   one file with no package around it (`packageInfo` throws); `prune: false` publishes it unreached.
 - **`packageJson`**: on an `.override` or a hand-written key, places that package outside
   `node_modules` by its package.json; in `.patch()` or the base cfg it throws.
-- **`preload`**: on a shared package or a mapping, asks the runtime to fetch it, with the `'eager'`
+- **`preload`**: on a shared package or a mapping, asks the runtime to fetch it, with the eager
   chunks its record lists, once the import map is in place, before anything imports it.
 - **`externals`**: specifiers left bare and never published; something else provides them. The walk
   stops at them, so what only an external imports is not shared. Externals win: a name also in
@@ -246,10 +246,11 @@ export default withNativeFederation({
 - **`features.strictImports`**: on by default; a full build fails on a bare import
   `remoteEntry.json` does not declare. Rebuilds always warn.
 - **`features.chunksInImportMap`**: off by default, and chunk imports stay relative
-  (`./chunk-x.js`). On, core rewrites every chunk import to the file stem (`chunk-x`), each owner's
-  `chunks` lists it, and `importmap.json` maps it; a stem equal to a shared, mapped or external
-  name fails the build. Redirects, symlinked node deployments and workers break it
-  ([Chunks](docs/architecture/chunks.md)). `chunkNames.importPrefix` throws, naming this flag.
+  (`./chunk-x.js`). On, core writes every chunk import as the file stem (`chunk-x`), each owner's
+  `chunks` row carries it as its specifier, and `importmap.json` maps it (so that file serves one
+  remote); a stem equal to a shared, mapped or external name fails the build. Redirects, symlinked
+  node deployments and workers break it ([Chunks](docs/architecture/chunks.md)).
+  `chunkNames.importPrefix` throws, naming this flag.
 - **`chunkNames.filePrefix`**: what every chunk's file name starts with, `<filePrefix><hash>`;
   letters, digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
 - **`sharedMappings`**: `{ packages }`, each value a config plus `entries` (specifier or one-`*`

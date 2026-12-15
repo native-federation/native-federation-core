@@ -44,6 +44,8 @@
   signal and the bundle's cache key, so a hit and a fresh build agree, and a change the key does
   not read never renames it. A rebuild under an unchanged key, such as a stale `bareImports` or an
   mtime miss, keeps the name with new bytes. Dev servers revalidate dev files.
+- An entry's metadata lists which of its files are chunks, so a hit lists the same chunks as the
+  build that wrote it (see [Chunks](chunks.md)).
 - A hit is also checked against the current plan, so a package the bundle now keeps bare (its
   `bareImports`) is not left inlined in a cached bundle. When in doubt, the cache misses.
 - Packages outside every `node_modules` (npm-linked, or placed with `packageJson`) are also keyed
@@ -121,6 +123,6 @@ bundle name ends in a hash of the exact name, so each package's entry is its own
 bundle's identity, the platform included, instead of carrying the platform as a prefix; the
 layout stays 6, as every name moves once (D74) → 5.0 cached bundles import their chunks
 relatively, or by bare stem under `features.chunksInImportMap`, instead of under the chunk import
-prefix (cache layout 7)
+prefix, and the metadata lists the bundle's chunks (cache layout 7)
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)
