@@ -99,8 +99,9 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     expect(fb.bareImports).toEqual(expect.arrayContaining(['host-sdk', 'dev-client']));
 
     // The cache root is resolved against the workspace and scoped by the config's name.
-    expect(fb.options.federationCache.cachePath).toBe(path.join(workspaceRoot, '.cache', 'mfe1'));
     expect(fs.existsSync(path.join(workspaceRoot, '.cache', 'mfe1'))).toBe(true);
+    expect(fb.options).toMatchObject({ workspaceRoot, outputPath: 'dist' });
+    expect(fb.options).not.toHaveProperty('federationCache');
   });
 
   // What the adapter reported for the exposed bundle, replaced by the rebuild.
@@ -141,6 +142,12 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
         /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports; set it to false to only warn\)\. See the errors above\.$/
       );
       expect(error).toHaveBeenCalledWith(expect.stringContaining("'left-pad' will not resolve"));
+
+      // The failed build left no full build behind, so the next one is full and fails again; a
+      // rebuild would only warn.
+      await expect(
+        fb.build({ modifiedFiles: [path.join(workspaceRoot, 'src/home.ts')] })
+      ).rejects.toThrow(/cannot be resolved from remoteEntry.json/);
     });
 
     it('only warns on a rebuild', async () => {
@@ -275,14 +282,6 @@ describe('federationBuilder: the mapping resolver across runs', () => {
     expect(fb.createMappingImportResolver()).toBeUndefined();
     expect(adapter.calls.setup.map(c => c.options)).not.toContainEqual(
       expect.objectContaining({ resolveMappingImport: expect.anything() })
-    );
-  });
-
-  it('throws when asked for a resolver before init', async () => {
-    const { federationBuilder } = await import('./federation-builder.js');
-
-    expect(() => federationBuilder.createMappingImportResolver()).toThrow(
-      'Call federationBuilder.init before createMappingImportResolver.'
     );
   });
 });

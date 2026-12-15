@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { assembleFederationInfo } from './assemble-federation-info.js';
 import { createFederationCache } from '../cache/federation-cache.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
@@ -37,7 +37,7 @@ function assemble(
     sharedEntryFiles: files.shared,
     mappingEntryFiles: files.mappings,
   };
-  const fedOptions = { federationCache, dev } as unknown as NormalizedFederationOptions;
+  const fedOptions = { federationCache, dev } as unknown as BuildContext;
   return assembleFederationInfo(config, fedOptions, { exposes: [] });
 }
 

@@ -59,7 +59,7 @@
 - Packages that hold shared state and depend on each other are coupled explicitly with
   `.package()`; core never infers coupling.
 - The normalized `sharedMappings` holds one record per package: the config without `entries` and
-  `secondaries`, and `entryPoints` as specifier -> file, the shape of the package's dense record in
+  `secondaries`, and `entryPoints` as specifier -> file, the shape of the package's record in
   `remoteEntry.json`. Nothing in it but `entryPoints` is absolute, so output names do not depend
   on the workspace root.
 - Every mapping package has a version, resolved once in normalize: `requiredVersion: { version }`,

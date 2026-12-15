@@ -4,12 +4,12 @@ import * as os from 'os';
 import * as path from 'path';
 import type {
   ArtifactInfo,
-  DenseSharedInfo,
+  SharedInfo,
   OutputFile,
 } from '../../domain/core/federation-info.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import type * as validation from '../output/validate-bare-imports.js';
 import type * as outputValidation from '../output/validate-output-files.js';
@@ -95,8 +95,8 @@ function makeConfig(): NormalizedFederationConfig {
 
 function makeFedOptions(
   entries: PackageFiles,
-  overrides: Partial<NormalizedFederationOptions> = {}
-): NormalizedFederationOptions {
+  overrides: Partial<BuildContext> = {}
+): BuildContext {
   bundled =
     Object.keys(entries).length > 0 ? { 'vendor-bundle': { entries, outputFiles: [] } } : {};
   return {
@@ -117,7 +117,7 @@ const seededShared = (): PackageFiles => ({
   tslib: { tslib: 'tslib.js' },
 });
 
-describe('buildForFederation — dense shared records', () => {
+describe('buildForFederation — shared records', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -125,9 +125,9 @@ describe('buildForFederation — dense shared records', () => {
   it('makes one record per package', async () => {
     const info = await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);
 
-    // @angular/common + secondary collapse into one dense object; tslib into another.
+    // @angular/common + secondary collapse into one record; tslib into another.
     expect(info.shared).toHaveLength(2);
-    const [angular, tslib] = info.shared as [DenseSharedInfo, DenseSharedInfo];
+    const [angular, tslib] = info.shared as [SharedInfo, SharedInfo];
     expect(angular.packageName).toBe('@angular/common');
     expect(angular.entries).toEqual({
       '@angular/common': 'common.js',
@@ -157,7 +157,7 @@ describe('buildForFederation — dense shared records', () => {
     const imports = vi.mocked(writeImportMapCore).mock.calls[0]![1];
 
     expect(imports).toEqual(
-      Object.fromEntries(info.shared.flatMap(s => Object.entries((s as DenseSharedInfo).entries)))
+      Object.fromEntries(info.shared.flatMap(s => Object.entries(s.entries)))
     );
   });
 });
@@ -167,7 +167,7 @@ describe('buildForFederation — build notification endpoint', () => {
 
   // Remotes advertise the endpoint through remoteEntry.json, so this gate is what
   // decides whether a consuming browser opens an event stream at all.
-  async function buildWith(overrides: Partial<NormalizedFederationOptions>) {
+  async function buildWith(overrides: Partial<BuildContext>) {
     const info = await buildForFederation(
       makeConfig(),
       makeFedOptions(seededShared(), overrides),

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import type { DenseSharedInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
-import type { DenseFederationInfo } from './write-federation-info.js';
+import type {
+  FederationInfo,
+  SharedInfo,
+  OutputFile,
+} from '../../domain/core/federation-info.contract.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../../utils/logger.js';
 import { validateOutputFilesCore } from './validate-output-files.js';
@@ -12,7 +15,7 @@ const out = (file: string) => path.join(OUT, file);
 const browser = (...fileNames: string[]): OutputFile[] =>
   fileNames.map(fileName => ({ fileName, platform: 'browser' }));
 
-function shared(packageName: string, entries: Record<string, string>): DenseSharedInfo {
+function shared(packageName: string, entries: Record<string, string>): SharedInfo {
   return {
     singleton: true,
     strictVersion: true,
@@ -25,7 +28,7 @@ function shared(packageName: string, entries: Record<string, string>): DenseShar
 
 // Every way remoteEntry.json can name a file: an expose, the entries of a shared or mapping record,
 // and the chunk maps of both kinds of owner.
-const INFO: DenseFederationInfo = {
+const INFO: FederationInfo = {
   name: 'mfe',
   exposes: [
     {

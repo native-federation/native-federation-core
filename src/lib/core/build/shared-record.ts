@@ -2,7 +2,7 @@ import type {
   NormalizedDependencyConfig,
   NormalizedSharedPackage,
 } from '../../domain/config/dependency-config.contract.js';
-import type { DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
+import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { getPackageInfo, type PackageInfo } from '../../utils/package/package-info.js';
 
@@ -27,7 +27,7 @@ export function packageRecord(
     'requiredVersion' | 'singleton' | 'strictVersion' | 'version' | 'shareScope' | 'pool'
   > & { preload?: boolean },
   entries: Record<string, string>
-): DenseSharedInfo {
+): SharedInfo {
   return {
     requiredVersion: pkg.requiredVersion,
     singleton: pkg.singleton,

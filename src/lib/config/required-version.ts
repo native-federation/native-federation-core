@@ -1,9 +1,9 @@
 import semver from 'semver';
-import type { RequiredVersionOptions } from '../domain/config/dependency-config.contract.js';
+import type { RequiredVersionConfig } from '../domain/config/dependency-config.contract.js';
 import { removedInV5 } from './migration-guide.js';
 import { isPlainObject } from './package-secondaries.js';
 
-type Range = NonNullable<RequiredVersionOptions['range']>;
+type Range = NonNullable<RequiredVersionConfig['range']>;
 
 interface Versions {
   version: string;
@@ -18,7 +18,7 @@ const OPTION_FIELDS: ReadonlySet<string> = new Set(['version', 'range', 'floor']
 // package.json without a version can still be pinned.
 export function resolveVersions(
   key: string,
-  input: string | RequiredVersionOptions,
+  input: string | RequiredVersionConfig,
   provided: () => string
 ): Versions {
   if (typeof input === 'string') {
@@ -26,15 +26,15 @@ export function resolveVersions(
     const version = provided();
     return checked(key, version, range === 'auto' ? derivedRange(version, '~', true) : range);
   }
-  const { version: pin, range = '~', floor = true } = requiredVersionOptions(key, input);
+  const { version: pin, range = '~', floor = true } = requiredVersionConfig(key, input);
   const version = override(key, pin) ?? provided();
   return checked(key, version, derivedRange(version, range, floor));
 }
 
-export function pinOf(key: string, input: string | RequiredVersionOptions): string | undefined {
+export function pinOf(key: string, input: string | RequiredVersionConfig): string | undefined {
   return typeof input === 'string'
     ? undefined
-    : override(key, requiredVersionOptions(key, input).version);
+    : override(key, requiredVersionConfig(key, input).version);
 }
 
 // semver.valid normalizes it: 'v1.2.3' gives '1.2.3', and build metadata drops.
@@ -72,7 +72,7 @@ function writtenRange(key: string, input: string): string {
   );
 }
 
-function requiredVersionOptions(key: string, input: unknown): RequiredVersionOptions {
+function requiredVersionConfig(key: string, input: unknown): RequiredVersionConfig {
   if (!isPlainObject(input)) {
     throw new Error(
       `'${key}' sets requiredVersion to ${JSON.stringify(input)}; it takes 'auto', a semver range or ` +
@@ -91,7 +91,7 @@ function requiredVersionOptions(key: string, input: unknown): RequiredVersionOpt
       `'${key}' sets requiredVersion: { floor: ${JSON.stringify(floor)} }; floor takes true or false.`
     );
   }
-  if (range === undefined || RANGES.has(range as string)) return input as RequiredVersionOptions;
+  if (range === undefined || RANGES.has(range as string)) return input as RequiredVersionConfig;
   const renamed = RENAMED_RANGES[range as string];
   if (renamed) {
     throw removedInV5(`requiredVersion: { range: '${range}' }`, `range: '${renamed}'`, 'version');

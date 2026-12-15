@@ -11,10 +11,7 @@ import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
 import { setBuildAdapter } from './build/build-adapter.js';
 import { getBareImports } from './build/get-bare-imports.js';
 import { findUnresolvedImportsCore } from './output/validate-bare-imports.js';
-import type {
-  NFBuildAdapter,
-  NFBuildAdapterOptions,
-} from '../domain/core/build-adapter.contract.js';
+import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../utils/logger.js';
 import type {
@@ -24,7 +21,6 @@ import type {
   SharedMappingsConfig,
 } from '../domain/config/federation-config.contract.js';
 import type {
-  FederationOptions,
   NFAdapterOptions,
   NormalizedFederationOptions,
 } from '../domain/core/federation-options.contract.js';
@@ -40,7 +36,7 @@ import type {
 import type {
   ImportEdge,
   ModuleNavigator,
-  ProviderContext,
+  ProviderOptions,
 } from '../domain/core/providers.contract.js';
 import { addSharedToCache } from './cache/federation-cache.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
@@ -98,7 +94,7 @@ function scanning(io: MemoryIo, edges: Record<string, string | null> = {}) {
       ? Object.entries(edges).map(([specifier, to]) => ({ specifier, file: to, kind: 'value' }))
       : []
   );
-  const navigator = vi.fn(async (ctx: ProviderContext): Promise<ModuleNavigator> => ({
+  const navigator = vi.fn(async (ctx: ProviderOptions): Promise<ModuleNavigator> => ({
     ...(await typescriptFactories(io).navigator(ctx)),
     imports,
   }));
@@ -344,8 +340,8 @@ describe('normalizeFederationOptionsCore', () => {
       );
     });
 
-    // federationBuilder runs a full build when the cache object changes, so every init must
-    // start with one, and nothing a build wrote may leak into the next init.
+    // A builder's first build is a full build on the cache its init normalized, so nothing a
+    // build wrote may leak into the next init.
     it('creates a new, empty cache on every normalize', async () => {
       const io = createMemoryIo().setFile(CONFIG_PATH, '');
       const normalize = () =>
@@ -1197,8 +1193,7 @@ describe('normalizeFederationOptionsCore', () => {
   // angular-adapter#117: Nx reports workspaceRoot with the invoking shell's drive-letter
   // case, while the sharedMappings keys descend from cwd(). Every mapping then compares
   // unequal, gets classified unused, and the build silently ships without its workspace
-  // libraries. This is the funnel the Angular adapter goes through -- it never calls
-  // federationBuilder.init.
+  // libraries. federationBuilder.init goes through this funnel.
   // Absolute on every platform: a relative workspaceRoot is resolved against cwd first.
   const MIS_CASED = path.resolve('/drive/ws');
   const ON_DISK = path.resolve('/DRIVE/ws');
@@ -1516,8 +1511,7 @@ describe('alias lookup', () => {
 });
 
 // An adapter's own externals are merged into config.externals while the options are normalized.
-// The adapter is passed in explicitly: federationBuilder.init passes its own, and a builder that
-// normalizes itself passes its adapter as the second argument.
+// The adapter is passed in explicitly: federationBuilder.init passes its own.
 describe('adapter externals', () => {
   const adapter = (externals: string[]) =>
     ({
@@ -1569,7 +1563,7 @@ describe('adapter externals', () => {
       [ENTRY]: 'dev-client',
       [path.join('/ws/node_modules/dev-client/index.js')]: 'only-dev',
     };
-    const navigator = async (ctx: ProviderContext): Promise<ModuleNavigator> => ({
+    const navigator = async (ctx: ProviderOptions): Promise<ModuleNavigator> => ({
       ...(await typescriptFactories(io).navigator(ctx)),
       imports: file => {
         const specifier = edges[file];
@@ -1765,7 +1759,6 @@ describe('run input types', () => {
     expectTypeOf<NFAdapterOptions>().not.toHaveProperty('watch');
     expectTypeOf<NFAdapterOptions>().not.toHaveProperty('watchLinkedDeps');
     expectTypeOf<NFAdapterOptions>().not.toHaveProperty('buildNotifications');
-    expectTypeOf<NFBuildAdapterOptions>().not.toHaveProperty('watch');
     expectTypeOf<NFAdapterOptions>().not.toHaveProperty('cache');
     expectTypeOf<NormalizedFederationOptions>().not.toHaveProperty('cache');
     expectTypeOf<NormalizedFederationOptions>().not.toHaveProperty('cacheRoot');
@@ -1775,9 +1768,8 @@ describe('run input types', () => {
     );
   });
 
-  it('carries the cache root and keeps FederationOptions as an alias', () => {
+  it('carries the cache root', () => {
     expectTypeOf<NFAdapterOptions['cacheRoot']>().toEqualTypeOf<string | undefined>();
-    expectTypeOf<FederationOptions>().toEqualTypeOf<NFAdapterOptions>();
   });
 
   it('normalizes from the options and an optional adapter, with no positional cache', () => {

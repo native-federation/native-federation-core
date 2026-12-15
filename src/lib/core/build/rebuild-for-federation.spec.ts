@@ -5,10 +5,10 @@ import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type {
   ArtifactInfo,
-  DenseSharedInfo,
+  SharedInfo,
   OutputFile,
 } from '../../domain/core/federation-info.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
@@ -85,8 +85,8 @@ function config(
 
 function fedOptions(
   sharedEntryFiles: PackageFiles,
-  overrides: Partial<NormalizedFederationOptions> = {}
-): NormalizedFederationOptions {
+  overrides: Partial<BuildContext> = {}
+): BuildContext {
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
@@ -95,7 +95,7 @@ function fedOptions(
     entryPoints: [],
     federationCache: { sharedEntryFiles, cachePath: '/cache' },
     ...overrides,
-  } as NormalizedFederationOptions;
+  } as BuildContext;
 }
 
 describe('rebuildForFederation — affected shared re-bundling', () => {
@@ -195,7 +195,7 @@ describe('rebuildForFederation — output files (core#177)', () => {
 // Issue #109: a rebuild that emitted flat entries while the remotes stayed dense let a secondary
 // entry point (e.g. @angular/core/rxjs-interop) resolve to a different provider than its primary,
 // loading Angular twice.
-describe('rebuildForFederation — dense shared records', () => {
+describe('rebuildForFederation — shared records', () => {
   const angular = (): PackageFiles => ({
     '@angular/core': {
       '@angular/core': 'core.js',
@@ -219,7 +219,7 @@ describe('rebuildForFederation — dense shared records', () => {
     );
 
     expect(info.shared).toHaveLength(1);
-    const [core] = info.shared as [DenseSharedInfo];
+    const [core] = info.shared as [SharedInfo];
     expect(core.packageName).toBe('@angular/core');
     expect(core.entries).toEqual({
       '@angular/core': 'core.js',
@@ -241,7 +241,7 @@ describe('rebuildForFederation — build notification endpoint', () => {
 
   // A rebuild rewrites remoteEntry.json, so it has to reach the same verdict as the
   // initial build or a watch would publish or retract the endpoint behind the app's back.
-  async function rebuildWith(overrides: Partial<NormalizedFederationOptions>) {
+  async function rebuildWith(overrides: Partial<BuildContext>) {
     const info = await rebuildForFederation(
       config(),
       fedOptions({ a: { a: 'a.cached.js' } }, overrides),
@@ -336,9 +336,7 @@ describe('rebuildForFederation — exposed chunk closures', () => {
       ['/src/lib.ts']
     );
 
-    expect(
-      Object.fromEntries(info.shared.map(s => [s.packageName, (s as DenseSharedInfo).chunks]))
-    ).toEqual({
+    expect(Object.fromEntries(info.shared.map(s => [s.packageName, s.chunks]))).toEqual({
       a: [[1, 'chunk-A.js']],
       lib: [[1, 'chunk-L.js']],
     });

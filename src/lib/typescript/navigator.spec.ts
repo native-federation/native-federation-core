@@ -4,14 +4,14 @@ import * as ts from 'typescript';
 import { createTypescriptNavigator } from './navigator.js';
 import { typescriptNavigator } from '../../typescript.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import type { ImportEdge, ProviderContext } from '../domain/core/providers.contract.js';
+import type { ImportEdge, ProviderOptions } from '../domain/core/providers.contract.js';
 
 const ROOT = path.resolve('/ws');
 const f = (p: string) => path.join(ROOT, p);
 const TSCONFIG = f('tsconfig.json');
 const NONE = { aliases: {} };
 
-const context = (overrides: Partial<ProviderContext> = {}): ProviderContext => ({
+const context = (overrides: Partial<ProviderOptions> = {}): ProviderOptions => ({
   workspaceRoot: ROOT,
   aliasSource: null,
   tsConfig: null,

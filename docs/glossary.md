@@ -9,14 +9,24 @@
 - **Dependency**: a name core resolves, builds and publishes. Either a shared package or a shared
   mapping. The bundler leaves it bare too, since the import map resolves it. Not package.json's
   `dependencies`: a mapping is a dependency too, and an installed package is one only when shared.
+  A shared package's config is a `DependencyConfig`, a custom entry's a `CustomDependencyConfig`,
+  a mapping package's a `MappingPackageConfig`.
   - **Shared package**: an installed package under `shared`, built in a shared bundle. See
     [Shared packages](architecture/shared-packages.md).
   - **Shared mapping**: a workspace library `sharedMappings` lists by specifier and path, often
     written from a tsconfig's `paths` by `fromTsConfig`. See
     [Shared mappings](architecture/shared-mappings.md).
+- **Mapping package**: a literal key of `sharedMappings.packages`, or one specifier a `*` key
+  yields: the shared mappings it lists, with one config, one version and one bundle. See
+  [Mapping packages](architecture/mapping-packages.md).
+- **Declared / normalized config**: the config as `withNativeFederation` returns it, its builders
+  not yet called (`DeclaredFederationConfig`), and after normalize has read, selected and pruned it
+  (`NormalizedFederationConfig`, `fb.config`). Both are core's derived views on `./internal`, not
+  frozen within 5.x. See [Public API](architecture/public-api.md).
 - **Chunk import**: an import of a split-out chunk, relative as the bundler wrote it
   (`./chunk-x.js`), or the chunk's bare file stem (`chunk-x`) with `chunkFiles.relative: false`.
-  Each owner's `chunks` lists the file, and the bare specifier when there is one. See [Chunks](architecture/chunks.md).
+  Each owner's `chunks` lists it as a `ChunkImport`, `[eager, file, specifier?]`: the specifier
+  only when it is bare. See [Chunks](architecture/chunks.md).
 - **Island**: a mapping bundle or the exposed bundle: built, and swapped at runtime, on its own. A
   watch rebuild builds only the islands a change reaches. See
   [File watcher](architecture/file-watcher.md).
@@ -35,9 +45,8 @@
 - **Bare import**: an import specifier that is neither relative nor absolute nor a URL, such as
   `rxjs` or `@org/ui`. In the browser only the import map resolves it.
 - **`bareImports`**: the list of names and patterns the bundler leaves bare: every dependency plus
-  every external (`getBareImports`, `fb.bareImports`, `NFBundleOptions.bareImports`), read with
-  `matchesName`. Per bundle, a package's own bundle drops that package. Chunk imports are never in
-  the list.
+  every external (`fb.bareImports`, `NFBundleOptions.bareImports`), read with `matchesName`. Per
+  bundle, a package's own bundle drops that package. Chunk imports are never in the list.
 - **Published**: listed in `remoteEntry.json`, so the runtime adds it to the import map. Every bare
   import in the output must be published, be an external or be a listed bare chunk import. See
   [Published imports](architecture/published-imports.md).

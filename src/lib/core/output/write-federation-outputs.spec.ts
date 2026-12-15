@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
-import type { DenseFederationInfo } from './write-federation-info.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { FederationInfo, SharedInfo } from '../../domain/core/federation-info.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 
 vi.mock('./write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));
 vi.mock('./write-import-map.js', () => ({ writeImportMapCore: vi.fn() }));
@@ -10,14 +9,14 @@ const { writeFederationOutputs } = await import('./write-federation-outputs.js')
 const { writeFederationInfo } = await import('./write-federation-info.js');
 const { writeImportMapCore } = await import('./write-import-map.js');
 
-const fedOptions = (): NormalizedFederationOptions =>
-  ({ workspaceRoot: '/ws', outputPath: 'dist' }) as NormalizedFederationOptions;
+const fedOptions = (): BuildContext =>
+  ({ workspaceRoot: '/ws', outputPath: 'dist' }) as BuildContext;
 
 const record = (
   packageName: string,
   entries: Record<string, string>,
-  chunks?: DenseSharedInfo['chunks']
-): DenseSharedInfo => ({
+  chunks?: SharedInfo['chunks']
+): SharedInfo => ({
   packageName,
   entries,
   ...(chunks && { chunks }),
@@ -26,7 +25,7 @@ const record = (
   strictVersion: false,
 });
 
-const info = (fields: Partial<DenseFederationInfo>): DenseFederationInfo => ({
+const info = (fields: Partial<FederationInfo>): FederationInfo => ({
   name: 'mfe',
   shared: [],
   exposes: [],

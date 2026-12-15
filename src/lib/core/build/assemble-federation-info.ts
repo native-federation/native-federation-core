@@ -1,12 +1,15 @@
 import * as path from 'path';
-import type { ArtifactInfo, DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
+import type {
+  FederationInfo,
+  ArtifactInfo,
+  SharedInfo,
+} from '../../domain/core/federation-info.contract.js';
 import type {
   NormalizedFederationConfig,
   NormalizedMappingPackage,
 } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
-import type { DenseFederationInfo } from '../output/write-federation-info.js';
 import { normalize } from '../../utils/normalize.js';
 import { packageRecord } from './shared-record.js';
 
@@ -17,16 +20,16 @@ import { packageRecord } from './shared-record.js';
  */
 export function assembleFederationInfo(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   artifactInfo: ArtifactInfo
-): DenseFederationInfo {
+): FederationInfo {
   const federationCache = fedOptions.federationCache;
 
   const records = <P extends Parameters<typeof packageRecord>[1]>(
     packages: Record<string, P>,
     files: PackageFiles = {},
-    extra?: (pkg: P, entries: Record<string, string>) => Partial<DenseSharedInfo>
-  ): DenseSharedInfo[] =>
+    extra?: (pkg: P, entries: Record<string, string>) => Partial<SharedInfo>
+  ): SharedInfo[] =>
     Object.entries(packages).flatMap(([name, pkg]) =>
       Object.hasOwn(files, name)
         ? [
@@ -44,7 +47,7 @@ export function assembleFederationInfo(
       })
     : undefined;
 
-  const federationInfo: DenseFederationInfo = {
+  const federationInfo: FederationInfo = {
     name: config.name,
     shared: [
       ...records(config.shared, federationCache.sharedEntryFiles),

@@ -1,9 +1,12 @@
 import * as path from 'path';
 import type { ImportSpecifier } from 'es-module-lexer/minimal';
-import type { ChunkImport, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type {
+  FederationInfo,
+  ChunkImport,
+  OutputFile,
+} from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { DenseFederationInfo } from './write-federation-info.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { chunkStem } from '../../domain/core/chunk.js';
 import { isScript } from '../../utils/script-file.js';
@@ -57,14 +60,12 @@ export function ownerChunks(
   });
 }
 
-export function allChunkImports(info: DenseFederationInfo): ChunkImport[] {
+export function allChunkImports(info: FederationInfo): ChunkImport[] {
   return [...info.exposes, ...info.shared].flatMap(owner => owner.chunks ?? []);
 }
 
 // The chunk imports an import map resolves: core writes a specifier only when it is bare.
-export function bareChunkImports(
-  info: DenseFederationInfo
-): Array<[specifier: string, file: string]> {
+export function bareChunkImports(info: FederationInfo): Array<[specifier: string, file: string]> {
   return allChunkImports(info).flatMap(([, file, specifier]) =>
     specifier === undefined ? [] : [[specifier, file] as [string, string]]
   );
@@ -73,7 +74,7 @@ export function bareChunkImports(
 // With `chunkFiles.relative: false` a chunk's stem is a key in the owner's import map scope.
 export function assertNoChunkNameCollision(
   config: NormalizedFederationConfig,
-  info: DenseFederationInfo
+  info: FederationInfo
 ): void {
   const bare = bareChunkImports(info);
   if (bare.length === 0) return;
@@ -146,9 +147,9 @@ export function withChunkMapsCore(
   io: FileReaderPort,
   outputDir: string,
   files: readonly OutputFile[],
-  federationInfo: DenseFederationInfo,
+  federationInfo: FederationInfo,
   relative: boolean
-): DenseFederationInfo {
+): FederationInfo {
   const chunkFiles = new Set(files.filter(f => f.chunk).map(f => f.fileName));
   const graph = readImportGraph(io, outputDir, files, relative);
   const withChunks = <T extends object>(owner: T, roots: readonly string[]): T => {
@@ -165,10 +166,10 @@ export function withChunkMapsCore(
 
 export function withChunkMaps(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   files: readonly OutputFile[],
-  federationInfo: DenseFederationInfo
-): DenseFederationInfo {
+  federationInfo: FederationInfo
+): FederationInfo {
   return withChunkMapsCore(
     nodeIo,
     resolveOutputPath(fedOptions),

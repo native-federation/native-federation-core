@@ -1,4 +1,3 @@
-import { nodeIo } from './io/node-io-adapter.js';
 import type { FileReaderPort, HashPort } from '../domain/utils/io-port.contract.js';
 
 export type SriAlgorithm = 'sha256' | 'sha384' | 'sha512';
@@ -43,14 +42,6 @@ function dense(io: HashPort, data: string): string {
     .replace(/\+/g, '-')
     .replace(/=/g, '')
     .substring(0, 10);
-}
-
-export function hashFile(fileName: string): string {
-  return hashFileCore(nodeIo, fileName);
-}
-
-export function hashFileCore(io: HashDeps, fileName: string): string {
-  return io.hash('sha256', io.readBytes(fileName)).hex();
 }
 
 export function integrityForFileCore(

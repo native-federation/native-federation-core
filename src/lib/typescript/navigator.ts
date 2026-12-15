@@ -5,7 +5,7 @@ import type {
   AliasMap,
   ImportEdge,
   ModuleNavigator,
-  ProviderContext,
+  ProviderOptions,
   ResolveScope,
 } from '../domain/core/providers.contract.js';
 import { BASE_OPTIONS, compilerHost, readOrUndefined } from './host.js';
@@ -157,7 +157,7 @@ function edgeOf(
 
 export function createTypescriptNavigator(
   io: FileReaderPort,
-  ctx: ProviderContext
+  ctx: ProviderOptions
 ): ModuleNavigator {
   // No tsConfig: bare imports resolve by the alias file; emit facts stay the tsConfig's (C08-6).
   const optionsFile = ctx.tsConfig ?? ctx.aliasSource;

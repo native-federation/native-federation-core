@@ -19,13 +19,12 @@ import type {
   NormalizedSharedMappingsConfig,
 } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
-import type { DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
+import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type {
   EntryPoint,
   MappingImportResolver,
   NFBuildAdapter,
-  NFBuildAdapterOptions,
   NFBundleOptions,
   SharedCacheKey,
 } from '../../domain/core/build-adapter.contract.js';
@@ -38,7 +37,7 @@ const m = (name: string) => mappingBundleOf(name);
 async function published(
   deps: Parameters<typeof bundleExposedAndMappingsCore>[0],
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   bareImports: string[]
 ) {
   const info = await bundleExposedAndMappingsCore(deps, config, fedOptions, bareImports);
@@ -49,7 +48,7 @@ async function published(
   };
 }
 
-const entryFiles = (records: DenseSharedInfo[]) => records.flatMap(r => Object.values(r.entries));
+const entryFiles = (records: SharedInfo[]) => records.flatMap(r => Object.values(r.entries));
 
 // The files core marked as chunks, from what the adapter reported.
 const chunkFiles = ({ outputFiles }: Awaited<ReturnType<typeof published>>) =>
@@ -126,9 +125,7 @@ function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig
   });
 }
 
-function makeFedOptions(
-  overrides: Partial<NormalizedFederationOptions> = {}
-): NormalizedFederationOptions {
+function makeFedOptions(overrides: Partial<BuildContext> = {}): BuildContext {
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
@@ -1613,10 +1610,10 @@ describe('mapping output with declared packages', () => {
     ]);
   });
 
-  it('publishes one dense record per declared package', async () => {
+  it('publishes one record per declared package', async () => {
     const { info } = await build();
 
-    expect(info.shared.map(s => ('entries' in s ? [s.packageName, s.entries] : s))).toEqual([
+    expect(info.shared.map(s => [s.packageName, s.entries])).toEqual([
       [
         '@shared/components/table',
         { '@shared/components/table': hashed('_shared_components_table') },
@@ -1744,18 +1741,5 @@ describe('per-bundle options types', () => {
   it('require sharedCacheKey and drop externalsCacheKey', () => {
     expectTypeOf<NFBuildAdapter['sharedCacheKey']>().toEqualTypeOf<SharedCacheKey>();
     expectTypeOf<NFBuildAdapter>().not.toHaveProperty('externalsCacheKey');
-  });
-
-  it('keep NFBuildAdapterOptions as an alias', () => {
-    expectTypeOf<NFBuildAdapterOptions>().toEqualTypeOf<NFBundleOptions>();
-    const options: NFBundleOptions = {
-      kind: 'shared',
-      entryPoints: [],
-      bareImports: [],
-      outdir: '/out',
-      // @ts-expect-error The mapping resolver replaces the mapped paths.
-      mappedPaths: {},
-    };
-    void options;
   });
 });

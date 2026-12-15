@@ -2,13 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { DenseSharedInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type {
+  FederationInfo,
+  SharedInfo,
+  OutputFile,
+} from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../../utils/logger.js';
-import type { DenseFederationInfo } from './write-federation-info.js';
 import { findUnresolvedImportsCore, validateBareImports } from './validate-bare-imports.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
@@ -18,7 +21,7 @@ import { nodeIo } from '../../utils/io/node-io-adapter.js';
 const OUT = path.resolve('/ws/dist');
 const out = (file: string) => path.join(OUT, file);
 
-function shared(packageName: string, outFileName: string): DenseSharedInfo {
+function shared(packageName: string, outFileName: string): SharedInfo {
   return {
     singleton: true,
     strictVersion: true,
@@ -63,7 +66,7 @@ function makeConfig({
   };
 }
 
-function info(overrides: Partial<DenseFederationInfo> = {}): DenseFederationInfo {
+function info(overrides: Partial<FederationInfo> = {}): FederationInfo {
   return { name: 'host', shared: [], exposes: [], ...overrides };
 }
 
@@ -81,7 +84,7 @@ const unresolvedImports = (
   outputDir: string,
   files: OutputFile[],
   config: NormalizedFederationConfig,
-  federationInfo: DenseFederationInfo
+  federationInfo: FederationInfo
 ) => findUnresolvedImportsCore(io, outputDir, files, config, federationInfo).unresolved;
 
 describe('findUnresolvedImportsCore', () => {
@@ -163,7 +166,7 @@ describe('findUnresolvedImportsCore', () => {
     });
   });
 
-  it('accepts every key a dense group declares', () => {
+  it('accepts every key a shared record declares', () => {
     const io = createMemoryIo().setFile(
       out('a.js'),
       `import "@angular/common/http"; import "@angular/common";`
@@ -738,7 +741,7 @@ describe('validateBareImports', () => {
       workspaceRoot,
       outputPath: 'dist',
       federationCache: {},
-    } as NormalizedFederationOptions;
+    } as BuildContext;
     const fedInfo = info({ shared: [shared('@angular/common', 'a.js')] });
     return { config, fedOptions, fedInfo, files: browser('a.js') };
   }

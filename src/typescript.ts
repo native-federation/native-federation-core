@@ -1,14 +1,14 @@
 import type {
   ModuleAnalysis,
   ModuleNavigator,
-  ProviderContext,
+  ProviderOptions,
 } from './lib/domain/core/providers.contract.js';
 import { nodeIo } from './lib/utils/io/node-io-adapter.js';
 
 /** The `navigator` for `NFAdapterOptions`; TypeScript loads on the first call, not on import. */
-export async function typescriptNavigator(ctx: ProviderContext): Promise<ModuleNavigator> {
+export async function typescriptNavigator(options: ProviderOptions): Promise<ModuleNavigator> {
   const { createTypescriptNavigator } = await import('./lib/typescript/navigator.js');
-  return createTypescriptNavigator(nodeIo, ctx);
+  return createTypescriptNavigator(nodeIo, options);
 }
 
 /** The `analysis` for `NFAdapterOptions`; TypeScript loads on the first call, not on import. */

@@ -3,7 +3,7 @@ import { assertValidChunkFiles } from './chunk-files.js';
 import { DEFAULT_CHUNK_FILES, type ChunkFilesConfig } from '../domain/core/chunk.js';
 
 // The config as withNativeFederation hands it over, defaults filled in.
-const valid = (chunkFiles: Partial<ChunkFilesConfig>) => () =>
+const valid = (chunkFiles: ChunkFilesConfig) => () =>
   assertValidChunkFiles({ ...DEFAULT_CHUNK_FILES, ...chunkFiles });
 
 describe('assertValidChunkFiles', () => {

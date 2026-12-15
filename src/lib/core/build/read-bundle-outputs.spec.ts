@@ -1,10 +1,6 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { readBundleOutputs } from './read-bundle-outputs.js';
-import type {
-  NFBuildAdapterResult,
-  NFBundleOutput,
-  NFBundleResult,
-} from '../../domain/core/build-adapter.contract.js';
+import type { NFBundleOutput, NFBundleResult } from '../../domain/core/build-adapter.contract.js';
 
 const entry = (fileName: string, outName: string): NFBundleOutput => ({
   fileName,
@@ -168,13 +164,12 @@ describe('readBundleOutputs', () => {
   });
 
   // The reshape is invisible to the public-api snapshot.
-  it('types an entry output as requiring entry, and keeps the old name as an alias', () => {
+  it('types an entry output as requiring entry', () => {
     expectTypeOf<Extract<NFBundleOutput, { kind: 'entry' }>>().toEqualTypeOf<{
       fileName: string;
       kind: 'entry';
       entry: string;
     }>();
-    expectTypeOf<NFBuildAdapterResult>().toEqualTypeOf<NFBundleOutput>();
     // @ts-expect-error `kind: 'entry'` requires `entry`.
     const unnamed: NFBundleOutput = { fileName: '/d/main.js', kind: 'entry' };
     expect(unnamed).toBeDefined();

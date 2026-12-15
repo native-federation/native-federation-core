@@ -22,7 +22,7 @@ import type { SharedCacheKey, NFBuildAdapter } from '../../domain/core/build-ada
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 describe('readBuilderPackageJson', () => {
@@ -121,9 +121,7 @@ function makeConfig(): NormalizedFederationConfig {
   };
 }
 
-function makeFedOptions(
-  overrides: Partial<NormalizedFederationOptions> = {}
-): NormalizedFederationOptions {
+function makeFedOptions(overrides: Partial<BuildContext> = {}): BuildContext {
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
@@ -1044,7 +1042,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
     // A cached bundle holds its chunks under their file names, so a new file prefix must miss.
     it('keys each file prefix apart, the default not at all', () => {
-      const key = (chunkFiles: Partial<ChunkFilesConfig>) =>
+      const key = (chunkFiles: ChunkFilesConfig) =>
         getChecksumCore(
           createMemoryIo(),
           '/ws',

@@ -4,7 +4,7 @@ import type {
   NormalizedMappingPackage,
   NormalizedSharedMappingsConfig,
 } from '../domain/config/federation-config.contract.js';
-import type { RequiredVersionOptions } from '../domain/config/dependency-config.contract.js';
+import type { RequiredVersionConfig } from '../domain/config/dependency-config.contract.js';
 import { packageSources } from './package-config.js';
 import { exactVersion, pinOf, resolveVersions } from './required-version.js';
 import { logger } from '../utils/logger.js';
@@ -15,7 +15,7 @@ export type UnversionedMappingPackage = Omit<
   'version' | 'requiredVersion'
 > & {
   version?: string;
-  requiredVersion?: string | RequiredVersionOptions;
+  requiredVersion?: string | RequiredVersionConfig;
 };
 
 // Once per normalize, so every entry of a package publishes one version and a record only reads it.

@@ -58,7 +58,7 @@ export default withNativeFederation({
 });
 ```
 
-Then wrap your own build with the three `federationBuilder` calls:
+Then wrap your own build with `federationBuilder.init` and the builder it returns:
 
 ```js
 import * as esbuild from 'esbuild';

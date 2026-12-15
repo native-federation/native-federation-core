@@ -11,7 +11,8 @@
   and a reported file not on disk directly in the output directory, checked after each bundle for
   every output it reported, assets included, and again before `remoteEntry.json` is written.
 - That list is the single source for integrity hashes, import validation and adapter
-  post-processing. It is exposed as `federationBuilder.outputFiles` and is never published.
+  post-processing. It is exposed as `fb.outputFiles`, on the builder `federationBuilder.init`
+  returns, and is never published.
 - Before `remoteEntry.json` is written, core checks that the files it lists are still on disk, so
   a later bundle that deletes an earlier one's files is caught before anything is published.
 - Adapters post-process from `outputFiles`, not from a glob or from `remoteEntry.json`.

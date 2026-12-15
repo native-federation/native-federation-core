@@ -21,7 +21,7 @@ export interface ImportEdge {
   kind: 'value' | 'type' | 'asset';
 }
 
-export interface ProviderContext {
+export interface ProviderOptions {
   workspaceRoot: string;
   /**
    * Absolute path of the file `aliases()` reads and, without a `tsConfig`, bare imports resolve

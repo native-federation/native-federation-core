@@ -1,8 +1,27 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import ts from 'typescript';
 import { lexImports } from './lib/utils/lex-imports.js';
+import type {
+  AliasMap,
+  AnalysisSession,
+  BindingId,
+  ChunkImport,
+  DenseSharedInfo,
+  FederationOptions,
+  ImportEdge,
+  ModuleAnalysis,
+  ModuleNavigator,
+  NFAdapterOptions,
+  NFBuildAdapterOptions,
+  NFBuildAdapterResult,
+  NFBundleOptions,
+  NFBundleOutput,
+  Resolve,
+  ResolveScope,
+  SharedInfo,
+} from './domain.js';
 
 // Every export of every package.json entry, so a change to the public surface shows up as a snapshot
 // diff in review. See core#157 for what each entry is for.
@@ -14,18 +33,19 @@ const ENTRIES = {
   './config': 'config.ts',
   './domain': 'domain.ts',
   './internal': 'internal.ts',
-  './internal/browser': 'internal/browser.ts',
   './typescript': 'typescript.ts',
 } as const;
 
 type Entry = keyof typeof ENTRIES;
 
-// Imported by the orchestrator and other browser bundles, so nothing they reach may need Node.
-const BROWSER_SAFE: Entry[] = ['./domain', './internal/browser'];
-
 const entryFile = (entry: Entry) => path.join(SRC, ENTRIES[entry]);
 
-function typeExportsByEntry(): Map<Entry, Set<string>> {
+interface EntryTypes {
+  types: Set<string>;
+  deprecated: Set<string>;
+}
+
+function typeExportsByEntry(): Map<Entry, EntryTypes> {
   const program = ts.createProgram(
     Object.values(ENTRIES).map(f => path.join(SRC, f)),
     {
@@ -39,18 +59,23 @@ function typeExportsByEntry(): Map<Entry, Set<string>> {
     }
   );
   const checker = program.getTypeChecker();
-  const result = new Map<Entry, Set<string>>();
+  const result = new Map<Entry, EntryTypes>();
   for (const entry of Object.keys(ENTRIES) as Entry[]) {
     const source = program.getSourceFile(entryFile(entry));
     const moduleSymbol = source && checker.getSymbolAtLocation(source);
     if (!moduleSymbol) throw new Error(`TypeScript could not load ${ENTRIES[entry]}`);
     const types = new Set<string>();
+    const deprecated = new Set<string>();
     for (const exported of checker.getExportsOfModule(moduleSymbol)) {
       const target =
         exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
       if (target.flags & ts.SymbolFlags.Type) types.add(exported.name);
+      // Read from the declaration and from the `export { }` specifier that names it (the first one an
+      // `export *` chain reaches); a tag on any other re-export is not seen.
+      if ([exported, target].some(s => s.getJsDocTags(checker).some(t => t.name === 'deprecated')))
+        deprecated.add(exported.name);
     }
-    result.set(entry, types);
+    result.set(entry, { types, deprecated });
   }
   return result;
 }
@@ -58,16 +83,17 @@ function typeExportsByEntry(): Map<Entry, Set<string>> {
 // Values come from the module itself: a type-only re-export of a class is a type here, and only the
 // runtime tells the two apart without walking every re-export chain.
 async function surface(): Promise<Record<string, string[]>> {
-  const types = typeExportsByEntry();
+  const byEntry = typeExportsByEntry();
   const result: Record<string, string[]> = {};
   for (const entry of Object.keys(ENTRIES) as Entry[]) {
+    const { types, deprecated } = byEntry.get(entry)!;
     const values = new Set(Object.keys(await import(entryFile(entry))));
-    const names = [...new Set([...values, ...types.get(entry)!])].sort();
+    const names = [...new Set([...values, ...types])].sort();
     result[entry] = names.map(name => {
-      const kind = [values.has(name) && 'value', types.get(entry)!.has(name) && 'type']
+      const kind = [values.has(name) && 'value', types.has(name) && 'type']
         .filter(Boolean)
         .join('+');
-      return `${name}: ${kind}`;
+      return `${name}: ${kind}${deprecated.has(name) ? ', deprecated' : ''}`;
     });
   }
   return result;
@@ -103,22 +129,14 @@ function nonRelativeImportsReachedFrom(file: string): string[] {
   return found;
 }
 
-// Both tests read it; each run builds a full program over every entry.
-let surfaceOnce: Promise<Record<string, string[]>> | undefined;
-const cachedSurface = () => (surfaceOnce ??= surface());
-
 describe('public API', () => {
   it('exports exactly the snapshotted names from each entry point', async () => {
-    expect(await cachedSurface()).toMatchSnapshot();
+    expect(await surface()).toMatchSnapshot();
   }, 60_000);
 
-  it('keeps ./internal a superset of ./internal/browser', async () => {
-    const all = await cachedSurface();
-    expect(all['./internal/browser']!.filter(e => !all['./internal']!.includes(e))).toEqual([]);
-  }, 60_000);
-
-  it.each(BROWSER_SAFE)('%s reaches no Node built-in or package at runtime', entry => {
-    expect(nonRelativeImportsReachedFrom(entryFile(entry))).toEqual([]);
+  // Imported by the orchestrator and other browser bundles, so nothing it reaches may need Node.
+  it('./domain reaches no Node built-in or package at runtime', () => {
+    expect(nonRelativeImportsReachedFrom(entryFile('./domain'))).toEqual([]);
   });
 
   // Guards the walk itself: an empty result above only means something if it can find one.
@@ -126,5 +144,45 @@ describe('public API', () => {
     expect(nonRelativeImportsReachedFrom(entryFile('./internal'))).toContainEqual(
       expect.stringMatching(/ -> (node:)?fs$/)
     );
+  });
+});
+
+// public-api.md freezes these within 5.x beyond their names. The pins are stricter than the rule: a
+// new optional member fails them too. Editing a line here is the review signal. `pnpm typecheck`
+// catches a broken pin, not vitest, which runs the bodies empty.
+describe('frozen within 5.x', () => {
+  it('keeps what a provider implements or returns', () => {
+    expectTypeOf<AliasMap>().toEqualTypeOf<Readonly<Record<string, readonly string[]>>>();
+    expectTypeOf<BindingId>().toEqualTypeOf<string>();
+    expectTypeOf<ImportEdge>().toEqualTypeOf<{
+      specifier: string;
+      file: string | null;
+      kind: 'value' | 'type' | 'asset';
+    }>();
+    expectTypeOf<ModuleNavigator>().toEqualTypeOf<{
+      aliases: () => AliasMap;
+      resolve: (specifier: string, fromFile: string, scope: ResolveScope) => string | null;
+      imports: (file: string, scope: ResolveScope) => readonly ImportEdge[];
+    }>();
+    expectTypeOf<ModuleAnalysis>().toEqualTypeOf<{
+      session: (roots: readonly string[], resolve: Resolve) => AnalysisSession;
+    }>();
+    expectTypeOf<AnalysisSession>().toEqualTypeOf<{
+      exports: (
+        file: string,
+        options: { complete: boolean }
+      ) => ReadonlyMap<string, BindingId> | null;
+    }>();
+  });
+
+  it('keeps the ChunkImport columns', () => {
+    expectTypeOf<ChunkImport>().toEqualTypeOf<[eager: 0 | 1, file: string, specifier?: string]>();
+  });
+
+  it('keeps the deprecated aliases', () => {
+    expectTypeOf<FederationOptions>().toEqualTypeOf<NFAdapterOptions>();
+    expectTypeOf<NFBuildAdapterOptions>().toEqualTypeOf<NFBundleOptions>();
+    expectTypeOf<NFBuildAdapterResult>().toEqualTypeOf<NFBundleOutput>();
+    expectTypeOf<DenseSharedInfo>().toEqualTypeOf<SharedInfo>();
   });
 });

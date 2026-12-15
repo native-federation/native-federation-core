@@ -2,14 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import semver from 'semver';
 import { derivedRange, exactVersion, pinOf, resolveVersions } from './required-version.js';
 import { MIGRATION_GUIDE } from './migration-guide.js';
-import type { RequiredVersionOptions } from '../domain/config/dependency-config.contract.js';
+import type { RequiredVersionConfig } from '../domain/config/dependency-config.contract.js';
 
-const resolve = (input: string | RequiredVersionOptions, installed = '17.3.5') =>
+const resolve = (input: string | RequiredVersionConfig, installed = '17.3.5') =>
   resolveVersions('rxjs', input, () => installed);
 
 describe('resolveVersions', () => {
   // One row per input form. A declared range reaches here already written in by fromPackageJson.
-  it.each<[string, string | RequiredVersionOptions, string, string]>([
+  it.each<[string, string | RequiredVersionConfig, string, string]>([
     ["V1 'auto'", 'auto', '17.3.5', '~17.3.0'],
     ['V2 a declared or written range', '^17.3.0', '17.3.5', '^17.3.0'],
     // No D15: an exact string is an exact range, not a pin.
@@ -30,7 +30,7 @@ describe('resolveVersions', () => {
   });
 
   // V14-V16: the override is the record's version, and the range derives from it.
-  it.each<[RequiredVersionOptions, string]>([
+  it.each<[RequiredVersionConfig, string]>([
     [{ version: '17.0.0', range: '^' }, '^17.0.0'],
     [{ version: '17.0.0' }, '~17.0.0'],
     [{ version: '17.0.0', range: 'exact' }, '17.0.0'],
@@ -150,7 +150,7 @@ describe('resolveVersions', () => {
 });
 
 describe('pinOf', () => {
-  it.each<[string | RequiredVersionOptions, string | undefined]>([
+  it.each<[string | RequiredVersionConfig, string | undefined]>([
     ['auto', undefined],
     ['17.0.0', undefined],
     [{}, undefined],

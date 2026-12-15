@@ -39,7 +39,7 @@ export function renameByContentCore(
   dir: string,
   chunks: string[],
   referrers: string[],
-  { prefix, relative }: ChunkFilesConfig,
+  { prefix, relative }: Required<ChunkFilesConfig>,
   entryStems: ReadonlyMap<string, string>
 ): Map<string, string> {
   const files = [...chunks, ...entryStems.keys()];
