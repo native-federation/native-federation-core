@@ -58,12 +58,13 @@ write into `dist/` with `rootDir: src`, so JS and types land side by side.
 
 ### Package exports (via `package.json` exports)
 
-- `.` - Main build API: `federationBuilder`, `buildForFederation`, etc.
+- `.` - The build API: `federationBuilder` (its `init` resolves to a new builder), plus
+  everything `./domain` exports
 - `./config` - Configuration utilities: `withNativeFederation`, `fromPackageJson`, `fromTsConfig`
 - `./domain` - Type definitions and contracts (browser-safe)
-- `./internal` - Adapter-facing helpers (`matchesName`, the file watcher, `toDiskCase`); not
-  for app configs, may change between minors
-- `./internal/browser` - The browser-safe subset of `./internal`
+- `./internal` - Adapter-facing helpers (`matchesName`, the file watcher, `toDiskCase`) and the
+  two derived views adapters read, `NormalizedFederationConfig` and `DeclaredFederationConfig`;
+  not for app configs, may change between minors
 - `./typescript` - The TypeScript providers adapters pass as `navigator` and `analysis`; besides
   `fromTsConfig(...).get()`, the only code that loads TypeScript
 
@@ -294,15 +295,15 @@ await fb.build(); // full build; later calls rebuild what changed
   `'chunk'`, a source map or a worker an `'asset'`. Core names chunks and production entries.
 - Read `bareImports` the way `matchesName` does; widen bundler externals that match exactly.
 - Imports the adapter adds itself go in `NFBuildAdapter.externals`; `init` adds them to the config's
-  externals (pass the adapter to `normalizeFederationOptions` if you normalize yourself).
+  externals.
 - Core reads nothing while a config evaluates: normalize calls the `get({ workspaceRoot })` of
   `fromPackageJson(...)`, whose files are relative to the workspace root. Any other config-time
   helper that must read a file anchors to the config file (`import.meta.dirname`), never cwd.
 - `setup` receives `NFBundleOptions` (`NFBuildAdapterOptions` is its deprecated alias): copies of
   the entry points sorted by `outName`, and no tsconfig, dev flag or cache. Take those, and your
   bundler cache, when the adapter is created.
-- `sharedCacheKey` is required (`setBuildAdapter` rejects an adapter that still sets the old
-  `externalsCacheKey`); implement `cacheData` only if you need data from a cached build.
+- `sharedCacheKey` is required (`federationBuilder.init` rejects an adapter that still sets the
+  old `externalsCacheKey`); implement `cacheData` only if you need data from a cached build.
 - Core passes `resolveMappingImport` to mapping and exposed bundles when anything is mapped: call
   it from your resolve hook, for that bundle only and for the relative imports of every file in
   `modifiedFiles`, and never reset it. A bundle core does not build takes

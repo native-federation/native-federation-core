@@ -19,7 +19,7 @@
 - No switch turns the cache off. A wrong cache is fixed by deleting the cache folder.
 - The key covers everything that changes the bytes: one tuple per package, plus the core
   version, the relevant config and flags, and an identity the adapter declares (`sharedCacheKey`,
-  which `setBuildAdapter` requires). A package's tuple holds its name, its entry points, its
+  which `federationBuilder.init` requires). A package's tuple holds its name, its entry points, its
   installed version, its `version`, a custom entry's file and `esm`, the `package.json` it is
   read from, and its content signal. The installed version is empty for a custom entry and a
   package pinned through `requiredVersion: { version }` whose `package.json` has none; there is no

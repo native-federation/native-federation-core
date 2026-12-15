@@ -20,11 +20,11 @@
   `NFBuildAdapter.externals` name what the adapter adds to every app it builds (a dev client, a
   polyfill). Both are externals in one list (see [Externals](externals.md)).
 - `const fb = await federationBuilder.init({ options, adapter })` is the way to start core; `init`
-  adds the adapter's `externals` to the config's externals and resolves to the builder, whose
+  adds the adapter's `externals` to the config's externals and resolves to a new builder, whose
   `config` and `options` hold what was normalized and `bareImports` the names the bundler leaves
   bare (each bundle's `NFBundleOptions.bareImports` adjusts it; see the
-  [glossary](../glossary.md)). `fb.build()` runs a full build first after every `init`, and
-  rebuilds what changed after that.
+  [glossary](../glossary.md)). A builder's first build is a full build; `fb.build()` rebuilds
+  what changed after that. Each builder builds and closes through the adapter its `init` took.
 - Core plans the bundles (what is shared, mapped and exposed) and post-processes what comes out:
   import rewriting, content naming, integrity, `remoteEntry.json`. An `NFBuildAdapter` does the
   bundling.
@@ -62,10 +62,10 @@
   does not exist throws, naming the option.
 - `sharedCacheKey` is required: the adapter states what, besides core's own inputs, changes the
   bytes of a shared bundle (see [Shared cache](shared-cache.md)). `NFBuildAdapter` is an interface
-  an adapter type can extend. `setBuildAdapter` checks the key at runtime too, since a JS adapter
-  bypasses the types, and throws when it is missing; when the adapter still sets the old name
-  `externalsCacheKey`, the message names the rename, because such an adapter would also read the
-  removed `NFBundleOptions.external` and inline every shared package.
+  an adapter type can extend. `federationBuilder.init` checks the key at runtime too, since a JS
+  adapter bypasses the types, and throws when it is missing; when the adapter still sets the old
+  name `externalsCacheKey`, the message names the rename, because such an adapter would also read
+  the removed `NFBundleOptions.external` and inline every shared package.
 - Core owns its cache. The adapter passes the folder as `cacheRoot` and never a cache object; core
   keeps its files under `<cacheRoot>/<name>` and may empty that folder. An adapter keeps its own
   compiler caches in a folder it names outside it (see [Shared cache](shared-cache.md)).
@@ -136,22 +136,28 @@
   supplied cache bought nothing, because normalize copied it and the first build after `init` is
   full, so only the folder and the bundler cache survived the round trip. Core never read the
   bundler cache. A builder typed by that cache (`FederationBuilder<T>`) went with it.
+- The build steps on `.` next to `federationBuilder`: `buildForFederation`,
+  `rebuildForFederation`, `bundleExposedAndMappings` and `writeFederationInfo` (all `fb.build()`),
+  `normalizeFederationOptions` (`init`, read through `fb.config` and `fb.options`),
+  `setBuildAdapter` (the `adapter` `init` takes) and `getBareImports` (`fb.bareImports`). They were
+  a second way to run a build, and an adapter that took it held core's cache. A singleton
+  `federationBuilder` went with them: its views were `undefined` before `init`, and a later `init`
+  changed the builder an older caller held.
 - Handing `setup` core's own entry objects, in config order: they carried `key` and `element` at
   runtime, core changed their `outName` after the build, and config key order moved chunk names
   (see [Chunks](chunks.md)).
 
 ## Limits
 
-- `init`, the registered adapter and the log level are process state: one federation build per
-  process. Sequential builds call `init` again.
+- The adapter registry and the log level are process state. Each `init` returns a new builder,
+  and each build registers its builder's adapter, so builds of two builders must not overlap.
 - That an adapter's options type holds rather than extends `NFAdapterOptions` is guidance; nothing
   enforces it.
 - Core checks the adapter's obligations only where it reads the output, not at compile time.
 - A plain-JS adapter that still reads a removed `NFBundleOptions` field (`hash` among them) gets
   `undefined`; only the types catch it. One that still reads `external` would inline every
-  shared package without an error; `setBuildAdapter` stops it only because such an adapter also
-  sets `externalsCacheKey` instead of `sharedCacheKey`.
-- A bundle built without a registered adapter keys by core's inputs alone.
+  shared package without an error; `federationBuilder.init` stops it only because such an adapter
+  also sets `externalsCacheKey` instead of `sharedCacheKey`.
 - Core cannot tell whether `inputs` is complete: a file a plugin reads on the side and leaves out
   is not watched.
 - Core's checks are necessary, not sufficient: a build that passes them can still be wrong at
@@ -176,6 +182,7 @@ passes `projectPath` to `fromPackageJson()`, else the workspace root's `package.
 workspace root, and normalize calls its `get({ workspaceRoot })` → 5.0 `platform` is the
 config's on every shared bundle, bundle names carry no kind or platform word, and the exposed
 bundle always splits (follow-ups/09) → 5.0 no conformance kit, deferred to 5.x: a real build
-through core is the check
+through core is the check → 5.0 `.` exports `federationBuilder` alone, and each `init` resolves to
+a new builder that builds and closes through its own adapter
 Related: [Externals](externals.md), [Output files](output-files.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md), [Mapping imports](mapping-imports.md)
