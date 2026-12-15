@@ -4,7 +4,7 @@ import type {
   FileWriterPort,
   HashPort,
 } from '../../domain/utils/io-port.contract.js';
-import { chunkStem, SCRIPT_EXTENSION, type ChunkNaming } from '../../domain/core/chunk.js';
+import { chunkStem, SCRIPT_EXTENSION, type ChunkFilesConfig } from '../../domain/core/chunk.js';
 import { hashChunkContent, hashEntryContent } from '../../utils/hash.js';
 import { lexSpecifiers, type SpecifierSpan } from '../../utils/lex-imports.js';
 import {
@@ -28,9 +28,9 @@ interface Reference {
 // The bundler names a chunk after the build graph it belongs to, so the same bytes can land under
 // two names and different bytes under one. Core therefore names every chunk after a hash of the
 // bytes that will be served, dependencies first, because renaming a file changes the text of
-// everything that imports it. `chunks` are named `<filePrefix><hash>`, and the entries in
+// everything that imports it. `chunks` are named `<prefix><hash>`, and the entries in
 // `entryStems` `<stem>.<hash>`, in the same pass, so an entry importing another follows its rename;
-// `referrers` only get their references updated. Under `bareChunks` a reference to a chunk is
+// `referrers` only get their references updated. Unless `relative`, a reference to a chunk is
 // written as the target's stem, before hashing, so a name is a hash of the served bytes. A
 // renamed file's old name is removed: in the shared cache, metadata does not track it, so clear()
 // could not reap it.
@@ -39,7 +39,7 @@ export function renameByContentCore(
   dir: string,
   chunks: string[],
   referrers: string[],
-  { filePrefix, bareChunks }: ChunkNaming,
+  { prefix, relative }: ChunkFilesConfig,
   entryStems: ReadonlyMap<string, string>
 ): Map<string, string> {
   const files = [...chunks, ...entryStems.keys()];
@@ -95,7 +95,7 @@ export function renameByContentCore(
 
   // How a reference to `file` is written once it is called `name`.
   const specifierOf = (file: string, name: string): string =>
-    bareChunks && chunkSet.has(file) ? chunkStem(name) : `./${name}`;
+    !relative && chunkSet.has(file) ? chunkStem(name) : `./${name}`;
 
   const renamedName = ({ file }: Reference): string | undefined => {
     const target = renamed.get(file);
@@ -110,7 +110,7 @@ export function renameByContentCore(
     const extension = file.match(SCRIPT_EXTENSION)?.[0] ?? '';
     const target =
       stem === undefined
-        ? `${filePrefix}${hashChunkContent(io, identity)}${extension}`
+        ? `${prefix}${hashChunkContent(io, identity)}${extension}`
         : `${stem}.${hashEntryContent(io, identity)}${extension}`;
     const taken = identities.get(target);
     if (taken !== undefined && taken !== identity) {

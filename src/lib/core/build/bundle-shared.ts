@@ -15,7 +15,7 @@ import { formatList } from '../../utils/format-list.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { packageEntryPoints } from './shared-record.js';
 import { renameByContentCore } from './rename-by-content.js';
-import { chunkNamingOf, type ChunkNaming } from '../../domain/core/chunk.js';
+import type { ChunkFilesConfig } from '../../domain/core/chunk.js';
 import { hashBuildMetadata } from '../../utils/hash.js';
 import {
   cacheEntryCore,
@@ -104,7 +104,7 @@ export async function bundleSharedCore(
     deps.io,
     fedOptions.workspaceRoot,
     packages,
-    config.chunkNames,
+    config.chunkFiles,
     fedOptions.dev ? '1' : '0',
     builderVersion,
     config.features,
@@ -229,7 +229,7 @@ export async function bundleSharedCore(
     entryPoints.map(ep => ep.outName),
     chunks,
     entryStems,
-    chunkNamingOf(config)
+    config.chunkFiles
   );
   for (const ep of entryPoints) ep.outName = renamed.get(ep.outName) ?? ep.outName;
   const persistedFiles = cachedFiles.map(file => renamed.get(file) ?? file);
@@ -332,7 +332,7 @@ function finalizeSharedOutputs(
   entries: string[],
   chunks: string[],
   entryStems: Map<string, string>,
-  naming: ChunkNaming
+  chunkFiles: ChunkFilesConfig
 ): Map<string, string> {
   // Chunks and production entries are published under their file name, so the name has to say
   // what the bytes are.
@@ -342,7 +342,7 @@ function finalizeSharedOutputs(
     bundleDir,
     chunks,
     entries.filter(file => !entryStems.has(file)),
-    naming,
+    chunkFiles,
     entryStems
   );
   for (const [file, target] of renames) {

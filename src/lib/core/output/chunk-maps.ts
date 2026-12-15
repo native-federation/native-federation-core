@@ -41,7 +41,7 @@ export function ownerChunks(
   roots: readonly string[],
   graph: ImportGraph,
   chunkFiles: ReadonlySet<string>,
-  bareChunks: boolean
+  relative: boolean
 ): ChunkImport[] | undefined {
   const staticClosure = closure(roots, f => graph(f).static);
   const all = closure(roots, f => {
@@ -53,7 +53,7 @@ export function ownerChunks(
 
   return listed.map((file): ChunkImport => {
     const eager = staticClosure.has(file) ? 1 : 0;
-    return bareChunks ? [eager, file, chunkStem(file)] : [eager, file];
+    return relative ? [eager, file] : [eager, file, chunkStem(file)];
   });
 }
 
@@ -70,7 +70,7 @@ export function bareChunkImports(
   );
 }
 
-// Under features.chunksInImportMap a chunk's stem is a key in the owner's import map scope.
+// With `chunkFiles.relative: false` a chunk's stem is a key in the owner's import map scope.
 export function assertNoChunkNameCollision(
   config: NormalizedFederationConfig,
   info: DenseFederationInfo
@@ -82,13 +82,13 @@ export function assertNoChunkNameCollision(
   if (clash) {
     throw new Error(
       `The chunk '${clash[1]}' is imported as '${clash[0]}', which is also a shared, mapped or ` +
-        'external name (features.chunksInImportMap). Set chunkNames.filePrefix so chunk names ' +
+        'external name (chunkFiles.relative: false). Set chunkFiles.prefix so chunk names ' +
         'cannot match it.'
     );
   }
 }
 
-// Edges are imports between this build's own scripts: relative ones, and under `bareChunks` the
+// Edges are imports between this build's own scripts: relative ones, and unless `relative` the
 // stems of its chunks. Any other bare specifier is resolved by the import map, possibly to another
 // build's file, so the walk stops there. A non-literal `import(x)` is no edge: bundlers split only
 // on literal ones.
@@ -96,11 +96,11 @@ export function readImportGraph(
   io: FileReaderPort,
   outputDir: string,
   files: readonly OutputFile[],
-  bareChunks: boolean
+  relative: boolean
 ): ImportGraph {
   const scripts = new Set(files.map(f => f.fileName).filter(isScript));
   const byBareName = new Map(
-    bareChunks ? files.filter(f => f.chunk).map(f => [chunkStem(f.fileName), f.fileName]) : []
+    relative ? [] : files.filter(f => f.chunk).map(f => [chunkStem(f.fileName), f.fileName])
   );
   const memo = new Map<string, FileImports>();
   const none: FileImports = { static: [], dynamic: [] };
@@ -147,12 +147,12 @@ export function withChunkMapsCore(
   outputDir: string,
   files: readonly OutputFile[],
   federationInfo: DenseFederationInfo,
-  bareChunks: boolean
+  relative: boolean
 ): DenseFederationInfo {
   const chunkFiles = new Set(files.filter(f => f.chunk).map(f => f.fileName));
-  const graph = readImportGraph(io, outputDir, files, bareChunks);
+  const graph = readImportGraph(io, outputDir, files, relative);
   const withChunks = <T extends object>(owner: T, roots: readonly string[]): T => {
-    const chunks = ownerChunks(roots, graph, chunkFiles, bareChunks);
+    const chunks = ownerChunks(roots, graph, chunkFiles, relative);
     return chunks ? { ...owner, chunks } : owner;
   };
 
@@ -174,6 +174,6 @@ export function withChunkMaps(
     resolveOutputPath(fedOptions),
     files,
     federationInfo,
-    config.features.chunksInImportMap
+    config.chunkFiles.relative
   );
 }

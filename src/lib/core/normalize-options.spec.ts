@@ -76,11 +76,10 @@ function makeConfig(overrides: Partial<DeclaredFederationConfig> = {}): Declared
     exposes: { './Comp': { file: './src/comp.ts' } },
     externals: [],
     platform: 'browser',
-    chunkNames: { filePrefix: 'chunk-' },
+    chunkFiles: { prefix: 'chunk-', relative: true },
     features: {
       integrityHashes: false,
       strictImports: false,
-      chunksInImportMap: false,
     },
     ...overrides,
   };
@@ -1734,15 +1733,15 @@ describe('adapter externals', () => {
   });
 });
 
-// The checks are pinned in chunk-names.spec.ts; this row pins the wiring.
-describe('chunk names', () => {
+// The checks are pinned in chunk-files.spec.ts; this row pins the wiring.
+describe('chunk files', () => {
   // The prefix alone decides it, so it fails before the used-dependency scan runs.
   it('throws on a bad file prefix before the used-dependency scan', async () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
     const { navigator } = scanning(io);
     const config = makeConfig({
       shared: { packages: { rxjs: {} } },
-      chunkNames: { filePrefix: 'c?' },
+      chunkFiles: { prefix: 'c?', relative: true },
     });
 
     await expect(
@@ -1750,7 +1749,7 @@ describe('chunk names', () => {
         { io, loadConfig: loaderFor(config) },
         { ...baseOptions, cacheRoot, navigator }
       )
-    ).rejects.toThrow("chunkNames.filePrefix 'c?' in the federation config is not a plain");
+    ).rejects.toThrow("chunkFiles.prefix 'c?' in the federation config is not a plain");
     expect(navigator).not.toHaveBeenCalled();
   });
 });

@@ -54,11 +54,10 @@ function makeConfig({
     sharedMappings: {},
     externals: [],
     platform: 'browser',
-    chunkNames: { filePrefix: 'chunk-' },
+    chunkFiles: { prefix: 'chunk-', relative: true },
     features: {
       integrityHashes: false,
       strictImports: false,
-      chunksInImportMap: false,
     },
     ...overrides,
   };
@@ -275,7 +274,7 @@ describe('findUnresolvedImportsCore', () => {
     expect(result).toEqual([]);
   });
 
-  // features.chunksInImportMap: the owners' tuples declare the bare chunk names.
+  // chunkFiles.relative: false: the owners' tuples declare the bare chunk names.
   it('accepts the bare chunk specifiers an owner lists, whichever owner lists them', () => {
     const io = createMemoryIo()
       .setFile(out('main.js'), `import "chunk-A"; import "chunk-B";`)

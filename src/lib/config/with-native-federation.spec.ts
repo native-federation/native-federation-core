@@ -36,10 +36,15 @@ describe('withNativeFederation', () => {
   });
 
   // The prefix's only way in; normalize checks it.
-  it('fills in the chunk file prefix, and passes a configured one on', () => {
-    expect(declare({}).chunkNames).toEqual({ filePrefix: 'chunk-' });
-    expect(declare({ chunkNames: {} }).chunkNames).toEqual({ filePrefix: 'chunk-' });
-    expect(declare({ chunkNames: { filePrefix: '' } }).chunkNames).toEqual({ filePrefix: '' });
+  it('fills in the chunk file defaults, and passes configured ones on', () => {
+    const defaults = { prefix: 'chunk-', relative: true };
+    expect(declare({}).chunkFiles).toEqual(defaults);
+    expect(declare({ chunkFiles: {} }).chunkFiles).toEqual(defaults);
+    expect(declare({ chunkFiles: { prefix: '' } }).chunkFiles).toEqual({ ...defaults, prefix: '' });
+    expect(declare({ chunkFiles: { relative: false } }).chunkFiles).toEqual({
+      ...defaults,
+      relative: false,
+    });
   });
 
   // Normalize applies the default when the build starts.
@@ -166,7 +171,6 @@ describe('withNativeFederation', () => {
     expect(result.features).toEqual({
       integrityHashes: true,
       strictImports: true,
-      chunksInImportMap: false,
     });
   });
 
@@ -177,13 +181,6 @@ describe('withNativeFederation', () => {
     const result = declare({ features: { strictImports } });
 
     expect(result.features.strictImports).toBe(expected);
-  });
-
-  it.each([
-    [undefined, false],
-    [true, true],
-  ])('reads chunksInImportMap %s as %s', (chunksInImportMap, expected) => {
-    expect(declare({ features: { chunksInImportMap } }).features.chunksInImportMap).toBe(expected);
   });
 
   // The flags left the config; a config that still sets them builds dense without a word,

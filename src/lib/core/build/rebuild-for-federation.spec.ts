@@ -78,7 +78,7 @@ function config(
       Object.fromEntries(mappings.map(name => [name, `/ws/libs/${name}/index.ts`]))
     ),
     platform: 'browser',
-    chunkNames: { filePrefix: 'chunk-' },
+    chunkFiles: { prefix: 'chunk-', relative: true },
     features: {},
   } as unknown as NormalizedFederationConfig;
 }

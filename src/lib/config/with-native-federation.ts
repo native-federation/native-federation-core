@@ -4,7 +4,7 @@ import type {
   FederationConfig,
 } from '../domain/config/federation-config.contract.js';
 import { removedInV5 } from './migration-guide.js';
-import { DEFAULT_CHUNK_NAMES } from '../domain/core/chunk.js';
+import { DEFAULT_CHUNK_FILES } from '../domain/core/chunk.js';
 
 // Bumped by every change to the declared config's shape; normalize reads only this one.
 export const DECLARED_CONFIG_VERSION = 'v5-next.4';
@@ -49,14 +49,14 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
     exposes: normalizeExposes(config.exposes),
     ...(shared && { shared }),
     ...(sharedMappings && { sharedMappings }),
-    chunkNames: {
-      filePrefix: config.chunkNames?.filePrefix ?? DEFAULT_CHUNK_NAMES.filePrefix,
+    chunkFiles: {
+      prefix: config.chunkFiles?.prefix ?? DEFAULT_CHUNK_FILES.prefix,
+      relative: config.chunkFiles?.relative ?? DEFAULT_CHUNK_FILES.relative,
     },
     externals: config.externals ?? [],
     features: {
       integrityHashes: config.features?.integrityHashes ?? false,
       strictImports: config.features?.strictImports ?? true,
-      chunksInImportMap: config.features?.chunksInImportMap ?? false,
     },
     ...(config.shareScope && { shareScope: config.shareScope }),
     platform: config.platform ?? 'browser',

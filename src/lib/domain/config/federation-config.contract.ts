@@ -5,7 +5,7 @@ import type {
   SharedDependenciesConfig,
 } from './dependency-config.contract.js';
 import type { ConfigBuilder } from './config-builders.contract.js';
-import type { ChunkNames } from '../core/chunk.js';
+import type { ChunkFilesConfig } from '../core/chunk.js';
 
 export type ExposeEntry = {
   file: string;
@@ -68,7 +68,8 @@ export interface FederationConfig {
   platform?: 'browser' | 'node';
   /** Workspace libraries shared as packages, such as `fromTsConfig('tsconfig.json')`. */
   sharedMappings?: SharedMappingsConfig | ConfigBuilder<SharedMappingsConfig>;
-  chunkNames?: Partial<ChunkNames>;
+  /** How chunk files are named and imported. */
+  chunkFiles?: Partial<ChunkFilesConfig>;
   /** Specifiers left bare and never published; they win over `shared` and `sharedMappings`. */
   externals?: string[];
   /** The share scope of every package that sets none. Default: the global scope. */
@@ -78,11 +79,6 @@ export interface FederationConfig {
     integrityHashes?: boolean;
     /** A full build fails on a bare import remoteEntry.json does not declare. Default: `true`. */
     strictImports?: boolean;
-    /**
-     * Chunks are imported by bare name (the file stem) and listed in the import map, not by
-     * relative path. Default: `false`.
-     */
-    chunksInImportMap?: boolean;
   };
 }
 
@@ -92,7 +88,7 @@ export interface NormalizedFederationConfig {
   shared: NormalizedSharedDependenciesConfig;
   sharedMappings: NormalizedSharedMappingsConfig;
   // Defaulted by withNativeFederation, checked by normalize.
-  chunkNames: ChunkNames;
+  chunkFiles: ChunkFilesConfig;
   externals: string[];
   // As declared; packages carry the effective one.
   shareScope?: string;
@@ -100,7 +96,6 @@ export interface NormalizedFederationConfig {
   features: {
     integrityHashes: boolean;
     strictImports: boolean;
-    chunksInImportMap: boolean;
   };
 }
 

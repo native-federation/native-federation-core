@@ -24,7 +24,7 @@ import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.
 // The real build path, unmocked from the plan to remoteEntry.json on disk: only the bundler is
 // faked. It writes what esbuild would, relative `./chunk-*.js` imports between its own files, and
 // core does the rest (renaming chunks by content, the records, and under
-// features.chunksInImportMap rewriting chunk imports to bare stems).
+// chunkFiles.relative: false rewriting chunk imports to bare stems).
 //
 // Every chunk list below is written by hand from the import graph of the fixture, never by lexing
 // the output: a lexer-based oracle would repeat the implementation's walk and share its mistakes.
@@ -145,12 +145,11 @@ function makeConfig() {
     sharedMappings: mappingPackages({ 'my-lib': MY_LIB }),
     externals: [],
     platform: 'browser',
-    chunkNames: { filePrefix: 'chunk-' },
+    chunkFiles: { prefix: 'chunk-', relative: true },
     features: {
       integrityHashes: false,
       // Fails the build on any bare import remoteEntry.json does not declare.
       strictImports: true,
-      chunksInImportMap: false,
     },
   };
   return config;
@@ -520,14 +519,14 @@ describe('buildForFederation — published chunk closures', () => {
 
   // A cache hit skips the adapter for shared bundles, so everything published about them comes from
   // the cache entry and the files it copies back.
-  // Mapping bundles are uncached, so only they are set up again. Under features.chunksInImportMap
+  // Mapping bundles are uncached, so only they are set up again. Under chunkFiles.relative: false
   // the cached bundles carry bare chunk imports, and the hit must list them the same way.
   it.each([false, true])(
-    'hits every shared bundle on a second build of an unchanged config and writes the same files (chunksInImportMap %s)',
-    async chunksInImportMap => {
+    'hits every shared bundle on a second build of an unchanged config and writes the same files (relative %s)',
+    async relative => {
       const config = () => {
         const c = makeConfig();
-        c.features.chunksInImportMap = chunksInImportMap;
+        c.chunkFiles = { ...c.chunkFiles, relative };
         return c;
       };
       const cold = await build(makeFedOptions(), config());
@@ -613,15 +612,15 @@ describe('buildForFederation — published chunk closures', () => {
   // A watch rebuild re-runs the exposed and mapping bundles and keeps the shared ones, in a
   // production and a dev build.
   it.each([
-    [false, false],
     [true, false],
-    [true, true],
+    [false, false],
+    [false, true],
   ])(
-    'publishes the same remoteEntry.json after a watch rebuild (chunksInImportMap %s, dev %s)',
-    async (chunksInImportMap, dev) => {
+    'publishes the same remoteEntry.json after a watch rebuild (relative %s, dev %s)',
+    async (relative, dev) => {
       const config = () => {
         const c = makeConfig();
-        c.features.chunksInImportMap = chunksInImportMap;
+        c.chunkFiles = { ...c.chunkFiles, relative };
         return c;
       };
       const fedOptions = { ...makeFedOptions(), dev };
@@ -633,12 +632,12 @@ describe('buildForFederation — published chunk closures', () => {
     }
   );
 
-  // Under features.chunksInImportMap a chunk stem is an import map key; one an external takes too
+  // Under chunkFiles.relative: false a chunk stem is an import map key; one an external takes too
   // fails the full build. Chunk names are content hashes, so a first build tells the stem.
   it('fails the build when a bare chunk name equals an external', async () => {
     const config = () => {
       const c = makeConfig();
-      c.features.chunksInImportMap = true;
+      c.chunkFiles = { ...c.chunkFiles, relative: false };
       return c;
     };
     await build(makeFedOptions(), config());
@@ -803,9 +802,9 @@ describe('buildForFederation — published chunk closures', () => {
       );
     });
 
-    it('imports every chunk by its bare stem under features.chunksInImportMap', async () => {
+    it('imports every chunk by its bare stem under chunkFiles.relative: false', async () => {
       const config = makeConfig();
-      config.features.chunksInImportMap = true;
+      config.chunkFiles = { ...config.chunkFiles, relative: false };
       const { published } = await build(makeFedOptions(), config);
 
       expect(exposedChunks(published)).toEqual({
@@ -837,7 +836,7 @@ describe('buildForFederation — published chunk closures', () => {
   it('names every chunk after the configured file prefix', async () => {
     const { published } = await build(makeFedOptions(), {
       ...makeConfig(),
-      chunkNames: { filePrefix: 'c.' },
+      chunkFiles: { prefix: 'c.', relative: true },
     });
 
     const files = ownersOf(published).flatMap(({ chunks }) => filesOf(chunks));

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { renameByContentCore } from './rename-by-content.js';
-import { DEFAULT_CHUNK_NAMES } from '../../domain/core/chunk.js';
+import { DEFAULT_CHUNK_FILES } from '../../domain/core/chunk.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { decode, encode, type SourceMapSegment } from '@jridgewell/sourcemap-codec';
 
 const CHUNK = /^chunk-[A-Z2-7]{8}\.js$/;
 
-const RELATIVE = { ...DEFAULT_CHUNK_NAMES, bareChunks: false };
-const BARE = { ...DEFAULT_CHUNK_NAMES, bareChunks: true };
+const RELATIVE = DEFAULT_CHUNK_FILES;
+const BARE = { ...DEFAULT_CHUNK_FILES, relative: false };
 
 // A map with one segment per occurrence of each name, named after it, so a test can check that
 // every segment still starts at its own text without computing a single column by hand.
@@ -69,11 +69,11 @@ describe('renameByContentCore', () => {
     );
   });
 
-  // Under features.chunksInImportMap the chunk import turns bare, and a package import that
+  // Under chunkFiles.relative: false the chunk import turns bare, and a package import that
   // spells the chunk's old stem stays the package's.
   it.each(['c.', ''])(
     "names chunks after the file prefix '%s' and points references at them",
-    filePrefix => {
+    prefix => {
       const io = createMemoryIo()
         .setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n')
         .setFile('/out/entry.js', "import './chunk-AAAAAAAA.js';\nimport 'chunk-AAAAAAAA';\n");
@@ -83,13 +83,13 @@ describe('renameByContentCore', () => {
         '/out',
         ['chunk-AAAAAAAA.js'],
         ['entry.js'],
-        { ...BARE, filePrefix },
+        { ...BARE, prefix },
         new Map()
       );
 
       const target = renamed.get('chunk-AAAAAAAA.js')!;
-      expect(target.startsWith(filePrefix)).toBe(true);
-      expect(target.slice(filePrefix.length)).toMatch(/^[A-Z2-7]{8}\.js$/);
+      expect(target.startsWith(prefix)).toBe(true);
+      expect(target.slice(prefix.length)).toMatch(/^[A-Z2-7]{8}\.js$/);
       expect(io.readText('/out/entry.js')).toBe(
         `import '${target.slice(0, -3)}';\nimport 'chunk-AAAAAAAA';\n`
       );
@@ -621,7 +621,7 @@ describe('renameByContentCore with entries', () => {
   });
 
   // A chunk that imports an entry back: both are named in one pass. Under
-  // features.chunksInImportMap only the chunk import turns bare; the entry stays relative.
+  // chunkFiles.relative: false only the chunk import turns bare; the entry stays relative.
   it('names entries and chunks together, and turns only chunk imports bare', () => {
     const io = createMemoryIo()
       .setFile('/out/a.js', "import './chunk-AAAAAAAA.js';\n")
@@ -690,7 +690,7 @@ describe('renameByContentCore with entries', () => {
 });
 
 // Every specifier form the bundlers print; the reference to dep.js is read the same way in both
-// modes, so these run under features.chunksInImportMap, where it also turns bare.
+// modes, so these run under chunkFiles.relative: false, where it also turns bare.
 describe('renameByContentCore: chunk import forms', () => {
   const rewrite = (source: string): string => {
     const io = createMemoryIo()
@@ -727,7 +727,7 @@ describe('renameByContentCore: chunk import forms', () => {
   });
 });
 
-// A chunk's name is a hash of the bytes served, and features.chunksInImportMap changes those bytes
+// A chunk's name is a hash of the bytes served, and chunkFiles.relative: false changes those bytes
 // (`./x.js` against `x`): flipping it must rename every chunk that imports another, or an immutable
 // cache would serve the old bytes under the old name.
 describe('renameByContentCore: names follow the import form', () => {

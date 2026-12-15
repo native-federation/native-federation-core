@@ -130,25 +130,23 @@ describe('ownerChunks', () => {
     ['an .mjs chunk', { 'entry.mjs': ['chunk-AB12.mjs'] }, ['entry.mjs'], [[1, 'chunk-AB12.mjs']]],
   ])('%s', (_name, edges: Record<string, string[]>, roots, expected) => {
     // Strict: an owner with no chunk gets undefined, not [].
-    expect(ownerChunks(roots, graph(edges), chunksBut(edges, roots), false)).toStrictEqual(
-      expected
-    );
+    expect(ownerChunks(roots, graph(edges), chunksBut(edges, roots), true)).toStrictEqual(expected);
   });
 
   // Rollup-family bundlers import one entry from another: the walk goes through it, but the entry
   // is listed by its own owner, never as a chunk.
   it("walks through another owner's entry without listing it", () => {
     const edges = { 'a.js': ['b.js'], 'b.js': ['chunk-B.js'] };
-    expect(ownerChunks(['a.js'], graph(edges), new Set(['chunk-B.js']), true)).toStrictEqual([
+    expect(ownerChunks(['a.js'], graph(edges), new Set(['chunk-B.js']), false)).toStrictEqual([
       [1, 'chunk-B.js', 'chunk-B'],
     ]);
   });
 
-  // features.chunksInImportMap: the specifier is the stem the built code imports.
-  it('names each chunk by its bare stem under features.chunksInImportMap', () => {
+  // chunkFiles.relative: false: the specifier is the stem the built code imports.
+  it('names each chunk by its bare stem under chunkFiles.relative: false', () => {
     const edges = { 'entry.mjs': ['chunk-AB12.mjs', 'lazy:chunk-CD34.js'] };
     expect(
-      ownerChunks(['entry.mjs'], graph(edges), chunksBut(edges, ['entry.mjs']), true)
+      ownerChunks(['entry.mjs'], graph(edges), chunksBut(edges, ['entry.mjs']), false)
     ).toStrictEqual([
       [1, 'chunk-AB12.mjs', 'chunk-AB12'],
       [0, 'chunk-CD34.js', 'chunk-CD34'],
@@ -160,17 +158,17 @@ describe('readImportGraph', () => {
   const importsOf = (files: Record<string, string>, listed = Object.keys(files), bare = false) => {
     const io = createMemoryIo();
     for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
-    return readImportGraph(io, OUT, browser(...listed), bare);
+    return readImportGraph(io, OUT, browser(...listed), !bare);
   };
   const bareImportsOf = (files: Record<string, string>) =>
     importsOf(files, Object.keys(files), true);
 
-  it('follows a bare chunk import back to its file under features.chunksInImportMap', () => {
+  it('follows a bare chunk import back to its file under chunkFiles.relative: false', () => {
     const of = bareImportsOf({ 'entry.js': `import 'chunk-AB12';`, 'chunk-AB12.js': '' });
     expect(of('entry.js')).toEqual({ static: ['chunk-AB12.js'], dynamic: [] });
   });
 
-  it('stops at a bare name spelled like a chunk without features.chunksInImportMap', () => {
+  it('stops at a bare name spelled like a chunk when chunk imports are relative', () => {
     const of = importsOf({ 'entry.js': `import 'chunk-AB12';`, 'chunk-AB12.js': '' });
     expect(of('entry.js')).toEqual({ static: [], dynamic: [] });
   });
@@ -270,7 +268,7 @@ describe('withChunkMapsCore', () => {
     const io = createMemoryIo();
     for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
     const federationInfo: DenseFederationInfo = { name: 'mfe', exposes: [], shared: [], ...info };
-    return withChunkMapsCore(io, OUT, browser(...Object.keys(files)), federationInfo, bare);
+    return withChunkMapsCore(io, OUT, browser(...Object.keys(files)), federationInfo, !bare);
   }
 
   it('lists the chunk closure of each exposed module', () => {
@@ -324,7 +322,7 @@ describe('withChunkMapsCore', () => {
     expect(result.exposes[0]).not.toHaveProperty('chunks');
   });
 
-  it('lists bare stems under features.chunksInImportMap', () => {
+  it('lists bare stems under chunkFiles.relative: false', () => {
     const result = run(
       {
         'home.js': `import 'chunk-A'; const r = () => import('chunk-B');`,

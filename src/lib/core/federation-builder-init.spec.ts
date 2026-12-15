@@ -27,11 +27,10 @@ function writeConfig(config: Partial<DeclaredFederationConfig>) {
     chunks: false,
     externals: [],
     platform: 'browser',
-    chunkNames: { filePrefix: 'chunk-' },
+    chunkFiles: { prefix: 'chunk-', relative: true },
     features: {
       integrityHashes: false,
       strictImports: true,
-      chunksInImportMap: false,
     },
     ...config,
   };

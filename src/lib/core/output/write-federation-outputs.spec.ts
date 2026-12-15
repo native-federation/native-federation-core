@@ -89,7 +89,7 @@ describe('writeFederationOutputs', () => {
     });
   });
 
-  // features.chunksInImportMap: every bare chunk specifier an owner lists, once each.
+  // chunkFiles.relative: false: every bare chunk specifier an owner lists, once each.
   it('maps every bare chunk specifier the owners list, an .mjs file included', () => {
     writeFederationOutputs(
       info({

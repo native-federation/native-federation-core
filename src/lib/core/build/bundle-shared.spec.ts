@@ -3,7 +3,7 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { bundleSharedCore, type SharedBundleResult } from './bundle-shared.js';
 import type { SharedBundlePlan } from './shared-bundle-plan.js';
-import { DEFAULT_CHUNK_NAMES, type ChunkNames } from '../../domain/core/chunk.js';
+import { DEFAULT_CHUNK_FILES, type ChunkFilesConfig } from '../../domain/core/chunk.js';
 import {
   getChecksumCore,
   parseBuilderVersion,
@@ -113,11 +113,10 @@ function makeConfig(): NormalizedFederationConfig {
     sharedMappings: {},
     externals: [],
     platform: 'browser',
-    chunkNames: { filePrefix: 'chunk-' },
+    chunkFiles: { prefix: 'chunk-', relative: true },
     features: {
       integrityHashes: false,
       strictImports: false,
-      chunksInImportMap: false,
     },
   };
 }
@@ -1011,49 +1010,46 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
   });
 
-  // A cached bundle holds its chunk imports as written: relative, or bare under the flag.
+  // A cached bundle holds its chunk imports as written: relative, or bare.
   describe('chunk naming invalidation', () => {
-    const flaggedBuild = async (
-      mem: ReturnType<typeof createMemoryIo>,
-      chunksInImportMap: boolean
-    ) => {
+    const flaggedBuild = async (mem: ReturnType<typeof createMemoryIo>, relative: boolean) => {
       const adapter = createFakeBuildAdapter({ io: mem });
       const config = makeConfig();
       await bundleSharedCore(
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         planOf(fooWith()),
-        { ...config, features: { ...config.features, chunksInImportMap } },
+        { ...config, chunkFiles: { ...config.chunkFiles, relative } },
         makeFedOptions()
       );
       return adapter;
     };
 
-    it('re-uses the cached shared bundle when features.chunksInImportMap is unchanged', async () => {
+    it('re-uses the cached shared bundle when chunkFiles.relative is unchanged', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      await flaggedBuild(mem, true);
-      const adapter = await flaggedBuild(mem, true);
+      await flaggedBuild(mem, false);
+      const adapter = await flaggedBuild(mem, false);
 
       expect(adapter.calls.setup).toHaveLength(0);
     });
 
-    it('rebuilds when features.chunksInImportMap changed under an unchanged config', async () => {
+    it('rebuilds when chunkFiles.relative changed under an unchanged config', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      await flaggedBuild(mem, false);
-      const adapter = await flaggedBuild(mem, true);
+      await flaggedBuild(mem, true);
+      const adapter = await flaggedBuild(mem, false);
 
       expect(adapter.calls.setup).toHaveLength(1);
     });
 
     // A cached bundle holds its chunks under their file names, so a new file prefix must miss.
     it('keys each file prefix apart, the default not at all', () => {
-      const key = (chunkNames: Partial<ChunkNames>) =>
+      const key = (chunkFiles: Partial<ChunkFilesConfig>) =>
         getChecksumCore(
           createMemoryIo(),
           '/ws',
           clustered(fooWith()),
-          { ...DEFAULT_CHUNK_NAMES, ...chunkNames },
+          { ...DEFAULT_CHUNK_FILES, ...chunkFiles },
           '0',
           '',
           {},
@@ -1061,9 +1057,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           {}
         );
 
-      const keys = [key({}), key({ filePrefix: 'c.' }), key({ filePrefix: '' })];
+      const keys = [key({}), key({ prefix: 'c.' }), key({ prefix: '' })];
       expect(new Set(keys).size).toBe(keys.length);
-      expect(key({ filePrefix: 'chunk-' })).toBe(key({}));
+      expect(key({ prefix: 'chunk-' })).toBe(key({}));
     });
   });
 
@@ -1290,7 +1286,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         asset?: boolean;
         entryText?: string;
         chunks?: boolean;
-        chunksInImportMap?: boolean;
+        bare?: boolean;
       } = {}
     ) => {
       const adapter: FakeBuildAdapter = createFakeBuildAdapter({
@@ -1316,7 +1312,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       });
       const config = makeConfig();
       config.features.integrityHashes = !!opts.integrityHashes;
-      config.features.chunksInImportMap = !!opts.chunksInImportMap;
+      config.chunkFiles = { ...config.chunkFiles, relative: !opts.bare };
       const result = await bundleSharedCore(
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         planOf(fooWith(), [], {
@@ -1344,10 +1340,10 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(entry).toBe(`export * from './${chunk}';\n`);
     });
 
-    it('imports chunks by bare stem under features.chunksInImportMap', async () => {
+    it('imports chunks by bare stem under chunkFiles.relative: false', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
-      const result = await chunkedBuild(mem, 'export const a = 1;\n', { chunksInImportMap: true });
+      const result = await chunkedBuild(mem, 'export const a = 1;\n', { bare: true });
 
       const [chunk] = chunksOf(result);
       const entry = mem.readText(path.join('/ws/dist', files(result)[0]!));
@@ -1423,7 +1419,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       const result = await chunkedBuild(mem, 'export const a = 1;\n', {
         chunks: false,
-        chunksInImportMap: true,
+        bare: true,
       });
 
       const [chunk] = chunksOf(result);
@@ -1449,7 +1445,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         },
       });
       const config = makeConfig();
-      config.features.chunksInImportMap = true;
+      config.chunkFiles = { ...config.chunkFiles, relative: false };
 
       const result = await bundleSharedCore(
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },

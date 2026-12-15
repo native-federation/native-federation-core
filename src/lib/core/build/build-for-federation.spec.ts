@@ -85,11 +85,10 @@ function makeConfig(): NormalizedFederationConfig {
     sharedMappings: {},
     externals: [],
     platform: 'browser',
-    chunkNames: { filePrefix: 'chunk-' },
+    chunkFiles: { prefix: 'chunk-', relative: true },
     features: {
       integrityHashes: false,
       strictImports: false,
-      chunksInImportMap: false,
     },
   };
 }

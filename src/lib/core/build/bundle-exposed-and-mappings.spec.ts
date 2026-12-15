@@ -117,11 +117,10 @@ function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig
     shared: {},
     externals: [],
     platform: 'browser' as const,
-    chunkNames: { filePrefix: 'chunk-' },
+    chunkFiles: { prefix: 'chunk-', relative: true },
     features: {
       integrityHashes: false,
       strictImports: false,
-      chunksInImportMap: false,
     },
     ...overrides,
   });
@@ -847,12 +846,13 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   });
 
   // A chunk is a non-entry script the adapter reported: an entry, or a file left in the folder by
-  // an earlier build, is no chunk and keeps its relative import under features.chunksInImportMap.
+  // an earlier build, is no chunk and keeps its relative import under chunkFiles.relative: false.
   it('makes only the reported chunks of a bundle bare', async () => {
     const io = createMemoryIo().setFile('/ws/dist/stale-AAAAAAAA.js', 'export const s = 1;\n');
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' }, './Other': { file: './src/other.ts' } },
-      features: { integrityHashes: false, strictImports: false, chunksInImportMap: true },
+      chunkFiles: { prefix: 'chunk-', relative: false },
+      features: { integrityHashes: false, strictImports: false },
     });
     const adapter = createFakeBuildAdapter({
       results: () => {

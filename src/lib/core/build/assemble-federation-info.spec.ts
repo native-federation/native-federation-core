@@ -21,7 +21,7 @@ function makeConfig(fields: Partial<NormalizedFederationConfig> = {}): Normalize
     name: 'mfe1',
     shared: clustered({ rxjs: pkg(), 'rxjs/operators': pkg() }),
     sharedMappings: {},
-    chunkNames: { filePrefix: 'chunk-' },
+    chunkFiles: { prefix: 'chunk-', relative: true },
     features: {},
     ...fields,
   } as NormalizedFederationConfig;

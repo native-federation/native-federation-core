@@ -31,7 +31,7 @@ export type SharedInfo = {
 /**
  * A chunk an owner reaches: `1` when it is in the owner's static closure (preload it), `0` when it
  * is reached only through `import()`; the chunk's file; and the specifier the built code imports
- * it by, left out when it is `./<file>` (a bare `chunk-x` under `features.chunksInImportMap`).
+ * it by, left out when it is `./<file>` (a bare `chunk-x` with `chunkFiles.relative: false`).
  * An owner's list is sorted by file. See docs/architecture/chunks.md.
  */
 export type ChunkImport = [eager: 0 | 1, file: string, specifier?: string];

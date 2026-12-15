@@ -37,7 +37,7 @@ import { createPackageJsonRepository } from '../utils/io/package-json-repository
 import { logger } from '../utils/logger.js';
 import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
-import { assertValidChunkNames } from './chunk-names.js';
+import { assertValidChunkFiles } from './chunk-files.js';
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
@@ -159,7 +159,7 @@ async function loadDeclaredConfig(
       `\`name\` in ${fullConfigPath} names the project's cache folder; use letters or digits`
     );
   }
-  assertValidChunkNames(declared.chunkNames);
+  assertValidChunkFiles(declared.chunkFiles);
   return { declared, cacheFolder };
 }
 

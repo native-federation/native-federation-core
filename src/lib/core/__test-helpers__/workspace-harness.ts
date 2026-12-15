@@ -155,8 +155,8 @@ const config = {
   },
   externals: [],
   platform: 'browser',
-  chunkNames: { filePrefix: 'chunk-' },
-  features: { integrityHashes: true, strictImports: true, chunksInImportMap: false },
+  chunkFiles: { prefix: 'chunk-', relative: true },
+  features: { integrityHashes: true, strictImports: true },
 };
 
 let workspaces = 0;
