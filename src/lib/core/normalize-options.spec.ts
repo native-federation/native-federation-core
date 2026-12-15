@@ -344,8 +344,8 @@ describe('normalizeFederationOptionsCore', () => {
       );
     });
 
-    // federationBuilder runs a full build when the cache object changes, so every init must
-    // start with one, and nothing a build wrote may leak into the next init.
+    // A builder's first build is a full build on the cache its init normalized, so nothing a
+    // build wrote may leak into the next init.
     it('creates a new, empty cache on every normalize', async () => {
       const io = createMemoryIo().setFile(CONFIG_PATH, '');
       const normalize = () =>
@@ -1197,8 +1197,7 @@ describe('normalizeFederationOptionsCore', () => {
   // angular-adapter#117: Nx reports workspaceRoot with the invoking shell's drive-letter
   // case, while the sharedMappings keys descend from cwd(). Every mapping then compares
   // unequal, gets classified unused, and the build silently ships without its workspace
-  // libraries. This is the funnel the Angular adapter goes through -- it never calls
-  // federationBuilder.init.
+  // libraries. federationBuilder.init goes through this funnel.
   // Absolute on every platform: a relative workspaceRoot is resolved against cwd first.
   const MIS_CASED = path.resolve('/drive/ws');
   const ON_DISK = path.resolve('/DRIVE/ws');
@@ -1516,8 +1515,7 @@ describe('alias lookup', () => {
 });
 
 // An adapter's own externals are merged into config.externals while the options are normalized.
-// The adapter is passed in explicitly: federationBuilder.init passes its own, and a builder that
-// normalizes itself passes its adapter as the second argument.
+// The adapter is passed in explicitly: federationBuilder.init passes its own.
 describe('adapter externals', () => {
   const adapter = (externals: string[]) =>
     ({

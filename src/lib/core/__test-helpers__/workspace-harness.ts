@@ -7,7 +7,7 @@ import type { NFAdapterOptions } from '../../domain/core/federation-options.cont
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { typescriptAnalysis, typescriptNavigator } from '../../../typescript.js';
 import { createGraphBuildAdapter, type GraphAdapterOptions } from './graph-build-adapter.js';
-import type { FederationBuilder } from '../federation-builder.js';
+import type { FederationBuilder, federationBuilder } from '../federation-builder.js';
 import { createNfWatcherCore } from '../../utils/file-watcher.js';
 
 // The workspace every row starts from. Each library is a mapping package, so a bundle of its own;
@@ -161,8 +161,9 @@ const config = {
 
 let workspaces = 0;
 
-// A builder from a module graph of its own, so the oracle's init leaves the one under test alone.
-async function freshBuilder(): Promise<FederationBuilder> {
+// A builder from a module graph of its own, so the oracle shares no module state (the adapter
+// registry, memo tables, the muted logger) with the build under test.
+async function freshBuilder(): Promise<typeof federationBuilder> {
   vi.resetModules();
   const { logger } = await import('../../utils/logger.js');
   for (const level of ['info', 'notice', 'measure', 'warn', 'error', 'debug', 'verbose'] as const) {
@@ -265,14 +266,15 @@ export async function createWorkspace(
   });
   watcher.addPaths(root);
 
-  const fb = await (await freshBuilder()).init({ options: options('dist', '.cache'), adapter });
+  const builder = await freshBuilder();
+  let fb = await builder.init({ options: options('dist', '.cache'), adapter });
   // The first build that takes the watcher lists the workspace.
   await fb.build({ watcher });
 
   const published = (builder: FederationBuilder, outdir: string) => ({
     remoteEntry: JSON.parse(nodeIo.readText(abs(`${outdir}/remoteEntry.json`))),
     files: Object.fromEntries(
-      builder.outputFiles!.map(({ fileName }) => [
+      builder.outputFiles.map(({ fileName }) => [
         fileName,
         nodeIo.readText(abs(`${outdir}/${fileName}`)),
       ])
@@ -298,7 +300,7 @@ export async function createWorkspace(
       });
     },
     async reinit() {
-      await fb.init({ options: options('dist', '.cache'), adapter });
+      fb = await builder.init({ options: options('dist', '.cache'), adapter });
     },
     change,
     async save({ files, modified = Object.keys(files), watcher: useWatcher, clear, signal }) {

@@ -4,9 +4,8 @@ import { getBuildAdapter, setBuildAdapter } from './build-adapter.js';
 
 const keyless = { setup: vi.fn(), build: vi.fn(), dispose: vi.fn() } as unknown as NFBuildAdapter;
 
-// The step-by-step path (setBuildAdapter, normalize, buildForFederation) skips init, so the
-// registry itself checks the key. A JS adapter built for the old contract still sets
-// externalsCacheKey and reads the removed NFBundleOptions.external, so it must not register.
+// The registry checks the key itself, as init does. A JS adapter built for the old contract still
+// sets externalsCacheKey and reads the removed NFBundleOptions.external, so it must not register.
 describe('setBuildAdapter', () => {
   it('registers an adapter with sharedCacheKey', () => {
     const current = { ...keyless, sharedCacheKey: { adapter: 'current' } };
