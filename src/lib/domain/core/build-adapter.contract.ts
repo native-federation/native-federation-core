@@ -105,7 +105,7 @@ export type NFBuildAdapterOptions = NFBundleOptions;
  * `fileName` is absolute and directly in `outdir`: core lists and hashes files by base name. A
  * chunk is a script the entries reach by import, a module only imported dynamically included;
  * anything else is an asset: a source map (paired by `<file>.map`), a web worker and its own split
- * files. Core rewrites `./x` to `<importPrefix>/x` only when `x` is a chunk.
+ * files. Core renames chunks by content and rewrites the imports of them.
  */
 export type NFBundleOutput =
   | {

@@ -20,7 +20,7 @@ describe('withNativeFederation', () => {
     const result = declare({});
 
     expect(result).toMatchObject({
-      $version: 'v5-next.3',
+      $version: 'v5-next.4',
       name: '',
       exposes: {},
       externals: [],
@@ -35,23 +35,15 @@ describe('withNativeFederation', () => {
     expect(declare({ platform: 'node' }).platform).toBe('node');
   });
 
-  // The prefixes' only way in; normalize checks them.
-  it('fills in the chunk prefixes, and passes configured ones on', () => {
-    expect(declare({}).chunkNames).toEqual({
-      importPrefix: '@nf-internal',
-      filePrefix: 'chunk-',
-    });
-    expect(declare({ chunkNames: {} }).chunkNames).toEqual({
-      importPrefix: '@nf-internal',
-      filePrefix: 'chunk-',
-    });
-    expect(declare({ chunkNames: { importPrefix: '@acme' } }).chunkNames).toEqual({
-      importPrefix: '@acme',
-      filePrefix: 'chunk-',
-    });
-    expect(declare({ chunkNames: { filePrefix: '' } }).chunkNames).toEqual({
-      importPrefix: '@nf-internal',
-      filePrefix: '',
+  // The prefix's only way in; normalize checks it.
+  it('fills in the chunk file defaults, and passes configured ones on', () => {
+    const defaults = { prefix: 'chunk-', relative: true };
+    expect(declare({}).chunkFiles).toEqual(defaults);
+    expect(declare({ chunkFiles: {} }).chunkFiles).toEqual(defaults);
+    expect(declare({ chunkFiles: { prefix: '' } }).chunkFiles).toEqual({ ...defaults, prefix: '' });
+    expect(declare({ chunkFiles: { relative: false } }).chunkFiles).toEqual({
+      ...defaults,
+      relative: false,
     });
   });
 

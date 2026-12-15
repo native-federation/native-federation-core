@@ -1,4 +1,4 @@
-import { DEFAULT_CHUNK_NAMES } from '../../domain/core/chunk.js';
+import { DEFAULT_CHUNK_FILES } from '../../domain/core/chunk.js';
 import { describe, expect, it, vi } from 'vitest';
 import * as crypto from 'crypto';
 import * as path from 'path';
@@ -37,6 +37,7 @@ const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   checksum: 'abc',
   entries: {},
   files: [],
+  chunks: [],
   builtBareImports: [],
   keptBareImports: [],
   ...over,
@@ -72,14 +73,14 @@ describe('getChecksumCore', () => {
       io,
       '/ws',
       { react: ext('18'), rxjs: ext('7') },
-      DEFAULT_CHUNK_NAMES,
+      DEFAULT_CHUNK_FILES,
       '0'
     );
     const b = getChecksumCore(
       io,
       '/ws',
       { rxjs: ext('7'), react: ext('18') },
-      DEFAULT_CHUNK_NAMES,
+      DEFAULT_CHUNK_FILES,
       '0'
     );
     expect(a).toBe(b);
@@ -87,21 +88,21 @@ describe('getChecksumCore', () => {
 
   it('changes when the dev flag changes', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0')).not.toBe(
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '1')
+    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0')).not.toBe(
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '1')
     );
   });
 
   it('changes when a version changes', () => {
-    expect(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0')).not.toBe(
-      getChecksumCore(io, '/ws', { react: ext('19') }, DEFAULT_CHUNK_NAMES, '0')
+    expect(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_FILES, '0')).not.toBe(
+      getChecksumCore(io, '/ws', { react: ext('19') }, DEFAULT_CHUNK_FILES, '0')
     );
   });
 
   it('changes when the builder version changes', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0')).not.toBe(
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.1')
+    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '1.0.0')).not.toBe(
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '1.0.1')
     );
   });
 
@@ -110,11 +111,11 @@ describe('getChecksumCore', () => {
     const flags = {
       integrityHashes: false,
     };
-    const allOff = getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', flags);
+    const allOff = getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '1.0.0', flags);
 
     for (const flag of Object.keys(flags) as Array<keyof typeof flags>) {
       expect(
-        getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
+        getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '1.0.0', {
           ...flags,
           [flag]: true,
         })
@@ -126,7 +127,7 @@ describe('getChecksumCore', () => {
   it('leaves the checksum unchanged when strictImports toggles, while a bundle flag still keys', () => {
     const base = { react: ext('18') };
     const at = (flags: FeatureFlags) =>
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', flags);
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '1.0.0', flags);
 
     expect(at({ integrityHashes: true, strictImports: true })).toBe(
       at({ integrityHashes: true, strictImports: false })
@@ -142,10 +143,10 @@ describe('getChecksumCore', () => {
   it('distinguishes an explicitly disabled flag from an absent one', () => {
     const base = { react: ext('18') };
     expect(
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '1.0.0', {
         integrityHashes: false,
       })
-    ).not.toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '1.0.0', {}));
+    ).not.toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '1.0.0', {}));
   });
 
   // Records are made from the config at assembly, so a field only remoteEntry.json reads cannot
@@ -159,7 +160,7 @@ describe('getChecksumCore', () => {
     ['preload', { preload: true as const }, {}],
   ])('leaves the checksum alone when %s changes', (_field, left, right) => {
     const at = (over: Partial<NormalizedSharedPackage>) =>
-      getChecksumCore(io, '/ws', { react: ext('18', over) }, DEFAULT_CHUNK_NAMES, '0');
+      getChecksumCore(io, '/ws', { react: ext('18', over) }, DEFAULT_CHUNK_FILES, '0');
 
     expect(at(left)).toBe(at(right));
   });
@@ -174,7 +175,7 @@ describe('getChecksumCore', () => {
         io,
         '/ws',
         custom(version),
-        DEFAULT_CHUNK_NAMES,
+        DEFAULT_CHUNK_FILES,
         '0',
         '',
         {},
@@ -194,7 +195,7 @@ describe('getChecksumCore', () => {
         io,
         '/ws',
         { react: ext('18', { entryPoints: Object.fromEntries(keys.map(k => [k, {}])) }) },
-        DEFAULT_CHUNK_NAMES,
+        DEFAULT_CHUNK_FILES,
         '0'
       );
 
@@ -204,19 +205,19 @@ describe('getChecksumCore', () => {
 
   it('misses when a member is added to a pool', () => {
     const at = (packages: Record<string, NormalizedSharedPackage>) =>
-      getChecksumCore(io, '/ws', packages, DEFAULT_CHUNK_NAMES, '0');
+      getChecksumCore(io, '/ws', packages, DEFAULT_CHUNK_FILES, '0');
 
     expect(at({ react: ext('18'), rxjs: ext('7') })).not.toBe(at({ react: ext('18') }));
   });
 
   // Unencoded, `react~18.0.0` with no install read like `react` installed at 18.0.0.
   it('does not let a name forge a segment', () => {
-    const forged = getChecksumCore(io, '/ws', { 'react~18.0.0': ext() }, DEFAULT_CHUNK_NAMES, '0');
+    const forged = getChecksumCore(io, '/ws', { 'react~18.0.0': ext() }, DEFAULT_CHUNK_FILES, '0');
     const real = getChecksumCore(
       io,
       '/ws',
       { react: ext() },
-      DEFAULT_CHUNK_NAMES,
+      DEFAULT_CHUNK_FILES,
       '0',
       '',
       {},
@@ -247,7 +248,7 @@ describe('getChecksumCore', () => {
             packageJson: '/ws/node_modules/react/package.json',
           }),
         },
-        DEFAULT_CHUNK_NAMES,
+        DEFAULT_CHUNK_FILES,
         '0',
         '2.0.0',
         { integrityHashes: true },
@@ -260,22 +261,22 @@ describe('getChecksumCore', () => {
   // Registry-dep regression guard: an empty content-signal map must not perturb the hash.
   it('is byte-identical whether contentSignals is omitted or empty', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {}, {})).toBe(
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0')
+    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0', {}, {})).toBe(
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0')
     );
   });
 
   it('changes when a content signal is added for a (linked) package', () => {
     const base = { '@scope/lib': ext('1.0.0') };
     expect(
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '', {}, { '@scope/lib': '111' })
-    ).not.toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0'));
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '', {}, { '@scope/lib': '111' })
+    ).not.toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0'));
   });
 
   it('is byte-identical whether resolvedVersions is omitted or empty', () => {
     const base = { react: ext('18') };
-    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {}, {}, {})).toBe(
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0')
+    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0', {}, {}, {})).toBe(
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0')
     );
   });
 
@@ -283,7 +284,7 @@ describe('getChecksumCore', () => {
   it('changes when the installed version changes under one record version', () => {
     const base = { react: ext('18.0.0') };
     const at = (installed: string) =>
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '', {}, {}, { react: installed });
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '', {}, {}, { react: installed });
 
     expect(at('18.0.0')).not.toBe(at('18.0.8'));
   });
@@ -295,7 +296,7 @@ describe('getChecksumCore', () => {
         io,
         '/ws',
         { react: { ...ext(version), requiredVersion: '~18.0.0' } },
-        DEFAULT_CHUNK_NAMES,
+        DEFAULT_CHUNK_FILES,
         '0',
         '',
         {},
@@ -313,11 +314,11 @@ describe('getChecksumCore', () => {
       react: { ...ext('18'), custom: { file: entryPoint, esm: true } },
     });
     expect(
-      getChecksumCore(io, '/ws', withEntry('locales/nl.js'), DEFAULT_CHUNK_NAMES, '0')
-    ).not.toBe(getChecksumCore(io, '/ws', withEntry('locales/nl.mjs'), DEFAULT_CHUNK_NAMES, '0'));
+      getChecksumCore(io, '/ws', withEntry('locales/nl.js'), DEFAULT_CHUNK_FILES, '0')
+    ).not.toBe(getChecksumCore(io, '/ws', withEntry('locales/nl.mjs'), DEFAULT_CHUNK_FILES, '0'));
     expect(
-      getChecksumCore(io, '/ws', withEntry('locales/nl.js'), DEFAULT_CHUNK_NAMES, '0')
-    ).not.toBe(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_NAMES, '0'));
+      getChecksumCore(io, '/ws', withEntry('locales/nl.js'), DEFAULT_CHUNK_FILES, '0')
+    ).not.toBe(getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_FILES, '0'));
   });
 
   // A custom entry reaches the key as the custom field normalize builds.
@@ -334,19 +335,19 @@ describe('getChecksumCore', () => {
       return shared;
     };
 
-    expect(getChecksumCore(io, '/ws', custom(true), DEFAULT_CHUNK_NAMES, '0')).not.toBe(
-      getChecksumCore(io, '/ws', custom(false), DEFAULT_CHUNK_NAMES, '0')
+    expect(getChecksumCore(io, '/ws', custom(true), DEFAULT_CHUNK_FILES, '0')).not.toBe(
+      getChecksumCore(io, '/ws', custom(false), DEFAULT_CHUNK_FILES, '0')
     );
   });
 
   describe('adapter key', () => {
     const base = { react: ext('18') };
     const withKey = (key?: Parameters<typeof getChecksumCore>[9]) =>
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0', {}, {}, {}, key);
+      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0', {}, {}, {}, key);
 
     // Adapters that do not declare a key must keep hitting caches written before it existed.
     it('is byte-identical to the pre-adapter-key checksum when omitted', () => {
-      expect(withKey()).toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0'));
+      expect(withKey()).toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0'));
     });
 
     it('changes when the adapter identity changes', () => {
@@ -388,7 +389,7 @@ describe('getChecksumCore', () => {
         io,
         '/ws',
         base,
-        DEFAULT_CHUNK_NAMES,
+        DEFAULT_CHUNK_FILES,
         '0',
         '2.0.0',
         {},
@@ -400,7 +401,7 @@ describe('getChecksumCore', () => {
 
     it('is byte-identical to the checksum before externals were hashed when there are none', () => {
       expect(withExternals([])).toBe(
-        getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0')
+        getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0')
       );
     });
 
@@ -422,7 +423,7 @@ describe('getChecksumCore', () => {
         io,
         '/ws',
         base,
-        DEFAULT_CHUNK_NAMES,
+        DEFAULT_CHUNK_FILES,
         '0',
         '2.0.0',
         {},
@@ -435,7 +436,7 @@ describe('getChecksumCore', () => {
 
     it('is byte-identical to the checksum before chunks was hashed when omitted', () => {
       expect(withChunks()).toBe(
-        getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_NAMES, '0', '2.0.0')
+        getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0')
       );
     });
 
@@ -455,7 +456,7 @@ describe('getChecksumCore', () => {
       io,
       '/ws',
       base,
-      DEFAULT_CHUNK_NAMES,
+      DEFAULT_CHUNK_FILES,
       '0',
       '',
       {},
@@ -465,7 +466,7 @@ describe('getChecksumCore', () => {
       io,
       '/ws',
       base,
-      DEFAULT_CHUNK_NAMES,
+      DEFAULT_CHUNK_FILES,
       '0',
       '',
       {},
@@ -475,7 +476,7 @@ describe('getChecksumCore', () => {
       io,
       '/ws',
       base,
-      DEFAULT_CHUNK_NAMES,
+      DEFAULT_CHUNK_FILES,
       '0',
       '',
       {},
@@ -520,7 +521,7 @@ describe('getChecksumCore parity with bundleShared', () => {
       sharedMappings: {},
       externals: ['host-sdk'],
       platform: 'browser',
-      chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
+      chunkFiles: { prefix: 'chunk-', relative: true },
       features: {
         integrityHashes: false,
         strictImports: false,
@@ -554,7 +555,7 @@ describe('getChecksumCore parity with bundleShared', () => {
         mem,
         '/ws',
         shared,
-        config.chunkNames,
+        config.chunkFiles,
         '0',
         '9.9.9',
         config.features,
@@ -634,7 +635,7 @@ describe('a workspace at two roots', () => {
       sharedMappings: mappingsAt(root),
       externals: [],
       platform: 'browser',
-      chunkNames: DEFAULT_CHUNK_NAMES,
+      chunkFiles: DEFAULT_CHUNK_FILES,
       features: {
         integrityHashes: false,
         strictImports: false,
@@ -802,7 +803,7 @@ describe('prepareCacheCore', () => {
     expect(files.sort()).toEqual(
       ['/cache/.nf-cache.json', '/cache/foo.ABC.js'].map(f => path.resolve(f).replace(/\\/g, '/'))
     );
-    expect(stamp(io)).toEqual({ layout: 6, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 7, version: '4.8.0' });
   });
 
   // A misdirected cachePath ('.' with project 'src') must not delete the folder it lands on.
@@ -813,7 +814,7 @@ describe('prepareCacheCore', () => {
 
     expect(io.isFile('/cache/main.ts')).toBe(true);
     expect(io.isFile('/cache/app/app.ts')).toBe(true);
-    expect(stamp(io)).toEqual({ layout: 6, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 7, version: '4.8.0' });
   });
 
   it('keeps the cache when only the patch version changed', () => {
@@ -839,16 +840,20 @@ describe('prepareCacheCore', () => {
   });
 
   // Layout 2 metadata carries per-bundle chunk lists and record bundle names, which no build reads;
-  // layout 4 metadata holds shared records instead of entry files.
-  it.each([2, 4])('purges the cache when the layout changed under the same minor (%s)', layout => {
-    const io = createMemoryIo()
-      .setFile('/cache/.nf-cache.json', JSON.stringify({ layout, version: '4.8.0' }))
-      .setFile('/cache/x/a.js', 'A');
+  // layout 4 metadata holds shared records instead of entry files; layout 6 bundles import their
+  // chunks as `@nf-internal/<stem>`, which no import map maps any more.
+  it.each([2, 4, 6])(
+    'purges the cache when the layout changed under the same minor (%s)',
+    layout => {
+      const io = createMemoryIo()
+        .setFile('/cache/.nf-cache.json', JSON.stringify({ layout, version: '4.8.0' }))
+        .setFile('/cache/x/a.js', 'A');
 
-    prepareCacheCore(io, '/cache', '4.8.0');
+      prepareCacheCore(io, '/cache', '4.8.0');
 
-    expect(io.isFile('/cache/x/a.js')).toBe(false);
-  });
+      expect(io.isFile('/cache/x/a.js')).toBe(false);
+    }
+  );
 
   it('purges the cache when the stamp cannot be parsed', () => {
     const io = createMemoryIo()

@@ -85,7 +85,7 @@ function makeConfig(): NormalizedFederationConfig {
     sharedMappings: {},
     externals: [],
     platform: 'browser',
-    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
+    chunkFiles: { prefix: 'chunk-', relative: true },
     features: {
       integrityHashes: false,
       strictImports: false,
@@ -137,11 +137,9 @@ describe('buildForFederation — dense shared records', () => {
     expect(info.shared.every(s => 'entries' in s && !('outFileName' in s))).toBe(true);
   });
 
-  // The runtime reads the prefix from the entry, so it is written even when nothing split.
-  it('writes the import prefix and no chunks on a build that splits nothing', async () => {
+  it('writes no chunks on a build that splits nothing', async () => {
     const info = await buildForFederation(makeConfig(), makeFedOptions(seededShared()), []);
 
-    expect(info.chunkImportPrefix).toBe('@nf-internal');
     for (const owner of [...info.exposes, ...info.shared])
       expect(owner).not.toHaveProperty('chunks');
   });

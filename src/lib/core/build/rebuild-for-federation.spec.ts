@@ -78,7 +78,7 @@ function config(
       Object.fromEntries(mappings.map(name => [name, `/ws/libs/${name}/index.ts`]))
     ),
     platform: 'browser',
-    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
+    chunkFiles: { prefix: 'chunk-', relative: true },
     features: {},
   } as unknown as NormalizedFederationConfig;
 }
@@ -279,13 +279,19 @@ describe('rebuildForFederation — exposed chunk closures', () => {
 
   afterEach(() => fs.rmSync(workspaceRoot, { recursive: true, force: true }));
 
+  // A bundle reports which of its files are chunks; these fixtures name them `chunk-*`.
+  const browserFile = (fileName: string): OutputFile =>
+    fileName.startsWith('chunk-')
+      ? { fileName, platform: 'browser', chunk: true }
+      : { fileName, platform: 'browser' };
+
   const write = (files: Record<string, string>) => {
     for (const [name, code] of Object.entries(files)) {
       fs.writeFileSync(path.join(workspaceRoot, 'dist', name), code);
     }
     builtOnce(
       { exposes: [{ key: './Home', outFileName: 'home.js' }] },
-      Object.keys(files).map(fileName => ({ fileName, platform: 'browser' }))
+      Object.keys(files).map(browserFile)
     );
   };
 
@@ -300,8 +306,8 @@ describe('rebuildForFederation — exposed chunk closures', () => {
     write({ 'home.js': `import './chunk-NEW.js';`, 'chunk-NEW.js': '' });
     const second = await rebuildForFederation(config(), options, ['a'], ['/src/home.ts']);
 
-    expect(first.exposes[0]!.chunks).toEqual({ initial: ['chunk-OLD.js'] });
-    expect(second.exposes[0]!.chunks).toEqual({ initial: ['chunk-NEW.js'] });
+    expect(first.exposes[0]!.chunks).toEqual([[1, 'chunk-OLD.js']]);
+    expect(second.exposes[0]!.chunks).toEqual([[1, 'chunk-NEW.js']]);
   });
 
   // A shared record whose bundle the rebuild kept still gets its map, read from the files on disk;
@@ -311,20 +317,17 @@ describe('rebuildForFederation — exposed chunk closures', () => {
     options.federationCache.sharedFiles = {
       'vendor-bundle': [
         { fileName: 'a.js', platform: 'browser' },
-        { fileName: 'chunk-A.js', platform: 'browser' },
+        { fileName: 'chunk-A.js', platform: 'browser', chunk: true },
       ],
     };
-    fs.writeFileSync(path.join(workspaceRoot, 'dist', 'a.js'), `import '@nf-internal/chunk-A';`);
+    fs.writeFileSync(path.join(workspaceRoot, 'dist', 'a.js'), `import './chunk-A.js';`);
     fs.writeFileSync(path.join(workspaceRoot, 'dist', 'chunk-A.js'), '');
     const files = { 'lib.js': `import './chunk-L.js';`, 'chunk-L.js': '' };
     for (const [name, code] of Object.entries(files)) {
       fs.writeFileSync(path.join(workspaceRoot, 'dist', name), code);
     }
     options.federationCache.mappingEntryFiles = { lib: { lib: 'lib.js' } };
-    builtOnce(
-      { exposes: [] },
-      Object.keys(files).map(fileName => ({ fileName, platform: 'browser' }))
-    );
+    builtOnce({ exposes: [] }, Object.keys(files).map(browserFile));
 
     const info = await rebuildForFederation(
       config({ mappings: ['lib'] }),
@@ -336,8 +339,8 @@ describe('rebuildForFederation — exposed chunk closures', () => {
     expect(
       Object.fromEntries(info.shared.map(s => [s.packageName, (s as DenseSharedInfo).chunks]))
     ).toEqual({
-      a: { initial: ['chunk-A.js'] },
-      lib: { initial: ['chunk-L.js'] },
+      a: [[1, 'chunk-A.js']],
+      lib: [[1, 'chunk-L.js']],
     });
   });
 });

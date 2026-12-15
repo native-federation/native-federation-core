@@ -4,8 +4,16 @@ import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { formatList } from '../../utils/format-list.js';
 
 // Adapters write every bundle flat into its output folder, so a file is known by its base name.
-export function toOutputFiles(files: string[], platform: OutputFile['platform']): OutputFile[] {
-  return files.map(file => ({ fileName: path.basename(file), platform }));
+export function toOutputFiles(
+  files: string[],
+  platform: OutputFile['platform'],
+  chunks: readonly string[] = []
+): OutputFile[] {
+  const chunkSet = new Set(chunks.map(chunk => path.basename(chunk)));
+  return files.map(file => {
+    const fileName = path.basename(file);
+    return chunkSet.has(fileName) ? { fileName, platform, chunk: true } : { fileName, platform };
+  });
 }
 
 // Core reads each file as `<outdir>/<base name>`: one in a subfolder is as missing as one not written.

@@ -54,7 +54,7 @@ function makeConfig({
     sharedMappings: {},
     externals: [],
     platform: 'browser',
-    chunkNames: { importPrefix: '@nf-internal', filePrefix: 'chunk-' },
+    chunkFiles: { prefix: 'chunk-', relative: true },
     features: {
       integrityHashes: false,
       strictImports: false,
@@ -64,7 +64,7 @@ function makeConfig({
 }
 
 function info(overrides: Partial<DenseFederationInfo> = {}): DenseFederationInfo {
-  return { name: 'host', chunkImportPrefix: '@nf-internal', shared: [], exposes: [], ...overrides };
+  return { name: 'host', shared: [], exposes: [], ...overrides };
 }
 
 // The files the build reported writing; what is scanned no longer depends on remoteEntry.json.
@@ -274,9 +274,10 @@ describe('findUnresolvedImportsCore', () => {
     expect(result).toEqual([]);
   });
 
-  it('accepts the chunks an owner map lists, whichever owner lists them', () => {
+  // chunkFiles.relative: false: the owners' tuples declare the bare chunk names.
+  it('accepts the bare chunk specifiers an owner lists, whichever owner lists them', () => {
     const io = createMemoryIo()
-      .setFile(out('main.js'), `import "@nf-internal/chunk-A"; import "@nf-internal/chunk-B";`)
+      .setFile(out('main.js'), `import "chunk-A"; import "chunk-B";`)
       .setFile(out('chunk-A.js'), `export {};`)
       .setFile(out('chunk-B.js'), `export {};`);
 
@@ -287,28 +288,19 @@ describe('findUnresolvedImportsCore', () => {
       makeConfig(),
       info({
         exposes: [
-          {
-            key: './main',
-            outFileName: 'main.js',
-            chunks: { initial: ['chunk-B.js'] },
-          },
+          { key: './main', outFileName: 'main.js', chunks: [[1, 'chunk-B.js', 'chunk-B']] },
         ],
-        shared: [
-          {
-            ...shared('rxjs', 'rxjs.js'),
-            chunks: { lazy: ['chunk-A.js'] },
-          },
-        ],
+        shared: [{ ...shared('rxjs', 'rxjs.js'), chunks: [[0, 'chunk-A.js', 'chunk-A']] }],
       })
     );
 
     expect(result).toEqual([]);
   });
 
-  // validateBareImports decides that such a name fails; the scan only finds and explains it.
-  it('reports a chunk no owner map lists as an unresolved import', () => {
+  // No owner lists it, so it is a bare name like any other, and an external may cover it.
+  it('reports a bare chunk name no owner lists as an unresolved import', () => {
     const io = createMemoryIo()
-      .setFile(out('main.js'), `import "@nf-internal/chunk-X";`)
+      .setFile(out('main.js'), `import "chunk-X";`)
       .setFile(out('chunk-X.js'), `export {};`);
 
     const result = unresolvedImports(
@@ -319,88 +311,7 @@ describe('findUnresolvedImportsCore', () => {
       info({ exposes: [{ key: './main', outFileName: 'main.js' }] })
     );
 
-    expect(result.map(r => [r.specifier, r.importers])).toEqual([
-      ['@nf-internal/chunk-X', ['main.js']],
-    ]);
-    expect(result[0]!.reason).toContain('No record in remoteEntry.json lists this chunk');
-    expect(result[0]!.reason).toContain('did not return the chunk');
-  });
-
-  // The info's import prefix decides which bare names are chunks, so an unlisted
-  // name under it fails like W4, and '@nf-internal' becomes an ordinary package scope.
-  it('classifies chunk imports by the import prefix of the federation info', () => {
-    const io = createMemoryIo().setFile(
-      out('main.js'),
-      `import "@acme-chunks/chunk-X"; import "@nf-internal/chunk-Y";`
-    );
-
-    const result = unresolvedImports(
-      io,
-      OUT,
-      browser('main.js'),
-      makeConfig(),
-      info({
-        chunkImportPrefix: '@acme-chunks',
-        exposes: [{ key: './main', outFileName: 'main.js' }],
-      })
-    );
-
-    expect(result.map(r => [r.specifier, r.kind])).toEqual([
-      ['@acme-chunks/chunk-X', 'unlisted-chunk'],
-      ['@nf-internal/chunk-Y', 'unresolved'],
-    ]);
-  });
-
-  // A listed file declares only its name under the info's prefix: built code that imports it
-  // under another prefix is no listed chunk.
-  it('reports a listed chunk imported under another prefix than the info names', () => {
-    const io = createMemoryIo().setFile(
-      out('main.js'),
-      `import "@acme-chunks/chunk-L"; import "@nf-internal/chunk-L";`
-    );
-
-    const result = unresolvedImports(
-      io,
-      OUT,
-      browser('main.js'),
-      makeConfig(),
-      info({
-        exposes: [{ key: './main', outFileName: 'main.js', chunks: { initial: ['chunk-L.js'] } }],
-      })
-    );
-
-    expect(result.map(r => [r.specifier, r.kind])).toEqual([
-      ['@acme-chunks/chunk-L', 'unresolved'],
-    ]);
-  });
-
-  // Chunk imports are core's, so only the owner maps decide them. A broad
-  // wildcard external is valid, but never hides an unlisted chunk (W4 fails it).
-  it.each([['@*'], ['*']])('reports an unlisted chunk under the external %s', external => {
-    const io = createMemoryIo().setFile(
-      out('main.js'),
-      `import "@nf-internal/chunk-X"; import "@nf-internal/chunk-L"; import "@acme/ui";`
-    );
-
-    const result = unresolvedImports(
-      io,
-      OUT,
-      browser('main.js'),
-      makeConfig({ externals: [external] }),
-      info({
-        exposes: [
-          {
-            key: './main',
-            outFileName: 'main.js',
-            chunks: { initial: ['chunk-L.js'] },
-          },
-        ],
-      })
-    );
-
-    expect(result.map(r => [r.specifier, r.kind])).toEqual([
-      ['@nf-internal/chunk-X', 'unlisted-chunk'],
-    ]);
+    expect(result.map(r => [r.specifier, r.importers])).toEqual([['chunk-X', ['main.js']]]);
   });
 
   it('ignores relative, absolute, URL and computed specifiers', () => {
@@ -969,115 +880,6 @@ describe('validateBareImports', () => {
     ).toThrow(
       /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports; set it to false to only warn\) and 1 file\(s\) could not be scanned\. See the errors above\.$/
     );
-  });
-
-  // W4: an `@nf-internal` name no owner map lists has no import map key, so it can never load.
-  describe('an unlisted chunk', () => {
-    function withUnlistedChunk(strictImports: boolean) {
-      const setupResult = setup(strictImports);
-      const dist = path.join(setupResult.fedOptions.workspaceRoot, 'dist');
-      fs.writeFileSync(path.join(dist, 'a.js'), `import "@nf-internal/chunk-X";`);
-      fs.writeFileSync(path.join(dist, 'chunk-X.js'), `export {};`);
-      return { ...setupResult, files: browser('a.js', 'chunk-X.js') };
-    }
-
-    it('fails a full build without strictImports', () => {
-      const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-      const { config, fedOptions, fedInfo, files } = withUnlistedChunk(false);
-
-      expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /^1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
-      );
-      expect(error).toHaveBeenCalledWith(
-        expect.stringContaining("'@nf-internal/chunk-X' will not resolve (imported by 'a.js')")
-      );
-    });
-
-    // The wrapper takes the prefix from the federation info; on the default it would be an
-    // ordinary unresolved import, which only warns.
-    it('fails a full build under a custom prefix without strictImports', () => {
-      vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-      const { config, fedOptions, fedInfo, files } = withUnlistedChunk(false);
-      fs.writeFileSync(
-        path.join(fedOptions.workspaceRoot, 'dist', 'a.js'),
-        `import "@acme/chunk-X";`
-      );
-      fedInfo.chunkImportPrefix = '@acme';
-
-      expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /^1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
-      );
-    });
-
-    it('fails a full build with strictImports', () => {
-      vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-      const { config, fedOptions, fedInfo, files } = withUnlistedChunk(true);
-
-      // The chunk fails without strictImports too, so the message does not blame it.
-      expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /^1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
-      );
-    });
-
-    it('warns on a strict rebuild', () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const { config, fedOptions, fedInfo, files } = withUnlistedChunk(true);
-
-      expect(() => validateBareImports(config, fedOptions, fedInfo, files, REBUILD)).not.toThrow();
-      expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining("'@nf-internal/chunk-X' will not resolve (imported by 'a.js')")
-      );
-    });
-
-    it('names strictImports only on the unresolved import in a strict full build', () => {
-      vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-      const { config, fedOptions, fedInfo, files } = withUnlistedChunk(true);
-      fs.writeFileSync(
-        path.join(fedOptions.workspaceRoot, 'dist', 'a.js'),
-        `import "@nf-internal/chunk-X"; import "@angular/common/http";`
-      );
-
-      expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports; set it to false to only warn\) and 1 chunk\(s\) not listed in remoteEntry.json\. See the errors above\.$/
-      );
-    });
-
-    // W10: watch mode keeps running; the chunk takes part in the suppression key like any other
-    // specifier, so an unchanged one is only noted.
-    it('warns on a rebuild, is noted when unchanged, and fails the next full build', () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
-      vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-      const { config, fedOptions, fedInfo, files } = withUnlistedChunk(false);
-
-      expect(() => validateBareImports(config, fedOptions, fedInfo, files, REBUILD)).not.toThrow();
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("'@nf-internal/chunk-X'"));
-
-      expect(() => validateBareImports(config, fedOptions, fedInfo, files, REBUILD)).not.toThrow();
-      expect(warn).toHaveBeenCalledTimes(1);
-      expect(notice).toHaveBeenCalledWith('1 finding(s) unchanged since the last build.');
-
-      expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /1 chunk\(s\)/
-      );
-    });
-
-    // Control: the rule is about chunks only; an ordinary miss still needs strictImports to fail.
-    it('fails on the chunk alone when an ordinary unresolved import sits next to it', () => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
-      const { config, fedOptions, fedInfo, files } = withUnlistedChunk(false);
-      fs.writeFileSync(
-        path.join(fedOptions.workspaceRoot, 'dist', 'a.js'),
-        `import "@nf-internal/chunk-X"; import "@angular/common/http";`
-      );
-
-      expect(() => validateBareImports(config, fedOptions, fedInfo, files, FULL)).toThrow(
-        /^1 chunk\(s\) not listed in remoteEntry.json\. /
-      );
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining("'@angular/common/http'"));
-      expect(error).toHaveBeenCalledTimes(1);
-    });
   });
 
   describe('on a rebuild', () => {

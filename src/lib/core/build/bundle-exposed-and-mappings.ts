@@ -23,8 +23,7 @@ import type {
   NFBundleKind,
   NFBundleResult,
 } from '../../domain/core/build-adapter.contract.js';
-import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
-import { SCRIPT_EXTENSION, type ChunkNames } from '../../domain/core/chunk.js';
+import { SCRIPT_EXTENSION, type ChunkFilesConfig } from '../../domain/core/chunk.js';
 import { renameByContentCore } from './rename-by-content.js';
 import {
   adapterEntryPoints,
@@ -262,10 +261,10 @@ export async function runExposedAndMappings(
       throw error;
     }
 
-    const { files, entries, removed } = finalizeBundleOutputs(io, outputs, {
+    const { files, writtenChunks, entries, removed } = finalizeBundleOutputs(io, outputs, {
       hashEntries: !fedOptions.dev,
       outdir,
-      chunkNames: config.chunkNames,
+      chunkFiles: config.chunkFiles,
     });
     cache.renamedAway = [...(cache.renamedAway ?? []), ...removed];
     if (fedOptions.dev && result.inputs.length === 0) warnNoInputs(cache, bundleName);
@@ -276,7 +275,7 @@ export async function runExposedAndMappings(
       record: {
         inputs,
         canonicalInputs: inputs.map(paths.canonicalFile).sort(),
-        files: toOutputFiles(files, 'browser'),
+        files: toOutputFiles(files, 'browser', writtenChunks),
       },
     };
   };
@@ -401,18 +400,11 @@ function finalizeBundleOutputs(
   {
     hashEntries,
     outdir,
-    chunkNames,
-  }: { hashEntries: boolean; outdir: string; chunkNames: ChunkNames }
-): { files: string[]; entries: Map<string, string>; removed: string[] } {
+    chunkFiles,
+  }: { hashEntries: boolean; outdir: string; chunkFiles: ChunkFilesConfig }
+): { files: string[]; writtenChunks: string[]; entries: Map<string, string>; removed: string[] } {
   const entryFiles = [...entries.values()];
   assertWrittenToOutdir(io, [...entryFiles, ...chunks, ...assets], outdir);
-  // A bundler may emit a chunk for a dynamic import even when told not to split.
-  if (chunks.length > 0) {
-    const chunkFiles = new Set(chunks.map(chunk => path.basename(chunk)));
-    for (const entryFile of entryFiles) {
-      rewriteChunkImportsCore(io, entryFile, chunkFiles, chunkNames.importPrefix);
-    }
-  }
   const entryStems = new Map(
     hashEntries
       ? [...entries].map(([outName, file]) => [
@@ -427,11 +419,12 @@ function finalizeBundleOutputs(
     chunks.map(chunk => path.basename(chunk)),
     // Only a chunk's rename reaches an entry that keeps its name.
     hashEntries || chunks.length === 0 ? [] : entryFiles.map(entry => path.basename(entry)),
-    chunkNames,
+    chunkFiles,
     entryStems
   );
   return {
     files: [...entryFiles, ...chunks, ...assets].map(file => renamedPath(file, renamed)),
+    writtenChunks: chunks.map(file => renamedPath(file, renamed)),
     entries: new Map(
       [...entries].map(([outName, file]) => [outName, path.basename(renamedPath(file, renamed))])
     ),

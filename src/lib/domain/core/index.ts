@@ -5,7 +5,7 @@ export type {
   ExposesInfo,
   /** @deprecated Only `bundleExposedAndMappings` returns it; removed from the API in v5. */
   ArtifactInfo,
-  ChunkFiles,
+  ChunkImport,
   IntegrityMap,
   OutputFile,
 } from './federation-info.contract.js';
@@ -34,7 +34,7 @@ export type {
   NFBundleKind,
   SharedCacheKey,
 } from './build-adapter.contract.js';
-export type { ChunkNames } from './chunk.js';
+export type { ChunkFilesConfig } from './chunk.js';
 export type { FederationCache } from './federation-cache.contract.js';
 export type {
   AliasMap,

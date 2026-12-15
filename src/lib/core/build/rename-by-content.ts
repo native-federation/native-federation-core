@@ -4,7 +4,7 @@ import type {
   FileWriterPort,
   HashPort,
 } from '../../domain/utils/io-port.contract.js';
-import { SCRIPT_EXTENSION, toChunkImport, type ChunkNames } from '../../domain/core/chunk.js';
+import { chunkStem, SCRIPT_EXTENSION, type ChunkFilesConfig } from '../../domain/core/chunk.js';
 import { hashChunkContent, hashEntryContent } from '../../utils/hash.js';
 import { lexSpecifiers, type SpecifierSpan } from '../../utils/lex-imports.js';
 import {
@@ -14,36 +14,37 @@ import {
   shiftSourceMapText,
   SOURCE_MAP_COMMENT,
   type SpecifierEdit,
-} from './rewrite-chunk-imports.js';
+} from './specifier-edits.js';
 
 type RenameDeps = FileReaderPort & FileWriterPort & HashPort;
 
-// A specifier naming one of the files being renamed: `./x.js`, or `<importPrefix>/x` for a chunk.
+// A relative specifier (`./x.js`) naming one of the files being renamed.
 interface Reference {
   start: number;
   end: number;
   file: string;
-  chunkImport: boolean;
 }
 
 // The bundler names a chunk after the build graph it belongs to, so the same bytes can land under
 // two names and different bytes under one. Core therefore names every chunk after a hash of the
 // bytes that will be served, dependencies first, because renaming a file changes the text of
-// everything that imports it. `chunks` are named `<filePrefix><hash>`, and the entries in
+// everything that imports it. `chunks` are named `<prefix><hash>`, and the entries in
 // `entryStems` `<stem>.<hash>`, in the same pass, so an entry importing another follows its rename;
-// `referrers` only get their references updated. A renamed file's old name is removed: in the
-// shared cache, metadata does not track it, so clear() could not reap it.
+// `referrers` only get their references updated. Unless `relative`, a reference to a chunk is
+// written as the target's stem, before hashing, so a name is a hash of the served bytes. A
+// renamed file's old name is removed: in the shared cache, metadata does not track it, so clear()
+// could not reap it.
 export function renameByContentCore(
   io: RenameDeps,
   dir: string,
   chunks: string[],
   referrers: string[],
-  { importPrefix, filePrefix }: ChunkNames,
+  { prefix, relative }: ChunkFilesConfig,
   entryStems: ReadonlyMap<string, string>
 ): Map<string, string> {
   const files = [...chunks, ...entryStems.keys()];
   const fileSet = new Set(files);
-  const byChunkImport = new Map(chunks.map(file => [toChunkImport(file, importPrefix), file]));
+  const chunkSet = new Set(chunks);
   const renamed = new Map<string, string>();
   const identities = new Map<string, string>();
   const texts = new Map<string, string>();
@@ -67,11 +68,9 @@ export function renameByContentCore(
       return [];
     }
     return specifiers.flatMap(({ specifier, start, end }) => {
-      const relative = specifier.startsWith('./') ? specifier.slice(2) : undefined;
-      const file = relative ?? byChunkImport.get(specifier);
-      return file !== undefined && fileSet.has(file)
-        ? [{ start, end, file, chunkImport: relative === undefined }]
-        : [];
+      if (!specifier.startsWith('./')) return [];
+      const target = specifier.slice(2);
+      return fileSet.has(target) ? [{ start, end, file: target }] : [];
     });
   };
 
@@ -94,10 +93,13 @@ export function renameByContentCore(
       return text === undefined ? [] : [{ start: reference.start, end: reference.end, text }];
     });
 
-  const renamedName = ({ file, chunkImport }: Reference): string | undefined => {
+  // How a reference to `file` is written once it is called `name`.
+  const specifierOf = (file: string, name: string): string =>
+    !relative && chunkSet.has(file) ? chunkStem(name) : `./${name}`;
+
+  const renamedName = ({ file }: Reference): string | undefined => {
     const target = renamed.get(file);
-    if (target === undefined) return undefined;
-    return chunkImport ? toChunkImport(target, importPrefix) : `./${target}`;
+    return target === undefined ? undefined : specifierOf(file, target);
   };
 
   const bodyOf = (file: string, nameOf = renamedName): string =>
@@ -108,7 +110,7 @@ export function renameByContentCore(
     const extension = file.match(SCRIPT_EXTENSION)?.[0] ?? '';
     const target =
       stem === undefined
-        ? `${filePrefix}${hashChunkContent(io, identity)}${extension}`
+        ? `${prefix}${hashChunkContent(io, identity)}${extension}`
         : `${stem}.${hashEntryContent(io, identity)}${extension}`;
     const taken = identities.get(target);
     if (taken !== undefined && taken !== identity) {
@@ -119,12 +121,15 @@ export function renameByContentCore(
   };
 
   // A cycle is hashed as one unit: inside it the bundler's names are replaced by the position of
-  // the referenced member, so the names it chose leave no trace in any member's name.
+  // the referenced member, so the names it chose leave no trace in any member's name. The position
+  // keeps the reference's form, bare or relative, so the hash still covers the served bytes.
   const settleCycle = (members: string[]): void => {
     const cycle = new Set(members);
     const canonical = (file: string, position: (file: string) => string): string =>
       bodyOf(file, reference =>
-        cycle.has(reference.file) ? position(reference.file) : renamedName(reference)
+        cycle.has(reference.file)
+          ? specifierOf(reference.file, position(reference.file))
+          : renamedName(reference)
       );
     const shape = new Map(members.map(file => [file, canonical(file, () => '#')]));
     const order = [...members].sort((a, b) => compare(shape.get(a)!, shape.get(b)!));

@@ -28,7 +28,6 @@ const record = (
 
 const info = (fields: Partial<DenseFederationInfo>): DenseFederationInfo => ({
   name: 'mfe',
-  chunkImportPrefix: '@nf-internal',
   shared: [],
   exposes: [],
   ...fields,
@@ -74,54 +73,51 @@ describe('writeFederationOutputs', () => {
     );
   });
 
-  // core#248: an exposed bundle imports its chunks as `@nf-internal/...`, so the static import map
-  // needs every chunk an owner map lists, exposed modules and shared records alike, once each.
-  it('takes the chunks from the owner maps of the federation info', () => {
-    const options = fedOptions();
-
+  // A relative chunk import resolves without the import map, so it gets no row.
+  it('maps no chunk imported relatively', () => {
     writeFederationOutputs(
       info({
         shared: [
-          record(
-            '@angular/core',
-            { '@angular/core': 'core.js' },
-            { initial: ['chunk-NUORN2G7.js', 'chunk-YSTJXBMP.js'] }
-          ),
-          record('rxjs', { rxjs: 'rxjs.js' }),
-        ],
-        exposes: [
-          {
-            key: './Home',
-            outFileName: 'Home.js',
-            chunks: { lazy: ['chunk-NUORN2G7.js'] },
-          },
-        ],
-      }),
-      options
-    );
-
-    expect(vi.mocked(writeImportMapCore).mock.lastCall![1]).toEqual({
-      '@angular/core': 'core.js',
-      rxjs: 'rxjs.js',
-      '@nf-internal/chunk-NUORN2G7': 'chunk-NUORN2G7.js',
-      '@nf-internal/chunk-YSTJXBMP': 'chunk-YSTJXBMP.js',
-    });
-  });
-
-  // The import name is derived from the prefix on the info and the file, extension dropped.
-  it('maps a chunk under a custom prefix, an .mjs file included', () => {
-    writeFederationOutputs(
-      info({
-        chunkImportPrefix: '@acme-chunks',
-        exposes: [
-          { key: './Home', outFileName: 'Home.js', chunks: { initial: ['chunk-AB12.mjs'] } },
+          record('@angular/core', { '@angular/core': 'core.js' }, [[1, 'chunk-NUORN2G7.js']]),
         ],
       }),
       fedOptions()
     );
 
     expect(vi.mocked(writeImportMapCore).mock.lastCall![1]).toEqual({
-      '@acme-chunks/chunk-AB12': 'chunk-AB12.mjs',
+      '@angular/core': 'core.js',
+    });
+  });
+
+  // chunkFiles.relative: false: every bare chunk specifier an owner lists, once each.
+  it('maps every bare chunk specifier the owners list, an .mjs file included', () => {
+    writeFederationOutputs(
+      info({
+        shared: [
+          record('@angular/core', { '@angular/core': 'core.js' }, [
+            [1, 'chunk-NUORN2G7.js', 'chunk-NUORN2G7'],
+            [1, 'chunk-YSTJXBMP.js', 'chunk-YSTJXBMP'],
+          ]),
+        ],
+        exposes: [
+          {
+            key: './Home',
+            outFileName: 'Home.js',
+            chunks: [
+              [1, 'chunk-AB12.mjs', 'chunk-AB12'],
+              [0, 'chunk-NUORN2G7.js', 'chunk-NUORN2G7'],
+            ],
+          },
+        ],
+      }),
+      fedOptions()
+    );
+
+    expect(vi.mocked(writeImportMapCore).mock.lastCall![1]).toEqual({
+      '@angular/core': 'core.js',
+      'chunk-AB12': 'chunk-AB12.mjs',
+      'chunk-NUORN2G7': 'chunk-NUORN2G7.js',
+      'chunk-YSTJXBMP': 'chunk-YSTJXBMP.js',
     });
   });
 

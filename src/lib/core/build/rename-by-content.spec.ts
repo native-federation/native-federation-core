@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { renameByContentCore } from './rename-by-content.js';
-import { rewriteChunkImportsCore } from './rewrite-chunk-imports.js';
-import { CHUNK_PREFIX, DEFAULT_CHUNK_NAMES } from '../../domain/core/chunk.js';
+import { DEFAULT_CHUNK_FILES } from '../../domain/core/chunk.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { decode, encode, type SourceMapSegment } from '@jridgewell/sourcemap-codec';
 
 const CHUNK = /^chunk-[A-Z2-7]{8}\.js$/;
+
+const RELATIVE = DEFAULT_CHUNK_FILES;
+const BARE = { ...DEFAULT_CHUNK_FILES, relative: false };
 
 // A map with one segment per occurrence of each name, named after it, so a test can check that
 // every segment still starts at its own text without computing a single column by hand.
@@ -38,14 +40,7 @@ describe('renameByContentCore', () => {
   it('names a chunk after its content', () => {
     const io = createMemoryIo().setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n');
 
-    const renamed = renameByContentCore(
-      io,
-      '/out',
-      ['chunk-AAAAAAAA.js'],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    const renamed = renameByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], [], RELATIVE, new Map());
 
     const target = renamed.get('chunk-AAAAAAAA.js')!;
     expect(target).toMatch(CHUNK);
@@ -54,69 +49,49 @@ describe('renameByContentCore', () => {
     expect(io.readText(`/out/${target}`)).toBe('export const a = 1;\n');
   });
 
-  // The import prefix is matched as a whole segment: a '.' in it matches only a '.'.
-  it("updates '@a.b/' references under the import prefix '@a.b' and leaves '@axb/' alone", () => {
+  // A bare name is a package's, whatever it spells: only relative imports name a chunk.
+  it('renames a relative chunk import and leaves a bare name spelled like the chunk alone', () => {
     const io = createMemoryIo()
       .setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n')
-      .setFile('/out/entry.js', "import '@a.b/chunk-AAAAAAAA';\nimport '@axb/chunk-AAAAAAAA';\n");
+      .setFile('/out/entry.js', "import './chunk-AAAAAAAA.js';\nimport 'chunk-AAAAAAAA';\n");
 
     const renamed = renameByContentCore(
       io,
       '/out',
       ['chunk-AAAAAAAA.js'],
       ['entry.js'],
-      { ...DEFAULT_CHUNK_NAMES, importPrefix: '@a.b' },
+      RELATIVE,
       new Map()
     );
 
-    const stem = renamed.get('chunk-AAAAAAAA.js')!.replace(/\.js$/, '');
-    expect(stem).not.toBe('chunk-AAAAAAAA');
     expect(io.readText('/out/entry.js')).toBe(
-      `import '@a.b/${stem}';\nimport '@axb/chunk-AAAAAAAA';\n`
+      `import './${renamed.get('chunk-AAAAAAAA.js')}';\nimport 'chunk-AAAAAAAA';\n`
     );
   });
 
-  it('leaves references under the default prefix alone when a custom one is set', () => {
-    const io = createMemoryIo()
-      .setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n')
-      .setFile('/out/entry.js', "import '@nf-internal/chunk-AAAAAAAA';\n");
-
-    renameByContentCore(
-      io,
-      '/out',
-      ['chunk-AAAAAAAA.js'],
-      ['entry.js'],
-      { ...DEFAULT_CHUNK_NAMES, importPrefix: '@acme-chunks' },
-      new Map()
-    );
-
-    expect(io.readText('/out/entry.js')).toBe("import '@nf-internal/chunk-AAAAAAAA';\n");
-  });
-
+  // Under chunkFiles.relative: false the chunk import turns bare, and a package import that
+  // spells the chunk's old stem stays the package's.
   it.each(['c.', ''])(
     "names chunks after the file prefix '%s' and points references at them",
-    filePrefix => {
+    prefix => {
       const io = createMemoryIo()
         .setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n')
-        .setFile(
-          '/out/entry.js',
-          "import './chunk-AAAAAAAA.js';\nimport '@nf-internal/chunk-AAAAAAAA';\n"
-        );
+        .setFile('/out/entry.js', "import './chunk-AAAAAAAA.js';\nimport 'chunk-AAAAAAAA';\n");
 
       const renamed = renameByContentCore(
         io,
         '/out',
         ['chunk-AAAAAAAA.js'],
         ['entry.js'],
-        { ...DEFAULT_CHUNK_NAMES, filePrefix },
+        { ...BARE, prefix },
         new Map()
       );
 
       const target = renamed.get('chunk-AAAAAAAA.js')!;
-      expect(target.startsWith(filePrefix)).toBe(true);
-      expect(target.slice(filePrefix.length)).toMatch(/^[A-Z2-7]{8}\.js$/);
+      expect(target.startsWith(prefix)).toBe(true);
+      expect(target.slice(prefix.length)).toMatch(/^[A-Z2-7]{8}\.js$/);
       expect(io.readText('/out/entry.js')).toBe(
-        `import './${target}';\nimport '@nf-internal/${target.slice(0, -3)}';\n`
+        `import '${target.slice(0, -3)}';\nimport 'chunk-AAAAAAAA';\n`
       );
     }
   );
@@ -125,22 +100,8 @@ describe('renameByContentCore', () => {
     const a = createMemoryIo().setFile('/a/chunk-AAAAAAAA.js', 'export const x = 1;\n');
     const b = createMemoryIo().setFile('/b/chunk-BBBBBBBB.js', 'export const x = 1;\n');
 
-    const fromA = renameByContentCore(
-      a,
-      '/a',
-      ['chunk-AAAAAAAA.js'],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
-    const fromB = renameByContentCore(
-      b,
-      '/b',
-      ['chunk-BBBBBBBB.js'],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    const fromA = renameByContentCore(a, '/a', ['chunk-AAAAAAAA.js'], [], RELATIVE, new Map());
+    const fromB = renameByContentCore(b, '/b', ['chunk-BBBBBBBB.js'], [], RELATIVE, new Map());
 
     expect(fromA.get('chunk-AAAAAAAA.js')).toBe(fromB.get('chunk-BBBBBBBB.js'));
   });
@@ -149,28 +110,14 @@ describe('renameByContentCore', () => {
     const a = createMemoryIo().setFile('/a/chunk-SAMENAME.js', 'export const x = 1;\n');
     const b = createMemoryIo().setFile('/b/chunk-SAMENAME.js', 'export const x = 2;\n');
 
-    const fromA = renameByContentCore(
-      a,
-      '/a',
-      ['chunk-SAMENAME.js'],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
-    const fromB = renameByContentCore(
-      b,
-      '/b',
-      ['chunk-SAMENAME.js'],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    const fromA = renameByContentCore(a, '/a', ['chunk-SAMENAME.js'], [], RELATIVE, new Map());
+    const fromB = renameByContentCore(b, '/b', ['chunk-SAMENAME.js'], [], RELATIVE, new Map());
 
     expect(fromA.get('chunk-SAMENAME.js')).not.toBe(fromB.get('chunk-SAMENAME.js'));
   });
 
   it.each(["'", '`'])(
-    'renames dependencies first and updates both specifier forms in the importers (%s)',
+    'renames dependencies first and writes bare stems into the importers (%s)',
     q => {
       const io = createMemoryIo()
         .setFile('/out/chunk-LEAFLEAF.js', 'export const leaf = 1;\n')
@@ -180,7 +127,7 @@ describe('renameByContentCore', () => {
         )
         .setFile(
           '/out/entry.js',
-          `export const trunk = () => import(${q}@nf-internal/chunk-TRUNKTRU${q});\n`
+          `export const trunk = () => import(${q}./chunk-TRUNKTRU.js${q});\n`
         );
 
       const renamed = renameByContentCore(
@@ -188,17 +135,17 @@ describe('renameByContentCore', () => {
         '/out',
         ['chunk-TRUNKTRU.js', 'chunk-LEAFLEAF.js'],
         ['entry.js'],
-        DEFAULT_CHUNK_NAMES,
+        BARE,
         new Map()
       );
 
       const leaf = renamed.get('chunk-LEAFLEAF.js')!;
       const trunk = renamed.get('chunk-TRUNKTRU.js')!;
       expect(io.readText(`/out/${trunk}`)).toBe(
-        `export const leaf = () => import(${q}./${leaf}${q});\n`
+        `export const leaf = () => import(${q}${leaf.replace(/\.js$/, '')}${q});\n`
       );
       expect(io.readText('/out/entry.js')).toBe(
-        `export const trunk = () => import(${q}@nf-internal/${trunk.replace(/\.js$/, '')}${q});\n`
+        `export const trunk = () => import(${q}${trunk.replace(/\.js$/, '')}${q});\n`
       );
     }
   );
@@ -213,22 +160,8 @@ describe('renameByContentCore', () => {
     const second = build('export const leaf = 2;\n');
     const chunks = ['chunk-TRUNKTRU.js', 'chunk-LEAFLEAF.js'];
 
-    const fromFirst = renameByContentCore(
-      first,
-      '/out',
-      chunks,
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
-    const fromSecond = renameByContentCore(
-      second,
-      '/out',
-      chunks,
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    const fromFirst = renameByContentCore(first, '/out', chunks, [], RELATIVE, new Map());
+    const fromSecond = renameByContentCore(second, '/out', chunks, [], RELATIVE, new Map());
 
     expect(fromFirst.get('chunk-TRUNKTRU.js')).not.toBe(fromSecond.get('chunk-TRUNKTRU.js'));
   });
@@ -243,7 +176,7 @@ describe('renameByContentCore', () => {
       '/out',
       ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
       [],
-      DEFAULT_CHUNK_NAMES,
+      RELATIVE,
       new Map()
     );
 
@@ -260,14 +193,7 @@ describe('renameByContentCore', () => {
   it('renames a chunk the lexer cannot parse without throwing', () => {
     const io = createMemoryIo().setFile('/out/chunk-AAAAAAAA.js', 'export const a = {;\n');
 
-    const renamed = renameByContentCore(
-      io,
-      '/out',
-      ['chunk-AAAAAAAA.js'],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    const renamed = renameByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], [], RELATIVE, new Map());
 
     expect(io.readText(`/out/${renamed.get('chunk-AAAAAAAA.js')}`)).toBe('export const a = {;\n');
   });
@@ -283,7 +209,7 @@ describe('renameByContentCore', () => {
       '/out',
       ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
       [],
-      DEFAULT_CHUNK_NAMES,
+      RELATIVE,
       new Map()
     );
 
@@ -300,14 +226,7 @@ describe('renameByContentCore', () => {
       )
       .setFile('/out/chunk-AAAAAAAA.js.map', '{"version":3}');
 
-    const renamed = renameByContentCore(
-      io,
-      '/out',
-      ['chunk-AAAAAAAA.js'],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    const renamed = renameByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], [], RELATIVE, new Map());
 
     const target = renamed.get('chunk-AAAAAAAA.js')!;
     expect(io.readText(`/out/${target}`)).toBe(
@@ -320,24 +239,17 @@ describe('renameByContentCore', () => {
   // A bundler may name a chunk `576.js`: core's `chunk-<hash>` name is longer, so every reference
   // grows; a `chunk-<hash>` name of 8 characters keeps its length and would prove nothing here.
   it.each([
-    ['relative', (name: string) => `./${name}.js`],
-    ['@nf-internal', (name: string) => `@nf-internal/${name}`],
-  ])('shifts the map of a referrer whose references grow (%s)', (_, specifier) => {
-    const code = `import('${specifier('576')}');import('${specifier('577')}');go(log);\n`;
+    ['relative', RELATIVE],
+    ['bare', BARE],
+  ])('shifts the map of a referrer whose references grow (%s)', (_, naming) => {
+    const code = `import('./576.js');import('./577.js');go(log);\n`;
     const io = createMemoryIo()
       .setFile('/out/576.js', 'export const a = 1;\n')
       .setFile('/out/577.js', 'export const b = 2;\n')
       .setFile('/out/entry.js', code)
       .setFile('/out/entry.js.map', mapOf(code, ['import', 'go', 'log']));
 
-    renameByContentCore(
-      io,
-      '/out',
-      ['576.js', '577.js'],
-      ['entry.js'],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    renameByContentCore(io, '/out', ['576.js', '577.js'], ['entry.js'], naming, new Map());
 
     const updated = io.readText('/out/entry.js');
     expect(updated).not.toBe(code);
@@ -353,14 +265,7 @@ describe('renameByContentCore', () => {
       .setFile('/out/entry.js', code)
       .setFile('/out/entry.js.map', map);
 
-    renameByContentCore(
-      io,
-      '/out',
-      ['chunk-AAAAAAAA.js'],
-      ['entry.js'],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    renameByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], ['entry.js'], RELATIVE, new Map());
 
     expect(io.readText('/out/entry.js')).not.toBe(code);
     expect(io.readText('/out/entry.js.map')).toBe(map);
@@ -373,14 +278,7 @@ describe('renameByContentCore', () => {
       .setFile('/out/577.js', code)
       .setFile('/out/577.js.map', mapOf(code, ['export', 'lazy', 'import', 'go', 'log']));
 
-    const renamed = renameByContentCore(
-      io,
-      '/out',
-      ['576.js', '577.js'],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    const renamed = renameByContentCore(io, '/out', ['576.js', '577.js'], [], RELATIVE, new Map());
 
     const target = renamed.get('577.js')!;
     expect(io.exists('/out/577.js.map')).toBe(false);
@@ -401,7 +299,7 @@ describe('renameByContentCore', () => {
       '/out',
       ['chunk-AAAAAAAA.js'],
       [],
-      DEFAULT_CHUNK_NAMES,
+      RELATIVE,
       new Map()
     );
     const fromMapped = renameByContentCore(
@@ -409,7 +307,7 @@ describe('renameByContentCore', () => {
       '/out',
       ['chunk-BBBBBBBB.js'],
       [],
-      DEFAULT_CHUNK_NAMES,
+      RELATIVE,
       new Map()
     );
 
@@ -427,7 +325,7 @@ describe('renameByContentCore', () => {
       .setFile('/out/chunk-AAAAAAAA.js.map', '{ not json');
 
     const rename = () =>
-      renameByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], [], DEFAULT_CHUNK_NAMES, new Map());
+      renameByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], [], RELATIVE, new Map());
 
     expect(rename).toThrow(
       expect.objectContaining({
@@ -439,17 +337,10 @@ describe('renameByContentCore', () => {
 
   it('leaves a chunk whose name already matches its content alone', () => {
     const io = createMemoryIo().setFile('/out/chunk-AAAAAAAA.js', 'export const a = 1;\n');
-    const first = renameByContentCore(
-      io,
-      '/out',
-      ['chunk-AAAAAAAA.js'],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    const first = renameByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], [], RELATIVE, new Map());
     const target = first.get('chunk-AAAAAAAA.js')!;
 
-    const second = renameByContentCore(io, '/out', [target], [], DEFAULT_CHUNK_NAMES, new Map());
+    const second = renameByContentCore(io, '/out', [target], [], RELATIVE, new Map());
 
     expect(second.size).toBe(0);
     expect(io.exists(`/out/${target}`)).toBe(true);
@@ -463,14 +354,7 @@ describe('renameByContentCore', () => {
       )
       .setFile('/out/other.js', 'export {};\n');
 
-    const renamed = renameByContentCore(
-      io,
-      '/out',
-      ['chunk-AAAAAAAA.js'],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    const renamed = renameByContentCore(io, '/out', ['chunk-AAAAAAAA.js'], [], RELATIVE, new Map());
 
     const target = renamed.get('chunk-AAAAAAAA.js')!;
     expect(io.readText(`/out/${target}`)).toBe(
@@ -494,7 +378,7 @@ describe('renameByContentCore', () => {
       '/out',
       ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
       [],
-      DEFAULT_CHUNK_NAMES,
+      RELATIVE,
       new Map()
     );
     const fromSecond = renameByContentCore(
@@ -502,7 +386,7 @@ describe('renameByContentCore', () => {
       '/out',
       ['chunk-CCCCCCCC.js', 'chunk-DDDDDDDD.js'],
       [],
-      DEFAULT_CHUNK_NAMES,
+      RELATIVE,
       new Map()
     );
     const fromChanged = renameByContentCore(
@@ -510,7 +394,7 @@ describe('renameByContentCore', () => {
       '/out',
       ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
       [],
-      DEFAULT_CHUNK_NAMES,
+      RELATIVE,
       new Map()
     );
 
@@ -537,7 +421,7 @@ describe('renameByContentCore', () => {
         '/out',
         ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
         [],
-        DEFAULT_CHUNK_NAMES,
+        RELATIVE,
         new Map()
       )
     ).toThrow(/same name/);
@@ -560,22 +444,8 @@ describe('renameByContentCore', () => {
       .setFile(`/a/${stem}.js`, 'export const a = 1;\n')
       .setFile('/b/chunk-BBBBBBBB.js', 'export const a = 1;\n');
 
-    const renamed = renameByContentCore(
-      io,
-      '/a',
-      [`${stem}.js`],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
-    const sibling = renameByContentCore(
-      io,
-      '/b',
-      ['chunk-BBBBBBBB.js'],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    const renamed = renameByContentCore(io, '/a', [`${stem}.js`], [], RELATIVE, new Map());
+    const sibling = renameByContentCore(io, '/b', ['chunk-BBBBBBBB.js'], [], RELATIVE, new Map());
 
     expect(renamed.get(`${stem}.js`)).toMatch(CHUNK);
     expect(renamed.get(`${stem}.js`)).toBe(sibling.get('chunk-BBBBBBBB.js'));
@@ -585,14 +455,7 @@ describe('renameByContentCore', () => {
   it("keeps a chunk's script extension", () => {
     const io = createMemoryIo().setFile('/out/lazy-AAAAAAAA.mjs', 'export const a = 1;\n');
 
-    const renamed = renameByContentCore(
-      io,
-      '/out',
-      ['lazy-AAAAAAAA.mjs'],
-      [],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
+    const renamed = renameByContentCore(io, '/out', ['lazy-AAAAAAAA.mjs'], [], RELATIVE, new Map());
 
     expect(renamed.get('lazy-AAAAAAAA.mjs')).toMatch(/^chunk-[A-Z2-7]{8}\.mjs$/);
   });
@@ -606,7 +469,7 @@ describe('renameByContentCore', () => {
       '/p',
       ['chunk-ZZZZZZZZ.js'],
       [],
-      DEFAULT_CHUNK_NAMES,
+      RELATIVE,
       new Map()
     ).get('chunk-ZZZZZZZZ.js')!;
     const io = createMemoryIo()
@@ -619,7 +482,7 @@ describe('renameByContentCore', () => {
       '/out',
       ['chunk-AAAAAAAA.js', contentNameOfA],
       [],
-      DEFAULT_CHUNK_NAMES,
+      RELATIVE,
       new Map()
     );
 
@@ -631,32 +494,6 @@ describe('renameByContentCore', () => {
     expect(io.readText(`/out/${b}.map`)).toBe('{"b":1}');
     expect(io.exists(`/out/${a}.map`)).toBe(false);
   });
-
-  // The import is rewritten to `@nf-internal/576` first, then renamed on the same line: both
-  // edits move the columns after them, and the map follows both.
-  it('keeps the map right through a rewrite and a rename on one line', () => {
-    const code = `import('./576.js');go(log);\n`;
-    const io = createMemoryIo()
-      .setFile('/out/576.js', 'export const a = 1;\n')
-      .setFile('/out/entry.js', code)
-      .setFile('/out/entry.js.map', mapOf(code, ['import', 'go', 'log']));
-
-    rewriteChunkImportsCore(io, '/out/entry.js', new Set(['576.js']), CHUNK_PREFIX);
-    const renamed = renameByContentCore(
-      io,
-      '/out',
-      ['576.js'],
-      ['entry.js'],
-      DEFAULT_CHUNK_NAMES,
-      new Map()
-    );
-
-    const updated = io.readText('/out/entry.js');
-    expect(updated).toBe(
-      `import('@nf-internal/${renamed.get('576.js')!.slice(0, -3)}');go(log);\n`
-    );
-    expect(misplacedSegments(updated, io.readText('/out/entry.js.map'))).toEqual([]);
-  });
 });
 
 // Production entries: named `<stem>.<hash>` in the chunks' pass, so whatever imports one follows.
@@ -665,8 +502,9 @@ describe('renameByContentCore with entries', () => {
   const rename = (
     io: ReturnType<typeof createMemoryIo>,
     chunks: string[],
-    stems: [string, string][]
-  ) => renameByContentCore(io, '/out', chunks, [], DEFAULT_CHUNK_NAMES, new Map(stems));
+    stems: [string, string][],
+    naming = RELATIVE
+  ) => renameByContentCore(io, '/out', chunks, [], naming, new Map(stems));
 
   it('names the entry after the stem the caller gives and moves its map along', () => {
     const io = createMemoryIo()
@@ -782,16 +620,17 @@ describe('renameByContentCore with entries', () => {
     expect(rename(io, [], [['a.mjs', 'a']]).get('a.mjs')).toMatch(/^a\.[\w-]{10}\.mjs$/);
   });
 
-  // A chunk that imports an entry back: both are named in one pass.
-  it('names entries and chunks together, and leaves chunk imports under the prefix', () => {
+  // A chunk that imports an entry back: both are named in one pass. Under
+  // chunkFiles.relative: false only the chunk import turns bare; the entry stays relative.
+  it('names entries and chunks together, and turns only chunk imports bare', () => {
     const io = createMemoryIo()
-      .setFile('/out/a.js', "import '@nf-internal/chunk-AAAAAAAA';\n")
+      .setFile('/out/a.js', "import './chunk-AAAAAAAA.js';\n")
       .setFile('/out/chunk-AAAAAAAA.js', "export const l = () => import('./a.js');\n");
 
-    const renamed = rename(io, ['chunk-AAAAAAAA.js'], [['a.js', 'a']]);
+    const renamed = rename(io, ['chunk-AAAAAAAA.js'], [['a.js', 'a']], BARE);
 
     const [a, chunk] = [renamed.get('a.js')!, renamed.get('chunk-AAAAAAAA.js')!];
-    expect(io.readText(`/out/${a}`)).toBe(`import '@nf-internal/${chunk.slice(0, -3)}';\n`);
+    expect(io.readText(`/out/${a}`)).toBe(`import '${chunk.slice(0, -3)}';\n`);
     expect(io.readText(`/out/${chunk}`)).toBe(`export const l = () => import('./${a}');\n`);
   });
 
@@ -826,7 +665,7 @@ describe('renameByContentCore with entries', () => {
     const io = createMemoryIo()
       .setFile(
         '/out/a.js',
-        "import{b}from'./b.js';export*from'./c.js';export const l=()=>import('@nf-internal/chunk-DDDDDDDD');\n"
+        "import{b}from'./b.js';export*from'./c.js';export const l=()=>import('./chunk-DDDDDDDD.js');\n"
       )
       .setFile('/out/b.js', 'export const b = 1;\n')
       .setFile('/out/c.js', 'export const c = 1;\n')
@@ -839,12 +678,88 @@ describe('renameByContentCore with entries', () => {
         ['a.js', 'a'],
         ['b.js', 'b'],
         ['c.js', 'c'],
-      ]
+      ],
+      BARE
     );
 
     const [b, c, d] = ['b.js', 'c.js', 'chunk-DDDDDDDD.js'].map(file => renamed.get(file)!);
     expect(io.readText(`/out/${renamed.get('a.js')}`)).toBe(
-      `import{b}from'./${b}';export*from'./${c}';export const l=()=>import('@nf-internal/${d!.slice(0, -3)}');\n`
+      `import{b}from'./${b}';export*from'./${c}';export const l=()=>import('${d!.slice(0, -3)}');\n`
     );
+  });
+});
+
+// Every specifier form the bundlers print; the reference to dep.js is read the same way in both
+// modes, so these run under chunkFiles.relative: false, where it also turns bare.
+describe('renameByContentCore: chunk import forms', () => {
+  const rewrite = (source: string): string => {
+    const io = createMemoryIo()
+      .setFile('/out/dep.js', 'export const a = 1;\n')
+      .setFile('/out/entry.js', source);
+    const renamed = renameByContentCore(io, '/out', ['dep.js'], ['entry.js'], BARE, new Map());
+    return io.readText('/out/entry.js').split(renamed.get('dep.js')!.slice(0, -3)).join('DEP');
+  };
+
+  it.each([
+    ['a static import', `import { a } from './dep.js';`, `import { a } from 'DEP';`],
+    ['an export-from', `export { a } from './dep.js';`, `export { a } from 'DEP';`],
+    ['a dynamic import()', `const m = import('./dep.js');`, `const m = import('DEP');`],
+    ['a side-effect import', `import './dep.js';`, `import 'DEP';`],
+    // Rolldown with Oxc minification prints a dynamic chunk import this way.
+    [
+      'a template literal, backticks kept',
+      'const m=()=>import(`./dep.js`);',
+      'const m=()=>import(`DEP`);',
+    ],
+  ])('rewrites %s', (_, source, expected) => {
+    expect(rewrite(source)).toBe(expected);
+  });
+
+  it.each([
+    // The lexer reports no specifier for a literal with a substitution, so it cannot be a chunk.
+    ['a template literal with a substitution', 'const m=x=>import(`./dep-${x}.js`);'],
+    ['a non-script import', `import './styles.css';`],
+    ['a script the adapter did not report', `import './local.js';`],
+    ['a bare specifier named like the chunk file', `import 'dep.js';`],
+    ['a bare package', `import 'react';`],
+  ])('leaves %s as written', (_, source) => {
+    expect(rewrite(source)).toBe(source);
+  });
+});
+
+// A chunk's name is a hash of the bytes served, and chunkFiles.relative: false changes those bytes
+// (`./x.js` against `x`): flipping it must rename every chunk that imports another, or an immutable
+// cache would serve the old bytes under the old name.
+describe('renameByContentCore: names follow the import form', () => {
+  const namesIn = (naming: typeof RELATIVE, files: Record<string, string>) => {
+    const io = createMemoryIo();
+    for (const [name, code] of Object.entries(files)) io.setFile(`/out/${name}`, code);
+    return renameByContentCore(io, '/out', Object.keys(files), [], naming, new Map());
+  };
+
+  it('names an importing chunk apart in the two modes, its leaf alike', () => {
+    const files = {
+      'chunk-TRUNKTRU.js': "export * from './chunk-LEAFLEAF.js';\n",
+      'chunk-LEAFLEAF.js': 'export const leaf = 1;\n',
+    };
+    const relative = namesIn(RELATIVE, files);
+    const bare = namesIn(BARE, files);
+
+    expect(bare.get('chunk-LEAFLEAF.js')).toBe(relative.get('chunk-LEAFLEAF.js'));
+    expect(bare.get('chunk-TRUNKTRU.js')).not.toBe(relative.get('chunk-TRUNKTRU.js'));
+  });
+
+  // Inside a cycle the names are replaced by positions; the position must keep the form.
+  it('names the members of a cycle apart in the two modes', () => {
+    const files = {
+      'chunk-AAAAAAAA.js': "import './chunk-BBBBBBBB.js';\nexport const a = 1;\n",
+      'chunk-BBBBBBBB.js': "export const b = () => import('./chunk-AAAAAAAA.js');\n",
+    };
+    const relative = namesIn(RELATIVE, files);
+    const bare = namesIn(BARE, files);
+
+    for (const file of Object.keys(files)) {
+      expect(bare.get(file), file).not.toBe(relative.get(file));
+    }
   });
 });

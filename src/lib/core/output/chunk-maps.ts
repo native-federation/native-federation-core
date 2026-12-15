@@ -1,10 +1,11 @@
 import * as path from 'path';
 import type { ImportSpecifier } from 'es-module-lexer/minimal';
-import type { ChunkFiles, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type { ChunkImport, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { DenseFederationInfo } from './write-federation-info.js';
 import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import { isChunkImport, toChunkImport } from '../../domain/core/chunk.js';
+import { chunkStem } from '../../domain/core/chunk.js';
 import { isScript } from '../../utils/script-file.js';
 import { lexImports } from '../../utils/lex-imports.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
@@ -34,53 +35,78 @@ function closure(roots: readonly string[], next: (fileName: string) => readonly 
   return reached;
 }
 
-export function ownerChunks(roots: readonly string[], graph: ImportGraph): ChunkFiles | undefined {
+// Every chunk the owner's roots reach, also through another owner's entry; that entry is no chunk
+// and is listed by its own owner.
+export function ownerChunks(
+  roots: readonly string[],
+  graph: ImportGraph,
+  chunkFiles: ReadonlySet<string>,
+  relative: boolean
+): ChunkImport[] | undefined {
   const staticClosure = closure(roots, f => graph(f).static);
   const all = closure(roots, f => {
     const g = graph(f);
     return [...g.static, ...g.dynamic];
   });
+  const listed = [...all].filter(file => chunkFiles.has(file)).sort();
+  if (listed.length === 0) return undefined;
 
-  const initial = [...staticClosure].sort();
-  const lazy = [...all].filter(file => !staticClosure.has(file)).sort();
-  if (initial.length === 0 && lazy.length === 0) return undefined;
-  return {
-    ...(initial.length > 0 && { initial }),
-    ...(lazy.length > 0 && { lazy }),
-  };
+  return listed.map((file): ChunkImport => {
+    const eager = staticClosure.has(file) ? 1 : 0;
+    return relative ? [eager, file] : [eager, file, chunkStem(file)];
+  });
 }
 
-// Import name -> file. Each owner's files in one sorted run keep the import map's row order.
-export function chunkImportsOf(info: DenseFederationInfo): Map<string, string> {
-  const imports = new Map<string, string>();
-  for (const { chunks } of [...info.exposes, ...info.shared]) {
-    for (const file of [...(chunks?.initial ?? []), ...(chunks?.lazy ?? [])].sort()) {
-      imports.set(toChunkImport(file, info.chunkImportPrefix), file);
-    }
+export function allChunkImports(info: DenseFederationInfo): ChunkImport[] {
+  return [...info.exposes, ...info.shared].flatMap(owner => owner.chunks ?? []);
+}
+
+// The chunk imports an import map resolves: core writes a specifier only when it is bare.
+export function bareChunkImports(
+  info: DenseFederationInfo
+): Array<[specifier: string, file: string]> {
+  return allChunkImports(info).flatMap(([, file, specifier]) =>
+    specifier === undefined ? [] : [[specifier, file] as [string, string]]
+  );
+}
+
+// With `chunkFiles.relative: false` a chunk's stem is a key in the owner's import map scope.
+export function assertNoChunkNameCollision(
+  config: NormalizedFederationConfig,
+  info: DenseFederationInfo
+): void {
+  const bare = bareChunkImports(info);
+  if (bare.length === 0) return;
+  const taken = new Set([...info.shared.flatMap(s => Object.keys(s.entries)), ...config.externals]);
+  const clash = bare.find(([specifier]) => taken.has(specifier));
+  if (clash) {
+    throw new Error(
+      `The chunk '${clash[1]}' is imported as '${clash[0]}', which is also a shared, mapped or ` +
+        'external name (chunkFiles.relative: false). Set chunkFiles.prefix so chunk names ' +
+        'cannot match it.'
+    );
   }
-  return imports;
 }
 
-// Edges are imports between this build's own scripts: relative ones and its chunks under the
-// import prefix. Any other bare specifier is resolved by the import map, possibly to another
-// build's file, so the walk stops there. A non-literal `import(x)` is no edge: bundlers split
-// only on literal ones.
+// Edges are imports between this build's own scripts: relative ones, and unless `relative` the
+// stems of its chunks. Any other bare specifier is resolved by the import map, possibly to another
+// build's file, so the walk stops there. A non-literal `import(x)` is no edge: bundlers split only
+// on literal ones.
 export function readImportGraph(
   io: FileReaderPort,
   outputDir: string,
   files: readonly OutputFile[],
-  importPrefix: string
+  relative: boolean
 ): ImportGraph {
   const scripts = new Set(files.map(f => f.fileName).filter(isScript));
-  const byChunkImport = new Map(
-    [...scripts].map(fileName => [toChunkImport(fileName, importPrefix), fileName])
+  const byBareName = new Map(
+    relative ? [] : files.filter(f => f.chunk).map(f => [chunkStem(f.fileName), f.fileName])
   );
   const memo = new Map<string, FileImports>();
   const none: FileImports = { static: [], dynamic: [] };
 
   const resolve = (specifier: string): string | undefined => {
-    if (isChunkImport(specifier, importPrefix)) return byChunkImport.get(specifier);
-    if (!specifier.startsWith('./')) return undefined;
+    if (!specifier.startsWith('./')) return byBareName.get(specifier);
     const fileName = path.posix.normalize(specifier);
     return scripts.has(fileName) ? fileName : undefined;
   };
@@ -120,11 +146,13 @@ export function withChunkMapsCore(
   io: FileReaderPort,
   outputDir: string,
   files: readonly OutputFile[],
-  federationInfo: DenseFederationInfo
+  federationInfo: DenseFederationInfo,
+  relative: boolean
 ): DenseFederationInfo {
-  const graph = readImportGraph(io, outputDir, files, federationInfo.chunkImportPrefix);
+  const chunkFiles = new Set(files.filter(f => f.chunk).map(f => f.fileName));
+  const graph = readImportGraph(io, outputDir, files, relative);
   const withChunks = <T extends object>(owner: T, roots: readonly string[]): T => {
-    const chunks = ownerChunks(roots, graph);
+    const chunks = ownerChunks(roots, graph, chunkFiles, relative);
     return chunks ? { ...owner, chunks } : owner;
   };
 
@@ -136,9 +164,16 @@ export function withChunkMapsCore(
 }
 
 export function withChunkMaps(
+  config: NormalizedFederationConfig,
   fedOptions: NormalizedFederationOptions,
   files: readonly OutputFile[],
   federationInfo: DenseFederationInfo
 ): DenseFederationInfo {
-  return withChunkMapsCore(nodeIo, resolveOutputPath(fedOptions), files, federationInfo);
+  return withChunkMapsCore(
+    nodeIo,
+    resolveOutputPath(fedOptions),
+    files,
+    federationInfo,
+    config.chunkFiles.relative
+  );
 }

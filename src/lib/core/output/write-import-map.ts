@@ -10,8 +10,8 @@ export function writeImportMapCore(
   fedOption: NFAdapterOptions,
   fileIntegrity: IntegrityMap | undefined
 ) {
-  // './' makes each url resolve against the import map's own location, so another host or remote
-  // can load this importmap.json from wherever it is served.
+  // Urls are relative to this file. A browser resolves an inlined map's urls against the
+  // document, so whoever inlines it rebases them to where the remote is served.
   const relative = Object.fromEntries(
     Object.entries(imports).map(([key, file]) => [key, file.startsWith('./') ? file : `./${file}`])
   );
@@ -20,11 +20,9 @@ export function writeImportMapCore(
   };
 
   if (fileIntegrity) {
+    // Every file remoteEntry.json lists integrity for: a relative chunk import is checked by URL too.
     const integrity: IntegrityMap = {};
-    for (const url of Object.values(relative)) {
-      const sri = fileIntegrity[url.slice(2)];
-      if (sri) integrity[url] = sri;
-    }
+    for (const [file, sri] of Object.entries(fileIntegrity)) integrity[`./${file}`] = sri;
     if (Object.keys(integrity).length > 0) {
       importMap.integrity = integrity;
     }
