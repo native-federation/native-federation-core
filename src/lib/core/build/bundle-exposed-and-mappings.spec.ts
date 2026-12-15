@@ -19,7 +19,7 @@ import type {
   NormalizedSharedMappingsConfig,
 } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { DenseSharedInfo } from '../../domain/core/federation-info.contract.js';
 import type {
   EntryPoint,
@@ -38,7 +38,7 @@ const m = (name: string) => mappingBundleOf(name);
 async function published(
   deps: Parameters<typeof bundleExposedAndMappingsCore>[0],
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   bareImports: string[]
 ) {
   const info = await bundleExposedAndMappingsCore(deps, config, fedOptions, bareImports);
@@ -127,8 +127,8 @@ function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig
 }
 
 function makeFedOptions(
-  overrides: Partial<NormalizedFederationOptions> = {}
-): NormalizedFederationOptions {
+  overrides: Partial<BuildContext> = {}
+): BuildContext {
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',

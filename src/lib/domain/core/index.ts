@@ -26,7 +26,6 @@ export type {
   SharedCacheKey,
 } from './build-adapter.contract.js';
 export type { ChunkFilesConfig } from './chunk.js';
-export type { FederationCache } from './federation-cache.contract.js';
 export type {
   AliasMap,
   AnalysisSession,

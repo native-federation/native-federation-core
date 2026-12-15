@@ -33,12 +33,16 @@ export interface NFAdapterOptions {
 /** @deprecated Renamed to `NFAdapterOptions`. */
 export type FederationOptions = NFAdapterOptions;
 
-// The providers' instances live on the federationCache.
 export interface NormalizedFederationOptions extends Omit<
   NFAdapterOptions,
   'cacheRoot' | 'navigator' | 'analysis'
 > {
+  entryPoints: string[];
+}
+
+// Core's own view of a run: not exported from any entry point. The providers' instances live on
+// the federationCache.
+export interface BuildContext extends NormalizedFederationOptions {
   // Its cachePath is `<cacheRoot>/<name>`.
   federationCache: FederationCache;
-  entryPoints: string[];
 }

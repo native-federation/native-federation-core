@@ -14,7 +14,7 @@ import { resolveOutputPath } from '../../utils/output-path.js';
 import { logger } from '../../utils/logger.js';
 import { normalize } from '../../utils/normalize.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import { type NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import { type BuildContext } from '../../domain/core/federation-options.contract.js';
 import { AbortedError } from '../../utils/errors.js';
 import type {
   EntryPoint,
@@ -69,7 +69,7 @@ export interface ExposedAndMappingRun {
 // Once per run, before anything can throw, so a run that fails or aborts still hands its files on.
 export function startExposedAndMappingRun(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   modifiedFiles: string[] | undefined,
   io: FileReaderPort = nodeIo
 ): ExposedAndMappingRun {
@@ -91,7 +91,7 @@ export function startExposedAndMappingRun(
 // those files, not the outdir: a source may live under it.
 function withoutOwnFiles(
   { canonicalFile, canonicalDir }: CanonicalPaths,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   files: string[]
 ): string[] {
   const { federationCache: cache } = fedOptions;
@@ -114,7 +114,7 @@ function withoutOwnFiles(
 
 export async function bundleExposedAndMappings(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   bareImports: string[],
   modifiedFiles?: string[],
   signal?: AbortSignal
@@ -134,7 +134,7 @@ type Deps = { adapter: NFBuildAdapter; io?: IoPort; isNew?: SelectionPaths['isNe
 export async function bundleExposedAndMappingsCore(
   deps: Deps,
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   bareImports: string[],
   modifiedFiles?: string[],
   signal?: AbortSignal
@@ -147,7 +147,7 @@ export async function bundleExposedAndMappingsCore(
 export async function runExposedAndMappings(
   deps: Deps,
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   { plans, paths: canonical }: ExposedAndMappingRun,
   bareImports: string[],
   modifiedFiles?: string[],

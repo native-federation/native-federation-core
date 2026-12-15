@@ -1,7 +1,7 @@
 import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
 import { bundleExposedAndMappings } from './bundle-exposed-and-mappings.js';
 import { bundleShared } from './bundle-shared.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import { AbortedError } from '../../utils/errors.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
@@ -12,7 +12,7 @@ import { prepareCache } from '../cache/cache-persistence.js';
 
 export async function buildForFederation(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   bareImports: string[],
   signal?: AbortSignal
 ): Promise<FederationInfo> {
@@ -55,7 +55,7 @@ export async function buildForFederation(
 export async function executeSharedBundlePlans(
   plans: SharedBundlePlan[],
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   signal?: AbortSignal
 ): Promise<void> {
   await withStagedShared(fedOptions.federationCache, async staged => {

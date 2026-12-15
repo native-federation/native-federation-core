@@ -4,10 +4,7 @@ import type {
   SharedMappingsConfig,
   UnresolvedFederationConfig,
 } from '../domain/config/federation-config.contract.js';
-import type {
-  NFAdapterOptions,
-  NormalizedFederationOptions,
-} from '../domain/core/federation-options.contract.js';
+import type { NFAdapterOptions, BuildContext } from '../domain/core/federation-options.contract.js';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
@@ -68,7 +65,7 @@ export async function normalizeFederationOptions(
   adapter?: Pick<NFBuildAdapter, 'externals'>
 ): Promise<{
   config: NormalizedFederationConfig;
-  options: NormalizedFederationOptions;
+  options: BuildContext;
 }> {
   return normalizeFederationOptionsCore(
     { io: nodeIo, loadConfig: defaultConfigLoader },
@@ -83,7 +80,7 @@ export async function normalizeFederationOptionsCore(
   adapter?: Pick<NFBuildAdapter, 'externals'>
 ): Promise<{
   config: NormalizedFederationConfig;
-  options: NormalizedFederationOptions;
+  options: BuildContext;
 }> {
   const deps: NormalizeDeps = {
     ...given,
@@ -218,7 +215,7 @@ function createNormalizedOptions(
   { workspaceRoot, tsConfig }: RunPaths,
   config: UnresolvedFederationConfig,
   cacheFolder: string
-): NormalizedFederationOptions {
+): BuildContext {
   const { cacheRoot, navigator: _navigator, analysis: _analysis, ...rest } = options;
   // A new cache per call, so the first build after an init is a full one.
   const federationCache = createFederationCache(

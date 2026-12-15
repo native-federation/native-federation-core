@@ -4,7 +4,7 @@ import type {
   NormalizedFederationConfig,
   NormalizedMappingPackage,
 } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 import type { DenseFederationInfo } from '../output/write-federation-info.js';
 import { normalize } from '../../utils/normalize.js';
@@ -17,7 +17,7 @@ import { packageRecord } from './shared-record.js';
  */
 export function assembleFederationInfo(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   artifactInfo: ArtifactInfo
 ): DenseFederationInfo {
   const federationCache = fedOptions.federationCache;

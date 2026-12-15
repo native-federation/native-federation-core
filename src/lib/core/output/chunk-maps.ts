@@ -3,7 +3,7 @@ import type { ImportSpecifier } from 'es-module-lexer/minimal';
 import type { ChunkImport, OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { DenseFederationInfo } from './write-federation-info.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { chunkStem } from '../../domain/core/chunk.js';
 import { isScript } from '../../utils/script-file.js';
@@ -165,7 +165,7 @@ export function withChunkMapsCore(
 
 export function withChunkMaps(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   files: readonly OutputFile[],
   federationInfo: DenseFederationInfo
 ): DenseFederationInfo {

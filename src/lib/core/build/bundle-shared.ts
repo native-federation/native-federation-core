@@ -9,7 +9,7 @@ import type { PackageJsonRepository } from '../../domain/utils/package-json.cont
 import type { IntegrityMap, OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 import type { HashPort, IoPort } from '../../domain/utils/io-port.contract.js';
-import { type NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import { type BuildContext } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import { formatList } from '../../utils/format-list.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
@@ -58,7 +58,7 @@ export interface SharedBundleResult {
 export async function bundleShared(
   plan: SharedBundlePlan,
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions
+  fedOptions: BuildContext
 ): Promise<SharedBundleResult> {
   const requireFromWorkspace = createRequire(path.join(fedOptions.workspaceRoot, 'index.js'));
   return bundleSharedCore(
@@ -90,7 +90,7 @@ export async function bundleSharedCore(
   deps: BundleSharedDeps,
   plan: SharedBundlePlan,
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions
+  fedOptions: BuildContext
 ): Promise<SharedBundleResult> {
   const { bundleName, platform, bareImports, packages } = plan;
   const builderPackageJson = readBuilderPackageJson(deps.io, fileURLToPath(import.meta.url));
@@ -356,7 +356,7 @@ function createOutName(
   io: HashPort,
   pi: PackageInfo,
   checksum: string,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   encName: string,
   contentSignal: string
 ) {

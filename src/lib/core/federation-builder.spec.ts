@@ -28,7 +28,7 @@ vi.mock('./build/build-for-federation.js', () => ({
   }),
 }));
 vi.mock('./build/rebuild-for-federation.js', () => ({
-  rebuildForFederationCore: vi.fn(async () => ({ name: 'mfe1', exposes: [], shared: [] })),
+  rebuildForFederation: vi.fn(async () => ({ name: 'mfe1', exposes: [], shared: [] })),
 }));
 
 const adapter = {
@@ -41,9 +41,9 @@ const adapter = {
 describe('federationBuilder.outputFiles (core#177)', () => {
   beforeEach(() => vi.resetModules());
 
-  it('is undefined before init', async () => {
+  it('is empty before init', async () => {
     const { federationBuilder } = await import('./federation-builder.js');
-    expect(federationBuilder.outputFiles).toBeUndefined();
+    expect(federationBuilder.outputFiles).toEqual([]);
   });
 
   it('lists the shared and the mapping/exposed files after a build', async () => {
@@ -101,6 +101,7 @@ describe('federationBuilder.init', () => {
     const { federationBuilder } = await import('./federation-builder.js');
     expectTypeOf(federationBuilder).toEqualTypeOf<FederationBuilder>();
     expectTypeOf(federationBuilder.init).returns.resolves.toEqualTypeOf<FederationBuilder>();
+    expectTypeOf<FederationBuilder['options']>().not.toHaveProperty('federationCache');
   });
 
   describe('cache key', () => {
@@ -177,7 +178,7 @@ describe('federationBuilder after a second init', () => {
     const { federationBuilder } = await import('./federation-builder.js');
     const { normalizeFederationOptions } = await import('./normalize-options.js');
     const { buildForFederation } = await import('./build/build-for-federation.js');
-    const { rebuildForFederationCore } = await import('./build/rebuild-for-federation.js');
+    const { rebuildForFederation } = await import('./build/rebuild-for-federation.js');
     const params = { options: {} as NFAdapterOptions, adapter };
 
     await federationBuilder.init(params);
@@ -187,7 +188,7 @@ describe('federationBuilder after a second init', () => {
     await federationBuilder.build();
 
     expect(buildForFederation).toHaveBeenCalledTimes(2);
-    expect(rebuildForFederationCore).toHaveBeenCalledTimes(1);
+    expect(rebuildForFederation).toHaveBeenCalledTimes(1);
     const second = await vi.mocked(normalizeFederationOptions).mock.results[1]!.value;
     expect(vi.mocked(buildForFederation).mock.calls[1]![1].federationCache).toBe(
       second.options.federationCache
@@ -198,7 +199,7 @@ describe('federationBuilder after a second init', () => {
   it('runs a full build when init ran during the previous full build', async () => {
     const { federationBuilder } = await import('./federation-builder.js');
     const { buildForFederation } = await import('./build/build-for-federation.js');
-    const { rebuildForFederationCore } = await import('./build/rebuild-for-federation.js');
+    const { rebuildForFederation } = await import('./build/rebuild-for-federation.js');
     const params = { options: {} as NFAdapterOptions, adapter };
     let finishFirstBuild!: () => void;
     vi.mocked(buildForFederation).mockImplementationOnce(
@@ -216,6 +217,6 @@ describe('federationBuilder after a second init', () => {
     await federationBuilder.build();
 
     expect(buildForFederation).toHaveBeenCalledTimes(2);
-    expect(rebuildForFederationCore).not.toHaveBeenCalled();
+    expect(rebuildForFederation).not.toHaveBeenCalled();
   });
 });

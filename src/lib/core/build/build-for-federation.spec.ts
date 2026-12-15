@@ -9,7 +9,7 @@ import type {
 } from '../../domain/core/federation-info.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import type * as validation from '../output/validate-bare-imports.js';
 import type * as outputValidation from '../output/validate-output-files.js';
@@ -95,8 +95,8 @@ function makeConfig(): NormalizedFederationConfig {
 
 function makeFedOptions(
   entries: PackageFiles,
-  overrides: Partial<NormalizedFederationOptions> = {}
-): NormalizedFederationOptions {
+  overrides: Partial<BuildContext> = {}
+): BuildContext {
   bundled =
     Object.keys(entries).length > 0 ? { 'vendor-bundle': { entries, outputFiles: [] } } : {};
   return {
@@ -167,7 +167,7 @@ describe('buildForFederation — build notification endpoint', () => {
 
   // Remotes advertise the endpoint through remoteEntry.json, so this gate is what
   // decides whether a consuming browser opens an event stream at all.
-  async function buildWith(overrides: Partial<NormalizedFederationOptions>) {
+  async function buildWith(overrides: Partial<BuildContext>) {
     const info = await buildForFederation(
       makeConfig(),
       makeFedOptions(seededShared(), overrides),

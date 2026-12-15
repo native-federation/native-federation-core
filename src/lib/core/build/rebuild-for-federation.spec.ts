@@ -5,7 +5,7 @@ import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type {
   ArtifactInfo,
   DenseSharedInfo,
@@ -85,8 +85,8 @@ function config(
 
 function fedOptions(
   sharedEntryFiles: PackageFiles,
-  overrides: Partial<NormalizedFederationOptions> = {}
-): NormalizedFederationOptions {
+  overrides: Partial<BuildContext> = {}
+): BuildContext {
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
@@ -95,7 +95,7 @@ function fedOptions(
     entryPoints: [],
     federationCache: { sharedEntryFiles, cachePath: '/cache' },
     ...overrides,
-  } as NormalizedFederationOptions;
+  } as BuildContext;
 }
 
 describe('rebuildForFederation — affected shared re-bundling', () => {
@@ -241,7 +241,7 @@ describe('rebuildForFederation — build notification endpoint', () => {
 
   // A rebuild rewrites remoteEntry.json, so it has to reach the same verdict as the
   // initial build or a watch would publish or retract the endpoint behind the app's back.
-  async function rebuildWith(overrides: Partial<NormalizedFederationOptions>) {
+  async function rebuildWith(overrides: Partial<BuildContext>) {
     const info = await rebuildForFederation(
       config(),
       fedOptions({ a: { a: 'a.cached.js' } }, overrides),

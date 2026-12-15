@@ -5,7 +5,7 @@ import * as path from 'path';
 import type { DenseSharedInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { logger } from '../../utils/logger.js';
 import type { DenseFederationInfo } from './write-federation-info.js';
@@ -738,7 +738,7 @@ describe('validateBareImports', () => {
       workspaceRoot,
       outputPath: 'dist',
       federationCache: {},
-    } as NormalizedFederationOptions;
+    } as BuildContext;
     const fedInfo = info({ shared: [shared('@angular/common', 'a.js')] });
     return { config, fedOptions, fedInfo, files: browser('a.js') };
   }

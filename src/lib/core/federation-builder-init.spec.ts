@@ -99,7 +99,6 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     expect(fb.bareImports).toEqual(expect.arrayContaining(['host-sdk', 'dev-client']));
 
     // The cache root is resolved against the workspace and scoped by the config's name.
-    expect(fb.options.federationCache.cachePath).toBe(path.join(workspaceRoot, '.cache', 'mfe1'));
     expect(fs.existsSync(path.join(workspaceRoot, '.cache', 'mfe1'))).toBe(true);
   });
 

@@ -22,7 +22,7 @@ import type { SharedCacheKey, NFBuildAdapter } from '../../domain/core/build-ada
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 describe('readBuilderPackageJson', () => {
@@ -122,8 +122,8 @@ function makeConfig(): NormalizedFederationConfig {
 }
 
 function makeFedOptions(
-  overrides: Partial<NormalizedFederationOptions> = {}
-): NormalizedFederationOptions {
+  overrides: Partial<BuildContext> = {}
+): BuildContext {
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',

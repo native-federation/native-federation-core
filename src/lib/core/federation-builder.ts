@@ -3,6 +3,7 @@ import type { NormalizedFederationConfig } from '../domain/config/federation-con
 import { assertSharedCacheKey, getBuildAdapter, setBuildAdapter } from './build/build-adapter.js';
 import { buildForFederation } from './build/build-for-federation.js';
 import type {
+  BuildContext,
   NFAdapterOptions,
   NormalizedFederationOptions,
 } from '../domain/core/federation-options.contract.js';
@@ -12,7 +13,7 @@ import type {
   MappingImportResolver,
   NFBuildAdapter,
 } from '../domain/core/build-adapter.contract.js';
-import { rebuildForFederationCore } from './build/rebuild-for-federation.js';
+import { rebuildForFederation } from './build/rebuild-for-federation.js';
 import { collectInputs, collectOutputFiles } from './cache/federation-cache.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import { mappingImportResolverFor } from '../config/mapping-imports.js';
@@ -45,18 +46,18 @@ export interface FederationBuilder {
    */
   createMappingImportResolver(): MappingImportResolver | undefined;
   readonly federationInfo: FederationInfo;
-  readonly outputFiles: OutputFile[] | undefined;
+  readonly outputFiles: readonly OutputFile[];
   /** What the mapping and exposed bundles' latest builds read: feed it to the watcher. */
-  readonly inputs: string[];
-  readonly adapterData: Record<string, unknown> | undefined;
-  readonly bareImports: string[];
+  readonly inputs: readonly string[];
+  readonly adapterData: Readonly<Record<string, unknown>> | undefined;
+  readonly bareImports: readonly string[];
   readonly config: NormalizedFederationConfig;
   readonly options: NormalizedFederationOptions;
 }
 
 let bareImports: string[] = [];
 let config: NormalizedFederationConfig;
-let options: NormalizedFederationOptions;
+let options: BuildContext;
 let fedInfo: FederationInfo;
 let builtCache: FederationCache | undefined;
 
@@ -81,7 +82,7 @@ const build: FederationBuilder['build'] = async (opts = {}) => {
     fedInfo = await buildForFederation(config, options, bareImports, opts.signal);
     builtCache = cache;
   } else {
-    fedInfo = await rebuildForFederationCore(
+    fedInfo = await rebuildForFederation(
       config,
       options,
       bareImports,
@@ -112,16 +113,16 @@ export const federationBuilder: FederationBuilder = {
   get federationInfo() {
     return fedInfo;
   },
-  get outputFiles(): OutputFile[] | undefined {
-    return options && collectOutputFiles(options.federationCache);
+  get outputFiles(): readonly OutputFile[] {
+    return options ? collectOutputFiles(options.federationCache) : [];
   },
-  get inputs(): string[] {
+  get inputs(): readonly string[] {
     return options ? collectInputs(options.federationCache) : [];
   },
-  get adapterData(): Record<string, unknown> | undefined {
+  get adapterData(): Readonly<Record<string, unknown>> | undefined {
     return options?.federationCache.adapterData;
   },
-  get bareImports(): string[] {
+  get bareImports(): readonly string[] {
     return bareImports;
   },
   get config(): NormalizedFederationConfig {

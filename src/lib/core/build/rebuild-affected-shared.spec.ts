@@ -3,7 +3,7 @@ import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 import { sharedBundleOf } from '../../utils/normalize.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 
 // Only the bundling leaf is mocked (it is nodeIo-bound and not port-injected);
@@ -11,7 +11,7 @@ import type { PackageFiles } from '../../domain/core/federation-cache.contract.j
 // against the injected memory-io, so this exercises the actual resolution path.
 vi.mock('./build-for-federation.js', () => ({
   executeSharedBundlePlans: vi.fn(
-    async (_plans, _config, fedOptions: NormalizedFederationOptions) => {
+    async (_plans, _config, fedOptions: BuildContext) => {
       // Like the real one, it replaces the cached shared entry files rather than adding to them.
       fedOptions.federationCache.sharedEntryFiles = { a: { a: 'a.fresh.js' } };
     }
@@ -38,13 +38,13 @@ function config(): NormalizedFederationConfig {
   } as unknown as NormalizedFederationConfig;
 }
 
-function fedOptions(sharedEntryFiles: PackageFiles): NormalizedFederationOptions {
+function fedOptions(sharedEntryFiles: PackageFiles): BuildContext {
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
     dev: true,
     federationCache: { sharedEntryFiles, cachePath: '/cache' },
-  } as NormalizedFederationOptions;
+  } as BuildContext;
 }
 
 // Symlinked (npm-linked) shared package `a` → dev checkout at /dev/a.

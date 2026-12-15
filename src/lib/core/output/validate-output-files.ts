@@ -1,6 +1,6 @@
 import * as path from 'path';
 import type { OutputFile } from '../../domain/core/federation-info.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
@@ -9,7 +9,7 @@ import type { DenseFederationInfo } from './write-federation-info.js';
 import { allChunkImports } from './chunk-maps.js';
 
 export function validateOutputFiles(
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   federationInfo: DenseFederationInfo,
   files: OutputFile[]
 ): void {

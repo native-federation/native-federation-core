@@ -1,7 +1,7 @@
 import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
 import { runExposedAndMappings, startExposedAndMappingRun } from './bundle-exposed-and-mappings.js';
 import { getBuildAdapter } from './build-adapter.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import { AbortedError } from '../../utils/errors.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
@@ -16,20 +16,10 @@ import type { SelectionPaths } from './select-islands.js';
 
 export async function rebuildForFederation(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   bareImports: string[],
   modifiedFiles: string[],
-  signal?: AbortSignal
-): Promise<FederationInfo> {
-  return rebuildForFederationCore(config, fedOptions, bareImports, modifiedFiles, { signal });
-}
-
-export async function rebuildForFederationCore(
-  config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
-  bareImports: string[],
-  modifiedFiles: string[],
-  { signal, isNew }: { signal?: AbortSignal; isNew?: SelectionPaths['isNew'] }
+  { signal, isNew }: { signal?: AbortSignal; isNew?: SelectionPaths['isNew'] } = {}
 ): Promise<FederationInfo> {
   const run = startExposedAndMappingRun(config, fedOptions, modifiedFiles);
   await rebuildAffectedShared(config, fedOptions, bareImports, modifiedFiles, signal);
@@ -60,7 +50,7 @@ export async function rebuildForFederationCore(
  */
 export async function rebuildAffectedShared(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   bareImports: string[],
   modifiedFiles: string[],
   signal?: AbortSignal,

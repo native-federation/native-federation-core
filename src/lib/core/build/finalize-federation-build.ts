@@ -1,6 +1,6 @@
 import type { ArtifactInfo, FederationInfo } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { assembleFederationInfo } from './assemble-federation-info.js';
 import { assertNoChunkNameCollision, withChunkMaps } from '../output/chunk-maps.js';
 import { collectOutputFiles } from '../cache/federation-cache.js';
@@ -10,7 +10,7 @@ import { writeFederationOutputs } from '../output/write-federation-outputs.js';
 
 export function finalizeFederationBuild(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   artifactInfo: ArtifactInfo,
   { fullReport }: { fullReport: boolean }
 ): FederationInfo {

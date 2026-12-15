@@ -9,8 +9,7 @@ export interface NFBuildAdapter {
 
   /**
    * Imports the adapter injects itself (a dev client, a polyfill). Core adds these to the config's
-   * externals in `init`, or when the adapter is passed to normalizeFederationOptions. Keep entries
-   * exact or scoped.
+   * externals in `init`. Keep entries exact or scoped.
    */
   readonly externals?: readonly string[];
 
@@ -83,8 +82,8 @@ export interface NFBundleOptions {
   resolveMappingImport?: MappingImportResolver;
   /** Absolute; every output goes flat into it. */
   outdir: string;
-  /** Whether the bundle splits shared code into chunks; core always sets it. */
-  chunks?: boolean;
+  /** Whether the bundle splits shared code into chunks. */
+  chunks: boolean;
   /** Set on shared bundles only: the config's platform. */
   platform?: 'browser' | 'node';
 }

@@ -34,8 +34,8 @@ describe('addSharedToCache', () => {
     });
   });
 
-  // A second run of the same bundle on one cache, e.g. an adapter calling buildForFederation
-  // again with the same options, must not report its files twice.
+  // A second run of the same bundle on one cache, e.g. a rebuild that builds an affected shared
+  // bundle again, must not report its files twice.
   it('replaces the files of a bundle that runs again', () => {
     const cache = createFederationCache('/cache');
 

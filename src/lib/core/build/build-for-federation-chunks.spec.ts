@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type {
   ChunkImport,
   DenseSharedInfo,
@@ -155,7 +155,7 @@ function makeConfig() {
   return config;
 }
 
-function makeFedOptions(): NormalizedFederationOptions {
+function makeFedOptions(): BuildContext {
   return {
     workspaceRoot,
     outputPath: 'dist',
@@ -455,7 +455,7 @@ describe('buildForFederation — published chunk closures', () => {
   it.each<
     [
       string,
-      Partial<NormalizedFederationOptions>,
+      Partial<BuildContext>,
       (config: NormalizedFederationConfig) => NormalizedFederationConfig,
       () => FederationInfo,
     ]
@@ -702,7 +702,7 @@ describe('buildForFederation — published chunk closures', () => {
     // Each build is cold in its own cache folder: a warm hit skips setup, which would hide the
     // bundle assignment the projection reads.
     let legs = 0;
-    async function buildLeg(overrides: Partial<NormalizedFederationOptions>) {
+    async function buildLeg(overrides: Partial<BuildContext>) {
       const federationCache = {
         ...createFederationCache(path.join(workspaceRoot, `.cache-${legs++}`)),
         ...typescriptInstances(nodeIo),
@@ -720,7 +720,7 @@ describe('buildForFederation — published chunk closures', () => {
     }
 
     // The endpoint is only read on a dev build, so its leg is compared against a dev baseline.
-    it.each<[string, Partial<NormalizedFederationOptions>, Partial<NormalizedFederationOptions>]>([
+    it.each<[string, Partial<BuildContext>, Partial<BuildContext>]>([
       ['a dev build', { dev: false }, { dev: true }],
       ['another outputPath', { dev: false }, { dev: false, outputPath: 'dist-b' }],
       [

@@ -2,7 +2,7 @@ import * as path from 'path';
 import { isBuiltin } from 'module';
 import type { OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { NormalizedFederationOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { FederationCache, Unpublished } from '../../domain/core/federation-cache.contract.js';
 import type { DenseFederationInfo } from './write-federation-info.js';
@@ -51,7 +51,7 @@ const reportedSpecifiers = new WeakMap<FederationCache, string>();
 
 export function validateBareImports(
   config: NormalizedFederationConfig,
-  fedOptions: NormalizedFederationOptions,
+  fedOptions: BuildContext,
   federationInfo: DenseFederationInfo,
   files: OutputFile[],
   { fullReport }: { fullReport: boolean }
