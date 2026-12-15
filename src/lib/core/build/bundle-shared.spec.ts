@@ -129,6 +129,7 @@ function makeFedOptions(overrides: Partial<BuildContext> = {}): BuildContext {
     tsConfig: 'tsconfig.json',
     dev: false,
     federationCache: { cachePath: '/cache' },
+    adapter: createFakeBuildAdapter(),
     entryPoints: [],
     ...overrides,
   };

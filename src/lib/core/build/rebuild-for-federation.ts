@@ -1,6 +1,5 @@
 import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
 import { runExposedAndMappings, startExposedAndMappingRun } from './bundle-exposed-and-mappings.js';
-import { getBuildAdapter } from './build-adapter.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import { AbortedError } from '../../utils/errors.js';
@@ -28,7 +27,7 @@ export async function rebuildForFederation(
   const start = process.hrtime();
 
   const artifactInfo = await runExposedAndMappings(
-    { adapter: getBuildAdapter(), io: nodeIo, isNew },
+    { adapter: fedOptions.adapter, io: nodeIo, isNew },
     config,
     fedOptions,
     run,

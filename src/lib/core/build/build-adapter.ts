@@ -1,13 +1,5 @@
 import type { EntryPoint, NFBuildAdapter } from '../../domain/core/build-adapter.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
-import { logger } from '../../utils/logger.js';
-
-let _buildAdapter: NFBuildAdapter | null = null;
-
-export function setBuildAdapter(buildAdapter: NFBuildAdapter): void {
-  assertSharedCacheKey(buildAdapter);
-  _buildAdapter = buildAdapter;
-}
 
 // A JS adapter bypasses the types; without the key it would build against a contract it predates.
 export function assertSharedCacheKey(buildAdapter: NFBuildAdapter): void {
@@ -18,14 +10,6 @@ export function assertSharedCacheKey(buildAdapter: NFBuildAdapter): void {
           'update the adapter to a version built for this core.'
       : 'The build adapter must implement sharedCacheKey.'
   );
-}
-
-export function getBuildAdapter(): NFBuildAdapter {
-  if (!_buildAdapter) {
-    logger.error('Please set a BuildAdapter!');
-    throw new Error('BuildAdapter not set');
-  }
-  return _buildAdapter;
 }
 
 // `name` is the package and `key` the specifier, for core's records and messages; adapters never

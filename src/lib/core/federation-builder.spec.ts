@@ -119,8 +119,9 @@ describe('federationBuilder.init', () => {
     const normalized = await vi.mocked(normalizeFederationOptions).mock.results.at(-1)!.value;
     expect(fb.config).toBe(normalized.config);
     expect(fb.bareImports).toEqual([]);
-    // The cache stays core's, at runtime too.
+    // The cache and the adapter stay core's, at runtime too.
     expect('federationCache' in fb.options).toBe(false);
+    expect('adapter' in fb.options).toBe(false);
   });
 
   it('resolves to a new builder on every call', async () => {
@@ -128,10 +129,11 @@ describe('federationBuilder.init', () => {
   });
 
   // Enforced by `pnpm typecheck`: init's return type must emit in the declarations.
-  it('is typed to resolve to the builder, whose options hide the cache', async () => {
+  it('is typed to resolve to the builder, whose options hide the cache and the adapter', async () => {
     const { federationBuilder } = await import('./federation-builder.js');
     expectTypeOf(federationBuilder.init).returns.resolves.toEqualTypeOf<FederationBuilder>();
     expectTypeOf<FederationBuilder['options']>().not.toHaveProperty('federationCache');
+    expectTypeOf<FederationBuilder['options']>().not.toHaveProperty('adapter');
   });
 
   describe('cache key', () => {
@@ -204,47 +206,5 @@ describe('a builder from a second init', () => {
     expect(vi.mocked(buildForFederation).mock.calls[1]![1].federationCache).toBe(
       normalized.options.federationCache
     );
-  });
-
-  // The adapter registry is global: an older builder must not act through a newer one's adapter.
-  it('builds and closes through its own adapter', async () => {
-    const { federationBuilder } = await import('./federation-builder.js');
-    const { getBuildAdapter } = await import('./build/build-adapter.js');
-    const other = { ...adapter, dispose: vi.fn() };
-
-    const first = await init();
-    const second = await federationBuilder.init({
-      options: {} as NFAdapterOptions,
-      adapter: other,
-    });
-    await first.build();
-    expect(getBuildAdapter()).toBe(adapter);
-    // The registry now holds other, so a close() that read it would dispose the wrong adapter.
-    await second.build();
-    await first.close();
-
-    expect(adapter.dispose).toHaveBeenCalledTimes(1);
-    expect(other.dispose).not.toHaveBeenCalled();
-  });
-
-  // A dev server re-inits on a config change while its first build still runs.
-  it('leaves a running build on its own adapter when another builder inits', async () => {
-    const { federationBuilder } = await import('./federation-builder.js');
-    const { getBuildAdapter } = await import('./build/build-adapter.js');
-    const { buildForFederation } = await import('./build/build-for-federation.js');
-    const other = { ...adapter, sharedCacheKey: { adapter: 'other' } };
-    const seen: string[] = [];
-    const name = () => (getBuildAdapter() === adapter ? 'A' : 'B');
-    vi.mocked(buildForFederation).mockImplementationOnce(async () => {
-      seen.push(name());
-      await federationBuilder.init({ options: {} as NFAdapterOptions, adapter: other });
-      seen.push(name());
-      return { name: 'mfe1', exposes: [], shared: [] };
-    });
-
-    const first = await init();
-    await first.build();
-
-    expect(seen).toEqual(['A', 'A']);
   });
 });

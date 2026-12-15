@@ -60,12 +60,15 @@ interface NormalizeFederationDeps {
   repo?: PackageJsonRepository;
 }
 
+// Normalize takes only the adapter's externals; `init` adds the adapter.
+type AdapterlessContext = Omit<BuildContext, 'adapter'>;
+
 export async function normalizeFederationOptions(
   options: NFAdapterOptions,
   adapter?: Pick<NFBuildAdapter, 'externals'>
 ): Promise<{
   config: NormalizedFederationConfig;
-  options: BuildContext;
+  options: AdapterlessContext;
 }> {
   return normalizeFederationOptionsCore(
     { io: nodeIo, loadConfig: defaultConfigLoader },
@@ -80,7 +83,7 @@ export async function normalizeFederationOptionsCore(
   adapter?: Pick<NFBuildAdapter, 'externals'>
 ): Promise<{
   config: NormalizedFederationConfig;
-  options: BuildContext;
+  options: AdapterlessContext;
 }> {
   const deps: NormalizeDeps = {
     ...given,
@@ -215,7 +218,7 @@ function createBuildContext(
   { workspaceRoot, tsConfig }: RunPaths,
   config: UnresolvedFederationConfig,
   cacheFolder: string
-): BuildContext {
+): AdapterlessContext {
   const { cacheRoot, navigator: _navigator, analysis: _analysis, ...rest } = options;
   // A new cache per call, so the first build after an init is a full one.
   const federationCache = createFederationCache(

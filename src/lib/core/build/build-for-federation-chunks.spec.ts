@@ -14,8 +14,10 @@ import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
 import { createFederationCache } from '../cache/federation-cache.js';
-import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js';
-import { setBuildAdapter } from './build-adapter.js';
+import {
+  createFakeBuildAdapter,
+  type FakeBuildAdapter,
+} from './__test-helpers__/fake-build-adapter.js';
 import { buildForFederation } from './build-for-federation.js';
 import { rebuildForFederation } from './rebuild-for-federation.js';
 import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
@@ -155,7 +157,7 @@ function makeConfig() {
   return config;
 }
 
-function makeFedOptions(): BuildContext {
+function makeFedOptions(adapter = bundlerAdapter()): BuildContext & { adapter: FakeBuildAdapter } {
   return {
     workspaceRoot,
     outputPath: 'dist',
@@ -165,6 +167,7 @@ function makeFedOptions(): BuildContext {
       ...createFederationCache(path.join(workspaceRoot, '.cache')),
       ...typescriptInstances(nodeIo),
     },
+    adapter,
   };
 }
 
@@ -174,10 +177,8 @@ const readPublished = () =>
   JSON.parse(fs.readFileSync(path.join(dist, 'remoteEntry.json'), 'utf-8')) as FederationInfo;
 
 async function build(fedOptions = makeFedOptions(), config = makeConfig()) {
-  const adapter = bundlerAdapter();
-  setBuildAdapter(adapter);
   const returned = await buildForFederation(config, fedOptions, BARE_IMPORTS);
-  return { returned, published: readPublished(), adapter };
+  return { returned, published: readPublished(), adapter: fedOptions.adapter };
 }
 
 // The published name of the one file in dist whose bytes carry `/* marker */`.
@@ -455,7 +456,7 @@ describe('buildForFederation — published chunk closures', () => {
   it.each<
     [
       string,
-      Partial<BuildContext>,
+      { dev?: boolean },
       (config: NormalizedFederationConfig) => NormalizedFederationConfig,
       () => FederationInfo,
     ]
@@ -662,13 +663,12 @@ describe('buildForFederation — published chunk closures', () => {
         const outputs = result.outputs.filter(o => !o.fileName.endsWith('chunk-ROUTEAAA.js'));
         return { ...result, outputs };
       };
-      setBuildAdapter(adapter);
       const config = makeConfig();
       config.features.strictImports = strictImports;
 
-      await expect(buildForFederation(config, makeFedOptions(), BARE_IMPORTS)).rejects.toThrow(
-        'relative import(s) name no published file'
-      );
+      await expect(
+        buildForFederation(config, makeFedOptions(adapter), BARE_IMPORTS)
+      ).rejects.toThrow('relative import(s) name no published file');
     }
   );
 
@@ -707,11 +707,10 @@ describe('buildForFederation — published chunk closures', () => {
         ...createFederationCache(path.join(workspaceRoot, `.cache-${legs++}`)),
         ...typescriptInstances(nodeIo),
       };
-      const fedOptions = { ...makeFedOptions(), federationCache, ...overrides };
+      const adapter = bundlerAdapter();
+      const fedOptions = { ...makeFedOptions(adapter), federationCache, ...overrides };
       const out = path.join(workspaceRoot, fedOptions.outputPath);
       fs.mkdirSync(out, { recursive: true });
-      const adapter = bundlerAdapter();
-      setBuildAdapter(adapter);
       await buildForFederation(makeConfig(), fedOptions, BARE_IMPORTS);
       const published = JSON.parse(
         fs.readFileSync(path.join(out, 'remoteEntry.json'), 'utf-8')
@@ -754,11 +753,12 @@ describe('buildForFederation — published chunk closures', () => {
       }
       return buildBundle(name, opts);
     };
-    setBuildAdapter(adapter);
 
-    const error = await buildForFederation(makeConfig(), makeFedOptions(), BARE_IMPORTS).catch(
-      (e: Error) => e
-    );
+    const error = await buildForFederation(
+      makeConfig(),
+      makeFedOptions(adapter),
+      BARE_IMPORTS
+    ).catch((e: Error) => e);
 
     expect(deleted).toMatch(/^chunk-\w+\.js$/);
     expect(error).toBeInstanceOf(Error);

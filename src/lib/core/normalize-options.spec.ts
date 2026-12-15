@@ -8,7 +8,6 @@ import {
 } from './normalize-options.js';
 import { typescriptFactories } from '../typescript/__test-helpers__/typescript-providers.js';
 import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
-import { setBuildAdapter } from './build/build-adapter.js';
 import { getBareImports } from './build/get-bare-imports.js';
 import { findUnresolvedImportsCore } from './output/validate-bare-imports.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
@@ -1525,7 +1524,6 @@ describe('adapter externals', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    setBuildAdapter(adapter([]));
     for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -1703,19 +1701,6 @@ describe('adapter externals', () => {
       analysis: typescriptAnalysis,
     };
   }
-
-  // The registry is process-global: a config normalized outside a build, after some adapter was
-  // registered, must not silently pick up that adapter's externals.
-  it('are not read from the registered adapter', async () => {
-    setBuildAdapter(adapter(['dev-client']));
-
-    const { config } = await normalizeFederationOptions({
-      ...writeDiskConfig(['host-sdk']),
-      cacheRoot,
-    });
-
-    expect(config.externals).toEqual(['host-sdk']);
-  });
 
   it('are merged and de-duplicated when passed to normalizeFederationOptions', async () => {
     const { config } = await normalizeFederationOptions(

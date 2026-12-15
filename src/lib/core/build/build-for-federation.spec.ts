@@ -13,6 +13,7 @@ import type { BuildContext } from '../../domain/core/federation-options.contract
 import { logger } from '../../utils/logger.js';
 import type * as validation from '../output/validate-bare-imports.js';
 import type * as outputValidation from '../output/validate-output-files.js';
+import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js';
 import type { SharedBundleResult } from './bundle-shared.js';
 
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
@@ -105,6 +106,7 @@ function makeFedOptions(
     federationConfig: 'federation.config.js',
     entryPoints: [],
     federationCache: { cachePath: '/cache' },
+    adapter: createFakeBuildAdapter(),
     ...overrides,
   };
 }

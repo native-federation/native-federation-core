@@ -1,8 +1,9 @@
 import type { FederationInfo, OutputFile } from '../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../domain/config/federation-config.contract.js';
-import { assertSharedCacheKey, setBuildAdapter } from './build/build-adapter.js';
+import { assertSharedCacheKey } from './build/build-adapter.js';
 import { buildForFederation } from './build/build-for-federation.js';
 import type {
+  BuildContext,
   NFAdapterOptions,
   NormalizedFederationOptions,
 } from '../domain/core/federation-options.contract.js';
@@ -25,8 +26,8 @@ export interface BuildHelperParams {
 }
 
 /**
- * What `federationBuilder.init` returns. Each builder builds through its own adapter, but the adapter
- * registry is process state, so builds of two builders must not overlap.
+ * What `federationBuilder.init` returns. Builds of two builders may overlap when each has its own
+ * adapter, cache folder (`<cacheRoot>/<name>`) and `outputPath`; builds of one builder may not.
  */
 export interface FederationBuilder {
   /** Builds in full until one succeeds; later builds rebuild what changed. */
@@ -67,19 +68,19 @@ export interface FederationBuilder {
 
 async function init(params: BuildHelperParams): Promise<FederationBuilder> {
   assertSharedCacheKey(params.adapter);
-  const { config, options: context } = await normalizeFederationOptions(
+  const { config, options: normalized } = await normalizeFederationOptions(
     params.options,
     params.adapter
   );
 
-  const { federationCache: cache, ...options } = context;
+  const { federationCache: cache, ...options } = normalized;
+  const context: BuildContext = { ...normalized, adapter: params.adapter };
   const bareImports = getBareImports(config);
   let fedInfo: FederationInfo;
   let built = false;
 
   return {
     async build(opts = {}) {
-      setBuildAdapter(params.adapter);
       const created = opts.watcher && createdFilesSource(opts.watcher)?.snapshotCreated();
       const full = !built;
       if (full) {
