@@ -4,7 +4,7 @@ import type {
   FederationConfig,
 } from '../domain/config/federation-config.contract.js';
 import { removedInV5 } from './migration-guide.js';
-import { CHUNK_FILE_PREFIX } from '../domain/core/chunk.js';
+import { DEFAULT_CHUNK_NAMES } from '../domain/core/chunk.js';
 
 // Bumped by every change to the declared config's shape; normalize reads only this one.
 export const DECLARED_CONFIG_VERSION = 'v5-next.4';
@@ -22,14 +22,6 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
       "chunks per package, fromPackageJson('package.json', { chunks }) or " +
         "fromTsConfig('tsconfig.json', { chunks }); the exposed modules always split",
       'chunks'
-    );
-  }
-  if (config.chunkNames && Object.hasOwn(config.chunkNames, 'importPrefix')) {
-    throw removedInV5(
-      'chunkNames.importPrefix',
-      'features.chunksInImportMap: true if chunks must resolve through the import map; by ' +
-        'default they are imported relatively',
-      'chunk-import-prefix'
     );
   }
   if (config.features && Object.hasOwn(config.features, 'mappingVersion')) {
@@ -58,7 +50,7 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
     ...(shared && { shared }),
     ...(sharedMappings && { sharedMappings }),
     chunkNames: {
-      filePrefix: config.chunkNames?.filePrefix ?? CHUNK_FILE_PREFIX,
+      filePrefix: config.chunkNames?.filePrefix ?? DEFAULT_CHUNK_NAMES.filePrefix,
     },
     externals: config.externals ?? [],
     features: {

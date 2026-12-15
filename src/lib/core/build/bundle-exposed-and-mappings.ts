@@ -23,8 +23,8 @@ import type {
   NFBundleKind,
   NFBundleResult,
 } from '../../domain/core/build-adapter.contract.js';
-import { SCRIPT_EXTENSION } from '../../domain/core/chunk.js';
-import { renameByContentCore, type ChunkNaming } from './rename-by-content.js';
+import { chunkNamingOf, SCRIPT_EXTENSION, type ChunkNaming } from '../../domain/core/chunk.js';
+import { renameByContentCore } from './rename-by-content.js';
 import {
   adapterEntryPoints,
   getBuildAdapter,
@@ -264,7 +264,7 @@ export async function runExposedAndMappings(
     const { files, chunkFiles, entries, removed } = finalizeBundleOutputs(io, outputs, {
       hashEntries: !fedOptions.dev,
       outdir,
-      naming: { ...config.chunkNames, bareChunks: config.features.chunksInImportMap },
+      naming: chunkNamingOf(config),
     });
     cache.renamedAway = [...(cache.renamedAway ?? []), ...removed];
     if (fedOptions.dev && result.inputs.length === 0) warnNoInputs(cache, bundleName);

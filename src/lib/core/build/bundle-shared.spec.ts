@@ -1275,9 +1275,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   describe('bundler chunks', () => {
     afterEach(() => vi.restoreAllMocks());
 
-    // The chunks a bundle wrote, by the content-derived name core gave them.
+    // The files core marked as chunks, from what the adapter reported.
     const chunksOf = (result: SharedBundleResult) =>
-      result.outputFiles.map(f => f.fileName).filter(f => /^chunk-[^.]+\.js$/.test(f));
+      result.outputFiles.filter(f => f.chunk).map(f => f.fileName);
 
     // The adapter emits the entry plus a chunk it imports; the entry keeps its pre-hash name so
     // the chunk rename shows up in the text the entry hash is then taken from.

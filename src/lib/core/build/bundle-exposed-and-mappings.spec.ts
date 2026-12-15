@@ -51,14 +51,12 @@ async function published(
 
 const entryFiles = (records: DenseSharedInfo[]) => records.flatMap(r => Object.values(r.entries));
 
-// The chunk files a build wrote: every script that is not an entry.
-const chunkFiles = ({ outputFiles, exposes, mappings }: Awaited<ReturnType<typeof published>>) => {
-  const entries = new Set([...exposes.map(e => e.outFileName), ...entryFiles(mappings)]);
-  return outputFiles
+// The files core marked as chunks, from what the adapter reported.
+const chunkFiles = ({ outputFiles }: Awaited<ReturnType<typeof published>>) =>
+  outputFiles
+    .filter(f => f.chunk)
     .map(f => f.fileName)
-    .filter(f => f.endsWith('.js') && !entries.has(f))
     .sort();
-};
 
 // The chunk an entry imports, by its relative import.
 const importedChunk = (io: ReturnType<typeof createMemoryIo>, entryFile: string) =>

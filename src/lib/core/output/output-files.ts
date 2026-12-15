@@ -9,10 +9,10 @@ export function toOutputFiles(
   platform: OutputFile['platform'],
   chunks: readonly string[] = []
 ): OutputFile[] {
-  const chunkNames = new Set(chunks.map(chunk => path.basename(chunk)));
+  const chunkSet = new Set(chunks.map(chunk => path.basename(chunk)));
   return files.map(file => {
     const fileName = path.basename(file);
-    return chunkNames.has(fileName) ? { fileName, platform, chunk: true } : { fileName, platform };
+    return chunkSet.has(fileName) ? { fileName, platform, chunk: true } : { fileName, platform };
   });
 }
 

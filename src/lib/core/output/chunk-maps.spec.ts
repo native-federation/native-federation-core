@@ -341,7 +341,7 @@ describe('withChunkMapsCore', () => {
     ]);
   });
 
-  it('lists lazy chunks apart from initial ones', () => {
+  it('marks a chunk reached only through import() as not eager', () => {
     const result = run(
       {
         'home.js': `import './chunk-A.js'; const r = () => import('./chunk-R.js');`,
@@ -369,7 +369,7 @@ describe('withChunkMapsCore', () => {
 
   // Shared and mapping records are owners like exposed modules: their roots are all of their entries,
   // and a bare import of another package ends the walk.
-  it('lists the chunks of each shared record, initial over the union of its entries', () => {
+  it('lists the chunks of each shared record, eager over the union of its entries', () => {
     const core = shared('@angular/core', {
       '@angular/core': 'core.js',
       '@angular/core/rx': 'rx.js',

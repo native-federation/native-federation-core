@@ -42,17 +42,6 @@ describe('withNativeFederation', () => {
     expect(declare({ chunkNames: { filePrefix: '' } }).chunkNames).toEqual({ filePrefix: '' });
   });
 
-  // Chunks are imported relatively, so the bare name they were imported under is gone.
-  it('throws for chunkNames.importPrefix', () => {
-    expect(() =>
-      declare({ chunkNames: { importPrefix: '@nf-internal' } as FederationConfig['chunkNames'] })
-    ).toThrow(
-      'chunkNames.importPrefix was removed in v5. Use features.chunksInImportMap: true if chunks ' +
-        'must resolve through the import map; by default they are imported relatively. See ' +
-        'https://native-federation.com/docs/v5/migration#chunk-import-prefix.'
-    );
-  });
-
   // Normalize applies the default when the build starts.
   it('leaves shared and sharedMappings out when the config has none', () => {
     expect(declare({})).not.toHaveProperty('shared');

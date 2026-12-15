@@ -18,7 +18,6 @@ import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js
 import { setBuildAdapter } from './build-adapter.js';
 import { buildForFederation } from './build-for-federation.js';
 import { rebuildForFederation } from './rebuild-for-federation.js';
-import { chunkStem } from '../../domain/core/chunk.js';
 import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
@@ -200,7 +199,9 @@ const listed = (eager: string[], lazy: string[] = [], bare = false): ChunkImport
   const tuples = (markers: string[], load: 0 | 1) =>
     markers
       .map(fileWith)
-      .map((file): ChunkImport => (bare ? [load, file, chunkStem(file)] : [load, file]));
+      .map((file): ChunkImport =>
+        bare ? [load, file, file.replace(/\.m?js$/, '')] : [load, file]
+      );
   return [...tuples(eager, 1), ...tuples(lazy, 0)].sort(([, a], [, b]) => (a < b ? -1 : 1));
 };
 
@@ -397,7 +398,7 @@ describe('buildForFederation — published chunk closures', () => {
     expect(fileWith('home-core')).not.toBe('chunk-HOMEAAAA.js');
   });
 
-  // chart-lib/extras is a second entry: initial is the union of both entries' static closures, and
+  // chart-lib/extras is a second entry: eager is the union of both entries' static closures, and
   // a chunk only an import() reaches, directly or from inside another chunk, is listed without it.
   it('lists the chunks each shared record reaches from all of its entries', async () => {
     const { published } = await build();

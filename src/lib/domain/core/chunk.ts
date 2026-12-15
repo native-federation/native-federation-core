@@ -1,4 +1,4 @@
-export const CHUNK_FILE_PREFIX = 'chunk-';
+import type { NormalizedFederationConfig } from '../config/federation-config.contract.js';
 
 // How core names chunks, defaults filled in.
 export interface ChunkNames {
@@ -7,8 +7,19 @@ export interface ChunkNames {
 }
 
 export const DEFAULT_CHUNK_NAMES: ChunkNames = {
-  filePrefix: CHUNK_FILE_PREFIX,
+  filePrefix: 'chunk-',
 };
+
+// The build's chunkNames, and whether chunks are imported by their bare stem.
+export interface ChunkNaming extends ChunkNames {
+  bareChunks: boolean;
+}
+
+export function chunkNamingOf(
+  config: Pick<NormalizedFederationConfig, 'chunkNames' | 'features'>
+): ChunkNaming {
+  return { ...config.chunkNames, bareChunks: config.features.chunksInImportMap };
+}
 
 export const SCRIPT_EXTENSION = /\.(m|c)?js$/;
 

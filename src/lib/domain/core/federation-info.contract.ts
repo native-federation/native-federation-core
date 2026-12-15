@@ -43,6 +43,7 @@ export type IntegrityMap = Record<string, string>;
 export interface OutputFile {
   fileName: string;
   platform: 'browser' | 'node';
+  /** Set when the adapter reported the file as `kind: 'chunk'`. */
   chunk?: true;
 }
 

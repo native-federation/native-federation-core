@@ -14,7 +14,8 @@ import { logger } from '../../utils/logger.js';
 import { formatList } from '../../utils/format-list.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { packageEntryPoints } from './shared-record.js';
-import { renameByContentCore, type ChunkNaming } from './rename-by-content.js';
+import { renameByContentCore } from './rename-by-content.js';
+import { chunkNamingOf, type ChunkNaming } from '../../domain/core/chunk.js';
 import { hashBuildMetadata } from '../../utils/hash.js';
 import {
   cacheEntryCore,
@@ -228,7 +229,7 @@ export async function bundleSharedCore(
     entryPoints.map(ep => ep.outName),
     chunks,
     entryStems,
-    { ...config.chunkNames, bareChunks: config.features.chunksInImportMap }
+    chunkNamingOf(config)
   );
   for (const ep of entryPoints) ep.outName = renamed.get(ep.outName) ?? ep.outName;
   const persistedFiles = cachedFiles.map(file => renamed.get(file) ?? file);

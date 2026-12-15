@@ -40,20 +40,20 @@ function closure(roots: readonly string[], next: (fileName: string) => readonly 
 export function ownerChunks(
   roots: readonly string[],
   graph: ImportGraph,
-  chunks: ReadonlySet<string>,
+  chunkFiles: ReadonlySet<string>,
   bareChunks: boolean
 ): ChunkImport[] | undefined {
-  const eager = closure(roots, f => graph(f).static);
+  const staticClosure = closure(roots, f => graph(f).static);
   const all = closure(roots, f => {
     const g = graph(f);
     return [...g.static, ...g.dynamic];
   });
-  const listed = [...all].filter(file => chunks.has(file)).sort();
+  const listed = [...all].filter(file => chunkFiles.has(file)).sort();
   if (listed.length === 0) return undefined;
 
   return listed.map((file): ChunkImport => {
-    const load = eager.has(file) ? 1 : 0;
-    return bareChunks ? [load, file, chunkStem(file)] : [load, file];
+    const eager = staticClosure.has(file) ? 1 : 0;
+    return bareChunks ? [eager, file, chunkStem(file)] : [eager, file];
   });
 }
 
@@ -61,12 +61,12 @@ export function allChunkImports(info: DenseFederationInfo): ChunkImport[] {
   return [...info.exposes, ...info.shared].flatMap(owner => owner.chunks ?? []);
 }
 
-// The chunk imports an import map resolves: a relative one resolves against its importer.
+// The chunk imports an import map resolves: core writes a specifier only when it is bare.
 export function bareChunkImports(
   info: DenseFederationInfo
 ): Array<[specifier: string, file: string]> {
-  return allChunkImports(info).flatMap(([, file, specifier = `./${file}`]) =>
-    specifier.startsWith('./') ? [] : [[specifier, file] as [string, string]]
+  return allChunkImports(info).flatMap(([, file, specifier]) =>
+    specifier === undefined ? [] : [[specifier, file] as [string, string]]
   );
 }
 
@@ -96,7 +96,7 @@ export function readImportGraph(
   io: FileReaderPort,
   outputDir: string,
   files: readonly OutputFile[],
-  bareChunks = false
+  bareChunks: boolean
 ): ImportGraph {
   const scripts = new Set(files.map(f => f.fileName).filter(isScript));
   const byBareName = new Map(
