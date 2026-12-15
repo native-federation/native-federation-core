@@ -25,7 +25,6 @@ export type {
   NFBundleKind,
   SharedCacheKey,
 } from './build-adapter.contract.js';
-export type { ChunkFilesConfig } from './chunk.js';
 export type {
   AliasMap,
   AnalysisSession,
@@ -33,7 +32,7 @@ export type {
   ImportEdge,
   ModuleAnalysis,
   ModuleNavigator,
-  ProviderContext,
+  ProviderOptions,
   Resolve,
   ResolveScope,
 } from './providers.contract.js';

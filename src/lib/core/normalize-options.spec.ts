@@ -40,7 +40,7 @@ import type {
 import type {
   ImportEdge,
   ModuleNavigator,
-  ProviderContext,
+  ProviderOptions,
 } from '../domain/core/providers.contract.js';
 import { addSharedToCache } from './cache/federation-cache.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
@@ -98,7 +98,7 @@ function scanning(io: MemoryIo, edges: Record<string, string | null> = {}) {
       ? Object.entries(edges).map(([specifier, to]) => ({ specifier, file: to, kind: 'value' }))
       : []
   );
-  const navigator = vi.fn(async (ctx: ProviderContext): Promise<ModuleNavigator> => ({
+  const navigator = vi.fn(async (ctx: ProviderOptions): Promise<ModuleNavigator> => ({
     ...(await typescriptFactories(io).navigator(ctx)),
     imports,
   }));
@@ -1567,7 +1567,7 @@ describe('adapter externals', () => {
       [ENTRY]: 'dev-client',
       [path.join('/ws/node_modules/dev-client/index.js')]: 'only-dev',
     };
-    const navigator = async (ctx: ProviderContext): Promise<ModuleNavigator> => ({
+    const navigator = async (ctx: ProviderOptions): Promise<ModuleNavigator> => ({
       ...(await typescriptFactories(io).navigator(ctx)),
       imports: file => {
         const specifier = edges[file];

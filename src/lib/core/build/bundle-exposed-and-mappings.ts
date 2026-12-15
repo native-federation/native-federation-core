@@ -401,7 +401,7 @@ function finalizeBundleOutputs(
     hashEntries,
     outdir,
     chunkFiles,
-  }: { hashEntries: boolean; outdir: string; chunkFiles: ChunkFilesConfig }
+  }: { hashEntries: boolean; outdir: string; chunkFiles: Required<ChunkFilesConfig> }
 ): { files: string[]; writtenChunks: string[]; entries: Map<string, string>; removed: string[] } {
   const entryFiles = [...entries.values()];
   assertWrittenToOutdir(io, [...entryFiles, ...chunks, ...assets], outdir);

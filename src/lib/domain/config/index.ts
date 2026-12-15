@@ -2,7 +2,8 @@ export type {
   CustomDependencyConfig,
   DependencyConfig,
   PackagesConfig,
-  RequiredVersionOptions,
+  RequiredVersionConfig,
+  SecondariesConfig,
   SharedDependenciesConfig,
 } from './dependency-config.contract.js';
 export type {
@@ -10,7 +11,9 @@ export type {
   PackageJsonDependenciesBuilder,
   TsConfigMappingsBuilder,
 } from './config-builders.contract.js';
+export type { ChunkFilesConfig } from '../core/chunk.js';
 export type {
+  ExposeConfig,
   FederationConfig,
   MappingPackageConfig,
   SharedMappingsConfig,

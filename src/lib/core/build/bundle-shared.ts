@@ -332,7 +332,7 @@ function finalizeSharedOutputs(
   entries: string[],
   chunks: string[],
   entryStems: Map<string, string>,
-  chunkFiles: ChunkFilesConfig
+  chunkFiles: Required<ChunkFilesConfig>
 ): Map<string, string> {
   // Chunks and production entries are published under their file name, so the name has to say
   // what the bytes are.

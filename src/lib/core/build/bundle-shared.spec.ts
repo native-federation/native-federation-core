@@ -1042,7 +1042,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
     // A cached bundle holds its chunks under their file names, so a new file prefix must miss.
     it('keys each file prefix apart, the default not at all', () => {
-      const key = (chunkFiles: Partial<ChunkFilesConfig>) =>
+      const key = (chunkFiles: ChunkFilesConfig) =>
         getChecksumCore(
           createMemoryIo(),
           '/ws',

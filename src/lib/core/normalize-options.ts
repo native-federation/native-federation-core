@@ -38,7 +38,7 @@ import { assertValidChunkFiles } from './chunk-files.js';
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
-import type { ProviderContext } from '../domain/core/providers.contract.js';
+import type { ProviderOptions } from '../domain/core/providers.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import type {
   NormalizedSharedDependenciesConfig,
@@ -89,12 +89,12 @@ export async function normalizeFederationOptionsCore(
   const paths = resolveRunPaths(deps.io, options);
   const { declared: loaded, cacheFolder } = await loadDeclaredConfig(deps, paths);
   const declared = await fromBuilders(loaded, { workspaceRoot: paths.workspaceRoot });
-  const context = providerContext(deps.io, paths, declared);
+  const providerOptions = createProviderOptions(deps.io, paths, declared);
   // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
   const externals = [...new Set([...declared.externals, ...(adapter?.externals ?? [])])];
   const shared = resolveSharedConfig(deps, declared, paths.workspaceRoot, externals);
   const selected = selectMappings(deps.io, declared, shared, paths.workspaceRoot);
-  const normalizedOptions = createNormalizedOptions(deps.io, options, paths, selected, cacheFolder);
+  const context = createBuildContext(deps.io, options, paths, selected, cacheFolder);
 
   const config = await pruneToReached(
     deps,
@@ -102,16 +102,16 @@ export async function normalizeFederationOptionsCore(
     paths,
     selected,
     externals,
-    context,
-    normalizedOptions.federationCache
+    providerOptions,
+    context.federationCache
   );
   // On what is published, as the pool throw sees it.
   warnSplitPools(config.shared);
-  await attachAnalysis(options, context, normalizedOptions.federationCache, config);
+  await attachAnalysis(options, providerOptions, context.federationCache, config);
 
   const resolved = finishMappings(deps.io, config, paths.workspaceRoot);
-  if (!adapter?.externals?.length) return { config: resolved, options: normalizedOptions };
-  return { config: { ...resolved, externals }, options: normalizedOptions };
+  if (!adapter?.externals?.length) return { config: resolved, options: context };
+  return { config: { ...resolved, externals }, options: context };
 }
 
 type NormalizeDeps = Required<NormalizeFederationDeps>;
@@ -179,11 +179,11 @@ async function fromBuilders(
   };
 }
 
-function providerContext(
+function createProviderOptions(
   io: FileReaderPort,
   { workspaceRoot, tsConfig }: RunPaths,
   declared: ReadFederationConfig
-): ProviderContext {
+): ProviderOptions {
   return {
     workspaceRoot,
     aliasSource: tsConfig ?? findAliasFileCore(io, workspaceRoot),
@@ -209,7 +209,7 @@ function selectMappings(
   };
 }
 
-function createNormalizedOptions(
+function createBuildContext(
   io: FileReaderPort,
   options: NFAdapterOptions,
   { workspaceRoot, tsConfig }: RunPaths,
@@ -237,7 +237,7 @@ async function pruneToReached(
   { workspaceRoot }: RunPaths,
   selected: UnresolvedFederationConfig,
   externals: string[],
-  context: ProviderContext,
+  providerOptions: ProviderOptions,
   federationCache: FederationCache
 ): Promise<UnresolvedFederationConfig> {
   resolveEntryPoints(deps.io, workspaceRoot, options.entryPoints ?? []);
@@ -263,7 +263,7 @@ async function pruneToReached(
     options,
     'navigator',
     'Walking imports to find what is published'
-  )(context);
+  )(providerOptions);
   federationCache.navigator = navigator;
   const publish = (reached: ImportToPath) =>
     publishedMappings(
@@ -295,7 +295,7 @@ async function pruneToReached(
 // The mapping import resolver needs it, beside the navigator the walk opened.
 async function attachAnalysis(
   options: NFAdapterOptions,
-  context: ProviderContext,
+  providerOptions: ProviderOptions,
   federationCache: FederationCache,
   config: UnresolvedFederationConfig
 ): Promise<void> {
@@ -304,7 +304,7 @@ async function attachAnalysis(
     options,
     'analysis',
     'Publishing a shared mapping'
-  )(context);
+  )(providerOptions);
 }
 
 function finishMappings(

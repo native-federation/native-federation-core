@@ -5,7 +5,7 @@ import { type PackageJsonRepository } from '../../domain/utils/package-json.cont
 import { type FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { type ImportToPath, type PathToImport } from '../../domain/utils/mapped-path.contract.js';
 import type {
-  ExposeEntry,
+  ExposeConfig,
   MappingPackageConfig,
 } from '../../domain/config/federation-config.contract.js';
 import { isSharedMapping, matchMapping, matchMappingKey } from '../match-mapping.js';
@@ -44,7 +44,7 @@ export interface WalkInput {
   workspaceRoot: string;
   entryPoints: readonly string[];
   externals: readonly string[];
-  exposes?: Record<string, ExposeEntry>;
+  exposes?: Record<string, ExposeConfig>;
   sharedMappings: ImportToPath;
   lookup: MappingLookup<MappingPackageConfig>;
   shared: NormalizedSharedDependenciesConfig;

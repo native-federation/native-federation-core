@@ -7,7 +7,8 @@ import type {
 import type { ConfigBuilder } from './config-builders.contract.js';
 import type { ChunkFilesConfig } from '../core/chunk.js';
 
-export type ExposeEntry = {
+export type ExposeConfig = {
+  /** Relative to the workspace root. */
   file: string;
   /** Copied to the exposed module's record in remoteEntry.json. */
   element?: string;
@@ -56,14 +57,14 @@ export interface FederationConfig {
   /** Unique name of this host or remote; also names its build cache folder. */
   name: string;
   /** Exposed name -> file relative to the workspace root. */
-  exposes?: Record<string, string | ExposeEntry>;
+  exposes?: Record<string, string | ExposeConfig>;
   shared?: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig>;
   /** The platform the shared packages resolve and build for. Default: `'browser'`. */
   platform?: 'browser' | 'node';
   /** Workspace libraries shared as packages, such as `fromTsConfig('tsconfig.json')`. */
   sharedMappings?: SharedMappingsConfig | ConfigBuilder<SharedMappingsConfig>;
   /** How chunk files are named and imported. */
-  chunkFiles?: Partial<ChunkFilesConfig>;
+  chunkFiles?: ChunkFilesConfig;
   /** Specifiers left bare and never published; they win over `shared` and `sharedMappings`. */
   externals?: string[];
   /** The share scope of every package that sets none. Default: the global scope. */
@@ -78,11 +79,12 @@ export interface FederationConfig {
 
 export interface NormalizedFederationConfig {
   name: string;
-  exposes: Record<string, ExposeEntry>;
+  // The declared object form; a string entry becomes `{ file }`.
+  exposes: Record<string, ExposeConfig>;
   shared: NormalizedSharedDependenciesConfig;
   sharedMappings: NormalizedSharedMappingsConfig;
   // Defaulted by withNativeFederation, checked by normalize.
-  chunkFiles: ChunkFilesConfig;
+  chunkFiles: Required<ChunkFilesConfig>;
   externals: string[];
   // As declared; packages carry the effective one.
   shareScope?: string;

@@ -1,6 +1,6 @@
 import type {
   DeclaredFederationConfig,
-  ExposeEntry,
+  ExposeConfig,
   FederationConfig,
 } from '../domain/config/federation-config.contract.js';
 import { removedInV5 } from './migration-guide.js';
@@ -76,7 +76,7 @@ function assertNotPending(value: unknown, field: string, helper: string): void {
   );
 }
 
-function normalizeExposes(exposes: FederationConfig['exposes']): Record<string, ExposeEntry> {
+function normalizeExposes(exposes: FederationConfig['exposes']): Record<string, ExposeConfig> {
   if (!exposes) return {};
   return Object.fromEntries(
     Object.entries(exposes).map(([key, value]) => [

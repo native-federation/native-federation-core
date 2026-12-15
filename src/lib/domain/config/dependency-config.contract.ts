@@ -1,5 +1,5 @@
 // see docs/architecture/shared-packages.md
-export interface RequiredVersionOptions {
+export interface RequiredVersionConfig {
   /** Overrides the installed version: the range derives from it and the record publishes it. */
   version?: string;
   /** Default: `'~'`. */
@@ -14,7 +14,7 @@ export interface DependencyConfig {
   /** The runtime throws on a version mismatch instead of warning. Default: `true`. */
   strictVersion?: boolean;
   /** The accepted range. Default: `'auto'`: the declared range, else `~` on the installed one. */
-  requiredVersion?: string | RequiredVersionOptions;
+  requiredVersion?: string | RequiredVersionConfig;
   /** Which entry points besides the main one are published. */
   secondaries?: SecondariesConfig;
   /** `'pool'` builds the packages of one `pool` label in one bundle. Default: `'package'`. */

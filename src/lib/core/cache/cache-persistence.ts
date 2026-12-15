@@ -59,7 +59,7 @@ const adapterState = (key: SharedCacheKey | undefined): string => {
 // A cached bundle holds its chunks under their final names and its chunk imports as written.
 // Only fields that differ from the default are keyed, by name, so default keys stay as they were
 // and a new field moves no key.
-const chunkFilesState = (chunkFiles: ChunkFilesConfig): string => {
+const chunkFilesState = (chunkFiles: Required<ChunkFilesConfig>): string => {
   const changed = (Object.keys(chunkFiles) as Array<keyof ChunkFilesConfig>)
     .filter(key => chunkFiles[key] !== DEFAULT_CHUNK_FILES[key])
     .sort()
@@ -71,7 +71,7 @@ export const getChecksumCore = (
   hash: HashPort,
   workspaceRoot: string,
   packages: NormalizedSharedDependenciesConfig,
-  chunkFiles: ChunkFilesConfig,
+  chunkFiles: Required<ChunkFilesConfig>,
   dev: '1' | '0',
   builderVersion = '',
   features: FeatureFlags = {},

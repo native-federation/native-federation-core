@@ -1,5 +1,5 @@
 import type { FederationCache } from './federation-cache.contract.js';
-import type { ModuleAnalysis, ModuleNavigator, ProviderContext } from './providers.contract.js';
+import type { ModuleAnalysis, ModuleNavigator, ProviderOptions } from './providers.contract.js';
 
 /** An adapter's own options type holds one of these; it never extends it. */
 export interface NFAdapterOptions {
@@ -25,9 +25,9 @@ export interface NFAdapterOptions {
   /** Pass it only while build notifications are on; core publishes it on dev builds. */
   buildNotificationsEndpoint?: string;
   /** Called at most once per normalize, only when something is shared or mapped: the walk. */
-  navigator?: (ctx: ProviderContext) => Promise<ModuleNavigator>;
+  navigator?: (options: ProviderOptions) => Promise<ModuleNavigator>;
   /** Called at most once per normalize, only when a shared mapping is published. */
-  analysis?: (ctx: ProviderContext) => Promise<ModuleAnalysis>;
+  analysis?: (options: ProviderOptions) => Promise<ModuleAnalysis>;
 }
 
 /** @deprecated Renamed to `NFAdapterOptions`. */
