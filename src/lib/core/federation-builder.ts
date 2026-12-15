@@ -33,7 +33,10 @@ export interface FederationBuilder {
   build(opts?: {
     /** On a rebuild, the files changed since the last; empty or missing means unknown: rebuild all. */
     modifiedFiles?: string[];
-    /** Aborting rejects the build with `AbortedError` (`./internal`). */
+    /**
+     * Aborting rejects the build: with `AbortedError` (`./internal`), or with what the adapter's
+     * `build` threw.
+     */
     signal?: AbortSignal;
     /**
      * Core's watcher (`createNfWatcher`), one per builder, so a rebuild can tell an edited file

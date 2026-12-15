@@ -30,11 +30,11 @@
   and a field a minor adds is optional on the declared config and defaulted in normalize.
 - A frozen contract changes in a 5.x minor by direction:
   - what core hands an adapter in-process (`NFBundleOptions`, `OutputFile`, `ProviderOptions`,
-    `FederationBuilder` …) may gain any field; code that builds or stubs one itself may have to
-    add it;
+    `FederationBuilder` …) or a config (`PackageJsonDependenciesBuilder`, `TsConfigMappingsBuilder`)
+    may gain any field; code that builds or stubs one itself may have to add it;
   - a `remoteEntry.json` record (`FederationInfo` and what it holds) gains only optional fields;
-  - what the user or an adapter writes (`*Config`, `NFAdapterOptions`, `BuildHelperParams` and
-    `build()`'s options, `NFBuildAdapter` and what it returns, what a provider implements or
+  - what the user or an adapter writes (`*Config`, `ConfigBuilder`, `NFAdapterOptions`,
+    `BuildHelperParams` and `build()`'s options, `NFBuildAdapter` and what it returns, what a provider implements or
     returns) gains only optional fields;
   - no union a reader switches on (`NFBundleKind`, `platform`) gains a value.
 - `ChunkImport` stays `[eager, file, specifier?]`: the specifier is omitted when it is `./<file>`,
@@ -52,8 +52,8 @@
 - Something is exported only when it has a known consumer, or a contract tells adapters to use it.
   Review enforces this, not the snapshot.
 - Every export of every entry point is snapshotted. Adding, removing or renaming an export means
-  updating the snapshot on purpose. Deprecations show in the snapshot; the provider types,
-  `ChunkImport` and the deprecated aliases are pinned by type as well.
+  updating the snapshot on purpose. Deprecations show in the snapshot; what a provider implements
+  or returns, `ChunkImport` and the deprecated aliases are pinned by type as well.
 - On `.`, `./config`, `./domain` and `./typescript`, removals go through a deprecation and land in
   a major version.
 - No name the 5.0 dependency vocabulary renamed (`external` → dependency, bare import, shared)
@@ -64,7 +64,8 @@
   `mappingsFromWorkspace()`)
   stays as a stub that throws, naming what replaces it and its anchor in the v5 migration guide. A
   removed export that is not such a call (`inferProjectPath`, the constant `DEFAULT_SKIP_LIST`)
-  fails at link time instead; the release note names it.
+  fails at link time instead; the release note names it. So do two calls that have no stub,
+  `setInferVersion()` and `findRootTsConfigJson()`.
 - A changed `./internal` signature fails only to compile; a JS caller's dropped argument is ignored,
   so the release note names it too: `linkedSharedDirs(config)` no longer takes `fedOptions`.
 - The freeze and the direction rule bind from 5.0.0; prereleases may still break them.

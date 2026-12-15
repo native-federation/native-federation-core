@@ -61,6 +61,32 @@ describe('fb.outputFiles (core#177)', () => {
   });
 });
 
+describe('fb.build', () => {
+  beforeEach(() => vi.resetModules());
+
+  it('passes the signal to the full build', async () => {
+    const { buildForFederation } = await import('./build/build-for-federation.js');
+    const { signal } = new AbortController();
+
+    await (await init()).build({ signal });
+
+    expect(vi.mocked(buildForFederation).mock.lastCall![3]).toBe(signal);
+  });
+
+  it('publishes the info of the latest build, a rebuild included', async () => {
+    const { rebuildForFederation } = await import('./build/rebuild-for-federation.js');
+    const rebuilt = { name: 'rebuilt', exposes: [], shared: [] };
+    vi.mocked(rebuildForFederation).mockResolvedValueOnce(rebuilt);
+
+    const fb = await init();
+    await fb.build();
+    expect(fb.federationInfo.name).toBe('mfe1');
+    await fb.build();
+
+    expect(fb.federationInfo).toBe(rebuilt);
+  });
+});
+
 // The adapter's builder feeds these to syncNfFileWatcher.
 describe('fb.inputs', () => {
   beforeEach(() => vi.resetModules());
