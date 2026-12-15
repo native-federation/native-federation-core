@@ -41,7 +41,8 @@
   ancestor, case-folded.
 - Core's own files are never pending: anything under its cache folder (`<cacheRoot>/<name>`), and
   exactly the files it wrote (every listed output file, `remoteEntry.json`, `importmap.json`) or
-  removed in the last run (the bundler's names of the files it renamed), in that one spelling.
+  removed in the last two runs (the bundler's names of the files it renamed; a watcher may report
+  the delete a run late), in that one spelling.
   Never the whole output folder: a source may live under it.
 - Every island rebuilds on an empty `modifiedFiles`, and each is told `[]`, or when the mapping
   table (each specifier and the entry file it resolves to) differs from the one the last

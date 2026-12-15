@@ -82,6 +82,7 @@ export function startExposedAndMappingRun(
     modifiedFiles && withoutOwnFiles(paths, fedOptions, modifiedFiles),
     paths.canonicalFile
   );
+  cache.renamedAwayBefore = cache.renamedAway ?? [];
   cache.renamedAway = [];
   return { plans, paths };
 }
@@ -99,6 +100,7 @@ function withoutOwnFiles(
     [
       ...collectOutputFiles(cache).map(file => file.fileName),
       ...(cache.renamedAway ?? []),
+      ...(cache.renamedAwayBefore ?? []),
       'remoteEntry.json',
       'importmap.json',
     ].map(name => canonicalFile(path.resolve(outdir, name)))
