@@ -232,6 +232,16 @@ describe('startBundleRun and commitBuiltBundle', () => {
     expect(cache.builtBundles!['a']!.decisions).toEqual({ 'b.ts': { 'y.ts': null } });
   });
 
+  it('replaces the decisions of an importer asked about in another spelling', () => {
+    const cache = createFederationCache('/cache');
+    const fold = (file: string) => file.toLowerCase();
+    commitAsked(cache, ['b.ts'], { 'b.ts': { 'x.ts': '@org/a' } });
+    cache.stagedDecisions = { a: { 'B.ts': { 'y.ts': null } } };
+    commitBuiltBundle(cache, 'a', { ...built, inputs: ['b.ts'], canonicalInputs: ['b.ts'] }, fold);
+
+    expect(cache.builtBundles!['a']!.decisions).toEqual({ 'B.ts': { 'y.ts': null } });
+  });
+
   // An edited importer that asked nothing imports nothing that crosses any more. One only a flip
   // put in the list may have been skipped by a bundler that caches resolutions: it keeps its own.
   it('drops the decisions of an edited importer that asked nothing, not of a flipped one', () => {

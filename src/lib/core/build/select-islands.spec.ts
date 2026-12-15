@@ -191,6 +191,20 @@ describe('selectIslands', () => {
     expect(select([...modifiedFiles], disk, seeds)).toEqual(expected);
   });
 
+  // libs/ab starts with libs/a but is not under it.
+  it('a deleted folder does not reach a sibling that shares its prefix', () => {
+    const cache: FederationCache = {
+      cachePath: '/cache',
+      builtBundles: { ab: record(['/ws/libs/ab/x.ts']) },
+      mappingTableKey: '',
+      pendingFiles: { ab: ['/ws/libs/a'] },
+    };
+
+    const { selection } = selectIslands(cache, resolver(), ['ab'], ['/ws/libs/a'], paths());
+
+    expect([...(selection as ReadonlySet<string>)]).toEqual([]);
+  });
+
   it('selects each island against its own pending files', () => {
     const cache: FederationCache = {
       cachePath: '/cache',
