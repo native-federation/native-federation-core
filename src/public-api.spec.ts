@@ -25,7 +25,12 @@ const BROWSER_SAFE: Entry[] = ['./domain', './internal/browser'];
 
 const entryFile = (entry: Entry) => path.join(SRC, ENTRIES[entry]);
 
-function typeExportsByEntry(): Map<Entry, Set<string>> {
+interface EntryTypes {
+  types: Set<string>;
+  deprecated: Set<string>;
+}
+
+function typeExportsByEntry(): Map<Entry, EntryTypes> {
   const program = ts.createProgram(
     Object.values(ENTRIES).map(f => path.join(SRC, f)),
     {
@@ -39,18 +44,23 @@ function typeExportsByEntry(): Map<Entry, Set<string>> {
     }
   );
   const checker = program.getTypeChecker();
-  const result = new Map<Entry, Set<string>>();
+  const result = new Map<Entry, EntryTypes>();
   for (const entry of Object.keys(ENTRIES) as Entry[]) {
     const source = program.getSourceFile(entryFile(entry));
     const moduleSymbol = source && checker.getSymbolAtLocation(source);
     if (!moduleSymbol) throw new Error(`TypeScript could not load ${ENTRIES[entry]}`);
     const types = new Set<string>();
+    const deprecated = new Set<string>();
     for (const exported of checker.getExportsOfModule(moduleSymbol)) {
       const target =
         exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
       if (target.flags & ts.SymbolFlags.Type) types.add(exported.name);
+      // Read from the declaration and from the `export { }` specifier that names it (the first one an
+      // `export *` chain reaches); a tag on any other re-export is not seen.
+      if ([exported, target].some(s => s.getJsDocTags(checker).some(t => t.name === 'deprecated')))
+        deprecated.add(exported.name);
     }
-    result.set(entry, types);
+    result.set(entry, { types, deprecated });
   }
   return result;
 }
@@ -58,16 +68,17 @@ function typeExportsByEntry(): Map<Entry, Set<string>> {
 // Values come from the module itself: a type-only re-export of a class is a type here, and only the
 // runtime tells the two apart without walking every re-export chain.
 async function surface(): Promise<Record<string, string[]>> {
-  const types = typeExportsByEntry();
+  const byEntry = typeExportsByEntry();
   const result: Record<string, string[]> = {};
   for (const entry of Object.keys(ENTRIES) as Entry[]) {
+    const { types, deprecated } = byEntry.get(entry)!;
     const values = new Set(Object.keys(await import(entryFile(entry))));
-    const names = [...new Set([...values, ...types.get(entry)!])].sort();
+    const names = [...new Set([...values, ...types])].sort();
     result[entry] = names.map(name => {
-      const kind = [values.has(name) && 'value', types.get(entry)!.has(name) && 'type']
+      const kind = [values.has(name) && 'value', types.has(name) && 'type']
         .filter(Boolean)
         .join('+');
-      return `${name}: ${kind}`;
+      return `${name}: ${kind}${deprecated.has(name) ? ', deprecated' : ''}`;
     });
   }
   return result;
