@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addFlippedFiles,
   addSharedToCache,
   collectInputs,
   collectOutputFiles,
   commitBuiltBundle,
   createFederationCache,
+  markUnfinished,
   startBundleRun,
   withStagedShared,
 } from './federation-cache.js';
 import type { OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { FederationCache } from '../../domain/core/federation-cache.contract.js';
 
+// Paths in these specs are already canonical.
+const same = (file: string) => file;
 const browser = (...fileNames: string[]): OutputFile[] =>
   fileNames.map(fileName => ({ fileName, platform: 'browser' }));
 
@@ -72,7 +76,12 @@ describe('collectOutputFiles', () => {
       'b-bundle': browser('b.js', 'chunk-SAME.js'),
       'c-bundle': [{ fileName: 'chunk-SAME.js', platform: 'node' }],
     };
-    commitBuiltBundle(cache, 'exposed', { inputs: [], files: browser('Comp.js') });
+    commitBuiltBundle(
+      cache,
+      'exposed',
+      { inputs: [], files: browser('Comp.js'), canonicalInputs: [] },
+      same
+    );
 
     expect(collectOutputFiles(cache)).toEqual([
       { fileName: 'a.js', platform: 'node' },
@@ -87,7 +96,12 @@ describe('collectOutputFiles', () => {
   it('reflects shared files replaced after the bundle records were written', () => {
     const cache = createFederationCache('/cache');
     cache.sharedFiles = { shared: browser('a.old.js') };
-    commitBuiltBundle(cache, 'exposed', { inputs: [], files: browser('Comp.js') });
+    commitBuiltBundle(
+      cache,
+      'exposed',
+      { inputs: [], files: browser('Comp.js'), canonicalInputs: [] },
+      same
+    );
 
     cache.sharedFiles = { shared: browser('a.new.js') };
 
@@ -96,10 +110,33 @@ describe('collectOutputFiles', () => {
 
   it("keeps a bundle's files until its next record replaces them", () => {
     const cache = createFederationCache('/cache');
-    commitBuiltBundle(cache, 'lib', { inputs: [], files: browser('lib.js', 'chunk-OLD.js') });
-    commitBuiltBundle(cache, 'exposed', { inputs: [], files: browser('Comp.js') });
+    commitBuiltBundle(
+      cache,
+      'lib',
+      {
+        inputs: [],
+        files: browser('lib.js', 'chunk-OLD.js'),
+        canonicalInputs: [],
+      },
+      same
+    );
+    commitBuiltBundle(
+      cache,
+      'exposed',
+      { inputs: [], files: browser('Comp.js'), canonicalInputs: [] },
+      same
+    );
 
-    commitBuiltBundle(cache, 'lib', { inputs: [], files: browser('lib.js', 'chunk-NEW.js') });
+    commitBuiltBundle(
+      cache,
+      'lib',
+      {
+        inputs: [],
+        files: browser('lib.js', 'chunk-NEW.js'),
+        canonicalInputs: [],
+      },
+      same
+    );
 
     expect(collectOutputFiles(cache)).toEqual(browser('lib.js', 'chunk-NEW.js', 'Comp.js'));
   });
@@ -107,37 +144,153 @@ describe('collectOutputFiles', () => {
 
 // What each mapping or exposed bundle is told changed: everything since its last successful build.
 describe('startBundleRun and commitBuiltBundle', () => {
-  const built = { inputs: [], files: [] };
+  const built = { inputs: [], canonicalInputs: [], files: [] };
 
   it('hands a bundle the files of a failed run on top of the next run', () => {
     const cache = createFederationCache('/cache');
-    startBundleRun(cache, ['a', 'b'], undefined);
-    commitBuiltBundle(cache, 'a', built);
-    commitBuiltBundle(cache, 'b', built);
+    startBundleRun(cache, ['a', 'b'], undefined, same);
+    commitBuiltBundle(cache, 'a', built, same);
+    commitBuiltBundle(cache, 'b', built, same);
 
-    startBundleRun(cache, ['a', 'b'], ['/ws/x.ts']);
-    commitBuiltBundle(cache, 'a', built);
+    startBundleRun(cache, ['a', 'b'], ['/ws/x.ts'], same);
+    markUnfinished(cache, ['a', 'b']);
+    commitBuiltBundle(cache, 'a', built, same);
     // b threw: the run ends here.
     expect(cache.unfinished).toEqual(['b']);
 
-    startBundleRun(cache, ['a', 'b'], ['/ws/y.ts', '/ws/x.ts']);
+    startBundleRun(cache, ['a', 'b'], ['/ws/y.ts', '/ws/x.ts'], same);
 
     expect(cache.pendingFiles).toEqual({
       a: ['/ws/y.ts', '/ws/x.ts'],
       b: ['/ws/x.ts', '/ws/y.ts'],
     });
-    expect(cache.unfinished).toEqual(['b', 'a']);
   });
 
-  it('starts every record over on a full build', () => {
+  // What the build asked the resolver about, by importer, staged as the recording resolver does.
+  const commitAsked = (
+    cache: FederationCache,
+    inputs: string[],
+    asked: Record<string, Record<string, string | null>>
+  ) => {
+    cache.stagedDecisions = { a: asked };
+    commitBuiltBundle(cache, 'a', { ...built, inputs, canonicalInputs: inputs }, same);
+  };
+
+  // A bundler may skip the resolver for a file it did not rebuild, so its answers are kept.
+  it('keeps the decisions of an importer the build did not ask about', () => {
     const cache = createFederationCache('/cache');
-    startBundleRun(cache, ['a'], undefined);
-    commitBuiltBundle(cache, 'a', { inputs: ['/ws/a.ts'], files: browser('a.js') });
-    startBundleRun(cache, ['a'], ['/ws/a.ts']);
+    startBundleRun(cache, ['a'], undefined, same);
+    commitAsked(cache, ['b.ts', 'c.ts'], { 'b.ts': { 'x.ts': '@org/a' } });
+    startBundleRun(cache, ['a'], ['/ws/c.ts'], same);
+    commitAsked(cache, ['b.ts', 'c.ts'], { 'c.ts': { 'y.ts': null } });
 
-    startBundleRun(cache, ['a'], undefined);
+    expect(cache.builtBundles!['a']!.decisions).toEqual({
+      'b.ts': { 'x.ts': '@org/a' },
+      'c.ts': { 'y.ts': null },
+    });
+    expect(cache.stagedDecisions).toEqual({});
 
-    expect(cache).toMatchObject({ builtBundles: {}, pendingFiles: { a: [] }, unfinished: ['a'] });
+    startBundleRun(cache, ['a'], undefined, same);
+
+    expect(cache).toMatchObject({ builtBundles: {}, pendingFiles: { a: [] }, unfinished: [] });
+  });
+
+  // The build asked about b.ts, so what it did not repeat is gone, a crossing import it no longer
+  // has included.
+  it('replaces the decisions of an importer the build asked about', () => {
+    const cache = createFederationCache('/cache');
+    commitAsked(cache, ['b.ts', 'c.ts'], {
+      'b.ts': { 'x.ts': '@org/a', 'y.ts': null },
+      'c.ts': { 'z.ts': null },
+    });
+    commitAsked(cache, ['b.ts', 'c.ts'], { 'b.ts': { 'y.ts': '@org/a' } });
+    expect(cache.builtBundles!['a']!.decisions).toEqual({
+      'b.ts': { 'y.ts': '@org/a' },
+      'c.ts': { 'z.ts': null },
+    });
+
+    commitAsked(cache, ['b.ts', 'c.ts'], { 'b.ts': {} });
+    expect(cache.builtBundles!['a']!.decisions).toEqual({ 'c.ts': { 'z.ts': null } });
+  });
+
+  it('drops the decisions of an importer the bundle no longer reads', () => {
+    const cache = createFederationCache('/cache');
+    commitAsked(cache, ['b.ts', 'c.ts'], { 'c.ts': { 'z.ts': null } });
+    commitAsked(cache, ['b.ts'], {});
+
+    expect(cache.builtBundles!['a']!.decisions).toEqual({});
+  });
+
+  // The selection's spelling: symlinks resolved, case folded; here only the fold.
+  it('matches an importer asked about in another spelling', () => {
+    const cache = createFederationCache('/cache');
+    const fold = (file: string) => file.toLowerCase();
+    commitAsked(cache, ['b.ts'], { 'B.ts': { 'x.ts': '@org/a' } });
+    cache.stagedDecisions = { a: { 'b.ts': { 'y.ts': null } } };
+    commitBuiltBundle(cache, 'a', { ...built, inputs: ['b.ts'], canonicalInputs: ['b.ts'] }, fold);
+
+    expect(cache.builtBundles!['a']!.decisions).toEqual({ 'b.ts': { 'y.ts': null } });
+  });
+
+  it('replaces the decisions of an importer asked about in another spelling', () => {
+    const cache = createFederationCache('/cache');
+    const fold = (file: string) => file.toLowerCase();
+    commitAsked(cache, ['b.ts'], { 'b.ts': { 'x.ts': '@org/a' } });
+    cache.stagedDecisions = { a: { 'B.ts': { 'y.ts': null } } };
+    commitBuiltBundle(cache, 'a', { ...built, inputs: ['b.ts'], canonicalInputs: ['b.ts'] }, fold);
+
+    expect(cache.builtBundles!['a']!.decisions).toEqual({ 'B.ts': { 'y.ts': null } });
+  });
+
+  // An edited importer that asked nothing imports nothing that crosses any more. One only a flip
+  // put in the list may have been skipped by a bundler that caches resolutions: it keeps its own.
+  it('drops the decisions of an edited importer that asked nothing, not of a flipped one', () => {
+    const cache = createFederationCache('/cache');
+    const inputs = ['/ws/b.ts', '/ws/c.ts'];
+    const decisions = { '/ws/b.ts': { 'x.ts': '@org/a' }, '/ws/c.ts': { 'x.ts': '@org/a' } };
+    commitAsked(cache, inputs, decisions);
+
+    startBundleRun(cache, ['a'], ['/ws/b.ts'], same);
+    addFlippedFiles(cache, 'a', ['/ws/b.ts', '/ws/c.ts'], same);
+    expect(cache.flippedOnly).toEqual({ a: ['/ws/c.ts'] });
+    const told = cache.pendingFiles!['a']!;
+    commitBuiltBundle(cache, 'a', { ...built, inputs, canonicalInputs: inputs }, same, told);
+
+    expect(cache.builtBundles!['a']!.decisions).toEqual({ '/ws/c.ts': { 'x.ts': '@org/a' } });
+    expect(cache.flippedOnly).toEqual({});
+  });
+
+  it('counts a flipped file as edited once a run reports it', () => {
+    const cache = createFederationCache('/cache');
+    startBundleRun(cache, ['a', 'b'], undefined, same);
+    addFlippedFiles(cache, 'a', ['/ws/c.ts'], same);
+    startBundleRun(cache, ['a', 'b'], ['/ws/c.ts'], same);
+
+    expect(cache.flippedOnly).toEqual({});
+    expect(cache.pendingFiles).toEqual({ a: ['/ws/c.ts'], b: ['/ws/c.ts'] });
+  });
+
+  it('matches a flipped file a run reports in another spelling', () => {
+    const cache = createFederationCache('/cache');
+    const fold = (file: string) => file.toLowerCase();
+    startBundleRun(cache, ['a'], undefined, fold);
+    addFlippedFiles(cache, 'a', ['/ws/C.ts', '/ws/D.ts'], fold);
+    expect(cache.flippedOnly).toEqual({ a: ['/ws/c.ts', '/ws/d.ts'] });
+
+    startBundleRun(cache, ['a'], ['/WS/c.TS'], fold);
+
+    expect(cache.flippedOnly).toEqual({ a: ['/ws/d.ts'] });
+  });
+
+  it('forgets every flipped file on a full build', () => {
+    const cache = createFederationCache('/cache');
+    startBundleRun(cache, ['a'], ['/ws/x.ts'], same);
+    addFlippedFiles(cache, 'a', ['/ws/c.ts'], same);
+    expect(cache.flippedOnly).toEqual({ a: ['/ws/c.ts'] });
+
+    startBundleRun(cache, ['a'], undefined, same);
+
+    expect(cache.flippedOnly).toEqual({});
   });
 });
 
@@ -146,14 +299,26 @@ describe('collectInputs', () => {
   // A mapping and the exposed module that imports it both report the mapping's file.
   it("lists every bundle's inputs, a file two bundles read once", () => {
     const cache = createFederationCache('/cache');
-    commitBuiltBundle(cache, 'mapping-bundle', {
-      inputs: ['/ws/libs/a.ts', '/ws/libs/shared.ts'],
-      files: [],
-    });
-    commitBuiltBundle(cache, 'mapping-or-exposed', {
-      inputs: ['/ws/src/comp.ts', '/ws/libs/shared.ts'],
-      files: [],
-    });
+    commitBuiltBundle(
+      cache,
+      'mapping-bundle',
+      {
+        inputs: ['/ws/libs/a.ts', '/ws/libs/shared.ts'],
+        files: [],
+        canonicalInputs: [],
+      },
+      same
+    );
+    commitBuiltBundle(
+      cache,
+      'mapping-or-exposed',
+      {
+        inputs: ['/ws/src/comp.ts', '/ws/libs/shared.ts'],
+        files: [],
+        canonicalInputs: [],
+      },
+      same
+    );
 
     expect(collectInputs(cache)).toEqual([
       '/ws/libs/a.ts',

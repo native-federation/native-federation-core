@@ -42,9 +42,14 @@
   only calls it from its resolve hook (see [Mapping imports](mapping-imports.md)). Core rebuilds a
   bundle's context only through `build`: a context the bundler rebuilds on its own (its own watch
   mode) keeps answering from the run it was last built in.
+- Use the resolver a bundle's `setup` received for that bundle only, and call it for the relative
+  imports of every file of that bundle in `modifiedFiles`: core records each bundle's answers to
+  decide what a later save rebuilds ([File watcher](file-watcher.md)).
 - A rebuild passes each mapping and exposed bundle's `build` its `modifiedFiles`: every file changed
   since that bundle's last successful build. A bundle a failed run never reached still gets the
-  files that run saw, on top of the next run's.
+  files that run saw, on top of the next run's. An empty list means unknown: the bundler trusts no
+  cache. A rebuild handed an empty `modifiedFiles` means the same to core: it rebuilds every
+  island.
 - Seed or check: every bundle an adapter builds with core's `bareImports` is either a starting file
   of the walk (`entryPoints`) or hands its output files to core's bare-import check, because the
   check scans only the files core built, and a declared package that only such a bundle imports
@@ -77,7 +82,9 @@
 - `inputs` lists, as absolute paths, every file whose change can change the bundle's output: the
   modules the bundler resolved and the files its plugins read themselves. It is reported on every
   build, may be empty, and is attributed per bundle: a compiler cache that spans every bundle is
-  not one bundle's inputs. Config files need not be listed.
+  not one bundle's inputs. `inputs` include every config file the bundle's build read, the
+  tsconfig's `extends` chain included. Core adds the nearest `package.json` above each input
+  itself.
 - When core needs a fact only the bundler knows, the adapter reports it through a contract field;
   core does not guess per bundler.
 - An adapter proves the contract with a real build through core, in its own CI: a full

@@ -69,6 +69,29 @@ describe('createMappingImportResolverCore', () => {
     expect(resolve(f('libs/legacy-ui/badge.component'), APP)).toBeNull();
   });
 
+  // Only an import into another mapping couples two bundles, so only its answer is recorded.
+  it('decides undefined for an import that crosses into no other mapping', () => {
+    const io = lib(`export * from './ui.module';`).setFile(f('apps/host/src/util.ts'), '');
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+
+    expect(resolve.decide(f('apps/host/src/util.ts'), APP)).toBeUndefined();
+    expect(resolve.decide(f('libs/ui/src/ui.module'), f('libs/ui/src/index.ts'))).toBeUndefined();
+    expect(resolve.decide(f('libs/ui/src/ui.module'), APP)).toBe('@myorg/ui');
+    expect(resolve.decide(f('libs/ui/src/badge.component'), APP)).toBeNull();
+    expect(resolve(f('apps/host/src/util.ts'), APP)).toBeNull();
+  });
+
+  it('keys the table by each specifier and the file it resolves to', () => {
+    const io = lib(`export * from './ui.module';`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    const key = resolve.tableKey();
+
+    io.remove(f('libs/ui/src/index.ts'));
+    expect(resolve.tableKey()).toBe(key);
+    resolve.reset();
+    expect(resolve.tableKey()).not.toBe(key);
+  });
+
   // A provider may cache for the lifetime of one scope (R3), so each resolver generation gets its
   // own: shared within a run, new after reset(). The session's alias-bearing scope is not counted.
   it('resolves through one scope per run and a new one after reset()', () => {
@@ -827,6 +850,17 @@ describe('createMappingImportResolverCore — the unpublished-target warning', (
     resolve.reset();
     resolve(f('libs/ui/src/badge.component'), APP);
     expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  // Core re-asks recorded decisions before any bundle builds; only the bundler's own call warns.
+  it('stays silent on a quiet re-ask, and still warns at the next real lookup', () => {
+    const resolve = createMappingImportResolverCore(MAPPINGS, hidden());
+
+    expect(resolve.decide(f('libs/ui/src/badge.component'), APP, true)).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+
+    resolve(f('libs/ui/src/badge.component'), APP);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('stays silent when the barrel is the unreadable half, which is not the user\u2019s to fix', () => {

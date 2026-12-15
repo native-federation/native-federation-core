@@ -21,6 +21,7 @@ vi.mock('./build/build-for-federation.js', () => ({
       'mapping-or-exposed': {
         inputs: [],
         files: [{ fileName: 'Component.js', platform: 'browser' }],
+        decisions: {},
       },
     };
     return { name: 'mfe1', exposes: [], shared: [] };

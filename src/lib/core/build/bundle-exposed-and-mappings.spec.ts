@@ -346,8 +346,15 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         'mapping-or-exposed': ['/ws/mapping-or-exposed/0.ts', '/ws/libs/shared.ts'],
       });
 
+      // Both bundles read shared.ts, so both rebuild.
       round = 1;
-      await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, [], ['/ws/x.ts']);
+      await bundleExposedAndMappingsCore(
+        onDisk(adapter),
+        config(),
+        fedOptions,
+        [],
+        ['/ws/libs/shared.ts']
+      );
       expect(inputsOf()).toEqual({
         [m('@org/a')]: [`/ws/${m('@org/a')}/1.ts`, '/ws/libs/shared.ts'],
         'mapping-or-exposed': ['/ws/mapping-or-exposed/1.ts', '/ws/libs/shared.ts'],
@@ -1317,6 +1324,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       const io = createMemoryIo();
       let builds = 0;
       const adapter = createFakeBuildAdapter({
+        inputs: () => ['/ws/src/comp.ts'],
         results: () => {
           if (builds++ === 0) {
             io.setFile('/ws/dist/Comp.js', "export * from './chunk-AAAAAAAA.js';\n");
@@ -1343,7 +1351,10 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   });
 
   it('skips setup and forwards modifiedFiles on a rebuild', async () => {
-    const adapter = createFakeBuildAdapter({ results: [{ fileName: '/ws/dist/Comp.js' }] });
+    const adapter = createFakeBuildAdapter({
+      results: [{ fileName: '/ws/dist/Comp.js' }],
+      inputs: () => ['/ws/src/x.ts'],
+    });
     const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
     const fedOptions = makeFedOptions();
 
@@ -1366,7 +1377,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         },
       });
 
-    it('hands every mapping and exposed bundle the one resolver core holds', async () => {
+    // Each its own, so a decision is recorded for the bundle that asked it.
+    it('hands every mapping and exposed bundle a resolver of its own', async () => {
       const adapter = createFakeBuildAdapter();
       const fedOptions = makeFedOptions();
 
@@ -1379,7 +1391,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         'exposed',
       ]);
       expect(resolvers[0]).toBeTypeOf('function');
-      expect(new Set(resolvers)).toEqual(new Set([fedOptions.federationCache.mappingResolver]));
+      expect(new Set(resolvers).size).toBe(3);
+      expect(resolvers).not.toContain(fedOptions.federationCache.mappingResolver);
     });
 
     it('passes none when nothing is mapped', async () => {
@@ -1407,9 +1420,9 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       expect(reset).toHaveBeenCalledTimes(2);
     });
 
-    // A full build sets every context up again with the same function; its session still starts
-    // anew. The cache, and with it the resolver, is new on every init.
-    it('hands a later full build the same resolver, reset', async () => {
+    // A full build sets every context up again; its session still starts anew. The cache, and with
+    // it the resolver, is new on every init.
+    it('keeps the resolver on a later full build, reset', async () => {
       const adapter = createFakeBuildAdapter();
       const fedOptions = makeFedOptions();
 
@@ -1418,7 +1431,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       const reset = vi.spyOn(resolver, 'reset');
       await bundleExposedAndMappingsCore(onDisk(adapter), mapped(), fedOptions, []);
 
-      expect(adapter.calls.setup.at(-1)!.options.resolveMappingImport).toBe(resolver);
+      expect(fedOptions.federationCache.mappingResolver).toBe(resolver);
       expect(reset).toHaveBeenCalledOnce();
     });
   });

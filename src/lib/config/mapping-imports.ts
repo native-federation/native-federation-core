@@ -8,6 +8,7 @@ import type {
 } from '../domain/core/federation-cache.contract.js';
 import { isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
+import { createRealPaths } from '../utils/real-paths.js';
 import { logger } from '../utils/logger.js';
 import type {
   AliasMap,
@@ -130,15 +131,7 @@ export function createMappingImportResolverCore(
   let resolved: ReturnType<typeof resolveMappings> | null = null;
   const warned = new Set<string>();
 
-  // Mapping dirs are real paths, while a bundler may hand over a path through a symlinked dir
-  // (`preserveSymlinks`, an npm-linked workspace package). Only the dir: the target is unresolved.
-  const realDirs = new Map<string, string>();
-  const realDir = (file: string): string => {
-    const dir = path.dirname(file);
-    let real = realDirs.get(dir);
-    if (real === undefined) realDirs.set(dir, (real = io.realpath(dir)));
-    return path.join(real, path.basename(file));
-  };
+  const real = createRealPaths(io);
 
   /**
    * The one decline a caller can act on: the entry point was readable and does not carry what the
@@ -178,23 +171,28 @@ export function createMappingImportResolverCore(
     );
   };
 
-  const resolveImport = (importedFile: string, importerFile: string): string | null => {
+  // Undefined when the import crosses into no other mapping: only those answers couple two bundles.
+  const decide = (
+    importedFile: string,
+    importerFile: string,
+    quiet = false
+  ): string | null | undefined => {
     const { root, mappings, session, resolve } = (resolved ??= resolveMappings());
 
     // Both checks below are prefix tests, which an unnormalized `..` into a mapped lib slips past.
-    const imported = realDir(path.resolve(importedFile));
+    const imported = real.file(importedFile);
 
     const importedPosix = toPosix(imported);
-    if (!importedPosix.startsWith(root)) return null;
+    if (!importedPosix.startsWith(root)) return undefined;
     const tail = importedPosix.slice(root.length);
     const containing = mappings.filter(m => tail === m.tail || tail.startsWith(m.tailPrefix));
-    if (containing.length === 0) return null;
+    if (containing.length === 0) return undefined;
 
     // Excluded, or the mapped lib's own bundle would import itself.
-    const importer = realDir(path.resolve(importerFile));
+    const importer = real.file(importerFile);
     const reachableFrom = containing.filter(m => !isUnderDir(importer, m.dir));
     // Nothing below can rewrite or warn when empty, and the two calls it skips build the program.
-    if (reachableFrom.length === 0) return null;
+    if (reachableFrom.length === 0) return undefined;
 
     const target = resolvePath(resolve, imported);
     if (!target) return null;
@@ -208,7 +206,9 @@ export function createMappingImportResolverCore(
     const targetSurface = session.exports(target, { complete: true });
     if (!targetSurface) {
       // Unreachable means unpublished, which is actionable; present-but-unreadable is not.
-      if (!session.reaches(target)) warnUnpublished(session, reachableFrom[0], target, null);
+      if (!quiet && !session.reaches(target)) {
+        warnUnpublished(session, reachableFrom[0], target, null);
+      }
       return null;
     }
     if (targetSurface.size === 0) return null; // a side-effect import; the barrel runs more
@@ -222,7 +222,7 @@ export function createMappingImportResolverCore(
       }
     }
 
-    warnUnpublished(session, reachableFrom[0], target, targetSurface);
+    if (!quiet) warnUnpublished(session, reachableFrom[0], target, targetSurface);
     return null;
   };
 
@@ -230,8 +230,16 @@ export function createMappingImportResolverCore(
   const reset = () => {
     resolved = null;
     warned.clear();
-    realDirs.clear();
+    real.clear();
   };
 
-  return Object.assign(resolveImport, { reset });
+  const resolveImport = (importedFile: string, importerFile: string): string | null =>
+    decide(importedFile, importerFile) ?? null;
+
+  const tableKey = (): string => {
+    const { mappings } = (resolved ??= resolveMappings());
+    return JSON.stringify(mappings.map(m => [m.importName, m.entryPoint]));
+  };
+
+  return Object.assign(resolveImport, { reset, decide, tableKey });
 }

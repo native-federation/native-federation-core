@@ -12,6 +12,11 @@
   creates anew, and starts its session anew at the start of every run, rebuilds included, because
   a rebuild calls `build` without `setup`. Every bundle of a run shares that session. Adapters
   never reset it.
+- Each mapping and exposed bundle's `setup` gets a resolver of its own over that one. It records
+  every answer to an import that crosses into another mapping in the bundle's record, so a
+  rebuild re-asks them at the start of the run and rebuilds the bundles whose answer changed
+  ([File watcher](file-watcher.md)). An import outside every mapping, or within the importer's own,
+  is not recorded.
 - A bundle core does not build (an app build the adapter runs itself) takes a resolver from
   `fb.createMappingImportResolver()` at the start of each of its runs: a fresh one per call,
   `undefined` when nothing is mapped.
@@ -70,6 +75,10 @@ Recorded so they are not proposed again:
 ## Limits
 
 - An adapter that does not use the resolver keeps the duplication, and nothing checks for it.
+- A relative `import()` reaches no resolve hook that asks, so it is always inlined, on a full
+  build as on a rebuild.
+- An adapter that hands one bundle's resolver to another records the decision on the wrong
+  bundle, which is then not rebuilt when it flips.
 - Cost: one analysis session over the mappings per build run (with `./typescript`, a TypeScript
   program), and a walk over the navigator's imports from the entry points when a decline asks.
   `./typescript` keeps the files of its last program, for every session it opens: a file whose
@@ -89,10 +98,11 @@ Recorded so they are not proposed again:
 
 Enforced by: `src/lib/config/mapping-imports.spec.ts`, `src/lib/typescript/analysis.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
-`src/lib/core/federation-builder-init.spec.ts`
+`src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/bundle-selection.spec.ts`
 Issues: core#122, core#133, core#134, core#227, core#299
 History: core#124 resolver plus pre-compiled mappings (closed, split) → core#133 resolver that
 checks each binding → core#227 resolves symlinked directories → 5.0 core passes the resolver and
-owns its lifetime → 5.0 one specifier per file, no tie-break
+owns its lifetime → 5.0 one specifier per file, no tie-break → 5.0 a resolver per bundle,
+its decisions re-asked at the start of every rebuild
 Related: [Shared mappings](shared-mappings.md), [Published imports](published-imports.md),
 [Build adapter](build-adapter.md)

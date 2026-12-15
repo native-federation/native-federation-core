@@ -10,7 +10,8 @@ import type {
 // - a relative static import goes to the resolver the bundle's setup received: a rewrite stays a
 //   bare import, a decline inlines the file and makes it an input;
 // - `./foo` resolves like a bundler: the file, `foo.ts`, `foo.js`, then `foo/index.ts`;
-// - `#name` resolves through the `imports` of the nearest package.json, read as an input;
+// - `#name` resolves through the `imports` of the nearest package.json, which it does not list, like
+//   a bundler that does not report it: core adds it;
 // - `import.meta.glob('<pattern>')` inlines every match, sorted;
 // - `// embed: <path>` copies a file in at compile time without listing it (the author-coupling
 //   Limit: a template or a const enum another package owns);
@@ -23,8 +24,11 @@ export interface GraphAdapterOptions {
   io: IoPort;
   // A file every build reads, as a tsconfig; listed or not in `inputs`.
   readsConfig?: { file: string; listed: boolean };
-  // Skips the resolver for an importer that is not in `modifiedFiles`, reusing the last answer.
-  cachesResolutions?: boolean;
+  // Skips the resolver for an importer that is not in `modifiedFiles`, reusing the last answer;
+  // 'always' skips it for one in `modifiedFiles` too.
+  cachesResolutions?: boolean | 'always';
+  // Keeps the text a bundle last read of a file that is not in its `modifiedFiles`.
+  cachesSources?: boolean;
 }
 
 const STATIC =
@@ -37,6 +41,7 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
   const { io } = options;
   const setups = new Map<string, NFBundleOptions>();
   const answers = new Map<string, string | null>();
+  const sources = new Map<string, string>();
 
   const resolveFile = (base: string): string => {
     const found = [base, `${base}.ts`, `${base}.js`, path.join(base, 'index.ts')].find(file =>
@@ -46,12 +51,11 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     return found;
   };
 
-  const resolveHash = (specifier: string, importer: string): { file: string; via: string } => {
+  const resolveHash = (specifier: string, importer: string): string => {
     let dir = path.dirname(importer);
     while (!io.isFile(path.join(dir, 'package.json'))) dir = path.dirname(dir);
-    const via = path.join(dir, 'package.json');
-    const target = JSON.parse(io.readText(via)).imports[specifier];
-    return { file: resolveFile(path.join(dir, target)), via };
+    const target = JSON.parse(io.readText(path.join(dir, 'package.json'))).imports[specifier];
+    return resolveFile(path.join(dir, target));
   };
 
   const build = async (
@@ -61,9 +65,16 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     const setup = setups.get(name);
     if (!setup) throw new Error(`build('${name}') without setup`);
     const inputs = new Set<string>();
+    // An empty or missing modifiedFiles says nothing of what changed: no cache is trusted.
+    const unchanged = (file: string) =>
+      !!opts?.modifiedFiles?.length && !opts.modifiedFiles.includes(file);
     const read = (file: string) => {
       inputs.add(file);
-      return io.readText(file);
+      const key = `${name}\0${file}`;
+      if (!options.cachesSources || !unchanged(file) || !sources.has(key)) {
+        sources.set(key, io.readText(file));
+      }
+      return sources.get(key)!;
     };
     const config = options.readsConfig && io.readText(options.readsConfig.file);
     if (options.readsConfig?.listed) inputs.add(options.readsConfig.file);
@@ -72,7 +83,9 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     const chunks = new Set<string>();
     const ask = (target: string, importer: string): string | null => {
       const key = `${name}\0${importer}\0${target}`;
-      const cached = options.cachesResolutions && !opts?.modifiedFiles?.includes(importer);
+      const cached =
+        options.cachesResolutions === 'always' ||
+        (options.cachesResolutions && unchanged(importer));
       if (cached && answers.has(key)) return answers.get(key)!;
       const answer = setup.resolveMappingImport?.(target, importer) ?? null;
       answers.set(key, answer);
@@ -112,9 +125,7 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
         for (const [, from, sideEffect] of source.matchAll(STATIC)) {
           const specifier = (from ?? sideEffect)!;
           if (specifier.startsWith('#')) {
-            const { file: target, via } = resolveHash(specifier, file);
-            read(via);
-            visit(target);
+            visit(resolveHash(specifier, file));
           } else if (!specifier.startsWith('.')) {
             bare.add(`import ${JSON.stringify(specifier)};`);
           } else {

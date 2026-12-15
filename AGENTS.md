@@ -296,7 +296,8 @@ await fb.build(); // full build; later calls rebuild what changed
 - `sharedCacheKey` is required (`setBuildAdapter` rejects an adapter that still sets the old
   `externalsCacheKey`); implement `cacheData` only if you need data from a cached build.
 - Core passes `resolveMappingImport` to mapping and exposed bundles when anything is mapped: call
-  it from your resolve hook and never reset it. A bundle core does not build takes
+  it from your resolve hook, for that bundle only and for the relative imports of every file in
+  `modifiedFiles`, and never reset it. A bundle core does not build takes
   `fb.createMappingImportResolver()` at the start of each of its runs
   ([Mapping imports](docs/architecture/mapping-imports.md)).
 - Core owns its cache: pass the folder as `cacheRoot` (not the workspace root or above it) and
@@ -313,16 +314,18 @@ await fb.build(); // full build; later calls rebuild what changed
 ## Watch mode
 
 During development builds core can emit build notifications, and `rebuildForFederation()`
-re-bundles only what changed. Adapters can drive their rebuild loop with core's watcher
+re-bundles only what changed: each mapping bundle and the exposed bundle is an island, rebuilt
+when a modified file is in its `inputs`, a recorded resolver decision flips, its last build failed,
+or a file is created or deleted near it. Adapters can drive their rebuild loop with core's watcher
 ([File watcher](docs/architecture/file-watcher.md)), fed from `fb.inputs` through
-`syncNfFileWatcher`. A consumer that only
-uses the `onChange` listener must still call `clear()`, or the dirty set grows for the process
-lifetime.
+`syncNfFileWatcher`. A consumer that only uses the `onChange` listener must still call `clear()`,
+or the dirty set grows for the process lifetime.
 
 **Key files**:
 
 - `src/lib/domain/core/build-notification-options.contract.ts` - Contract for notifications
 - `src/lib/core/build/rebuild-for-federation.ts` - Incremental rebuild logic
+- `src/lib/core/build/select-islands.ts` - Which mapping and exposed bundles a rebuild builds
 - `src/lib/utils/file-watcher.ts` - `createNfWatcher` / `syncNfFileWatcher`
 
 ## Testing

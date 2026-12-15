@@ -17,6 +17,15 @@
 - **Chunk import**: a bare import under `chunkNames.importPrefix` (`@nf-internal` by default) that
   core writes for a split-out chunk. Only an owner's chunk list declares it; no external covers it.
   See [Chunks](architecture/chunks.md).
+- **Island**: a mapping bundle or the exposed bundle: built, and swapped at runtime, on its own. A
+  watch rebuild builds only the islands a change reaches. See
+  [File watcher](architecture/file-watcher.md).
+- **Mapping import**: a relative import into a mapping's folder from outside it. Core's resolver
+  rewrites it to the mapping's specifier or declines, and the bundler inlines the file. See
+  [Mapping imports](architecture/mapping-imports.md).
+- **Decision**: the resolver's answer to one mapping import, rewrite or decline, recorded per
+  island by importer and imported file, and re-asked at the start of every watch rebuild. See
+  [File watcher](architecture/file-watcher.md).
 - **Starting file**: a file the walk starts from: each module in `exposes`, each file in the
   adapter's `entryPoints`, and each entry published unreached (an `include`, a custom
   `prune: false`).
