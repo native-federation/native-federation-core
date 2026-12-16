@@ -17,13 +17,13 @@
   core does not check it, so `<cacheRoot>/<name>` must not be a source folder. An adapter keeps its
   own caches in a folder it names outside `<cacheRoot>/<name>`, keyed by what changes their format.
 - No switch turns the cache off. A wrong cache is fixed by deleting the cache folder.
-- The key covers everything that changes the bytes: one tuple per package, plus the core
-  version, the relevant config and flags, and an identity the adapter declares (`sharedCacheKey`,
-  which `federationBuilder.init` requires). A package's tuple holds its name, its entry points, its
-  installed version, its `version`, a custom entry's file and `esm`, the `package.json` it is
-  read from, and its content signal. The installed version is empty for a custom entry and a
-  package pinned through `requiredVersion: { version }` whose `package.json` has none; there is no
-  fallback to a declared one. `version` stays as the byte proxy for those two.
+- The key covers one tuple per package, plus the core version, the relevant config and flags, and an
+  identity the adapter declares (`sharedCacheKey`, which `federationBuilder.init` requires). A
+  package's tuple holds its name, its entry points, its installed version, its `version`, a custom
+  entry's file and `esm`, the `package.json` it is read from, and its content signal. The installed
+  version is empty for a custom entry and a package pinned through `requiredVersion: { version }`
+  whose `package.json` has none; there is no fallback to a declared one. `version` stays as the byte
+  proxy for those two.
 - A field only `remoteEntry.json` reads stays out of the key: `requiredVersion`, `singleton`,
   `strictVersion`, `shareScope`, `pool` and `preload`, so changing one hits. `pool` reaches the
   bytes only through the bundle name, which names the cache entry; `shareScope` never reaches
@@ -43,12 +43,26 @@
   valid.
 - In a dev build, a shared entry file's name hashes its version, its entry point, its content
   signal and the bundle's cache key, so a hit and a fresh build agree, and a change the key does
-  not read never renames it. A rebuild under an unchanged key, such as a stale `bareImports` or an
-  mtime miss, keeps the name with new bytes. Dev servers revalidate dev files.
+  not read never renames it. A rebuild under an unchanged key, such as a stale `bareImports`, an
+  upgraded dependency or an mtime miss, keeps the name with new bytes. Dev servers revalidate dev
+  files.
 - An entry's metadata lists which of its files are chunks, so a hit lists the same chunks as the
   build that wrote it (see [Chunks](chunks.md)).
-- A hit is also checked against the current plan, so a package the bundle now keeps bare (its
-  `bareImports`) is not left inlined in a cached bundle. When in doubt, the cache misses.
+- A hit is also checked against what the bundle can have inlined, which the key does not hold:
+  - the current plan, so a package the bundle now keeps bare (its `bareImports`) is not left
+    inlined in a cached bundle;
+  - the installed dependencies, so an upgraded one does not stay inlined at its old version. Core
+    walks from the bundle's packages through the dependencies each package.json declares, stops at a
+    name the bundle keeps bare, and compares which version each package gets with what the entry
+    recorded. Every run resolves them again, because pnpm can leave the old version on disk. The
+    record tells copies of one version apart by number, so a dedupe is seen, and holds no path, so a
+    moved workspace or a reinstall of the same tree still hits. An unreadable package.json is
+    recorded by its content. A custom entry is walked from the nearest package.json above its file
+    that declares dependencies, within its installed package if it is in one. For a file of the
+    workspace itself that can be the app's: it may import any of the app's dependencies, so an
+    upgrade of one that is not kept bare rebuilds the entry.
+- When in doubt, the cache misses. An entry with unreadable metadata or a missing file is a miss
+  too.
 - Packages outside every `node_modules` (npm-linked, or placed with `packageJson`) are also keyed
   on their content, one signal per package that each of its entry points takes.
 - A bundle holding several packages (a `build: 'pool'` bundle) is one cache entry: a change to any of its packages, or to which packages it
@@ -101,15 +115,20 @@
 
 ## Limits
 
-- Two configs with one `name` in one workspace share a cache folder. Built one after the other,
-  each misses the other's entries and rebuilds; built at the same time, one can delete the bundle
-  folder the other is using, which fails with "Cached artifact … is missing" or with
-  "NFBuildAdapter.build returned … missing from outdir", though the adapter did nothing wrong. That
-  `name` is unique is documented, not checked; names that differ only in punctuation (`my-app`,
-  `my_app`) share a folder too. A dev server that calls `init` again has the same
-  problem (see [Build adapter](build-adapter.md), Limits).
+- Two configs with one `name` in one workspace share a cache folder. Built one after the other, each
+  misses the other's entries and rebuilds; built at the same time, as two builds of one config can
+  be too, one can delete the bundle folder the other is using, which fails with "Cached artifact …
+  is missing" or with "NFBuildAdapter.build returned … missing from outdir", though the adapter did
+  nothing wrong. That `name` is unique is documented, not checked; names that differ only in
+  punctuation (`my-app`, `my_app`) share a folder too. A dev server that calls `init` again has the
+  same problem (see [Build adapter](build-adapter.md), Limits).
 - The cache is per project, so apps in one monorepo that share the same packages each keep and
   copy their own identical bundles.
+- A dependency the bundle inlines that is edited in place under one version, such as a patched or an
+  npm-linked one, keeps its hit, as does a patched shared package. Delete the cache folder.
+- Two npm aliases of one package that swap versions keep the hit. Delete the cache folder.
+- A package a bundle inlines that no package.json on the walk declares, or only one behind a name
+  kept bare, is not seen, so its upgrade keeps the hit. Delete the cache folder.
 - The `cacheRoot` guard corrects letter case but compares a symlinked `cacheRoot` as spelled, so
   a link to the workspace root or above passes it.
 - A custom entry edited in place keeps its hit: its file is keyed by path, `esm` and `version`
@@ -140,7 +159,7 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`, `src/lib/utils/fresh-re
 `src/lib/core/cache/federation-cache.spec.ts`,
 `src/lib/core/build/rebuild-affected-shared.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
-`src/lib/core/cache/cache-persistence.spec.ts`
+`src/lib/core/cache/cache-persistence.spec.ts`, `src/lib/core/cache/cache-validity.spec.ts`
 Issues: core#103, core#113, core#152, core#154, core#179, core#190
 History: folder named after `projectName` or `name`, `'shell'` when both are empty, cache off with
 `cacheExternalArtifacts: false` → 5.0 folder named after `name` only, a missing `name` throws, no
@@ -158,6 +177,7 @@ bundle name ends in a hash of the exact name, so each package's entry is its own
 bundle's identity, the platform included, instead of carrying the platform as a prefix; the
 layout stays 6, as every name moves once (D74) → 5.0 cached bundles import their chunks
 relatively, or by bare stem with `chunkFiles.relative: false`, instead of under the chunk import
-prefix, and the metadata lists the bundle's chunks (cache layout 7)
+prefix, and the metadata lists the bundle's chunks (cache layout 7) → 5.0 the metadata records the
+installed dependencies a bundle can inline, checked on every hit (cache layout 8)
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

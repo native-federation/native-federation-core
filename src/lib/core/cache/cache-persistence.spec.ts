@@ -40,6 +40,7 @@ const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   chunks: [],
   builtBareImports: [],
   keptBareImports: [],
+  installedDependencies: [],
   ...over,
 });
 
@@ -695,6 +696,7 @@ describe('cacheEntryCore', () => {
   it('round-trips metadata via persist/getMetadata', () => {
     const io = createMemoryIo();
     const entry = cacheEntryCore(io, '/cache', 'x');
+    io.setFile('/cache/x/a.js', 'A');
     entry.persist(meta({ checksum: 'sum1', files: ['a.js'] }));
     expect(io.isFile('/cache/x.meta.json')).toBe(true);
     expect(entry.getMetadata('sum1')).toEqual(meta({ checksum: 'sum1', files: ['a.js'] }));
@@ -805,7 +807,7 @@ describe('prepareCacheCore', () => {
     expect(files.sort()).toEqual(
       ['/cache/.nf-cache.json', '/cache/foo.ABC.js'].map(f => path.resolve(f).replace(/\\/g, '/'))
     );
-    expect(stamp(io)).toEqual({ layout: 7, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 8, version: '4.8.0' });
   });
 
   // A misdirected cachePath ('.' with project 'src') must not delete the folder it lands on.
@@ -816,7 +818,7 @@ describe('prepareCacheCore', () => {
 
     expect(io.isFile('/cache/main.ts')).toBe(true);
     expect(io.isFile('/cache/app/app.ts')).toBe(true);
-    expect(stamp(io)).toEqual({ layout: 7, version: '4.8.0' });
+    expect(stamp(io)).toEqual({ layout: 8, version: '4.8.0' });
   });
 
   it('keeps the cache when only the patch version changed', () => {

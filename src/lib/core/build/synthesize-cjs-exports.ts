@@ -1,6 +1,7 @@
 import * as path from 'path';
 import type { IoPort } from '../../domain/utils/io-port.contract.js';
 import type { PackageInfo } from '../../domain/utils/package-json.contract.js';
+import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { logger } from '../../utils/logger.js';
 import { isCjsCandidate } from '../../utils/package/esm-detection.js';
 import {
@@ -18,12 +19,13 @@ const warned = new Set<string>();
 
 /** Nearest package.json `type`, walking up from `fromDir` (Node's rule). */
 function nearestPackageType(io: IoPort, fromDir: string): 'module' | 'commonjs' | undefined {
+  const repo = createPackageJsonRepository(io);
   let dir = fromDir;
   for (;;) {
     const pkg = path.join(dir, 'package.json');
     if (io.exists(pkg)) {
       try {
-        const type = JSON.parse(io.readText(pkg))?.type;
+        const type = repo.readJson(pkg)?.type;
         return type === 'module' || type === 'commonjs' ? type : undefined;
       } catch {
         // Unparseable: keep walking up.

@@ -127,6 +127,7 @@ export type CacheMetadata = {
   // Checked on a hit against the current plan (cache-validity.ts).
   builtBareImports: string[];
   keptBareImports: string[];
+  installedDependencies: string[];
   adapterData?: unknown;
 };
 
@@ -140,16 +141,27 @@ export const cacheEntryCore = (
 ) => {
   const metadataFile = path.join(pathToCache, getFilename(bundleName, dev));
   const dir = getBundleDir(pathToCache, bundleName, dev);
-  const readMetadata = (): CacheMetadata => JSON.parse(io.readText(metadataFile));
+  const damaged = (reason: string) =>
+    logger.info(`Cached ${bundleName} shared bundle is damaged (${reason}), rebuilding.`);
 
   return {
     dir,
     getMetadata: (checksum: string): CacheMetadata | undefined => {
       if (!io.exists(metadataFile)) return undefined;
 
-      const cachedResult = readMetadata();
-      if (cachedResult.checksum !== checksum) return undefined;
-      return cachedResult;
+      let cachedResult: CacheMetadata | null;
+      try {
+        cachedResult = JSON.parse(io.readText(metadataFile));
+      } catch {
+        damaged('unreadable metadata');
+        return undefined;
+      }
+      if (cachedResult?.checksum !== checksum) return undefined;
+
+      const missing = cachedResult.files.find(file => !io.exists(path.join(dir, file)));
+      if (missing === undefined) return cachedResult;
+      damaged(`'${missing}' is missing`);
+      return undefined;
     },
     persist: (payload: CacheMetadata) => {
       io.writeText(metadataFile, JSON.stringify(payload));
@@ -179,7 +191,7 @@ export const cacheEntryCore = (
 
 const STAMP_FILE = '.nf-cache.json';
 // Bump when the on-disk layout changes within a minor.
-const CACHE_LAYOUT = 7;
+const CACHE_LAYOUT = 8;
 
 type CacheStamp = { layout: number; version: string };
 

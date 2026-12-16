@@ -14,10 +14,8 @@ export function getPkgFolder(packageName: string): string {
   return folder;
 }
 
-export function createPackageJsonRepository(
-  io: FileReaderPort = nodeIo
-): PackageJsonRepository {
-  const readJson = (filePath: string) => JSON.parse(io.readText(filePath));
+export function createPackageJsonRepository(io: FileReaderPort = nodeIo): PackageJsonRepository {
+  const readJson = (filePath: string) => JSON.parse(io.readText(filePath).replace(/^\uFEFF/, ''));
 
   function findDepPackageJson(packageName: string, projectRoot: string): string | null {
     const mainPkgName = getPkgFolder(packageName);

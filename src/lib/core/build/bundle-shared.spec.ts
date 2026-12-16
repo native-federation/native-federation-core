@@ -549,6 +549,238 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
   });
 
+  // The bundle inlines what is not shared, so a cached one holds the dependency versions it was
+  // built from, whatever its own packages' versions say.
+  describe('cache entries built from other installed dependencies', () => {
+    const LIB: Partial<FlatEntry> = {
+      packageName: 'lib',
+      singleton: true,
+      strictVersion: false,
+      requiredVersion: '^1.0.0',
+      version: '1.0.0',
+      chunks: false,
+      build: 'package',
+      packageJson: '/ws/node_modules/lib/package.json',
+    };
+
+    const setup = (lib = LIB) => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+      const install = (dir: string, version: string, fields: object = {}) => {
+        const name = dir.slice(dir.lastIndexOf('node_modules/') + 'node_modules/'.length);
+        mem.setFile(
+          `/ws/${dir}/package.json`,
+          JSON.stringify({ name, version, module: 'index.js', ...fields })
+        );
+        mem.setFile(`/ws/${dir}/index.js`, 'export {};');
+      };
+      const repo = createPackageJsonRepository(mem);
+      const run = async (bareImports: string[] = []) => {
+        const adapter = createFakeBuildAdapter({ io: mem });
+        await bundleSharedCore(
+          { io: mem, repo, adapter },
+          planOf({ lib }, bareImports, { ...BUILD_OPTIONS, bundleName: 'browser-lib' }),
+          makeConfig(),
+          makeFedOptions()
+        );
+        return adapter.calls.build.length === 1 ? 'built' : 'hit';
+      };
+      return { mem, install, run };
+    };
+
+    beforeEach(() => vi.spyOn(logger, 'info').mockImplementation(() => undefined));
+    afterEach(() => vi.restoreAllMocks());
+
+    it('misses once an inlined dependency is upgraded, and hits again after', async () => {
+      const { install, run } = setup();
+      install('node_modules/lib', '1.0.0', { dependencies: { tiny: '^1.0.0' } });
+      install('node_modules/tiny', '1.0.0');
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+      install('node_modules/tiny', '1.0.1');
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+      expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('lib > tiny@1.0.1'));
+    });
+
+    it('misses once a dependency of a dependency is upgraded', async () => {
+      const { install, run } = setup();
+      install('node_modules/lib', '1.0.0', { dependencies: { mid: '1' } });
+      install('node_modules/mid', '1.0.0', { dependencies: { deep: '1' } });
+      install('node_modules/deep', '1.0.0');
+      expect(await run()).toBe('built');
+
+      install('node_modules/deep', '1.0.1');
+      expect(await run()).toBe('built');
+    });
+
+    // After an upgrade pnpm points the link at the new version and leaves the old folder behind.
+    it('misses once a pnpm link moves, though the old version is still on disk', async () => {
+      const { mem, install, run } = setup();
+      const store = 'node_modules/.pnpm';
+      const link = `/ws/${store}/lib@1.0.0/node_modules/tiny`;
+      install(`${store}/lib@1.0.0/node_modules/lib`, '1.0.0', { dependencies: { tiny: '^1.0.0' } });
+      install(`${store}/tiny@1.0.0/node_modules/tiny`, '1.0.0');
+      install(`${store}/tiny@1.0.1/node_modules/tiny`, '1.0.1');
+      mem.setSymlink('/ws/node_modules/lib', `/ws/${store}/lib@1.0.0/node_modules/lib`);
+      mem.setSymlink(link, `/ws/${store}/tiny@1.0.0/node_modules/tiny`);
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+      mem.setSymlink(link, `/ws/${store}/tiny@1.0.1/node_modules/tiny`);
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+    });
+
+    it('hits when only a dependency kept bare, or one of its own, is upgraded', async () => {
+      const { install, run } = setup();
+      install('node_modules/lib', '1.0.0', { dependencies: { rxjs: '7' } });
+      install('node_modules/rxjs', '7.0.0', { dependencies: { tslib: '2' } });
+      install('node_modules/tslib', '2.0.0');
+      expect(await run(['rxjs'])).toBe('built');
+
+      install('node_modules/rxjs', '7.0.1', { dependencies: { tslib: '2' } });
+      install('node_modules/tslib', '2.0.1');
+      expect(await run(['rxjs'])).toBe('hit');
+    });
+
+    // Both versions stay installed, so the set of installed packages alone does not change.
+    it('misses once a dependency moves to another version that was installed already', async () => {
+      const { install, run } = setup();
+      install('node_modules/lib', '1.0.0', { dependencies: { a: '1', b: '1', c: '1' } });
+      for (const name of ['a', 'b', 'c']) {
+        install(`node_modules/${name}`, '1.0.0', { dependencies: { tiny: '*' } });
+      }
+      install('node_modules/tiny', '1.0.0');
+      install('node_modules/b/node_modules/tiny', '2.0.0');
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+      install('node_modules/a/node_modules/tiny', '2.0.0');
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+    });
+
+    it('misses once one of several copies of a version gets another dependency', async () => {
+      const { install, run } = setup();
+      install('node_modules/lib', '1.0.0', { dependencies: { a: '1', b: '1', c: '1' } });
+      const tinyOf = (name: string, version: string) =>
+        install(`node_modules/${name}/node_modules/mid/node_modules/tiny`, version);
+      for (const name of ['a', 'b', 'c']) {
+        install(`node_modules/${name}`, '1.0.0', { dependencies: { mid: '1' } });
+        install(`node_modules/${name}/node_modules/mid`, '1.0.0', { dependencies: { tiny: '1' } });
+        tinyOf(name, name === 'c' ? '1.0.1' : '1.0.0');
+      }
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+      tinyOf('b', '1.0.1');
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+    });
+
+    it('terminates on a dependency cycle and sees a change behind it', async () => {
+      const { install, run } = setup();
+      install('node_modules/lib', '1.0.0', { dependencies: { a: '1' } });
+      install('node_modules/a', '1.0.0', { dependencies: { b: '1' } });
+      install('node_modules/b', '1.0.0', { dependencies: { a: '1', lib: '1' } });
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+      install('node_modules/b', '1.0.1', { dependencies: { a: '1', lib: '1' } });
+      expect(await run()).toBe('built');
+    });
+
+    it('hits with an optional peer that is not installed, and misses once it is', async () => {
+      const { install, run } = setup();
+      install('node_modules/lib', '1.0.0', {
+        peerDependencies: { opt: '1' },
+        peerDependenciesMeta: { opt: { optional: true } },
+      });
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+      install('node_modules/opt', '1.0.0');
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+    });
+
+    it.each(['{ truncated', '', 'null'])(
+      'hits with a package.json that holds %j, until it or another dependency changes',
+      async text => {
+        const { mem, install, run } = setup();
+        install('node_modules/lib', '1.0.0', { dependencies: { bad: '1', tiny: '1' } });
+        install('node_modules/tiny', '1.0.0');
+        mem.setFile('/ws/node_modules/bad/package.json', text);
+        expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+        install('node_modules/tiny', '1.0.1');
+        expect([await run(), await run()]).toEqual(['built', 'hit']);
+        install('node_modules/bad', '1.0.0');
+        expect([await run(), await run()]).toEqual(['built', 'hit']);
+      }
+    );
+
+    it('builds and hits with a dependency that has no name', async () => {
+      const { install, run } = setup();
+      install('node_modules/lib', '1.0.0', { dependencies: { '': '1' } });
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+    });
+
+    it('reads a package.json that starts with a byte order mark', async () => {
+      const { mem, install, run } = setup();
+      const bom = '\uFEFF{"name":"tiny","version":"1.0.0","dependencies":{"deep":"1"}}';
+      install('node_modules/lib', '1.0.0', { dependencies: { tiny: '1' } });
+      install('node_modules/deep', '1.0.0');
+      mem.setFile('/ws/node_modules/tiny/package.json', bom);
+      expect(mem.readText('/ws/node_modules/tiny/package.json')).toBe(bom);
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+      install('node_modules/deep', '1.0.1');
+      expect(await run()).toBe('built');
+    });
+
+    // lib imports zed without declaring it, so it may hold a copy though only mid, kept bare,
+    // declares it.
+    it('misses once a package only a bare dependency declares is kept bare too', async () => {
+      const { install, run } = setup();
+      install('node_modules/lib', '1.0.0', { dependencies: { mid: '1' } });
+      install('node_modules/mid', '1.0.0', { dependencies: { zed: '1' } });
+      install('node_modules/zed', '1.0.0');
+      expect([await run(['mid']), await run(['mid'])]).toEqual(['built', 'hit']);
+      expect(await run(['mid', 'zed'])).toBe('built');
+    });
+
+    it('misses once a dependency of a custom entry is upgraded or kept bare', async () => {
+      const { mem, install, run } = setup({
+        build: 'package',
+        version: '1.0.0',
+        custom: { file: '/ws/vendor/lib/esm/index.js', esm: true },
+      });
+      mem.setFile('/ws/vendor/lib/package.json', '{"dependencies":{"tiny":"1"}}');
+      mem.setFile('/ws/vendor/lib/esm/package.json', '{"type":"module"}');
+      install('node_modules/tiny', '1.0.0');
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+      install('node_modules/tiny', '1.0.1');
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+      expect(await run(['tiny'])).toBe('built');
+    });
+
+    describe('damaged entries', () => {
+      const META = '/cache/browser-lib.meta.json';
+      const damage = {
+        'truncated metadata': (mem: ReturnType<typeof createMemoryIo>) =>
+          mem.setFile(META, mem.readText(META).slice(0, 40)),
+        'a missing cached file': (mem: ReturnType<typeof createMemoryIo>) =>
+          mem.remove(`/cache/browser-lib/${JSON.parse(mem.readText(META)).files[0]}`),
+      };
+
+      it.each(Object.entries(damage))('rebuilds %s, says so once, then hits', async (_, harm) => {
+        const { mem, install, run } = setup();
+        install('node_modules/lib', '1.0.0');
+        expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+        harm(mem);
+        vi.mocked(logger.info).mockClear();
+        expect(await run()).toBe('built');
+        expect(vi.mocked(logger.info).mock.calls).toEqual([
+          [expect.stringMatching(/^Cached browser-lib shared bundle is damaged/)],
+        ]);
+        expect(await run()).toBe('hit');
+      });
+    });
+  });
+
   // A shared bundle leaves bare what its bareImports name, and nothing else: no Node built-ins.
   it.each([
     { title: 'D8: a browser bundle gets no Node built-ins', platform: 'browser' as const },

@@ -27,6 +27,8 @@ import {
 } from '../cache/cache-persistence.js';
 import {
   dependencyClosureCore,
+  dependencyRootsCore,
+  installedDependenciesCore,
   keptBareImportsCore,
   staleCacheReason,
 } from '../cache/cache-validity.js';
@@ -112,13 +114,18 @@ export async function bundleSharedCore(
     fedOptions.dev
   );
 
+  const roots = dependencyRootsCore(packages, deps.repo);
+  const installedWith = (names: readonly string[]) =>
+    installedDependenciesCore(deps.io, roots, names, deps.repo);
+
   const cacheMetadata = bundleCache.getMetadata(checksum);
   const stale =
     cacheMetadata &&
     staleCacheReason(
       cacheMetadata,
       bareImports,
-      () => dependencyClosureCore(deps.io, packages, deps.repo),
+      installedWith,
+      () => dependencyClosureCore(deps.io, roots, deps.repo),
       !!fedOptions.adapter.cacheData
     );
   if (stale) {
@@ -139,6 +146,7 @@ export async function bundleSharedCore(
   }
 
   bundleCache.clear();
+  const installedDependencies = installedWith(bareImports);
   let namesMayBeOld = false;
 
   const entryPoints: KeyedEntryPoint[] = Object.entries(packages).flatMap(([name, pkg]) =>
@@ -249,6 +257,7 @@ export async function bundleSharedCore(
     integrity,
     builtBareImports: bareImports,
     keptBareImports: keptBareImportsCore(deps.io, bundleCache.dir, persistedFiles, bareImports),
+    installedDependencies,
     adapterData,
   };
   // Without its metadata the entry misses, so the next build reads the names again.
