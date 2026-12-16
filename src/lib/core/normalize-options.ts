@@ -31,7 +31,6 @@ interface NormalizeFederationDeps {
   usedDependenciesFactory?: typeof getUsedDependenciesFactory;
 }
 
-/** @param cache Moves into `NFAdapterInput` in v5. */
 export function normalizeFederationOptions(
   options: FederationOptions,
   cache?: undefined,

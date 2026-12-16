@@ -18,13 +18,28 @@ export interface BuildHelperParams {
   adapter: NFBuildAdapter;
 }
 
+/** What `federationBuilder.init` resolves to. One per process: a later `init` re-points it. */
+export interface FederationBuilder {
+  /** Builds in full until one succeeds; later builds rebuild what changed. */
+  build(opts?: { modifiedFiles?: string[]; signal?: AbortSignal }): Promise<void>;
+  /** Disposes the adapter. */
+  close(): Promise<void>;
+  /** Set once a build succeeds. */
+  readonly federationInfo: FederationInfo;
+  readonly outputFiles: OutputFile[] | undefined;
+  readonly adapterData: Record<string, unknown> | undefined;
+  readonly externals: string[];
+  readonly config: NormalizedFederationConfig;
+  readonly options: NormalizedFederationOptions;
+}
+
 let externals: string[] = [];
 let config: NormalizedFederationConfig;
 let options: NormalizedFederationOptions;
 let fedInfo: FederationInfo;
 let builtCache: FederationCache | undefined;
 
-async function init(params: BuildHelperParams): Promise<void> {
+async function init(params: BuildHelperParams): Promise<FederationBuilder> {
   const normalized = await normalizeFederationOptions(params.options, undefined, {
     externals: params.adapter.externals,
   });
@@ -35,6 +50,8 @@ async function init(params: BuildHelperParams): Promise<void> {
   config = normalized.config;
 
   externals = getExternals(config);
+
+  return federationBuilder;
 }
 
 async function build(opts: { modifiedFiles?: string[]; signal?: AbortSignal } = {}): Promise<void> {
@@ -58,24 +75,33 @@ async function close(): Promise<void> {
 }
 
 export const federationBuilder = {
+  /** Loads and normalizes the config, and resolves to the builder. */
   init,
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   build,
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   close,
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   get federationInfo() {
     return fedInfo;
   },
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   get outputFiles(): OutputFile[] | undefined {
     return options && collectOutputFiles(options.federationCache);
   },
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   get adapterData(): Record<string, unknown> | undefined {
     return options?.federationCache.adapterData;
   },
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   get externals(): string[] {
     return externals;
   },
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   get config(): NormalizedFederationConfig {
     return config;
   },
+  /** @deprecated Use the builder `federationBuilder.init()` resolves to. */
   get options(): NormalizedFederationOptions {
     return options;
   },

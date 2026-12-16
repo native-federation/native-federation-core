@@ -4,7 +4,7 @@
 export * from './internal/browser.js';
 
 export {
-  /** @deprecated Might be removed in v5. */
+  /** @deprecated Hash the file with `node:crypto` in your adapter. */
   hashFile,
 } from './lib/utils/hash.js';
 export { toDiskCase } from './lib/utils/disk-case.js';
@@ -14,7 +14,7 @@ export { logger, setLogLevel } from './lib/utils/logger.js';
 export { RebuildQueue, type TrackResult } from './lib/core/rebuild-queue.js';
 
 export {
-  /** @deprecated `buildForFederation` writes it, and nothing reads importmap.json; removed in v5. */
+  /** @deprecated Not needed: every build writes importmap.json. */
   writeImportMap,
 } from './lib/core/output/write-import-map.js';
 

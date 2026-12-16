@@ -2,16 +2,17 @@ export * from './lib/domain/config/index.js';
 
 export { withNativeFederation } from './lib/config/with-native-federation.js';
 export {
-  /** @deprecated Core resolves the tsconfig itself; removed from the API in v5. */
+  /** @deprecated Not needed: core resolves the tsconfig itself. */
   findRootTsConfigJson,
 } from './lib/config/project-paths.js';
 export {
-  /** @deprecated Set `requiredVersion: 'auto'` on the shared entry; removed in v5. */
+  /** @deprecated Set `requiredVersion: 'auto'` on the shared entry. */
   setInferVersion,
 } from './lib/config/version-lookup.js';
 export {
   /** @deprecated Use `fromPackageJson().only([...]).override({...})` instead, each override a complete config. */
   share,
+  /** @deprecated Pass `fromPackageJson(cfg)` as `shared`; `.skip()` and `.override()` replace the options. */
   shareAll,
   fromPackageJson,
 } from './lib/config/share-utils.js';

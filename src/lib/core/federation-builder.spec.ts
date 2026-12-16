@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import type { FederationOptions } from '../domain/core/federation-options.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
+import type { FederationBuilder } from './federation-builder.js';
 
 // The builder is the only stateful entry point; normalize and the build itself are mocked so the
 // getter is tested against the cache shape a real build leaves behind.
@@ -48,6 +49,32 @@ describe('federationBuilder.outputFiles (core#177)', () => {
 
 describe('federationBuilder.init', () => {
   beforeEach(() => vi.resetModules());
+
+  it('resolves to a builder that builds', async () => {
+    const { federationBuilder } = await import('./federation-builder.js');
+    const builder = await federationBuilder.init({ options: {} as FederationOptions, adapter });
+    await builder.build();
+
+    // The singleton's type would carry its @deprecated tags over to the builder.
+    expectTypeOf(federationBuilder.init).returns.resolves.toEqualTypeOf<FederationBuilder>();
+    expect(builder.federationInfo.name).toBe('mfe1');
+    expect(builder.outputFiles).toHaveLength(2);
+    expect(builder.externals).toEqual([]);
+
+    await builder.close();
+    expect(adapter.dispose).toHaveBeenCalledOnce();
+  });
+
+  // Code written before init resolved to anything mixes the two freely.
+  it('shares its state with the federationBuilder singleton', async () => {
+    const { federationBuilder } = await import('./federation-builder.js');
+    const builder = await federationBuilder.init({ options: {} as FederationOptions, adapter });
+    await federationBuilder.build();
+
+    expect(builder.federationInfo).toBe(federationBuilder.federationInfo);
+    expect(builder.outputFiles).toEqual(federationBuilder.outputFiles);
+    expect(builder.config).toBe(federationBuilder.config);
+  });
 
   it("passes the adapter's externals to normalize", async () => {
     const { federationBuilder } = await import('./federation-builder.js');

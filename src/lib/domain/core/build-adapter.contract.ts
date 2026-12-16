@@ -6,7 +6,7 @@ export interface NFBuildAdapterContext<TBundlerContext = unknown> {
   outdir: string;
   dev: boolean;
   name: string;
-  /** @deprecated Core never reads this context; it moves to the adapters in v5. */
+  /** @deprecated Core never reads this context: define the type in your adapter. */
   isMappingOrExposed: boolean;
 }
 
@@ -19,8 +19,8 @@ export interface NFBuildAdapter {
   // Read before setup(), so it must be known when the adapter is created (core#152).
   readonly externalsCacheKey?: ExternalsCacheKey;
 
-  // Imports the adapter injects itself (a dev client, a polyfill). Core never reads this field:
-  // pass it to normalizeFederationOptions in `NFAdapterInput`. Keep entries exact or scoped.
+  // Imports the adapter injects itself (a dev client, a polyfill). `federationBuilder.init()` adds
+  // them to the config's externals. Keep entries exact or scoped.
   readonly externals?: readonly string[];
 
   // Replaces a context already set up under `name`. Bundles under different names may be set up
@@ -75,8 +75,9 @@ export interface NFBuildAdapterOptions<TBundlerCache = unknown> {
   chunks?: boolean;
   hash: boolean;
   platform?: 'browser' | 'node';
-  /** @deprecated Unused by core and by the published adapters; removed in v5. */
+  /** @deprecated It repeats `features.ignoreUnusedDeps`; use an option of your own adapter. */
   optimizedMappings?: boolean;
+  /** `bundlerCache` is undefined when built through `federationBuilder`: keep your own in the adapter. */
   cache: FederationCache<TBundlerCache>;
 }
 

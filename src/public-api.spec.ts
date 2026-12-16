@@ -24,8 +24,18 @@ const BROWSER_SAFE: Entry[] = ['./domain', './internal/browser'];
 
 const entryFile = (entry: Entry) => path.join(SRC, ENTRIES[entry]);
 
-function typeExportsByEntry(): Map<Entry, Set<string>> {
-  const program = ts.createProgram(
+interface EntryTypes {
+  types: Set<string>;
+  deprecated: Set<string>;
+}
+
+const isDeprecated = (symbol: ts.Symbol, checker: ts.TypeChecker) =>
+  symbol.getJsDocTags(checker).some(tag => tag.name === 'deprecated');
+
+// Shared between tests: building it is the slow part.
+let programOnce: ts.Program | undefined;
+const entryProgram = () =>
+  (programOnce ??= ts.createProgram(
     Object.values(ENTRIES).map(f => path.join(SRC, f)),
     {
       module: ts.ModuleKind.NodeNext,
@@ -36,20 +46,28 @@ function typeExportsByEntry(): Map<Entry, Set<string>> {
       noEmit: true,
       types: ['node'],
     }
-  );
+  ));
+
+function typeExportsByEntry(): Map<Entry, EntryTypes> {
+  const program = entryProgram();
   const checker = program.getTypeChecker();
-  const result = new Map<Entry, Set<string>>();
+  const result = new Map<Entry, EntryTypes>();
   for (const entry of Object.keys(ENTRIES) as Entry[]) {
     const source = program.getSourceFile(entryFile(entry));
     const moduleSymbol = source && checker.getSymbolAtLocation(source);
     if (!moduleSymbol) throw new Error(`TypeScript could not load ${ENTRIES[entry]}`);
     const types = new Set<string>();
+    const deprecated = new Set<string>();
     for (const exported of checker.getExportsOfModule(moduleSymbol)) {
       const target =
         exported.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported;
       if (target.flags & ts.SymbolFlags.Type) types.add(exported.name);
+      // The tag is on the `export { }` specifier or on the declaration itself.
+      if (isDeprecated(exported, checker) || isDeprecated(target, checker)) {
+        deprecated.add(exported.name);
+      }
     }
-    result.set(entry, types);
+    result.set(entry, { types, deprecated });
   }
   return result;
 }
@@ -57,16 +75,17 @@ function typeExportsByEntry(): Map<Entry, Set<string>> {
 // Values come from the module itself: a type-only re-export of a class is a type here, and only the
 // runtime tells the two apart without walking every re-export chain.
 async function surface(): Promise<Record<string, string[]>> {
-  const types = typeExportsByEntry();
+  const byEntry = typeExportsByEntry();
   const result: Record<string, string[]> = {};
   for (const entry of Object.keys(ENTRIES) as Entry[]) {
+    const { types, deprecated } = byEntry.get(entry)!;
     const values = new Set(Object.keys(await import(entryFile(entry))));
-    const names = [...new Set([...values, ...types.get(entry)!])].sort();
+    const names = [...new Set([...values, ...types])].sort();
     result[entry] = names.map(name => {
-      const kind = [values.has(name) && 'value', types.get(entry)!.has(name) && 'type']
+      const kind = [values.has(name) && 'value', types.has(name) && 'type']
         .filter(Boolean)
         .join('+');
-      return `${name}: ${kind}`;
+      return `${name}: ${kind}${deprecated.has(name) ? ', deprecated' : ''}`;
     });
   }
   return result;
@@ -102,18 +121,38 @@ function nonRelativeImportsReachedFrom(file: string): string[] {
   return found;
 }
 
-// Both tests read it; each run builds a full program over every entry.
-let surfaceOnce: Promise<Record<string, string[]>> | undefined;
-const cachedSurface = () => (surfaceOnce ??= surface());
-
 describe('public API', () => {
   it('exports exactly the snapshotted names from each entry point', async () => {
-    expect(await cachedSurface()).toMatchSnapshot();
+    expect(await surface()).toMatchSnapshot();
   }, 60_000);
 
   it('keeps ./internal a superset of ./internal/browser', async () => {
-    const all = await cachedSurface();
+    const all = await surface();
     expect(all['./internal/browser']!.filter(e => !all['./internal']!.includes(e))).toEqual([]);
+  }, 60_000);
+
+  // The singleton's tags point at the builder, so a tag there would leave nothing to move to.
+  it('deprecates the federationBuilder members, but not those of the builder init resolves to', () => {
+    const program = entryProgram();
+    const checker = program.getTypeChecker();
+    const index = program.getSourceFile(entryFile('.'))!;
+    const exported = checker.getExportsOfModule(checker.getSymbolAtLocation(index)!);
+    const resolved = (name: string) =>
+      checker.getAliasedSymbol(exported.find(symbol => symbol.name === name)!);
+    const deprecatedIn = (type: ts.Type) =>
+      type
+        .getProperties()
+        .filter(property => isDeprecated(property, checker))
+        .map(property => property.name)
+        .sort();
+
+    const builder = checker.getDeclaredTypeOfSymbol(resolved('FederationBuilder'));
+    const members = builder.getProperties().map(property => property.name);
+
+    expect(deprecatedIn(checker.getTypeOfSymbol(resolved('federationBuilder')))).toEqual(
+      members.sort()
+    );
+    expect(deprecatedIn(builder)).toEqual([]);
   }, 60_000);
 
   it.each(BROWSER_SAFE)('%s reaches no Node built-in or package at runtime', entry => {

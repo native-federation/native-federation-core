@@ -7,7 +7,7 @@
 - Every bundle reports every file it wrote, chunks, source maps and assets included, on a rebuild
   too. Adapters write them flat into one output directory.
 - That list is the single source for integrity hashes, import validation and adapter
-  post-processing. It is exposed as `federationBuilder.outputFiles` and is never published.
+  post-processing. It is exposed as the builder's `outputFiles` and is never published.
 - Before `remoteEntry.json` is written, core checks that the files it lists are still on disk, so
   a later bundle that deletes an earlier one's files is caught before anything is published.
 - Adapters post-process from `outputFiles`, not from a glob or from `remoteEntry.json`.

@@ -73,6 +73,7 @@ export interface FederationConfig {
     denseChunking?: boolean;
     denseExternals?: boolean;
     integrityHashes?: boolean;
+    /** @deprecated Leave it out: it is on by default. If you set `false`, check that your packages build with it on. */
     synthesizeCjsExports?: boolean;
     strictImports?: boolean;
   };
@@ -83,11 +84,8 @@ export interface NormalizedFederationConfig {
   name: string;
   exposes: Record<string, ExposeEntry>;
   shared: NormalizedSharedExternalsConfig;
-  /** In v5 each entry also carries its resolved package and config, replacing the two fields below. */
   sharedMappings: PathToImport;
-  /** Removed in v5: read the config from the `sharedMappings` entry. */
   sharedMappingsConfig: NormalizedSharedMappingConfigs;
-  /** Removed in v5: read the package from the `sharedMappings` entry. */
   sharedMappingPackages?: NormalizedSharedMappingPackages;
   skip: PreparedSkipList;
   chunks: boolean;
