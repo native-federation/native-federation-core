@@ -11,6 +11,8 @@
   installed, so the floor is tested, not assumed: core's source and specs must typecheck on the
   floor as well as on the version the lockfile pins. Raising the floor is a deliberate change to
   the range.
+- It is imported as `import ts from 'typescript'`, never `* as ts`: below 5.5 Node finds no named
+  exports in it. The suite imports CommonJS packages as Node does, so the floor run catches this.
 
 ## Why
 

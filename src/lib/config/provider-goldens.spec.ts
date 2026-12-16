@@ -15,7 +15,7 @@
 //   binding id could merge or split what compiler symbol identity keeps apart.
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
-import * as ts from 'typescript';
+import ts from 'typescript';
 import { readAliases } from './mapped-paths.js';
 import { parseImports } from './get-external-imports.js';
 import { createAnalysisSession, reuseParsedFiles } from './mapping-imports.js';
