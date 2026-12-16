@@ -55,6 +55,10 @@
   holds, misses it for all of them.
 - A hit runs no build, so data an adapter needs from that build is stored with the cache entry
   (`cacheData`).
+- Core learns a CommonJS package's export names by loading it in Node, which keeps a module for the
+  life of the process, so each shared run first forgets what earlier runs loaded; modules the
+  process holds for other reasons stay. When a load then fails, core uses the names an earlier run
+  could load and warns.
 - A shared run replaces the previous results only when every shared bundle has finished. A failed
   run keeps the last complete set, and the next build redoes every shared bundle.
 - Chunk lists are not cached: every build derives them from the files a hit copies back, so a warm
@@ -77,6 +81,8 @@
   build had two identities. A missing `name` no longer falls back to a shared default folder.
 - A switch that turns the cache off (`cacheExternalArtifacts`): the uncached path was a second
   build path to keep correct, and deleting the folder already fixes a wrong cache.
+- Loading CommonJS packages in a child process: always current, but it costs processes to start and
+  loads packages without the globals a config sets up, for changes that a new process reads anyway.
 - Core reading bundler options itself: it breaks build-tool agnosticism.
 - Adapters owning the cache: every adapter would duplicate the key and the persistence.
 - An adapter passing a cache object (`NFAdapterOptions.cache`): normalize copied it and the first
@@ -103,8 +109,15 @@
   a link to the workspace root or above passes it.
 - A custom entry edited in place keeps its hit: its file is keyed by path, `esm` and `version`
   only, and has no content signal. Bump its `version`, or delete the cache folder.
+- Some changes to a CommonJS package leave it its old export names until a new process starts, and
+  a bundle cached with them keeps them until the cache folder is deleted. Core warns when the load
+  fails: an inner file moved, a dependency's `main`, `exports` or pnpm link changed and the old file
+  is gone, or a file throws when it is evaluated twice. It does not warn when the old file still
+  loads: the same changes with the old file in place, an ES module the package requires, or a module
+  the process already held.
 
-Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
+Enforced by: `src/lib/core/build/bundle-shared.spec.ts`, `src/lib/utils/fresh-require.spec.ts`,
+`src/lib/core/federation-builder-init.spec.ts`,
 `src/lib/core/build/assemble-federation-info.spec.ts`,
 `src/lib/core/cache/federation-cache.spec.ts`,
 `src/lib/core/build/rebuild-affected-shared.spec.ts`,

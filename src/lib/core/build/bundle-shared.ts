@@ -41,7 +41,6 @@ import type { NFBuildAdapter, NFBundleResult } from '../../domain/core/build-ada
 import { adapterEntryPoints, packageFiles, type KeyedEntryPoint } from './build-adapter.js';
 import type { SharedBundlePlan } from './shared-bundle-plan.js';
 import { synthesizeCjsNamedExportsEntry, type ModuleEvaluator } from './synthesize-cjs-exports.js';
-import { createFreshRequire } from '../../utils/fresh-require.js';
 
 export interface SharedBundleResult {
   entries: PackageFiles;
@@ -53,14 +52,15 @@ export interface SharedBundleResult {
 export async function bundleShared(
   plan: SharedBundlePlan,
   config: NormalizedFederationConfig,
-  fedOptions: BuildContext
+  fedOptions: BuildContext,
+  evaluateModule: ModuleEvaluator
 ): Promise<SharedBundleResult> {
   return bundleSharedCore(
     {
       io: nodeIo,
       repo: sharedPackageJsonRepository,
       adapter: fedOptions.adapter,
-      evaluateModule: createFreshRequire(path.join(fedOptions.workspaceRoot, 'index.js')),
+      evaluateModule,
     },
     plan,
     config,
@@ -72,11 +72,7 @@ interface BundleSharedDeps {
   io: IoPort;
   repo: PackageJsonRepository;
   adapter: NFBuildAdapter;
-  /**
-   * Loads a module by absolute path at build time (Node `require`) and returns its
-   * runtime exports, from which a CJS package's named exports are then enumerated.
-   * Omitted → no named-export synthesis; CJS packages stay default-only.
-   */
+  /** Omitted → no named-export synthesis; CJS packages stay default-only. */
   evaluateModule?: ModuleEvaluator;
 }
 

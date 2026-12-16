@@ -141,6 +141,85 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     expect(b.calls.dispose).not.toContain(undefined);
   });
 
+  // Core loads a CommonJS package in Node to learn its names, and Node keeps what it loaded.
+  describe('a CommonJS package that changes while the process runs', () => {
+    const write = (file: string, text: string) => {
+      const target = path.join(workspaceRoot, file);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, text);
+    };
+    const manifest = (version: string) =>
+      JSON.stringify({ name: 'cjs', version, main: 'index.js' });
+
+    const init = async (dir: string) => {
+      write(`${dir}/package.json`, manifest('1.0.0'));
+      write(`${dir}/index.js`, `module.exports = require('./lib');`);
+      write(`${dir}/lib.js`, 'exports.foo = 1;');
+      write('package.json', '{"dependencies":{"cjs":"^1.0.0"}}');
+      write('src/home.ts', `import 'cjs';\n`);
+      writeConfig({ shared: { packages: { cjs: {} } } });
+      const { federationBuilder } = await import('./federation-builder.js');
+      const adapter = createFakeBuildAdapter({ io: nodeIo });
+      return {
+        start: (name = 'a') => {
+          fs.mkdirSync(path.join(workspaceRoot, `dist-${name}`), { recursive: true });
+          return federationBuilder.init({
+            options: options({ outputPath: `dist-${name}`, cacheRoot: `.cache-${name}` }),
+            adapter,
+          });
+        },
+        // Of the entry core wrote for the latest shared bundle.
+        names: () => {
+          const shared = adapter.calls.setup.filter(c => c.options.kind === 'shared').at(-1)!;
+          const entry = fs.readFileSync(shared.options.entryPoints[0]!.fileName, 'utf-8');
+          return [...entry.matchAll(/ as (\w+)/g)].map(match => match[1]);
+        },
+      };
+    };
+
+    it('gets its new names on a rebuild, when it is linked', async () => {
+      const { start, names } = await init('linked/cjs');
+      fs.mkdirSync(path.join(workspaceRoot, 'node_modules'));
+      fs.symlinkSync(
+        path.join(workspaceRoot, 'linked/cjs'),
+        path.join(workspaceRoot, 'node_modules/cjs'),
+        'junction'
+      );
+      const fb = await start();
+      await fb.build();
+      expect(names()).toEqual(['foo']);
+
+      write('linked/cjs/lib.js', 'exports.foo = 1; exports.added = 2;');
+      await fb.build({ modifiedFiles: [path.join(workspaceRoot, 'linked/cjs/lib.js')] });
+      expect(names()).toEqual(['foo', 'added']);
+    });
+
+    it('gets its new names on a second init, after an upgrade in place', async () => {
+      const { start, names } = await init('node_modules/cjs');
+      await (await start()).build();
+      expect(names()).toEqual(['foo']);
+
+      write('node_modules/cjs/package.json', manifest('1.1.0'));
+      write('node_modules/cjs/lib.js', 'exports.foo = 1; exports.added = 2;');
+      await (await start()).build();
+      expect(names()).toEqual(['foo', 'added']);
+    });
+
+    // Each package is a bundle of its own, and they share one run.
+    it('loads a file two packages share once', async () => {
+      const { start } = await init('node_modules/cjs');
+      const key = JSON.stringify(workspaceRoot);
+      write('node_modules/cjs/lib.js', `globalThis[${key}] = (globalThis[${key}] ?? 0) + 1;`);
+      write('node_modules/other/package.json', '{"name":"other","version":"1.0.0"}');
+      write('node_modules/other/index.js', `exports.lib = require('../cjs/lib');`);
+      write('src/home.ts', `import 'cjs'; import 'other';\n`);
+      writeConfig({ shared: { packages: { cjs: {}, other: {} } } });
+
+      await (await start()).build();
+      expect((globalThis as Record<string, unknown>)[workspaceRoot]).toBe(1);
+    });
+  });
+
   // What the adapter reported for the exposed bundle, replaced by the rebuild.
   it('serves the latest inputs as fb.inputs', async () => {
     writeConfig({});
