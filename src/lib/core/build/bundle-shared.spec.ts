@@ -222,6 +222,41 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(entryPoints.map(ep => ep.outName)).not.toContain(files(result)[0]!);
   });
 
+  // `main` often lacks its extension or names a folder; a custom entry may too.
+  it('hands setup the files on disk of a package and of a custom entry', async () => {
+    const mem = createMemoryIo()
+      .setFile(ROOT_PKG, '{}')
+      .setFile('/ws/node_modules/bar/package.json', '{"version":"1.0.0","main":"lib"}')
+      .setFile('/ws/node_modules/bar/lib/index.js', '')
+      .setFile('/ws/vendor/foo.js', '');
+    const adapter = createFakeBuildAdapter({ io: mem });
+    const pkg = (name: string, source: Partial<FlatEntry>) => ({
+      packageName: name,
+      singleton: true,
+      strictVersion: false,
+      requiredVersion: '^1.0.0',
+      version: '1.0.0',
+      chunks: false,
+      build: 'package' as const,
+      ...source,
+    });
+
+    await bundleSharedCore(
+      { io: mem, repo: createPackageJsonRepository(mem), adapter },
+      planOf({
+        bar: pkg('bar', { packageJson: '/ws/node_modules/bar/package.json' }),
+        foo: pkg('foo', { custom: { file: '/ws/vendor/foo', esm: true } }),
+      }),
+      makeConfig(),
+      makeFedOptions()
+    );
+
+    expect(adapter.calls.setup[0]!.options.entryPoints.map(ep => ep.fileName)).toEqual([
+      path.resolve('/ws/node_modules/bar/lib/index.js'),
+      path.resolve('/ws/vendor/foo.js'),
+    ]);
+  });
+
   // A shared package never imports into a workspace lib, so it gets no mapping resolver.
   it('passes no mapping resolver, even when the config maps something', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');

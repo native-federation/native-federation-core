@@ -180,7 +180,7 @@ export async function bundleSharedCore(
   await blamingPackage(() =>
     fedOptions.adapter.setup(bundleName, {
       kind: 'shared',
-      entryPoints: adapterEntryPoints(entryPoints),
+      entryPoints: adapterEntryPoints(deps.io, entryPoints),
       bareImports,
       outdir: bundleCache.dir,
       chunks: plan.chunks,

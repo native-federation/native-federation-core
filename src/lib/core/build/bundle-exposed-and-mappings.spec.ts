@@ -488,6 +488,95 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(result.exposes[0]!.dev).toEqual({ entryPoint: resolved.replace(/\\/g, '/') });
   });
 
+  // An adapter may match the bundler's outputs to its entries by source file.
+  describe('entry files', () => {
+    const entriesOf = (adapter: ReturnType<typeof createFakeBuildAdapter>) =>
+      adapter.calls.setup.map(c => c.options.entryPoints.map(ep => ep.fileName));
+
+    it.each([
+      ['without its extension', './src/comp', '/ws/src/comp.ts', '/ws/src/comp.ts'],
+      ['as a folder', './src/comp', '/ws/src/comp/index.ts', '/ws/src/comp/index.ts'],
+      ['in full', './src/comp.ts', '/ws/src/comp.ts', '/ws/src/comp.ts'],
+      // A bundler plugin may supply it; otherwise the bundler reports it.
+      ['that does not exist', './src/comp', '/ws/src/other.ts', '/ws/src/comp'],
+    ])('resolves an exposed file given %s', async (_, file, onDiskFile, expected) => {
+      const io = createMemoryIo().setFile(onDiskFile, '');
+      const adapter = createFakeBuildAdapter({ io });
+
+      const result = await bundleExposedAndMappingsCore(
+        { io, adapter },
+        makeConfig({ exposes: { './Comp': { file } } }),
+        makeFedOptions(),
+        []
+      );
+
+      expect(entriesOf(adapter)).toEqual([[path.resolve(expected)]]);
+      // The published record keeps the path the config names.
+      expect(result.exposes[0]!.dev!.entryPoint).toBe(
+        path.resolve('/ws', file).replace(/\\/g, '/')
+      );
+    });
+
+    it('resolves a mapping entry', async () => {
+      const io = createMemoryIo().setFile('/ws/libs/a/index.ts', '');
+      const adapter = createFakeBuildAdapter({ io });
+
+      await bundleExposedAndMappingsCore(
+        { io, adapter },
+        makeConfig({ sharedMappings: { '@org/a': '/ws/libs/a' } }),
+        makeFedOptions(),
+        []
+      );
+
+      expect(entriesOf(adapter)).toEqual([[path.resolve('/ws/libs/a/index.ts')]]);
+    });
+
+    it('keeps a symlink, which a bundler may be told to preserve', async () => {
+      const io = createMemoryIo().setFile('/real/comp.ts', '').setSymlink('/ws/src', '/real');
+      const adapter = createFakeBuildAdapter({ io });
+
+      await bundleExposedAndMappingsCore(
+        { io, adapter },
+        makeConfig({ exposes: { './Comp': { file: './src/comp' } } }),
+        makeFedOptions(),
+        []
+      );
+
+      expect(entriesOf(adapter)).toEqual([[path.resolve('/ws/src/comp.ts')]]);
+    });
+
+    it('sets the bundle up again when an entry moved between rebuilds, and only then', async () => {
+      const io = createMemoryIo().setFile('/ws/src/comp.ts', '');
+      let input = '/ws/src/comp.ts';
+      const adapter = createFakeBuildAdapter({ io, inputs: () => [input] });
+      const fedOptions = makeFedOptions();
+      const build = (modifiedFiles?: string[]) =>
+        bundleExposedAndMappingsCore(
+          { io, adapter },
+          makeConfig({ exposes: { './Comp': { file: './src/comp' } } }),
+          fedOptions,
+          [],
+          modifiedFiles
+        );
+
+      await build();
+      await build(['/ws/src/comp.ts']);
+      expect(entriesOf(adapter)).toEqual([[path.resolve('/ws/src/comp.ts')]]);
+
+      io.remove('/ws/src/comp.ts');
+      io.setFile('/ws/src/comp/index.ts', '');
+      input = '/ws/src/comp/index.ts';
+      const moved = ['/ws/src/comp.ts', '/ws/src/comp/index.ts'];
+      await build(moved);
+      expect(entriesOf(adapter).slice(1)).toEqual([[path.resolve('/ws/src/comp/index.ts')]]);
+      expect(adapter.calls.build.at(-1)!.modifiedFiles).toEqual(moved);
+
+      await build(['/ws/src/comp/index.ts']);
+      expect(adapter.calls.setup).toHaveLength(2);
+      expect(adapter.calls.build).toHaveLength(4);
+    });
+  });
+
   // path.join would have nested it: /ws/abs/src/comp.ts.
   it('passes an absolute expose through unchanged', async () => {
     const file = path.resolve('/abs/src/comp.ts');

@@ -55,6 +55,8 @@ export type FederationCache = {
   adapterData?: Record<string, unknown>;
   // Keyed by mapping or exposed bundle name; a full build starts it empty.
   builtBundles?: Record<string, BuiltBundle>;
+  // Keyed like builtBundles: the entry files the adapter's context was set up with.
+  entryFiles?: Record<string, string | undefined>;
   // Keyed like builtBundles: every file changed since that bundle's last successful build.
   pendingFiles?: Record<string, string[]>;
   // The pending files a flip added that no run reported, by bundle, canonically spelled; cleared

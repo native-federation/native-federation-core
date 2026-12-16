@@ -29,8 +29,8 @@
   import rewriting, content naming, integrity, `remoteEntry.json`. An `NFBuildAdapter` does the
   bundling.
 - `setup` receives what one bundle needs, `NFBundleOptions`: its `kind`, copies of its entry
-  points (`fileName` and `outName`, sorted by `outName`), `bareImports`, the mapping resolver,
-  `outdir`, `chunks` (always `true` for the exposed bundle) and `platform` (on shared bundles
+  points (`fileName`, the file on disk with its symlinks kept, and `outName`, sorted by
+  `outName`), `bareImports`, the mapping resolver, `outdir`, `chunks` (always `true` for the exposed bundle) and `platform` (on shared bundles
   only: the config's). Bundle names are opaque: `<segment>-<hash>`, unique across shared and
   mapping bundles (see [Chunks](chunks.md)). Compile context (the tsconfig, dev mode) and the
   bundler's own caches belong to the adapter, which takes them when it is created.
