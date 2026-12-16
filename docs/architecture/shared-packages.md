@@ -57,7 +57,8 @@
 
 - Pruning depends on the import scan. An entry point it misses but the output still imports is
   caught by the bare-import check, not served silently (see
-  [Published imports](published-imports.md)).
+  [Published imports](published-imports.md)). A package it misses as a whole is bundled into its
+  importers, without a message.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/config/remove-unused-deps.spec.ts`, `src/lib/config/share-utils.spec.ts`
