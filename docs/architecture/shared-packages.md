@@ -71,7 +71,7 @@
   in one process sees an edit, and a call without `{ workspaceRoot }` throws.
 - Normalize records each shared package's own `package.json` once, as `packageJson` on the
   normalized package: the install the declaring `package.json` sees, walking up from its folder, or
-  the file `packageJson` places it at. A hand-written key or an `.override` without `packageJson` is
+  the file `packageJson` places it at. A hand-written key without `packageJson` is
   looked up from the workspace root. Its entry points share it. Every later reader (versions, the
   entry file, the import scan, the linked-dep watch set and the cache key) reads that file. A key
   that is not installed throws, imported or not (D54): leave a declared one out with `.skip`, or
@@ -329,7 +329,7 @@
   file when the install is hoisted, so the package is not marked used; with a linked install
   (pnpm) the resolved file lies outside the alias target and the package is marked used, as on
   4.x.
-- An `.override` or a hand-written key is looked up from the workspace root: one installed only in
+- A hand-written key is looked up from the workspace root: one installed only in
   an app's `node_modules` needs `packageJson`.
 - An override comes with a derived range only: a pinned version with an arbitrary range has no
   form. Write the range alone to keep the installed version.

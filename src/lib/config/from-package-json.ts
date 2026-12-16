@@ -7,6 +7,7 @@ import type {
   PackagesConfig,
 } from '../domain/config/dependency-config.contract.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { quotedList } from '../utils/format-list.js';
@@ -160,21 +161,30 @@ function read(
   const absolute = files.map(file => path.resolve(workspaceRoot, file));
   const sources = readDependencySources(io, absolute);
   const cfg = withPackageDefaults(base);
-  const repo = createPackageJsonRepository(io);
-  // One that is not installed stays unplaced: normalize throws, unless an external covers it.
   const seeded: Packages = new Map(
-    [...sources]
-      .filter(([name]) => !matchesAny(name, RUNTIME_PACKAGES))
-      .map(([name, source]) => {
-        const packageJson = repo.findDepPackageJson(name, path.dirname(source.packageJson));
-        return [name, packageJson ? { ...cfg, packageJson } : cfg];
-      })
+    [...sources.keys()].filter(name => !matchesAny(name, RUNTIME_PACKAGES)).map(name => [name, cfg])
   );
   const packages = steps.reduce((state, step) => step.run(state), seeded);
   assertNamesDeclared(steps, packages, { names: new Set(sources.keys()), files: absolute });
+  const repo = createPackageJsonRepository(io);
   return Object.fromEntries(
-    [...packages].map(([key, entry]) => [key, withDeclaredRange(entry, sources.get(key))])
+    [...packages].map(([key, entry]) => {
+      const source = sources.get(key);
+      return [key, withDeclaredInstall(key, withDeclaredRange(entry, source), source, repo)];
+    })
   );
+}
+
+// One that is not installed stays unplaced: normalize throws, unless an external covers it.
+function withDeclaredInstall(
+  key: string,
+  cfg: DependencyConfig,
+  source: DependencySource | undefined,
+  repo: PackageJsonRepository
+): DependencyConfig {
+  if (cfg.packageJson !== undefined || !source) return cfg;
+  const packageJson = repo.findDepPackageJson(key, path.dirname(source.packageJson));
+  return packageJson ? { ...cfg, packageJson } : cfg;
 }
 
 // What `'auto'` stands for when semver reads the declared value; normalize reads no project

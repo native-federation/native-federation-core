@@ -336,17 +336,20 @@ describe("each package's package.json", () => {
     expect(placed['dep']?.version).toBe('2.5.0');
   });
 
-  it('looks an override without packageJson up from the workspace root', async () => {
+  it.each([
+    ['no install', {}],
+    ['another version in the range', { 'node_modules/dep/package.json': dep('2.0.0') }],
+  ])("keeps the app's install through an .override when the root has %s", async (_, root) => {
     const shared = await from(
-      {
-        ...app,
-        'node_modules/dep/package.json': dep('2.0.0'),
-        'apps/x/node_modules/dep/package.json': dep('2.1.0'),
-      },
+      { ...app, ...root, 'apps/x/node_modules/dep/package.json': dep('2.1.0') },
       h => inApp(h).override({ dep: { singleton: false } })
     );
 
-    expect(shared['dep']?.version).toBe('2.0.0');
+    expect(shared['dep']).toMatchObject({
+      version: '2.1.0',
+      requiredVersion: '^2.0.0',
+      singleton: false,
+    });
   });
 
   it('is read from the workspace root for a hand-written map', async () => {
