@@ -21,7 +21,9 @@
 ## Why
 
 - Adapters pass the navigator and analysis providers; the `./typescript` ones read tsconfig files,
-  list imports and read exports with TypeScript's API, the way the compiler does. Core itself asks
+  list imports and read exports with TypeScript's API, the way the compiler does. The imports of an
+  installed plain JavaScript file are read with `es-module-lexer`, which is much faster than a
+  parse, unless the lexer cannot read the file (`tryLexSpecifiers` in `src/lib/typescript/navigator.ts`). Core itself asks
   only the provider contracts, so another provider can replace TypeScript without a change to
   core.
 - Workspaces that install core already have their own TypeScript, often pinned by their

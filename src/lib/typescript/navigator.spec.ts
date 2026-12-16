@@ -222,6 +222,65 @@ describe('createTypescriptNavigator: imports', () => {
   });
 });
 
+describe('createTypescriptNavigator: imports of an installed JavaScript file', () => {
+  const PKG = 'node_modules/pkg';
+  const edgesOfText = (file: string, text: string) =>
+    kinds(edgesOf(createMemoryIo().setFile(f(file), text), file));
+
+  // ts.preProcessFile loses the import in the first two, and real packages hold both.
+  it.each([
+    ['after a regex with a backtick', "const r = /`/;\nimport 'dep';\nconst s = /`/;", ['dep']],
+    ['in a namespace re-export', `export * as ns from 'dep';`, ['dep']],
+    [
+      'in a dynamic import',
+      `const load = () => import('dep', { with: { type: 'json' } });`,
+      ['dep'],
+    ],
+    ['with a computed argument', `import('dep' + name);`, []],
+    ['in source order', `import{a as b}from'dep-b';export{c}from'dep';`, ['dep-b', 'dep']],
+    ['next to a require() call', `import 'dep'; require('cjs-dep');`, ['dep', 'cjs-dep']],
+    ['next to a split require() call', `require /**/ ('cjs-dep');`, ['cjs-dep']],
+    ['next to an optional require() call', `require?.('cjs-dep');`, ['cjs-dep']],
+    ['in a file the lexer rejects', `let a = ) ; import 'dep';`, ['dep']],
+  ])('reads an import %s', (_, text, expected) => {
+    expect(edgesOfText(`${PKG}/a.mjs`, text)).toEqual(expected.map(name => `value ${name}`));
+  });
+
+  // TypeScript does not read this form, so the name shows that the lexer read the file.
+  it.each(['js', 'mjs', 'cjs'])('lexes a .%s file that only mentions require', ext => {
+    const text = `// no require here\nimport source dep from 'dep';`;
+    expect(edgesOfText(`${PKG}/a.${ext}`, text)).toEqual(['value dep']);
+  });
+
+  // The lexer takes the text of the element for a comment.
+  it.each([`${PKG}/a.jsx`, 'src/a.js'])('parses %s, which may hold JSX', file => {
+    expect(edgesOfText(file, `<a>http://x</a>; import('dep');`)).toEqual(['value dep']);
+  });
+
+  it('parses a workspace package linked into node_modules', () => {
+    const io = createMemoryIo()
+      .setFile(f('libs/ui/index.js'), `<p>Only image/* files</p>; import('dep'); /* */`)
+      .setSymlink(f('node_modules/ui'), f('libs/ui'));
+    expect(kinds(edgesOf(io, 'node_modules/ui/index.js'))).toEqual(['value dep']);
+  });
+
+  it('gives each edge its file and kind', () => {
+    const io = createMemoryIo()
+      .setFile(f(`${PKG}/a.js`), `import './b'; import './theme.css'; import 'dep';`)
+      .setFile(f(`${PKG}/b.js`), '');
+    expect(edgesOf(io, `${PKG}/a.js`)).toEqual([
+      { specifier: './b', file: f(`${PKG}/b.js`), kind: 'value' },
+      { specifier: './theme.css', file: null, kind: 'asset' },
+      { specifier: 'dep', file: null, kind: 'value' },
+    ]);
+  });
+
+  it('lists its `/// <reference>` directives as type edges', () => {
+    const text = `/// <reference types="node" />\nimport 'dep';`;
+    expect(edgesOfText(`${PKG}/a.js`, text)).toEqual(['type node', 'value dep']);
+  });
+});
+
 describe('createTypescriptNavigator: resolve', () => {
   it('answers null for a bare specifier no alias matches, though it is installed', () => {
     const io = createMemoryIo()

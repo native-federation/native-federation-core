@@ -162,7 +162,8 @@
   of a `.d.ts` mark nothing and are not followed, nor is an asset import (`'pkg/theme.css'`).
   Which import is a type import is syntax only: `import { type C, D }` is a value import, and so
   is `import { type B }` under `verbatimModuleSyntax`, or under `importsNotUsedAsValues`
-  `preserve` or `error` on TypeScript 5.0–5.4.
+  `preserve` or `error` on TypeScript 5.0–5.4. In an installed `.js`, `.mjs` or `.cjs` file a
+  type import (Flow) may count as a value import.
 - The walk stops at an external (the config's `externals` and the adapter's, matched as
   `matchesName` does): it does not read the external's package, so a package only an external
   imports is not marked used. A shared key an external matches is dropped before the walk, with a
@@ -317,6 +318,7 @@
 - Pruning depends on the import scan. An entry point it misses but the output still imports is
   caught by the bare-import check, not served silently (see
   [Published imports](published-imports.md)). So is a runtime import a navigator labels a type.
+  A package it misses as a whole is bundled into its importers, without a message.
 - An import that resolves to a `.d.ts` with no script beside it, and none its package.json names
   for it, is not followed: a package only that script imports is not marked used and is bundled
   into the importer, without a message. Publish it anyway with `secondaries: { include: ['.'] }`
