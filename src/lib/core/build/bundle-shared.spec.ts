@@ -750,6 +750,43 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(synthetic).toContain('as isDayjs');
   });
 
+  it.each([
+    ['index', 'index.js'],
+    ['lib', 'lib/index.js'],
+    ['./lib/index', 'lib/index.js'],
+    ['dist/foo.min', 'dist/foo.min.js'],
+  ])("wraps a CommonJS package whose main is '%s'", async (main, file) => {
+    const script = `/ws/node_modules/foo/${file}`;
+    const mem = createMemoryIo()
+      .setFile(ROOT_PKG, '{}')
+      .setFile('/ws/node_modules/foo/package.json', JSON.stringify({ version: '1.0.0', main }))
+      .setFile(script, 'exports.named = 1;');
+    const adapter = createFakeBuildAdapter({ io: mem });
+    const evaluateModule = vi.fn(() => ({ named: 1 }));
+
+    await bundleSharedCore(
+      { io: mem, repo: createPackageJsonRepository(mem), adapter, evaluateModule },
+      planOf({
+        foo: {
+          packageName: 'foo',
+          singleton: true,
+          strictVersion: false,
+          requiredVersion: '^1.0.0',
+          version: '1.0.0',
+          chunks: false,
+          build: 'package',
+          packageJson: '/ws/node_modules/foo/package.json',
+        },
+      }),
+      makeConfig(),
+      makeFedOptions()
+    );
+
+    expect(evaluateModule).toHaveBeenCalledWith(path.resolve(script), expect.any(Function));
+    const { fileName } = adapter.calls.setup[0]!.options.entryPoints[0]!;
+    expect(mem.readText(fileName)).toContain('as named');
+  });
+
   it('routes an __esModule CommonJS package of a node build through its namespace', async () => {
     const mem = createMemoryIo()
       .setFile(ROOT_PKG, '{}')
