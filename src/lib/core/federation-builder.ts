@@ -26,9 +26,9 @@ export interface BuildHelperParams {
 }
 
 /**
- * What `federationBuilder.init` returns. Builds of two builders may overlap when each has its own
- * adapter, watcher, cache folder (`<cacheRoot>/<name>`) and `outputPath`; builds of one builder may
- * not.
+ * What `federationBuilder.init` returns. Give each `init` its own adapter instance. Builds of two
+ * builders may overlap when each also has its own watcher, cache folder (`<cacheRoot>/<name>`) and
+ * `outputPath`; builds of one builder may not.
  */
 export interface FederationBuilder {
   /** Builds in full until one succeeds; later builds rebuild what changed. */
@@ -69,13 +69,11 @@ export interface FederationBuilder {
 
 async function init(params: BuildHelperParams): Promise<FederationBuilder> {
   assertSharedCacheKey(params.adapter);
-  const { config, options: normalized } = await normalizeFederationOptions(
+  const { config, options, federationCache } = await normalizeFederationOptions(
     params.options,
     params.adapter
   );
-
-  const { federationCache: cache, ...options } = normalized;
-  const context: BuildContext = { ...normalized, adapter: params.adapter };
+  const context: BuildContext = { ...options, federationCache, adapter: params.adapter };
   const bareImports = getBareImports(config);
   let fedInfo: FederationInfo;
   let built = false;
@@ -105,19 +103,19 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
       return params.adapter.dispose();
     },
     createMappingImportResolver() {
-      return mappingImportResolverFor(config.sharedMappings, nodeIo, cache);
+      return mappingImportResolverFor(config.sharedMappings, nodeIo, federationCache);
     },
     get federationInfo() {
       return fedInfo;
     },
     get outputFiles() {
-      return collectOutputFiles(cache);
+      return collectOutputFiles(federationCache);
     },
     get inputs() {
-      return collectInputs(cache);
+      return collectInputs(federationCache);
     },
     get adapterData() {
-      return cache.adapterData;
+      return federationCache.adapterData;
     },
     bareImports,
     config,

@@ -148,7 +148,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   } finally {
     process.chdir(cwd);
   }
-  const { config, options } = normalized;
+  const { config, federationCache } = normalized;
 
   const bareImports = getBareImports(config);
   const projection: Projection = { shared: {}, mappings: {}, bundles: {}, warnings };
@@ -197,7 +197,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
     records,
     mappingPackageOf,
     bareImports,
-    unpublished: options.federationCache.unpublished ?? {},
+    unpublished: federationCache.unpublished ?? {},
     shared: config.shared,
   };
 }

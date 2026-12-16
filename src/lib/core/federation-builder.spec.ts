@@ -9,7 +9,8 @@ import type { FederationBuilder } from './federation-builder.js';
 vi.mock('./normalize-options.js', () => ({
   normalizeFederationOptions: vi.fn(async () => ({
     config: { shared: {}, sharedMappings: {}, externals: [] },
-    options: { federationCache: createFederationCache('/cache') },
+    options: {},
+    federationCache: createFederationCache('/cache'),
   })),
 }));
 vi.mock('./build/build-for-federation.js', () => ({
@@ -204,7 +205,7 @@ describe('a builder from a second init', () => {
     expect(rebuildForFederation).toHaveBeenCalledTimes(1);
     const normalized = await vi.mocked(normalizeFederationOptions).mock.results[1]!.value;
     expect(vi.mocked(buildForFederation).mock.calls[1]![1].federationCache).toBe(
-      normalized.options.federationCache
+      normalized.federationCache
     );
   });
 });
