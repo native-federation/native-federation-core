@@ -51,7 +51,8 @@
   build.
 - A dependency the bundle inlines that is edited in place under one version, such as a patched or an
   npm-linked one, keeps its hit, as does a patched shared package. Delete the cache folder.
-- Two copies of one version that swap the versions they get keep the hit. Delete the cache folder.
+- With several copies of one version installed, a move between those copies keeps the hit: two that
+  swap what they get, or a dedupe that only changes how many there are. Delete the cache folder.
 - A package a bundle inlines that no package.json on the walk declares, or only one behind an
   external, is not seen, so its upgrade keeps the hit. Delete the cache folder.
 - A shared entry whose `packageInfo` names a file outside the installed package is not walked from

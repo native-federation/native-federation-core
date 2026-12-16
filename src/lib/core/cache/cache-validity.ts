@@ -34,9 +34,18 @@ const readPackage = (repo: PackageJsonRepository, file: string) => {
   }
 };
 
-const dependenciesOf = (pkgJson: Record<string, object> | undefined): string[] => [
-  ...new Set(DEPENDENCY_FIELDS.flatMap(field => Object.keys(pkgJson?.[field] ?? {}))),
-];
+const dependenciesOf = (pkgJson: Record<string, object> | undefined): string[] =>
+  [...new Set(DEPENDENCY_FIELDS.flatMap(field => Object.keys(pkgJson?.[field] ?? {})))].filter(
+    getPkgFolder
+  );
+
+const contentHash = (io: FileReaderPort & HashPort, file: string): string => {
+  try {
+    return io.hash('sha256', io.readBytes(file)).hex();
+  } catch {
+    return 'no access';
+  }
+};
 
 // The dependencies the entries can inline, as installed now: one `<package> > <dependency>` per
 // install, sorted. Copies of one version repeat their edges, so an upgrade under one of them shows.
@@ -61,7 +70,7 @@ export function installedDependenciesCore(
     const pkgJson = readPackage(repo, pkgJsonPath);
     const version = pkgJson
       ? `${pkgJson.name ?? name}@${pkgJson.version}`
-      : `${name}@unreadable:${io.hash('sha256', io.readBytes(file)).hex()}`;
+      : `${name}@unreadable:${contentHash(io, file)}`;
     // The cache key holds a root's version.
     const label = isRoot ? name : version;
     labels.set(file, label);

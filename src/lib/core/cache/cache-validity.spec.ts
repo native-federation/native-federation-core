@@ -148,6 +148,28 @@ describe('installedDependenciesCore', () => {
     expect(edges(tree(installs))).toHaveLength(3 + 11 * 9);
   });
 
+  it('skips a dependency without a name', () => {
+    const mem = tree({ '/ws/node_modules/foo': '1.0.0 a', '/ws/node_modules/a': '1.0.0' });
+    mem.setFile(
+      '/ws/node_modules/foo/package.json',
+      '{"name":"foo","dependencies":{"":"1","/x":"1","a":"1"}}'
+    );
+    expect(edges(mem)).toEqual(['foo > a@1.0.0']);
+  });
+
+  it('records a package.json nothing may read under one label', () => {
+    const mem = tree({ '/ws/node_modules/foo': '1.0.0 a b', '/ws/node_modules/a': '1.0.0' });
+    mem.setFile('/ws/node_modules/b/package.json', '{"name":"b","version":"1.0.0"}');
+    const deny =
+      <T>(read: (file: string) => T) =>
+      (file: string): T => {
+        if (file.includes('/b/')) throw new Error('EACCES');
+        return read(file);
+      };
+    const locked = { ...mem, readText: deny(mem.readText), readBytes: deny(mem.readBytes) };
+    expect(edges(locked)).toEqual(['foo > a@1.0.0', 'foo > b@unreadable:no access']);
+  });
+
   it.each(['{ oops', '', 'null'])('records the unreadable package.json %j by its content', text => {
     const broken = (content: string) =>
       edges(
