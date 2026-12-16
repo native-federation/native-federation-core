@@ -70,11 +70,13 @@ function auditStarExports(
 
     for (const exported of checker.getExportsOfModule(module)) {
       const earlier = fromStars.get(exported.name);
-      const bindings = [earlier, exported].map(s => s && bindingOf(checker, s));
-      if (earlier && bindings[0] !== bindings[1]) {
-        clash(exported.name, earlier, exported);
-        // Two unresolved imports may be one binding, which ES does export.
-        if (bindings.some(b => b && b.flags & ts.SymbolFlags.Alias)) audit.complete = false;
+      if (earlier) {
+        const [before, now] = [bindingOf(checker, earlier), bindingOf(checker, exported)];
+        if (before !== now) {
+          clash(exported.name, earlier, exported);
+          // Two unresolved imports may be one binding, which ES does export.
+          if (isUnresolved(before) || isUnresolved(now)) audit.complete = false;
+        }
       }
       fromStars.set(exported.name, exported);
     }
@@ -104,6 +106,10 @@ const resolvesNowhere = (checker: ts.TypeChecker, alias: ts.Symbol): boolean =>
   checker.isUnknownSymbol(
     checker.getImmediateAliasedSymbol(alias) ?? checker.getAliasedSymbol(alias)
   );
+
+// `bindingOf` ends on an alias only where the import resolves nowhere.
+const isUnresolved = (binding: ts.Symbol | null): boolean =>
+  !!binding && (binding.flags & ts.SymbolFlags.Alias) !== 0;
 
 function bindingOf(checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol | null {
   const seen = new Set<ts.Symbol>();
@@ -268,16 +274,19 @@ const importedLocals = ({ importClause }: ts.ImportDeclaration): string[] => {
   return [importClause, ...named].flatMap(n => n?.name?.text ?? []);
 };
 
-// The modules whose names the file may export: all it writes but the imports it keeps to itself.
+// The modules a file may export names of. An import counts only when the file exports what it binds.
 function publishedSpecifiers(
   source: ts.SourceFile,
   literals: readonly ts.StringLiteralLike[]
 ): Set<string> {
   const exported = new Set(exportedLocals(source));
-  const isPublished = ({ parent }: ts.StringLiteralLike): boolean =>
-    ts.isImportDeclaration(parent)
+  const inPackage = !isOutsideNodeModules(source.fileName);
+  // Typings may also declare their package's API in a file they only import.
+  const isPublished = ({ parent, text }: ts.StringLiteralLike): boolean =>
+    (inPackage && ts.isExternalModuleNameRelative(text)) ||
+    (ts.isImportDeclaration(parent)
       ? importedLocals(parent).some(name => exported.has(name))
-      : !ts.isCallExpression(parent) && !ts.isLiteralTypeNode(parent);
+      : !ts.isCallExpression(parent) && !ts.isLiteralTypeNode(parent));
   return new Set(literals.filter(isPublished).map(({ text }) => text));
 }
 

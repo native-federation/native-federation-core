@@ -1010,6 +1010,16 @@ describe('createMappingImportResolverCore — declarations of installed packages
     expect(ask(io).answer).toBeNull();
   });
 
+  it('sees what a file the typings only import declares for the package', () => {
+    const io = withPackage(`export * from 'pkg'; export class A {}`, `export { A, B } from './x';`)
+      .setFile(f('node_modules/pkg/i.d.ts'), `import './api'; export declare class B {}`)
+      .setFile(
+        f('node_modules/pkg/api.d.ts'),
+        `export {}; declare module 'pkg' { export const extra: number; }`
+      );
+    expect(ask(io).answer).toBeNull();
+  });
+
   // ES exports X, as both stars carry one binding; the barrel does not have it.
   it('declines when two stars carry a name the program cannot resolve', () => {
     const io = withPackage(
