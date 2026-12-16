@@ -853,7 +853,12 @@ describe('walk', () => {
 
     // Both folders load the one shared bundle, whatever their own install is.
     describe('a shared package a workspace folder sees at another version', () => {
-      const warningsFor = (io: MemoryIo, libImports = 'u', externals: string[] = []) => {
+      const warningsFor = (
+        io: MemoryIo,
+        libImports = 'u',
+        externals: string[] = [],
+        u: { packageJson?: string; version?: string } = {}
+      ) => {
         const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
         const edges = (name: string) => ({
           imports: [],
@@ -871,13 +876,14 @@ describe('walk', () => {
           repo: createPackageJsonRepository(io),
           navigator: navigatorOver(io, '/ws', projectData),
         };
-        const packageJson = deps.repo.findDepPackageJson('u', '/ws/apps/x')!;
+        const packageJson = u.packageJson ?? deps.repo.findDepPackageJson('u', '/ws/apps/x')!;
+        const version = u.version ?? deps.repo.readJson(packageJson)['version'];
         walkWith(
           deps,
           '/ws',
           Object.keys(projectData),
           externals
-        )({ ...mappingsOf({}), shared: clustered({ u: { packageJson } }) });
+        )({ ...mappingsOf({}), shared: clustered({ u: { packageJson, version } }) });
         const messages = warn.mock.calls.map(([message]) => message);
         warn.mockRestore();
         return messages;
@@ -903,6 +909,51 @@ describe('walk', () => {
 
         expect(warningsFor(io, 'z')).toEqual([expect.stringContaining('libs/z/node_modules/u')]);
       });
+
+      it('stays silent for a package placed outside node_modules', () => {
+        const io = createMemoryIo();
+        setPackage(io, '/ws/node_modules/u', [], '2.5.0');
+        setPackage(io, '/ws/dist/u', [], '2.1.0');
+
+        expect(warningsFor(io, 'u', [], { packageJson: '/ws/dist/u/package.json' })).toEqual([]);
+      });
+
+      it('compares and names the version the record publishes', () => {
+        const io = createMemoryIo();
+        setPackage(io, '/ws/node_modules/u', [], '2.5.0');
+        setPackage(io, '/ws/apps/x/node_modules/u', [], '2.1.0');
+
+        expect(warningsFor(io, 'u', [], { version: '2.5.0' })).toEqual([]);
+        expect(warningsFor(io, 'u', [], { version: '2.3.0' })).toEqual([
+          expect.stringMatching(/shared at 2\.3\.0 .* sees 2\.5\.0 .* gets 2\.3\.0 /),
+        ]);
+      });
+
+      // The importer is a real path, so one install can be reached under two spellings.
+      it('stays silent for one install behind a symlinked root, whatever version is published', () => {
+        const io = createMemoryIo();
+        setPackage(io, '/real/node_modules/u', [], '2.1.0');
+        io.setSymlink('/ws', '/real');
+        for (const file of [
+          'apps/x/src/main.ts',
+          'libs/y/src/index.ts',
+          'libs/y/src/deep/other.ts',
+        ])
+          io.setFile(`/real/${file}`, '');
+
+        expect(warningsFor(io, 'u', [], { version: '9.0.0' })).toEqual([]);
+      });
+
+      it.each(['', '{ "version": ', 'null', '{}'])(
+        'stays silent and builds on an unreadable or versionless package.json: %j',
+        content => {
+          const io = createMemoryIo();
+          setPackage(io, '/ws/node_modules/u', [], '2.1.0');
+          io.setFile('/ws/libs/y/node_modules/u/package.json', content);
+
+          expect(warningsFor(io)).toEqual([]);
+        }
+      );
 
       it('stays silent when hoisted, at one version, external or nested in a package', () => {
         const hoisted = createMemoryIo();
@@ -938,6 +989,21 @@ describe('walk', () => {
         's2',
         'u',
       ]);
+    });
+
+    it.each(['', 'null'])('warns and walks on past an unreadable package.json: %j', content => {
+      const io = createMemoryIo();
+      io.setFile('/ws/apps/x/node_modules/u/package.json', content);
+      setPackage(io, '/ws/libs/y/node_modules/u', ['s2']);
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+      const reached = reachedFrom(io, ['apps/x/src/main.ts', 'libs/y/src/index.ts']);
+
+      expect(reached).toEqual(['s2', 'u']);
+      expect(warn.mock.calls).toEqual([
+        [expect.stringContaining('/ws/apps/x/node_modules/u/package.json')],
+      ]);
+      warn.mockRestore();
     });
 
     it('walks past a node_modules that does not hold the package', () => {

@@ -309,7 +309,8 @@ Each line is a place where core deliberately does not do what Node does.
 
 - The folder that declares a package decides its install, not the files that import it: a library
   with another version in its own `node_modules` gets the shared one. The walk warns, once per
-  package, when the versions differ and the importer is workspace code or a linked package.
+  package, when that version is not the published one and the importer is workspace code or a linked
+  package; not for a package placed outside `node_modules`.
 
 Enforced by: `src/lib/utils/package/exports-resolver.spec.ts`,
 `src/lib/utils/package/entry-point-resolver.spec.ts`, `src/lib/utils/package/package-info.spec.ts`,

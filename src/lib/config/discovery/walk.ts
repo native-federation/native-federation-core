@@ -16,6 +16,7 @@ import { logger } from '../../utils/logger.js';
 import { sharedPackage } from '../shared-entries.js';
 import { resolveModuleFile } from '../../utils/module-file.js';
 import * as path from 'path';
+import semver from 'semver';
 import type {
   ImportEdge,
   ModuleNavigator,
@@ -284,15 +285,18 @@ function addTransientDeps(
       }
     }
 
-    // Workspace code only: a package's own nested version is npm's everyday conflict.
+    // Workspace code only: a package's own nested version is npm's everyday conflict. A package
+    // placed outside node_modules differs from the installed one on purpose.
     if (
       pkg?.packageJson &&
+      !isOutsideNodeModules(pkg.packageJson) &&
       importer &&
       isOutsideNodeModules(importer) &&
       !warned.has(packageName)
     ) {
       const seen = deps.repo.findDepPackageJson(packageName, importer);
-      if (seen && warnOnOtherVersion(packageName, pkg.packageJson, seen, workspaceRoot, deps)) {
+      const shown = { packageJson: pkg.packageJson, version: pkg.version };
+      if (seen && warnOnOtherVersion(packageName, shown, seen, workspaceRoot, deps)) {
         warned.add(packageName);
       }
     }
@@ -326,22 +330,31 @@ function addTransientDeps(
   return packagesAndPeers;
 }
 
+// Null for one without an exact version or a readable package.json: a warning fails no build.
+function installedVersion(repo: PackageJsonRepository, packageJson: string): string | null {
+  try {
+    return semver.valid(repo.readJson(packageJson)['version']);
+  } catch {
+    return null;
+  }
+}
+
 function warnOnOtherVersion(
   name: string,
-  shared: string,
+  shared: { packageJson: string; version: string },
   seen: string,
   workspaceRoot: string,
   { io, repo }: WalkDeps
 ): boolean {
-  if (seen === shared) return false;
-  const [sharedVersion, seenVersion] = [shared, seen].map(file => repo.readJson(file)['version']);
-  if (sharedVersion === seenVersion) return false;
+  if (io.realpath(seen) === io.realpath(shared.packageJson)) return false;
+  const seenVersion = installedVersion(repo, seen);
+  if (!seenVersion || seenVersion === shared.version) return false;
   const root = io.realpath(workspaceRoot);
   const folder = (file: string, from: string) => toPosix(path.relative(from, path.dirname(file)));
   logger.warn(
-    `'${name}' is shared at ${sharedVersion} from ${folder(shared, workspaceRoot)}, but other code ` +
-      `in the build sees ${seenVersion} in ${folder(seen, root)} and gets ${sharedVersion} in the ` +
-      'browser. Install one version for both.'
+    `'${name}' is shared at ${shared.version} from ${folder(shared.packageJson, workspaceRoot)}, ` +
+      `but other code in the build sees ${seenVersion} in ${folder(seen, root)} and gets ` +
+      `${shared.version} in the browser. Install one version for both.`
   );
   return true;
 }
@@ -379,7 +392,16 @@ function openPackage(
   platform: 'browser' | 'node',
   deps: WalkDeps
 ): OpenedEntry | null {
-  const info = resolveInstalledPackageInfo(deps.repo, name, pkgJsonPath, platform);
+  let info;
+  try {
+    info = resolveInstalledPackageInfo(deps.repo, name, pkgJsonPath, platform);
+  } catch {
+    logger.warn(
+      `${pkgJsonPath} cannot be read, so what '${name}' imports is not followed, and a shared ` +
+        'package only it imports is not published.'
+    );
+    return null;
+  }
   if (!info || info === NOT_EXPORTED) return null;
   return { entryPoint: info.entryPoint, directory: deps.io.realpath(path.dirname(pkgJsonPath)) };
 }

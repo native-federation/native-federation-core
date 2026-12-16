@@ -336,6 +336,15 @@ describe("each package's package.json", () => {
     expect(placed['dep']?.version).toBe('2.5.0');
   });
 
+  // It is the install that would ship, so the root's is not taken in its place.
+  it("names the file when the app's install has an unreadable package.json", async () => {
+    const io = workspace({ ...app, 'node_modules/dep/package.json': dep('2.0.0') });
+    const broken = path.join(WS, 'apps/x/node_modules/dep/package.json');
+    io.setFile(broken, '');
+
+    await expect(resolveAt(io, { shared: inApp })).rejects.toThrow(`Could not read ${broken}`);
+  });
+
   // A wrong case resolves on Windows and macOS, and esbuild and Node look up from the real folder.
   it('looks up from the folder as disk spells it', async () => {
     const io = workspace({
