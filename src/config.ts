@@ -12,6 +12,7 @@ export {
 export {
   /** @deprecated Use `fromPackageJson().only([...]).override({...})` instead, each override a complete config. */
   share,
+  /** @deprecated Pass `fromPackageJson(cfg)` as `shared`; `.skip()` and `.override()` replace the options. */
   shareAll,
   fromPackageJson,
 } from './lib/config/share-utils.js';

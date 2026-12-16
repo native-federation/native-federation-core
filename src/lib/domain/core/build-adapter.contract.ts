@@ -77,6 +77,7 @@ export interface NFBuildAdapterOptions<TBundlerCache = unknown> {
   platform?: 'browser' | 'node';
   /** @deprecated It repeats `features.ignoreUnusedDeps`; use an option of your own adapter. */
   optimizedMappings?: boolean;
+  /** `bundlerCache` is undefined when built through `federationBuilder`: keep your own in the adapter. */
   cache: FederationCache<TBundlerCache>;
 }
 

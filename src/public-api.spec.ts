@@ -32,7 +32,7 @@ interface EntryTypes {
 const isDeprecated = (symbol: ts.Symbol, checker: ts.TypeChecker) =>
   symbol.getJsDocTags(checker).some(tag => tag.name === 'deprecated');
 
-// Every test reads the same program; building it is the slow part.
+// Shared between tests: building it is the slow part.
 let programOnce: ts.Program | undefined;
 const entryProgram = () =>
   (programOnce ??= ts.createProgram(
@@ -121,16 +121,13 @@ function nonRelativeImportsReachedFrom(file: string): string[] {
   return found;
 }
 
-let surfaceOnce: Promise<Record<string, string[]>> | undefined;
-const cachedSurface = () => (surfaceOnce ??= surface());
-
 describe('public API', () => {
   it('exports exactly the snapshotted names from each entry point', async () => {
-    expect(await cachedSurface()).toMatchSnapshot();
+    expect(await surface()).toMatchSnapshot();
   }, 60_000);
 
   it('keeps ./internal a superset of ./internal/browser', async () => {
-    const all = await cachedSurface();
+    const all = await surface();
     expect(all['./internal/browser']!.filter(e => !all['./internal']!.includes(e))).toEqual([]);
   }, 60_000);
 

@@ -20,7 +20,7 @@ export interface BuildHelperParams {
 
 /** What `federationBuilder.init` resolves to. One per process: a later `init` re-points it. */
 export interface FederationBuilder {
-  /** Builds in full the first time after `init`; later builds rebuild what changed. */
+  /** Builds in full until one succeeds; later builds rebuild what changed. */
   build(opts?: { modifiedFiles?: string[]; signal?: AbortSignal }): Promise<void>;
   /** Disposes the adapter. */
   close(): Promise<void>;
