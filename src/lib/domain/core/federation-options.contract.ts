@@ -1,3 +1,4 @@
+import type { NFBuildAdapter } from './build-adapter.contract.js';
 import type { FederationCache } from './federation-cache.contract.js';
 import type { ModuleAnalysis, ModuleNavigator, ProviderOptions } from './providers.contract.js';
 
@@ -45,4 +46,5 @@ export interface NormalizedFederationOptions extends Omit<
 export interface BuildContext extends NormalizedFederationOptions {
   // Its cachePath is `<cacheRoot>/<name>`.
   federationCache: FederationCache;
+  adapter: NFBuildAdapter;
 }

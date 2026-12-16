@@ -545,6 +545,7 @@ describe('getChecksumCore parity with bundleShared', () => {
         federationConfig: 'federation.config.js',
         dev: false,
         federationCache: { cachePath: '/cache' },
+        adapter: createFakeBuildAdapter(),
         entryPoints: [],
       }
     );
@@ -658,6 +659,7 @@ describe('a workspace at two roots', () => {
         federationConfig: 'federation.config.js',
         dev,
         federationCache: { cachePath },
+        adapter: createFakeBuildAdapter(),
         entryPoints: [],
       }
     );

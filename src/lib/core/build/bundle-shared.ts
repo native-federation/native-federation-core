@@ -38,12 +38,7 @@ import { resolveOutputPath } from '../../utils/output-path.js';
 import { fileURLToPath } from 'url';
 import type { NormalizedSharedDependenciesConfig } from '../../domain/config/dependency-config.contract.js';
 import type { NFBuildAdapter, NFBundleResult } from '../../domain/core/build-adapter.contract.js';
-import {
-  adapterEntryPoints,
-  getBuildAdapter,
-  packageFiles,
-  type KeyedEntryPoint,
-} from './build-adapter.js';
+import { adapterEntryPoints, packageFiles, type KeyedEntryPoint } from './build-adapter.js';
 import type { SharedBundlePlan } from './shared-bundle-plan.js';
 import { synthesizeCjsNamedExportsEntry, type ModuleEvaluator } from './synthesize-cjs-exports.js';
 import { createRequire } from 'module';
@@ -65,7 +60,7 @@ export async function bundleShared(
     {
       io: nodeIo,
       repo: sharedPackageJsonRepository,
-      adapter: getBuildAdapter(),
+      adapter: fedOptions.adapter,
       evaluateModule: (absPath: string) => requireFromWorkspace(absPath),
     },
     plan,

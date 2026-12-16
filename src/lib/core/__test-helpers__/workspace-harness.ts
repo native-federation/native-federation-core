@@ -161,8 +161,8 @@ const config = {
 
 let workspaces = 0;
 
-// A builder from a module graph of its own, so the oracle shares no module state (the adapter
-// registry, memo tables, the muted logger) with the build under test.
+// A builder from a module graph of its own, so the oracle shares no module state (memo
+// tables, the muted logger) with the build under test.
 async function freshBuilder(): Promise<typeof federationBuilder> {
   vi.resetModules();
   const { logger } = await import('../../utils/logger.js');

@@ -102,6 +102,43 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     expect(fs.existsSync(path.join(workspaceRoot, '.cache', 'mfe1'))).toBe(true);
     expect(fb.options).toMatchObject({ workspaceRoot, outputPath: 'dist' });
     expect(fb.options).not.toHaveProperty('federationCache');
+    expect(fb.options).not.toHaveProperty('adapter');
+  });
+
+  // Both builders build one app at the same time, each with an adapter, cache root and output path
+  // of its own.
+  it('keeps overlapping builds of two builders on their own adapters', async () => {
+    writeConfig({ shared: { custom: { tiny: { entryPoint: 'src/tiny.js', version: '1.0.0' } } } });
+    fs.writeFileSync(path.join(workspaceRoot, 'src/home.ts'), `import 'tiny';\n`);
+    fs.writeFileSync(path.join(workspaceRoot, 'src/tiny.js'), 'export {};\n');
+    const { federationBuilder } = await import('./federation-builder.js');
+    const modifiedFiles = [path.join(workspaceRoot, 'src/home.ts')];
+
+    const start = async (name: string) => {
+      fs.mkdirSync(path.join(workspaceRoot, `dist-${name}`));
+      const adapter = createFakeBuildAdapter({ io: nodeIo, inputs: () => modifiedFiles });
+      const fb = await federationBuilder.init({
+        options: options({ outputPath: `dist-${name}`, cacheRoot: `.cache-${name}` }),
+        adapter,
+      });
+      return { fb, calls: adapter.calls };
+    };
+    const a = await start('a');
+    const b = await start('b');
+    const folders = ({ calls }: typeof a) =>
+      calls.setup.map(s => path.relative(workspaceRoot, s.options.outdir).split(path.sep)[0]);
+
+    await Promise.all([a.fb.build(), b.fb.build()]);
+    expect(folders(a)).toEqual(['.cache-a', 'dist-a']);
+    expect(folders(b)).toEqual(['.cache-b', 'dist-b']);
+
+    await Promise.all([a.fb.build({ modifiedFiles }), b.fb.build({ modifiedFiles })]);
+    expect(a.calls.build).toHaveLength(3);
+    expect(b.calls.build).toHaveLength(3);
+
+    await a.fb.close();
+    expect(a.calls.dispose).toContain(undefined);
+    expect(b.calls.dispose).not.toContain(undefined);
   });
 
   // What the adapter reported for the exposed bundle, replaced by the rebuild.

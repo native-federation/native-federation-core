@@ -133,6 +133,7 @@ function makeFedOptions(overrides: Partial<BuildContext> = {}): BuildContext {
     tsConfig: 'tsconfig.json',
     dev: true,
     federationCache: { cachePath: '/cache', ...typescriptInstances(nodeIo) },
+    adapter: createFakeBuildAdapter(),
     entryPoints: [],
     ...overrides,
   };

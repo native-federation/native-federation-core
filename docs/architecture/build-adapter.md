@@ -143,14 +143,28 @@
   a second way to run a build, and an adapter that took it held core's cache. A singleton
   `federationBuilder` went with them: its views were `undefined` before `init`, and a later `init`
   changed the builder an older caller held.
+- The adapter in a module-level registry that each build set and every bundle read: when builds of
+  two builders overlapped, one built its later bundles through the other's adapter.
 - Handing `setup` core's own entry objects, in config order: they carried `key` and `element` at
   runtime, core changed their `outName` after the build, and config key order moved chunk names
   (see [Chunks](chunks.md)).
 
 ## Limits
 
-- The adapter registry and the log level are process state. Each `init` returns a new builder,
-  and each build registers its builder's adapter, so builds of two builders must not overlap.
+- Each `init` needs its own adapter instance, also when the builds do not overlap. An adapter keys its
+  contexts by bundle name, which two builders can share (every exposed bundle has the same one), so a
+  rebuild would run the other builder's context, and `close()` disposes all of them.
+- Builds of two builders may overlap when each also has its own watcher, its own
+  `<cacheRoot>/<name>` folder (see [Shared cache](shared-cache.md)) and its own `outputPath`, and
+  `dispose()` stops nothing process-wide, such as a bundler service both use. Core checks none of
+  this.
+- Builds of one builder must not overlap: they share its cache and its output files.
+- A dev server that calls `init` again for the same app shares the cache folder and `outputPath` with
+  the old builder. Abort the old builder's running build, wait until it settles and `close()` the old
+  builder before the new one builds; otherwise the old build can write its `remoteEntry.json` over
+  the newer one. A new `init` does not see an edited `federation.config.mjs`: Node keeps the module it
+  loaded, so a config change needs a new process.
+- The log level is process state, so it applies to every builder.
 - That an adapter's options type holds rather than extends `NFAdapterOptions` is guidance; nothing
   enforces it.
 - Core checks the adapter's obligations only where it reads the output, not at compile time.
@@ -183,6 +197,7 @@ workspace root, and normalize calls its `get({ workspaceRoot })` → 5.0 `platfo
 config's on every shared bundle, bundle names carry no kind or platform word, and the exposed
 bundle always splits (follow-ups/09) → 5.0 no conformance kit, deferred to 5.x: a real build
 through core is the check → 5.0 `.` exports `federationBuilder` alone, and each `init` resolves to
-a new builder that builds and closes through its own adapter
+a new builder that builds and closes through its own adapter → 5.0 the adapter travels with the
+build instead of in a module registry
 Related: [Externals](externals.md), [Output files](output-files.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md), [Mapping imports](mapping-imports.md)

@@ -30,6 +30,6 @@ export const logger = {
   },
 };
 
-export const setLogLevel = (level: string) => {
+export const setLogLevel = (level: 'info' | 'verbose') => {
   verbose = level === 'verbose';
 };

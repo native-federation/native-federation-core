@@ -92,8 +92,11 @@
 
 - Two configs with one `name` in one workspace share a cache folder. Built one after the other,
   each misses the other's entries and rebuilds; built at the same time, one can delete the bundle
-  folder the other is copying from, which fails with "Cached artifact … is missing". That `name`
-  is unique is documented, not checked.
+  folder the other is using, which fails with "Cached artifact … is missing" or with
+  "NFBuildAdapter.build returned … missing from outdir", though the adapter did nothing wrong. That
+  `name` is unique is documented, not checked; names that differ only in punctuation (`my-app`,
+  `my_app`) share a folder too. A dev server that calls `init` again has the same
+  problem (see [Build adapter](build-adapter.md), Limits).
 - The cache is per project, so apps in one monorepo that share the same packages each keep and
   copy their own identical bundles.
 - The `cacheRoot` guard corrects letter case but compares a symlinked `cacheRoot` as spelled, so

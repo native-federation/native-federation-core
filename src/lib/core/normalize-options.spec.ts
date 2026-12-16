@@ -8,7 +8,6 @@ import {
 } from './normalize-options.js';
 import { typescriptFactories } from '../typescript/__test-helpers__/typescript-providers.js';
 import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
-import { setBuildAdapter } from './build/build-adapter.js';
 import { getBareImports } from './build/get-bare-imports.js';
 import { findUnresolvedImportsCore } from './output/validate-bare-imports.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
@@ -218,7 +217,7 @@ describe('normalizeFederationOptionsCore', () => {
         { ...baseOptions, cacheRoot }
       );
 
-      expect(result.options.federationCache.cachePath).toBe(path.join('/cache', 'my_app'));
+      expect(result.federationCache.cachePath).toBe(path.join('/cache', 'my_app'));
     });
 
     it('derives the scoped path from the workspace when no cache root is passed', async () => {
@@ -229,7 +228,7 @@ describe('normalizeFederationOptionsCore', () => {
         baseOptions
       );
 
-      expect(result.options.federationCache.cachePath).toBe(
+      expect(result.federationCache.cachePath).toBe(
         path.join('/ws', 'node_modules/.cache/native-federation', 'my_app')
       );
     });
@@ -277,7 +276,7 @@ describe('normalizeFederationOptionsCore', () => {
         { ...baseOptions, cacheRoot }
       );
 
-      expect(remote.options.federationCache.cachePath).toBe(host.options.federationCache.cachePath);
+      expect(remote.federationCache.cachePath).toBe(host.federationCache.cachePath);
     });
 
     it('resolves a relative cacheRoot against the workspace root, not cwd', async () => {
@@ -288,9 +287,7 @@ describe('normalizeFederationOptionsCore', () => {
         { ...baseOptions, cacheRoot: '.cache/nf' }
       );
 
-      expect(result.options.federationCache.cachePath).toBe(
-        path.join('/ws', '.cache/nf', 'my_app')
-      );
+      expect(result.federationCache.cachePath).toBe(path.join('/ws', '.cache/nf', 'my_app'));
     });
 
     // Core empties `<cacheRoot>/<name>` on a core upgrade, so at or above the workspace root that
@@ -335,9 +332,7 @@ describe('normalizeFederationOptionsCore', () => {
         { ...baseOptions, cacheRoot: '.nf-cache' }
       );
 
-      expect(result.options.federationCache.cachePath).toBe(
-        path.join('/ws', '.nf-cache', 'my_app')
-      );
+      expect(result.federationCache.cachePath).toBe(path.join('/ws', '.nf-cache', 'my_app'));
     });
 
     // A builder's first build is a full build on the cache its init normalized, so nothing a
@@ -351,14 +346,14 @@ describe('normalizeFederationOptionsCore', () => {
         );
 
       const first = await normalize();
-      addSharedToCache(first.options.federationCache, 'vendor-bundle', {
+      addSharedToCache(first.federationCache, 'vendor-bundle', {
         entries: { a: { a: 'a.js' } },
         outputFiles: [{ fileName: 'a.js', platform: 'browser' }],
       });
       const second = await normalize();
 
-      expect(second.options.federationCache).not.toBe(first.options.federationCache);
-      expect(second.options.federationCache).toEqual({
+      expect(second.federationCache).not.toBe(first.federationCache);
+      expect(second.federationCache).toEqual({
         cachePath: path.join('/cache', 'my_app'),
       });
     });
@@ -1525,7 +1520,6 @@ describe('adapter externals', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    setBuildAdapter(adapter([]));
     for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
   });
 
@@ -1703,19 +1697,6 @@ describe('adapter externals', () => {
       analysis: typescriptAnalysis,
     };
   }
-
-  // The registry is process-global: a config normalized outside a build, after some adapter was
-  // registered, must not silently pick up that adapter's externals.
-  it('are not read from the registered adapter', async () => {
-    setBuildAdapter(adapter(['dev-client']));
-
-    const { config } = await normalizeFederationOptions({
-      ...writeDiskConfig(['host-sdk']),
-      cacheRoot,
-    });
-
-    expect(config.externals).toEqual(['host-sdk']);
-  });
 
   it('are merged and de-duplicated when passed to normalizeFederationOptions', async () => {
     const { config } = await normalizeFederationOptions(
@@ -1901,12 +1882,16 @@ describe('providers', () => {
   it('keeps the factories out of the options and leaves the instances on the cache', async () => {
     const io = withAliases(createMemoryIo(), UI);
     const providers = typescriptFactories(io);
-    const { options } = await normalizeWith(io, { sharedMappings: allPaths(io) }, providers);
+    const { options, federationCache } = await normalizeWith(
+      io,
+      { sharedMappings: allPaths(io) },
+      providers
+    );
     expect(options).not.toHaveProperty('navigator');
     expect(options).not.toHaveProperty('analysis');
-    expect(options.federationCache.navigator?.aliases()).toEqual({
+    expect(federationCache.navigator?.aliases()).toEqual({
       '@org/ui': [path.join('/ws', 'libs/ui/index.ts')],
     });
-    expect(options.federationCache.analysis).toBeDefined();
+    expect(federationCache.analysis).toBeDefined();
   });
 });

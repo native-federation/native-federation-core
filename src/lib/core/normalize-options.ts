@@ -4,7 +4,10 @@ import type {
   SharedMappingsConfig,
   UnresolvedFederationConfig,
 } from '../domain/config/federation-config.contract.js';
-import type { NFAdapterOptions, BuildContext } from '../domain/core/federation-options.contract.js';
+import type {
+  NFAdapterOptions,
+  NormalizedFederationOptions,
+} from '../domain/core/federation-options.contract.js';
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
@@ -60,13 +63,16 @@ interface NormalizeFederationDeps {
   repo?: PackageJsonRepository;
 }
 
+interface NormalizedRun {
+  config: NormalizedFederationConfig;
+  options: NormalizedFederationOptions;
+  federationCache: FederationCache;
+}
+
 export async function normalizeFederationOptions(
   options: NFAdapterOptions,
   adapter?: Pick<NFBuildAdapter, 'externals'>
-): Promise<{
-  config: NormalizedFederationConfig;
-  options: BuildContext;
-}> {
+): Promise<NormalizedRun> {
   return normalizeFederationOptionsCore(
     { io: nodeIo, loadConfig: defaultConfigLoader },
     options,
@@ -78,10 +84,7 @@ export async function normalizeFederationOptionsCore(
   given: NormalizeFederationDeps,
   options: NFAdapterOptions,
   adapter?: Pick<NFBuildAdapter, 'externals'>
-): Promise<{
-  config: NormalizedFederationConfig;
-  options: BuildContext;
-}> {
+): Promise<NormalizedRun> {
   const deps: NormalizeDeps = {
     ...given,
     repo: given.repo ?? createPackageJsonRepository(given.io),
@@ -94,7 +97,11 @@ export async function normalizeFederationOptionsCore(
   const externals = [...new Set([...declared.externals, ...(adapter?.externals ?? [])])];
   const shared = resolveSharedConfig(deps, declared, paths.workspaceRoot, externals);
   const selected = selectMappings(deps.io, declared, shared, paths.workspaceRoot);
-  const context = createBuildContext(deps.io, options, paths, selected, cacheFolder);
+  const normalized = normalizeRunOptions(options, paths, selected);
+  // A new cache per call, so the first build after an init is a full one.
+  const federationCache = createFederationCache(
+    path.join(resolveCacheRoot(deps.io, paths.workspaceRoot, options.cacheRoot), cacheFolder)
+  );
 
   const config = await pruneToReached(
     deps,
@@ -103,15 +110,16 @@ export async function normalizeFederationOptionsCore(
     selected,
     externals,
     providerOptions,
-    context.federationCache
+    federationCache
   );
   // On what is published, as the pool throw sees it.
   warnSplitPools(config.shared);
-  await attachAnalysis(options, providerOptions, context.federationCache, config);
+  await attachAnalysis(options, providerOptions, federationCache, config);
 
   const resolved = finishMappings(deps.io, config, paths.workspaceRoot);
-  if (!adapter?.externals?.length) return { config: resolved, options: context };
-  return { config: { ...resolved, externals }, options: context };
+  const run = { options: normalized, federationCache };
+  if (!adapter?.externals?.length) return { config: resolved, ...run };
+  return { config: { ...resolved, externals }, ...run };
 }
 
 type NormalizeDeps = Required<NormalizeFederationDeps>;
@@ -209,25 +217,17 @@ function selectMappings(
   };
 }
 
-function createBuildContext(
-  io: FileReaderPort,
+function normalizeRunOptions(
   options: NFAdapterOptions,
   { workspaceRoot, tsConfig }: RunPaths,
-  config: UnresolvedFederationConfig,
-  cacheFolder: string
-): BuildContext {
-  const { cacheRoot, navigator: _navigator, analysis: _analysis, ...rest } = options;
-  // A new cache per call, so the first build after an init is a full one.
-  const federationCache = createFederationCache(
-    path.join(resolveCacheRoot(io, workspaceRoot, cacheRoot), cacheFolder)
-  );
-
+  config: UnresolvedFederationConfig
+): NormalizedFederationOptions {
+  const { cacheRoot: _cacheRoot, navigator: _navigator, analysis: _analysis, ...rest } = options;
   return {
     ...rest,
     workspaceRoot,
     ...(tsConfig && { tsConfig }),
     entryPoints: options.entryPoints ?? Object.values(config.exposes ?? {}).map(e => e.file),
-    federationCache,
   };
 }
 

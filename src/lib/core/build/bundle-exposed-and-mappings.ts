@@ -25,12 +25,7 @@ import type {
 } from '../../domain/core/build-adapter.contract.js';
 import { SCRIPT_EXTENSION, type ChunkFilesConfig } from '../../domain/core/chunk.js';
 import { renameByContentCore } from './rename-by-content.js';
-import {
-  adapterEntryPoints,
-  getBuildAdapter,
-  packageFiles,
-  type KeyedEntryPoint,
-} from './build-adapter.js';
+import { adapterEntryPoints, packageFiles, type KeyedEntryPoint } from './build-adapter.js';
 import {
   EXPOSED_BUNDLE,
   islandNames,
@@ -120,7 +115,7 @@ export async function bundleExposedAndMappings(
   signal?: AbortSignal
 ): Promise<ArtifactInfo> {
   return bundleExposedAndMappingsCore(
-    { adapter: getBuildAdapter(), io: nodeIo },
+    { adapter: fedOptions.adapter, io: nodeIo },
     config,
     fedOptions,
     bareImports,
