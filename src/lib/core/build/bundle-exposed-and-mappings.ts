@@ -228,15 +228,20 @@ export async function runExposedAndMappings(
     let outputs: BundleOutputs;
     try {
       cache.stagedDecisions = { ...cache.stagedDecisions, [bundleName]: {} };
-      if (!modifiedFiles) {
+      const resolved = adapterEntryPoints(io, entryPoints);
+      const entryFiles = resolved.map(ep => ep.fileName).join('\n');
+      // A context keeps its entry files, so an entry that moved (a.ts to a/index.ts) needs a new one.
+      if (!modifiedFiles || cache.entryFiles?.[bundleName] !== entryFiles) {
+        cache.entryFiles = { ...cache.entryFiles, [bundleName]: undefined };
         await fedOptions.adapter.setup(bundleName, {
           kind,
-          entryPoints: adapterEntryPoints(entryPoints),
+          entryPoints: resolved,
           bareImports,
           resolveMappingImport: resolver && recordingResolver(cache, resolver, bundleName),
           outdir,
           chunks,
         });
+        cache.entryFiles = { ...cache.entryFiles, [bundleName]: entryFiles };
       }
 
       result = await fedOptions.adapter.build(bundleName, { signal, modifiedFiles: told });

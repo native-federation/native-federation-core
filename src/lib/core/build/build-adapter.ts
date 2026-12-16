@@ -1,5 +1,7 @@
 import type { EntryPoint, NFBuildAdapter } from '../../domain/core/build-adapter.contract.js';
+import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
+import { resolveModuleFile } from '../../utils/module-file.js';
 
 // A JS adapter bypasses the types; without the key it would build against a contract it predates.
 export function assertSharedCacheKey(buildAdapter: NFBuildAdapter): void {
@@ -30,9 +32,16 @@ export function packageFiles(entryPoints: readonly KeyedEntryPoint[]): PackageFi
 
 // Copies of the adapter's fields only, since core later changes its own entries. Sorted, because
 // a bundler orders a shared chunk's modules by entry order, so config key order would move chunk
-// names; code-unit order, so the locale cannot.
-export function adapterEntryPoints(entryPoints: readonly EntryPoint[]): EntryPoint[] {
+// names; code-unit order, so the locale cannot. A file that is not there keeps its path, so the
+// bundler reports it or a plugin supplies it.
+export function adapterEntryPoints(
+  io: FileReaderPort,
+  entryPoints: readonly EntryPoint[]
+): EntryPoint[] {
   return entryPoints
-    .map(({ fileName, outName }) => ({ fileName, outName }))
+    .map(({ fileName, outName }) => ({
+      fileName: resolveModuleFile(io, fileName) ?? fileName,
+      outName,
+    }))
     .sort((a, b) => (a.outName < b.outName ? -1 : a.outName > b.outName ? 1 : 0));
 }

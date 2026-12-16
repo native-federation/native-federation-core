@@ -40,6 +40,7 @@ import type { NormalizedSharedDependenciesConfig } from '../../domain/config/dep
 import type { NFBundleResult } from '../../domain/core/build-adapter.contract.js';
 import { adapterEntryPoints, packageFiles, type KeyedEntryPoint } from './build-adapter.js';
 import type { SharedBundlePlan } from './shared-bundle-plan.js';
+import { resolveModuleFile } from '../../utils/module-file.js';
 import { synthesizeCjsNamedExportsEntry } from './synthesize-cjs-exports.js';
 import type { FreshRequire } from '../../utils/fresh-require.js';
 
@@ -154,16 +155,18 @@ export async function bundleSharedCore(
 
       // Re-emit named exports of CommonJS packages as static exports. ESM packages are left untouched.
       const { evaluateModule } = deps;
+      // A `main` without its extension says nothing about the module format.
+      const file = resolveModuleFile(deps.io, pi.entryPoint) ?? pi.entryPoint;
       const synthetic = evaluateModule
         ? synthesizeCjsNamedExportsEntry(
             deps.io,
-            file => evaluateModule(file, () => (namesMayBeOld = true)),
-            pi,
+            module => evaluateModule(module, () => (namesMayBeOld = true)),
+            { ...pi, entryPoint: file },
             bundleCache.dir,
             outName
           )
         : null;
-      return { fileName: synthetic ?? pi.entryPoint, outName, name, key: pi.packageName };
+      return { fileName: synthetic ?? file, outName, name, key: pi.packageName };
     })
   );
   if (entryPoints.length === 0) return { entries: {}, outputFiles: [] };
@@ -180,7 +183,7 @@ export async function bundleSharedCore(
   await blamingPackage(() =>
     fedOptions.adapter.setup(bundleName, {
       kind: 'shared',
-      entryPoints: adapterEntryPoints(entryPoints),
+      entryPoints: adapterEntryPoints(deps.io, entryPoints),
       bareImports,
       outdir: bundleCache.dir,
       chunks: plan.chunks,
