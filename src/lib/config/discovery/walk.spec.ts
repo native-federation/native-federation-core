@@ -837,27 +837,55 @@ describe('walk', () => {
       expect(scan(io, ['c'])).toEqual(['a', 'c', 'x']);
     });
 
-    // Two apps each import their own install of an unshared `u`, which imports a shared package.
-    it('scans the install each importing workspace file sees', () => {
-      const io = createMemoryIo();
-      setPackage(io, '/ws/node_modules/u', []);
-      setPackage(io, '/ws/apps/x/node_modules/u', ['s1']);
-      setPackage(io, '/ws/apps/y/node_modules/u', ['s2']);
+    function reachedFrom(io: MemoryIo, files: string[]): string[] {
       const importsU = { imports: [], externalLibraries: ['u'], unresolvedImports: [] };
-      const projectData = {
-        'apps/x/src/main.ts': importsU,
-        'apps/y/src/main.ts': importsU,
-      } as unknown as ProjectData;
-      for (const file of Object.keys(projectData)) io.setFile(`/ws/${file}`, '');
+      const projectData = Object.fromEntries(
+        files.map(file => [file, importsU])
+      ) as unknown as ProjectData;
+      for (const file of files) io.setFile(`/ws/${file}`, '');
       const deps: WalkDeps = {
         io,
         repo: createPackageJsonRepository(io),
         navigator: navigatorOver(io, '/ws', projectData),
       };
+      return [...walkWith(deps, '/ws', files, [])(mappingsOf({})).reached].sort();
+    }
 
-      const used = walkWith(deps, '/ws', Object.keys(projectData), [])(mappingsOf({}));
+    // An app and a library each import their own install of an unshared `u`, which imports a
+    // shared package.
+    it('scans the install each importing workspace file sees', () => {
+      const io = createMemoryIo();
+      setPackage(io, '/ws/node_modules/u', []);
+      setPackage(io, '/ws/apps/x/node_modules/u', ['s1']);
+      setPackage(io, '/ws/libs/y/node_modules/u', ['s2']);
 
-      expect([...used.reached].sort()).toEqual(['s1', 's2', 'u']);
+      expect(reachedFrom(io, ['apps/x/src/main.ts', 'libs/y/src/index.ts'])).toEqual([
+        's1',
+        's2',
+        'u',
+      ]);
+    });
+
+    it('walks past a node_modules that does not hold the package', () => {
+      const io = createMemoryIo();
+      setPackage(io, '/ws/apps/node_modules/u', ['s1']);
+      setPackage(io, '/ws/apps/x/node_modules/other', []);
+
+      expect(reachedFrom(io, ['apps/x/src/main.ts'])).toEqual(['s1', 'u']);
+    });
+
+    it('looks a package up once for many folders under one node_modules', () => {
+      const io = createMemoryIo();
+      setPackage(io, '/ws/node_modules/u', []);
+      const exists = vi.spyOn(io, 'exists');
+
+      reachedFrom(
+        io,
+        Array.from({ length: 20 }, (_, i) => `apps/x/src/f${i}/index.ts`)
+      );
+
+      const lookups = exists.mock.calls.filter(([p]) => p.endsWith('node_modules/u/package.json'));
+      expect(lookups.length).toBeLessThan(5);
     });
 
     // `c` is not shared and `a`'s own `c` blocks its root entry; the root's `c` is not what `a`

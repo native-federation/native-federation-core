@@ -210,17 +210,33 @@ function importersOf(workspace: WalkedImports, workspaceRoot: string): Map<strin
   return importers;
 }
 
-// Each package once per folder that imports it: two folders can see different installs.
+// Each package once per nearest node_modules of the files that import it: two can hold different
+// installs, and a lookup per folder is slow in a large workspace.
 function workspaceImports(io: FileReaderPort, workspace: WalkedImports): PendingPackage[] {
-  const foldersOf = new Map<string, Set<string>>();
+  const nearest = new Map<string, string>();
+  const nearestInstall = (dir: string): string => {
+    const known = nearest.get(dir);
+    if (known !== undefined) return known;
+    const parent = path.dirname(dir);
+    const found =
+      parent === dir || io.isDirectory(path.join(dir, 'node_modules'))
+        ? dir
+        : nearestInstall(parent);
+    nearest.set(dir, found);
+    return found;
+  };
+  const importers = new Map<string, string>();
+  const pending = new Map<string, PendingPackage>();
   for (const [file, edges] of workspace) {
-    for (const name of packagesOf(new Map([[file, edges]]))) {
-      foldersOf.set(name, (foldersOf.get(name) ?? new Set()).add(path.dirname(file)));
+    const folder = path.dirname(file);
+    const importer = importers.get(folder) ?? nearestInstall(io.realpath(folder));
+    importers.set(folder, importer);
+    for (const { specifier: name, file: target, kind } of edges) {
+      if (target || kind !== 'value' || !isBare(name)) continue;
+      pending.set(`${name}\0${importer}`, { name, importer });
     }
   }
-  return [...foldersOf].flatMap(([name, folders]) =>
-    [...folders].map(folder => ({ name, importer: io.realpath(folder) }))
-  );
+  return [...pending.values()];
 }
 
 interface WalkScope {
