@@ -61,9 +61,9 @@ const readPackage = (repo: PackageJsonRepository, file: string) => {
 };
 
 const dependenciesOf = (pkgJson: Record<string, object> | undefined): string[] =>
-  [...new Set(DEPENDENCY_FIELDS.flatMap(field => Object.keys(pkgJson?.[field] ?? {})))].filter(
-    getPkgFolder
-  );
+  [...new Set(DEPENDENCY_FIELDS.flatMap(field => Object.keys(pkgJson?.[field] ?? {})))]
+    .filter(getPkgFolder)
+    .sort();
 
 const contentHash = (io: FileReaderPort & HashPort, file: string): string => {
   try {
@@ -74,8 +74,9 @@ const contentHash = (io: FileReaderPort & HashPort, file: string): string => {
 };
 
 // The dependencies the entries can inline, as installed now: one `<package> > <dependency>` per
-// install, sorted. Copies of one version repeat their edges, so an upgrade under one of them shows.
-// The walk stops at a name kept bare: the bundle holds nothing of it.
+// install, sorted. Copies of one version are numbered in the order of the walk, breadth first and by
+// name, so the numbers follow from the tree alone. The walk stops at a name kept bare: the bundle
+// holds nothing of it.
 export function installedDependenciesCore(
   io: FileReaderPort & HashPort,
   roots: DependencyRoots,
@@ -83,6 +84,7 @@ export function installedDependenciesCore(
   repo: PackageJsonRepository
 ): string[] {
   const labels = new Map<string, string>();
+  const copies = new Map<string, number>();
   const queue: Array<{ label: string; dir: string; dependencies: string[] }> = [];
   const edges: string[] = [];
 
@@ -101,7 +103,10 @@ export function installedDependenciesCore(
       ? `${pkgJson.name ?? name}@${pkgJson.version}`
       : `${name}@unreadable:${contentHash(io, file)}`;
     // The cache key holds a root's version.
-    const label = isRoot ? name : version;
+    const id = isRoot ? name : version;
+    const copy = (copies.get(id) ?? 0) + 1;
+    copies.set(id, copy);
+    const label = copy === 1 ? id : `${id}#${copy}`;
     labels.set(file, label);
     queue.push({ label, dir: path.dirname(file), dependencies: dependenciesOf(pkgJson) });
     return label;

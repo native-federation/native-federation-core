@@ -52,14 +52,15 @@
   - the current plan, so a package the bundle now keeps bare (its `bareImports`) is not left
     inlined in a cached bundle;
   - the installed dependencies, so an upgraded one does not stay inlined at its old version. Core
-    walks from the bundle's packages through the dependencies each package.json declares, stops at
-    a name the bundle keeps bare, and compares which version each package gets with what the entry
+    walks from the bundle's packages through the dependencies each package.json declares, stops at a
+    name the bundle keeps bare, and compares which version each package gets with what the entry
     recorded. Every run resolves them again, because pnpm can leave the old version on disk. The
-    record holds no path, so a moved workspace or a reinstall of the same tree still hits. An
-    unreadable package.json is recorded by its content. A custom entry is walked from the nearest
-    package.json above its file that declares dependencies, within its installed package if it is in
-    one. For a file of the workspace itself that can be the app's: it may import any of the app's
-    dependencies, so an upgrade of one that is not kept bare rebuilds the entry.
+    record tells copies of one version apart by number, so a dedupe is seen, and holds no path, so a
+    moved workspace or a reinstall of the same tree still hits. An unreadable package.json is
+    recorded by its content. A custom entry is walked from the nearest package.json above its file
+    that declares dependencies, within its installed package if it is in one. For a file of the
+    workspace itself that can be the app's: it may import any of the app's dependencies, so an
+    upgrade of one that is not kept bare rebuilds the entry.
 - When in doubt, the cache misses. An entry with unreadable metadata or a missing file is a miss
   too.
 - Packages outside every `node_modules` (npm-linked, or placed with `packageJson`) are also keyed
@@ -125,8 +126,7 @@
   copy their own identical bundles.
 - A dependency the bundle inlines that is edited in place under one version, such as a patched or an
   npm-linked one, keeps its hit, as does a patched shared package. Delete the cache folder.
-- With several copies of one version installed, a move between those copies keeps the hit: two that
-  swap what they get, or a dedupe that only changes how many there are. Delete the cache folder.
+- Two npm aliases of one package that swap versions keep the hit. Delete the cache folder.
 - A package a bundle inlines that no package.json on the walk declares, or only one behind a name
   kept bare, is not seen, so its upgrade keeps the hit. Delete the cache folder.
 - The `cacheRoot` guard corrects letter case but compares a symlinked `cacheRoot` as spelled, so

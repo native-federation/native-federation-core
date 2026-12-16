@@ -98,12 +98,38 @@ describe('installedDependenciesCore', () => {
       ),
     });
 
-  it('repeats the edges of copies of one version', () => {
-    const tinies = (versions: string[]) =>
-      edges(copies('/ws', versions)).filter(edge => edge.startsWith('mid@1.0.0 > '));
-    const [old, now] = ['mid@1.0.0 > tiny@1.0.0', 'mid@1.0.0 > tiny@1.0.1'];
-    expect(tinies(['1.0.0', '1.0.0', '1.0.1'])).toEqual([old, old, now]);
-    expect(tinies(['1.0.0', '1.0.1', '1.0.1'])).toEqual([old, now, now]);
+  it.each([
+    { title: 'one copy gets another version', tinies: ['1.0.0', '1.0.1', '1.0.1'] },
+    { title: 'two copies swap what they get', tinies: ['1.0.0', '1.0.1', '1.0.0'] },
+  ])('tells copies of one version apart: $title', ({ tinies }) => {
+    const before = edges(copies('/ws', ['1.0.0', '1.0.0', '1.0.1']));
+    const after = edges(copies('/ws', tinies));
+    expect(after).not.toEqual(before);
+    expect(after).toContain('mid@1.0.0#2 > tiny@1.0.1');
+  });
+
+  // Deduplicating changes no version, but how many instances the bundle holds.
+  it('tells a deduplicated tree from one with two copies', () => {
+    const installs = {
+      '/ws/node_modules/foo': '1.0.0 a b',
+      '/ws/node_modules/a': '1.0.0 tiny',
+      '/ws/node_modules/b': '1.0.0 tiny',
+      '/ws/node_modules/tiny': '1.0.0',
+    };
+    const twice = tree({ ...installs, '/ws/node_modules/b/node_modules/tiny': '1.0.0' });
+    expect(edges(twice)).not.toEqual(edges(tree(installs)));
+  });
+
+  it('gives one list whatever order the names are declared in', () => {
+    const named = (deps: string) =>
+      tree({
+        '/ws/node_modules/foo': `1.0.0 ${deps}`,
+        '/ws/node_modules/a': '1.0.0 tiny',
+        '/ws/node_modules/a/node_modules/tiny': '1.0.0',
+        '/ws/node_modules/b': '1.0.0 tiny',
+        '/ws/node_modules/tiny': '1.0.0',
+      });
+    expect(edges(named('b a'))).toEqual(edges(named('a b')));
   });
 
   it('gives one tree one list, wherever the workspace sits', () => {
