@@ -935,6 +935,120 @@ describe('createMappingImportResolverCore — parsed files reused across reset',
   });
 });
 
+describe('createMappingImportResolverCore — declarations of installed packages', () => {
+  const MAPPINGS = { [f('libs/ui/src/index.ts')]: '@myorg/ui' };
+  const APP = f('apps/host/src/app.component.ts');
+  const X = f('libs/ui/src/x.ts');
+  const CHUNK = f('node_modules/pkg/chunk.d.ts');
+
+  const ask = (io: ReturnType<typeof createMemoryIo>) => {
+    const parsed: string[] = [];
+    const resolve = createMappingImportResolverCore(MAPPINGS, io, (file, text) => {
+      parsed.push(file);
+      return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    });
+    return { answer: resolve(X, APP), parsed };
+  };
+
+  // Typings as bundlers write them: names imported from a chunk and exported at the end.
+  const withPackage = (x: string, barrel = `export * from './x';`) =>
+    createMemoryIo()
+      .setFile(f('libs/ui/src/index.ts'), barrel)
+      .setFile(X, x)
+      .setFile(f('node_modules/pkg/package.json'), `{ "name": "pkg", "types": "i.d.ts" }`)
+      .setFile(
+        f('node_modules/pkg/i.d.ts'),
+        `import { D } from 'dep'; import { P } from './chunk'; export { P, P as default };`
+      )
+      .setFile(CHUNK, `export declare class P {}`)
+      .setFile(f('node_modules/dep/package.json'), `{ "name": "dep", "types": "i.d.ts" }`)
+      .setFile(f('node_modules/dep/i.d.ts'), `export declare class D {}`);
+
+  // `export { A }` too: a file that exports its own names separately still keeps its imports.
+  it('loads none for an import a file keeps to itself', () => {
+    const { answer, parsed } = ask(
+      withPackage(
+        `import { P } from 'pkg'; class A extends P {} export { A }; import('pkg'); export type T = import('pkg').P;`
+      )
+    );
+    expect(answer).toBe('@myorg/ui');
+    expect(parsed.sort()).toEqual([f('libs/ui/src/index.ts'), X]);
+  });
+
+  // The import that follows must not undo it: TypeScript keeps one answer per file and specifier.
+  it.each([
+    `export { P } from 'pkg'; import * as all from 'pkg'; all;`,
+    `export * from 'pkg'; import * as all from 'pkg'; all;`,
+    `import { P } from 'pkg'; export { P }; import * as all from 'pkg'; all;`,
+    `import { P as Q } from 'pkg'; export { Q as P };`,
+    `import P from 'pkg'; export { P };`,
+    `import * as P from 'pkg'; export { P };`,
+    `import { P } from 'pkg'; export default P;`,
+    `import P = require('pkg'); export { P };`,
+  ])('loads what a file publishes from one, and no more: %s', x => {
+    const { answer, parsed } = ask(
+      withPackage(x, `export * from './x'; export { default } from './x';`)
+    );
+    expect(answer).toBe('@myorg/ui');
+    expect(parsed).toContain(CHUNK);
+    expect(parsed).not.toContain(f('node_modules/dep/i.d.ts'));
+  });
+
+  it('matches a package name that target and barrel each import and export', () => {
+    const x = `import { P } from 'pkg'; export { P };`;
+    expect(ask(withPackage(x, `import './x'; ${x}`)).answer).toBe('@myorg/ui');
+  });
+
+  // Left out, its names would be missing from a surface that still counts as complete.
+  it('sees what typings declare for their own package by name', () => {
+    const io = withPackage(
+      `export * from 'pkg'; export class A {}`,
+      `export { A, B } from './x';`
+    ).setFile(
+      f('node_modules/pkg/i.d.ts'),
+      `declare module 'pkg' { export const extra: number; } export declare class B {}`
+    );
+    expect(ask(io).answer).toBeNull();
+  });
+
+  it('sees what a file the typings only import declares for the package', () => {
+    const io = withPackage(`export * from 'pkg'; export class A {}`, `export { A, B } from './x';`)
+      .setFile(f('node_modules/pkg/i.d.ts'), `import './api'; export declare class B {}`)
+      .setFile(
+        f('node_modules/pkg/api.d.ts'),
+        `export {}; declare module 'pkg' { export const extra: number; }`
+      );
+    expect(ask(io).answer).toBeNull();
+  });
+
+  // ES exports X when both stars carry one binding, and the barrel does not have it.
+  it.each([
+    ['untyped', 'untyped'],
+    ['untyped', 'pkg'],
+    ['pkg', 'untyped'],
+  ])('declines when two stars carry a name it cannot compare: %s, %s', (first, second) => {
+    const passOn = (from: string) => `import { P } from '${from}'; export { P };`;
+    const io = withPackage(
+      `export * from './a'; export * from './b';`,
+      `import './x'; export { A } from './a'; export { B } from './b';`
+    )
+      .setFile(f('libs/ui/src/a.ts'), `${passOn(first)} export class A {}`)
+      .setFile(f('libs/ui/src/b.ts'), `${passOn(second)} export class B {}`);
+    expect(ask(io).answer).toBeNull();
+  });
+
+  // TypeScript flags this one external too, though its real path is in the workspace.
+  it('still loads a workspace package imported through its node_modules link', () => {
+    const { parsed } = ask(
+      withPackage(`import { S } from 'sib'; export class A extends S {}`)
+        .setFile(f('libs/sib/package.json'), `{ "name": "sib", "types": "index.ts" }`)
+        .setFile(f('libs/sib/index.ts'), `export class S {}`)
+        .setSymlink(f('node_modules/sib'), f('libs/sib'))
+    );
+    expect(parsed).toContain(f('libs/sib/index.ts'));
+  });
+});
+
 describe.each(MAKERS)(
   'createMappingImportResolverCore — node16/nodenext specifiers ($label)',
   ({ make }) => {

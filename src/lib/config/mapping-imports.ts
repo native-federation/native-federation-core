@@ -3,7 +3,7 @@ import ts from 'typescript';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
-import { isUnderDir, toPosix } from '../utils/path-patterns.js';
+import { isOutsideNodeModules, isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { logger } from '../utils/logger.js';
 import type { AliasMap, BindingId } from './discovery/provider-shapes.js';
@@ -70,8 +70,13 @@ function auditStarExports(
 
     for (const exported of checker.getExportsOfModule(module)) {
       const earlier = fromStars.get(exported.name);
-      if (earlier && bindingOf(checker, earlier) !== bindingOf(checker, exported)) {
-        clash(exported.name, earlier, exported);
+      if (earlier) {
+        const [before, now] = [bindingOf(checker, earlier), bindingOf(checker, exported)];
+        if (before !== now) {
+          clash(exported.name, earlier, exported);
+          // Two unresolved imports may be one binding, which ES does export.
+          if (isUnresolved(before) || isUnresolved(now)) audit.complete = false;
+        }
       }
       fromStars.set(exported.name, exported);
     }
@@ -101,6 +106,10 @@ const resolvesNowhere = (checker: ts.TypeChecker, alias: ts.Symbol): boolean =>
   checker.isUnknownSymbol(
     checker.getImmediateAliasedSymbol(alias) ?? checker.getAliasedSymbol(alias)
   );
+
+// `bindingOf` ends on an alias where the import resolves nowhere, or in a cycle of re-exports.
+const isUnresolved = (binding: ts.Symbol | null): boolean =>
+  !!binding && (binding.flags & ts.SymbolFlags.Alias) !== 0;
 
 function bindingOf(checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol | null {
   const seen = new Set<ts.Symbol>();
@@ -250,6 +259,42 @@ function resolve(host: ts.CompilerHost, rawPath: string): string | null {
   );
 }
 
+// The names a file exports in a statement of their own: `export { a }`, `export default a`.
+const exportedLocals = (source: ts.SourceFile): string[] =>
+  source.statements.flatMap(s => {
+    if (ts.isExportAssignment(s)) return ts.isIdentifier(s.expression) ? s.expression.text : [];
+    if (!ts.isExportDeclaration(s) || s.moduleSpecifier) return [];
+    if (!s.exportClause || !ts.isNamedExports(s.exportClause)) return [];
+    return s.exportClause.elements.map(e => (e.propertyName ?? e.name).text);
+  });
+
+const importedLocals = ({ importClause }: ts.ImportDeclaration): string[] => {
+  const bindings = importClause?.namedBindings;
+  const named = bindings && ts.isNamedImports(bindings) ? bindings.elements : [bindings];
+  return [importClause, ...named].flatMap(n => n?.name?.text ?? []);
+};
+
+// The modules a file may export names of. An import counts only when the file exports what it binds.
+function publishedSpecifiers(
+  source: ts.SourceFile,
+  literals: readonly ts.StringLiteralLike[]
+): Set<string> {
+  const exported = new Set(exportedLocals(source));
+  const inPackage = !isOutsideNodeModules(source.fileName);
+  const isPublished = ({ parent, text }: ts.StringLiteralLike): boolean => {
+    // Typings may also declare their package's API in a file they only import.
+    if (inPackage && ts.isExternalModuleNameRelative(text)) return true;
+    if (ts.isImportDeclaration(parent)) return importedLocals(parent).some(n => exported.has(n));
+    // `export … from`, `import x = require()`, `declare module`; not `import()` or an import type.
+    return (
+      ts.isExportDeclaration(parent) ||
+      ts.isExternalModuleReference(parent) ||
+      ts.isModuleDeclaration(parent)
+    );
+  };
+  return new Set(literals.filter(isPublished).map(({ text }) => text));
+}
+
 type AnalysisSession = ReturnType<typeof createAnalysisSession>;
 
 // `aliases` carries the mappings, so a barrel re-exporting a sibling through its published alias
@@ -263,6 +308,18 @@ export function createAnalysisSession(
 ) {
   const options: ts.CompilerOptions = { ...BASE_OPTIONS, paths: aliases as ts.MapLike<string[]> };
   const host = compilerHost(io, parse);
+  const resolutions = ts.createModuleResolutionCache('/', host.getCanonicalFileName);
+  // Only a file that publishes a package's names needs its declarations; loading them for every
+  // import keeps most of node_modules in memory. Per file, as a program keeps one answer per specifier.
+  host.resolveModuleNameLiterals = (literals, fromFile, _redirect, _options, source) => {
+    const published = publishedSpecifiers(source, literals);
+    return literals.map(({ text }) => {
+      const found = ts.resolveModuleName(text, fromFile, options, host, resolutions);
+      const file = found.resolvedModule?.resolvedFileName;
+      const unneeded = file && !isOutsideNodeModules(file) && !published.has(text);
+      return unneeded ? { resolvedModule: undefined } : found;
+    });
+  };
   let program: ts.Program | undefined;
   const surfaces = new Map<string, Surface | null>();
   // One issuer per program: an id and its ~n suffix mean nothing outside the program it came from.
