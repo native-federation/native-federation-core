@@ -96,7 +96,7 @@ export function walk(
   const importers = importersOf(workspace, workspaceRoot);
   return {
     reached: addTransientDeps(
-      packagesOf(workspace),
+      workspaceImports(deps.io, workspace),
       seeds,
       { workspaceRoot, shared, importers },
       deps,
@@ -210,6 +210,19 @@ function importersOf(workspace: WalkedImports, workspaceRoot: string): Map<strin
   return importers;
 }
 
+// Each package once per folder that imports it: two folders can see different installs.
+function workspaceImports(io: FileReaderPort, workspace: WalkedImports): PendingPackage[] {
+  const foldersOf = new Map<string, Set<string>>();
+  for (const [file, edges] of workspace) {
+    for (const name of packagesOf(new Map([[file, edges]]))) {
+      foldersOf.set(name, (foldersOf.get(name) ?? new Set()).add(path.dirname(file)));
+    }
+  }
+  return [...foldersOf].flatMap(([name, folders]) =>
+    [...folders].map(folder => ({ name, importer: io.realpath(folder) }))
+  );
+}
+
 interface WalkScope {
   workspaceRoot: string;
   shared: NormalizedSharedDependenciesConfig;
@@ -217,18 +230,19 @@ interface WalkScope {
 }
 
 function addTransientDeps(
-  packages: Iterable<string>,
+  imports: readonly PendingPackage[],
   seeds: readonly string[],
   { workspaceRoot, shared, importers }: WalkScope,
   deps: WalkDeps,
   platform: 'browser' | 'node',
   externals: readonly string[]
 ) {
-  const packagesAndPeers = new Set<string>(packages);
+  const packagesAndPeers = new Set<string>(imports.map(({ name }) => name));
+  const opened = new Set<string>();
   const scanned = new Set<string>();
   const seeded = new Set<string>();
   const stack: PendingPackage[] = [
-    ...[...packagesAndPeers].map(name => ({ name })),
+    ...imports,
     ...seeds
       .filter(name => !packagesAndPeers.has(name))
       .map(name => ({ name, seed: true as const })),
@@ -255,11 +269,13 @@ function addTransientDeps(
 
     // see docs/architecture/package-resolution.md#which-install-the-walk-reads
     // A shared package opens at the package.json normalize recorded for it.
-    const found = custom
-      ? configuredFile(custom.file, deps)
-      : pkg?.packageJson
-        ? openPackage(name, pkg.packageJson, platform, deps)
-        : findInstalledPackage(name, importer, workspaceRoot, platform, deps);
+    const at =
+      custom?.file ??
+      pkg?.packageJson ??
+      findInstalledPackage(name, importer, workspaceRoot, deps.repo);
+    if (!at || opened.has(`${name}\0${at}`)) continue;
+    opened.add(`${name}\0${at}`);
+    const found = custom ? configuredFile(at, deps) : openPackage(name, at, platform, deps);
     if (!found) continue;
 
     const entryFile = resolveModuleFile(deps.io, found.entryPoint);
@@ -296,26 +312,23 @@ function findInstalledPackage(
   name: string,
   importer: string | undefined,
   workspaceRoot: string,
-  platform: 'browser' | 'node',
-  deps: WalkDeps
-): OpenedEntry | null {
+  repo: PackageJsonRepository
+): string | null {
   const root = normalize(workspaceRoot, true);
   for (const from of importer ? [importer, root] : [root]) {
-    const pkgJsonPath = deps.repo.findDepPackageJson(name, from);
+    const pkgJsonPath = repo.findDepPackageJson(name, from);
     // The first install the importer sees decides, also when it resolves nothing.
-    if (pkgJsonPath) return openPackage(name, pkgJsonPath, platform, deps);
+    if (pkgJsonPath) return pkgJsonPath;
   }
   return null;
 }
 
-// A declared package opens at the package.json normalize recorded for it.
 function openPackage(
   name: string,
-  pkgJsonPath: string | null,
+  pkgJsonPath: string,
   platform: 'browser' | 'node',
   deps: WalkDeps
 ): OpenedEntry | null {
-  if (!pkgJsonPath) return null;
   const info = resolveInstalledPackageInfo(deps.repo, name, pkgJsonPath, platform);
   if (!info || info === NOT_EXPORTED) return null;
   return { entryPoint: info.entryPoint, directory: deps.io.realpath(path.dirname(pkgJsonPath)) };

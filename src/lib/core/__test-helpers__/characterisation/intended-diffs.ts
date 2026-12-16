@@ -198,10 +198,6 @@ export const INTENDED_DIFFS = {
   D52: {
     was: 'a `*` include listed the files under each wildcard export its text before the `*` reaches, without `glob: true` (package-secondaries.ts listSecondaries)',
   },
-  D53: {
-    was: 'a package declared in a sub-project package.json was looked up from that folder (share-utils.ts packageJsonResolver, folderOf)',
-    rows: ['M6'],
-  },
   D54: {
     was: "a declared package that is not installed listed its main entry and was pruned when unreached, and a hand-written key's range was kept (resolve-shared.ts listEntryPoints, readPackages)",
   },

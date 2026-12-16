@@ -763,7 +763,9 @@ describe('characterisation: config forms', () => {
       scan: mainImports('a'),
     });
 
-    expect(outcome).toMatchObject({ throws: "Could not resolve 'ghost' from <ws>." });
+    expect(outcome).toMatchObject({
+      throws: expect.stringContaining("Could not resolve 'ghost' from <ws>"),
+    });
   });
 
   // Externals win (D41): the external keys are dropped before any package is looked up, so the
@@ -813,7 +815,9 @@ describe('characterisation: config forms', () => {
       scan: mainImports(),
     });
 
-    expect(outcome).toMatchObject({ throws: "Could not resolve 'ghost' from <ws>." });
+    expect(outcome).toMatchObject({
+      throws: expect.stringContaining("Could not resolve 'ghost' from <ws>"),
+    });
   });
 
   // A spec that calls the exported helper instead of the row's reads the real, empty folder.
@@ -1310,90 +1314,34 @@ describe('characterisation: config forms', () => {
     scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
   }));
 
-  // M6: the app folder has its own rxjs 7.5.0, the root's is 7.8.1. Every package is looked up from
-  // the workspace root (D53), whose rxjs fails the app's declared '~7.5.0': 4.x published that range
-  // anyway, the pnpm Limit in shared-packages.md.
-  intended('D16', 'M6, a declared range the root install fails throws', async () => {
-    const outcome = await characterise({
-      files: {
-        ...app({ rxjs: '^7.0.0' }),
-        'apps/shell/package.json': JSON.stringify({
-          name: 'shell-app',
-          version: '1.0.0',
-          dependencies: { rxjs: '~7.5.0', a: '^1.0.0', b: '^1.0.0' },
-        }),
-        'apps/shell/src/main.ts': '',
-        ...installed('rxjs', '7.8.1', {}, { 'index.js': "import 'a';" }),
-        ...installed(
-          'rxjs',
-          '7.5.0',
-          {},
-          { 'index.js': "import 'b';" },
-          'apps/shell/node_modules/rxjs'
-        ),
-        ...installed('a', '1.0.0'),
-        ...installed('b', '1.0.0'),
-      },
-      config: h => ({
-        name: 'shell',
-        exposes: { './Main': './apps/shell/src/main.ts' },
-        shared: h.fromPackageJson('apps/shell/package.json', AUTO),
+  // M6: the root's rxjs 7.8.1 imports `a`; the app's own 7.5.0, the one it runs, imports `b`.
+  snapshotRow('M6', "a package the app folder installs itself is the app's install", () => ({
+    files: {
+      ...app({ rxjs: '^7.0.0' }),
+      'apps/shell/package.json': JSON.stringify({
+        name: 'shell-app',
+        version: '1.0.0',
+        dependencies: { rxjs: '~7.5.0', a: '^1.0.0', b: '^1.0.0' },
       }),
-      scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
-    });
-
-    expect(outcome).toMatchObject({
-      throws: expect.stringContaining(
-        "'rxjs' requires '~7.5.0', which its version 7.8.1 does not satisfy."
+      'apps/shell/src/main.ts': '',
+      ...installed('rxjs', '7.8.1', {}, { 'index.js': "import 'a';" }),
+      ...installed(
+        'rxjs',
+        '7.5.0',
+        {},
+        { 'index.js': "import 'b';" },
+        'apps/shell/node_modules/rxjs'
       ),
-    });
-  });
-
-  // The same workspace with a range derived from the root install: what D53 looks up builds.
-  intended(
-    'D53',
-    'M6, a package declared in a sub-project is looked up from the root',
-    async () => {
-      const projection = projected(
-        await characterise({
-          files: {
-            ...app({ rxjs: '^7.0.0' }),
-            'apps/shell/package.json': JSON.stringify({
-              name: 'shell-app',
-              version: '1.0.0',
-              dependencies: { rxjs: '~7.5.0', a: '^1.0.0', b: '^1.0.0' },
-            }),
-            'apps/shell/src/main.ts': '',
-            ...installed('rxjs', '7.8.1', {}, { 'index.js': "import 'a';" }),
-            ...installed(
-              'rxjs',
-              '7.5.0',
-              {},
-              { 'index.js': "import 'b';" },
-              'apps/shell/node_modules/rxjs'
-            ),
-            ...installed('a', '1.0.0'),
-            ...installed('b', '1.0.0'),
-          },
-          config: h => ({
-            name: 'shell',
-            exposes: { './Main': './apps/shell/src/main.ts' },
-            shared: h
-              .fromPackageJson('apps/shell/package.json', AUTO)
-              .patch(['rxjs'], { requiredVersion: { range: '~' } }),
-          }),
-          scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
-        })
-      );
-
-      expect(projection.shared['rxjs']).toMatchObject({
-        version: '7.8.1',
-        entry: 'node_modules/rxjs/index.js',
-        requiredVersion: '~7.8.0',
-      });
-      expect(Object.keys(projection.shared).sort()).toEqual(['a', 'rxjs']);
-    }
-  );
+      ...installed('a', '1.0.0'),
+      ...installed('b', '1.0.0'),
+    },
+    config: h => ({
+      name: 'shell',
+      exposes: { './Main': './apps/shell/src/main.ts' },
+      shared: h.fromPackageJson('apps/shell/package.json', AUTO),
+    }),
+    scan: { 'apps/shell/src/main.ts': { 'apps/shell/src/main.ts': { packages: ['rxjs'] } } },
+  }));
 
   intended('D67', 'pool members that disagree on chunks throw', async () => {
     await expect(

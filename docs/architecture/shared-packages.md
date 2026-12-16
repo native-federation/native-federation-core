@@ -58,25 +58,25 @@
 - A name in `.only`, `.patch` or `.override` must match a dependency of the files `from` names,
   or `get()` throws, naming them; a package the result places needs none. `.skip` is never
   checked: removing what is absent is what it asks for. Nothing is checked against what earlier
-  calls left. A hand-written key is not checked against any `package.json`: it is looked up like
-  every other key.
+  calls left. A hand-written key is not checked against any `package.json`.
 - A call and a key name whole packages. A subpath in `.only`, `.skip` or `.patch`, and a subpath
   key in `.override` or a hand-written map, throws, naming `secondaries.include` or `exclude` on
   its package (D24).
 - Without `shared` nothing is shared, with an info line. A `shared` that selects nothing, `{}`
   included, warns once.
-- `fromPackageJson(from, base)` takes one `package.json` file or several, relative to the
-  workspace root (an absolute path works too); a dependency takes its range from the first file
-  that declares it, with a warning when a later one declares another. A file that is not there
-  throws, naming it; an empty list throws. `get()` reads the files on every call, so a second
-  build in one process sees an edit, and a call without `{ workspaceRoot }` throws.
+- `fromPackageJson(from, base)` takes one `package.json` file or several, relative to the workspace
+  root (an absolute path works too); a dependency takes its range and its install from the first
+  file that declares it, with a warning when a later one declares another. A file that is not there
+  throws, naming it; an empty list throws. `get()` reads the files on every call, so a second build
+  in one process sees an edit, and a call without `{ workspaceRoot }` throws.
 - Normalize records each shared package's own `package.json` once, as `packageJson` on the
-  normalized package, looked up from the workspace root (D53), or the file `packageJson` places it
-  at; its entry points share it. Every later reader (versions, the entry file, the import scan,
-  the linked-dep watch set and the cache key) reads that file. A key that is not installed
-  throws, imported or not (D54): leave a declared one out with `.skip`, or make one the host
-  provides an external. Normalize drops the keys externals cover before it looks any up, with
-  the externals-win warning, so such a package need not be installed.
+  normalized package: the install the declaring `package.json` sees, walking up from its folder, or
+  the file `packageJson` places it at. A hand-written key or an `.override` without `packageJson` is
+  looked up from the workspace root. Its entry points share it. Every later reader (versions, the
+  entry file, the import scan, the linked-dep watch set and the cache key) reads that file. A key
+  that is not installed throws, imported or not (D54): leave a declared one out with `.skip`, or
+  make one the host provides an external. Normalize drops the keys externals cover before it looks
+  any up, with the externals-win warning, so such a package need not be installed.
 - A shared package is published as one unit, not entry point by entry point: one `shared` record
   in `remoteEntry.json` (`$version: 'v5'`), with each entry point's file under `entries`. Shared
   mappings are published the same way. The record lists in `eagerChunks` the chunks its entry points
@@ -247,10 +247,9 @@
   replayed in normalize: the config object held the call history, a hand-written map took a second
   path that skipped the version rules, and an adapter could not tell what a config shares without
   replaying it. The helper replays its calls in `get()`; normalize sees one object.
-- Looking a package up from the sub-project folder whose `package.json` declares it (next.2,
-  core#245): the object would have to say which file declared each key, a hand-written key had no
-  such file, and two keys of one workspace could resolve different installs. One lookup from the
-  workspace root serves every key; `packageJson` places a package elsewhere (D53).
+- Looking every package up from the workspace root (up to next.3): a package installed only in an
+  app's `node_modules` failed the build, and one the root also had in the range was shared at the
+  root's version while the app's own code ran another.
 - A `*` pattern in a call name (`'@angular/*'`, 4.x and next.2): a call takes keys, as a mapping
   builder does, and a bare scope already covers what sits under it (D58).
 - `build: 'package'` only without a base cfg: a passed base, an `.override`, a hand-written key and
@@ -330,11 +329,8 @@
   file when the install is hoisted, so the package is not marked used; with a linked install
   (pnpm) the resolved file lies outside the alias target and the package is marked used, as on
   4.x.
-- Every package is looked up from the workspace root. With pnpm and no hoisting, a dependency
-  that sits only in a sub-project's `node_modules` is not installed there: hoist it (for example
-  `public-hoist-pattern`), or `.override` it with `packageJson`. A range a sub-project declares
-  that the root's install does not satisfy fails the build (D16); `requiredVersion: { range: '~' }`
-  derives one from the root's install instead.
+- An `.override` or a hand-written key is looked up from the workspace root: one installed only in
+  an app's `node_modules` needs `packageJson`.
 - An override comes with a derived range only: a pinned version with an arbitrary range has no
   form. Write the range alone to keep the installed version.
 - A prefix name such as `'lodash*'` has no bare equivalent; list the packages.
@@ -356,7 +352,7 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`,
 `src/lib/core/output/validate-bare-imports.spec.ts`,
 `src/lib/config/required-version.spec.ts`, `src/lib/core/cache/cache-persistence.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D1, D2, D3, D4, D5, D6, D7, D12, D13, D16, D21, D23, D24,
-D26, D27, D39, D41, D42, D43, D44, D45, D46, D47, D48, D53, D54, D58, D60, D61, D62, D63, D64,
+D26, D27, D39, D41, D42, D43, D44, D45, D46, D47, D48, D54, D58, D60, D61, D62, D63, D64,
 D65, D68, D69, D70, D71)
 Issues: core#104, core#120, core#169, core#233, core#234, core#245
 History: one record per entry point, dense records opt-in with `features.denseExternals` → 5.0
@@ -392,7 +388,8 @@ normalize replayed, each package looked up from the folder declaring it, a hand-
 as written and checked against the root's dependencies, a `*` in a call name a pattern (D26)
 → 5.0 `fromPackageJson(from, base)` reads its files in `get()`, which normalize calls; `shared` is
 one plain object; every key is looked up from the workspace root and takes one version path, and
-one that is not installed throws (D26, D53, D54); call names are keys, `*` literal (D58). The
+one that is not installed throws (D26, D54); call names are keys, `*` literal (D58) → 5.0 a
+declared package is looked up from the folder declaring it again. The
 walk: `features.ignoreUnusedDeps: false` skipped it and published every declared package, with
 the Node built-ins left bare in a browser shared bundle (D8) → 5.0 the walk always runs, and the
 flag throws. Versions: a written `version` was a fallback behind the installed one, and

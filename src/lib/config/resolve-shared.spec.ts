@@ -242,27 +242,111 @@ describe('a fromPackageJson() chain', () => {
   });
 });
 
-// One package.json per package, looked up from the workspace root.
+// One package.json per package, found from the package.json that declares it, as Node would.
 describe("each package's package.json", () => {
-  // D53: a sub-project's own install is not read; pnpm without hoisting needs packageJson.
-  it('is the install the workspace root sees, shared by its secondaries', async () => {
-    const exports = { '.': './index.js', './operators': './operators.js' };
-    const io = workspace({
-      'package.json': { dependencies: {} },
-      'apps/shell/package.json': { dependencies: { rxjs: '^7.0.0' } },
-      'node_modules/rxjs/package.json': { version: '7.8.1', exports },
-      'apps/shell/node_modules/rxjs/package.json': { version: '7.5.0', exports },
-    });
+  const exports = { '.': './index.js', './operators': './operators.js' };
+  const dep = (version: string) => ({ name: 'dep', version });
+  const app = { 'apps/x/package.json': { dependencies: { dep: '^2.0.0' } } };
+  const from = (files: Record<string, unknown>, shared: Shared) =>
+    resolveAt(workspace(files), { shared });
+  const inApp = (h: ConfigHelpers) => h.fromPackageJson('apps/x/package.json', AUTO);
 
-    const shared = await resolveAt(io, {
-      shared: h => h.fromPackageJson('apps/shell/package.json', AUTO),
-    });
+  it('is the install the declaring folder sees, shared by its secondaries', async () => {
+    const shared = await from(
+      {
+        'package.json': { dependencies: {} },
+        'apps/shell/package.json': { dependencies: { rxjs: '^7.0.0' } },
+        'node_modules/rxjs/package.json': { version: '7.8.1', exports },
+        'apps/shell/node_modules/rxjs/package.json': { version: '7.5.0', exports },
+      },
+      h => h.fromPackageJson('apps/shell/package.json', AUTO)
+    );
 
-    const root = path.join(WS, 'node_modules/rxjs/package.json');
+    const own = path.join(WS, 'apps/shell/node_modules/rxjs/package.json');
     expect([shared['rxjs']?.packageJson, shared['rxjs/operators']?.packageJson]).toEqual([
-      root,
-      root,
+      own,
+      own,
     ]);
+  });
+
+  it.each([
+    ['no install', {}],
+    ['a version outside the range', { 'node_modules/dep/package.json': dep('1.5.0') }],
+    ['another version in the range', { 'node_modules/dep/package.json': dep('2.0.0') }],
+  ])("takes the app's install when the root has %s", async (_, root) => {
+    const shared = await from(
+      { ...app, ...root, 'apps/x/node_modules/dep/package.json': dep('2.1.0') },
+      inApp
+    );
+
+    expect(shared['dep']).toMatchObject({ version: '2.1.0', requiredVersion: '^2.0.0' });
+  });
+
+  it("reads the app's install for a value semver cannot read", async () => {
+    const shared = await from(
+      {
+        'apps/x/package.json': { dependencies: { dep: 'workspace:*' } },
+        'node_modules/dep/package.json': dep('1.5.0'),
+        'apps/x/node_modules/dep/package.json': dep('2.1.0'),
+      },
+      inApp
+    );
+
+    expect(shared['dep']).toMatchObject({ version: '2.1.0', requiredVersion: '~2.1.0' });
+  });
+
+  it.each(['node_modules', 'apps/node_modules'])('walks up to a hoisted %s', async folder => {
+    const shared = await from({ ...app, [`${folder}/dep/package.json`]: dep('2.0.0') }, inApp);
+
+    expect(shared['dep']?.packageJson).toBe(path.join(WS, folder, 'dep/package.json'));
+  });
+
+  it('takes the range and the install of the first file that declares it', async () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const files = {
+      ...app,
+      'libs/y/package.json': { dependencies: { dep: '^1.0.0', other: '^1.0.0' } },
+      'apps/x/node_modules/dep/package.json': dep('2.1.0'),
+      'libs/y/node_modules/dep/package.json': dep('1.4.0'),
+      'libs/y/node_modules/other/package.json': { version: '1.0.0' },
+    };
+    const both = ['apps/x/package.json', 'libs/y/package.json'];
+
+    const appFirst = await from(files, h => h.fromPackageJson(both, AUTO));
+    const libFirst = await from(files, h => h.fromPackageJson([...both].reverse(), AUTO));
+
+    expect(appFirst['dep']).toMatchObject({ version: '2.1.0', requiredVersion: '^2.0.0' });
+    expect(libFirst['dep']).toMatchObject({ version: '1.4.0', requiredVersion: '^1.0.0' });
+    expect(appFirst['other']?.version).toBe('1.0.0');
+  });
+
+  it('keeps the install through .patch, and lets packageJson place it elsewhere', async () => {
+    const files = {
+      ...app,
+      'apps/x/node_modules/dep/package.json': dep('2.1.0'),
+      'vendor/dep/package.json': dep('2.5.0'),
+    };
+
+    const patched = await from(files, h => inApp(h).patch(['dep'], { singleton: false }));
+    const placed = await from(files, h =>
+      inApp(h).override({ dep: { packageJson: 'vendor/dep/package.json' } })
+    );
+
+    expect(patched['dep']).toMatchObject({ version: '2.1.0', singleton: false });
+    expect(placed['dep']?.version).toBe('2.5.0');
+  });
+
+  it('looks an override without packageJson up from the workspace root', async () => {
+    const shared = await from(
+      {
+        ...app,
+        'node_modules/dep/package.json': dep('2.0.0'),
+        'apps/x/node_modules/dep/package.json': dep('2.1.0'),
+      },
+      h => inApp(h).override({ dep: { singleton: false } })
+    );
+
+    expect(shared['dep']?.version).toBe('2.0.0');
   });
 
   it('is read from the workspace root for a hand-written map', async () => {
@@ -279,7 +363,8 @@ describe("each package's package.json", () => {
   // D54: every key, imported or not, declared or hand-written.
   it('throws for a package that is not installed', async () => {
     await expect(resolved({ shared: { ghost: {} } }, { ghost: null })).rejects.toThrow(
-      `Could not resolve 'ghost' from ${WS}.`
+      `Could not resolve 'ghost' from ${WS}, or from the folder of the package.json that declares ` +
+        "it. Install it, or name its package.json: .override({ 'ghost': { packageJson } })."
     );
   });
 });

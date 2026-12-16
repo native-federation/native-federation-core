@@ -361,7 +361,7 @@ describe('versions and secondaries of what the calls select', () => {
           .override({ mylib: { singleton: true, requiredVersion: '^1.0.0' } })
       );
 
-      await expect(result).rejects.toThrow(`Could not resolve 'mylib' from ${WS}.`);
+      await expect(result).rejects.toThrow(`Could not resolve 'mylib' from ${WS}`);
     });
 
     // core#233: shareAngularLocales shared '@angular/common/locales/nl' as a subpath key.
@@ -571,7 +571,7 @@ describe('a declared value that is not a semver range', () => {
   // D54: every key is looked up from the workspace root.
   it('throws when nothing is installed', async () => {
     await expect(fromBase({ mylib: 'workspace:*' }, { mylib: null })).rejects.toThrow(
-      `Could not resolve 'mylib' from ${WS}.`
+      `Could not resolve 'mylib' from ${WS}`
     );
   });
 

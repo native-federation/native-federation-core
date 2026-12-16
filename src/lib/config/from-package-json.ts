@@ -8,6 +8,7 @@ import type {
 } from '../domain/config/dependency-config.contract.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
+import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { quotedList } from '../utils/format-list.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
@@ -159,8 +160,15 @@ function read(
   const absolute = files.map(file => path.resolve(workspaceRoot, file));
   const sources = readDependencySources(io, absolute);
   const cfg = withPackageDefaults(base);
+  const repo = createPackageJsonRepository(io);
+  // One that is not installed stays unplaced: normalize throws, unless an external covers it.
   const seeded: Packages = new Map(
-    [...sources.keys()].filter(name => !matchesAny(name, RUNTIME_PACKAGES)).map(name => [name, cfg])
+    [...sources]
+      .filter(([name]) => !matchesAny(name, RUNTIME_PACKAGES))
+      .map(([name, source]) => {
+        const packageJson = repo.findDepPackageJson(name, path.dirname(source.packageJson));
+        return [name, packageJson ? { ...cfg, packageJson } : cfg];
+      })
   );
   const packages = steps.reduce((state, step) => step.run(state), seeded);
   assertNamesDeclared(steps, packages, { names: new Set(sources.keys()), files: absolute });

@@ -837,6 +837,29 @@ describe('walk', () => {
       expect(scan(io, ['c'])).toEqual(['a', 'c', 'x']);
     });
 
+    // Two apps each import their own install of an unshared `u`, which imports a shared package.
+    it('scans the install each importing workspace file sees', () => {
+      const io = createMemoryIo();
+      setPackage(io, '/ws/node_modules/u', []);
+      setPackage(io, '/ws/apps/x/node_modules/u', ['s1']);
+      setPackage(io, '/ws/apps/y/node_modules/u', ['s2']);
+      const importsU = { imports: [], externalLibraries: ['u'], unresolvedImports: [] };
+      const projectData = {
+        'apps/x/src/main.ts': importsU,
+        'apps/y/src/main.ts': importsU,
+      } as unknown as ProjectData;
+      for (const file of Object.keys(projectData)) io.setFile(`/ws/${file}`, '');
+      const deps: WalkDeps = {
+        io,
+        repo: createPackageJsonRepository(io),
+        navigator: navigatorOver(io, '/ws', projectData),
+      };
+
+      const used = walkWith(deps, '/ws', Object.keys(projectData), [])(mappingsOf({}));
+
+      expect([...used.reached].sort()).toEqual(['s1', 's2', 'u']);
+    });
+
     // `c` is not shared and `a`'s own `c` blocks its root entry; the root's `c` is not what `a`
     // imports, so it is not scanned in its place.
     it("does not fall back to the workspace root when the importer's install is not exported", () => {
