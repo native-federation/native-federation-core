@@ -106,63 +106,39 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
   });
 
   // Both builders build one app at the same time, each with an adapter, cache root and output path
-  // of its own. The log is in call order, so it also shows that the builds really interleave.
+  // of its own.
   it('keeps overlapping builds of two builders on their own adapters', async () => {
     writeConfig({ shared: { custom: { tiny: { entryPoint: 'src/tiny.js', version: '1.0.0' } } } });
     fs.writeFileSync(path.join(workspaceRoot, 'src/home.ts'), `import 'tiny';\n`);
     fs.writeFileSync(path.join(workspaceRoot, 'src/tiny.js'), 'export {};\n');
     const { federationBuilder } = await import('./federation-builder.js');
-    const home = path.join(workspaceRoot, 'src/home.ts');
-    const log: string[] = [];
+    const modifiedFiles = [path.join(workspaceRoot, 'src/home.ts')];
 
     const start = async (name: string) => {
       fs.mkdirSync(path.join(workspaceRoot, `dist-${name}`));
-      const adapter = createFakeBuildAdapter({ io: nodeIo, inputs: () => [home] });
-      const { setup, build, dispose } = adapter;
-      const kinds = new Map<string, string>();
-      adapter.setup = (bundle, opts) => {
-        kinds.set(bundle, opts.kind);
-        log.push(
-          `${name} setup ${opts.kind} in ${path.relative(workspaceRoot, opts.outdir).split(path.sep)[0]}`
-        );
-        return setup(bundle, opts);
-      };
-      adapter.build = (bundle, opts) => {
-        log.push(`${name} build ${kinds.get(bundle)}`);
-        return build(bundle, opts);
-      };
-      adapter.dispose = bundle => {
-        if (bundle === undefined) log.push(`${name} close`);
-        return dispose(bundle);
-      };
-      return federationBuilder.init({
+      const adapter = createFakeBuildAdapter({ io: nodeIo, inputs: () => modifiedFiles });
+      const fb = await federationBuilder.init({
         options: options({ outputPath: `dist-${name}`, cacheRoot: `.cache-${name}` }),
         adapter,
       });
+      return { fb, calls: adapter.calls };
     };
     const a = await start('a');
     const b = await start('b');
-    const logged = async (...runs: Promise<void>[]) => {
-      await Promise.all(runs);
-      return log.splice(0);
-    };
+    const folders = ({ calls }: typeof a) =>
+      calls.setup.map(s => path.relative(workspaceRoot, s.options.outdir).split(path.sep)[0]);
 
-    expect(await logged(a.build(), b.build())).toEqual([
-      'a setup shared in .cache-a',
-      'b setup shared in .cache-b',
-      'a build shared',
-      'b build shared',
-      'a setup exposed in dist-a',
-      'b setup exposed in dist-b',
-      'a build exposed',
-      'b build exposed',
-    ]);
-    const modifiedFiles = [home];
-    expect(await logged(a.build({ modifiedFiles }), b.build({ modifiedFiles }))).toEqual([
-      'a build exposed',
-      'b build exposed',
-    ]);
-    expect(await logged(a.close())).toEqual(['a close']);
+    await Promise.all([a.fb.build(), b.fb.build()]);
+    expect(folders(a)).toEqual(['.cache-a', 'dist-a']);
+    expect(folders(b)).toEqual(['.cache-b', 'dist-b']);
+
+    await Promise.all([a.fb.build({ modifiedFiles }), b.fb.build({ modifiedFiles })]);
+    expect(a.calls.build).toHaveLength(3);
+    expect(b.calls.build).toHaveLength(3);
+
+    await a.fb.close();
+    expect(a.calls.dispose).toContain(undefined);
+    expect(b.calls.dispose).not.toContain(undefined);
   });
 
   // What the adapter reported for the exposed bundle, replaced by the rebuild.

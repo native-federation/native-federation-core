@@ -151,14 +151,19 @@
 
 ## Limits
 
-- Builds of two builders may overlap when each builder has its own adapter instance, its own watcher,
-  its own `<cacheRoot>/<name>` folder (see [Shared cache](shared-cache.md)) and its own `outputPath`.
-  An adapter keys its contexts by bundle name, which two builders can share (every exposed bundle has
-  the same one), and `close()` disposes all of them. Core checks none of this.
+- Each `init` needs its own adapter instance, also when the builds do not overlap. An adapter keys its
+  contexts by bundle name, which two builders can share (every exposed bundle has the same one), so a
+  rebuild would run the other builder's context, and `close()` disposes all of them.
+- Builds of two builders may overlap when each also has its own watcher, its own
+  `<cacheRoot>/<name>` folder (see [Shared cache](shared-cache.md)) and its own `outputPath`, and
+  `dispose()` stops nothing process-wide, such as a bundler service both use. Core checks none of
+  this.
 - Builds of one builder must not overlap: they share its cache and its output files.
 - A dev server that calls `init` again for the same app shares the cache folder and `outputPath` with
-  the old builder. Abort the old builder's running build and await its rejection before the new
-  builder builds; otherwise the old build can write its `remoteEntry.json` over the newer one.
+  the old builder. Abort the old builder's running build, wait until it settles and `close()` the old
+  builder before the new one builds; otherwise the old build can write its `remoteEntry.json` over
+  the newer one. A new `init` does not see an edited `federation.config.mjs`: Node keeps the module it
+  loaded, so a config change needs a new process.
 - The log level is process state, so it applies to every builder.
 - That an adapter's options type holds rather than extends `NFAdapterOptions` is guidance; nothing
   enforces it.
