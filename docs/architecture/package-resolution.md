@@ -18,7 +18,7 @@ listed under [Differences from Node](#differences-from-node).
 ### Reading the package
 
 - A shared package is looked up once, as Node would from the `package.json` that declares it:
-  `findDepPackageJson` walks up through the `node_modules` folders from that file's folder to the
+  `findDepPackageJson` walks up through the `node_modules` folders from that file's real folder to the
   package's own `package.json`. `fromPackageJson` writes it as `packageJson`, the field that also
   places a package elsewhere; a key without one is looked up from the workspace root. The shared
   bundle, the version, the linked-dep checks and the cache key read that file; a package without one
@@ -308,7 +308,8 @@ Each line is a place where core deliberately does not do what Node does.
 ### Other limits
 
 - The folder that declares a package decides its install, not the files that import it: a library
-  with another version in its own `node_modules` gets the shared one.
+  with another version in its own `node_modules` gets the shared one. The walk warns, once per
+  package, when the versions differ and the importer is workspace code or a linked package.
 
 Enforced by: `src/lib/utils/package/exports-resolver.spec.ts`,
 `src/lib/utils/package/entry-point-resolver.spec.ts`, `src/lib/utils/package/package-info.spec.ts`,

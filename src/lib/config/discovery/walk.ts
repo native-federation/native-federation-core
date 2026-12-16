@@ -10,7 +10,7 @@ import type {
 } from '../../domain/config/federation-config.contract.js';
 import { isSharedMapping, matchMapping, matchMappingKey } from '../match-mapping.js';
 import { isExcluded, type MappingLookup, moduleFileOf } from '../select-mappings.js';
-import { matchesName, toPosix } from '../../utils/path-patterns.js';
+import { isOutsideNodeModules, matchesName, toPosix } from '../../utils/path-patterns.js';
 import { isNonBarrelImport } from '../validate-mappings.js';
 import { logger } from '../../utils/logger.js';
 import { sharedPackage } from '../shared-entries.js';
@@ -264,6 +264,7 @@ function addTransientDeps(
       .map(name => ({ name, seed: true as const })),
   ];
 
+  const warned = new Set<string>();
   const packageScope: ResolveScope = { aliases: {} };
   while (stack.length > 0) {
     const { name, importer, seed } = stack.pop()!;
@@ -280,6 +281,19 @@ function addTransientDeps(
       seeded.add(packageName);
       for (const key of Object.keys(pkg.entryPoints)) {
         if (key !== name) stack.push({ name: key, importer });
+      }
+    }
+
+    // Workspace code only: a package's own nested version is npm's everyday conflict.
+    if (
+      pkg?.packageJson &&
+      importer &&
+      isOutsideNodeModules(importer) &&
+      !warned.has(packageName)
+    ) {
+      const seen = deps.repo.findDepPackageJson(packageName, importer);
+      if (seen && warnOnOtherVersion(packageName, pkg.packageJson, seen, workspaceRoot, deps)) {
+        warned.add(packageName);
       }
     }
 
@@ -310,6 +324,26 @@ function addTransientDeps(
     }
   }
   return packagesAndPeers;
+}
+
+function warnOnOtherVersion(
+  name: string,
+  shared: string,
+  seen: string,
+  workspaceRoot: string,
+  { io, repo }: WalkDeps
+): boolean {
+  if (seen === shared) return false;
+  const [sharedVersion, seenVersion] = [shared, seen].map(file => repo.readJson(file)['version']);
+  if (sharedVersion === seenVersion) return false;
+  const root = io.realpath(workspaceRoot);
+  const folder = (file: string, from: string) => toPosix(path.relative(from, path.dirname(file)));
+  logger.warn(
+    `'${name}' is shared at ${sharedVersion} from ${folder(shared, workspaceRoot)}, but other code ` +
+      `in the build sees ${seenVersion} in ${folder(seen, root)} and gets ${sharedVersion} in the ` +
+      'browser. Install one version for both.'
+  );
+  return true;
 }
 
 interface OpenedEntry {

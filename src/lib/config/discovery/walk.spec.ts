@@ -851,6 +851,80 @@ describe('walk', () => {
       return [...walkWith(deps, '/ws', files, [])(mappingsOf({})).reached].sort();
     }
 
+    // Both folders load the one shared bundle, whatever their own install is.
+    describe('a shared package a workspace folder sees at another version', () => {
+      const warningsFor = (io: MemoryIo, libImports = 'u', externals: string[] = []) => {
+        const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+        const edges = (name: string) => ({
+          imports: [],
+          externalLibraries: [name],
+          unresolvedImports: [],
+        });
+        const projectData = {
+          'apps/x/src/main.ts': edges('u'),
+          'libs/y/src/index.ts': edges(libImports),
+          'libs/y/src/deep/other.ts': edges(libImports),
+        } as unknown as ProjectData;
+        for (const file of Object.keys(projectData)) io.setFile(`/ws/${file}`, '');
+        const deps: WalkDeps = {
+          io,
+          repo: createPackageJsonRepository(io),
+          navigator: navigatorOver(io, '/ws', projectData),
+        };
+        const packageJson = deps.repo.findDepPackageJson('u', '/ws/apps/x')!;
+        walkWith(
+          deps,
+          '/ws',
+          Object.keys(projectData),
+          externals
+        )({ ...mappingsOf({}), shared: clustered({ u: { packageJson } }) });
+        const messages = warn.mock.calls.map(([message]) => message);
+        warn.mockRestore();
+        return messages;
+      };
+
+      it('warns once, naming both versions and folders', () => {
+        const io = createMemoryIo();
+        setPackage(io, '/ws/node_modules/u', [], '2.5.0');
+        setPackage(io, '/ws/apps/x/node_modules/u', [], '2.1.0');
+
+        expect(warningsFor(io, 'u/sub')).toEqual([
+          "'u' is shared at 2.1.0 from apps/x/node_modules/u, but other code in the build sees " +
+            '2.5.0 in node_modules/u and gets 2.1.0 in the browser. Install one version for both.',
+        ]);
+      });
+
+      it('warns for a workspace package linked into node_modules', () => {
+        const io = createMemoryIo();
+        setPackage(io, '/ws/node_modules/u', [], '2.1.0');
+        setPackage(io, '/ws/libs/z', ['u']);
+        setPackage(io, '/ws/libs/z/node_modules/u', [], '2.5.0');
+        io.setSymlink('/ws/node_modules/z', '/ws/libs/z');
+
+        expect(warningsFor(io, 'z')).toEqual([expect.stringContaining('libs/z/node_modules/u')]);
+      });
+
+      it('stays silent when hoisted, at one version, external or nested in a package', () => {
+        const hoisted = createMemoryIo();
+        setPackage(hoisted, '/ws/node_modules/u', [], '2.1.0');
+        const same = createMemoryIo();
+        setPackage(same, '/ws/node_modules/u', [], '2.1.0');
+        setPackage(same, '/ws/apps/x/node_modules/u', [], '2.1.0');
+        const external = createMemoryIo();
+        setPackage(external, '/ws/node_modules/u', [], '2.5.0');
+        setPackage(external, '/ws/apps/x/node_modules/u', [], '2.1.0');
+        const nested = createMemoryIo();
+        setPackage(nested, '/ws/node_modules/u', [], '2.1.0');
+        setPackage(nested, '/ws/node_modules/p', ['u']);
+        setPackage(nested, '/ws/node_modules/p/node_modules/u', [], '2.5.0');
+
+        expect(warningsFor(hoisted)).toEqual([]);
+        expect(warningsFor(same)).toEqual([]);
+        expect(warningsFor(external, 'u', ['u'])).toEqual([]);
+        expect(warningsFor(nested, 'p')).toEqual([]);
+      });
+    });
+
     // An app and a library each import their own install of an unshared `u`, which imports a
     // shared package.
     it('scans the install each importing workspace file sees', () => {
