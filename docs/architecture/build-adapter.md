@@ -158,7 +158,9 @@
   `<cacheRoot>/<name>` folder (see [Shared cache](shared-cache.md)) and its own `outputPath`, and
   `dispose()` stops nothing process-wide, such as a bundler service both use. Core checks none of
   this.
-- Builds of one builder must not overlap: they share its cache and its output files.
+- Builds of one builder must not overlap: they share its cache and its output files. Core does not
+  check it; `RebuildQueue` (`./internal`) runs one at a time, and a call superseded while it waits
+  resolves as `cancelled` without building.
 - A dev server that calls `init` again for the same app shares the cache folder and `outputPath` with
   the old builder. Abort the old builder's running build, wait until it settles and `close()` the old
   builder before the new one builds; otherwise the old build can write its `remoteEntry.json` over
@@ -182,7 +184,8 @@
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/federation-builder.spec.ts`,
-`src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
+`src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/rebuild-queue.spec.ts`,
+`src/lib/core/normalize-options.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`,
 `src/lib/core/build/read-bundle-outputs.spec.ts`
 Issues: core#193, core#200, core#203, core#204, core#218, core#219, core#226, core#227
