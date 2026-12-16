@@ -25,8 +25,8 @@
   frozen within 5.x. See [Public API](architecture/public-api.md).
 - **Chunk import**: an import of a split-out chunk, relative as the bundler wrote it
   (`./chunk-x.js`), or the chunk's bare file stem (`chunk-x`) with `chunkFiles.relative: false`.
-  Each owner's `chunks` lists it as a `ChunkImport`, `[eager, file, specifier?]`: the specifier
-  only when it is bare. See [Chunks](architecture/chunks.md).
+  `chunkImports` in `remoteEntry.json` maps the bare names; an owner's `eagerChunks` lists the files
+  it imports statically. See [Chunks](architecture/chunks.md).
 - **Island**: a mapping bundle or the exposed bundle: built, and swapped at runtime, on its own. A
   watch rebuild builds only the islands a change reaches. See
   [File watcher](architecture/file-watcher.md).
@@ -48,5 +48,5 @@
   every external (`fb.bareImports`, `NFBundleOptions.bareImports`), read with `matchesName`. Per
   bundle, a package's own bundle drops that package. Chunk imports are never in the list.
 - **Published**: listed in `remoteEntry.json`, so the runtime adds it to the import map. Every bare
-  import in the output must be published, be an external or be a listed bare chunk import. See
+  import in the output must be published, be an external or be a bare chunk name in `chunkImports`. See
   [Published imports](architecture/published-imports.md).

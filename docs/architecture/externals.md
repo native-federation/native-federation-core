@@ -36,7 +36,7 @@
   leaves them out, so the bundler inlines them unless the config shares one deliberately or lists
   it in `externals`.
 - A chunk import is relative by default, so no external meets it. Under
-  `chunkFiles.relative: false` the owners' chunk lists declare the bare chunk names before
+  `chunkFiles.relative: false` `chunkImports` declares the bare chunk names before
   externals are read, and a chunk stem equal to an external fails the build; a wildcard never
   makes that collision (see [Chunks](chunks.md)).
 - An adapter's own bundles follow the seed-or-check rule in [Build adapter](build-adapter.md).

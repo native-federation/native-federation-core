@@ -37,8 +37,6 @@
     `BuildHelperParams` and `build()`'s options, `NFBuildAdapter` and what it returns, what a provider implements or
     returns) gains only optional fields;
   - no union a reader switches on (`NFBundleKind`, `platform`) gains a value.
-- `ChunkImport` stays `[eager, file, specifier?]`: the specifier is omitted when it is `./<file>`,
-  and a later column is only ever appended as optional.
 - On `.`, `./config` and `./domain`, a name's suffix (or `NF` prefix) says what it is. The rule
   binds every name added after 5.0.0; the 5.0.0 snapshot keeps the older ones as they are.
   - `*Config`: a value written in `federation.config.mjs`;
@@ -53,7 +51,7 @@
   Review enforces this, not the snapshot.
 - Every export of every entry point is snapshotted. Adding, removing or renaming an export means
   updating the snapshot on purpose. Deprecations show in the snapshot; what a provider implements
-  or returns, `ChunkImport` and the deprecated aliases are pinned by type as well.
+  or returns, the chunk fields of the records and the deprecated aliases are pinned by type as well.
 - On `.`, `./config`, `./domain` and `./typescript`, removals go through a deprecation and land in
   a major version.
 - No name the 5.0 dependency vocabulary renamed (`external` → dependency, bare import, shared)
