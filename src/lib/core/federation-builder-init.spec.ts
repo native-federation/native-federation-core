@@ -160,7 +160,9 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
       writeConfig({ shared: { packages: { cjs: {} } } });
       const { federationBuilder } = await import('./federation-builder.js');
       const adapter = createFakeBuildAdapter({ io: nodeIo });
+      const sharedSetups = () => adapter.calls.setup.filter(c => c.options.kind === 'shared');
       return {
+        sharedSetups,
         start: (name = 'a') => {
           fs.mkdirSync(path.join(workspaceRoot, `dist-${name}`), { recursive: true });
           return federationBuilder.init({
@@ -170,8 +172,10 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
         },
         // Of the entry core wrote for the latest shared bundle.
         names: () => {
-          const shared = adapter.calls.setup.filter(c => c.options.kind === 'shared').at(-1)!;
-          const entry = fs.readFileSync(shared.options.entryPoints[0]!.fileName, 'utf-8');
+          const entry = fs.readFileSync(
+            sharedSetups().at(-1)!.options.entryPoints[0]!.fileName,
+            'utf-8'
+          );
           return [...entry.matchAll(/ as (\w+)/g)].map(match => match[1]);
         },
       };
@@ -203,6 +207,26 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
       write('node_modules/cjs/lib.js', 'exports.foo = 1; exports.added = 2;');
       await (await start()).build();
       expect(names()).toEqual(['foo', 'added']);
+    });
+
+    // Node keeps resolving './lib' to lib.js, and only a new process does not.
+    it('does not cache the old names it gets when an inner file moved', async () => {
+      const { start, names, sharedSetups } = await init('node_modules/cjs');
+      const { logger } = await import('../utils/logger.js');
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      await (await start()).build();
+      await (await start()).build();
+      expect(sharedSetups()).toHaveLength(1);
+
+      fs.rmSync(path.join(workspaceRoot, 'node_modules/cjs/lib.js'));
+      write('node_modules/cjs/package.json', manifest('1.1.0'));
+      write('node_modules/cjs/lib/index.js', 'exports.foo = 1; exports.added = 2;');
+      for (const setups of [2, 3]) {
+        await (await start()).build();
+        expect(names()).toEqual(['foo']);
+        expect(sharedSetups()).toHaveLength(setups);
+      }
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('restart the process'));
     });
 
     // Each package is a bundle of its own, and they share one run.

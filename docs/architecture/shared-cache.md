@@ -56,9 +56,10 @@
 - A hit runs no build, so data an adapter needs from that build is stored with the cache entry
   (`cacheData`).
 - Core learns a CommonJS package's export names by loading it in Node, which keeps a module for the
-  life of the process, so each shared run first forgets what earlier runs loaded; modules the
-  process holds for other reasons stay. When a load then fails, core uses the names an earlier run
-  could load and warns.
+  life of the process. So each shared run loads it anew with what earlier runs loaded hidden, then
+  puts Node's cache back, and the process around the build keeps the modules it has.
+- When the current files of such a package do not load, core uses what Node still holds and does not
+  cache the bundle, so a new process reads the names again. It warns if it loaded the package before.
 - A shared run replaces the previous results only when every shared bundle has finished. A failed
   run keeps the last complete set, and the next build redoes every shared bundle.
 - Chunk lists are not cached: every build derives them from the files a hit copies back, so a warm
@@ -82,7 +83,9 @@
 - A switch that turns the cache off (`cacheExternalArtifacts`): the uncached path was a second
   build path to keep correct, and deleting the folder already fixes a wrong cache.
 - Loading CommonJS packages in a child process: always current, but it costs processes to start and
-  loads packages without the globals a config sets up, for changes that a new process reads anyway.
+  loads packages without the globals a config sets up.
+- Removing what earlier runs loaded from Node's cache: it can hand the process around the build an
+  empty module or a second instance.
 - Core reading bundler options itself: it breaks build-tool agnosticism.
 - Adapters owning the cache: every adapter would duplicate the key and the persistence.
 - An adapter passing a cache object (`NFAdapterOptions.cache`): normalize copied it and the first
@@ -109,12 +112,17 @@
   a link to the workspace root or above passes it.
 - A custom entry edited in place keeps its hit: its file is keyed by path, `esm` and `version`
   only, and has no content signal. Bump its `version`, or delete the cache folder.
-- Some changes to a CommonJS package leave it its old export names until a new process starts, and
-  a bundle cached with them keeps them until the cache folder is deleted. Core warns when the load
-  fails: an inner file moved, a dependency's `main`, `exports` or pnpm link changed and the old file
-  is gone, or a file throws when it is evaluated twice. It does not warn when the old file still
-  loads: the same changes with the old file in place, an ES module the package requires, or a module
-  the process already held.
+- Some changes to a CommonJS package leave it its old export names while the process runs: an inner
+  file moved, a dependency's `main`, `exports` or link changed, an ES module it requires changed, the
+  process itself already held the module, or a file throws when it is evaluated twice. If the load
+  fails, a restart is enough. If the old files still load, core does not notice and caches the
+  bundle: restart and delete the cache folder.
+- A package that re-exports a changed linked one keeps its old names, also after a restart: its own
+  key did not change. Delete the cache folder.
+- A package that a later run is the first to load is tied to that run's copy of its dependencies, so
+  a process that then requires it can get a second instance of one.
+- Every run evaluates what it loads again, so what a package registers on the process, such as an
+  exit handler, adds up until a restart.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`, `src/lib/utils/fresh-require.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`,

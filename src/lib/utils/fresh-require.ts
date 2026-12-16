@@ -3,62 +3,53 @@ import { nodeIo } from './io/node-io-adapter.js';
 import { logger } from './logger.js';
 
 type Modules = NodeJS.Dict<NodeJS.Module>;
+export type FreshRequire = (absPath: string, onOutdated: () => void) => unknown;
 
-// Module-level because Node's own module cache is: one per process, whatever builder loads.
 const cache: Modules = createRequire(import.meta.url).cache;
-let loaded: Modules = {};
-const earlier: Modules = {};
-const lastFile = new Map<string, string>();
+// What core added to Node's cache. Removing it for good can hand the process an empty module.
+const added: Modules = {};
 
-// Make one per shared run: it forgets what earlier runs loaded, then loads each file once.
-export function createFreshRequire(): (absPath: string) => unknown {
+// Make one per shared run: it reads each file from disk once, hiding what earlier runs added.
+export function createFreshRequire(): FreshRequire {
+  // Not shared between runs: it keeps every module it loaded in memory.
   const require = createRequire(import.meta.url);
-  Object.assign(earlier, forgetLoaded());
+  // Node's cache as this run sees it.
+  const fresh: Modules = {};
 
-  return absPath => {
-    const load = (file: string, restored: Modules = {}) => {
-      const held = new Set(Object.keys(cache));
-      for (const [key, module] of Object.entries(restored)) if (!held.has(key)) cache[key] = module;
+  return (absPath, onOutdated) => {
+    // Node also remembers where a symlink pointed.
+    const file = nodeIo.realpath(absPath);
+    const held = new Set(Object.keys(cache));
+    const earlier = Object.keys(added).filter(k => cache[k] === added[k] && fresh[k] !== added[k]);
+
+    const loadFresh = (): unknown => {
+      for (const key of earlier) delete cache[key];
+      Object.assign(cache, fresh);
       try {
-        const value: unknown = require(file);
-        lastFile.set(absPath, file);
-        return value;
+        return require(file);
       } finally {
-        for (const key of Object.keys(cache)) if (!held.has(key)) loaded[key] = cache[key];
+        Object.assign(fresh, cache);
+        for (const key of earlier) cache[key] = added[key];
       }
     };
 
-    // Node also remembers where a symlink pointed.
-    const file = nodeIo.realpath(absPath);
     try {
-      return load(file);
+      return loadFresh();
     } catch (e) {
-      if (Object.keys(earlier).length === 0) throw e;
+      if (earlier.length === 0) throw e;
 
-      // Node remembers resolved paths too, so a file that moved fails here.
-      const fresh = forgetLoaded();
-      try {
-        const value = load(lastFile.get(absPath) ?? file, { ...fresh, ...earlier });
+      // Node remembers resolved paths too, so a file that moved fails until the process restarts.
+      onOutdated();
+      const value: unknown = require(file);
+      if (earlier.includes(file)) {
         logger.warn(
           `[native-federation] Could not load the current "${absPath}" (${e instanceof Error ? e.message : e}); ` +
-            `its export names may be those of an earlier version. If it changed, restart the process ` +
-            `and delete the cache folder.`
+            `its export names may be those of an earlier version. If the package itself is fine, restart the process.`
         );
-        return value;
-      } finally {
-        Object.assign(earlier, forgetLoaded());
-        loaded = fresh;
-        Object.assign(cache, fresh);
       }
+      return value;
+    } finally {
+      for (const key of Object.keys(cache)) if (!held.has(key)) added[key] = cache[key];
     }
   };
-}
-
-function forgetLoaded(): Modules {
-  const modules = loaded;
-  loaded = {};
-  for (const [file, module] of Object.entries(modules)) {
-    if (cache[file] === module) delete cache[file];
-  }
-  return modules;
 }
