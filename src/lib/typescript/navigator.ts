@@ -10,6 +10,7 @@ import type {
 } from '../domain/core/providers.contract.js';
 import { BASE_OPTIONS, compilerHost, readOrUndefined } from './host.js';
 import { readAliases, readCompilerOptions } from './tsconfig.js';
+import { lexSpecifiers } from '../utils/lex-imports.js';
 import { findOptimalExport, resolveExportsEntry } from '../utils/package/exports-resolver.js';
 
 // Loaded, not compiled: a query (`?raw`) is the bundler's, so it is dropped before the test.
@@ -155,6 +156,18 @@ function edgeOf(
   return undefined;
 }
 
+// Much faster than a parse, but the lexer reads ES module syntax only: null for a file that may call
+// `require` or holds a `/// <reference>`, is no installed plain JavaScript, or that the lexer rejects.
+function lexModule(text: string, file: string): string[] | null {
+  if (!isInstalled(file) || !/\.[mc]?js$/.test(file)) return null;
+  if (/\brequire\s*[(/?]|\/\/\/\s*<reference\b/.test(text)) return null;
+  try {
+    return lexSpecifiers(text, file).map(({ specifier }) => specifier);
+  } catch {
+    return null;
+  }
+}
+
 export function createTypescriptNavigator(
   io: FileReaderPort,
   ctx: ProviderOptions
@@ -279,7 +292,6 @@ export function createTypescriptNavigator(
   const imports = (file: string, scope: ResolveScope): readonly ImportEdge[] => {
     const text = readOrUndefined(io, file);
     if (text === undefined) return [];
-    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
     // A declaration file only ever describes; nothing it imports runs.
     const declaration = DECLARATION.test(file);
     const edges: ImportEdge[] = [];
@@ -292,6 +304,13 @@ export function createTypescriptNavigator(
       });
     };
 
+    const lexed = lexModule(text, file);
+    if (lexed) {
+      for (const specifier of lexed) add(specifier, false);
+      return edges;
+    }
+
+    const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest);
     for (const ref of source.referencedFiles) {
       add(isNonRelative(ref.fileName) ? `./${ref.fileName}` : ref.fileName, true);
     }
