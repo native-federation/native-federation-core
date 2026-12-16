@@ -193,6 +193,12 @@ describe('fromTsConfig', () => {
       }
     );
 
+    it('says that .package() does not group libraries by their scope', () => {
+      expect(() => fromTsConfig('tsconfig.json').package('@org')).toThrow(
+        /'@org'.*not libraries that only share a scope/
+      );
+    });
+
     it.each([['@org/lib'], ['@org/lib/testing'], ['lib'], ['libs/ui'], ['~app/utils']])(
       'takes %s',
       name => {

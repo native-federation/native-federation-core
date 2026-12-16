@@ -575,10 +575,7 @@ describe('characterisation: config forms', () => {
     });
 
     expect(mapping).toMatchObject({
-      throws:
-        "Shared mapping package '@org/ui' sets build: 'separate'; each mapping package is built " +
-        "in a bundle of its own (build: 'package', the default). See " +
-        'https://native-federation.com/docs/v5/migration#build.',
+      throws: expect.stringMatching(/'@org\/ui' sets build: 'separate',.* bundle of its own/),
     });
   });
 
