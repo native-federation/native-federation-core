@@ -79,8 +79,8 @@
   the externals-win warning, so such a package need not be installed.
 - A shared package is published as one unit, not entry point by entry point: one `shared` record
   in `remoteEntry.json` (`$version: 'v5'`), with each entry point's file under `entries`. Shared
-  mappings are published the same way. The record lists in `chunks` every chunk its entry points
-  reach (see [Chunks](chunks.md)), whichever shared bundles they are built in.
+  mappings are published the same way. The record lists in `eagerChunks` the chunks its entry points
+  import statically (see [Chunks](chunks.md)), whichever shared bundles they are built in.
 - Config is per package, like an npm package, not per entry point. A shared package is one key,
   and every entry point listed or reached under it takes its config: a
   subpath key with a config of its own throws (D24). An entry point that only runs on Node is
@@ -177,7 +177,7 @@
   [Package resolution](package-resolution.md#which-install-the-walk-reads).
 - `preload: true` on a shared package is published on its record as `preload`. It is not part of
   the shared cache key, so toggling it hits a cached bundle and changes only the record. It asks
-  the runtime to fetch the package, with the eager chunks of its record, once the import map
+  the runtime to fetch the package, with the `eagerChunks` of its record, once the import map
   is in place, before anything imports it. Other packages built in the same bundle are not fetched with it. Like the
   rest of the package config, it comes from the package's main entry.
 

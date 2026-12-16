@@ -13,7 +13,7 @@
 - After `remoteEntry.json` is assembled, core reads every script the build wrote and checks each
   bare import against what `remoteEntry.json` declares and `externals`, and each relative import,
   resolved against its importer, against the files the build reported. A chunk import is
-  relative by default; with `chunkFiles.relative: false` the specifiers of the owners' `chunks`
+  relative by default; with `chunkFiles.relative: false` the names in `chunkImports`
   are declared too (see [Chunks](chunks.md)). Each finding is one of three kinds, and one rule
   decides whether it fails or warns:
   - an unresolved bare import fails a full build with `features.strictImports`, which is on by
@@ -99,7 +99,7 @@ unscannable files fail every full build → 5.0 a dangling relative import fails
 subpath named `keepAll` → 5.0 the reason the walk recorded, or `secondaries.include`. Mapping
 names: barrels only, a warning for a non-npm name → 5.0 one error for a non-barrel name or one a URL
 does not keep bare, no npm rule. Chunk imports under a prefix → 5.0 relative; the unlisted-chunk
-finding removed, and with `chunkFiles.relative: false` the owners' `chunks` declare the bare
+finding removed, and with `chunkFiles.relative: false` `chunkImports` declares the bare
 chunk names
 Related: [Externals](externals.md), [Shared packages](shared-packages.md),
 [Shared mappings](shared-mappings.md), [Output files](output-files.md),

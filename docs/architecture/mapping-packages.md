@@ -54,7 +54,7 @@
 - Every mapping package is built in a bundle of its own, `<package>-<hash>`, the hash of
   `['mapping', name]` (see [Chunks](chunks.md)), so `@org/ui/kit` and `@org/ui-kit` build apart;
   `build` takes only `'package'`, the default, and the normalized package has no `build`.
-- A mapping record is an ordinary shared record, with `entries`, its own `chunks` and, when the
+- A mapping record is an ordinary shared record, with `entries`, its own `eagerChunks` and, when the
   config sets it, `preload` (see [Chunks](chunks.md)).
 - Packages that hold shared state and depend on each other are coupled explicitly with
   `.package()`; core never infers coupling.

@@ -275,7 +275,7 @@ describe('buildForFederation — output files (core#177)', () => {
     };
 
     await expect(buildForFederation(makeConfig(), fedOptions, [])).rejects.toThrow(
-      "remoteEntry.json names 'rxjs.js', missing from"
+      "NFBuildAdapter.build reported 'rxjs.js', missing from"
     );
     expect(writeFederationInfo).not.toHaveBeenCalled();
   });

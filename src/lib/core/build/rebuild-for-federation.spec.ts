@@ -296,7 +296,7 @@ describe('rebuildForFederation — exposed chunk closures', () => {
 
   // Chunks are named by content, so an edit renames them; a watch rebuild must publish the new
   // names or the runtime preloads files that no longer exist.
-  it('recomputes exposes[].chunks from the files of each rebuild', async () => {
+  it('recomputes exposes[].eagerChunks from the files of each rebuild', async () => {
     const options = fedOptions({}, { workspaceRoot });
 
     write({ 'home.js': `import './chunk-OLD.js';`, 'chunk-OLD.js': '' });
@@ -305,12 +305,35 @@ describe('rebuildForFederation — exposed chunk closures', () => {
     write({ 'home.js': `import './chunk-NEW.js';`, 'chunk-NEW.js': '' });
     const second = await rebuildForFederation(config(), options, ['a'], ['/src/home.ts']);
 
-    expect(first.exposes[0]!.chunks).toEqual([[1, 'chunk-OLD.js']]);
-    expect(second.exposes[0]!.chunks).toEqual([[1, 'chunk-NEW.js']]);
+    expect(first.exposes[0]!.eagerChunks).toEqual(['chunk-OLD.js']);
+    expect(second.exposes[0]!.eagerChunks).toEqual(['chunk-NEW.js']);
   });
 
-  // A shared record whose bundle the rebuild kept still gets its map, read from the files on disk;
-  // a mapping record's map follows its rebuilt entry like an exposed module's.
+  it('recomputes chunkImports from the files of each rebuild, lazy chunks included', async () => {
+    const options = fedOptions({}, { workspaceRoot });
+    const bare = {
+      ...config(),
+      externals: [],
+      chunkFiles: { prefix: 'chunk-', relative: false },
+    };
+    const rebuild = async (lazy: string) => {
+      write({
+        'home.js': `import 'chunk-A'; const r = () => import('${lazy}');`,
+        'chunk-A.js': '',
+        [`${lazy}.js`]: '',
+      });
+      return rebuildForFederation(bare, options, ['a'], ['/src/home.ts']);
+    };
+
+    await rebuild('chunk-OLD');
+    const { chunkImports, exposes } = await rebuild('chunk-NEW');
+
+    expect(chunkImports).toEqual({ 'chunk-A': 'chunk-A.js', 'chunk-NEW': 'chunk-NEW.js' });
+    expect(exposes[0]!.eagerChunks).toEqual(['chunk-A.js']);
+  });
+
+  // A shared record whose bundle the rebuild kept still gets its list, read from the files on disk;
+  // a mapping record's list follows its rebuilt entry like an exposed module's.
   it('lists the chunks of shared and mapping records on every rebuild', async () => {
     const options = fedOptions({ a: { a: 'a.js' } }, { workspaceRoot });
     options.federationCache.sharedFiles = {
@@ -335,9 +358,9 @@ describe('rebuildForFederation — exposed chunk closures', () => {
       ['/src/lib.ts']
     );
 
-    expect(Object.fromEntries(info.shared.map(s => [s.packageName, s.chunks]))).toEqual({
-      a: [[1, 'chunk-A.js']],
-      lib: [[1, 'chunk-L.js']],
+    expect(Object.fromEntries(info.shared.map(s => [s.packageName, s.eagerChunks]))).toEqual({
+      a: ['chunk-A.js'],
+      lib: ['chunk-L.js'],
     });
   });
 });

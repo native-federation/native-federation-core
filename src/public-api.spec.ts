@@ -7,8 +7,9 @@ import type {
   AliasMap,
   AnalysisSession,
   BindingId,
-  ChunkImport,
   DenseSharedInfo,
+  ExposesInfo,
+  FederationInfo,
   FederationOptions,
   ImportEdge,
   ModuleAnalysis,
@@ -175,8 +176,12 @@ describe('frozen within 5.x', () => {
     }>();
   });
 
-  it('keeps the ChunkImport columns', () => {
-    expectTypeOf<ChunkImport>().toEqualTypeOf<[eager: 0 | 1, file: string, specifier?: string]>();
+  it('keeps how remoteEntry.json names chunks', () => {
+    expectTypeOf<ExposesInfo['eagerChunks']>().toEqualTypeOf<string[] | undefined>();
+    expectTypeOf<SharedInfo['eagerChunks']>().toEqualTypeOf<string[] | undefined>();
+    expectTypeOf<FederationInfo['chunkImports']>().toEqualTypeOf<
+      Record<string, string> | undefined
+    >();
   });
 
   it('keeps the deprecated aliases', () => {

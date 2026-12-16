@@ -13,12 +13,12 @@
 - That list is the single source for integrity hashes, import validation and adapter
   post-processing. It is exposed as `fb.outputFiles`, on the builder `federationBuilder.init`
   returns, and is never published.
-- Before `remoteEntry.json` is written, core checks that the files it lists are still on disk, so
+- Before `remoteEntry.json` is written, core checks that every reported file is still on disk, so
   a later bundle that deletes an earlier one's files is caught before anything is published.
 - Adapters post-process from `outputFiles`, not from a glob or from `remoteEntry.json`.
 - `importmap.json` maps every bare specifier `remoteEntry.json` publishes, one entry each: shared
-  packages, shared mappings, and with `chunkFiles.relative: false` the bare chunk imports the
-  owners list; a relative chunk import needs no row. Its `integrity` covers every file
+  packages, shared mappings, and with `chunkFiles.relative: false` the bare chunk names of
+  `chunkImports`; a relative chunk import needs no row. Its `integrity` covers every file
   `remoteEntry.json` has a hash for, chunks included. It is read from the published records, so
   the two files cannot disagree, and its keys follow record order. A host without the runtime
   loads an exposed module with this map alone. Each url starts with `./`, relative to the map's
@@ -42,8 +42,8 @@
 
 ## Rejected
 
-- Listing the files in the published `chunks` lists of exposed modules and shared records: the
-  runtime gives those lists meaning, and they hold only the chunks an owner reaches.
+- Listing the files in the published `eagerChunks` of exposed modules and shared records: the
+  runtime preloads what those lists hold.
 - A warning, not a failure, for a reported source map or stylesheet missing from the output folder
   (core#181): an adapter that reported files it never wrote went unnoticed.
 

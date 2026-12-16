@@ -3,6 +3,12 @@ export interface FederationInfo {
   name: string;
   exposes: ExposesInfo[];
   shared: SharedInfo[];
+  /**
+   * The bare name the built code imports each chunk by -> its file, lazy chunks included. Map them
+   * in a scope for the URL of the remote that built them, also when another remote uses its
+   * packages. Absent when chunk imports are relative (the default) or there are no chunks.
+   */
+  chunkImports?: Record<string, string>;
   integrity?: IntegrityMap;
   buildNotificationsEndpoint?: string;
 }
@@ -21,19 +27,15 @@ export type SharedInfo = {
     entryPoint: string;
   };
   entries: Record<string, string>;
-  chunks?: ChunkImport[];
+  /**
+   * Every chunk file static imports reach from any of its entries, directly or through other files,
+   * sorted. Absent means nothing to preload, not that it has no chunks.
+   */
+  eagerChunks?: string[];
 };
 
 /** @deprecated Renamed to `SharedInfo`. */
 export type DenseSharedInfo = SharedInfo;
-
-/**
- * A chunk an owner reaches: `1` when it is in the owner's static closure (preload it), `0` when it
- * is reached only through `import()`; the chunk's file; and the specifier the built code imports
- * it by, left out when it is `./<file>` (a bare `chunk-x` with `chunkFiles.relative: false`).
- * An owner's list is sorted by file. See docs/architecture/chunks.md.
- */
-export type ChunkImport = [eager: 0 | 1, file: string, specifier?: string];
 
 export type IntegrityMap = Record<string, string>;
 
@@ -50,7 +52,11 @@ export interface OutputFile {
 export interface ExposesInfo {
   key: string;
   outFileName: string;
-  chunks?: ChunkImport[];
+  /**
+   * Every chunk file static imports reach from it, directly or through other files, sorted. Absent
+   * means nothing to preload, not that it has no chunks.
+   */
+  eagerChunks?: string[];
   element?: string;
   dev?: {
     entryPoint: string;
