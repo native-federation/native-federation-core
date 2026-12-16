@@ -11,6 +11,8 @@
   entry point as the same binding, as TypeScript resolves it. Same name is not enough. An import
   the analysis cannot resolve (a tsconfig path outside `sharedMappings`, or a missing file) counts
   as its own binding, so two files importing one name from one such path do not match.
+- The analysis loads an installed package's declarations only for a file that publishes its names:
+  by `export … from`, or by exporting what it imports. Any other import of one stays unresolved.
 - When it cannot prove that, it declines, and the file stays inlined: duplication, never
   breakage. A decline is not an error; the resolver reports when the entry point does not carry
   the file, so the library author can export it.
@@ -45,9 +47,9 @@ Recorded so they are not proposed again:
 
 - An adapter that does not use the resolver keeps the duplication.
 - Cost: a TypeScript program over the mappings, built once per build. Files unchanged since the
-  last program are not parsed or bound again, except those declaring an ambient module. An
-  installed package's declarations are loaded only where a file re-exports from it
-  (`export … from`); an `import` of one is left unresolved.
+  last program are not parsed or bound again, except those declaring an ambient module.
+- A re-export that only an ambient `declare module` answers (`events` through `@types/node`, a
+  `*.svg` declaration) declines, unless something else loads the file that declares it.
 
 Enforced by: `src/lib/config/mapping-imports.spec.ts`
 Issues: core#122, core#133, core#134, core#227, core#299, core#334
