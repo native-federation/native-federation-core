@@ -984,6 +984,7 @@ describe('createMappingImportResolverCore — declarations of installed packages
     `import P from 'pkg'; export { P };`,
     `import * as P from 'pkg'; export { P };`,
     `import { P } from 'pkg'; export default P;`,
+    `import P = require('pkg'); export { P };`,
   ])('loads what a file publishes from one, and no more: %s', x => {
     const { answer, parsed } = ask(
       withPackage(x, `export * from './x'; export { default } from './x';`)
@@ -1020,20 +1021,19 @@ describe('createMappingImportResolverCore — declarations of installed packages
     expect(ask(io).answer).toBeNull();
   });
 
-  // ES exports X, as both stars carry one binding; the barrel does not have it.
-  it('declines when two stars carry a name the program cannot resolve', () => {
+  // ES exports X when both stars carry one binding, and the barrel does not have it.
+  it.each([
+    ['untyped', 'untyped'],
+    ['untyped', 'pkg'],
+    ['pkg', 'untyped'],
+  ])('declines when two stars carry a name it cannot compare: %s, %s', (first, second) => {
+    const passOn = (from: string) => `import { P } from '${from}'; export { P };`;
     const io = withPackage(
       `export * from './a'; export * from './b';`,
       `import './x'; export { A } from './a'; export { B } from './b';`
     )
-      .setFile(
-        f('libs/ui/src/a.ts'),
-        `import { X } from 'untyped'; export { X }; export class A {}`
-      )
-      .setFile(
-        f('libs/ui/src/b.ts'),
-        `import { X } from 'untyped'; export { X }; export class B {}`
-      );
+      .setFile(f('libs/ui/src/a.ts'), `${passOn(first)} export class A {}`)
+      .setFile(f('libs/ui/src/b.ts'), `${passOn(second)} export class B {}`);
     expect(ask(io).answer).toBeNull();
   });
 

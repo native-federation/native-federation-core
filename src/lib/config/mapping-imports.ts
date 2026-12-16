@@ -107,7 +107,7 @@ const resolvesNowhere = (checker: ts.TypeChecker, alias: ts.Symbol): boolean =>
     checker.getImmediateAliasedSymbol(alias) ?? checker.getAliasedSymbol(alias)
   );
 
-// `bindingOf` ends on an alias only where the import resolves nowhere.
+// `bindingOf` ends on an alias where the import resolves nowhere, or in a cycle of re-exports.
 const isUnresolved = (binding: ts.Symbol | null): boolean =>
   !!binding && (binding.flags & ts.SymbolFlags.Alias) !== 0;
 
@@ -281,12 +281,17 @@ function publishedSpecifiers(
 ): Set<string> {
   const exported = new Set(exportedLocals(source));
   const inPackage = !isOutsideNodeModules(source.fileName);
-  // Typings may also declare their package's API in a file they only import.
-  const isPublished = ({ parent, text }: ts.StringLiteralLike): boolean =>
-    (inPackage && ts.isExternalModuleNameRelative(text)) ||
-    (ts.isImportDeclaration(parent)
-      ? importedLocals(parent).some(name => exported.has(name))
-      : !ts.isCallExpression(parent) && !ts.isLiteralTypeNode(parent));
+  const isPublished = ({ parent, text }: ts.StringLiteralLike): boolean => {
+    // Typings may also declare their package's API in a file they only import.
+    if (inPackage && ts.isExternalModuleNameRelative(text)) return true;
+    if (ts.isImportDeclaration(parent)) return importedLocals(parent).some(n => exported.has(n));
+    // `export … from`, `import x = require()`, `declare module`; not `import()` or an import type.
+    return (
+      ts.isExportDeclaration(parent) ||
+      ts.isExternalModuleReference(parent) ||
+      ts.isModuleDeclaration(parent)
+    );
+  };
   return new Set(literals.filter(isPublished).map(({ text }) => text));
 }
 
@@ -311,8 +316,8 @@ export function createAnalysisSession(
     return literals.map(({ text }) => {
       const found = ts.resolveModuleName(text, fromFile, options, host, resolutions);
       const file = found.resolvedModule?.resolvedFileName;
-      const needed = !file || isOutsideNodeModules(file) || published.has(text);
-      return needed ? found : { resolvedModule: undefined };
+      const unneeded = file && !isOutsideNodeModules(file) && !published.has(text);
+      return unneeded ? { resolvedModule: undefined } : found;
     });
   };
   let program: ts.Program | undefined;
