@@ -15,6 +15,28 @@ describe('nodeIo', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it.each([
+    ['file', 'a file'],
+    ['folder', 'a folder'],
+    ['file-link', 'a file'],
+    ['folder-link', 'a folder'],
+    ['missing', 'neither'],
+    ['file/below', 'neither'],
+    ['loop', 'neither'],
+  ])('answers what %s is', (name, kind) => {
+    fs.writeFileSync(path.join(root, 'file'), '');
+    fs.mkdirSync(path.join(root, 'folder'));
+    for (const [link, target] of [
+      ['file-link', 'file'],
+      ['folder-link', 'folder'],
+      ['loop', 'loop'],
+    ]) {
+      fs.symlinkSync(path.join(root, target!), path.join(root, link!));
+    }
+    expect(nodeIo.isFile(path.join(root, name))).toBe(kind === 'a file');
+    expect(nodeIo.isDirectory(path.join(root, name))).toBe(kind === 'a folder');
+  });
+
   describe('realpath', () => {
     it('resolves a symlink to its target', () => {
       const target = path.join(root, 'target');

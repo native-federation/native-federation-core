@@ -1,6 +1,7 @@
 import * as path from 'path';
 import ts from 'typescript';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+import { lexImports } from '../utils/lex-imports.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import type { ImportEdge } from './discovery/provider-shapes.js';
 
@@ -33,13 +34,19 @@ function isExternal(specifier: string) {
 
 export function parseImports(io: FileReaderPort, file: string): ImportEdge[] {
   const edges: ImportEdge[] = [];
-  const sourceFile = ts.createSourceFile(file, io.readText(file), ts.ScriptTarget.Latest, true);
+  const text = io.readText(file);
 
   function addEdge(specifier: string) {
     const target = isExternal(specifier)
       ? null
       : resolveModuleFile(io, path.resolve(path.dirname(file), specifier));
     edges.push({ specifier, file: target });
+  }
+
+  const lexed = lexModule(text, file);
+  if (lexed) {
+    lexed.forEach(addEdge);
+    return edges;
   }
 
   function walk(node: ts.Node) {
@@ -74,6 +81,17 @@ export function parseImports(io: FileReaderPort, file: string): ImportEdge[] {
     ts.forEachChild(node, walk);
   }
 
-  ts.forEachChild(sourceFile, walk);
+  ts.forEachChild(ts.createSourceFile(file, text, ts.ScriptTarget.Latest), walk);
   return edges;
+}
+
+// Much faster than a parse, but the lexer reads ES module syntax only: null for a file that may call
+// `require`, is no plain JavaScript, or that the lexer rejects.
+function lexModule(text: string, file: string): string[] | null {
+  if (!/\.[mc]?js$/.test(file) || /\brequire\s*[(/?]/.test(text)) return null;
+  try {
+    return lexImports(text, file).flatMap(({ n }) => n ?? []);
+  } catch {
+    return null;
+  }
 }

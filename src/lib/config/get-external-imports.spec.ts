@@ -74,4 +74,39 @@ describe('getExternalImportsCore', () => {
   it('returns nothing when the entry file does not exist', () => {
     expect(getExternalImportsCore(createMemoryIo(), f('missing.ts'))).toEqual([]);
   });
+
+  // ts.preProcessFile loses the import in the first two, and real packages hold both.
+  it.each([
+    ['after a regex with a backtick', "const r = /`/;\nimport 'dep';\nconst s = /`/;", ['dep']],
+    ['in a namespace re-export', `export * as ns from 'dep';`, ['dep']],
+    ['with a computed argument', `import('dep' + name);`, []],
+    ['in source order', `import{a as b}from'dep-b';export{c}from'dep';`, ['dep-b', 'dep']],
+    ['next to a require() call', `import 'dep'; require('cjs-dep');`, ['dep', 'cjs-dep']],
+    [
+      'next to a split require() call',
+      `import 'dep'; require /**/ ('cjs-dep');`,
+      ['dep', 'cjs-dep'],
+    ],
+    [
+      'next to an optional require() call',
+      `import 'dep'; require?.('cjs-dep');`,
+      ['dep', 'cjs-dep'],
+    ],
+    ['in a file the lexer rejects', `let a = ) ; import 'dep';`, ['dep']],
+  ])('reads a JavaScript import %s', (_, source, expected) => {
+    const io = createMemoryIo().setFile(f('entry.mjs'), source);
+    expect(getExternalImportsCore(io, f('entry.mjs'))).toEqual(expected);
+  });
+
+  it('reads a JSX file, whose text the lexer would take for a comment', () => {
+    const io = createMemoryIo().setFile(f('entry.jsx'), `<a>http://x</a>; import('dep');`);
+    expect(getExternalImportsCore(io, f('entry.jsx'))).toEqual(['dep']);
+  });
+
+  // TypeScript does not read this form, so the name shows that the lexer read the file.
+  it.each(['js', 'mjs', 'cjs'])('lexes a .%s file that only mentions require', ext => {
+    const source = `// no require here\nimport source dep from 'dep';`;
+    const io = createMemoryIo().setFile(f(`entry.${ext}`), source);
+    expect(getExternalImportsCore(io, f(`entry.${ext}`))).toEqual(['dep']);
+  });
 });
