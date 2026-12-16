@@ -1115,6 +1115,23 @@ describe('createMappingImportResolverCore — imports the program cannot resolve
     }
   );
 
+  // ES exports V, as both stars carry one binding; the barrel does not have it.
+  it.each([`export { V } from 'pkg';`, `import { V } from 'pkg'; export { V };`])(
+    'declines when two starred files both publish a package name: %s',
+    publish => {
+      const io = createMemoryIo()
+        .setFile(
+          f('libs/ui/src/index.ts'),
+          `import './x'; export { A } from './a'; export { B } from './b';`
+        )
+        .setFile(f('libs/ui/src/x.ts'), `export * from './a'; export * from './b';`)
+        .setFile(f('libs/ui/src/a.ts'), `${publish} export class A {}`)
+        .setFile(f('libs/ui/src/b.ts'), `${publish} export class B {}`);
+      const resolve = createMappingImportResolverCore(MAPPINGS, io);
+      expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
+    }
+  );
+
   // Control: through a mapping alias the import resolves, so two files importing the same name
   // reach one declaration and compare equal.
   it('rewrites when both sides import the same name through a mapping alias', () => {

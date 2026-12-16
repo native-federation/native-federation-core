@@ -56,8 +56,11 @@ function auditStarExports(
 
     for (const exported of checker.getExportsOfModule(module)) {
       const earlier = fromStars.get(exported.name);
-      if (earlier && bindingOf(checker, earlier) !== bindingOf(checker, exported)) {
+      const bindings = [earlier, exported].map(s => s && bindingOf(checker, s));
+      if (earlier && bindings[0] !== bindings[1]) {
         clash(exported.name, earlier, exported);
+        // Two unresolved imports may be one binding, which ES does export.
+        if (bindings.some(b => b && b.flags & ts.SymbolFlags.Alias)) audit.complete = false;
       }
       fromStars.set(exported.name, exported);
     }

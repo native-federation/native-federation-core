@@ -95,6 +95,9 @@ Recorded so they are not proposed again:
 - The analysis cannot tell a package's type from a value: `export { SomeType } from '<package>'` in
   a file whose entry point leaves `SomeType` out declines, with a "does not re-export" warning.
   `export type` avoids both.
+- An entry point with `export * from '<package>'` that also publishes a name the package exports: the
+  rewrite does not see the clash. When that package is bundled in, the name is missing from the
+  mapping and the import fails. TypeScript reports such a library (TS2308).
 - A resolver taken once from `fb.createMappingImportResolver()` and kept answers from stale
   barrels.
 - A hand-written path that differs from the bundler's tsconfig target: a deep import into the
