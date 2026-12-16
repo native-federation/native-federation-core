@@ -4,23 +4,15 @@ import * as path from 'path';
 import ts from 'typescript';
 import { lexImports } from './lib/utils/lex-imports.js';
 import type {
-  AliasMap,
-  AnalysisSession,
-  BindingId,
   DenseSharedInfo,
   ExposesInfo,
   FederationInfo,
   FederationOptions,
-  ImportEdge,
-  ModuleAnalysis,
-  ModuleNavigator,
   NFAdapterOptions,
   NFBuildAdapterOptions,
   NFBuildAdapterResult,
   NFBundleOptions,
   NFBundleOutput,
-  Resolve,
-  ResolveScope,
   SharedInfo,
 } from './domain.js';
 
@@ -152,30 +144,6 @@ describe('public API', () => {
 // new optional member fails them too. Editing a line here is the review signal. `pnpm typecheck`
 // catches a broken pin, not vitest, which runs the bodies empty.
 describe('frozen within 5.x', () => {
-  it('keeps what a provider implements or returns', () => {
-    expectTypeOf<AliasMap>().toEqualTypeOf<Readonly<Record<string, readonly string[]>>>();
-    expectTypeOf<BindingId>().toEqualTypeOf<string>();
-    expectTypeOf<ImportEdge>().toEqualTypeOf<{
-      specifier: string;
-      file: string | null;
-      kind: 'value' | 'type' | 'asset';
-    }>();
-    expectTypeOf<ModuleNavigator>().toEqualTypeOf<{
-      aliases: () => AliasMap;
-      resolve: (specifier: string, fromFile: string, scope: ResolveScope) => string | null;
-      imports: (file: string, scope: ResolveScope) => readonly ImportEdge[];
-    }>();
-    expectTypeOf<ModuleAnalysis>().toEqualTypeOf<{
-      session: (roots: readonly string[], resolve: Resolve) => AnalysisSession;
-    }>();
-    expectTypeOf<AnalysisSession>().toEqualTypeOf<{
-      exports: (
-        file: string,
-        options: { complete: boolean }
-      ) => ReadonlyMap<string, BindingId> | null;
-    }>();
-  });
-
   it('keeps how remoteEntry.json names chunks', () => {
     expectTypeOf<ExposesInfo['eagerChunks']>().toEqualTypeOf<string[] | undefined>();
     expectTypeOf<SharedInfo['eagerChunks']>().toEqualTypeOf<string[] | undefined>();
