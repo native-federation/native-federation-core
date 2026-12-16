@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import * as ts from 'typescript';
 import { createTypescriptNavigator } from './navigator.js';
@@ -454,5 +454,38 @@ describe('typescriptNavigator', () => {
     await expect(
       typescriptNavigator(context({ aliasSource: f('no-such-dir/tsconfig.json') }))
     ).rejects.toThrow(/Could not parse/);
+  });
+});
+
+describe('createTypescriptNavigator: repeated lookups', () => {
+  it.each(['./x', 'lib'])('asks the disk once per scope for %s, and again in a new one', name => {
+    const io = createMemoryIo().setFile(f('x/index.ts'), '');
+    const isFile = vi.spyOn(io, 'isFile');
+    const navigator = createTypescriptNavigator(io, context());
+    const aliases = { lib: [f('x')] };
+    const scope = { aliases };
+    expect(navigator.resolve(name, f('a.ts'), scope)).toBe(f('x/index.ts'));
+
+    isFile.mockClear();
+    navigator.resolve(name, f('a.ts'), scope);
+    expect(isFile).not.toHaveBeenCalled();
+
+    io.setFile(f('x.ts'), '');
+    expect(navigator.resolve(name, f('a.ts'), { aliases })).toBe(f('x.ts'));
+  });
+
+  // `#x` is the package's own import. Under `node` resolution the app has no such import, but
+  // TypeScript's cache would hand it the answer found for the package, which is looked up as
+  // `bundler`.
+  it('does not answer a workspace file with what an installed file got', () => {
+    const io = withCompilerOptions(createMemoryIo(), { moduleResolution: 'node' })
+      .setFile(f('node_modules/pkg/package.json'), '{"name":"pkg","imports":{"#x":"lib"}}')
+      .setFile(f('libs/lib/index.ts'), '');
+    const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
+    const scope = { aliases: { lib: [f('libs/lib')] } };
+    expect(navigator.resolve('#x', f('node_modules/pkg/index.js'), scope)).toBe(
+      f('libs/lib/index.ts')
+    );
+    expect(navigator.resolve('#x', f('app/main.ts'), scope)).toBeNull();
   });
 });
