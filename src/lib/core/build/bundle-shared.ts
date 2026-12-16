@@ -26,7 +26,9 @@ import {
   type CacheMetadata,
 } from '../cache/cache-persistence.js';
 import {
-  inlinableDependenciesCore,
+  dependencyClosureCore,
+  dependencyRootsCore,
+  installedDependenciesCore,
   keptBareImportsCore,
   staleCacheReason,
 } from '../cache/cache-validity.js';
@@ -111,13 +113,20 @@ export async function bundleSharedCore(
     fedOptions.dev
   );
 
-  const dependenciesWith = (builtBareImports: readonly string[]) =>
-    inlinableDependenciesCore(deps.io, packages, builtBareImports, deps.repo);
+  const roots = dependencyRootsCore(packages, deps.repo);
+  const installedWith = (names: readonly string[]) =>
+    installedDependenciesCore(deps.io, roots, names, deps.repo);
 
   const cacheMetadata = bundleCache.getMetadata(checksum);
   const stale =
     cacheMetadata &&
-    staleCacheReason(cacheMetadata, bareImports, dependenciesWith, !!fedOptions.adapter.cacheData);
+    staleCacheReason(
+      cacheMetadata,
+      bareImports,
+      installedWith,
+      () => dependencyClosureCore(deps.io, roots, deps.repo),
+      !!fedOptions.adapter.cacheData
+    );
   if (stale) {
     logger.info(`Cached ${bundleName} shared bundle is stale (${stale}), rebuilding.`);
   } else if (cacheMetadata) {
@@ -136,14 +145,7 @@ export async function bundleSharedCore(
   }
 
   bundleCache.clear();
-
-  let installedDependencies: string[] | undefined;
-  try {
-    installedDependencies = dependenciesWith(bareImports).installed;
-  } catch {
-    // An entry without them is stale on the next build.
-  }
-
+  const installedDependencies = installedWith(bareImports);
   let namesMayBeOld = false;
 
   const entryPoints: KeyedEntryPoint[] = Object.entries(packages).flatMap(([name, pkg]) =>

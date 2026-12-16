@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
+import type { NormalizedSharedDependenciesConfig } from '../../domain/config/dependency-config.contract.js';
 import type { CacheMetadata } from './cache-persistence.js';
 import {
-  inlinableDependenciesCore,
+  dependencyClosureCore,
+  dependencyRootsCore,
+  installedDependenciesCore,
   keptBareImportsCore,
   staleCacheReason,
 } from './cache-validity.js';
@@ -41,7 +44,164 @@ describe('keptBareImportsCore', () => {
   });
 });
 
-describe('inlinableDependenciesCore', () => {
+describe('installedDependenciesCore', () => {
+  // `<dir>: <version> <dependency>...`, one install per key.
+  const tree = (installs: Record<string, string>) => {
+    const mem = createMemoryIo();
+    for (const [dir, [version, ...deps]] of Object.entries(installs).map(
+      ([dir, text]) => [dir, text.split(' ')] as const
+    )) {
+      const name = dir.slice(dir.lastIndexOf('node_modules/') + 'node_modules/'.length);
+      const dependencies = Object.fromEntries(deps.map(dep => [dep, '*']));
+      mem.setFile(`${dir}/package.json`, JSON.stringify({ name, version, dependencies }));
+    }
+    return mem;
+  };
+  const edges = (mem: ReturnType<typeof tree>, ws = '/ws', bareImports: string[] = []) =>
+    installedDependenciesCore(
+      mem,
+      { foo: { packageJson: `${ws}/node_modules/foo/package.json` } },
+      bareImports,
+      createPackageJsonRepository(mem)
+    );
+
+  it('lists each dependency under the package that resolves it, up to a name kept bare', () => {
+    const mem = tree({
+      '/ws/node_modules/foo': '1.0.0 a b kept gone',
+      '/ws/node_modules/a': '1.0.0 b',
+      '/ws/node_modules/a/node_modules/b': '2.0.0',
+      '/ws/node_modules/b': '1.0.0 foo',
+      '/ws/node_modules/kept': '1.0.0 behind',
+    });
+    expect(edges(mem, '/ws', ['kept'])).toEqual([
+      'a@1.0.0 > b@2.0.0',
+      'b@1.0.0 > foo',
+      'foo > a@1.0.0',
+      'foo > b@1.0.0',
+      'foo > gone@missing',
+    ]);
+  });
+
+  // a, b and c each nest a copy of mid 1.0.0; only what those copies resolve differs.
+  const copies = (ws: string, tinies: string[]) =>
+    tree({
+      [`${ws}/node_modules/foo`]: '1.0.0 a b c',
+      ...Object.fromEntries(
+        ['a', 'b', 'c'].flatMap((name, i) => {
+          const dir = `${ws}/node_modules/${name}`;
+          return [
+            [dir, '1.0.0 mid'],
+            [`${dir}/node_modules/mid`, '1.0.0 tiny'],
+            [`${dir}/node_modules/mid/node_modules/tiny`, tinies[i]!],
+          ];
+        })
+      ),
+    });
+
+  it('repeats the edges of copies of one version', () => {
+    const tinies = (versions: string[]) =>
+      edges(copies('/ws', versions)).filter(edge => edge.startsWith('mid@1.0.0 > '));
+    const [old, now] = ['mid@1.0.0 > tiny@1.0.0', 'mid@1.0.0 > tiny@1.0.1'];
+    expect(tinies(['1.0.0', '1.0.0', '1.0.1'])).toEqual([old, old, now]);
+    expect(tinies(['1.0.0', '1.0.1', '1.0.1'])).toEqual([old, now, now]);
+  });
+
+  it('gives one tree one list, wherever the workspace sits', () => {
+    const tinies = ['1.0.0', '1.0.0', '1.0.1'];
+    expect(edges(copies('/elsewhere/app', tinies), '/elsewhere/app')).toEqual(
+      edges(copies('/ws', tinies))
+    );
+  });
+
+  // pnpm's store folder names carry peer hashes that change without a version changing.
+  it('leaves store paths out, and opens a package linked twice once', () => {
+    const linked = (suffix: string) => {
+      const store = (name: string) =>
+        `/ws/node_modules/.pnpm/${name}@1.0.0${suffix}/node_modules/${name}`;
+      const mem = tree({
+        [store('foo')]: '1.0.0 a b',
+        [store('a')]: '1.0.0 tiny',
+        [store('b')]: '1.0.0 tiny',
+        [store('tiny')]: '1.0.0 a',
+      });
+      const link = (from: string, name: string) =>
+        mem.setSymlink(`${from}/node_modules/${name}`, store(name));
+      link('/ws', 'foo');
+      const beside = (name: string) => store(name).replace(/\/node_modules\/[^/]+$/, '');
+      for (const name of ['a', 'b']) link(beside('foo'), name);
+      for (const name of ['a', 'b']) link(beside(name), 'tiny');
+      link(beside('tiny'), 'a');
+      return edges(mem);
+    };
+    expect(linked('')).toEqual([
+      'a@1.0.0 > tiny@1.0.0',
+      'b@1.0.0 > tiny@1.0.0',
+      'foo > a@1.0.0',
+      'foo > b@1.0.0',
+      'tiny@1.0.0 > a@1.0.0',
+    ]);
+    expect(linked('_react@19.0.0')).toEqual(linked(''));
+  });
+
+  // A layered graph where every package depends on every one of the next layer has 3^12 paths.
+  it('grows with the dependencies, not with the paths through them', () => {
+    const installs: Record<string, string> = { '/ws/node_modules/foo': '1.0.0 l0a l0b l0c' };
+    for (let layer = 0; layer < 12; layer++) {
+      for (const x of ['a', 'b', 'c']) {
+        const next = layer < 11 ? ['a', 'b', 'c'].map(y => ` l${layer + 1}${y}`).join('') : '';
+        installs[`/ws/node_modules/l${layer}${x}`] = `1.0.0${next}`;
+      }
+    }
+    expect(edges(tree(installs))).toHaveLength(3 + 11 * 9);
+  });
+
+  it.each(['{ oops', '', 'null'])('records the unreadable package.json %j by its content', text => {
+    const broken = (content: string) =>
+      edges(
+        tree({
+          '/ws/node_modules/foo': '1.0.0 bad tiny',
+          '/ws/node_modules/tiny': '1.0.0',
+        }).setFile('/ws/node_modules/bad/package.json', content)
+      );
+    expect(broken(text)).toEqual([
+      expect.stringMatching(/^foo > bad@unreadable:/),
+      'foo > tiny@1.0.0',
+    ]);
+    expect(broken(text)).toEqual(broken(text));
+    expect(broken(`${text} `)).not.toEqual(broken(text));
+  });
+});
+
+describe('dependencyRootsCore', () => {
+  const rootOf = (files: Record<string, string>, pkg: object) => {
+    const mem = createMemoryIo();
+    for (const [file, text] of Object.entries(files)) mem.setFile(file, text);
+    const packages = { vend: pkg } as unknown as NormalizedSharedDependenciesConfig;
+    return dependencyRootsCore(packages, createPackageJsonRepository(mem))['vend']!.packageJson;
+  };
+  const custom = (file: string) => ({ custom: { file } });
+  const DECLARES = '{"dependencies":{"tiny":"1"}}';
+
+  it('takes the package.json a package is read from', () => {
+    expect(rootOf({}, { packageJson: '/ws/node_modules/foo/package.json' })).toBe(
+      '/ws/node_modules/foo/package.json'
+    );
+  });
+
+  it('takes the nearest one that declares dependencies for a custom entry', () => {
+    const files = {
+      '/ws/package.json': DECLARES,
+      '/ws/vendor/x/package.json': DECLARES,
+      '/ws/vendor/x/esm/package.json': '{"type":"module"}',
+      '/ws/vendor/broken/package.json': '{ oops',
+    };
+    expect(rootOf(files, custom('/ws/vendor/x/esm/v.js'))).toBe('/ws/vendor/x/package.json');
+    expect(rootOf(files, custom('/ws/vendor/broken/v.js'))).toBe('/ws/package.json');
+    expect(rootOf({}, custom('/ws/vendor/v.js'))).toBeUndefined();
+  });
+});
+
+describe('dependencyClosureCore', () => {
   it('follows dependencies, peers and optional deps, resolving nested installs first', () => {
     const mem = createMemoryIo()
       .setFile(
@@ -56,15 +216,14 @@ describe('inlinableDependenciesCore', () => {
       .setFile('/ws/node_modules/@scope/peer/package.json', '{"optionalDependencies":{"opt":"1"}}')
       .setFile('/ws/node_modules/deep/package.json', '{"dependencies":{"foo":"1"}}');
 
-    const { names } = inlinableDependenciesCore(
+    const closure = dependencyClosureCore(
       mem,
       { 'foo/sub': { packageJson: '/ws/node_modules/foo/package.json' } },
-      [],
       createPackageJsonRepository(mem)
     );
 
     // `opt` is not installed but is still a name the bundle may import; `wrong` is never reached.
-    expect([...names].sort()).toEqual(['@scope/peer', 'bar', 'deep', 'foo', 'opt']);
+    expect([...closure].sort()).toEqual(['@scope/peer', 'bar', 'deep', 'foo', 'opt']);
   });
 
   // pnpm links only direct dependencies into the project's node_modules; foo's own dependency
@@ -79,73 +238,31 @@ describe('inlinableDependenciesCore', () => {
       .setSymlink(`${store}/foo@1.0.0/node_modules/bar`, `${store}/bar@1.0.0/node_modules/bar`)
       .setSymlink(`${store}/bar@1.0.0/node_modules/deep`, `${store}/deep@1.0.0/node_modules/deep`);
 
-    const { names } = inlinableDependenciesCore(
+    const closure = dependencyClosureCore(
       mem,
       { foo: { packageJson: '/ws/node_modules/foo/package.json' } },
-      [],
       createPackageJsonRepository(mem)
     );
 
-    expect([...names].sort()).toEqual(['bar', 'deep', 'foo']);
+    expect([...closure].sort()).toEqual(['bar', 'deep', 'foo']);
   });
 
   it('names a root without a package.json, and reads nothing for it', () => {
     const mem = createMemoryIo();
-    const { names, installed } = inlinableDependenciesCore(
-      mem,
-      { foo: {} },
-      [],
-      createPackageJsonRepository(mem)
-    );
-    expect([...names]).toEqual(['foo']);
-    expect(installed).toEqual([]);
+    expect([...dependencyClosureCore(mem, { foo: {} }, createPackageJsonRepository(mem))]).toEqual([
+      'foo',
+    ]);
   });
 
   it('throws on a package.json it cannot parse, for the caller to treat as stale', () => {
     const mem = createMemoryIo().setFile('/ws/node_modules/foo/package.json', '{ truncated');
     expect(() =>
-      inlinableDependenciesCore(
+      dependencyClosureCore(
         mem,
         { foo: { packageJson: '/ws/node_modules/foo/package.json' } },
-        [],
         createPackageJsonRepository(mem)
       )
     ).toThrow();
-  });
-
-  it('lists each dependency under the package that resolves it, in one order', () => {
-    const tree = (fields: string[]) => {
-      const mem = createMemoryIo()
-        .setFile(
-          '/ws/node_modules/foo/package.json',
-          JSON.stringify({
-            name: 'foo',
-            version: '1.0.0',
-            dependencies: Object.fromEntries(fields.map(name => [name, '*'])),
-          })
-        )
-        .setFile(
-          '/ws/node_modules/a/package.json',
-          '{"name":"a","version":"1.0.0","dependencies":{"b":"2"}}'
-        )
-        .setFile('/ws/node_modules/a/node_modules/b/package.json', '{"name":"b","version":"2.0.0"}')
-        .setFile('/ws/node_modules/b/package.json', '{"name":"b","version":"1.0.0"}');
-      const repo = createPackageJsonRepository(mem);
-      return inlinableDependenciesCore(
-        mem,
-        { foo: { packageJson: '/ws/node_modules/foo/package.json' } },
-        ['bare/*', 'kept'],
-        repo
-      ).installed;
-    };
-
-    expect(tree(['a', 'b', 'kept', 'gone'])).toEqual([
-      'a@1.0.0 > b@2.0.0',
-      'foo@1.0.0 > a@1.0.0',
-      'foo@1.0.0 > b@1.0.0',
-      'foo@1.0.0 > gone@missing',
-    ]);
-    expect(tree(['gone', 'kept', 'b', 'a'])).toEqual(tree(['a', 'b', 'kept', 'gone']));
   });
 });
 
@@ -157,74 +274,78 @@ describe('staleCacheReason', () => {
     chunks: [],
     builtBareImports: ['rxjs', '@angular/core'],
     keptBareImports: ['rxjs/operators', '@angular/core'],
-    installedDependencies: ['foo@1.0.0 > bar@1.0.0'],
+    installedDependencies: ['foo > bar@1.0.0'],
     ...fields,
   });
-  const reaching =
-    (...names: string[]) =>
-    () => ({ names: new Set(names), installed: ['foo@1.0.0 > bar@1.0.0'] });
-  const none = reaching();
+  const none = () => new Set<string>();
+  const same = () => ['foo > bar@1.0.0'];
+  const stale = (
+    metadata: CacheMetadata,
+    bareImports: string[],
+    reachable: () => Set<string>,
+    expectsAdapterData?: boolean
+  ) => staleCacheReason(metadata, bareImports, same, reachable, expectsAdapterData);
 
   it('accepts the list it was built against, in any order', () => {
-    expect(staleCacheReason(meta({}), ['@angular/core', 'rxjs'], none)).toBeUndefined();
+    expect(stale(meta({}), ['@angular/core', 'rxjs'], none)).toBeUndefined();
   });
 
   it('rejects an entry whose import is no longer covered', () => {
-    expect(staleCacheReason(meta({}), ['rxjs'], none)).toMatch(/'@angular\/core'/);
+    expect(stale(meta({}), ['rxjs'], none)).toMatch(/'@angular\/core'/);
   });
 
   it('accepts a wildcard that still covers the import', () => {
-    expect(staleCacheReason(meta({}), ['rxjs', '@angular/*'], none)).toBeUndefined();
+    expect(stale(meta({}), ['rxjs', '@angular/*'], none)).toBeUndefined();
   });
 
   it('rejects a new bare import only when the entries reach its package', () => {
-    const reach = reaching('@angular/common');
+    const reach = () => new Set(['@angular/common']);
     const current = ['rxjs', '@angular/core', '@angular/common/http'];
-    expect(staleCacheReason(meta({}), current, reach)).toMatch(/'@angular\/common\/http'/);
-    expect(staleCacheReason(meta({}), [...current.slice(0, 2), 'other'], reach)).toBeUndefined();
+    expect(stale(meta({}), current, reach)).toMatch(/'@angular\/common\/http'/);
+    expect(stale(meta({}), [...current.slice(0, 2), 'other'], reach)).toBeUndefined();
   });
 
-  it('rejects an entry once an installed dependency appears, changes or goes', () => {
-    const installed = (...installed: string[]) =>
-      staleCacheReason(meta({}), ['rxjs', '@angular/core'], () => ({
-        names: new Set(),
-        installed,
-      }));
-    expect(installed('foo@1.0.0 > bar@1.0.0', 'foo@1.0.0 > baz@1.0.0')).toMatch(/baz@1\.0\.0/);
-    expect(installed('foo@1.0.0 > bar@1.0.1')).toMatch(/bar@1\.0\.1/);
+  it('rejects an entry once an installed dependency appears, repeats, changes or goes', () => {
+    const installed = (...now: string[]) =>
+      staleCacheReason(meta({}), ['rxjs', '@angular/core'], () => now, none);
+    expect(installed('foo > bar@1.0.0', 'foo > baz@1.0.0')).toMatch(/baz@1\.0\.0/);
+    expect(installed('foo > bar@1.0.0', 'foo > bar@1.0.0')).toMatch(/bar@1\.0\.0/);
+    expect(installed('foo > bar@1.0.1')).toMatch(/bar@1\.0\.1/);
     expect(installed()).toMatch(/bar@1\.0\.0/);
   });
 
   // With today's names a package that is no longer kept bare would look newly installed.
-  it('walks with the names the entry was built against', () => {
-    let walkedWith: readonly string[] = [];
-    staleCacheReason(meta({}), ['rxjs', '@angular/*', 'new'], built => {
-      walkedWith = built;
-      return none();
+  it('compares the installed dependencies with the names the entry was built against', () => {
+    let given: readonly string[] = [];
+    const installed = (names: readonly string[]) => {
+      given = names;
+      return same();
+    };
+    staleCacheReason(meta({}), ['rxjs', '@angular/*', 'new'], installed, none);
+    expect(given).toEqual(['rxjs', '@angular/core']);
+  });
+
+  it('does not collect the reachable names unless something was added', () => {
+    let walked = false;
+    stale(meta({}), ['rxjs', '@angular/core'], () => {
+      walked = true;
+      return new Set();
     });
-    expect(walkedWith).toEqual(['rxjs', '@angular/core']);
+    expect(walked).toBe(false);
   });
 
   it('rejects the entry when its dependencies cannot be read', () => {
     const broken = () => {
       throw new Error('bad package.json');
     };
-    expect(staleCacheReason(meta({}), ['rxjs', '@angular/core', 'new'], broken)).toMatch(
-      /could not be read/
-    );
+    expect(stale(meta({}), ['rxjs', '@angular/core', 'new'], broken)).toMatch(/could not be read/);
   });
 
   // An entry from before the adapter provided the data would otherwise serve none, silently.
   it('rejects an entry without adapter data only when the adapter provides it', () => {
     const current = ['rxjs', '@angular/core'];
-    expect(staleCacheReason(meta({}), current, none, true)).toMatch(/cacheData/);
-    expect(staleCacheReason(meta({}), current, none)).toBeUndefined();
-    expect(staleCacheReason(meta({ adapterData: null }), current, none, true)).toBeUndefined();
-  });
-
-  it('rejects an entry that could not record its installed dependencies', () => {
-    expect(
-      staleCacheReason(meta({ installedDependencies: undefined }), ['rxjs', '@angular/core'], none)
-    ).toBeDefined();
+    expect(stale(meta({}), current, none, true)).toMatch(/cacheData/);
+    expect(stale(meta({}), current, none)).toBeUndefined();
+    expect(stale(meta({ adapterData: null }), current, none, true)).toBeUndefined();
   });
 });

@@ -127,7 +127,7 @@ export type CacheMetadata = {
   // Checked on a hit against the current plan (cache-validity.ts).
   builtBareImports: string[];
   keptBareImports: string[];
-  installedDependencies?: string[];
+  installedDependencies: string[];
   adapterData?: unknown;
 };
 

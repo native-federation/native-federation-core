@@ -54,7 +54,10 @@
   - the installed dependencies, so an upgraded one does not stay inlined at its old version. Core
     walks from the bundle's packages through the dependencies each package.json declares, stops at
     a name the bundle keeps bare, and compares which version each package gets with what the entry
-    recorded. Every run resolves them again, because pnpm can leave the old version on disk.
+    recorded. Every run resolves them again, because pnpm can leave the old version on disk. The
+    record holds no path, so a moved workspace or a reinstall of the same tree still hits. An
+    unreadable package.json is recorded by its content. A custom entry is walked from the nearest
+    package.json above its file that declares dependencies.
 - When in doubt, the cache misses. An entry with unreadable metadata or a missing file is a miss
   too.
 - Packages outside every `node_modules` (npm-linked, or placed with `packageJson`) are also keyed
@@ -120,8 +123,9 @@
   copy their own identical bundles.
 - A dependency the bundle inlines that is edited in place under one version, such as a patched or an
   npm-linked one, keeps its hit, as does a patched shared package. Delete the cache folder.
-- A package a bundle inlines without any package.json on the way declaring it is not seen, so its
-  upgrade keeps the hit. Delete the cache folder.
+- Two copies of one version that swap the versions they get keep the hit. Delete the cache folder.
+- A package a bundle inlines that no package.json on the walk declares, or only one behind a name
+  kept bare, is not seen, so its upgrade keeps the hit. Delete the cache folder.
 - The `cacheRoot` guard corrects letter case but compares a symlinked `cacheRoot` as spelled, so
   a link to the workspace root or above passes it.
 - A custom entry edited in place keeps its hit: its file is keyed by path, `esm` and `version`

@@ -122,7 +122,8 @@ export function createMemoryIo({ caseInsensitive = false } = {}): MemoryIo {
     readText(p) {
       const bytes = files.get(deref(p));
       if (!bytes) throw new Error(`ENOENT: ${p}`);
-      return new TextDecoder().decode(bytes);
+      // Like fs.readFileSync, which keeps a byte order mark.
+      return new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
     },
     readBytes(p) {
       const bytes = files.get(deref(p));

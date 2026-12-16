@@ -40,6 +40,7 @@ const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   chunks: [],
   builtBareImports: [],
   keptBareImports: [],
+  installedDependencies: [],
   ...over,
 });
 
