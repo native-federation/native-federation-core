@@ -7,6 +7,19 @@ export type {
   NormalizedFederationConfig,
 } from './lib/domain/config/federation-config.contract.js';
 
+// What an adapter passes as `navigator` and `analysis`.
+export type {
+  AliasMap,
+  AnalysisSession,
+  BindingId,
+  ImportEdge,
+  ModuleAnalysis,
+  ModuleNavigator,
+  ProviderOptions,
+  Resolve,
+  ResolveScope,
+} from './lib/domain/core/providers.contract.js';
+
 export { toDiskCase } from './lib/utils/disk-case.js';
 export { logger, setLogLevel } from './lib/utils/logger.js';
 

@@ -241,8 +241,8 @@
   their file names and the chunks they lead to.
 - Every package is a bundle, so more packages cost more cold-build time and memory: shared
   bundles run at once, mapping bundles one after another. A watch save rebuilds only the
-  bundles it reaches ([File watcher](file-watcher.md)). `build: 'pool'`, or `.package()` for
-  mappings, puts several in one.
+  bundles it reaches ([File watcher](file-watcher.md)). `build: 'pool'` puts several shared packages
+  in one; mappings only share one as a single package (see [Mapping packages](mapping-packages.md)).
 - No setting turns splitting off for the exposed bundle; a remote whose exposed modules must not
   share chunks exposes them from separate builds.
 - With `chunks: false`, a package bundle keeps its own entry points bare, so they import each

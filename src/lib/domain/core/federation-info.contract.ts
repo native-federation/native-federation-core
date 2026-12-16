@@ -29,7 +29,7 @@ export type SharedInfo = {
   entries: Record<string, string>;
   /**
    * Every chunk file static imports reach from any of its entries, directly or through other files,
-   * sorted. Absent means nothing to preload, not that it has no chunks.
+   * sorted: preload them with it. Absent when static imports reach none; it may have lazy ones.
    */
   eagerChunks?: string[];
 };
@@ -53,8 +53,8 @@ export interface ExposesInfo {
   key: string;
   outFileName: string;
   /**
-   * Every chunk file static imports reach from it, directly or through other files, sorted. Absent
-   * means nothing to preload, not that it has no chunks.
+   * Every chunk file static imports reach from it, directly or through other files, sorted: preload
+   * them with it. Absent when static imports reach none; it may have lazy ones.
    */
   eagerChunks?: string[];
   element?: string;

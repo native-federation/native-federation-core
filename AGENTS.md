@@ -62,9 +62,9 @@ write into `dist/` with `rootDir: src`, so JS and types land side by side.
   everything `./domain` exports
 - `./config` - Configuration utilities: `withNativeFederation`, `fromPackageJson`, `fromTsConfig`
 - `./domain` - Type definitions and contracts (browser-safe)
-- `./internal` - Adapter-facing helpers (`matchesName`, the file watcher, `toDiskCase`) and the
-  two derived views adapters read, `NormalizedFederationConfig` and `DeclaredFederationConfig`;
-  not for app configs, may change between minors
+- `./internal` - Adapter-facing helpers (`matchesName`, the file watcher, `toDiskCase`), the
+  two derived views adapters read, `NormalizedFederationConfig` and `DeclaredFederationConfig`,
+  and the provider types; not for app configs, may change between minors
 - `./typescript` - The TypeScript providers adapters pass as `navigator` and `analysis`; besides
   `fromTsConfig(...).get()`, the only code that loads TypeScript
 
