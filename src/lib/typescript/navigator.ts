@@ -157,10 +157,13 @@ function edgeOf(
 }
 
 // Much faster than a parse, but the lexer reads ES module syntax only: null for a file that may call
-// `require` or holds a `/// <reference>`, is no installed plain JavaScript, or that the lexer rejects.
-function lexModule(text: string, file: string): string[] | null {
-  if (!isInstalled(file) || !/\.[mc]?js$/.test(file)) return null;
+// `require` or holds a `/// <reference>`, is no plain JavaScript, or that the lexer rejects. Also for a
+// workspace file, linked into node_modules or not: it may hold JSX, which the lexer misreads without
+// rejecting it.
+function tryLexSpecifiers(io: FileReaderPort, text: string, file: string): string[] | null {
+  if (!/\.[mc]?js$/.test(file)) return null;
   if (/\brequire\s*[(/?]|\/\/\/\s*<reference\b/.test(text)) return null;
+  if (!isInstalled(io.realpath(file))) return null;
   try {
     return lexSpecifiers(text, file).map(({ specifier }) => specifier);
   } catch {
@@ -304,7 +307,7 @@ export function createTypescriptNavigator(
       });
     };
 
-    const lexed = lexModule(text, file);
+    const lexed = tryLexSpecifiers(io, text, file);
     if (lexed) {
       for (const specifier of lexed) add(specifier, false);
       return edges;

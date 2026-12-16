@@ -318,6 +318,7 @@
 - Pruning depends on the import scan. An entry point it misses but the output still imports is
   caught by the bare-import check, not served silently (see
   [Published imports](published-imports.md)). So is a runtime import a navigator labels a type.
+  A package it misses as a whole is bundled into its importers, without a message.
 - An import that resolves to a `.d.ts` with no script beside it, and none its package.json names
   for it, is not followed: a package only that script imports is not marked used and is bundled
   into the importer, without a message. Publish it anyway with `secondaries: { include: ['.'] }`
