@@ -85,10 +85,6 @@ describe('mappingPackagesOf', () => {
       ['entryPoint', 'its files are its entries'],
       ['packageInfo', 'its files are its entries'],
       ['packageJson', "its version comes from its library's package.json, or from version"],
-      [
-        'pool',
-        "each mapping package is a bundle of its own; .package('<library>') groups entries into one",
-      ],
     ])('%s', (field, why) => {
       expect(one({ ...ENTRIES, [field]: 'x' })).toThrow(
         `Shared mapping package '@org/ui' sets ${field}, which a mapping does not take: ${why}.`
@@ -101,12 +97,41 @@ describe('mappingPackagesOf', () => {
       );
     });
 
-    it.each([['separate'], ['default'], ['pool'], ['combined']])("build: '%s'", build => {
-      expect(one({ ...ENTRIES, build })).toThrow(
-        `Shared mapping package '@org/ui' sets build: '${build}'; each mapping package is built ` +
-          "in a bundle of its own (build: 'package', the default). See " +
-          'https://native-federation.com/docs/v5/migration#build.'
+    const bundleError = (names: string[], cfg: object) => {
+      const packages = Object.fromEntries(
+        names.map((name, i) => [name, { entries: { [name]: 'index.ts' }, ...(i === 0 && cfg) }])
       );
+      try {
+        mappingPackagesOf({ packages });
+      } catch (error) {
+        return (error as Error).message;
+      }
+      throw new Error('did not throw');
+    };
+
+    it.each([
+      [{ build: 'separate' }, "build: 'separate'"],
+      [{ build: 'pool' }, "build: 'pool'"],
+      [{ pool: 'ui' }, 'pool'],
+      [{ build: 'pool', pool: 'ui' }, "build: 'pool' and pool"],
+    ])('%j, naming the package and the setting', (cfg, setting) => {
+      const message = bundleError(['@org/a', '@org/b'], cfg);
+
+      expect(message).toContain(`'@org/a' sets ${setting},`);
+      expect(message).toMatch(/bundle of its own.*Leave (it|both) out/);
+      // Two libraries that only share a scope: .package() cannot group them.
+      expect(message).not.toContain('.package(');
+    });
+
+    it.each([
+      ['@org/ui/a', '@org/ui/b', '@org/ui'],
+      ['@org/ui', '@org/ui/*', '@org/ui'],
+      ['libs/a', 'libs/b', 'libs'],
+    ])('a pool on %s beside %s, suggesting .package()', (name, sibling, library) => {
+      for (const cfg of [{ build: 'pool' }, { pool: 'ui' }]) {
+        expect(bundleError([name, sibling], cfg)).toContain(`.package('${library}')`);
+      }
+      expect(bundleError([name, sibling], { build: 'separate' })).not.toContain('.package(');
     });
 
     it("accepts build: 'package'", () => {

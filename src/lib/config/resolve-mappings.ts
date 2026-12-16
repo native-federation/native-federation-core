@@ -4,11 +4,12 @@ import type {
 } from '../domain/config/federation-config.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { MIGRATION_GUIDE, removedInV5 } from './migration-guide.js';
-import { readBuilder } from './select-packages.js';
+import { matchesAny, readBuilder } from './select-packages.js';
 import { assertNoRemovedFields, kindOf } from './resolve-shared.js';
 import { isPlainObject, normalizeSecondaries } from './package-secondaries.js';
 import { quotedList } from '../utils/format-list.js';
 import { logger } from '../utils/logger.js';
+import { inferPackageFromSecondary } from '../utils/normalize.js';
 
 type Packages = SharedMappingsConfig['packages'];
 type Declared = SharedMappingsConfig | ConfigBuilder<SharedMappingsConfig> | undefined;
@@ -31,7 +32,7 @@ export function mappingPackagesOf(sharedMappings: SharedMappingsConfig | undefin
   if (Object.keys(packages).length === 0) {
     logger.info('No mapping is shared: sharedMappings lists no packages.');
   }
-  for (const [name, pkg] of Object.entries(packages)) assertMappingPackage(name, pkg);
+  for (const [name, pkg] of Object.entries(packages)) assertMappingPackage(name, pkg, packages);
   assertEntryKeysUnique(packages);
   return packages;
 }
@@ -74,10 +75,9 @@ const REFUSED: Record<string, string> = {
   entryPoint: 'its files are its entries',
   packageInfo: 'its files are its entries',
   packageJson: "its version comes from its library's package.json, or from version",
-  pool: "each mapping package is a bundle of its own; .package('<library>') groups entries into one",
 };
 
-function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
+function assertMappingPackage(name: string, pkg: MappingPackageConfig, packages: Packages): void {
   const where = `Shared mapping package '${name}'`;
   if (!isPlainObject(pkg))
     throw new Error(`sharedMappings.packages '${name}' must be a plain object.`);
@@ -88,12 +88,7 @@ function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
     );
   }
   assertNoRemovedFields([pkg], ['includeSecondaries']);
-  if (pkg.build !== undefined && pkg.build !== 'package') {
-    throw new Error(
-      `${where} sets build: '${pkg.build as string}'; each mapping package is built in a bundle ` +
-        `of its own (build: 'package', the default). See ${MIGRATION_GUIDE}#build.`
-    );
-  }
+  assertOwnBundle(where, name, pkg, packages);
   assertEntries(where, pkg.entries);
   normalizeSecondaries(name, pkg.secondaries);
   const listed = [...(pkg.secondaries?.include ?? []), ...(pkg.secondaries?.exclude ?? [])];
@@ -103,6 +98,33 @@ function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
         `'${Object.keys(pkg.entries)[0]}'.`
     );
   }
+}
+
+function assertOwnBundle(
+  where: string,
+  name: string,
+  pkg: MappingPackageConfig & { pool?: unknown },
+  packages: Packages
+): void {
+  const build: string = pkg.build === undefined ? 'package' : pkg.build;
+  const set = [
+    ...(build === 'package' ? [] : [`build: '${build}'`]),
+    ...(Object.hasOwn(pkg, 'pool') ? ['pool'] : []),
+  ];
+  if (set.length === 0) return;
+  const library = inferPackageFromSecondary(name);
+  const groups =
+    (build === 'pool' || set.includes('pool')) &&
+    Object.keys(packages).filter(key => matchesAny(key, [library])).length > 1;
+  throw new Error(
+    `${where} sets ${set.join(' and ')}, but each mapping package is built in a bundle of its ` +
+      `own and cannot join a pool. Leave ${set.length > 1 ? 'both' : 'it'} out` +
+      (groups
+        ? `; to build the paths keys of '${library}' as one package, with one version, use ` +
+          `fromTsConfig(...).package('${library}').`
+        : '.') +
+      ` See ${MIGRATION_GUIDE}#build.`
+  );
 }
 
 const stars = (text: string) => text.split('*').length - 1;

@@ -56,8 +56,9 @@
   `build` takes only `'package'`, the default, and the normalized package has no `build`.
 - A mapping record is an ordinary shared record, with `entries`, its own `chunks` and, when the
   config sets it, `preload` (see [Chunks](chunks.md)).
-- Packages that hold shared state and depend on each other are coupled explicitly with
-  `.package()`; core never infers coupling.
+- Packages that hold shared state and depend on each other are coupled explicitly, as one package:
+  with `.package()` for keys at or under one package name, else as one hand-written packages key.
+  Core never infers coupling, and a mapping joins no pool.
 - The normalized `sharedMappings` holds one record per package: the config without `entries` and
   `secondaries`, and `entryPoints` as specifier -> file, the shape of the package's record in
   `remoteEntry.json`. Nothing in it but `entryPoints` is absolute, so output names do not depend
@@ -131,8 +132,7 @@
 - A hand-written literal packages key need not relate to its entries' names; it only names the
   bundle, the record and messages.
 - Code two mapping packages share by relative import is copied into each package's bundle and runs
-  once per copy. Give the shared code a paths key of its own, or group the packages with
-  `.package()`.
+  once per copy. Give the shared code a paths key of its own, or make them one package.
 - `.package` refuses a one-segment name; a hand-written object may use one (`'@org'`).
 - A catch-all `'*'` paths key yields every name, so beside it every name is inside package `'*'`
   and `.skip` of an unknown name throws. Write `.skip(['*'])` first when the catch-all is not a

@@ -227,7 +227,11 @@ function assertPackageName(name: string): void {
   if (name.includes('*') || segments.includes('') || tooShallow) {
     throw new Error(
       `fromTsConfig(...).package('${name}') does not name a package: name 'package' or ` +
-        `'@company/package', optionally with subpaths ('@company/package/ui'), without a wildcard.`
+        `'@company/package', optionally with subpaths ('@company/package/ui'), without a wildcard.` +
+        (tooShallow
+          ? ' .package() groups the paths keys at or under one package name, not libraries that ' +
+            'only share a scope; without this call each of those is a package of its own.'
+          : '')
     );
   }
 }
