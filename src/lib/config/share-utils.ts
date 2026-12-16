@@ -45,7 +45,7 @@ function withVersions(
   return {
     ...rest,
     ...resolveVersions(key, requiredVersion, () => {
-      const own = semver.valid(repo.readJson(packageJson)['version']);
+      const own = semver.valid(readInstalled(repo, packageJson)['version']);
       if (own) return own;
       throw new Error(
         `Shared package '${key}' resolves to ${packageJson}, which has no exact version. Add one, or ` +
@@ -53,4 +53,15 @@ function withVersions(
       );
     }),
   };
+}
+
+function readInstalled(
+  repo: PackageJsonRepository,
+  packageJson: string
+): ReturnType<PackageJsonRepository['readJson']> {
+  try {
+    return repo.readJson(packageJson);
+  } catch (e) {
+    throw new Error(`Could not read ${packageJson}: ${(e as Error).message}`, { cause: e });
+  }
 }

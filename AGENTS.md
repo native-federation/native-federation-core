@@ -186,7 +186,8 @@ export default withNativeFederation({
   installed one and is published as the record's. Every range must admit the record's version,
   or the build fails. `version` on a shared package, a non-semver string, `''` and
   `range: 'minor'`/`'patch'` throw. A mapping's `version` is exact, what the library provides.
-  Every key is looked up from the workspace root, and one that is not installed throws.
+  A declared package is looked up as Node would from the folder of the `package.json` declaring it,
+  any other key from the workspace root; one that is not installed throws.
 - **`singleton`** / **`strictVersion`**: one instance of a dependency / throw on a version mismatch.
 - Config is per package: a shared package is one key, and its entry points take its config. A
   mapping package is one key of `sharedMappings.packages`, and its `entries` take its config
@@ -235,8 +236,8 @@ export default withNativeFederation({
   `mappingsFromWorkspace()` and a `sharedMappings` array throw, naming it.
 - **`custom`**: `fromPackageJson('package.json').custom({ name: { entryPoint, version } })` shares
   one file with no package around it (`packageInfo` throws); `prune: false` publishes it unreached.
-- **`packageJson`**: on an `.override` or a hand-written key, places that package outside
-  `node_modules` by its package.json; in `.patch()` or the base cfg it throws.
+- **`packageJson`**: on an `.override` or a hand-written key, places that package
+  by its own package.json, such as a vendored copy's; in `.patch()` or the base cfg it throws.
 - **`preload`**: on a shared package or a mapping, asks the runtime to fetch it, with the
   `eagerChunks` its record lists, once the import map is in place, before anything imports it.
 - **`externals`**: specifiers left bare and never published; something else provides them. The walk

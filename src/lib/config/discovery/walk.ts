@@ -10,12 +10,13 @@ import type {
 } from '../../domain/config/federation-config.contract.js';
 import { isSharedMapping, matchMapping, matchMappingKey } from '../match-mapping.js';
 import { isExcluded, type MappingLookup, moduleFileOf } from '../select-mappings.js';
-import { matchesName, toPosix } from '../../utils/path-patterns.js';
+import { isOutsideNodeModules, matchesName, toPosix } from '../../utils/path-patterns.js';
 import { isNonBarrelImport } from '../validate-mappings.js';
 import { logger } from '../../utils/logger.js';
 import { sharedPackage } from '../shared-entries.js';
 import { resolveModuleFile } from '../../utils/module-file.js';
 import * as path from 'path';
+import semver from 'semver';
 import type {
   ImportEdge,
   ModuleNavigator,
@@ -96,7 +97,7 @@ export function walk(
   const importers = importersOf(workspace, workspaceRoot);
   return {
     reached: addTransientDeps(
-      packagesOf(workspace),
+      workspaceImports(deps.io, workspace),
       seeds,
       { workspaceRoot, shared, importers },
       deps,
@@ -210,6 +211,35 @@ function importersOf(workspace: WalkedImports, workspaceRoot: string): Map<strin
   return importers;
 }
 
+// Each package once per nearest node_modules of the files that import it: two can hold different
+// installs, and a lookup per folder is slow in a large workspace.
+function workspaceImports(io: FileReaderPort, workspace: WalkedImports): PendingPackage[] {
+  const nearest = new Map<string, string>();
+  const nearestInstall = (dir: string): string => {
+    const known = nearest.get(dir);
+    if (known !== undefined) return known;
+    const parent = path.dirname(dir);
+    const found =
+      parent === dir || io.isDirectory(path.join(dir, 'node_modules'))
+        ? dir
+        : nearestInstall(parent);
+    nearest.set(dir, found);
+    return found;
+  };
+  const importers = new Map<string, string>();
+  const pending = new Map<string, PendingPackage>();
+  for (const [file, edges] of workspace) {
+    const folder = path.dirname(file);
+    const importer = importers.get(folder) ?? nearestInstall(io.realpath(folder));
+    importers.set(folder, importer);
+    for (const { specifier: name, file: target, kind } of edges) {
+      if (target || kind !== 'value' || !isBare(name)) continue;
+      pending.set(`${name}\0${importer}`, { name, importer });
+    }
+  }
+  return [...pending.values()];
+}
+
 interface WalkScope {
   workspaceRoot: string;
   shared: NormalizedSharedDependenciesConfig;
@@ -217,23 +247,25 @@ interface WalkScope {
 }
 
 function addTransientDeps(
-  packages: Iterable<string>,
+  imports: readonly PendingPackage[],
   seeds: readonly string[],
   { workspaceRoot, shared, importers }: WalkScope,
   deps: WalkDeps,
   platform: 'browser' | 'node',
   externals: readonly string[]
 ) {
-  const packagesAndPeers = new Set<string>(packages);
+  const packagesAndPeers = new Set<string>(imports.map(({ name }) => name));
+  const opened = new Set<string>();
   const scanned = new Set<string>();
   const seeded = new Set<string>();
   const stack: PendingPackage[] = [
-    ...[...packagesAndPeers].map(name => ({ name })),
+    ...imports,
     ...seeds
       .filter(name => !packagesAndPeers.has(name))
       .map(name => ({ name, seed: true as const })),
   ];
 
+  const warned = new Set<string>();
   const packageScope: ResolveScope = { aliases: {} };
   while (stack.length > 0) {
     const { name, importer, seed } = stack.pop()!;
@@ -253,13 +285,31 @@ function addTransientDeps(
       }
     }
 
+    // Workspace code only: a package's own nested version is npm's everyday conflict. A package
+    // placed outside node_modules differs from the installed one on purpose.
+    if (
+      pkg?.packageJson &&
+      !isOutsideNodeModules(pkg.packageJson) &&
+      importer &&
+      isOutsideNodeModules(importer) &&
+      !warned.has(packageName)
+    ) {
+      const seen = deps.repo.findDepPackageJson(packageName, importer);
+      const shown = { packageJson: pkg.packageJson, version: pkg.version };
+      if (seen && warnOnOtherVersion(packageName, shown, seen, workspaceRoot, deps)) {
+        warned.add(packageName);
+      }
+    }
+
     // see docs/architecture/package-resolution.md#which-install-the-walk-reads
     // A shared package opens at the package.json normalize recorded for it.
-    const found = custom
-      ? configuredFile(custom.file, deps)
-      : pkg?.packageJson
-        ? openPackage(name, pkg.packageJson, platform, deps)
-        : findInstalledPackage(name, importer, workspaceRoot, platform, deps);
+    const at =
+      custom?.file ??
+      pkg?.packageJson ??
+      findInstalledPackage(name, importer, workspaceRoot, deps.repo);
+    if (!at || opened.has(`${name}\0${at}`)) continue;
+    opened.add(`${name}\0${at}`);
+    const found = custom ? configuredFile(at, deps) : openPackage(name, at, platform, deps);
     if (!found) continue;
 
     const entryFile = resolveModuleFile(deps.io, found.entryPoint);
@@ -280,6 +330,35 @@ function addTransientDeps(
   return packagesAndPeers;
 }
 
+// Null for one without an exact version or a readable package.json: a warning fails no build.
+function installedVersion(repo: PackageJsonRepository, packageJson: string): string | null {
+  try {
+    return semver.valid(repo.readJson(packageJson)['version']);
+  } catch {
+    return null;
+  }
+}
+
+function warnOnOtherVersion(
+  name: string,
+  shared: { packageJson: string; version: string },
+  seen: string,
+  workspaceRoot: string,
+  { io, repo }: WalkDeps
+): boolean {
+  if (io.realpath(seen) === io.realpath(shared.packageJson)) return false;
+  const seenVersion = installedVersion(repo, seen);
+  if (!seenVersion || seenVersion === shared.version) return false;
+  const root = io.realpath(workspaceRoot);
+  const folder = (file: string, from: string) => toPosix(path.relative(from, path.dirname(file)));
+  logger.warn(
+    `'${name}' is shared at ${shared.version} from ${folder(shared.packageJson, workspaceRoot)}, ` +
+      `but other code in the build sees ${seenVersion} in ${folder(seen, root)} and gets ` +
+      `${shared.version} in the browser. Install one version for both.`
+  );
+  return true;
+}
+
 interface OpenedEntry {
   entryPoint: string;
   // Where the entry's own bare imports resolve from.
@@ -296,27 +375,33 @@ function findInstalledPackage(
   name: string,
   importer: string | undefined,
   workspaceRoot: string,
-  platform: 'browser' | 'node',
-  deps: WalkDeps
-): OpenedEntry | null {
+  repo: PackageJsonRepository
+): string | null {
   const root = normalize(workspaceRoot, true);
   for (const from of importer ? [importer, root] : [root]) {
-    const pkgJsonPath = deps.repo.findDepPackageJson(name, from);
+    const pkgJsonPath = repo.findDepPackageJson(name, from);
     // The first install the importer sees decides, also when it resolves nothing.
-    if (pkgJsonPath) return openPackage(name, pkgJsonPath, platform, deps);
+    if (pkgJsonPath) return pkgJsonPath;
   }
   return null;
 }
 
-// A declared package opens at the package.json normalize recorded for it.
 function openPackage(
   name: string,
-  pkgJsonPath: string | null,
+  pkgJsonPath: string,
   platform: 'browser' | 'node',
   deps: WalkDeps
 ): OpenedEntry | null {
-  if (!pkgJsonPath) return null;
-  const info = resolveInstalledPackageInfo(deps.repo, name, pkgJsonPath, platform);
+  let info;
+  try {
+    info = resolveInstalledPackageInfo(deps.repo, name, pkgJsonPath, platform);
+  } catch {
+    logger.warn(
+      `${pkgJsonPath} cannot be read, so what '${name}' imports is not followed, and a shared ` +
+        'package only it imports is not published.'
+    );
+    return null;
+  }
   if (!info || info === NOT_EXPORTED) return null;
   return { entryPoint: info.entryPoint, directory: deps.io.realpath(path.dirname(pkgJsonPath)) };
 }

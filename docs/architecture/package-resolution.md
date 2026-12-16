@@ -17,11 +17,12 @@ listed under [Differences from Node](#differences-from-node).
 
 ### Reading the package
 
-- Normalize looks for a shared package once, from the workspace root, whichever `package.json`
-  declares it (D53): `findDepPackageJson` walks up through the `node_modules` folders to the
-  package's own `package.json`, which normalize records as the package's `packageJson`; a
-  `packageJson` field places it elsewhere. The shared bundle, the version, the linked-dep checks
-  and the cache key read that file; a package without one throws in normalize (D54). The walk picks the install it reads as
+- A shared package is looked up once, as Node would from the `package.json` that declares it:
+  `findDepPackageJson` walks up through the `node_modules` folders from that file's real folder to the
+  package's own `package.json`. `fromPackageJson` writes it as `packageJson`, the field that also
+  places a package elsewhere; a key without one is looked up from the workspace root. The shared
+  bundle, the version, the linked-dep checks and the cache key read that file; a package without one
+  throws in normalize (D54). The walk picks the install it reads as
   [Which install the walk reads](#which-install-the-walk-reads)
   describes.
 - `version` comes from the package root's `package.json`. Without one, the package still resolves
@@ -146,24 +147,23 @@ through another package is kept. `findInstalledPackage` picks the install it rea
 - The walk looks a specifier up in this order: externals (not read), a `custom` key (its
   `entryPoint`), the `package.json` normalize recorded for the specifier's package, then Node
   resolution.
-- A package a workspace file imports is looked up from the workspace root.
 - A specifier that is a key of `shared` is opened at the `package.json` normalize recorded for it,
   whoever imports it. That is the copy `bundleSharedCore` builds and every
   importer loads at runtime; a key that recorded none is not scanned. A secondary entry point that
   is not itself a key, such as a reached `rxjs/internal/x` under a wildcard export, opens at its
   package's recorded `package.json`, so a secondary of a package placed
   with `packageJson` resolves in its folder.
-- Any other specifier, imported by another package, is looked up from the importer's
-  directory first, walking up through each parent's `node_modules` as Node does
+- Any other specifier is looked up from the directory of each workspace file or package that
+  imports it first, walking up through each parent's `node_modules` as Node does
   ([Node: loading from node_modules folders][node-modules-lookup]; [spec][node-algo]
   `PACKAGE_RESOLVE` step 10; `packageResolve` in [`resolve.js`][node-package-resolve]). It is
   looked up from the workspace root only when the importer sees no install of it.
 - The first install the importer sees decides. When its `exports` block the entry point, or it has
   no `version` or no entry file, the package is not scanned, and the workspace root's install is
   not read in its place. Node also stops at the first `node_modules/<name>` it finds.
-- The importer's directory is the real path of the folder that holds its `package.json`, with
-  symlinks resolved. Under an isolated install a package's dependencies sit next to its real
-  folder, not next to the symlink in the app's `node_modules`
+- The importer's directory is the real path of the workspace file's folder, or of the folder that
+  holds the package's `package.json`, with symlinks resolved. Under an isolated install a package's
+  dependencies sit next to its real folder, not next to the symlink in the app's `node_modules`
   ([pnpm: symlinked node_modules structure][pnpm-symlinks]). Node resolves a module's imports from
   its real path too, unless `--preserve-symlinks` is set (`finalizeResolution` in
   [`resolve.js`][node-finalize-realpath]).
@@ -215,9 +215,9 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
 - The adapter bundles `entryPoint`, and the scan reads it. The app's own imports of the package are
   resolved by the bundler, which follows Node's algorithm. Where core reads `exports` differently,
   the shared bundle holds other code than the app imports, or a file the package does not export.
-- The scan reads the copy of each package that runs: the shared bundle built from the workspace
-  root for a key of `shared`, and the install Node would load for the importer for anything else.
-  What that copy imports is kept, and only that.
+- The scan reads the copy of each package that runs: the shared bundle, built from the recorded
+  `package.json`, for a key of `shared`, and the install Node would load for the importer for
+  anything else. What that copy imports is kept, and only that.
 - A `remoteEntry.json` is loaded by one runtime, so one platform per build. The scan reads the
   same file the bundle will, so it keeps the imports that file really has.
 - The condition sets are the ones a bundler uses for an ES module import on that platform, so the
@@ -248,7 +248,7 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
   a dependency is not installed there, so its imports were never scanned, and a shared package
   only it imports was pruned while the bundle still imported it.
 - Scanning the importer's own install of a shared package: that install never runs, because every
-  importer loads the one bundle built from the workspace root. Its imports would keep what the
+  importer loads the one shared bundle. Its imports would keep what the
   running copy does not import and prune what it does.
 - Falling back to the workspace root's install when the importer's install blocks the entry point
   or has no entry file: the importer's install is still the one it loads. The root's install is
@@ -308,9 +308,10 @@ Each line is a place where core deliberately does not do what Node does.
 
 ### Other limits
 
-- A shared package that is not installed in a `node_modules` folder above the folder that declares
-  it, only below another package, records no `package.json`: the scan skips it, and the shared
-  bundle warns that it has no metadata for it.
+- The folder that declares a package decides its install, not the files that import it: a library
+  with another version in its own `node_modules` gets the shared one. The walk warns, once per
+  package, when that version is not the published one and the importer is workspace code or a linked
+  package; not for a package placed outside `node_modules`.
 
 Enforced by: `src/lib/utils/package/exports-resolver.spec.ts`,
 `src/lib/utils/package/entry-point-resolver.spec.ts`, `src/lib/utils/package/package-info.spec.ts`,
@@ -325,8 +326,9 @@ from the workspace root, while the shared bundle read the folder of `fedOptions.
 `browser` field → 5.0 conditions in the package's order against a set per platform with the
 es-years, a string `browser` field on a browser entry → 5.0 a shared package looked up from the
 folder of the `package.json` declaring it → 5.0 from the workspace root, one that is not installed
-throws (D53, D54) → 5.0 a platform per key, then per package, the top-level one a default → 5.0
-one platform per build, the config's; a per-package one throws (D73)
+throws (D54) → 5.0 a platform per key, then per package, the top-level one a default → 5.0
+one platform per build, the config's; a per-package one throws (D73) → 5.0 a shared package from
+the folder declaring it again, an unshared one from each workspace file that imports it
 Related: [Shared packages](shared-packages.md), [Published imports](published-imports.md)
 
 [node-exports]: https://nodejs.org/api/packages.html#package-entry-points

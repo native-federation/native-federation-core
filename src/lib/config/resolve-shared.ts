@@ -177,7 +177,7 @@ function assertSharedShape(shared: SharedDependenciesConfig): void {
   assertWholePackages(Object.keys(packages), 'shared.packages');
 }
 
-// Every key is looked up from the workspace root, or at its own package.json when placed.
+// A key no `packageJson` places is looked up from the workspace root.
 function readPackages(
   { io, repo }: ResolveSharedDeps,
   packages: PackagesConfig,
@@ -192,7 +192,10 @@ function readPackages(
   const installed = (key: string) => {
     const packageJson = packageJsonOf(key);
     if (packageJson) return packageJson;
-    throw new Error(`Could not resolve '${key}' from ${workspaceRoot}.`);
+    throw new Error(
+      `Could not resolve '${key}' from ${workspaceRoot}, or from the folder of the package.json ` +
+        `that declares it. Install it, or set packageJson on it to say where it is.`
+    );
   };
   return { record: sharePackages(selected, installed, repo), packageJsonOf: installed };
 }

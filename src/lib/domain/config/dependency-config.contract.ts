@@ -28,8 +28,9 @@ export interface DependencyConfig {
   /** Fetched once the import map is in place, before anything imports it. Default: `false`. */
   preload?: boolean;
   /**
-   * Places the package outside node_modules, relative to the workspace root. Only in `.override`
-   * and a hand-written key.
+   * The package's own package.json, relative to the workspace root, such as a vendored copy's.
+   * Only in `.override` and a hand-written key. Default: looked up from the workspace root;
+   * `fromPackageJson` fills in the install its declaring file sees.
    */
   packageJson?: string;
 }
@@ -116,7 +117,7 @@ export interface NormalizedSharedPackage extends NormalizedDependencyConfig {
   entryPoints: Record<string, NormalizedEntryPoint>;
 }
 
-/** Whole package name -> its config; each is looked up from the workspace root. */
+/** Whole package name -> its config; looked up from the workspace root without `packageJson`. */
 export type PackagesConfig = Record<string, DependencyConfig>;
 
 export interface SharedDependenciesConfig {

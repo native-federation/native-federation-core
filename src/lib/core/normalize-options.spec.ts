@@ -446,30 +446,35 @@ describe('normalizeFederationOptionsCore', () => {
       });
     });
 
-    // D53: the file only says what is declared; every package is looked up from the root.
-    it('reads an absolute file outside the workspace root, looking packages up from the root', async () => {
-      const other = path.resolve('/other');
-      const io = createMemoryIo()
-        .setFile(path.join(WS, 'federation.config.js'), '')
-        .setFile(
-          path.join(other, 'package.json'),
-          JSON.stringify({ dependencies: { rxjs: '^7.5.0' } })
+    it.each([
+      ['its own install', true, '7.5.2', path.resolve('/other')],
+      ["the root's install without one", false, '7.8.1', WS],
+    ])(
+      'reads an absolute file outside the workspace root, with %s',
+      async (_, own, version, at) => {
+        const other = path.resolve('/other');
+        const io = createMemoryIo()
+          .setFile(path.join(WS, 'federation.config.js'), '')
+          .setFile(
+            path.join(other, 'package.json'),
+            JSON.stringify({ dependencies: { rxjs: '^7.5.0' } })
+          );
+        if (own) installed(io, path.join(other, 'node_modules/rxjs'), '7.5.2');
+        installed(io, path.join(WS, 'node_modules/rxjs'), '7.8.1');
+        const { fromPackageJson } = helpersFor(io);
+
+        const shared = await normalizedShared(
+          io,
+          makeConfig({ shared: fromPackageJson(path.join(other, 'package.json'), AUTO) })
         );
-      installed(io, path.join(other, 'node_modules/rxjs'), '7.5.2');
-      installed(io, path.join(WS, 'node_modules/rxjs'), '7.8.1');
-      const { fromPackageJson } = helpersFor(io);
 
-      const shared = await normalizedShared(
-        io,
-        makeConfig({ shared: fromPackageJson(path.join(other, 'package.json'), AUTO) })
-      );
-
-      expect(shared['rxjs']).toMatchObject({
-        requiredVersion: '^7.5.0',
-        version: '7.8.1',
-        packageJson: path.join(WS, 'node_modules/rxjs/package.json'),
-      });
-    });
+        expect(shared['rxjs']).toMatchObject({
+          requiredVersion: '^7.5.0',
+          version,
+          packageJson: path.join(at, 'node_modules/rxjs/package.json'),
+        });
+      }
+    );
 
     // Several remotes built in one process: nothing is read while a config evaluates, and get()
     // takes the root it reads against, so nothing global can carry one build's root into the other.

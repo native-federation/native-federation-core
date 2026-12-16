@@ -7,8 +7,11 @@ import type {
   PackagesConfig,
 } from '../domain/config/dependency-config.contract.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
+import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { quotedList } from '../utils/format-list.js';
+import { isUnderDir } from '../utils/path-patterns.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
 import { readDependencySources, type DependencySource } from './dependency-sources.js';
@@ -164,9 +167,37 @@ function read(
   );
   const packages = steps.reduce((state, step) => step.run(state), seeded);
   assertNamesDeclared(steps, packages, { names: new Set(sources.keys()), files: absolute });
+  const repo = createPackageJsonRepository(io);
+  const folders = new Map(absolute.map(file => [file, realFolder(io, workspaceRoot, file)]));
   return Object.fromEntries(
-    [...packages].map(([key, entry]) => [key, withDeclaredRange(entry, sources.get(key))])
+    [...packages].map(([key, entry]) => {
+      const source = sources.get(key);
+      const folder = source && folders.get(source.packageJson);
+      return [key, withDeclaredInstall(key, withDeclaredRange(entry, source), folder, repo)];
+    })
   );
+}
+
+// Where Node and the bundler look up from, as disk spells it. Under the root it keeps the root's own
+// spelling, since the shared cache key holds paths relative to the root.
+function realFolder(io: FileReaderPort, workspaceRoot: string, file: string): string {
+  const real = io.realpathNative(path.dirname(file));
+  const realRoot = io.realpathNative(workspaceRoot);
+  return isUnderDir(real, realRoot)
+    ? path.join(workspaceRoot, path.relative(realRoot, real))
+    : real;
+}
+
+// One that is not installed stays unplaced: normalize throws, unless an external covers it.
+function withDeclaredInstall(
+  key: string,
+  cfg: DependencyConfig,
+  folder: string | undefined,
+  repo: PackageJsonRepository
+): DependencyConfig {
+  if (cfg.packageJson !== undefined || !folder) return cfg;
+  const packageJson = repo.findDepPackageJson(key, folder);
+  return packageJson ? { ...cfg, packageJson } : cfg;
 }
 
 // What `'auto'` stands for when semver reads the declared value; normalize reads no project
