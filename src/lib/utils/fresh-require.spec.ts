@@ -156,20 +156,45 @@ describe('createFreshRequire', () => {
       write('cjs/index.js', `module.exports = require('./lib');`);
       write('cjs/lib.js', 'exports.foo = 1;');
       run('cjs/index.js');
+      write('cjs/lib.js', 'exports.foo = 1; exports.second = 2;');
+      run('cjs/index.js');
       fs.rmSync(at('cjs/lib.js'));
-      write('cjs/lib/index.js', 'exports.foo = 1; exports.added = 2;');
+      write('cjs/lib/index.js', 'exports.foo = 1; exports.second = 2; exports.third = 3;');
     };
 
-    it('gives the earlier names after a moved file, and warns', () => {
+    it('gives the names it read last after a moved file, and warns', () => {
       loadThenMoveInnerFile();
 
-      expect(run('cjs/index.js')).toEqual([{ foo: 1 }]);
-      expect(run('cjs/index.js')).toEqual([{ foo: 1 }]);
+      expect(run('cjs/index.js')).toEqual([{ foo: 1, second: 2 }]);
+      expect(run('cjs/index.js')).toEqual([{ foo: 1, second: 2 }]);
       expect(outdated).toEqual(['cjs/index.js']);
       expect(warn).toHaveBeenCalledTimes(2);
       expect(warn).toHaveBeenLastCalledWith(
         expect.stringMatching(/cjs.index\.js.*lib\.js.*earlier version.*restart the process/s)
       );
+    });
+
+    it('gives the names it read last when a symlink moves to a version that throws', () => {
+      write('v1/index.js', 'exports.foo = 1;');
+      write('v2/index.js', `throw new Error('no window');`);
+      fs.symlinkSync(at('v1'), at('cjs'), 'junction');
+      run('cjs/index.js');
+
+      fs.unlinkSync(at('cjs'));
+      fs.symlinkSync(at('v2'), at('cjs'), 'junction');
+      expect(run('cjs/index.js')).toEqual([{ foo: 1 }]);
+      expect(outdated).toEqual(['cjs/index.js']);
+      expect(warn).toHaveBeenCalledOnce();
+    });
+
+    it('gives the names it read last when the process emptied the cache', () => {
+      write('cjs.js', 'exports.foo = 1;');
+      run('cjs.js');
+      delete hostRequire.cache[at('cjs.js')];
+
+      write('cjs.js', 'exports.foo = ;');
+      expect(run('cjs.js')).toEqual([{ foo: 1 }]);
+      expect(outdated).toEqual(['cjs.js']);
     });
 
     it('still reads the other packages from disk, in that run and the next', () => {
@@ -178,7 +203,7 @@ describe('createFreshRequire', () => {
       loadThenMoveInnerFile();
 
       write('other.js', 'exports.second = 1;');
-      expect(run('other.js', 'cjs/index.js')).toEqual([{ second: 1 }, { foo: 1 }]);
+      expect(run('other.js', 'cjs/index.js')).toEqual([{ second: 1 }, { foo: 1, second: 2 }]);
       expect(outdated).toEqual(['cjs/index.js']);
 
       write('other.js', 'exports.third = 1;');
@@ -198,8 +223,8 @@ describe('createFreshRequire', () => {
       expect(outdated).toEqual([]);
     });
 
-    // A plain require finds the file in Node's cache, so this must not be worse. There is no
-    // earlier version to warn about.
+    // A plain require finds the file in Node's cache, so this must not be worse. The first
+    // time there is no earlier version to warn about.
     it('loads new packages that need a file which loads only once', () => {
       write('once.js', `${countsItself('once.js')} if (${counter('once.js')} > 1) throw 1;`);
       run('once.js');
@@ -209,17 +234,19 @@ describe('createFreshRequire', () => {
       expect(run('a.js', 'b.js')).toEqual([{ foo: 1 }, { foo: 1 }]);
       expect(outdated).toEqual(['a.js', 'b.js']);
       expect(warn).not.toHaveBeenCalled();
+
+      run('a.js');
+      expect(warn).toHaveBeenCalledOnce();
     });
 
-    // A new process may well load it, so default-only is not certain either.
-    it('throws for a package that never loaded, and says that may be outdated', () => {
+    // Default-only is right then, so the bundle may be cached, as in a first run.
+    it('throws for a package that never loads, and does not call that outdated', () => {
       write('cjs.js', `throw new Error('no window');`);
       write('other.js', 'exports.bar = 1;');
       run('other.js');
 
       expect(() => run('cjs.js')).toThrow('no window');
-      expect(outdated).toEqual(['cjs.js']);
-      expect(warn).not.toHaveBeenCalled();
+      expect(outdated).toEqual([]);
     });
   });
 });

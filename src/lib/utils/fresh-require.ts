@@ -8,6 +8,8 @@ export type FreshRequire = (absPath: string, onOutdated: () => void) => unknown;
 const cache: Modules = createRequire(import.meta.url).cache;
 // What core added to Node's cache. Removing it for good can hand the process an empty module.
 const added: Modules = {};
+// By requested path, what core read last: Node keeps the first version it loaded.
+const lastExports = new Map<string, unknown>();
 
 // Make one per shared run: it reads each file from disk once, hiding what earlier runs added.
 export function createFreshRequire(): FreshRequire {
@@ -33,23 +35,28 @@ export function createFreshRequire(): FreshRequire {
       }
     };
 
+    let value: unknown;
     try {
-      return loadFresh();
+      value = loadFresh();
     } catch (e) {
-      if (earlier.length === 0) throw e;
-
-      // Node remembers resolved paths too, so a file that moved fails until the process restarts.
-      onOutdated();
-      const value: unknown = require(file);
-      if (earlier.includes(file)) {
+      if (lastExports.has(absPath)) {
+        // Node remembers resolved paths too, so a file that moved fails until the process restarts.
+        onOutdated();
         logger.warn(
           `[native-federation] Could not load the current "${absPath}" (${e instanceof Error ? e.message : e}); ` +
             `its export names may be those of an earlier version. If the package itself is fine, restart the process.`
         );
+        value = lastExports.get(absPath);
+      } else {
+        if (earlier.length === 0) throw e;
+        // A file it needs may load only once per process, and Node still holds that one.
+        value = require(file);
+        onOutdated();
       }
-      return value;
     } finally {
       for (const key of Object.keys(cache)) if (!held.has(key)) added[key] = cache[key];
     }
+    lastExports.set(absPath, value);
+    return value;
   };
 }

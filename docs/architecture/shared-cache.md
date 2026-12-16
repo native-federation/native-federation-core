@@ -58,8 +58,10 @@
 - Core learns a CommonJS package's export names by loading it in Node, which keeps a module for the
   life of the process. So each shared run loads it anew with what earlier runs loaded hidden, then
   puts Node's cache back, and the process around the build keeps the modules it has.
-- When the current files of such a package do not load, core uses what Node still holds and does not
-  cache the bundle, so a new process reads the names again. It warns if it loaded the package before.
+- When the current files of such a package do not load, core uses the names it read last, warns, and
+  does not cache the bundle, so a new process reads them again. A package it has not read before is
+  loaded with what Node still holds: if that works the bundle is not cached either, and if not the
+  package is default-only and cached, as in a first run.
 - A shared run replaces the previous results only when every shared bundle has finished. A failed
   run keeps the last complete set, and the next build redoes every shared bundle.
 - Chunk lists are not cached: every build derives them from the files a hit copies back, so a warm
@@ -119,8 +121,13 @@
   bundle: restart and delete the cache folder.
 - A package that re-exports a changed linked one keeps its old names, also after a restart: its own
   key did not change. Delete the cache folder.
+- A package that catches the failure of an inner file which loads only once per process publishes
+  fewer names in a later run. Core sees no failure, so it does not warn and caches the bundle.
+- Under Node's `--preserve-symlinks`, core still loads a linked package from its real folder. A
+  dependency that is only found from the link is then missing, and the package is default-only.
 - A package that a later run is the first to load is tied to that run's copy of its dependencies, so
-  a process that then requires it can get a second instance of one.
+  a process that then requires it can get a second instance of one. A module the process already
+  holds can also pick up the run's copy, when a package calls into it while loading.
 - Every run evaluates what it loads again, so what a package registers on the process, such as an
   exit handler, adds up until a restart.
 
