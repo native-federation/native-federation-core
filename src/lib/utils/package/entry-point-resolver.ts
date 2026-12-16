@@ -67,6 +67,14 @@ const STRATEGIES: Strategy[] = [
     return ctx.repo.exists(cand) ? base(ctx, cand, ctx.esm) : null;
   },
   ctx => {
+    const cand = ctx.secondaryPkgPath;
+    if (ctx.relSecondaryPath === '.' || !/\.[cm]?js$/.test(cand) || !ctx.repo.exists(cand)) {
+      return null;
+    }
+    // For a `.js` file the nearest `type` decides, not the package's: see isCjsCandidate.
+    return base(ctx, cand, cand.endsWith('.mjs'));
+  },
+  ctx => {
     const cand = ctx.secondaryPkgPath + '.js';
     return ctx.repo.exists(cand) ? base(ctx, cand, ctx.esm) : null;
   },

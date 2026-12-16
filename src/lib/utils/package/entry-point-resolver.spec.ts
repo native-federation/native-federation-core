@@ -256,6 +256,18 @@ describe('resolvePackageInfo', () => {
 
   // Normalize already threw for a shared package without one, unless an override pins it; the
   // walk opens it too (D64).
+  // zustand imports 'use-sync-external-store/shim/with-selector.js' from a package without exports.
+  it.each([
+    ['shim/with-selector.js', false],
+    ['shim/with-selector.mjs', true],
+  ])('takes the file itself for a subpath spelled with its extension, %s', (subpath, esm) => {
+    const repo = repoWith({ version: '1.0.0', main: './index.js' }, { [`pkg/${subpath}`]: '' });
+    expect(resolvePackageInfo(repo, `pkg/${subpath}`, WS, 'browser')).toMatchObject({
+      entryPoint: nm(`pkg/${subpath}`),
+      esm,
+    });
+  });
+
   it("resolves a package without a version, with version ''", () => {
     const repo = repoWith({ main: './index.js' });
     expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')).toMatchObject({

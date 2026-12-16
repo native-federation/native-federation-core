@@ -750,6 +750,43 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(synthetic).toContain('as isDayjs');
   });
 
+  // The root says ES module, the file's own folder says CommonJS.
+  it('wraps a CommonJS file of an ES module package, imported with its extension', async () => {
+    const script = '/ws/node_modules/foo/cjs/bar.js';
+    const mem = createMemoryIo()
+      .setFile(ROOT_PKG, '{}')
+      .setFile('/ws/node_modules/foo/package.json', '{"version":"1.0.0","type":"module"}')
+      .setFile('/ws/node_modules/foo/cjs/package.json', '{"type":"commonjs"}')
+      .setFile(script, 'exports.named = 1;');
+    const adapter = createFakeBuildAdapter({ io: mem });
+
+    await bundleSharedCore(
+      {
+        io: mem,
+        repo: createPackageJsonRepository(mem),
+        adapter,
+        evaluateModule: () => ({ named: 1 }),
+      },
+      planOf({
+        'foo/cjs/bar.js': {
+          packageName: 'foo',
+          singleton: true,
+          strictVersion: false,
+          requiredVersion: '^1.0.0',
+          version: '1.0.0',
+          chunks: false,
+          build: 'package',
+          packageJson: '/ws/node_modules/foo/package.json',
+        },
+      }),
+      makeConfig(),
+      makeFedOptions()
+    );
+
+    const { fileName } = adapter.calls.setup[0]!.options.entryPoints[0]!;
+    expect(mem.readText(fileName)).toContain('as named');
+  });
+
   it.each([
     ['index', 'index.js'],
     ['lib', 'lib/index.js'],
