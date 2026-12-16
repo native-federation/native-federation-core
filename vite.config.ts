@@ -7,6 +7,8 @@ export default defineConfig(() => ({
     name: 'core',
     watch: false,
     globals: true,
+    // Imports CommonJS packages the way Node does, so a named import Node cannot find fails here too.
+    deps: { interopDefault: false },
     environment: 'node',
     include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts,jsx,tsx}'],
     reporters: ['default'],

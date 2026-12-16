@@ -108,7 +108,7 @@ Recorded so they are not proposed again:
 Enforced by: `src/lib/config/mapping-imports.spec.ts`, `src/lib/typescript/analysis.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/bundle-selection.spec.ts`
-Issues: core#122, core#133, core#134, core#227, core#299
+Issues: core#122, core#133, core#134, core#227, core#299, core#334
 History: core#124 resolver plus pre-compiled mappings (closed, split) → core#133 resolver that
 checks each binding → core#227 resolves symlinked directories → 5.0 core passes the resolver and
 owns its lifetime → 5.0 one specifier per file, no tie-break → 5.0 a resolver per bundle,

@@ -1,5 +1,5 @@
 import * as path from 'path';
-import * as ts from 'typescript';
+import ts from 'typescript';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type {
   AliasMap,

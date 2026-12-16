@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import * as ts from 'typescript';
+import ts from 'typescript';
 import { createTypescriptNavigator } from './navigator.js';
 import { typescriptNavigator } from '../../typescript.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
