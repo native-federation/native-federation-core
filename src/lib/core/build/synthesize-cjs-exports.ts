@@ -10,7 +10,7 @@ import {
   type CjsWrapPlan,
 } from '../../utils/package/cjs-named-exports.js';
 
-/** Evaluates a module at build time (Node `require`) and returns its value, or throws. */
+/** Loads a module by absolute path in Node at build time and returns its exports, or throws. */
 export type ModuleEvaluator = (absPath: string) => unknown;
 
 const SYNTHETIC_DIR = '.nf-cjs-entries';

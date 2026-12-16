@@ -55,6 +55,13 @@
   holds, misses it for all of them.
 - A hit runs no build, so data an adapter needs from that build is stored with the cache entry
   (`cacheData`).
+- Core learns a CommonJS package's export names by loading it in Node, which keeps a module for the
+  life of the process. So each shared run loads it anew with what earlier runs loaded hidden, then
+  puts Node's cache back, and the process around the build keeps the modules it has.
+- When the current files of such a package do not load, core uses the names it read last, warns, and
+  does not cache the bundle, so a new process reads them again. A package it has not read before is
+  loaded with what Node still holds: if that works the bundle is not cached either, and if not the
+  package is default-only and cached, as in a first run.
 - A shared run replaces the previous results only when every shared bundle has finished. A failed
   run keeps the last complete set, and the next build redoes every shared bundle.
 - Chunk lists are not cached: every build derives them from the files a hit copies back, so a warm
@@ -77,6 +84,10 @@
   build had two identities. A missing `name` no longer falls back to a shared default folder.
 - A switch that turns the cache off (`cacheExternalArtifacts`): the uncached path was a second
   build path to keep correct, and deleting the folder already fixes a wrong cache.
+- Loading CommonJS packages in a child process: always current, but it costs processes to start and
+  loads packages without the globals a config sets up.
+- Removing what earlier runs loaded from Node's cache: it can hand the process around the build an
+  empty module or a second instance.
 - Core reading bundler options itself: it breaks build-tool agnosticism.
 - Adapters owning the cache: every adapter would duplicate the key and the persistence.
 - An adapter passing a cache object (`NFAdapterOptions.cache`): normalize copied it and the first
@@ -103,8 +114,28 @@
   a link to the workspace root or above passes it.
 - A custom entry edited in place keeps its hit: its file is keyed by path, `esm` and `version`
   only, and has no content signal. Bump its `version`, or delete the cache folder.
+- A CommonJS package can keep its old export names while the process runs: when an inner file moved,
+  a dependency's `main`, `exports` or link changed, an ES module it requires changed, the process
+  itself already held the module, or a file throws when it is evaluated twice. If the load fails, a
+  restart is enough. In two cases the bundle is cached, so restart and delete the cache folder: the
+  old files still load, which core does not notice, or the load fails for an entry whose own file
+  moved too, so core has no earlier names for it and may publish it as default-only.
+- A package that re-exports a changed linked one keeps its old names, also after a restart: its own
+  key did not change. Delete the cache folder.
+- A package that catches the failure of an inner file which loads only once per process publishes
+  fewer names in a later run. Core sees no failure, so it does not warn and caches the bundle.
+- Under Node's `--preserve-symlinks`, core still loads a linked package from its real folder. A
+  dependency that is only found from the link is then missing, and the package is default-only.
+- A package that a later run is the first to load is tied to that run's copy of its dependencies, so
+  a process that then requires it can get a second instance of one. A module the process already
+  holds can also pick up the run's copy, when a package calls into it while loading. An ES module
+  that a package newly requires can get an empty import of a package core loaded before, until a
+  restart.
+- Every run evaluates what it loads again, so what a package registers on the process, such as an
+  exit handler, adds up until a restart.
 
-Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
+Enforced by: `src/lib/core/build/bundle-shared.spec.ts`, `src/lib/utils/fresh-require.spec.ts`,
+`src/lib/core/federation-builder-init.spec.ts`,
 `src/lib/core/build/assemble-federation-info.spec.ts`,
 `src/lib/core/cache/federation-cache.spec.ts`,
 `src/lib/core/build/rebuild-affected-shared.spec.ts`,

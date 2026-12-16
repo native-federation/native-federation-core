@@ -40,8 +40,8 @@ import type { NormalizedSharedDependenciesConfig } from '../../domain/config/dep
 import type { NFBundleResult } from '../../domain/core/build-adapter.contract.js';
 import { adapterEntryPoints, packageFiles, type KeyedEntryPoint } from './build-adapter.js';
 import type { SharedBundlePlan } from './shared-bundle-plan.js';
-import { synthesizeCjsNamedExportsEntry, type ModuleEvaluator } from './synthesize-cjs-exports.js';
-import { createRequire } from 'module';
+import { synthesizeCjsNamedExportsEntry } from './synthesize-cjs-exports.js';
+import type { FreshRequire } from '../../utils/fresh-require.js';
 
 export interface SharedBundleResult {
   entries: PackageFiles;
@@ -53,14 +53,14 @@ export interface SharedBundleResult {
 export async function bundleShared(
   plan: SharedBundlePlan,
   config: NormalizedFederationConfig,
-  fedOptions: BuildContext
+  fedOptions: BuildContext,
+  evaluateModule: FreshRequire
 ): Promise<SharedBundleResult> {
-  const requireFromWorkspace = createRequire(path.join(fedOptions.workspaceRoot, 'index.js'));
   return bundleSharedCore(
     {
       io: nodeIo,
       repo: sharedPackageJsonRepository,
-      evaluateModule: (absPath: string) => requireFromWorkspace(absPath),
+      evaluateModule,
     },
     plan,
     config,
@@ -71,12 +71,8 @@ export async function bundleShared(
 interface BundleSharedDeps {
   io: IoPort;
   repo: PackageJsonRepository;
-  /**
-   * Loads a module by absolute path at build time (Node `require`) and returns its
-   * runtime exports, from which a CJS package's named exports are then enumerated.
-   * Omitted → no named-export synthesis; CJS packages stay default-only.
-   */
-  evaluateModule?: ModuleEvaluator;
+  /** Omitted → no named-export synthesis; CJS packages stay default-only. */
+  evaluateModule?: FreshRequire;
 }
 
 export async function bundleSharedCore(
@@ -142,6 +138,7 @@ export async function bundleSharedCore(
   }
 
   bundleCache.clear();
+  let namesMayBeOld = false;
 
   const entryPoints: KeyedEntryPoint[] = Object.entries(packages).flatMap(([name, pkg]) =>
     packageEntryPoints(pkg, deps.repo, platform).map(pi => {
@@ -156,8 +153,15 @@ export async function bundleSharedCore(
       );
 
       // Re-emit named exports of CommonJS packages as static exports. ESM packages are left untouched.
-      const synthetic = deps.evaluateModule
-        ? synthesizeCjsNamedExportsEntry(deps.io, deps.evaluateModule, pi, bundleCache.dir, outName)
+      const { evaluateModule } = deps;
+      const synthetic = evaluateModule
+        ? synthesizeCjsNamedExportsEntry(
+            deps.io,
+            file => evaluateModule(file, () => (namesMayBeOld = true)),
+            pi,
+            bundleCache.dir,
+            outName
+          )
         : null;
       return { fileName: synthetic ?? pi.entryPoint, outName, name, key: pi.packageName };
     })
@@ -244,7 +248,8 @@ export async function bundleSharedCore(
     keptBareImports: keptBareImportsCore(deps.io, bundleCache.dir, persistedFiles, bareImports),
     adapterData,
   };
-  bundleCache.persist(metadata);
+  // Without its metadata the entry misses, so the next build reads the names again.
+  if (!namesMayBeOld) bundleCache.persist(metadata);
   bundleCache.copyFiles(resolveOutputPath(fedOptions), metadata);
 
   return {

@@ -4,6 +4,7 @@ import { bundleShared } from './bundle-shared.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
 import { AbortedError } from '../../utils/errors.js';
+import { createFreshRequire } from '../../utils/fresh-require.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { addSharedToCache, withStagedShared } from '../cache/federation-cache.js';
 import { finalizeFederationBuild } from './finalize-federation-build.js';
@@ -60,10 +61,11 @@ export async function executeSharedBundlePlans(
 ): Promise<void> {
   await withStagedShared(fedOptions.federationCache, async staged => {
     const start = process.hrtime();
+    const evaluateModule = createFreshRequire();
     const results = await allOrFirstFailure(
       plans.map(async plan => ({
         plan,
-        info: await bundleShared(plan, config, fedOptions),
+        info: await bundleShared(plan, config, fedOptions, evaluateModule),
       }))
     );
     logger.measure(start, 'Step 2) Bundling shared packages');
