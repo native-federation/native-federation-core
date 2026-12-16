@@ -589,6 +589,30 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       mem.setFile('/ws/node_modules/tiny/package.json', '{ truncated');
       expect([await run(), await run()]).toEqual(['built', 'built']);
     });
+
+    describe('damaged entries', () => {
+      const META = '/cache/browser-lib.meta.json';
+      const damage = {
+        'truncated metadata': (mem: ReturnType<typeof createMemoryIo>) =>
+          mem.setFile(META, mem.readText(META).slice(0, 40)),
+        'a missing cached file': (mem: ReturnType<typeof createMemoryIo>) =>
+          mem.remove(`/cache/browser-lib/${JSON.parse(mem.readText(META)).files[0]}`),
+      };
+
+      it.each(Object.entries(damage))('rebuilds %s, says so once, then hits', async (_, harm) => {
+        const { mem, install, run } = setup();
+        install('node_modules/lib', '1.0.0');
+        expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+        harm(mem);
+        vi.mocked(logger.info).mockClear();
+        expect(await run()).toBe('built');
+        expect(vi.mocked(logger.info).mock.calls).toEqual([
+          [expect.stringMatching(/^Cached browser-lib externals are damaged/)],
+        ]);
+        expect(await run()).toBe('hit');
+      });
+    });
   });
 
   it('carries a configured pool through to the shared external', async () => {

@@ -390,6 +390,7 @@ describe('cacheEntryCore', () => {
   it('round-trips metadata via persist/getMetadata', () => {
     const io = createMemoryIo();
     const entry = cacheEntryCore(io, '/cache', 'x');
+    io.setFile('/cache/x/a.js', 'A');
     entry.persist(meta({ checksum: 'sum1', files: ['a.js'] }));
     expect(io.isFile('/cache/x.meta.json')).toBe(true);
     expect(entry.getMetadata('sum1')).toEqual(meta({ checksum: 'sum1', files: ['a.js'] }));

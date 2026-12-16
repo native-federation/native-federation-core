@@ -15,7 +15,8 @@
     walks from the bundle's packages through the dependencies each package.json declares, stops at
     a name the bundle keeps external, and compares which version each package gets with what the
     entry recorded. Every run resolves them again, because pnpm can leave the old version on disk.
-- When in doubt, the cache misses.
+- When in doubt, the cache misses. An entry with unreadable metadata or a missing file is a miss
+  too.
 - npm-linked packages are also keyed on their content.
 - A bundle holding several packages (the combined bundle, a `build: 'pool'` bundle) is one cache
   entry: a change to any of its packages, or to which packages it holds, misses it for all of

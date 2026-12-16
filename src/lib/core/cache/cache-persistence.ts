@@ -167,16 +167,27 @@ export const cacheEntryCore = (
 ) => {
   const metadataFile = path.join(pathToCache, getFilename(bundleName, dev));
   const dir = getBundleDir(pathToCache, bundleName, dev);
-  const readMetadata = (): CacheMetadata => JSON.parse(io.readText(metadataFile));
+  const damaged = (reason: string) =>
+    logger.info(`Cached ${bundleName} externals are damaged (${reason}), rebuilding.`);
 
   return {
     dir,
     getMetadata: (checksum: string): CacheMetadata | undefined => {
       if (!io.exists(metadataFile)) return undefined;
 
-      const cachedResult = readMetadata();
-      if (cachedResult.checksum !== checksum) return undefined;
-      return cachedResult;
+      let cachedResult: CacheMetadata | null;
+      try {
+        cachedResult = JSON.parse(io.readText(metadataFile));
+      } catch {
+        damaged('unreadable metadata');
+        return undefined;
+      }
+      if (cachedResult?.checksum !== checksum) return undefined;
+
+      const missing = cachedResult.files.find(file => !io.exists(path.join(dir, file)));
+      if (missing === undefined) return cachedResult;
+      damaged(`'${missing}' is missing`);
+      return undefined;
     },
     persist: (payload: CacheMetadata) => {
       io.writeText(metadataFile, JSON.stringify(payload));
