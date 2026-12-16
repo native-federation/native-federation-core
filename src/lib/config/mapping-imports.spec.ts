@@ -238,14 +238,6 @@ describe('createMappingImportResolverCore', () => {
     expect(resolve(f('libs/ui/src/deep'), APP)).toBe('@myorg/ui');
   });
 
-  it('declines when the target re-exports a name from a module it cannot resolve', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from './re';`)
-      .setFile(f('libs/ui/src/re.ts'), `export { Gone } from './missing'; export class Own {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/re'), APP)).toBeNull();
-  });
-
   it('declines when the barrel publishes only some of the target names', () => {
     const io = createMemoryIo()
       .setFile(f('libs/ui/src/index.ts'), `export { A } from './pair';`)
@@ -1096,6 +1088,49 @@ describe('createMappingImportResolverCore — imports the program cannot resolve
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
     expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
   });
+
+  // Each names what it exports, so x.ts's surface is complete without reading the package. The
+  // bare `export *` next to them, which does not, declines in the rows on enumerating a target.
+  it.each([
+    ['export { V } from', `export * from './x';`, `export { V } from 'pkg';`],
+    ['export { default } from', `export { default } from './x';`, `export { default } from 'pkg';`],
+    ['export * as ns from', `export * from './x';`, `export * as ns from 'pkg';`],
+  ])('rewrites a target with `%s` a package', (_shape, barrel, target) => {
+    const io = createMemoryIo()
+      .setFile(f('libs/ui/src/index.ts'), barrel)
+      .setFile(f('libs/ui/src/x.ts'), target);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
+  });
+
+  // The same name from another package is another value, which a rewrite would hand the importer.
+  it.each(['{ V }', '{ default }', '* as ns'])(
+    'declines when target and barrel `export %s from` different packages',
+    clause => {
+      const io = createMemoryIo()
+        .setFile(f('libs/ui/src/index.ts'), `import './x'; export ${clause} from 'other';`)
+        .setFile(f('libs/ui/src/x.ts'), `export ${clause} from 'pkg';`);
+      const resolve = createMappingImportResolverCore(MAPPINGS, io);
+      expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
+    }
+  );
+
+  // ES exports V, as both stars carry one binding; the barrel does not have it.
+  it.each([`export { V } from 'pkg';`, `import { V } from 'pkg'; export { V };`])(
+    'declines when two starred files both publish a package name: %s',
+    publish => {
+      const io = createMemoryIo()
+        .setFile(
+          f('libs/ui/src/index.ts'),
+          `import './x'; export { A } from './a'; export { B } from './b';`
+        )
+        .setFile(f('libs/ui/src/x.ts'), `export * from './a'; export * from './b';`)
+        .setFile(f('libs/ui/src/a.ts'), `${publish} export class A {}`)
+        .setFile(f('libs/ui/src/b.ts'), `${publish} export class B {}`);
+      const resolve = createMappingImportResolverCore(MAPPINGS, io);
+      expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
+    }
+  );
 
   // Control: through a mapping alias the import resolves, so two files importing the same name
   // reach one declaration and compare equal.

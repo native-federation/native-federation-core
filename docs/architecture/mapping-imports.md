@@ -26,6 +26,9 @@
   as its own binding, so two files importing one name from one such path do not match.
 - The analysis resolves only through core's resolve, which resolves no package: a file with
   `export * from '<package>'` cannot list its exports, so a rewrite that needs them declines.
+  `export { X } from`, `export { default } from` and `export * as ns from` name what they export,
+  so a file with those is rewritten when the entry point re-exports it. An entry point that takes
+  the same name from the package itself does not match.
 - Whether the barrels reach a file, which tells an unpublished file from an unreadable one, is
   core's own walk over the navigator's value imports, not the analysis's: a barrel's
   `export type … from './x'` does not reach `x`.
@@ -89,6 +92,12 @@ Recorded so they are not proposed again:
   the earlier session may instead answer with fewer names, decline, or follow an import as the disk
   now resolves it to a file it holds; never with a binding its program lacks.
 - A "does not re-export" warning prints once per run, whichever bundle met the import first.
+- The analysis cannot tell a package's type from a value: `export { SomeType } from '<package>'` in
+  a file whose entry point leaves `SomeType` out declines, with a "does not re-export" warning.
+  `export type` avoids both.
+- An entry point with `export * from '<package>'` that also publishes a name the package exports: the
+  rewrite does not see the clash. When that package is bundled in, the name is missing from the
+  mapping and the import fails. TypeScript reports such a library (TS2308).
 - A resolver taken once from `fb.createMappingImportResolver()` and kept answers from stale
   barrels.
 - A hand-written path that differs from the bundler's tsconfig target: a deep import into the

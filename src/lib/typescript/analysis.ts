@@ -45,19 +45,24 @@ function auditStarExports(
     if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) continue;
     if (!statement.moduleSpecifier) continue;
 
+    // A clause names all it exports, so only a bare `export *` needs the module.
+    if (statement.exportClause) continue;
+
     const module = checker.getSymbolAtLocation(statement.moduleSpecifier);
     if (!module) {
       audit.complete = false;
       continue;
     }
 
-    // `export * as ns from` publishes one namespace object, not the target's own bindings.
-    if (statement.exportClause) continue;
-
     for (const exported of checker.getExportsOfModule(module)) {
       const earlier = fromStars.get(exported.name);
-      if (earlier && bindingOf(checker, earlier) !== bindingOf(checker, exported)) {
-        clash(exported.name, earlier, exported);
+      if (earlier) {
+        const [before, now] = [bindingOf(checker, earlier), bindingOf(checker, exported)];
+        if (before !== now) {
+          clash(exported.name, earlier, exported);
+          // Two unresolved imports may be one binding, which ES does export.
+          if (isUnresolved(before) || isUnresolved(now)) audit.complete = false;
+        }
       }
       fromStars.set(exported.name, exported);
     }
@@ -87,6 +92,10 @@ const resolvesNowhere = (checker: ts.TypeChecker, alias: ts.Symbol): boolean =>
   checker.isUnknownSymbol(
     checker.getImmediateAliasedSymbol(alias) ?? checker.getAliasedSymbol(alias)
   );
+
+// `bindingOf` ends on an alias only where the import resolves nowhere.
+const isUnresolved = (binding: ts.Symbol | null): boolean =>
+  !!binding && (binding.flags & ts.SymbolFlags.Alias) !== 0;
 
 function bindingOf(checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol | null {
   const seen = new Set<ts.Symbol>();
