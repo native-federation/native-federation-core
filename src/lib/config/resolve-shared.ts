@@ -194,8 +194,7 @@ function readPackages(
     if (packageJson) return packageJson;
     throw new Error(
       `Could not resolve '${key}' from ${workspaceRoot}, or from the folder of the package.json ` +
-        `that declares it. Install it, or name its package.json: ` +
-        `.override({ '${key}': { packageJson } }).`
+        `that declares it. Install it, or set packageJson on it to say where it is.`
     );
   };
   return { record: sharePackages(selected, installed, repo), packageJsonOf: installed };

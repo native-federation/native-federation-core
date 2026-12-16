@@ -336,6 +336,45 @@ describe("each package's package.json", () => {
     expect(placed['dep']?.version).toBe('2.5.0');
   });
 
+  // A wrong case resolves on Windows and macOS, and esbuild and Node look up from the real folder.
+  it('looks up from the folder as disk spells it', async () => {
+    const io = workspace({
+      'apps/x/package.json': app['apps/x/package.json'],
+      'Apps/x/package.json': app['apps/x/package.json'],
+      'apps/x/node_modules/dep/package.json': dep('2.1.0'),
+      'Apps/x/node_modules/dep/package.json': dep('2.1.0'),
+    }).setDiskCase(path.join(WS, 'Apps/x'), path.join(WS, 'apps/x'));
+
+    const shared = await resolveAt(io, {
+      shared: h => h.fromPackageJson('Apps/x/package.json', AUTO),
+    });
+
+    expect(shared['dep']?.packageJson).toBe(path.join(WS, 'apps/x/node_modules/dep/package.json'));
+  });
+
+  it('looks up from the real folder of a symlinked app', async () => {
+    const other = path.resolve('/other');
+    const io = workspace({ 'node_modules/dep/package.json': dep('2.0.0') })
+      .setFile(path.join(other, 'x/package.json'), JSON.stringify(app['apps/x/package.json']))
+      .setFile(path.join(other, 'node_modules/dep/package.json'), JSON.stringify(dep('2.1.0')))
+      .setSymlink(path.join(WS, 'apps/x'), path.join(other, 'x'));
+
+    expect((await resolveAt(io, { shared: inApp }))['dep']?.version).toBe('2.1.0');
+  });
+
+  // The cache key holds paths relative to the root, so they must not leave it.
+  it('keeps the spelling of a symlinked workspace root', async () => {
+    const real = path.resolve('/real');
+    const io = createMemoryIo()
+      .setFile(path.join(real, 'apps/x/package.json'), JSON.stringify(app['apps/x/package.json']))
+      .setFile(path.join(real, 'node_modules/dep/package.json'), JSON.stringify(dep('2.1.0')))
+      .setSymlink(WS, real);
+
+    expect((await resolveAt(io, { shared: inApp }))['dep']?.packageJson).toBe(
+      path.join(WS, 'node_modules/dep/package.json')
+    );
+  });
+
   it.each([
     ['no install', {}],
     ['another version in the range', { 'node_modules/dep/package.json': dep('2.0.0') }],
@@ -367,7 +406,7 @@ describe("each package's package.json", () => {
   it('throws for a package that is not installed', async () => {
     await expect(resolved({ shared: { ghost: {} } }, { ghost: null })).rejects.toThrow(
       `Could not resolve 'ghost' from ${WS}, or from the folder of the package.json that declares ` +
-        "it. Install it, or name its package.json: .override({ 'ghost': { packageJson } })."
+        'it. Install it, or set packageJson on it to say where it is.'
     );
   });
 });
