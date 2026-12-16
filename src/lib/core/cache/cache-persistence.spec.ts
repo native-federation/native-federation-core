@@ -530,7 +530,7 @@ describe('getChecksumCore parity with bundleShared', () => {
     const bareImports = ['foo', 'rxjs', 'host-sdk'];
 
     await bundleSharedCore(
-      { io: mem, repo: createPackageJsonRepository(mem), adapter },
+      { io: mem, repo: createPackageJsonRepository(mem) },
       {
         platform: 'browser',
         bundleName: 'vendor-bundle',
@@ -545,7 +545,7 @@ describe('getChecksumCore parity with bundleShared', () => {
         federationConfig: 'federation.config.js',
         dev: false,
         federationCache: { cachePath: '/cache' },
-        adapter: createFakeBuildAdapter(),
+        adapter,
         entryPoints: [],
       }
     );
@@ -644,7 +644,7 @@ describe('a workspace at two roots', () => {
     };
     const cachePath = path.join(root, 'cache');
     const result = await bundleSharedCore(
-      { io: mem, repo, adapter: createFakeBuildAdapter({ io: mem }) },
+      { io: mem, repo },
       {
         platform: 'browser',
         bundleName: 'vendor-bundle',
@@ -659,7 +659,7 @@ describe('a workspace at two roots', () => {
         federationConfig: 'federation.config.js',
         dev,
         federationCache: { cachePath },
-        adapter: createFakeBuildAdapter(),
+        adapter: createFakeBuildAdapter({ io: mem }),
         entryPoints: [],
       }
     );

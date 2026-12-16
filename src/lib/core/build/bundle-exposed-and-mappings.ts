@@ -19,7 +19,6 @@ import { AbortedError } from '../../utils/errors.js';
 import type {
   EntryPoint,
   MappingImportResolver,
-  NFBuildAdapter,
   NFBundleKind,
   NFBundleResult,
 } from '../../domain/core/build-adapter.contract.js';
@@ -115,7 +114,7 @@ export async function bundleExposedAndMappings(
   signal?: AbortSignal
 ): Promise<ArtifactInfo> {
   return bundleExposedAndMappingsCore(
-    { adapter: fedOptions.adapter, io: nodeIo },
+    { io: nodeIo },
     config,
     fedOptions,
     bareImports,
@@ -124,7 +123,7 @@ export async function bundleExposedAndMappings(
   );
 }
 
-type Deps = { adapter: NFBuildAdapter; io?: IoPort; isNew?: SelectionPaths['isNew'] };
+type Deps = { io?: IoPort; isNew?: SelectionPaths['isNew'] };
 
 export async function bundleExposedAndMappingsCore(
   deps: Deps,
@@ -230,7 +229,7 @@ export async function runExposedAndMappings(
     try {
       cache.stagedDecisions = { ...cache.stagedDecisions, [bundleName]: {} };
       if (!modifiedFiles) {
-        await deps.adapter.setup(bundleName, {
+        await fedOptions.adapter.setup(bundleName, {
           kind,
           entryPoints: adapterEntryPoints(entryPoints),
           bareImports,
@@ -240,7 +239,7 @@ export async function runExposedAndMappings(
         });
       }
 
-      result = await deps.adapter.build(bundleName, { signal, modifiedFiles: told });
+      result = await fedOptions.adapter.build(bundleName, { signal, modifiedFiles: told });
 
       if (signal?.aborted) {
         throw new AbortedError('[bundle-exposed-and-mappings] Aborted after bundle');
