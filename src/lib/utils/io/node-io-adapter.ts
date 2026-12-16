@@ -22,14 +22,14 @@ export const nodeIo: IoPort = {
   },
   isFile(path) {
     try {
-      return fs.statSync(path).isFile();
+      return fs.statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
     } catch {
       return false;
     }
   },
   isDirectory(path) {
     try {
-      return fs.statSync(path).isDirectory();
+      return fs.statSync(path, { throwIfNoEntry: false })?.isDirectory() ?? false;
     } catch {
       return false;
     }
