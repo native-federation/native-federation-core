@@ -182,6 +182,25 @@ export function createTypescriptNavigator(
     noLib: true,
   };
   const host = compilerHost(io);
+  // TypeScript's cache ignores a lookup's options and the case of a folder. Within one folder a name
+  // always has the same options, so only the answers it shares between folders are turned off.
+  const caches = new WeakMap<ResolveScope, ts.ModuleResolutionCache>();
+  const lookUp = (
+    specifier: string,
+    fromFile: string,
+    options: ts.CompilerOptions,
+    scope: ResolveScope
+  ): ts.ResolvedModuleFull | undefined => {
+    let cache = caches.get(scope);
+    if (!cache) {
+      cache = {
+        ...ts.createModuleResolutionCache('/', file => file),
+        getFromNonRelativeNameCache: () => undefined,
+      };
+      caches.set(scope, cache);
+    }
+    return ts.resolveModuleName(specifier, fromFile, options, host, cache).resolvedModule;
+  };
   const platform = ctx.platform ?? 'browser';
 
   // The script a package.json pairs with a declaration file, as a bundler resolves the subpath
@@ -234,13 +253,13 @@ export function createTypescriptNavigator(
 
   const resolve = (specifier: string, fromFile: string, scope: ResolveScope): string | null => {
     if (!isNonRelative(specifier)) {
-      const resolved = ts.resolveModuleName(specifier, fromFile, BASE_OPTIONS, host).resolvedModule;
+      const resolved = lookUp(specifier, fromFile, BASE_OPTIONS, scope);
       return resolved ? path.normalize(scriptFor(path.normalize(resolved.resolvedFileName))) : null;
     }
     // No app tsconfig compiles an installed file, so its bare imports resolve as a package's.
     const base = isInstalled(fromFile) ? BASE_OPTIONS : bareOptions;
     const options = { ...base, paths: scope.aliases as ts.MapLike<string[]> };
-    const resolved = ts.resolveModuleName(specifier, fromFile, options, host).resolvedModule;
+    const resolved = lookUp(specifier, fromFile, options, scope);
     if (!resolved) return null;
     const file = path.normalize(resolved.resolvedFileName);
     // An installed package is a package, unless an alias names that very folder. A package

@@ -456,3 +456,37 @@ describe('typescriptNavigator', () => {
     ).rejects.toThrow(/Could not parse/);
   });
 });
+
+describe('createTypescriptNavigator: repeated lookups', () => {
+  it('asks the disk once per scope, and again in a new one', () => {
+    const io = createMemoryIo().setFile(f('x/index.ts'), '');
+    let probes = 0;
+    const isFile = io.isFile.bind(io);
+    io.isFile = file => (probes++, isFile(file));
+    const navigator = createTypescriptNavigator(io, context());
+    const scope = { aliases: {} };
+    expect(navigator.resolve('./x', f('a.ts'), scope)).toBe(f('x/index.ts'));
+
+    probes = 0;
+    navigator.resolve('./x', f('a.ts'), scope);
+    expect(probes).toBe(0);
+
+    io.setFile(f('x.ts'), '');
+    expect(navigator.resolve('./x', f('a.ts'), { aliases: {} })).toBe(f('x.ts'));
+  });
+
+  // `#x` is the package's own import. Under `node` resolution the app has no such import, but
+  // TypeScript's cache would hand it the answer found for the package, which is looked up as
+  // `bundler`.
+  it('does not answer a workspace file with what an installed file got', () => {
+    const io = withCompilerOptions(createMemoryIo(), { moduleResolution: 'node' })
+      .setFile(f('node_modules/pkg/package.json'), '{"name":"pkg","imports":{"#x":"lib"}}')
+      .setFile(f('libs/lib/index.ts'), '');
+    const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
+    const scope = { aliases: { lib: [f('libs/lib')] } };
+    expect(navigator.resolve('#x', f('node_modules/pkg/index.js'), scope)).toBe(
+      f('libs/lib/index.ts')
+    );
+    expect(navigator.resolve('#x', f('app/main.ts'), scope)).toBeNull();
+  });
+});
