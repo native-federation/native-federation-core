@@ -22,7 +22,7 @@ export function createPackageJsonRepository(
 ): PackageJsonRepository {
   const cache = new Map<string, PackageJsonInfo[]>();
 
-  const readJson = (filePath: string) => JSON.parse(io.readText(filePath));
+  const readJson = (filePath: string) => JSON.parse(io.readText(filePath).replace(/^\uFEFF/, ''));
 
   function expandFolders(child: string, parent: string): string[] {
     const result: string[] = [];

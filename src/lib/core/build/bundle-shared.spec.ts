@@ -454,16 +454,14 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
   // The bundle inlines what is not shared, so a cached one holds the dependency versions it was
   // built from, whatever its own packages' versions say.
   describe('cache entries built from other installed dependencies', () => {
-    const sharedBundles: Record<string, NormalizedExternalConfig> = {
-      lib: {
-        singleton: true,
-        strictVersion: false,
-        requiredVersion: '^1.0.0',
-        version: '1.0.0',
-        chunks: false,
-        platform: 'browser',
-        build: 'package',
-      },
+    const LIB: NormalizedExternalConfig = {
+      singleton: true,
+      strictVersion: false,
+      requiredVersion: '^1.0.0',
+      version: '1.0.0',
+      chunks: false,
+      platform: 'browser',
+      build: 'package',
     };
 
     const setup = () => {
@@ -481,7 +479,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         const adapter = createFakeBuildAdapter({ io: mem });
         await bundleSharedCore(
           { io: mem, repo, adapter },
-          sharedBundles,
+          { lib: LIB },
           makeConfig(),
           makeFedOptions({ cacheExternalArtifacts: true }),
           external,
@@ -503,7 +501,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       install('node_modules/tiny', '1.0.1');
       expect([await run(), await run()]).toEqual(['built', 'hit']);
-      expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('lib@1.0.0 > tiny@1.0.1'));
+      expect(logger.info).toHaveBeenCalledWith(expect.stringContaining('lib > tiny@1.0.1'));
     });
 
     it('misses once a dependency of a dependency is upgraded', async () => {
@@ -560,6 +558,22 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect([await run(), await run()]).toEqual(['built', 'hit']);
     });
 
+    it('misses once one of several copies of a version gets another dependency', async () => {
+      const { install, run } = setup();
+      install('node_modules/lib', '1.0.0', { dependencies: { a: '1', b: '1', c: '1' } });
+      const tinyOf = (name: string, version: string) =>
+        install(`node_modules/${name}/node_modules/mid/node_modules/tiny`, version);
+      for (const name of ['a', 'b', 'c']) {
+        install(`node_modules/${name}`, '1.0.0', { dependencies: { mid: '1' } });
+        install(`node_modules/${name}/node_modules/mid`, '1.0.0', { dependencies: { tiny: '1' } });
+        tinyOf(name, name === 'c' ? '1.0.1' : '1.0.0');
+      }
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+      tinyOf('b', '1.0.1');
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+    });
+
     it('terminates on a dependency cycle and sees a change behind it', async () => {
       const { install, run } = setup();
       install('node_modules/lib', '1.0.0', { dependencies: { a: '1' } });
@@ -583,11 +597,44 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect([await run(), await run()]).toEqual(['built', 'hit']);
     });
 
-    it('builds, and never hits, while a dependency has an unreadable package.json', async () => {
+    it.each(['{ truncated', '', 'null'])(
+      'hits with a package.json that holds %j, until it or another dependency changes',
+      async text => {
+        const { mem, install, run } = setup();
+        install('node_modules/lib', '1.0.0', { dependencies: { bad: '1', tiny: '1' } });
+        install('node_modules/tiny', '1.0.0');
+        mem.setFile('/ws/node_modules/bad/package.json', text);
+        expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+        install('node_modules/tiny', '1.0.1');
+        expect([await run(), await run()]).toEqual(['built', 'hit']);
+        install('node_modules/bad', '1.0.0');
+        expect([await run(), await run()]).toEqual(['built', 'hit']);
+      }
+    );
+
+    it('reads a package.json that starts with a byte order mark', async () => {
       const { mem, install, run } = setup();
+      const bom = '\uFEFF{"name":"tiny","version":"1.0.0","dependencies":{"deep":"1"}}';
       install('node_modules/lib', '1.0.0', { dependencies: { tiny: '1' } });
-      mem.setFile('/ws/node_modules/tiny/package.json', '{ truncated');
-      expect([await run(), await run()]).toEqual(['built', 'built']);
+      install('node_modules/deep', '1.0.0');
+      mem.setFile('/ws/node_modules/tiny/package.json', bom);
+      expect(mem.readText('/ws/node_modules/tiny/package.json')).toBe(bom);
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+
+      install('node_modules/deep', '1.0.1');
+      expect(await run()).toBe('built');
+    });
+
+    // lib imports zed without declaring it, so it may hold a copy though only mid, an
+    // external, declares it.
+    it('misses once a package only an external declares is external too', async () => {
+      const { install, run } = setup();
+      install('node_modules/lib', '1.0.0', { dependencies: { mid: '1' } });
+      install('node_modules/mid', '1.0.0', { dependencies: { zed: '1' } });
+      install('node_modules/zed', '1.0.0');
+      expect([await run(['mid']), await run(['mid'])]).toEqual(['built', 'hit']);
+      expect(await run(['mid', 'zed'])).toBe('built');
     });
 
     describe('damaged entries', () => {

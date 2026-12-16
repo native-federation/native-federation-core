@@ -15,6 +15,8 @@
     walks from the bundle's packages through the dependencies each package.json declares, stops at
     a name the bundle keeps external, and compares which version each package gets with what the
     entry recorded. Every run resolves them again, because pnpm can leave the old version on disk.
+    The record holds no path, so a moved workspace or a reinstall of the same tree still hits. An
+    unreadable package.json is recorded by its content.
 - When in doubt, the cache misses. An entry with unreadable metadata or a missing file is a miss
   too.
 - npm-linked packages are also keyed on their content.
@@ -49,8 +51,11 @@
   build.
 - A dependency the bundle inlines that is edited in place under one version, such as a patched or an
   npm-linked one, keeps its hit, as does a patched shared package. Delete the cache folder.
-- A package a bundle inlines without any package.json on the way declaring it is not seen, so its
-  upgrade keeps the hit. Delete the cache folder.
+- Two copies of one version that swap the versions they get keep the hit. Delete the cache folder.
+- A package a bundle inlines that no package.json on the walk declares, or only one behind an
+  external, is not seen, so its upgrade keeps the hit. Delete the cache folder.
+- A shared entry whose `packageInfo` names a file outside the installed package is not walked from
+  that file, so an upgraded dependency it inlines keeps the hit. Delete the cache folder.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/cache/cache-validity.spec.ts`, `src/lib/core/cache/federation-cache.spec.ts`,
