@@ -26,7 +26,8 @@ export function createFreshRequire(): FreshRequire {
 
     const loadFresh = (): unknown => {
       for (const key of earlier) delete cache[key];
-      Object.assign(cache, fresh);
+      // What the process reloaded since wins.
+      Object.assign(cache, { ...fresh, ...cache });
       try {
         return require(file);
       } finally {

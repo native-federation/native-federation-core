@@ -114,11 +114,12 @@
   a link to the workspace root or above passes it.
 - A custom entry edited in place keeps its hit: its file is keyed by path, `esm` and `version`
   only, and has no content signal. Bump its `version`, or delete the cache folder.
-- Some changes to a CommonJS package leave it its old export names while the process runs: an inner
-  file moved, a dependency's `main`, `exports` or link changed, an ES module it requires changed, the
-  process itself already held the module, or a file throws when it is evaluated twice. If the load
-  fails, a restart is enough. If the old files still load, core does not notice and caches the
-  bundle: restart and delete the cache folder.
+- A CommonJS package can keep its old export names while the process runs: when an inner file moved,
+  a dependency's `main`, `exports` or link changed, an ES module it requires changed, the process
+  itself already held the module, or a file throws when it is evaluated twice. If the load fails, a
+  restart is enough. In two cases the bundle is cached, so restart and delete the cache folder: the
+  old files still load, which core does not notice, or the load fails for an entry whose own file
+  moved too, so core has no earlier names for it and may publish it as default-only.
 - A package that re-exports a changed linked one keeps its old names, also after a restart: its own
   key did not change. Delete the cache folder.
 - A package that catches the failure of an inner file which loads only once per process publishes
@@ -127,7 +128,9 @@
   dependency that is only found from the link is then missing, and the package is default-only.
 - A package that a later run is the first to load is tied to that run's copy of its dependencies, so
   a process that then requires it can get a second instance of one. A module the process already
-  holds can also pick up the run's copy, when a package calls into it while loading.
+  holds can also pick up the run's copy, when a package calls into it while loading. An ES module
+  that a package newly requires can get an empty import of a package core loaded before, until a
+  restart.
 - Every run evaluates what it loads again, so what a package registers on the process, such as an
   exit handler, adds up until a restart.
 

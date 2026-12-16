@@ -136,7 +136,20 @@ describe('createFreshRequire', () => {
       expect(hostRequire(at('cjs.js'))).toBe(host);
     });
 
-    // Node gives an empty module here once './lib' is gone from its cache.
+    it('keeps a module the process reloads between two loads of a run', () => {
+      for (const file of ['host.js', 'a.js', 'b.js']) write(file, 'exports.foo = 1;');
+      hostRequire(at('host.js'));
+      const load = createFreshRequire();
+      load(at('a.js'), () => undefined);
+
+      delete hostRequire.cache[at('host.js')];
+      const reloaded = hostRequire(at('host.js'));
+      load(at('b.js'), () => undefined);
+      expect(hostRequire(at('host.js'))).toBe(reloaded);
+    });
+
+    // Node gives an empty module here once './lib' is gone from its cache. The import runs in a file
+    // of its own, since the test runner handles one written here itself.
     it('keeps a package importable that a later run did not load', async () => {
       write('cjs/index.js', `module.exports = require('./lib');`);
       write('cjs/lib.js', 'exports.foo = 1;');
@@ -145,7 +158,8 @@ describe('createFreshRequire', () => {
       run('other.js');
 
       const url = pathToFileURL(at('cjs/index.js')).href;
-      const { default: cjs } = await import(/* @vite-ignore */ url);
+      write('import.js', 'module.exports = url => import(url);');
+      const { default: cjs } = await hostRequire(at('import.js'))(url);
       expect(cjs).toEqual({ foo: 1 });
     });
   });
@@ -185,6 +199,16 @@ describe('createFreshRequire', () => {
       expect(run('cjs/index.js')).toEqual([{ foo: 1 }]);
       expect(outdated).toEqual(['cjs/index.js']);
       expect(warn).toHaveBeenCalledOnce();
+    });
+
+    it('reads a package from disk once it is fixed, when its first load threw', () => {
+      write('cjs/index.js', `require('./lib'); throw new Error('broken');`);
+      write('cjs/lib.js', 'exports.foo = 1;');
+      expect(() => run('cjs/index.js')).toThrow('broken');
+
+      write('cjs/index.js', `module.exports = require('./lib');`);
+      write('cjs/lib.js', 'exports.foo = 1; exports.added = 2;');
+      expect(run('cjs/index.js')).toEqual([{ foo: 1, added: 2 }]);
     });
 
     it('gives the names it read last when the process emptied the cache', () => {
