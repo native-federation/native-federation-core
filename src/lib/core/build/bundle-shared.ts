@@ -26,8 +26,8 @@ import {
   type CacheMetadata,
 } from '../cache/cache-persistence.js';
 import {
-  dependencyClosureCore,
   externalImportsCore,
+  inlinableDependenciesCore,
   staleCacheReason,
 } from '../cache/cache-validity.js';
 import { linkedContentSignals } from './resolve-shared-dirs.js';
@@ -146,16 +146,20 @@ export async function bundleSharedCore(
     externals
   );
 
+  const dependenciesWith = (builtExternals: readonly string[]) =>
+    inlinableDependenciesCore(
+      deps.io,
+      Object.keys(sharedBundles),
+      folder,
+      builtExternals,
+      deps.repo
+    );
+
   if (fedOptions?.cacheExternalArtifacts) {
     const cacheMetadata = bundleCache.getMetadata(checksum);
     const stale =
       cacheMetadata &&
-      staleCacheReason(
-        cacheMetadata,
-        external,
-        () => dependencyClosureCore(deps.io, Object.keys(sharedBundles), folder, deps.repo),
-        !!deps.adapter.cacheData
-      );
+      staleCacheReason(cacheMetadata, external, dependenciesWith, !!deps.adapter.cacheData);
     if (stale) {
       logger.info(`Cached ${buildOptions.bundleName} externals are stale (${stale}), rebuilding.`);
     } else if (cacheMetadata) {
@@ -176,6 +180,15 @@ export async function bundleSharedCore(
   }
 
   bundleCache.clear();
+
+  let installedDependencies: string[] | undefined;
+  if (fedOptions.cacheExternalArtifacts) {
+    try {
+      installedDependencies = dependenciesWith(external).installed;
+    } catch {
+      // An entry without them is stale on the next build.
+    }
+  }
 
   const packageInfos = sharedPackageInfos(
     sharedBundles,
@@ -315,6 +328,7 @@ export async function bundleSharedCore(
     externalImports: fedOptions.cacheExternalArtifacts
       ? externalImportsCore(deps.io, bundleCache.dir, persistedFiles, external)
       : undefined,
+    installedDependencies,
     adapterData,
   };
   bundleCache.persist(metadata);

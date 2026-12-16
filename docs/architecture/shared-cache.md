@@ -6,11 +6,16 @@
 
 - Each shared bundle is cached on disk per project (the code calls this the externals cache), in a
   folder of its own, and copied into the output directory on a hit.
-- The key covers everything that changes the bytes: the shared packages and their resolved
-  versions, the core version, the relevant config and flags, and an identity the adapter declares
-  (`externalsCacheKey`).
-- A hit is also checked against the current plan, so a package that has since become external is
-  not left inlined in a cached bundle. When in doubt, the cache misses.
+- The key covers the shared packages and their resolved versions, the core version, the relevant
+  config and flags, and an identity the adapter declares (`externalsCacheKey`).
+- A hit is also checked against what the bundle can have inlined, which the key does not hold:
+  - the current plan, so a package that has since become external is not left inlined in a cached
+    bundle;
+  - the installed dependencies, so an upgraded one does not stay inlined at its old version. Core
+    walks from the bundle's packages through the dependencies each package.json declares, stops at
+    a name the bundle keeps external, and compares which version each package gets with what the
+    entry recorded. Every run resolves them again, because pnpm can leave the old version on disk.
+- When in doubt, the cache misses.
 - npm-linked packages are also keyed on their content.
 - A bundle holding several packages (the combined bundle, a `build: 'pool'` bundle) is one cache
   entry: a change to any of its packages, or to which packages it holds, misses it for all of
@@ -39,9 +44,15 @@
 
 - The cache is per project, so apps in one monorepo that share the same packages each keep and
   copy their own identical bundles.
+- Two builds of one project at the same time can delete files the other is using, which fails the
+  build.
+- A dependency the bundle inlines that is edited in place under one version, such as a patched or an
+  npm-linked one, keeps its hit, as does a patched shared package. Delete the cache folder.
+- A package a bundle inlines without any package.json on the way declaring it is not seen, so its
+  upgrade keeps the hit. Delete the cache folder.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
-`src/lib/core/cache/federation-cache.spec.ts`,
+`src/lib/core/cache/cache-validity.spec.ts`, `src/lib/core/cache/federation-cache.spec.ts`,
 `src/lib/core/build/rebuild-affected-externals.spec.ts`
 Issues: core#103, core#113, core#152, core#154, core#179, core#190
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
