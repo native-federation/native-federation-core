@@ -14,12 +14,12 @@
 - `./internal` is for adapters, not app configs, and may change between minor versions, never
   stable within a major. A consumer of it pins core to a minor version (`~`).
 - `./domain` loads no Node built-in or package at runtime, so the runtime can import it.
-- Frozen for 5.x: the `remoteEntry.json` records and every export of `.`, `./config`, `./domain`
-  and `./typescript`, except the derived views `fb.config` and `fb.options` hand out and the shape
-  of a provider. That covers what the user writes in `federation.config.mjs` (`FederationConfig`
-  and every named type its fields take), the adapter contract (`federationBuilder`, what `init` takes and returns, every
-  other type that reaches an adapter through them) and the records. `importmap.json`
-  is not frozen: it is a standard import map, not a core contract.
+- Frozen for 5.x: the `remoteEntry.json` records and every export of `.`, `./config`, `./domain` and
+  `./typescript`, except the derived views `fb.config` and `fb.options` hand out and the shape of a
+  provider. That covers what the user writes in `federation.config.mjs` (`FederationConfig` and
+  every named type its fields take), the adapter contract (`federationBuilder`, what `init` takes
+  and returns, every other type that reaches an adapter through them) and the records.
+  `importmap.json` is not frozen: it is a standard import map, not a core contract.
 - Core's derived views are not frozen: the declared config, the normalized config and the
   normalized options. `fb.config` and `fb.options` hand out the last two, and `./internal` exports
   only the two adapters use, `NormalizedFederationConfig` and `DeclaredFederationConfig`.
@@ -38,7 +38,8 @@
     may gain any field; code that builds or stubs one itself may have to add it;
   - a `remoteEntry.json` record (`FederationInfo` and what it holds) gains only optional fields;
   - what the user or an adapter writes (`*Config`, `ConfigBuilder`, `NFAdapterOptions`,
-    `BuildHelperParams` and `build()`'s options, `NFBuildAdapter` and what it returns) gains only optional fields;
+    `BuildHelperParams` and `build()`'s options, `NFBuildAdapter` and what it returns) gains only
+    optional fields;
   - no union a reader switches on (`NFBundleKind`, `platform`) gains a value.
 - On `.`, `./config` and `./domain`, a name's suffix (or `NF` prefix) says what it is. The rule
   binds every name added after 5.0.0; the 5.0.0 snapshot keeps the older ones as they are.
