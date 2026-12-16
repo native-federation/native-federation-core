@@ -18,7 +18,7 @@ import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import * as path from 'path';
-import * as ts from 'typescript';
+import ts from 'typescript';
 import {
   type GetProjectData,
   sheriffImports,
