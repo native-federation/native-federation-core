@@ -45,14 +45,14 @@ function auditStarExports(
     if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) continue;
     if (!statement.moduleSpecifier) continue;
 
+    // A clause names all it exports, so only a bare `export *` needs the module.
+    if (statement.exportClause) continue;
+
     const module = checker.getSymbolAtLocation(statement.moduleSpecifier);
     if (!module) {
       audit.complete = false;
       continue;
     }
-
-    // `export * as ns from` publishes one namespace object, not the target's own bindings.
-    if (statement.exportClause) continue;
 
     for (const exported of checker.getExportsOfModule(module)) {
       const earlier = fromStars.get(exported.name);
