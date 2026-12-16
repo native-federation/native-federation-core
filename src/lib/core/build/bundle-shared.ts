@@ -41,7 +41,7 @@ import type { NFBuildAdapter, NFBundleResult } from '../../domain/core/build-ada
 import { adapterEntryPoints, packageFiles, type KeyedEntryPoint } from './build-adapter.js';
 import type { SharedBundlePlan } from './shared-bundle-plan.js';
 import { synthesizeCjsNamedExportsEntry, type ModuleEvaluator } from './synthesize-cjs-exports.js';
-import { createRequire } from 'module';
+import { createFreshRequire } from '../../utils/fresh-require.js';
 
 export interface SharedBundleResult {
   entries: PackageFiles;
@@ -55,13 +55,12 @@ export async function bundleShared(
   config: NormalizedFederationConfig,
   fedOptions: BuildContext
 ): Promise<SharedBundleResult> {
-  const requireFromWorkspace = createRequire(path.join(fedOptions.workspaceRoot, 'index.js'));
   return bundleSharedCore(
     {
       io: nodeIo,
       repo: sharedPackageJsonRepository,
       adapter: fedOptions.adapter,
-      evaluateModule: (absPath: string) => requireFromWorkspace(absPath),
+      evaluateModule: createFreshRequire(path.join(fedOptions.workspaceRoot, 'index.js')),
     },
     plan,
     config,
