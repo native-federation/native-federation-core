@@ -134,6 +134,30 @@ describe('mappingPackagesOf', () => {
       expect(bundleError([name, sibling], { build: 'separate' })).not.toContain('.package(');
     });
 
+    it.each([
+      ['@app', '@app/*'],
+      ['@shared', '@shared/utils'],
+      ['@org/*', '@org/*/testing'],
+      ['*', '*/x'],
+    ])('a pool on %s beside %s, without a .package() that would throw', (name, sibling) => {
+      expect(bundleError([name, sibling], { pool: 'ui' })).not.toContain('.package(');
+    });
+
+    it('a pool on a package key its entries do not match, without .package()', () => {
+      const packages = {
+        'libs/a': { pool: 'ui', entries: { '@org/a': 'a.ts' } },
+        'libs/b': { entries: { '@org/b': 'b.ts' } },
+      };
+
+      expect(resolve({ packages })).toThrow(/Leave it out\. See/);
+    });
+
+    it('a pool beside a package without entries', () => {
+      const packages = { '@org/ui': { pool: 'ui', ...ENTRIES }, '@org/ui/b': {} };
+
+      expect(resolve({ packages })).toThrow(/Leave it out\. See/);
+    });
+
     it("accepts build: 'package'", () => {
       expect(one({ ...ENTRIES, build: 'package' })).not.toThrow();
     });

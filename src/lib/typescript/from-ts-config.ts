@@ -11,6 +11,8 @@ import { removedInV5 } from '../config/migration-guide.js';
 import {
   assertSkipNames,
   definedFields,
+  isBareScope,
+  isPackageName,
   matchesAny,
   patched,
   workspaceRootOf,
@@ -222,13 +224,11 @@ function assertNoEntries(cfg: object, where: string): void {
 }
 
 function assertPackageName(name: string): void {
-  const segments = name.split('/');
-  const tooShallow = name.startsWith('@') && segments.length < 2;
-  if (name.includes('*') || segments.includes('') || tooShallow) {
+  if (!isPackageName(name)) {
     throw new Error(
       `fromTsConfig(...).package('${name}') does not name a package: name 'package' or ` +
         `'@company/package', optionally with subpaths ('@company/package/ui'), without a wildcard.` +
-        (tooShallow
+        (isBareScope(name)
           ? ' .package() groups the paths keys at or under one package name, not libraries that ' +
             'only share a scope; without this call each of those is a package of its own.'
           : '')

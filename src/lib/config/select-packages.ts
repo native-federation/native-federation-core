@@ -71,6 +71,12 @@ export function patched<T extends Pick<DependencyConfig, 'secondaries'>>(
   };
 }
 
+export const isBareScope = (name: string) => name.startsWith('@') && !name.includes('/');
+
+// The names `.package()` takes.
+export const isPackageName = (name: string) =>
+  !name.includes('*') && !name.split('/').includes('') && !isBareScope(name);
+
 // Names are keys: a name covers the key equal to it and the keys under it at a `/`; a `*` in it is
 // literal text.
 export const matchesAny = (key: string, names: readonly string[]) =>

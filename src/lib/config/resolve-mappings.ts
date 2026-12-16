@@ -4,7 +4,7 @@ import type {
 } from '../domain/config/federation-config.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { MIGRATION_GUIDE, removedInV5 } from './migration-guide.js';
-import { matchesAny, readBuilder } from './select-packages.js';
+import { isPackageName, matchesAny, readBuilder } from './select-packages.js';
 import { assertNoRemovedFields, kindOf } from './resolve-shared.js';
 import { isPlainObject, normalizeSecondaries } from './package-secondaries.js';
 import { quotedList } from '../utils/format-list.js';
@@ -115,7 +115,11 @@ function assertOwnBundle(
   const library = inferPackageFromSecondary(name);
   const groups =
     (build === 'pool' || set.includes('pool')) &&
-    Object.keys(packages).filter(key => matchesAny(key, [library])).length > 1;
+    isPackageName(library) &&
+    // The other packages are not checked yet, so one may have no entries.
+    Object.values(packages).filter(other =>
+      Object.keys(other?.entries ?? {}).some(entry => matchesAny(entry, [library]))
+    ).length > 1;
   throw new Error(
     `${where} sets ${set.join(' and ')}, but each mapping package is built in a bundle of its ` +
       `own and cannot join a pool. Leave ${set.length > 1 ? 'both' : 'it'} out` +
