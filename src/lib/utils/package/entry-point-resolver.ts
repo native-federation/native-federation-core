@@ -67,6 +67,13 @@ const STRATEGIES: Strategy[] = [
     return ctx.repo.exists(cand) ? base(ctx, cand, ctx.esm) : null;
   },
   ctx => {
+    const cand = ctx.secondaryPkgPath;
+    if (ctx.relSecondaryPath === '.' || !/\.[cm]?js$/.test(cand) || !ctx.repo.exists(cand)) {
+      return null;
+    }
+    return base(ctx, cand, cand.endsWith('.mjs') || (ctx.esm && cand.endsWith('.js')));
+  },
+  ctx => {
     const cand = ctx.secondaryPkgPath + '.js';
     return ctx.repo.exists(cand) ? base(ctx, cand, ctx.esm) : null;
   },

@@ -43,7 +43,8 @@ listed under [Differences from Node](#differences-from-node).
 4. `module` of the subpath's own `package.json`.
 5. `<subpath>/index.mjs`.
 6. `main` of the subpath's own `package.json`.
-7. `<subpath>/index.js`, then `<subpath>.js`, then `<subpath>.mjs`.
+7. `<subpath>/index.js`, then `<subpath>` itself when it ends in `.js`, `.mjs` or `.cjs`, then
+   `<subpath>.js`, then `<subpath>.mjs`.
 
 A strategy that finds nothing hands over to the next one. "Not exported" (see
 [Not exported](#not-exported)) ends the chain: core never falls back to `module`, `main` or a
