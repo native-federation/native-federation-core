@@ -115,6 +115,39 @@ describe('walk', () => {
     expect(used.reached).toContain('@angular/core');
   });
 
+  // Under node_modules, as makeDeps reads the imports of no other file.
+  it.each([
+    ['in full', '/ws/node_modules/vendor/sdk.js', '/ws/node_modules/vendor/sdk.js'],
+    ['without its extension', '/ws/node_modules/vendor/sdk', '/ws/node_modules/vendor/sdk.js'],
+    ['as a folder', '/ws/node_modules/vendor/sdk', '/ws/node_modules/vendor/sdk/index.js'],
+  ])('reaches what only a custom entry imports, its file given %s', (_, file, onDisk) => {
+    const deps = makeDeps(
+      { 'src/comp.ts': { externalLibraries: ['sdk'] } } as unknown as ProjectData,
+      { [onDisk]: "import { state } from 'dep';" }
+    );
+
+    const used = walkWith(
+      deps,
+      '/ws',
+      [],
+      []
+    )({
+      exposes: { './Comp': { file: 'src/comp.ts' } },
+      ...mappingsOf({}),
+      shared: clustered({
+        sdk: {
+          singleton: true,
+          strictVersion: false,
+          requiredVersion: '~1.0.0',
+          version: '1.0.0',
+          custom: { file, esm: true },
+        },
+      }),
+    });
+
+    expect([...used.reached].sort()).toEqual(['dep', 'sdk']);
+  });
+
   // D49: a root is a file published unreached; what it imports is reached, it is not.
   it('walks what publish names without marking it reached', () => {
     const deps = makeDeps({

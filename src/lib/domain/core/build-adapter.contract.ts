@@ -23,7 +23,7 @@ export interface NFBuildAdapter {
    * Every file written for the bundle, on a rebuild too, not only the changed ones, and what it
    * was built from. Every listed file is on disk with this build's bytes when the promise
    * resolves: core renames and deletes them next. A watch rebuild of a mapping or exposed bundle
-   * calls build without setup.
+   * calls build without setup, unless an exposed module's file moved.
    */
   build(
     name: string,
@@ -48,6 +48,10 @@ export interface NFBuildAdapter {
 }
 
 export interface EntryPoint {
+  /**
+   * The absolute path of the source file on disk, extension included. Symlinks are kept: compare
+   * real paths. A file core cannot find keeps the path the config names.
+   */
   fileName: string;
   /**
    * A flat file name, unique within the bundle. Core names the files itself, so any name the
