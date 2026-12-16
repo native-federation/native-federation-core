@@ -6,6 +6,7 @@ import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
+import type { OutputFile } from '../domain/core/federation-info.contract.js';
 import type { NFAdapterOptions } from '../domain/core/federation-options.contract.js';
 import { createFakeBuildAdapter } from './build/__test-helpers__/fake-build-adapter.js';
 import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
@@ -139,6 +140,57 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     await a.fb.close();
     expect(a.calls.dispose).toContain(undefined);
     expect(b.calls.dispose).not.toContain(undefined);
+  });
+
+  it('builds what a fresh build does when saves overlap in a RebuildQueue', async () => {
+    writeConfig({});
+    const { federationBuilder } = await import('./federation-builder.js');
+    const { RebuildQueue } = await import('./rebuild-queue.js');
+    const home = path.join(workspaceRoot, 'src/home.ts');
+
+    const start = async (name: string) => {
+      fs.mkdirSync(path.join(workspaceRoot, name));
+      const adapter = createFakeBuildAdapter({
+        io: nodeIo,
+        inputs: () => [home],
+        contents: () => fs.readFileSync(home, 'utf-8'),
+      });
+      const build = adapter.build.bind(adapter);
+      const load = { running: 0, max: 0 };
+      adapter.build = async (...args) => {
+        load.max = Math.max(load.max, ++load.running);
+        await new Promise(resolve => setTimeout(resolve, 5));
+        return build(...args).finally(() => load.running--);
+      };
+      const fb = await federationBuilder.init({
+        options: options({ outputPath: name, cacheRoot: `.cache-${name}` }),
+        adapter,
+      });
+      await fb.build();
+      return { fb, load };
+    };
+    // Not the whole folder: a rebuild leaves the files of earlier builds in it.
+    const published = (name: string, { outputFiles }: { outputFiles: readonly OutputFile[] }) =>
+      ['remoteEntry.json', ...outputFiles.map(f => f.fileName)].map(file => [
+        file,
+        fs.readFileSync(path.join(workspaceRoot, name, file), 'utf-8'),
+      ]);
+
+    const { fb, load } = await start('watched');
+    const queue = new RebuildQueue();
+    const save = (text: string) => {
+      fs.writeFileSync(home, text);
+      return queue.track(async signal => {
+        await fb.build({ modifiedFiles: [home], signal });
+        return { success: true };
+      });
+    };
+    const results = await Promise.all([1, 2, 3, 4].map(n => save(`export const home = ${n};\n`)));
+
+    expect(load.max).toBe(1);
+    expect(results.at(-1)).toEqual({ type: 'completed', result: { success: true } });
+    const fresh = await start('fresh');
+    expect(published('watched', fb)).toEqual(published('fresh', fresh.fb));
   });
 
   // Core loads a CommonJS package in Node to learn its names, and Node keeps what it loaded.

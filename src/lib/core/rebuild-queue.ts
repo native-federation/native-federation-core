@@ -1,85 +1,71 @@
 import { logger } from '../utils/logger.js';
 
-interface BuildControl {
-  controller: AbortController;
-  buildFinished: { resolve: () => void; promise: Promise<void> };
+interface RebuildResult {
+  success: boolean;
+  cancelled?: boolean;
+  /** What the rebuild threw. */
+  error?: unknown;
 }
 
 export type TrackResult<T = never> =
-  | { type: 'completed'; result: { success: boolean; cancelled?: boolean } }
-  | { type: 'interrupted'; value: T };
+  { type: 'completed'; result: RebuildResult } | { type: 'interrupted'; value: T };
 
+/** Runs one build at a time, the latest one asked for. */
 export class RebuildQueue {
-  private activeBuilds: Map<number, BuildControl> = new Map();
-  private buildCounter = 0;
+  // Every earlier call is aborted already, so the latest is the only one left to abort or wait for.
+  private latest?: { controller: AbortController; settled: Promise<void> };
 
+  /**
+   * Aborts the running build and starts `rebuildFn` once it has settled. A call superseded while it
+   * waits never runs `rebuildFn` and resolves as `cancelled`: keep its changed files for the next.
+   * `interruptPromise` aborts this build when it settles first.
+   */
   async track<T = never>(
-    rebuildFn: (signal: AbortSignal) => Promise<{ success: boolean; cancelled?: boolean }>,
+    rebuildFn: (signal: AbortSignal) => Promise<RebuildResult>,
     interruptPromise?: Promise<T>
   ): Promise<TrackResult<T>> {
-    const buildId = ++this.buildCounter;
+    const previous = this.latest;
+    const controller = new AbortController();
+    let settle!: () => void;
+    const current = { controller, settled: new Promise<void>(resolve => (settle = resolve)) };
+    // Registered before anything waits, so the next call waits for this one.
+    this.latest = current;
 
-    const pendingCancellations = Array.from(this.activeBuilds.values()).map(buildControl => {
-      buildControl.controller.abort();
-      return buildControl.buildFinished.promise;
-    });
-
-    if (pendingCancellations.length > 0) {
-      logger.info(`Aborting ${pendingCancellations.length} bundling task(s)..`);
-      await Promise.all(pendingCancellations);
+    if (previous && !previous.controller.signal.aborted) {
+      logger.info('Aborting 1 bundling task(s)..');
+      previous.controller.abort();
     }
 
-    let resolveCompletion: () => void;
-    const completionPromise = new Promise<void>(resolve => {
-      resolveCompletion = resolve;
-    });
-
-    const control: BuildControl = {
-      controller: new AbortController(),
-      buildFinished: {
-        resolve: resolveCompletion!,
-        promise: completionPromise,
-      },
+    let finished = false;
+    const run = async (): Promise<TrackResult<T>> => {
+      try {
+        if (previous) await previous.settled;
+        const result = controller.signal.aborted
+          ? { success: false, cancelled: true }
+          : await rebuildFn(controller.signal);
+        return { type: 'completed', result };
+      } catch (error) {
+        return { type: 'completed', result: { success: false, error } };
+      } finally {
+        finished = true;
+      }
     };
-    this.activeBuilds.set(buildId, control);
-
-    const buildPromise = rebuildFn(control.controller.signal)
-      .then(result => ({ type: 'completed' as const, result }))
-      .catch(error => ({ type: 'completed' as const, result: { success: false, error } }));
-
-    let trackResult: TrackResult<T>;
+    const build = run();
 
     try {
-      if (interruptPromise) {
-        const interruptResult = interruptPromise.then(value => ({
-          type: 'interrupted' as const,
-          value,
-        }));
-
-        const raceResult = await Promise.race([buildPromise, interruptResult]);
-
-        if (raceResult.type === 'interrupted') {
-          control.controller.abort();
-          await buildPromise;
-          trackResult = raceResult;
-        } else {
-          trackResult = raceResult;
-        }
-      } else {
-        trackResult = await buildPromise;
-      }
+      if (!interruptPromise) return await build;
+      const interrupted = interruptPromise.then(value => ({ type: 'interrupted' as const, value }));
+      return await Promise.race([build, interrupted]);
     } finally {
-      control.buildFinished.resolve();
-      this.activeBuilds.delete(buildId);
+      if (!finished) controller.abort();
+      await build;
+      settle();
+      if (this.latest === current) this.latest = undefined;
     }
-
-    return trackResult;
   }
 
+  /** Aborts the running build and cancels a waiting one. */
   dispose(): void {
-    for (const buildControl of this.activeBuilds.values()) {
-      buildControl.controller.abort();
-    }
-    this.activeBuilds.clear();
+    this.latest?.controller.abort();
   }
 }
