@@ -675,6 +675,12 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       }
     );
 
+    it('builds and hits with a dependency that has no name', async () => {
+      const { install, run } = setup();
+      install('node_modules/lib', '1.0.0', { dependencies: { '': '1' } });
+      expect([await run(), await run()]).toEqual(['built', 'hit']);
+    });
+
     it('reads a package.json that starts with a byte order mark', async () => {
       const { mem, install, run } = setup();
       const bom = '\uFEFF{"name":"tiny","version":"1.0.0","dependencies":{"deep":"1"}}';

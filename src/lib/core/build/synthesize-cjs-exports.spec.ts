@@ -38,6 +38,24 @@ describe('synthesizeCjsNamedExportsEntry', () => {
     expect(written).toContain('as extend');
   });
 
+  // Read as no package.json at all, the `type` above it would make the file ESM.
+  it('reads the package type from a package.json that starts with a byte order mark', () => {
+    const io = createMemoryIo()
+      .setFile('/ws/package.json', '{"type":"module"}')
+      .setFile('/ws/node_modules/x/package.json', '\uFEFF{"type":"commonjs"}')
+      .setFile('/ws/node_modules/x/index.js', 'exports.a = 1;');
+
+    const out = synthesizeCjsNamedExportsEntry(
+      io,
+      () => ({ a: 1 }),
+      pkg({ entryPoint: '/ws/node_modules/x/index.js' }),
+      CACHE,
+      'x.abc123.js'
+    );
+
+    expect(io.readText(out!)).toContain('as a');
+  });
+
   // rxjs on node: its `node` condition is a CommonJS build that sets __esModule.
   it('wraps an __esModule CommonJS entry, reading names through its namespace', () => {
     const io = createMemoryIo().setFile(

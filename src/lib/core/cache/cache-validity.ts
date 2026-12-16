@@ -40,7 +40,9 @@ export function dependencyRootsCore(
     const file = path.join(dir, 'package.json');
     if (repo.exists(file) && dependenciesOf(readPackage(repo, file)).length > 0) return file;
     const parent = path.dirname(dir);
-    return parent === dir ? undefined : declaring(parent);
+    // An installed package that declares none has none: what is above it is the app's.
+    if (parent === dir || path.basename(parent) === 'node_modules') return undefined;
+    return declaring(parent);
   };
   return Object.fromEntries(
     Object.entries(packages).map(([name, { packageJson, custom }]) => [
@@ -58,9 +60,18 @@ const readPackage = (repo: PackageJsonRepository, file: string) => {
   }
 };
 
-const dependenciesOf = (pkgJson: Record<string, object> | undefined): string[] => [
-  ...new Set(DEPENDENCY_FIELDS.flatMap(field => Object.keys(pkgJson?.[field] ?? {}))),
-];
+const dependenciesOf = (pkgJson: Record<string, object> | undefined): string[] =>
+  [...new Set(DEPENDENCY_FIELDS.flatMap(field => Object.keys(pkgJson?.[field] ?? {})))].filter(
+    getPkgFolder
+  );
+
+const contentHash = (io: FileReaderPort & HashPort, file: string): string => {
+  try {
+    return io.hash('sha256', io.readBytes(file)).hex();
+  } catch {
+    return 'no access';
+  }
+};
 
 // The dependencies the entries can inline, as installed now: one `<package> > <dependency>` per
 // install, sorted. Copies of one version repeat their edges, so an upgrade under one of them shows.
@@ -75,6 +86,10 @@ export function installedDependenciesCore(
   const queue: Array<{ label: string; dir: string; dependencies: string[] }> = [];
   const edges: string[] = [];
 
+  // A pattern such as `@org/*-ui` keeps a package bare but not its subpaths.
+  const isKeptBare = (name: string) =>
+    bareImports.some(e => matchesName(name, e) && matchesName(`${name}/*`, e));
+
   const open = (pkgJsonPath: string, name: string, isRoot = false): string => {
     // From the real path: pnpm installs a package's own dependencies next to its store copy.
     const file = io.realpath(pkgJsonPath);
@@ -84,7 +99,7 @@ export function installedDependenciesCore(
     const pkgJson = readPackage(repo, pkgJsonPath);
     const version = pkgJson
       ? `${pkgJson.name ?? name}@${pkgJson.version}`
-      : `${name}@unreadable:${io.hash('sha256', io.readBytes(file)).hex()}`;
+      : `${name}@unreadable:${contentHash(io, file)}`;
     // The cache key holds a root's version.
     const label = isRoot ? name : version;
     labels.set(file, label);
@@ -98,7 +113,7 @@ export function installedDependenciesCore(
   }
   for (const { label, dir, dependencies } of queue) {
     for (const name of dependencies) {
-      if (bareImports.some(e => matchesName(name, e))) continue;
+      if (isKeptBare(name)) continue;
       const found = repo.findDepPackageJson(name, dir);
       edges.push(`${label} > ${found ? open(found, name) : `${name}@missing`}`);
     }

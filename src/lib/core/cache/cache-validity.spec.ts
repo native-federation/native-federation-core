@@ -155,6 +155,34 @@ describe('installedDependenciesCore', () => {
     expect(edges(tree(installs))).toHaveLength(3 + 11 * 9);
   });
 
+  it('walks a package whose subpaths the bare names do not cover', () => {
+    const mem = tree({ '/ws/node_modules/foo': '1.0.0 a-ui', '/ws/node_modules/a-ui': '1.0.0' });
+    expect(edges(mem, '/ws', ['*-ui'])).toEqual(['foo > a-ui@1.0.0']);
+    for (const name of ['a-ui', 'a-*', '*']) expect(edges(mem, '/ws', [name])).toEqual([]);
+  });
+
+  it('skips a dependency without a name', () => {
+    const mem = tree({ '/ws/node_modules/foo': '1.0.0 a', '/ws/node_modules/a': '1.0.0' });
+    mem.setFile(
+      '/ws/node_modules/foo/package.json',
+      '{"name":"foo","dependencies":{"":"1","/x":"1","a":"1"}}'
+    );
+    expect(edges(mem)).toEqual(['foo > a@1.0.0']);
+  });
+
+  it('records a package.json nothing may read under one label', () => {
+    const mem = tree({ '/ws/node_modules/foo': '1.0.0 a b', '/ws/node_modules/a': '1.0.0' });
+    mem.setFile('/ws/node_modules/b/package.json', '{"name":"b","version":"1.0.0"}');
+    const deny =
+      <T>(read: (file: string) => T) =>
+      (file: string): T => {
+        if (file.includes('/b/')) throw new Error('EACCES');
+        return read(file);
+      };
+    const locked = { ...mem, readText: deny(mem.readText), readBytes: deny(mem.readBytes) };
+    expect(edges(locked)).toEqual(['foo > a@1.0.0', 'foo > b@unreadable:no access']);
+  });
+
   it.each(['{ oops', '', 'null'])('records the unreadable package.json %j by its content', text => {
     const broken = (content: string) =>
       edges(
@@ -198,6 +226,21 @@ describe('dependencyRootsCore', () => {
     expect(rootOf(files, custom('/ws/vendor/x/esm/v.js'))).toBe('/ws/vendor/x/package.json');
     expect(rootOf(files, custom('/ws/vendor/broken/v.js'))).toBe('/ws/package.json');
     expect(rootOf({}, custom('/ws/vendor/v.js'))).toBeUndefined();
+  });
+
+  // Above it only the app's package.json is left, whose dependencies the package cannot import.
+  it('stops at node_modules for a custom entry inside an installed package', () => {
+    const files = {
+      '/ws/package.json': DECLARES,
+      '/ws/node_modules/foo/package.json': '{"name":"foo"}',
+      '/ws/node_modules/@s/foo/package.json': '{"name":"@s/foo"}',
+      '/ws/node_modules/bar/package.json': DECLARES,
+    };
+    expect(rootOf(files, custom('/ws/node_modules/foo/esm/x.js'))).toBeUndefined();
+    expect(rootOf(files, custom('/ws/node_modules/@s/foo/x.js'))).toBeUndefined();
+    expect(rootOf(files, custom('/ws/node_modules/bar/esm/x.js'))).toBe(
+      '/ws/node_modules/bar/package.json'
+    );
   });
 });
 
