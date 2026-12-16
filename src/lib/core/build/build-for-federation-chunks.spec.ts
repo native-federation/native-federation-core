@@ -5,11 +5,7 @@ import * as path from 'path';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import { clustered, type FlatEntry } from '../../config/__test-helpers__/shared-packages.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
-import type {
-  ChunkImport,
-  SharedInfo,
-  FederationInfo,
-} from '../../domain/core/federation-info.contract.js';
+import type { SharedInfo, FederationInfo } from '../../domain/core/federation-info.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
@@ -192,27 +188,39 @@ function fileWith(marker: string): string {
 }
 
 const exposedChunks = (info: FederationInfo) =>
-  Object.fromEntries(info.exposes.map(e => [e.key, e.chunks]));
+  Object.fromEntries(info.exposes.map(e => [e.key, e.eagerChunks]));
 
-// The tuples an owner publishes for the chunks carrying these markers.
-const listed = (eager: string[], lazy: string[] = [], bare = false): ChunkImport[] => {
-  const tuples = (markers: string[], load: 0 | 1) =>
-    markers
-      .map(fileWith)
-      .map((file): ChunkImport =>
-        bare ? [load, file, file.replace(/\.m?js$/, '')] : [load, file]
-      );
-  return [...tuples(eager, 1), ...tuples(lazy, 0)].sort(([, a], [, b]) => (a < b ? -1 : 1));
+// The files of the chunks carrying these markers, as remoteEntry.json orders them.
+const filesWith = (...markers: string[]) => markers.map(fileWith).sort();
+
+const CHUNK_MARKERS = [
+  'chart-core',
+  'chart-deep',
+  'chart-deep-lazy',
+  'chart-lazy',
+  'extras-core',
+  'tslib-core',
+  'common',
+  'my-lib-core',
+  'home-core',
+  'exposed-shared',
+  'home-route',
+];
+
+const bareConfig = () => {
+  const config = makeConfig();
+  config.chunkFiles = { ...config.chunkFiles, relative: false };
+  return config;
 };
 
-const filesOf = (chunks: ChunkImport[] | undefined) => (chunks ?? []).map(([, file]) => file);
+const stemOf = (file: string) => file.replace(/\.m?js$/, '');
 
 // Every owner with the files it starts from and the chunks it lists.
 const ownersOf = (info: FederationInfo) => [
-  ...info.exposes.map(e => ({ roots: [e.outFileName], chunks: e.chunks })),
+  ...info.exposes.map(e => ({ roots: [e.outFileName], eagerChunks: e.eagerChunks ?? [] })),
   ...info.shared.map(s => ({
     roots: Object.values(s.entries),
-    chunks: s.chunks,
+    eagerChunks: s.eagerChunks ?? [],
   })),
 ];
 
@@ -229,19 +237,12 @@ const remoteEntry = (): FederationInfo => ({
     {
       key: './Home',
       outFileName: 'Home.kr9uwudepm.js',
-      chunks: [
-        [1, 'chunk-E4LY4AS4.js'],
-        [0, 'chunk-MV6JVKWS.js'],
-        [1, 'chunk-O4YEPRQO.js'],
-      ],
+      eagerChunks: ['chunk-E4LY4AS4.js', 'chunk-O4YEPRQO.js'],
     },
     {
       key: './Cart',
       outFileName: 'Cart.Cm_8wSwFKe.js',
-      chunks: [
-        [1, 'chunk-O4YEPRQO.js'],
-        [1, 'chunk-U2RE6XH5.js'],
-      ],
+      eagerChunks: ['chunk-O4YEPRQO.js', 'chunk-U2RE6XH5.js'],
     },
   ],
   shared: [
@@ -251,13 +252,7 @@ const remoteEntry = (): FederationInfo => ({
         'chart-lib': 'chart_lib.HD9Fz5DZUu.js',
         'chart-lib/extras': 'chart_lib_extras.m_i1nERkcp.js',
       },
-      chunks: [
-        [1, 'chunk-73TKEKZO.js'],
-        [1, 'chunk-DDRR2KHV.js'],
-        [0, 'chunk-E4TBSRPU.js'],
-        [0, 'chunk-OCDHTTJP.js'],
-        [1, 'chunk-SDY535X5.js'],
-      ],
+      eagerChunks: ['chunk-73TKEKZO.js', 'chunk-DDRR2KHV.js', 'chunk-SDY535X5.js'],
       preload: true,
       requiredVersion: '^1.0.0',
       singleton: true,
@@ -267,10 +262,7 @@ const remoteEntry = (): FederationInfo => ({
     {
       packageName: 'tslib',
       entries: { tslib: 'tslib.VTI-7ZJCZi.js' },
-      chunks: [
-        [1, 'chunk-3JS3MFFU.js'],
-        [1, 'chunk-U2RE6XH5.js'],
-      ],
+      eagerChunks: ['chunk-3JS3MFFU.js', 'chunk-U2RE6XH5.js'],
       pool: 'vendor',
       requiredVersion: '^1.0.0',
       singleton: true,
@@ -280,7 +272,7 @@ const remoteEntry = (): FederationInfo => ({
     {
       packageName: 'tiny-lib',
       entries: { 'tiny-lib': 'tiny_lib.mbu0Y1MMT1.js' },
-      chunks: [[1, 'chunk-U2RE6XH5.js']],
+      eagerChunks: ['chunk-U2RE6XH5.js'],
       pool: 'vendor',
       requiredVersion: '^1.0.0',
       singleton: true,
@@ -290,7 +282,7 @@ const remoteEntry = (): FederationInfo => ({
     {
       packageName: 'my-lib',
       entries: { 'my-lib': 'my_lib.nHg2DaVl8e.js' },
-      chunks: [[1, 'chunk-4A5BQSGU.js']],
+      eagerChunks: ['chunk-4A5BQSGU.js'],
       requiredVersion: '~1.0.0',
       singleton: true,
       strictVersion: true,
@@ -392,34 +384,34 @@ describe('buildForFederation — published chunk closures', () => {
       `'./${fileWith('home-core')}'`
     );
     expect(exposedChunks(published)).toEqual({
-      './Home': listed(['home-core', 'exposed-shared'], ['home-route']),
-      './Cart': listed(['exposed-shared', 'common']),
+      './Home': filesWith('home-core', 'exposed-shared'),
+      './Cart': filesWith('exposed-shared', 'common'),
     });
     expect(fileWith('home-core')).not.toBe('chunk-HOMEAAAA.js');
   });
 
-  // chart-lib/extras is a second entry: eager is the union of both entries' static closures, and
-  // a chunk only an import() reaches, directly or from inside another chunk, is listed without it.
-  it('lists the chunks each shared record reaches from all of its entries', async () => {
+  // chart-lib/extras is a second entry, so the list is the union of both entries' static closures;
+  // a chunk only an import() reaches, directly or from inside another chunk, is in no list.
+  it('lists the chunks each shared record needs for all of its entries', async () => {
     const { published } = await build();
 
-    expect(record(published, 'chart-lib').chunks).toEqual(
-      listed(['chart-core', 'chart-deep', 'extras-core'], ['chart-lazy', 'chart-deep-lazy'])
+    expect(record(published, 'chart-lib').eagerChunks).toEqual(
+      filesWith('chart-core', 'chart-deep', 'extras-core')
     );
   });
 
   it('lists the chunks of a mapping record', async () => {
     const { published } = await build();
 
-    expect(record(published, 'my-lib').chunks).toEqual(listed(['my-lib-core']));
+    expect(record(published, 'my-lib').eagerChunks).toEqual(filesWith('my-lib-core'));
   });
 
-  it('lists a chunk an exposed module and a shared record both reach in both maps', async () => {
+  it('lists a chunk an exposed module and a shared record both reach in both lists', async () => {
     const { published } = await build();
     const common = fileWith('common');
 
-    expect(record(published, 'tslib').chunks).toContainEqual([1, common]);
-    expect(published.exposes.find(e => e.key === './Cart')!.chunks).toContainEqual([1, common]);
+    expect(record(published, 'tslib').eagerChunks).toContain(common);
+    expect(published.exposes.find(e => e.key === './Cart')!.eagerChunks).toContain(common);
   });
 
   // One pool bundle builds both packages, so both import the one copy of common relatively.
@@ -428,19 +420,21 @@ describe('buildForFederation — published chunk closures', () => {
     const common = fileWith('common');
 
     for (const name of ['tslib', 'tiny-lib']) {
-      const { chunks, entries } = record(published, name);
-      expect(chunks, name).toContainEqual([1, common]);
+      const { eagerChunks, entries } = record(published, name);
+      expect(eagerChunks, name).toContain(common);
       const entry = fs.readFileSync(path.join(dist, entries[name]!), 'utf-8');
       expect(entry, name).toContain(`'./${common}'`);
     }
   });
 
   // Each record lists its own chunks, so a bundle name or a list per bundle has nothing to add.
-  it('publishes no top-level chunks, no bundle and no chunk record', async () => {
+  it('publishes no chunks list, no bundle and no chunk record', async () => {
     const { published } = await build();
 
     expect(published).not.toHaveProperty('chunks');
+    expect(published).not.toHaveProperty('chunkImports');
     for (const shared of published.shared) {
+      expect(shared).not.toHaveProperty('chunks');
       expect(shared).not.toHaveProperty('bundle');
       expect(shared).not.toHaveProperty('outFileName');
     }
@@ -508,10 +502,8 @@ describe('buildForFederation — published chunk closures', () => {
       sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'browser')
     );
     for (const { published } of [cold, warm]) {
-      const chunks = ownersOf(published).flatMap(({ chunks }) => filesOf(chunks));
-      expect(chunks.length).toBeGreaterThan(0);
       const { integrity } = readImportMap();
-      for (const file of chunks) {
+      for (const file of filesWith(...CHUNK_MARKERS)) {
         expect(published.integrity![file], file).toMatch(/^sha384-/);
         expect(integrity![`./${file}`], file).toBe(published.integrity![file]);
       }
@@ -525,11 +517,7 @@ describe('buildForFederation — published chunk closures', () => {
   it.each([false, true])(
     'hits every shared bundle on a second build of an unchanged config and writes the same files (relative %s)',
     async relative => {
-      const config = () => {
-        const c = makeConfig();
-        c.chunkFiles = { ...c.chunkFiles, relative };
-        return c;
-      };
+      const config = () => (relative ? makeConfig() : bareConfig());
       const cold = await build(makeFedOptions(), config());
       const coldMap = readImportMap();
       fs.rmSync(dist, { recursive: true });
@@ -542,6 +530,7 @@ describe('buildForFederation — published chunk closures', () => {
         'mapping-or-exposed',
       ]);
       expect(warm.published).toEqual(cold.published);
+      expect('chunkImports' in warm.published).toBe(!relative);
       expect(readImportMap()).toEqual(coldMap);
     }
   );
@@ -619,32 +608,24 @@ describe('buildForFederation — published chunk closures', () => {
   ])(
     'publishes the same remoteEntry.json after a watch rebuild (relative %s, dev %s)',
     async (relative, dev) => {
-      const config = () => {
-        const c = makeConfig();
-        c.chunkFiles = { ...c.chunkFiles, relative };
-        return c;
-      };
+      const config = () => (relative ? makeConfig() : bareConfig());
       const fedOptions = { ...makeFedOptions(), dev };
       const fresh = await build(fedOptions, config());
 
       await rebuildForFederation(config(), fedOptions, BARE_IMPORTS, [sourceOf('src/home.ts')]);
 
       expect(readPublished()).toEqual(fresh.published);
+      expect('chunkImports' in fresh.published).toBe(!relative);
     }
   );
 
   // Under chunkFiles.relative: false a chunk stem is an import map key; one an external takes too
   // fails the full build. Chunk names are content hashes, so a first build tells the stem.
   it('fails the build when a bare chunk name equals an external', async () => {
-    const config = () => {
-      const c = makeConfig();
-      c.chunkFiles = { ...c.chunkFiles, relative: false };
-      return c;
-    };
-    await build(makeFedOptions(), config());
-    const stem = fileWith('home-core').replace(/\.js$/, '');
+    await build(makeFedOptions(), bareConfig());
+    const stem = stemOf(fileWith('home-core'));
 
-    const clashing = config();
+    const clashing = bareConfig();
     clashing.externals = [...clashing.externals, stem];
     await expect(build(makeFedOptions(), clashing)).rejects.toThrow(
       `is imported as '${stem}', which is also a shared, mapped or external name`
@@ -732,9 +713,8 @@ describe('buildForFederation — published chunk closures', () => {
     });
   });
 
-  // The output check must see the chunk lists: chart-lazy is named by chart-lib's list alone, so a
-  // check run on the info before the lists are added would only warn about it.
-  it('fails the build when a listed chunk is gone from the output folder', async () => {
+  // remoteEntry.json does not name chart-lazy, but chart-lib imports it, so it counts like an entry.
+  it('fails the build when a lazy chunk is gone from the output folder', async () => {
     const adapter = bundlerAdapter();
     const buildBundle = adapter.build.bind(adapter);
     let deleted: string | undefined;
@@ -762,7 +742,7 @@ describe('buildForFederation — published chunk closures', () => {
 
     expect(deleted).toMatch(/^chunk-\w+\.js$/);
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toContain(`remoteEntry.json names '${deleted}'`);
+    expect((error as Error).message).toContain(`The remote loads '${deleted}'`);
   });
 
   // The forward oracle is the strict bare-import check, which fails the build on a bare import
@@ -773,25 +753,28 @@ describe('buildForFederation — published chunk closures', () => {
     // Every quoted specifier that starts with `./` and names a script.
     const relativeImports = (code: string) =>
       [...code.matchAll(/['"`](\.\/[^'"`]+\.m?js)['"`]/g)].map(m => m[1]!);
-    const publishedFiles = (info: FederationInfo) =>
-      new Set(ownersOf(info).flatMap(({ roots, chunks }) => [...roots, ...filesOf(chunks)]));
+    const importsEagerly = (info: FederationInfo, specifierOf: (file: string) => string) => {
+      for (const { roots, eagerChunks } of ownersOf(info)) {
+        const code = [...roots, ...eagerChunks].map(read).join('\n');
+        for (const file of eagerChunks) {
+          expect(code, `${roots[0]} lists ${file}`).toContain(`'${specifierOf(file)}'`);
+        }
+      }
+    };
 
     it('imports every chunk relatively by default, and names only published files', async () => {
       const { published } = await build();
 
-      const files = publishedFiles(published);
+      const files = new Set([
+        ...ownersOf(published).flatMap(({ roots }) => roots),
+        ...filesWith(...CHUNK_MARKERS),
+      ]);
       for (const file of scripts()) {
         for (const specifier of relativeImports(read(file))) {
           expect(files.has(specifier.slice(2)), `${file} imports ${specifier}`).toBe(true);
         }
       }
-      for (const { roots, chunks } of ownersOf(published)) {
-        const code = [...roots, ...filesOf(chunks)].map(read).join('\n');
-        for (const [, file, specifier] of chunks ?? []) {
-          expect(specifier, file).toBeUndefined();
-          expect(code, `${roots[0]} lists ${file}`).toContain(`'./${file}'`);
-        }
-      }
+      importsEagerly(published, file => `./${file}`);
     });
 
     it('writes no chunk row into importmap.json by default', async () => {
@@ -803,44 +786,34 @@ describe('buildForFederation — published chunk closures', () => {
     });
 
     it('imports every chunk by its bare stem under chunkFiles.relative: false', async () => {
-      const config = makeConfig();
-      config.chunkFiles = { ...config.chunkFiles, relative: false };
-      const { published } = await build(makeFedOptions(), config);
+      const { published } = await build(makeFedOptions(), bareConfig());
 
-      expect(exposedChunks(published)).toEqual({
-        './Home': listed(['home-core', 'exposed-shared'], ['home-route'], true),
-        './Cart': listed(['exposed-shared', 'common'], [], true),
-      });
-      const chunkFiles = new Set(ownersOf(published).flatMap(({ chunks }) => filesOf(chunks)));
+      const chunkFiles = filesWith(...CHUNK_MARKERS);
+      const rows = chunkFiles.map(file => [stemOf(file), file]);
+      expect(Object.entries(published.chunkImports!)).toEqual(rows);
+      expect(readImportMap().imports).toMatchObject(
+        Object.fromEntries(rows.map(([specifier, file]) => [specifier, `./${file}`]))
+      );
       for (const file of scripts()) {
-        const relative = relativeImports(read(file)).filter(s => chunkFiles.has(s.slice(2)));
+        const relative = relativeImports(read(file)).filter(s => chunkFiles.includes(s.slice(2)));
         expect(relative, file).toEqual([]);
       }
-      const rows = new Map<string, string>();
-      for (const { roots, chunks } of ownersOf(published)) {
-        const code = [...roots, ...filesOf(chunks)].map(read).join('\n');
-        for (const [, file, specifier] of chunks ?? []) {
-          expect(specifier).toBe(file.replace(/\.m?js$/, ''));
-          expect(code, `${roots[0]} lists ${file}`).toContain(`'${specifier}'`);
-          rows.set(specifier!, `./${file}`);
-        }
-      }
-      const { imports } = readImportMap();
-      expect(Object.fromEntries([...rows].map(([key]) => [key, imports[key]]))).toEqual(
-        Object.fromEntries(rows)
-      );
+      expect(exposedChunks(published)).toEqual({
+        './Home': filesWith('home-core', 'exposed-shared'),
+        './Cart': filesWith('exposed-shared', 'common'),
+      });
+      importsEagerly(published, stemOf);
     });
   });
 
   // Every chunk file, shared and exposed, takes the prefix, and so does every import of it.
   it('names every chunk after the configured file prefix', async () => {
-    const { published } = await build(makeFedOptions(), {
+    await build(makeFedOptions(), {
       ...makeConfig(),
       chunkFiles: { prefix: 'c.', relative: true },
     });
 
-    const files = ownersOf(published).flatMap(({ chunks }) => filesOf(chunks));
-    expect(files.length).toBeGreaterThan(0);
+    const files = filesWith(...CHUNK_MARKERS);
     for (const file of files) {
       expect(file).toMatch(/^c\.[A-Z2-7]{8}\.js$/);
       expect(fs.existsSync(path.join(dist, file))).toBe(true);

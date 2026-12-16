@@ -5,7 +5,6 @@ import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { formatList } from '../../utils/format-list.js';
-import { allChunkImports } from './chunk-maps.js';
 
 export function validateOutputFiles(
   fedOptions: BuildContext,
@@ -31,21 +30,22 @@ export function validateOutputFilesCore(
   const cause =
     `missing from '${outputDir}': written into a subfolder, or deleted after it was written ` +
     '(e.g. by a bundle that empties the output folder).';
-  const published = publishedFileNames(federationInfo);
+  const published = publishedFileNames(federationInfo, files);
   const broken = missing.filter(fileName => published.has(fileName));
-  // A file remoteEntry.json names is the worse break: the host's import map points at nothing.
+  // A file the host loads is the worse break.
   const subject =
     broken.length > 0
-      ? `remoteEntry.json names ${formatList(broken, 3)}`
+      ? `The remote loads ${formatList(broken, 3)}`
       : `NFBuildAdapter.build reported ${formatList(missing, 3)}`;
   throw new Error(`${subject}, ${cause}`);
 }
 
-function publishedFileNames(federationInfo: FederationInfo): Set<string> {
+function publishedFileNames(federationInfo: FederationInfo, files: OutputFile[]): Set<string> {
   const names = new Set(federationInfo.exposes.map(exposed => exposed.outFileName));
   for (const shared of federationInfo.shared) {
     Object.values(shared.entries).forEach(name => names.add(name));
   }
-  for (const [, file] of allChunkImports(federationInfo)) names.add(file);
+  // remoteEntry.json does not name a lazy chunk, but a module imports it.
+  files.filter(file => file.chunk).forEach(file => names.add(file.fileName));
   return names;
 }

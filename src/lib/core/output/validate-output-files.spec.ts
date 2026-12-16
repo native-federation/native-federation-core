@@ -13,7 +13,11 @@ const OUT = path.resolve('/ws/dist');
 const out = (file: string) => path.join(OUT, file);
 
 const browser = (...fileNames: string[]): OutputFile[] =>
-  fileNames.map(fileName => ({ fileName, platform: 'browser' }));
+  fileNames.map(fileName =>
+    fileName.startsWith('chunk-')
+      ? { fileName, platform: 'browser', chunk: true }
+      : { fileName, platform: 'browser' }
+  );
 
 function shared(packageName: string, entries: Record<string, string>): SharedInfo {
   return {
@@ -26,22 +30,19 @@ function shared(packageName: string, entries: Record<string, string>): SharedInf
   };
 }
 
-// Every way remoteEntry.json can name a file: an expose, the entries of a shared or mapping record,
-// and the chunk maps of both kinds of owner.
+// Every way the host comes to load a file: an expose, the entries of a shared or mapping record, and
+// a chunk, which remoteEntry.json names only when an owner needs it up front: chunk-B is lazy.
 const INFO: FederationInfo = {
   name: 'mfe',
   exposes: [
     {
       key: './Comp',
       outFileName: 'Comp.js',
-      chunks: [[1, 'chunk-A.js']],
+      eagerChunks: ['chunk-A.js'],
     },
   ],
   shared: [
-    {
-      ...shared('rxjs', { rxjs: 'rxjs.js' }),
-      chunks: [[0, 'chunk-B.js']],
-    },
+    shared('rxjs', { rxjs: 'rxjs.js' }),
     shared('@angular/core', {
       '@angular/core': 'core.js',
       '@angular/core/rxjs-interop': 'interop.js',
@@ -63,10 +64,10 @@ describe('validateOutputFilesCore', () => {
 
   // The host would load a remote whose import map points at nothing: a white screen at runtime.
   it.each(['Comp.js', 'rxjs.js', 'interop.js', 'chunk-A.js', 'chunk-B.js'])(
-    'throws for a missing file remoteEntry.json names (%s)',
+    'throws for a missing file the host loads (%s)',
     fileName => {
       expect(() => validateOutputFilesCore(createMemoryIo(), OUT, INFO, browser(fileName))).toThrow(
-        `remoteEntry.json names '${fileName}', missing from '${OUT}': written into a subfolder, ` +
+        `The remote loads '${fileName}', missing from '${OUT}': written into a subfolder, ` +
           'or deleted after it was written (e.g. by a bundle that empties the output folder).'
       );
     }
@@ -74,7 +75,7 @@ describe('validateOutputFilesCore', () => {
 
   // A source map or stylesheet nothing loads by name: in 4.x a warning (core#181), now an output
   // contract break like any other.
-  it('throws, listing every missing file, when remoteEntry.json names none of them', () => {
+  it('throws, listing every missing file, when the host loads none of them', () => {
     const io = createMemoryIo().setFile(out('Comp.js'), '');
 
     expect(() =>
@@ -91,7 +92,7 @@ describe('validateOutputFilesCore', () => {
     const io = createMemoryIo().setFile(out('assets/chunk-A.js'), '');
 
     expect(() => validateOutputFilesCore(io, OUT, INFO, browser('chunk-A.js'))).toThrow(
-      /names 'chunk-A\.js', missing from/
+      /loads 'chunk-A\.js', missing from/
     );
   });
 });

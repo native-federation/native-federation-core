@@ -3,6 +3,11 @@ export interface FederationInfo {
   name: string;
   exposes: ExposesInfo[];
   shared: SharedInfo[];
+  /**
+   * Only with `chunkFiles.relative: false`: the bare name the built code imports each chunk of the
+   * remote by, and its file. Relative chunk imports need no import map row.
+   */
+  chunkImports?: Record<string, string>;
   integrity?: IntegrityMap;
   buildNotificationsEndpoint?: string;
 }
@@ -21,19 +26,12 @@ export type SharedInfo = {
     entryPoint: string;
   };
   entries: Record<string, string>;
-  chunks?: ChunkImport[];
+  /** The chunks its files import statically, sorted: fetch them with it. Absent when none. */
+  eagerChunks?: string[];
 };
 
 /** @deprecated Renamed to `SharedInfo`. */
 export type DenseSharedInfo = SharedInfo;
-
-/**
- * A chunk an owner reaches: `1` when it is in the owner's static closure (preload it), `0` when it
- * is reached only through `import()`; the chunk's file; and the specifier the built code imports
- * it by, left out when it is `./<file>` (a bare `chunk-x` with `chunkFiles.relative: false`).
- * An owner's list is sorted by file. See docs/architecture/chunks.md.
- */
-export type ChunkImport = [eager: 0 | 1, file: string, specifier?: string];
 
 export type IntegrityMap = Record<string, string>;
 
@@ -50,7 +48,8 @@ export interface OutputFile {
 export interface ExposesInfo {
   key: string;
   outFileName: string;
-  chunks?: ChunkImport[];
+  /** The chunks its files import statically, sorted: fetch them with it. Absent when none. */
+  eagerChunks?: string[];
   element?: string;
   dev?: {
     entryPoint: string;

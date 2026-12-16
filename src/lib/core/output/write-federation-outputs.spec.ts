@@ -15,11 +15,11 @@ const fedOptions = (): BuildContext =>
 const record = (
   packageName: string,
   entries: Record<string, string>,
-  chunks?: SharedInfo['chunks']
+  eagerChunks?: string[]
 ): SharedInfo => ({
   packageName,
   entries,
-  ...(chunks && { chunks }),
+  ...(eagerChunks && { eagerChunks }),
   requiredVersion: '^1.0.0',
   singleton: false,
   strictVersion: false,
@@ -76,9 +76,7 @@ describe('writeFederationOutputs', () => {
   it('maps no chunk imported relatively', () => {
     writeFederationOutputs(
       info({
-        shared: [
-          record('@angular/core', { '@angular/core': 'core.js' }, [[1, 'chunk-NUORN2G7.js']]),
-        ],
+        shared: [record('@angular/core', { '@angular/core': 'core.js' }, ['chunk-NUORN2G7.js'])],
       }),
       fedOptions()
     );
@@ -88,26 +86,11 @@ describe('writeFederationOutputs', () => {
     });
   });
 
-  // chunkFiles.relative: false: every bare chunk specifier an owner lists, once each.
-  it('maps every bare chunk specifier the owners list, an .mjs file included', () => {
+  it('maps every bare chunk name of chunkImports, an .mjs file included', () => {
     writeFederationOutputs(
       info({
-        shared: [
-          record('@angular/core', { '@angular/core': 'core.js' }, [
-            [1, 'chunk-NUORN2G7.js', 'chunk-NUORN2G7'],
-            [1, 'chunk-YSTJXBMP.js', 'chunk-YSTJXBMP'],
-          ]),
-        ],
-        exposes: [
-          {
-            key: './Home',
-            outFileName: 'Home.js',
-            chunks: [
-              [1, 'chunk-AB12.mjs', 'chunk-AB12'],
-              [0, 'chunk-NUORN2G7.js', 'chunk-NUORN2G7'],
-            ],
-          },
-        ],
+        shared: [record('@angular/core', { '@angular/core': 'core.js' }, ['chunk-NUORN2G7.js'])],
+        chunkImports: { 'chunk-AB12': 'chunk-AB12.mjs', 'chunk-NUORN2G7': 'chunk-NUORN2G7.js' },
       }),
       fedOptions()
     );
@@ -116,7 +99,6 @@ describe('writeFederationOutputs', () => {
       '@angular/core': 'core.js',
       'chunk-AB12': 'chunk-AB12.mjs',
       'chunk-NUORN2G7': 'chunk-NUORN2G7.js',
-      'chunk-YSTJXBMP': 'chunk-YSTJXBMP.js',
     });
   });
 

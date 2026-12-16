@@ -277,10 +277,10 @@ describe('findUnresolvedImportsCore', () => {
     expect(result).toEqual([]);
   });
 
-  // chunkFiles.relative: false: the owners' tuples declare the bare chunk names.
-  it('accepts the bare chunk specifiers an owner lists, whichever owner lists them', () => {
+  // chunkFiles.relative: false: chunkImports declares the bare chunk names, a lazy chunk's too.
+  it('accepts the bare chunk specifiers of chunkImports, static and lazy', () => {
     const io = createMemoryIo()
-      .setFile(out('main.js'), `import "chunk-A"; import "chunk-B";`)
+      .setFile(out('main.js'), `import "chunk-A"; const r = () => import("chunk-B");`)
       .setFile(out('chunk-A.js'), `export {};`)
       .setFile(out('chunk-B.js'), `export {};`);
 
@@ -290,18 +290,16 @@ describe('findUnresolvedImportsCore', () => {
       browser('main.js', 'chunk-A.js', 'chunk-B.js'),
       makeConfig(),
       info({
-        exposes: [
-          { key: './main', outFileName: 'main.js', chunks: [[1, 'chunk-B.js', 'chunk-B']] },
-        ],
-        shared: [{ ...shared('rxjs', 'rxjs.js'), chunks: [[0, 'chunk-A.js', 'chunk-A']] }],
+        exposes: [{ key: './main', outFileName: 'main.js', eagerChunks: ['chunk-A.js'] }],
+        chunkImports: { 'chunk-A': 'chunk-A.js', 'chunk-B': 'chunk-B.js' },
       })
     );
 
     expect(result).toEqual([]);
   });
 
-  // No owner lists it, so it is a bare name like any other, and an external may cover it.
-  it('reports a bare chunk name no owner lists as an unresolved import', () => {
+  // With relative chunk imports it is a bare name like any other, and an external may cover it.
+  it('reports a bare chunk name chunkImports does not declare as an unresolved import', () => {
     const io = createMemoryIo()
       .setFile(out('main.js'), `import "chunk-X";`)
       .setFile(out('chunk-X.js'), `export {};`);
