@@ -56,11 +56,13 @@ function auditStarExports(
 
     for (const exported of checker.getExportsOfModule(module)) {
       const earlier = fromStars.get(exported.name);
-      const bindings = [earlier, exported].map(s => s && bindingOf(checker, s));
-      if (earlier && bindings[0] !== bindings[1]) {
-        clash(exported.name, earlier, exported);
-        // Two unresolved imports may be one binding, which ES does export.
-        if (bindings.some(b => b && b.flags & ts.SymbolFlags.Alias)) audit.complete = false;
+      if (earlier) {
+        const [before, now] = [bindingOf(checker, earlier), bindingOf(checker, exported)];
+        if (before !== now) {
+          clash(exported.name, earlier, exported);
+          // Two unresolved imports may be one binding, which ES does export.
+          if (isUnresolved(before) || isUnresolved(now)) audit.complete = false;
+        }
       }
       fromStars.set(exported.name, exported);
     }
@@ -90,6 +92,10 @@ const resolvesNowhere = (checker: ts.TypeChecker, alias: ts.Symbol): boolean =>
   checker.isUnknownSymbol(
     checker.getImmediateAliasedSymbol(alias) ?? checker.getAliasedSymbol(alias)
   );
+
+// `bindingOf` ends on an alias only where the import resolves nowhere.
+const isUnresolved = (binding: ts.Symbol | null): boolean =>
+  !!binding && (binding.flags & ts.SymbolFlags.Alias) !== 0;
 
 function bindingOf(checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol | null {
   const seen = new Set<ts.Symbol>();
