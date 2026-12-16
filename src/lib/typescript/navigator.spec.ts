@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import * as ts from 'typescript';
 import { createTypescriptNavigator } from './navigator.js';
@@ -458,21 +458,20 @@ describe('typescriptNavigator', () => {
 });
 
 describe('createTypescriptNavigator: repeated lookups', () => {
-  it('asks the disk once per scope, and again in a new one', () => {
+  it.each(['./x', 'lib'])('asks the disk once per scope for %s, and again in a new one', name => {
     const io = createMemoryIo().setFile(f('x/index.ts'), '');
-    let probes = 0;
-    const isFile = io.isFile.bind(io);
-    io.isFile = file => (probes++, isFile(file));
+    const isFile = vi.spyOn(io, 'isFile');
     const navigator = createTypescriptNavigator(io, context());
-    const scope = { aliases: {} };
-    expect(navigator.resolve('./x', f('a.ts'), scope)).toBe(f('x/index.ts'));
+    const aliases = { lib: [f('x')] };
+    const scope = { aliases };
+    expect(navigator.resolve(name, f('a.ts'), scope)).toBe(f('x/index.ts'));
 
-    probes = 0;
-    navigator.resolve('./x', f('a.ts'), scope);
-    expect(probes).toBe(0);
+    isFile.mockClear();
+    navigator.resolve(name, f('a.ts'), scope);
+    expect(isFile).not.toHaveBeenCalled();
 
     io.setFile(f('x.ts'), '');
-    expect(navigator.resolve('./x', f('a.ts'), { aliases: {} })).toBe(f('x.ts'));
+    expect(navigator.resolve(name, f('a.ts'), { aliases })).toBe(f('x.ts'));
   });
 
   // `#x` is the package's own import. Under `node` resolution the app has no such import, but

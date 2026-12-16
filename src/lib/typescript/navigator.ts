@@ -182,8 +182,9 @@ export function createTypescriptNavigator(
     noLib: true,
   };
   const host = compilerHost(io);
-  // TypeScript's cache ignores a lookup's options and the case of a folder. Within one folder a name
-  // always has the same options, so only the answers it shares between folders are turned off.
+  // TypeScript's cache does not look at a lookup's options. Within one folder a name always has the
+  // same ones, so only the answers it passes on to other folders are turned off. `file => file` keeps
+  // two spellings of one folder apart on a case-insensitive disk.
   const caches = new WeakMap<ResolveScope, ts.ModuleResolutionCache>();
   const lookUp = (
     specifier: string,
