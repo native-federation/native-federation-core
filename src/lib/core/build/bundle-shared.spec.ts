@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
-import { bundleSharedCore, type SharedBundleResult } from './bundle-shared.js';
+import { bundleSharedCore as bundleCore, type SharedBundleResult } from './bundle-shared.js';
 import type { SharedBundlePlan } from './shared-bundle-plan.js';
 import { DEFAULT_CHUNK_FILES, type ChunkFilesConfig } from '../../domain/core/chunk.js';
 import {
@@ -121,7 +121,17 @@ function makeConfig(): NormalizedFederationConfig {
   };
 }
 
-function makeFedOptions(overrides: Partial<BuildContext> = {}): BuildContext {
+type AdapterlessContext = Omit<BuildContext, 'adapter'>;
+
+// Every row names its adapter next to its io; the build reads it from the context.
+const bundleSharedCore = (
+  { adapter, ...deps }: Parameters<typeof bundleCore>[0] & { adapter: NFBuildAdapter },
+  plan: SharedBundlePlan,
+  config: NormalizedFederationConfig,
+  fedOptions: AdapterlessContext
+) => bundleCore(deps, plan, config, { ...fedOptions, adapter });
+
+function makeFedOptions(overrides: Partial<AdapterlessContext> = {}): AdapterlessContext {
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
@@ -129,7 +139,6 @@ function makeFedOptions(overrides: Partial<BuildContext> = {}): BuildContext {
     tsConfig: 'tsconfig.json',
     dev: false,
     federationCache: { cachePath: '/cache' },
-    adapter: createFakeBuildAdapter(),
     entryPoints: [],
     ...overrides,
   };

@@ -37,7 +37,7 @@ import { readBundleOutputs } from './read-bundle-outputs.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { fileURLToPath } from 'url';
 import type { NormalizedSharedDependenciesConfig } from '../../domain/config/dependency-config.contract.js';
-import type { NFBuildAdapter, NFBundleResult } from '../../domain/core/build-adapter.contract.js';
+import type { NFBundleResult } from '../../domain/core/build-adapter.contract.js';
 import { adapterEntryPoints, packageFiles, type KeyedEntryPoint } from './build-adapter.js';
 import type { SharedBundlePlan } from './shared-bundle-plan.js';
 import { synthesizeCjsNamedExportsEntry, type ModuleEvaluator } from './synthesize-cjs-exports.js';
@@ -60,7 +60,6 @@ export async function bundleShared(
     {
       io: nodeIo,
       repo: sharedPackageJsonRepository,
-      adapter: fedOptions.adapter,
       evaluateModule: (absPath: string) => requireFromWorkspace(absPath),
     },
     plan,
@@ -72,7 +71,6 @@ export async function bundleShared(
 interface BundleSharedDeps {
   io: IoPort;
   repo: PackageJsonRepository;
-  adapter: NFBuildAdapter;
   /**
    * Loads a module by absolute path at build time (Node `require`) and returns its
    * runtime exports, from which a CJS package's named exports are then enumerated.
@@ -105,7 +103,7 @@ export async function bundleSharedCore(
     config.features,
     contentSignals,
     resolvedVersions,
-    deps.adapter.sharedCacheKey,
+    fedOptions.adapter.sharedCacheKey,
     bareImports.filter(e => config.externals.includes(e)),
     plan.chunks
   );
@@ -124,7 +122,7 @@ export async function bundleSharedCore(
       cacheMetadata,
       bareImports,
       () => dependencyClosureCore(deps.io, packages, deps.repo),
-      !!deps.adapter.cacheData
+      !!fedOptions.adapter.cacheData
     );
   if (stale) {
     logger.info(`Cached ${bundleName} shared bundle is stale (${stale}), rebuilding.`);
@@ -139,7 +137,7 @@ export async function bundleSharedCore(
       entries: cacheMetadata.entries,
       integrity,
       outputFiles: toOutputFiles(cacheMetadata.files, platform, cacheMetadata.chunks),
-      adapterData: deps.adapter.cacheData ? deepFreeze(cacheMetadata.adapterData) : undefined,
+      adapterData: fedOptions.adapter.cacheData ? deepFreeze(cacheMetadata.adapterData) : undefined,
     };
   }
 
@@ -176,7 +174,7 @@ export async function bundleSharedCore(
   };
 
   await blamingPackage(() =>
-    deps.adapter.setup(bundleName, {
+    fedOptions.adapter.setup(bundleName, {
       kind: 'shared',
       entryPoints: adapterEntryPoints(entryPoints),
       bareImports,
@@ -189,12 +187,12 @@ export async function bundleSharedCore(
   let bundleResult: NFBundleResult;
   let adapterData: unknown;
   try {
-    bundleResult = await blamingPackage(() => deps.adapter.build(bundleName));
-    if (deps.adapter.cacheData) {
-      adapterData = toCacheData(await deps.adapter.cacheData(bundleName), bundleName);
+    bundleResult = await blamingPackage(() => fedOptions.adapter.build(bundleName));
+    if (fedOptions.adapter.cacheData) {
+      adapterData = toCacheData(await fedOptions.adapter.cacheData(bundleName), bundleName);
     }
   } finally {
-    await deps.adapter.dispose(bundleName);
+    await fedOptions.adapter.dispose(bundleName);
   }
 
   // From here on, what the adapter wrote is not the package's fault, so no '.skip()' hint.

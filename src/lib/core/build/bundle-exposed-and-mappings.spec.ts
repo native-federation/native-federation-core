@@ -7,7 +7,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { mappingBundleOf } from '../../utils/normalize.js';
 import * as path from 'path';
 
-import { bundleExposedAndMappingsCore } from './bundle-exposed-and-mappings.js';
+import { bundleExposedAndMappingsCore as bundleCore } from './bundle-exposed-and-mappings.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js';
 import { logger } from '../../utils/logger.js';
@@ -33,17 +33,27 @@ import { nodeIo } from '../../utils/io/node-io-adapter.js';
 
 const m = (name: string) => mappingBundleOf(name);
 
+type AdapterlessContext = Omit<BuildContext, 'adapter'>;
+
+// Every row names its adapter next to its io; the build reads it from the context.
+const bundleExposedAndMappingsCore = (
+  { adapter, ...deps }: Parameters<typeof bundleCore>[0] & { adapter: NFBuildAdapter },
+  config: NormalizedFederationConfig,
+  fedOptions: AdapterlessContext,
+  ...rest: [bareImports: string[], modifiedFiles?: string[], signal?: AbortSignal]
+) => bundleCore(deps, config, { ...fedOptions, adapter }, ...rest);
+
 // A run with the mapping records assembly makes from the entry files it cached.
 async function published(
   deps: Parameters<typeof bundleExposedAndMappingsCore>[0],
   config: NormalizedFederationConfig,
-  fedOptions: BuildContext,
+  fedOptions: AdapterlessContext,
   bareImports: string[]
 ) {
   const info = await bundleExposedAndMappingsCore(deps, config, fedOptions, bareImports);
   return {
     ...info,
-    mappings: assembleFederationInfo(config, fedOptions, info).shared,
+    mappings: assembleFederationInfo(config, { ...fedOptions, adapter: deps.adapter }, info).shared,
     outputFiles: collectOutputFiles(fedOptions.federationCache),
   };
 }
@@ -125,7 +135,7 @@ function makeConfig(overrides: ConfigOverrides = {}): NormalizedFederationConfig
   });
 }
 
-function makeFedOptions(overrides: Partial<BuildContext> = {}): BuildContext {
+function makeFedOptions(overrides: Partial<AdapterlessContext> = {}): AdapterlessContext {
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
@@ -133,7 +143,6 @@ function makeFedOptions(overrides: Partial<BuildContext> = {}): BuildContext {
     tsConfig: 'tsconfig.json',
     dev: true,
     federationCache: { cachePath: '/cache', ...typescriptInstances(nodeIo) },
-    adapter: createFakeBuildAdapter(),
     entryPoints: [],
     ...overrides,
   };
@@ -1481,7 +1490,7 @@ describe('mapping output without declared packages', () => {
       fedOptions,
       []
     );
-    const info = assembleFederationInfo(config(), fedOptions, artifactInfo);
+    const info = assembleFederationInfo(config(), { ...fedOptions, adapter }, artifactInfo);
     return { adapter, artifactInfo, info };
   }
 
@@ -1535,7 +1544,7 @@ describe('mapping output for undeclared mappings that differ', () => {
     const adapter = createFakeBuildAdapter({ io });
     const fedOptions = makeFedOptions({ dev: false, workspaceRoot: '/ws' });
     const artifactInfo = await bundleExposedAndMappingsCore({ adapter, io }, cfg, fedOptions, []);
-    const info = assembleFederationInfo(cfg, fedOptions, artifactInfo);
+    const info = assembleFederationInfo(cfg, { ...fedOptions, adapter }, artifactInfo);
     return { info, warn };
   }
 
@@ -1591,7 +1600,7 @@ describe('mapping output with declared packages', () => {
     const fedOptions = makeFedOptions({ dev: false });
     const cfg = config();
     const artifactInfo = await bundleExposedAndMappingsCore({ adapter, io }, cfg, fedOptions, []);
-    return { adapter, info: assembleFederationInfo(cfg, fedOptions, artifactInfo) };
+    return { adapter, info: assembleFederationInfo(cfg, { ...fedOptions, adapter }, artifactInfo) };
   }
 
   it('builds each package in a bundle of its own', async () => {
@@ -1662,7 +1671,7 @@ describe('mapping output with declared packages', () => {
         JSON.stringify({ version: '2.0.0' })
       );
 
-      const info = assembleFederationInfo(cfg, fedOptions, await run);
+      const info = assembleFederationInfo(cfg, { ...fedOptions, adapter }, await run);
 
       expect(adapter.calls.setup).toHaveLength(1);
       expect(

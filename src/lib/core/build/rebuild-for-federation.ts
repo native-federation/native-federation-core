@@ -27,7 +27,7 @@ export async function rebuildForFederation(
   const start = process.hrtime();
 
   const artifactInfo = await runExposedAndMappings(
-    { adapter: fedOptions.adapter, io: nodeIo, isNew },
+    { io: nodeIo, isNew },
     config,
     fedOptions,
     run,
