@@ -288,8 +288,8 @@ interface OpenedEntry {
 
 // A custom entry names its file instead of a package to resolve.
 function configuredFile(entryPoint: string, deps: WalkDeps): OpenedEntry | null {
-  if (!deps.io.exists(entryPoint)) return null;
-  return { entryPoint, directory: path.dirname(deps.io.realpath(entryPoint)) };
+  const file = resolveModuleFile(deps.io, entryPoint);
+  return file ? { entryPoint: file, directory: path.dirname(deps.io.realpath(file)) } : null;
 }
 
 function findInstalledPackage(
