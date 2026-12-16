@@ -34,7 +34,7 @@
   only: the config's). Bundle names are opaque: `<segment>-<hash>`, unique across shared and
   mapping bundles (see [Chunks](chunks.md)). Compile context (the tsconfig, dev mode) and the
   bundler's own caches belong to the adapter, which takes them when it is created.
-- A second `setup` for a name replaces the first; a rebuild calls it when an entry's file moved.
+- A second `setup` for a name replaces the first; a rebuild calls it when an exposed module's file moved. A mapped entry that moves needs a restart.
 - The adapter passes the providers in `NFAdapterOptions`: `navigator` and `analysis`, the factories
   `./typescript` exports. Core calls each at most once per normalize, only when the build needs it
   (the navigator when something is shared or mapped, for the walk; the analysis when a mapping

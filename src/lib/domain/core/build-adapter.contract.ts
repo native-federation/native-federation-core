@@ -23,7 +23,7 @@ export interface NFBuildAdapter {
    * Every file written for the bundle, on a rebuild too, not only the changed ones, and what it
    * was built from. Every listed file is on disk with this build's bytes when the promise
    * resolves: core renames and deletes them next. A watch rebuild of a mapping or exposed bundle
-   * calls build without setup, unless an entry's file moved.
+   * calls build without setup, unless an exposed module's file moved.
    */
   build(
     name: string,
