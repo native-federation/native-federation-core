@@ -3,7 +3,7 @@ import * as ts from 'typescript';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { PathToImport } from '../domain/utils/mapped-path.contract.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
-import { isUnderDir, toPosix } from '../utils/path-patterns.js';
+import { isOutsideNodeModules, isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { logger } from '../utils/logger.js';
 import type { AliasMap, BindingId } from './discovery/provider-shapes.js';
@@ -263,6 +263,26 @@ export function createAnalysisSession(
 ) {
   const options: ts.CompilerOptions = { ...BASE_OPTIONS, paths: aliases as ts.MapLike<string[]> };
   const host = compilerHost(io, parse);
+  const resolutions = ts.createModuleResolutionCache('/', host.getCanonicalFileName);
+  // Only an `export … from` needs a package's declarations, with the package's own files they
+  // import; loading them for every import keeps most of node_modules in memory. Per file, as a
+  // program keeps one answer per specifier.
+  host.resolveModuleNameLiterals = (literals, fromFile) => {
+    const reexported = new Set(
+      literals.filter(literal => ts.isExportDeclaration(literal.parent)).map(({ text }) => text)
+    );
+    const inPackage = !isOutsideNodeModules(fromFile);
+    return literals.map(({ text }) => {
+      const found = ts.resolveModuleName(text, fromFile, options, host, resolutions);
+      const file = found.resolvedModule?.resolvedFileName;
+      const needed =
+        !file ||
+        isOutsideNodeModules(file) ||
+        reexported.has(text) ||
+        (inPackage && ts.isExternalModuleNameRelative(text));
+      return needed ? found : { resolvedModule: undefined };
+    });
+  };
   let program: ts.Program | undefined;
   const surfaces = new Map<string, Surface | null>();
   // One issuer per program: an id and its ~n suffix mean nothing outside the program it came from.

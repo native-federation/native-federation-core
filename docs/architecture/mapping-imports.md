@@ -45,10 +45,12 @@ Recorded so they are not proposed again:
 
 - An adapter that does not use the resolver keeps the duplication.
 - Cost: a TypeScript program over the mappings, built once per build. Files unchanged since the
-  last program are not parsed or bound again, except those declaring an ambient module.
+  last program are not parsed or bound again, except those declaring an ambient module. An
+  installed package's declarations are loaded only where a file re-exports from it
+  (`export … from`); an `import` of one is left unresolved.
 
 Enforced by: `src/lib/config/mapping-imports.spec.ts`
-Issues: core#122, core#133, core#134, core#227, core#299
+Issues: core#122, core#133, core#134, core#227, core#299, core#334
 History: core#124 resolver plus pre-compiled mappings (closed, split) → core#133 resolver that
 checks each binding → core#227 resolves symlinked directories
 Related: [Shared mappings](shared-mappings.md), [Published imports](published-imports.md)

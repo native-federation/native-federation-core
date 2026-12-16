@@ -935,6 +935,69 @@ describe('createMappingImportResolverCore — parsed files reused across reset',
   });
 });
 
+describe('createMappingImportResolverCore — declarations of installed packages', () => {
+  const MAPPINGS = { [f('libs/ui/src/index.ts')]: '@myorg/ui' };
+  const APP = f('apps/host/src/app.component.ts');
+  const X = f('libs/ui/src/x.ts');
+
+  const ask = (io: ReturnType<typeof createMemoryIo>) => {
+    const parsed: string[] = [];
+    const resolve = createMappingImportResolverCore(MAPPINGS, io, (file, text) => {
+      parsed.push(file);
+      return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    });
+    return { answer: resolve(X, APP), parsed };
+  };
+
+  const withPackage = (x: string) =>
+    createMemoryIo()
+      .setFile(f('libs/ui/src/index.ts'), `export * from './x';`)
+      .setFile(X, x)
+      .setFile(f('node_modules/pkg/package.json'), `{ "name": "pkg", "types": "i.d.ts" }`)
+      .setFile(
+        f('node_modules/pkg/i.d.ts'),
+        `import 'dep'; import { P } from './chunk'; export { P };`
+      )
+      .setFile(f('node_modules/pkg/chunk.d.ts'), `export declare class P {}`)
+      .setFile(f('node_modules/dep/package.json'), `{ "name": "dep", "types": "i.d.ts" }`)
+      .setFile(f('node_modules/dep/i.d.ts'), `export {};`);
+
+  it('loads none for an import', () => {
+    const { answer, parsed } = ask(
+      withPackage(`import { P } from 'pkg'; export class A extends P {} export { P };`)
+    );
+    expect(answer).toBe('@myorg/ui');
+    expect(parsed.sort()).toEqual([f('libs/ui/src/index.ts'), X]);
+  });
+
+  // Left unresolved, the re-export would make the target unreadable and decline. The import after it
+  // must not undo that: TypeScript keeps one answer per file and specifier.
+  it('follows only re-exports when a file re-exports from one', () => {
+    const { answer, parsed } = ask(
+      withPackage(`export { P } from 'pkg'; import { P as Base } from 'pkg'; new Base();`)
+    );
+    expect(answer).toBe('@myorg/ui');
+    expect(parsed).toContain(f('node_modules/pkg/chunk.d.ts'));
+    expect(parsed).not.toContain(f('node_modules/dep/i.d.ts'));
+  });
+
+  // TypeScript flags this one external too, though its real path is in the workspace.
+  it('still loads a workspace package imported through its node_modules link', () => {
+    const { answer, parsed } = ask(
+      createMemoryIo()
+        .setFile(f('libs/ui/src/index.ts'), `import './x'; import { S } from 'sib'; export { S };`)
+        .setFile(X, `import { S } from 'sib'; export { S };`)
+        .setFile(f('libs/sib/package.json'), `{ "name": "sib", "types": "index.ts" }`)
+        .setFile(f('libs/sib/index.ts'), `export class S {}`)
+        // The memory port knows a folder only by its files.
+        .setFile(f('node_modules/.keep'), '')
+        .setSymlink(f('node_modules/sib'), f('libs/sib'))
+    );
+    expect(answer).toBe('@myorg/ui');
+    expect(parsed).toContain(f('libs/sib/index.ts'));
+  });
+});
+
 describe.each(MAKERS)(
   'createMappingImportResolverCore — node16/nodenext specifiers ($label)',
   ({ make }) => {
