@@ -127,6 +127,7 @@ export type CacheMetadata = {
   // Checked on a hit against the current plan (cache-validity.ts).
   builtBareImports: string[];
   keptBareImports: string[];
+  installedDependencies?: string[];
   adapterData?: unknown;
 };
 
@@ -179,7 +180,7 @@ export const cacheEntryCore = (
 
 const STAMP_FILE = '.nf-cache.json';
 // Bump when the on-disk layout changes within a minor.
-const CACHE_LAYOUT = 7;
+const CACHE_LAYOUT = 8;
 
 type CacheStamp = { layout: number; version: string };
 
