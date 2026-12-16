@@ -113,8 +113,9 @@ describe('readStaticImports', () => {
     expect(of('entry.js')).toEqual(['chunk-AB12.js']);
   });
 
-  it('stops at a bare name spelled like a chunk when chunk imports are relative', () => {
-    const of = importsOf({ 'entry.js': `import 'chunk-AB12';`, 'chunk-AB12.js': '' });
+  // An npm package may be named like a file: `chart.js` next to the output of an expose './chart'.
+  it('stops at a bare import spelled like a file of this build', () => {
+    const of = importsOf({ 'entry.js': `import 'chart.js';`, 'chart.js': '' });
     expect(of('entry.js')).toEqual([]);
   });
 
@@ -267,6 +268,15 @@ describe('withPublishedChunksCore', () => {
       'chunk-D': 'chunk-D.js',
     });
     expect(result.exposes.map(e => e.eagerChunks)).toEqual([['chunk-A.js'], ['chunk-A.js']]);
+  });
+
+  // The bare name is the import map's then, possibly an npm package's.
+  it('takes no bare import for a chunk when chunk imports are relative', () => {
+    const result = run(
+      { 'home.js': `import 'chunk-A';`, 'chunk-A.js': '' },
+      { exposes: [exposed('./Home', 'home.js')] }
+    );
+    expect(result.exposes[0]).not.toHaveProperty('eagerChunks');
   });
 
   it.each([

@@ -49,12 +49,10 @@
   `fromPackageJson(…, { chunks })` and `fromTsConfig(…, { chunks })` (D75).
 - The exposed bundle always splits (`chunks: true`): it holds every exposed module and lazy route
   of the remote, and no setting turns that off.
-- A chunk is never a `shared` record. Each exposed module and each shared or mapping record lists
-  in `eagerChunks` the chunks it needs up front. With `relative: false`, one `chunkImports` for the
-  whole remote names every chunk. Nothing else in `remoteEntry.json` names a chunk: there is no list
-  per bundle, no bundle name on a record, and a lazy chunk is named only in `chunkImports`.
-  Records are made from the config and the entry files, one per package, and get their lists from
-  the files on disk, so a cached bundle publishes the same lists as a fresh one.
+- A chunk is never a `shared` record: a record or exposed module lists its own in `eagerChunks`, and
+  with `relative: false` the remote names all of them in `chunkImports`. Records are made from the
+  config and the entry files, one per package. Both fields come from the output files, on every
+  build and rebuild, so a cached bundle publishes the same as a fresh one.
 - A chunk import stays what the bundler wrote, relative (`./chunk-x.js`), in every entry and chunk
   of every bundle kind; a rename only points it at the new name.
 - `chunkFiles.relative: false` (default `true`) makes every chunk import bare: the rename writes
@@ -81,17 +79,15 @@
   alone builds nothing together.
 - Which packages share a chunk within one build is not promised; a shared chunk never creates
   more instances than inlining would. Coupling is done with `pool` (see Mapping packages).
-- An owner's `eagerChunks` are the chunks of its own build it reaches by static imports alone,
-  directly or through other files: base file names, sorted in code-unit order, the field left out
-  when there are none. The walk follows relative imports and, with `relative: false`, the bare names
-  of the build's chunks; any other bare specifier ends it. It goes on through another owner's
-  entry, which that owner publishes. It starts at an exposed module's file, or at every entry of a
-  shared or mapping record. A chunk several owners reach is listed by each of them.
+- `eagerChunks` holds the chunks an exposed module's file, or any entry of a shared or mapping
+  record, reaches by static imports alone, directly or through other files: base file names, sorted,
+  left out when there are none. The walk follows relative imports and, with `relative: false`, the
+  bare chunk names; any other bare specifier ends it. It goes on through another owner's entry, which
+  that owner publishes.
 - `chunkImports` maps the bare name of every chunk the adapters reported, lazy ones included, to its
-  file, sorted by file. It is published only with `relative: false`, and left out when the remote has
-  no chunk.
-- Both fields are computed from the output files on every build and rebuild, before the published
-  imports are checked against them.
+  file, sorted; it is left out when there are none. By default `remoteEntry.json` names no lazy chunk
+  but in `integrity`, where a hand-made import map finds its hash; a build tool reads
+  `fb.outputFiles`.
 - `importmap.json` has no chunk rows by default; with `relative: false` it has one per `chunkImports`
   entry. Its `integrity` covers every script `remoteEntry.json` has a hash for, chunks
   included, whether a row maps it or not.
@@ -228,8 +224,9 @@
   resolve. The code needs an import map wherever it runs, on the server too. Relative imports, the
   default, have none of these failures, and an import map can still redirect one: its key is the
   chunk's full URL.
-- A chunk an import map redirects elsewhere resolves its own chunk imports from its new URL, in
-  both modes, so the map needs rows for that place too.
+- A chunk an import map redirects resolves its own imports from its new URL. A relative one looks
+  beside it, and a sibling copied there runs twice unless the map redirects it too; a bare one needs
+  a scope covering the new URL, or a top-level row as in `importmap.json`.
 - With `relative: false`, `importmap.json` maps the bare chunk names in its unscoped `imports`, so it
   serves one remote: two remotes' files merged into one map share a chunk whose content, and so
   whose name, they both have. Keep a non-empty `chunkFiles.prefix` there too: a scoped row
@@ -261,8 +258,6 @@
   `build: 'pool'` splits it into one chunk, but that keeps one instance only where one build
   serves the remote's whole pool in that share scope: the runtime may still publish a member the
   serving build does not ship from another build, with its own copy.
-- Each member of a pool lists the chunks of code no member shares that it reaches, so those rows
-  repeat across members. Sharing that dependency removes them.
 - A reference to a renamed chunk or entry that is no import, such as
   `new URL('./x.js', import.meta.url)`, keeps the old name and 404s. A file reached only that way
   is an asset by contract and keeps its name.

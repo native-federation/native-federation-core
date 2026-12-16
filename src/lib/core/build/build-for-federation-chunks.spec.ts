@@ -632,6 +632,32 @@ describe('buildForFederation — published chunk closures', () => {
     );
   });
 
+  // A bundler drops an unused helper with its import(), but still emits the target and what that
+  // shares with others: chunks no module reaches, importing each other by bare name.
+  it('resolves the bare imports between chunks no module reaches', async () => {
+    const adapter = bundlerAdapter();
+    const buildBundle = adapter.build.bind(adapter);
+    adapter.build = async (name, opts) => {
+      const result = await buildBundle(name, opts);
+      if (name !== 'mapping-or-exposed') return result;
+      const unused = {
+        'chunk-UNUSEDAA.js': `/* unused */ import './chunk-UNUSEDBB.js';`,
+        'chunk-UNUSEDBB.js': `/* unused-shared */ export {};`,
+      };
+      const outputs = Object.entries(unused).map(([file, code]) => {
+        fs.writeFileSync(path.join(dist, file), code);
+        return { fileName: path.join(dist, file), kind: 'chunk' as const };
+      });
+      return { ...result, outputs: [...result.outputs, ...outputs] };
+    };
+
+    const { published } = await build(makeFedOptions(adapter), bareConfig());
+
+    expect(Object.values(published.chunkImports!)).toEqual(
+      filesWith(...CHUNK_MARKERS, 'unused', 'unused-shared')
+    );
+  });
+
   // The adapter must return every chunk it wrote; one it leaves out is no published file, so the
   // relative import of it fails the full build, whatever strictImports says.
   it.each([true, false])(
@@ -713,7 +739,6 @@ describe('buildForFederation — published chunk closures', () => {
     });
   });
 
-  // remoteEntry.json does not name chart-lazy, but chart-lib imports it, so it counts like an entry.
   it('fails the build when a lazy chunk is gone from the output folder', async () => {
     const adapter = bundlerAdapter();
     const buildBundle = adapter.build.bind(adapter);
@@ -742,7 +767,7 @@ describe('buildForFederation — published chunk closures', () => {
 
     expect(deleted).toMatch(/^chunk-\w+\.js$/);
     expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toContain(`The remote loads '${deleted}'`);
+    expect((error as Error).message).toContain(`NFBuildAdapter.build reported '${deleted}'`);
   });
 
   // The forward oracle is the strict bare-import check, which fails the build on a bare import

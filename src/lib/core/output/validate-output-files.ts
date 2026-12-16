@@ -1,17 +1,13 @@
 import * as path from 'path';
-import type { FederationInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type { OutputFile } from '../../domain/core/federation-info.contract.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { formatList } from '../../utils/format-list.js';
 
-export function validateOutputFiles(
-  fedOptions: BuildContext,
-  federationInfo: FederationInfo,
-  files: OutputFile[]
-): void {
-  validateOutputFilesCore(nodeIo, resolveOutputPath(fedOptions), federationInfo, files);
+export function validateOutputFiles(fedOptions: BuildContext, files: OutputFile[]): void {
+  validateOutputFilesCore(nodeIo, resolveOutputPath(fedOptions), files);
 }
 
 // Runs after every bundle: one that empties the output folder deletes another's files, which a
@@ -19,7 +15,6 @@ export function validateOutputFiles(
 export function validateOutputFilesCore(
   io: FileReaderPort,
   outputDir: string,
-  federationInfo: FederationInfo,
   files: OutputFile[]
 ): void {
   const missing = files
@@ -27,25 +22,9 @@ export function validateOutputFilesCore(
     .filter(fileName => !io.exists(path.join(outputDir, fileName)));
   if (missing.length === 0) return;
 
-  const cause =
-    `missing from '${outputDir}': written into a subfolder, or deleted after it was written ` +
-    '(e.g. by a bundle that empties the output folder).';
-  const published = publishedFileNames(federationInfo, files);
-  const broken = missing.filter(fileName => published.has(fileName));
-  // A file the host loads is the worse break.
-  const subject =
-    broken.length > 0
-      ? `The remote loads ${formatList(broken, 3)}`
-      : `NFBuildAdapter.build reported ${formatList(missing, 3)}`;
-  throw new Error(`${subject}, ${cause}`);
-}
-
-function publishedFileNames(federationInfo: FederationInfo, files: OutputFile[]): Set<string> {
-  const names = new Set(federationInfo.exposes.map(exposed => exposed.outFileName));
-  for (const shared of federationInfo.shared) {
-    Object.values(shared.entries).forEach(name => names.add(name));
-  }
-  // remoteEntry.json does not name a lazy chunk, but a module imports it.
-  files.filter(file => file.chunk).forEach(file => names.add(file.fileName));
-  return names;
+  throw new Error(
+    `NFBuildAdapter.build reported ${formatList(missing, 3)}, missing from '${outputDir}': written ` +
+      'into a subfolder, or deleted after it was written (e.g. by a bundle that empties the output ' +
+      'folder).'
+  );
 }

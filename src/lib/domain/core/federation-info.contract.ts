@@ -4,8 +4,9 @@ export interface FederationInfo {
   exposes: ExposesInfo[];
   shared: SharedInfo[];
   /**
-   * Only with `chunkFiles.relative: false`: the bare name the built code imports each chunk of the
-   * remote by, and its file. Relative chunk imports need no import map row.
+   * The bare name the built code imports each chunk by -> its file, lazy chunks included. Map them
+   * in a scope for the URL of the remote that built them, also when another remote uses its
+   * packages. Absent when chunk imports are relative (the default) or there are no chunks.
    */
   chunkImports?: Record<string, string>;
   integrity?: IntegrityMap;
@@ -26,7 +27,10 @@ export type SharedInfo = {
     entryPoint: string;
   };
   entries: Record<string, string>;
-  /** The chunks its files import statically, sorted: fetch them with it. Absent when none. */
+  /**
+   * Every chunk file static imports reach from any of its entries, directly or through other files,
+   * sorted. Absent means nothing to preload, not that it has no chunks.
+   */
   eagerChunks?: string[];
 };
 
@@ -48,7 +52,10 @@ export interface OutputFile {
 export interface ExposesInfo {
   key: string;
   outFileName: string;
-  /** The chunks its files import statically, sorted: fetch them with it. Absent when none. */
+  /**
+   * Every chunk file static imports reach from it, directly or through other files, sorted. Absent
+   * means nothing to preload, not that it has no chunks.
+   */
   eagerChunks?: string[];
   element?: string;
   dev?: {

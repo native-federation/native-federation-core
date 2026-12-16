@@ -275,7 +275,7 @@ describe('buildForFederation — output files (core#177)', () => {
     };
 
     await expect(buildForFederation(makeConfig(), fedOptions, [])).rejects.toThrow(
-      "The remote loads 'rxjs.js', missing from"
+      "NFBuildAdapter.build reported 'rxjs.js', missing from"
     );
     expect(writeFederationInfo).not.toHaveBeenCalled();
   });

@@ -18,7 +18,7 @@ export function finalizeFederationBuild(
   const outputFiles = collectOutputFiles(fedOptions.federationCache);
   const published = withPublishedChunks(config, fedOptions, outputFiles, federationInfo);
   assertNoChunkNameCollision(config, published);
-  validateOutputFiles(fedOptions, published, outputFiles);
+  validateOutputFiles(fedOptions, outputFiles);
   validateBareImports(config, fedOptions, published, outputFiles, { fullReport });
   writeFederationOutputs(published, fedOptions);
   return published;
