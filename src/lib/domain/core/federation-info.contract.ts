@@ -1,6 +1,7 @@
 export interface FederationInfo {
   $version?: string;
   name: string;
+  version?: string;
   exposes: ExposesInfo[];
   shared: Array<SharedInfo | DenseSharedInfo>;
   chunks?: Record<string, string[]>;
