@@ -28,6 +28,7 @@ import {
 import {
   dependencyClosureCore,
   externalImportsCore,
+  installedDependenciesCore,
   staleCacheReason,
 } from '../cache/cache-validity.js';
 import { linkedContentSignals } from './resolve-shared-dirs.js';
@@ -146,6 +147,10 @@ export async function bundleSharedCore(
     externals
   );
 
+  const roots = Object.keys(sharedBundles);
+  const installedWith = (names: readonly string[]) =>
+    installedDependenciesCore(deps.io, roots, folder, names, deps.repo);
+
   if (fedOptions?.cacheExternalArtifacts) {
     const cacheMetadata = bundleCache.getMetadata(checksum);
     const stale =
@@ -153,7 +158,8 @@ export async function bundleSharedCore(
       staleCacheReason(
         cacheMetadata,
         external,
-        () => dependencyClosureCore(deps.io, Object.keys(sharedBundles), folder, deps.repo),
+        installedWith,
+        () => dependencyClosureCore(deps.io, roots, folder, deps.repo),
         !!deps.adapter.cacheData
       );
     if (stale) {
@@ -176,6 +182,9 @@ export async function bundleSharedCore(
   }
 
   bundleCache.clear();
+  const installedDependencies = fedOptions.cacheExternalArtifacts
+    ? installedWith(external)
+    : undefined;
 
   const packageInfos = sharedPackageInfos(
     sharedBundles,
@@ -315,6 +324,7 @@ export async function bundleSharedCore(
     externalImports: fedOptions.cacheExternalArtifacts
       ? externalImportsCore(deps.io, bundleCache.dir, persistedFiles, external)
       : undefined,
+    installedDependencies,
     adapterData,
   };
   bundleCache.persist(metadata);
