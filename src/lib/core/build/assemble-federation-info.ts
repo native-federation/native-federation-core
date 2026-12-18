@@ -28,6 +28,7 @@ export function assembleFederationInfo(
 
   const federationInfo: FederationInfo = {
     name: config.name,
+    ...(config.version && { version: config.version }),
     shared: config.features.denseExternals
       ? densifyExternals(sharedExternals, mappingPackageByImport(config))
       : sharedExternals,
