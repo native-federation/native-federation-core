@@ -7,8 +7,9 @@ export function dropMappedShared(config: NormalizedFederationConfig): Normalized
   const dropped = Object.keys(config.shared).filter(key => mapped.has(key));
   if (dropped.length === 0) return config;
 
+  const names = dropped.map(key => `'${key}'`).join(', ');
   logger.warn(
-    `Shared externals ${dropped.map(key => `'${key}'`).join(', ')} are also shared mappings, so they are published only as mappings. Leave them out of shared to silence this.`
+    `Shared externals ${names} are also shared mappings, so they are published only as mappings. Remove them from shared (fromPackageJson(...).skip([${names}])) to silence this.`
   );
   const shared = Object.fromEntries(
     Object.entries(config.shared).filter(([key]) => !mapped.has(key))

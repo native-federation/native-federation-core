@@ -33,7 +33,7 @@ describe('dropMappedShared', () => {
     expect(result.sharedMappings).toBe(input.sharedMappings);
     expect(warn).toHaveBeenCalledOnce();
     expect(warn).toHaveBeenCalledWith(
-      "Shared externals '@org/a', '@org/b' are also shared mappings, so they are published only as mappings. Leave them out of shared to silence this."
+      "Shared externals '@org/a', '@org/b' are also shared mappings, so they are published only as mappings. Remove them from shared (fromPackageJson(...).skip(['@org/a', '@org/b'])) to silence this."
     );
   });
 

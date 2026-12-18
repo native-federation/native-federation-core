@@ -37,6 +37,8 @@
 - Changing the `paths` of the build's tsconfig changes what a remote publishes.
 - A mapping that pruning removes takes nothing from `shared`, and neither does a mapping package
   prefix: only a published mapping name equal to a `shared` key does.
+- An installed package that imports such a library gets the mapping's source build, not the
+  version it was installed with. Core does not compare the two versions.
 
 Enforced by: `src/lib/config/project-paths.spec.ts`, `src/lib/config/mapped-paths.spec.ts`,
 `src/lib/config/get-used-dependencies.spec.ts`, `src/lib/config/drop-mapped-shared.spec.ts`
