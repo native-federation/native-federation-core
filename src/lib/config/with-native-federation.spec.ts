@@ -316,6 +316,11 @@ describe('withNativeFederation', () => {
     });
   });
 
+  it('includes version only when configured', () => {
+    expect(withNativeFederation({}).version).toBeUndefined();
+    expect(withNativeFederation({ version: '1.2.3' }).version).toBe('1.2.3');
+  });
+
   it('includes shareScope only when configured', () => {
     expect(withNativeFederation({}).shareScope).toBeUndefined();
     expect(withNativeFederation({ shareScope: 'custom' }).shareScope).toBe('custom');

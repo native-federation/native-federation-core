@@ -59,6 +59,7 @@ type NormalizedSharedMappingPackages = Record<string, NormalizedMappingConfig>;
 
 export interface FederationConfig {
   name?: string;
+  version?: string;
   exposes?: Record<string, string | ExposeEntry>;
   shared?: SharedExternalsConfig | ConfigBuilder<SharedExternalsConfig>;
   platform?: 'browser' | 'node';
@@ -82,6 +83,7 @@ export interface FederationConfig {
 export interface NormalizedFederationConfig {
   $type: 'classic';
   name: string;
+  version?: string;
   exposes: Record<string, ExposeEntry>;
   shared: NormalizedSharedExternalsConfig;
   sharedMappings: PathToImport;

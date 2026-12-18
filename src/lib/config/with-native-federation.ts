@@ -69,6 +69,7 @@ export function withNativeFederation(config: FederationConfig): NormalizedFedera
       synthesizeCjsExports: config.features?.synthesizeCjsExports ?? true,
       strictImports: config.features?.strictImports ?? false,
     },
+    ...(config.version && { version: config.version }),
     ...(config.shareScope && { shareScope: config.shareScope }),
     ...(config.platform && { platform: config.platform }),
     ...(prefixes.length > 0 && {
