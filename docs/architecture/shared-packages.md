@@ -25,6 +25,8 @@
 - With `ignoreUnusedDeps` (the default), only the entry points the build reaches are published.
   A shared package nothing reaches is dropped; `keepAll` keeps every entry point of one that is
   still reached.
+- A `shared` key that is also a published mapping is published as the mapping only: see
+  [Shared mappings](shared-mappings.md).
 - Which install of a package the import scan reads: see
   [Package resolution](package-resolution.md#which-install-the-unused-dependency-scan-reads).
 - `preload: true` on a shared package is published on its record as `preload`. Like any config

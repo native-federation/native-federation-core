@@ -10,6 +10,7 @@ import type { FileReaderPort, GlobPort } from '../domain/utils/io-port.contract.
 import { removeUnusedDeps } from '../config/remove-unused-deps.js';
 import { expandOrDropWildcards } from '../config/expand-mappings.js';
 import { assertBarrelMappings, warnNonNpmMappingNames } from '../config/validate-mappings.js';
+import { dropMappedShared } from '../config/drop-mapped-shared.js';
 import { type FederationCache } from '../../domain.js';
 import type { NFAdapterInput } from '../domain/core/build-adapter.contract.js';
 import { createFederationCache } from './cache/federation-cache.js';
@@ -133,6 +134,7 @@ export async function normalizeFederationOptionsCore<TBundlerCache = undefined>(
       workspaceRoot,
     });
   }
+  config = dropMappedShared(config);
 
   // Whatever survived either branch is what remoteEntry.json will advertise.
   assertBarrelMappings(config.sharedMappings);
