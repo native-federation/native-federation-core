@@ -107,6 +107,10 @@ export const INTENDED_DIFFS = {
     was: 'preload in the combined shared bundle or a pool warns that every chunk of the bundle preloads (with-native-federation.ts warnPreloadInSharedBundle)',
     rows: ['C8'],
   },
+  D50: {
+    was: 'a library both a `shared` key and a published mapping is published twice, with no warning (normalize-options.ts normalizeFederationOptionsCore)',
+    rows: ['O1', 'O2', 'O3'],
+  },
 } satisfies Record<string, IntendedDiff>;
 
 export type IntendedDiffId = keyof typeof INTENDED_DIFFS;

@@ -718,6 +718,101 @@ describe('characterisation: config forms', () => {
   });
 });
 
+// core#347: a library both in shared and published as a mapping. `vendor` is installed and may
+// import it; src/main.ts reaches it through the alias, or not at all.
+describe('characterisation: a library both shared and mapped', () => {
+  const LIB = '@platform-shared/select';
+  const WILDCARD = { '@platform-shared/*': ['./shared/*'] };
+  const CONCRETE = { [LIB]: ['./shared/select/index.ts'] };
+
+  const overlap = (
+    paths: Record<string, string[]>,
+    { vendorImportsLib = true, mainImportsLib = true, ignoreUnusedDeps = true } = {}
+  ): Row => ({
+    files: {
+      ...app(
+        { [LIB]: '^1.0.0', vendor: '^1.0.0' },
+        { 'tsconfig.json': JSON.stringify({ compilerOptions: { paths } }) }
+      ),
+      'shared/select/package.json': JSON.stringify({ name: LIB, version: '1.0.0' }),
+      'shared/select/index.ts': 'export {};',
+      ...installed(LIB, '1.0.0'),
+      ...installed(
+        'vendor',
+        '1.0.0',
+        {},
+        { 'index.js': vendorImportsLib ? `import '${LIB}';` : '' }
+      ),
+    },
+    config: exposing(() => shareAll(AUTO), {
+      sharedMappings: mappingsFromWorkspace({ singleton: true, strictVersion: true }).get(),
+      features: { ignoreUnusedDeps },
+    }),
+    scan: {
+      'src/main.ts': {
+        'src/main.ts': {
+          packages: ['vendor'],
+          files: mainImportsLib ? { 'shared/select/index.ts': LIB } : {},
+        },
+      },
+    },
+  });
+
+  const expectMappingOnly = ({ shared, mappings, warnings }: ReturnType<typeof projected>) => {
+    expect(shared).not.toHaveProperty([LIB]);
+    expect(mappings[LIB]).toMatchObject({ path: 'shared/select/index.ts' });
+    expect(warnings).toEqual([expect.stringContaining(`'${LIB}'`)]);
+  };
+
+  intended(
+    'D50',
+    'O1, a wildcard mapping an installed package imports is published once',
+    async () => {
+      const projection = projected(await characterise(overlap(WILDCARD)));
+
+      expectMappingOnly(projection);
+      // O4: the installed importer leaves the import bare, so it gets the mapping, not a third copy.
+      expect(projection.bundles['browser-shared']?.externals).toContain(LIB);
+    }
+  );
+
+  intended(
+    'D50',
+    'O2, a concrete mapping an installed package imports is published once',
+    async () => {
+      expectMappingOnly(projected(await characterise(overlap(CONCRETE))));
+    }
+  );
+
+  intended('D50', 'O3, without pruning a concrete mapping is published once', async () => {
+    const row = overlap(CONCRETE, { vendorImportsLib: false, ignoreUnusedDeps: false });
+
+    expectMappingOnly(projected(await characterise(row)));
+  });
+
+  // O5: a mapping that is not published takes nothing, or the installed importer's import would
+  // be published by neither side.
+  it('O5: a mapping pruning removes keeps the shared copy', async () => {
+    const { shared, mappings, warnings } = projected(
+      await characterise(overlap(CONCRETE, { mainImportsLib: false }))
+    );
+
+    expect(shared).toHaveProperty([LIB]);
+    expect(mappings).not.toHaveProperty([LIB]);
+    expect(warnings.filter(w => w.includes(LIB))).toEqual([]);
+  });
+
+  it('O5: an unexpanded wildcard keeps the shared copy', async () => {
+    const { shared, mappings, warnings } = projected(
+      await characterise(overlap(WILDCARD, { ignoreUnusedDeps: false }))
+    );
+
+    expect(shared).toHaveProperty([LIB]);
+    expect(mappings).not.toHaveProperty([LIB]);
+    expect(warnings.filter(w => w.includes(LIB))).toEqual([]);
+  });
+});
+
 describe('characterisation: entry points scanned', () => {
   const files = {
     ...app({ a: '^1.0.0', b: '^1.0.0' }, { 'src/other.ts': '' }),
