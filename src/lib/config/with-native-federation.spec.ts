@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // mapped-paths; stub those so the normalization logic can be tested in isolation.
 const shareAll = vi.fn();
 const findMappingsTsConfig = vi.fn();
+const readProjectVersion = vi.fn();
 const getRawMappedPaths = vi.fn();
 
 vi.mock('./share-utils.js', () => ({
@@ -12,6 +13,7 @@ vi.mock('./share-utils.js', () => ({
 
 vi.mock('./project-paths.js', () => ({
   findMappingsTsConfig: (...args: unknown[]) => findMappingsTsConfig(...args),
+  readProjectVersion: () => readProjectVersion(),
 }));
 
 vi.mock('./mapped-paths.js', () => ({
@@ -319,6 +321,14 @@ describe('withNativeFederation', () => {
   it('includes version only when configured', () => {
     expect(withNativeFederation({}).version).toBeUndefined();
     expect(withNativeFederation({ version: '1.2.3' }).version).toBe('1.2.3');
+  });
+
+  it("reads version: 'auto' from the project's package.json", () => {
+    readProjectVersion.mockReturnValue('2.0.0');
+    expect(withNativeFederation({ version: 'auto' }).version).toBe('2.0.0');
+
+    readProjectVersion.mockReturnValue(undefined);
+    expect(withNativeFederation({ version: 'auto' })).not.toHaveProperty('version');
   });
 
   it('includes shareScope only when configured', () => {

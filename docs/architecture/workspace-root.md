@@ -6,8 +6,8 @@
 
 - What a build writes and reads is resolved against `workspaceRoot`: the output path (which may
   also be absolute), exposed entry points, the `packageJson` option, the `package.json` a config's
-  `share()` calls read, the tsconfig used for shared mappings, and the scan for unused
-  dependencies.
+  `share()` calls and `version: 'auto'` read, the tsconfig used for shared mappings, and the scan
+  for unused dependencies.
 - A relative `projectPath` given to `fromPackageJson()`, `share()` or `shareAll()` is resolved
   against `workspaceRoot`, or the working directory when none is set. It becomes absolute either
   way, so the dependency lookups that start there walk its real parent folders.

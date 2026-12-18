@@ -1,6 +1,6 @@
 import { getRawMappedPaths } from './mapped-paths.js';
 import { fromPackageJson } from './share-utils.js';
-import { findMappingsTsConfig } from './project-paths.js';
+import { findMappingsTsConfig, readProjectVersion } from './project-paths.js';
 import type {
   ExposeEntry,
   FederationConfig,
@@ -50,6 +50,8 @@ export function withNativeFederation(config: FederationConfig): NormalizedFedera
   warnUnmatchedMappingPackages(prefixes, keys);
   warnUnmatchedMappingPatterns(patterns, keys, tsConfigPath);
 
+  const version = config.version === 'auto' ? readProjectVersion() : config.version;
+
   const normalized: NormalizedFederationConfig = {
     $type: 'classic',
     name: config.name ?? '',
@@ -69,7 +71,7 @@ export function withNativeFederation(config: FederationConfig): NormalizedFedera
       synthesizeCjsExports: config.features?.synthesizeCjsExports ?? true,
       strictImports: config.features?.strictImports ?? false,
     },
-    ...(config.version && { version: config.version }),
+    ...(version && { version }),
     ...(config.shareScope && { shareScope: config.shareScope }),
     ...(config.platform && { platform: config.platform }),
     ...(prefixes.length > 0 && {

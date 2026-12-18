@@ -6,6 +6,7 @@ import {
   findMappingsTsConfigCore,
   findRootTsConfigJsonCore,
   inferProjectPathCore,
+  readProjectVersionCore,
 } from './project-paths.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { usePackageJson, useTsConfig, useWorkspace } from './configuration-context.js';
@@ -244,5 +245,38 @@ describe('inferProjectPathCore', () => {
     useWorkspace(WS, io);
     usePackageJson(path.join(WS, 'apps/shell/package.json'));
     expect(inferProjectPathCore(io, 'libs/x')).toBe(path.join(WS, 'libs/x'));
+  });
+});
+
+describe('readProjectVersionCore', () => {
+  const WS = path.resolve('/ws');
+
+  afterEach(() => {
+    useWorkspace('');
+    usePackageJson(undefined);
+    vi.restoreAllMocks();
+  });
+
+  it('reads the version of the package.json the build names', () => {
+    const io = createMemoryIo()
+      .setFile(path.join(WS, 'package.json'), '{"version":"1.0.0"}')
+      .setFile(path.join(WS, 'apps/shell/package.json'), '{"version":"2.3.4"}');
+    useWorkspace(WS, io);
+    usePackageJson(path.join(WS, 'apps/shell/package.json'));
+    expect(readProjectVersionCore(io)).toBe('2.3.4');
+  });
+
+  it('falls back to the workspace package.json', () => {
+    const io = createMemoryIo().setFile(path.join(WS, 'package.json'), '{"version":"1.0.0"}');
+    useWorkspace(WS, io);
+    expect(readProjectVersionCore(io)).toBe('1.0.0');
+  });
+
+  it('warns and returns undefined without a version', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const io = createMemoryIo().setFile(path.join(WS, 'package.json'), '{}');
+    useWorkspace(WS, io);
+    expect(readProjectVersionCore(io)).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining(path.join(WS, 'package.json')));
   });
 });

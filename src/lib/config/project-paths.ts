@@ -110,3 +110,16 @@ export function inferProjectPathCore(io: FileReaderPort, projectPath?: string): 
   if (packageJson) return path.dirname(packageJson);
   return base;
 }
+
+export function readProjectVersion(): string | undefined {
+  return readProjectVersionCore(nodeIo);
+}
+
+// The version of the package.json the build's `requiredVersion: 'auto'` lookups also start from.
+export function readProjectVersionCore(io: FileReaderPort): string | undefined {
+  const packageJson = findPackageJson(io, inferProjectPathCore(io));
+  const version: unknown = JSON.parse(io.readText(packageJson)).version;
+  if (typeof version === 'string' && version) return version;
+  logger.warn(`version: 'auto' found no version in ${packageJson}; remoteEntry.json gets none.`);
+  return undefined;
+}
