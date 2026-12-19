@@ -13,7 +13,7 @@ import { type FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { type PathToImport } from '../domain/utils/mapped-path.contract.js';
 import { type UsedDependencies } from '../domain/utils/used-dependencies.contract.js';
 import { type ExposeEntry } from '../domain/config/federation-config.contract.js';
-import { isSharedMapping, matchMapping } from './match-mapping.js';
+import { compileMappings, isSharedCompiled, matchCompiled } from './match-mapping.js';
 import { isNonBarrelImport } from './validate-mappings.js';
 import { logger } from '../utils/logger.js';
 import { resolveModuleFile } from '../utils/module-file.js';
@@ -173,6 +173,7 @@ function resolveUsedMappings(
   io: FileReaderPort
 ): Pick<UsedDependencies, 'internal' | 'mappingImports'> {
   const usedMappings: PathToImport = {};
+  const mappings = compileMappings(sharedMappings);
   const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
   const caseOnlyMisses = new Set<string>();
   const specifiersInMappings = new Map<string, string>();
@@ -180,7 +181,7 @@ function resolveUsedMappings(
   for (const { file: fullFileName, name: fileName } of workspace.files) {
     const edges = workspace.imports(fullFileName);
 
-    const inMapping = isSharedMapping(fullFileName, sharedMappings);
+    const inMapping = isSharedCompiled(fullFileName, mappings);
     if (inMapping) {
       for (const s of bareSpecifiers(edges, fullFileName, io))
         if (!specifiersInMappings.has(s)) specifiersInMappings.set(s, fileName);
@@ -188,7 +189,7 @@ function resolveUsedMappings(
 
     for (const { specifier, file } of edges) {
       if (!file) continue;
-      const match = matchMapping(file, sharedMappings);
+      const match = matchCompiled(file, mappings);
       if (match) {
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
         // imported by specifier is another entry point that must be published (core#135).
@@ -223,18 +224,21 @@ function bareSpecifiers(
 }
 
 /**
- * Diagnosis only: never decides whether a mapping is used. Lower-casing the set once keeps it
- * cheap enough for every unmatched import, which is what makes a partial mismatch visible.
+ * Diagnosis only: never decides whether a mapping is used. Lower-casing and compiling the set
+ * once keeps it cheap enough for every unmatched import, which is what makes a partial mismatch
+ * visible.
  */
 function createCaseInsensitiveMatcher(sharedMappings: PathToImport): (filePath: string) => boolean {
-  const lowerCased = Object.fromEntries(
-    Object.entries(sharedMappings).map(([sharedPath, sharedImport]) => [
-      sharedPath.toLowerCase(),
-      sharedImport,
-    ])
+  const lowerCased = compileMappings(
+    Object.fromEntries(
+      Object.entries(sharedMappings).map(([sharedPath, sharedImport]) => [
+        sharedPath.toLowerCase(),
+        sharedImport,
+      ])
+    )
   );
 
-  return filePath => matchMapping(filePath.toLowerCase(), lowerCased) !== null;
+  return filePath => matchCompiled(filePath.toLowerCase(), lowerCased) !== null;
 }
 
 /**
