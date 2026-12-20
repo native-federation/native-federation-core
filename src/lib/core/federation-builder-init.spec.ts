@@ -70,7 +70,7 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
   });
 
   it('builds in full, then rebuilds, and publishes what fb holds', async () => {
-    writeConfig({ externals: ['host-sdk'] });
+    writeConfig({ externals: ['host-sdk'], version: '1.2.3' });
     const { federationBuilder } = await import('./federation-builder.js');
     const home = path.join(workspaceRoot, 'src/home.ts');
     const adapter = Object.assign(createFakeBuildAdapter({ io: nodeIo, inputs: () => [home] }), {
@@ -94,6 +94,7 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     );
     expect(fb.federationInfo).toEqual(published);
     expect(fb.federationInfo.name).toBe('mfe1');
+    expect(published.version).toBe('1.2.3');
 
     // The adapter's externals reach the config once, next to the user's.
     expect(fb.config.externals).toEqual(['host-sdk', 'dev-client']);

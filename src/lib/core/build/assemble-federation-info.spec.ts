@@ -44,6 +44,11 @@ function assemble(
 const RXJS = { rxjs: { rxjs: 'rxjs.js', 'rxjs/operators': 'rxjs-operators.js' } };
 
 describe('assembleFederationInfo', () => {
+  it('writes the version only when the config has one', () => {
+    expect(assemble(makeConfig({ version: '1.2.3' }), {}).version).toBe('1.2.3');
+    expect(assemble(makeConfig(), {})).not.toHaveProperty('version');
+  });
+
   it('makes one record per package, with every entry of it', () => {
     const info = assemble(makeConfig(), { shared: RXJS });
 

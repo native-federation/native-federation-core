@@ -12,6 +12,7 @@ import { getBareImports } from './build/get-bare-imports.js';
 import { findUnresolvedImportsCore } from './output/validate-bare-imports.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+import { versionFromPackageJsonCore } from '../config/version-from-package-json.js';
 import { logger } from '../utils/logger.js';
 import type {
   DeclaredFederationConfig,
@@ -204,6 +205,37 @@ describe('normalizeFederationOptionsCore', () => {
 
     expect(result.config).toEqual({ ...carried(config), shared: {}, sharedMappings: {} });
     expect(result.options.entryPoints).toEqual(['./src/comp.ts']);
+  });
+
+  // The builder reads when the build starts, from the run's workspace root.
+  it.each<[string, ((io: MemoryIo) => DeclaredFederationConfig['version']) | undefined, unknown]>([
+    ['a written version', () => '1.2.3', '1.2.3'],
+    ['versionFromPackageJson()', io => versionFromPackageJsonCore(io, 'package.json'), '4.5.6'],
+    ['no version', undefined, undefined],
+  ])('resolves %s', async (_, version, expected) => {
+    const io = createMemoryIo()
+      .setFile(CONFIG_PATH, '')
+      .setFile('/ws/package.json', JSON.stringify({ version: '4.5.6' }));
+    const config = makeConfig(version ? { version: version(io) } : {});
+
+    const result = await normalizeFederationOptionsCore(
+      { io, loadConfig: loaderFor(config) },
+      { ...baseOptions, cacheRoot }
+    );
+
+    expect(result.config.version).toBe(expected);
+  });
+
+  it('throws for a version builder that resolves to nothing', async () => {
+    const io = createMemoryIo().setFile(CONFIG_PATH, '');
+    const config = makeConfig({ version: { get: async () => undefined as never } });
+
+    await expect(
+      normalizeFederationOptionsCore({ io, loadConfig: loaderFor(config) }, baseOptions)
+    ).rejects.toThrow(
+      "'version' has a get() that resolved to undefined; 'version' takes a string or " +
+        'versionFromPackageJson().'
+    );
   });
 
   describe('project-scoped cachePath', () => {

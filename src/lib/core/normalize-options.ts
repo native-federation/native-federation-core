@@ -51,6 +51,7 @@ import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
 import { dropMappedShared } from '../config/drop-mapped-shared.js';
 import { readShared, resolveSharedConfig, warnSplitPools } from '../config/resolve-shared.js';
+import { readBuilder } from '../config/select-packages.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
 
@@ -169,7 +170,11 @@ async function loadDeclaredConfig(
 }
 
 // The declared config with the value each builder's get() resolves to.
-type ReadFederationConfig = Omit<DeclaredFederationConfig, 'shared' | 'sharedMappings'> & {
+type ReadFederationConfig = Omit<
+  DeclaredFederationConfig,
+  'version' | 'shared' | 'sharedMappings'
+> & {
+  version?: string;
   shared?: SharedDependenciesConfig;
   sharedMappings?: SharedMappingsConfig;
 };
@@ -182,6 +187,12 @@ async function fromBuilders(
 ): Promise<ReadFederationConfig> {
   return {
     ...declared,
+    version: await readBuilder(
+      declared.version,
+      context,
+      'version',
+      'a string or versionFromPackageJson()'
+    ),
     shared: await readShared(declared.shared, context),
     sharedMappings: await readMappings(declared.sharedMappings, context),
   };

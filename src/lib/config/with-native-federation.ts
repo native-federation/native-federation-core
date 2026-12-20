@@ -14,6 +14,10 @@ export const DECLARED_CONFIG_VERSION = 'v5-next.4';
 export function withNativeFederation(config: FederationConfig): DeclaredFederationConfig {
   assertNotPending(config.shared, 'shared', 'fromPackageJson');
   assertNotPending(config.sharedMappings, 'sharedMappings', 'fromTsConfig');
+  assertNotPending(config.version, 'version', 'versionFromPackageJson');
+  if (config.version === 'auto') {
+    throw removedInV5("version: 'auto'", 'version: versionFromPackageJson()', 'app-version');
+  }
   if (Object.hasOwn(config, 'skip')) {
     throw removedInV5('Top-level skip', "each builder's .skip([...])", 'skip-list');
   }
@@ -42,11 +46,12 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
   }
 
   // Kept as written: normalize calls a builder's get() when the build starts.
-  const { shared, sharedMappings } = config;
+  const { version, shared, sharedMappings } = config;
 
   const normalized: DeclaredFederationConfig = {
     $version: DECLARED_CONFIG_VERSION,
     name: config.name ?? '',
+    ...(version && { version }),
     exposes: normalizeExposes(config.exposes),
     ...(shared && { shared }),
     ...(sharedMappings && { sharedMappings }),
