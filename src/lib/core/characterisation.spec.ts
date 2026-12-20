@@ -2927,6 +2927,16 @@ describe('characterisation: mapping overlap', () => {
     expect(projected(outcome).warnings).toEqual([]);
   });
 
+  // core#347: the reporter's shape.
+  intended('D50', "a '@org/*' key with a file for an installed lib is the mapping's", async () => {
+    const outcome = await characterise(
+      overlapping({ '@org/*': 'libs/*/index.ts' }, { files: ['libs/sdk/index.ts'] })
+    );
+
+    expect(published(outcome)).toEqual({ shared: ['b'], mappings: ['@org/sdk'] });
+    expect(projected(outcome).warnings).toEqual([taken('@org/sdk')]);
+  });
+
   // review §4.13: one config through selection, secondaries, versions and the overlap.
   describe('end to end', () => {
     const paths = {
