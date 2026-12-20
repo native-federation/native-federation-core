@@ -54,6 +54,8 @@ describe('compileMappings', () => {
     expect(matchCompiled('/ws/libs/data/index.ts', compiled)).toBe('@org/data');
     expect(matchCompiled('/ws/libs/data/internal.ts', compiled)).toBeNull();
     expect(matchCompiled('/ws/other/x.ts', compiled)).toBeNull();
+    // A folder whose name only starts with the key's is no index of it.
+    expect(matchCompiled('/ws/libs/datakit/index.ts', compiled)).toBeNull();
 
     expect(isSharedCompiled('/ws/libs/data/internal.ts', compiled)).toBe(true);
     expect(isSharedCompiled('/ws/libs/datakit/x.ts', compiled)).toBe(false);
