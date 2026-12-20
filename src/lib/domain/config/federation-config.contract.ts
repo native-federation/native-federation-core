@@ -56,6 +56,8 @@ export type NormalizedSharedMappingsConfig = Record<string, NormalizedMappingPac
 export interface FederationConfig {
   /** Unique name of this host or remote; also names its build cache folder. */
   name: string;
+  /** This app's version, written to remoteEntry.json: a string or `versionFromPackageJson()`. */
+  version?: string | ConfigBuilder<string>;
   /** Exposed name -> file relative to the workspace root. */
   exposes?: Record<string, string | ExposeConfig>;
   shared?: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig>;
@@ -79,6 +81,7 @@ export interface FederationConfig {
 
 export interface NormalizedFederationConfig {
   name: string;
+  version?: string;
   // The declared object form; a string entry becomes `{ file }`.
   exposes: Record<string, ExposeConfig>;
   shared: NormalizedSharedDependenciesConfig;
@@ -95,15 +98,16 @@ export interface NormalizedFederationConfig {
   };
 }
 
-/** What `withNativeFederation` returns; normalize resolves `shared` and `sharedMappings`. */
+/** What `withNativeFederation` returns; normalize resolves the builders in it. */
 export interface DeclaredFederationConfig extends Omit<
   NormalizedFederationConfig,
-  'shared' | 'sharedMappings'
+  'version' | 'shared' | 'sharedMappings'
 > {
   // A field a 5.x minor adds is optional here, so an older 5.x core's declared config normalizes.
   /** The format `withNativeFederation` wrote; normalize reads only its own. */
   $version: string;
   // Builders until normalize calls their get().
+  version?: string | ConfigBuilder<string>;
   shared?: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig>;
   sharedMappings?: SharedMappingsConfig | ConfigBuilder<SharedMappingsConfig>;
 }
@@ -111,8 +115,9 @@ export interface DeclaredFederationConfig extends Omit<
 // The config while normalize selects, prunes and expands the mappings, before it resolves them.
 export type UnresolvedFederationConfig = Omit<
   DeclaredFederationConfig,
-  '$version' | 'shared' | 'sharedMappings'
+  '$version' | 'version' | 'shared' | 'sharedMappings'
 > & {
+  version?: string;
   shared: NormalizedSharedDependenciesConfig;
   // Specifier or pattern -> its absolute path; the declared packages say which package owns it.
   sharedMappings: ImportToPath;

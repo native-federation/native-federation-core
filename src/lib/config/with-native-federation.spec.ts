@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withNativeFederation } from './with-native-federation.js';
 import { fromPackageJson } from './from-package-json.js';
 import { fromTsConfig } from '../typescript/from-ts-config.js';
+import { versionFromPackageJson } from './version-from-package-json.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
@@ -59,6 +60,7 @@ describe('withNativeFederation', () => {
       .map(([name]) => vi.spyOn(nodeIo, name as keyof typeof nodeIo));
 
     declare({
+      version: versionFromPackageJson(),
       shared: fromPackageJson('package.json'),
       sharedMappings: fromTsConfig('tsconfig.json').package('@org/ui'),
     });
@@ -87,6 +89,15 @@ describe('withNativeFederation', () => {
     ).toThrow(
       "'sharedMappings' is a Promise, such as what fromTsConfig(...).get() returns. Leave .get() " +
         'out; core calls it with the workspace root.'
+    );
+  });
+
+  it('throws for a Promise as version', () => {
+    const pending = (versionFromPackageJson().get as () => Promise<unknown>)();
+
+    expect(() => declare({ version: pending as unknown as string })).toThrow(
+      "'version' is a Promise, such as what versionFromPackageJson(...).get() returns. Leave " +
+        '.get() out; core calls it with the workspace root.'
     );
   });
 
@@ -136,6 +147,22 @@ describe('withNativeFederation', () => {
   it('includes shareScope only when configured', () => {
     expect(declare({}).shareScope).toBeUndefined();
     expect(declare({ shareScope: 'custom' }).shareScope).toBe('custom');
+  });
+
+  it('includes version only when configured, a builder unread', () => {
+    const builder = versionFromPackageJson();
+
+    expect(declare({})).not.toHaveProperty('version');
+    expect(declare({ version: '' })).not.toHaveProperty('version');
+    expect(declare({ version: '1.2.3' }).version).toBe('1.2.3');
+    expect(declare({ version: builder }).version).toBe(builder);
+  });
+
+  it("throws for version: 'auto'", () => {
+    expect(() => declare({ version: 'auto' })).toThrow(
+      "version: 'auto' was removed in v5. Use version: versionFromPackageJson(). See " +
+        'https://native-federation.com/docs/v5/migration#app-version.'
+    );
   });
 
   // D19: every mapping package has a version, so the flag that could turn it off is gone.

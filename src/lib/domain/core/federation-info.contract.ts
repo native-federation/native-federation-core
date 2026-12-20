@@ -1,6 +1,8 @@
 export interface FederationInfo {
   $version?: string;
   name: string;
+  /** The app's version; `$version` is the format of this file. */
+  version?: string;
   exposes: ExposesInfo[];
   shared: SharedInfo[];
   /**

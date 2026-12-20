@@ -60,6 +60,7 @@ exports[`public API > exports exactly the snapshotted names from each entry poin
     "mappingsFromWorkspace: value, deprecated",
     "share: value, deprecated",
     "shareAll: value, deprecated",
+    "versionFromPackageJson: value",
     "withNativeFederation: value",
   ],
   "./domain": [

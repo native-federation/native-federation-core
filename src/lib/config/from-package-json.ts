@@ -200,7 +200,7 @@ function withDeclaredInstall(
   return packageJson ? { ...cfg, packageJson } : cfg;
 }
 
-// What `'auto'` stands for when semver reads the declared value; normalize reads no project
+// What `'auto'` stands for when semver reads the declared value; the range reads no project
 // package.json. A protocol value (`workspace:*`) and '' stay 'auto': the installed version's `~`.
 function withDeclaredRange(
   cfg: DependencyConfig,

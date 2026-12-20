@@ -60,7 +60,8 @@ write into `dist/` with `rootDir: src`, so JS and types land side by side.
 
 - `.` - The build API: `federationBuilder` (its `init` resolves to a new builder), plus
   everything `./domain` exports
-- `./config` - Configuration utilities: `withNativeFederation`, `fromPackageJson`, `fromTsConfig`
+- `./config` - Configuration utilities: `withNativeFederation`, `fromPackageJson`, `fromTsConfig`,
+  `versionFromPackageJson`
 - `./domain` - Type definitions and contracts (browser-safe)
 - `./internal` - Adapter-facing helpers (`matchesName`, the file watcher, `toDiskCase`), the
   two derived views adapters read, `NormalizedFederationConfig` and `DeclaredFederationConfig`,
@@ -145,10 +146,13 @@ import {
   withNativeFederation,
   fromPackageJson,
   fromTsConfig,
+  versionFromPackageJson,
 } from '@softarc/native-federation/config';
 
 export default withNativeFederation({
   name: 'mfe1', // Application name
+
+  version: versionFromPackageJson('package.json'), // Written to remoteEntry.json; or a string such as '1.2.3'
 
   exposes: {
     // Modules to expose (remotes only)
