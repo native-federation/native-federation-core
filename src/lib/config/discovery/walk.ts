@@ -8,7 +8,7 @@ import type {
   ExposeConfig,
   MappingPackageConfig,
 } from '../../domain/config/federation-config.contract.js';
-import { isSharedMapping, matchMapping, matchMappingKey } from '../match-mapping.js';
+import { compileMappings, isSharedCompiled, matchCompiled } from '../match-mapping.js';
 import { isExcluded, type MappingLookup, moduleFileOf } from '../select-mappings.js';
 import { isOutsideNodeModules, matchesName, toPosix } from '../../utils/path-patterns.js';
 import { isNonBarrelImport } from '../validate-mappings.js';
@@ -421,6 +421,7 @@ function resolveUsedMappings(
   mapped: (specifier: string) => string | null
 ): Pick<WalkResult, 'mappings' | 'mappingImports'> & { caseOnlyMisses: Set<string> } {
   const sharedMappings = byPath(selected);
+  const compiled = compileMappings(sharedMappings);
   const usedMappings: ImportToPath = {};
   const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
   const caseOnlyMisses = new Set<string>();
@@ -428,7 +429,7 @@ function resolveUsedMappings(
 
   for (const [fullFileName, edges] of workspace) {
     // Asset edges too: a `.json` or `.css` subpath of a mapping is checked like a script one (G4).
-    const inMapping = isSharedMapping(fullFileName, sharedMappings);
+    const inMapping = isSharedCompiled(fullFileName, compiled);
     if (inMapping) {
       const fileName = path.relative(workspaceRoot, fullFileName);
       for (const { specifier, kind } of edges) {
@@ -442,9 +443,8 @@ function resolveUsedMappings(
       if (!file || kind !== 'value') continue;
       // By the specifier it resolved through, else by path: of two keys on one file, path alone
       // picks one.
-      const name =
-        mapped(specifier) === file ? specifier : matchMappingKey(file, sharedMappings)?.specifier;
-      if (name !== undefined) {
+      const name = mapped(specifier) === file ? specifier : matchCompiled(file, compiled);
+      if (name !== null) {
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
         // imported by specifier is another entry point that must be published (core#135).
         const bySpecifier = !isNonBarrelImport(name) && specifier === name;
@@ -467,14 +467,16 @@ function resolveUsedMappings(
  * cheap enough for every unmatched import, which is what makes a partial mismatch visible.
  */
 function createCaseInsensitiveMatcher(sharedMappings: PathToImport): (filePath: string) => boolean {
-  const lowerCased = Object.fromEntries(
-    Object.entries(sharedMappings).map(([sharedPath, sharedImport]) => [
-      sharedPath.toLowerCase(),
-      sharedImport,
-    ])
+  const lowerCased = compileMappings(
+    Object.fromEntries(
+      Object.entries(sharedMappings).map(([sharedPath, sharedImport]) => [
+        sharedPath.toLowerCase(),
+        sharedImport,
+      ])
+    )
   );
 
-  return filePath => matchMapping(filePath.toLowerCase(), lowerCased) !== null;
+  return filePath => matchCompiled(filePath.toLowerCase(), lowerCased) !== null;
 }
 
 /**
