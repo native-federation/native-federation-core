@@ -114,7 +114,7 @@ Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/config/discovery/walk-imports.spec.ts`, `src/lib/config/drop-mapped-shared.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D3, D35, D37, D39, D40, D41, D49, D50),
 `src/lib/typescript/tsconfig.spec.ts`, `src/entry-points.spec.ts`
-Issues: core#102, core#135, core#149, core#163
+Issues: core#102, core#135, core#149, core#163, core#347
 History: two keys on one target, the later key wins and the earlier is never shared → 5.0 both are
 published, with a warning when they sit in different packages → 5.0 two specifiers on one file fail
 the build (D37). One specifier from two keys, the later key wins → 5.0 the file TypeScript resolves

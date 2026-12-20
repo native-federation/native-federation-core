@@ -208,7 +208,7 @@ function selectMappings(
 ): UnresolvedFederationConfig {
   const mappingPackages = mappingPackagesOf(declared.sharedMappings);
   // A new object: the loaded config is the config module's cached default export.
-  const { $version: _version, shared: _declared, sharedMappings: _mappings, ...fields } = declared;
+  const { $version: _format, shared: _declared, sharedMappings: _mappings, ...fields } = declared;
   return {
     ...fields,
     shared,
