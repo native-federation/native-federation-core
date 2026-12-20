@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { isSharedMapping, matchMapping } from './match-mapping.js';
+import {
+  compileMappings,
+  isSharedCompiled,
+  isSharedMapping,
+  matchCompiled,
+  matchMapping,
+} from './match-mapping.js';
 
 describe('isSharedMapping', () => {
   it('matches a wildcard mapping by prefix', () => {
@@ -34,5 +40,31 @@ describe('matchMapping', () => {
 
   it('returns null when nothing matches', () => {
     expect(matchMapping('/ws/other/x.ts', { '/ws/libs/ui/*': '@org/ui/*' })).toBeNull();
+  });
+});
+
+describe('compileMappings', () => {
+  it('serves every lookup from one compiled table', () => {
+    const compiled = compileMappings({
+      '/ws/libs/ui/*': '@org/ui/*',
+      '/ws/libs/data': '@org/data',
+    });
+
+    expect(matchCompiled('/ws/libs/ui/button.ts', compiled)).toBe('@org/ui/button');
+    expect(matchCompiled('/ws/libs/data/index.ts', compiled)).toBe('@org/data');
+    expect(matchCompiled('/ws/libs/data/internal.ts', compiled)).toBeNull();
+    expect(matchCompiled('/ws/other/x.ts', compiled)).toBeNull();
+
+    expect(isSharedCompiled('/ws/libs/data/internal.ts', compiled)).toBe(true);
+    expect(isSharedCompiled('/ws/libs/datakit/x.ts', compiled)).toBe(false);
+  });
+
+  it('keeps the mapping order, so the first matching entry still wins', () => {
+    const file = '/ws/libs/ui/button.ts';
+    const broadFirst = { '/ws/libs/*': '@org/*', '/ws/libs/ui/*': '@ui/*' };
+    const narrowFirst = { '/ws/libs/ui/*': '@ui/*', '/ws/libs/*': '@org/*' };
+
+    expect(matchCompiled(file, compileMappings(broadFirst))).toBe('@org/ui/button');
+    expect(matchCompiled(file, compileMappings(narrowFirst))).toBe('@ui/button');
   });
 });
