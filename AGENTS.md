@@ -152,7 +152,7 @@ import {
 export default withNativeFederation({
   name: 'mfe1', // Application name
 
-  version: versionFromPackageJson('package.json'), // Written to remoteEntry.json; or a string such as '1.2.3'
+  version: versionFromPackageJson(), // Written to remoteEntry.json; or a string such as '1.2.3'
 
   exposes: {
     // Modules to expose (remotes only)
@@ -182,6 +182,8 @@ export default withNativeFederation({
 
 ### Option notes
 
+- **`version`** (top level): the app's own version in remoteEntry.json, a string or
+  `versionFromPackageJson(file?)`; not the version of a shared package.
 - **`requiredVersion`**: the one version input; it gives the record its `version` and its range.
   `'auto'` (default): `fromPackageJson` writes the declared range when semver reads it; otherwise
   (a protocol value, an undeclared or hand-written key), `~` on the installed version, floored. A

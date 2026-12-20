@@ -6,8 +6,8 @@ import { createPackageJsonRepository } from '../utils/io/package-json-repository
 import { workspaceRootOf } from './select-packages.js';
 
 /**
- * The `version` of this package.json, relative to the workspace root, read when the build starts;
- * a missing file or one without a version fails the build.
+ * The `version` of this package.json (default: the workspace root's), relative to the workspace
+ * root, read when the build starts; a missing file or one without a version fails the build.
  */
 export const versionFromPackageJson = (file = 'package.json'): ConfigBuilder<string> =>
   versionFromPackageJsonCore(nodeIo, file);
