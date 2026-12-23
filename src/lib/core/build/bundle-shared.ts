@@ -26,9 +26,8 @@ import {
   type CacheMetadata,
 } from '../cache/cache-persistence.js';
 import {
-  dependencyClosureCore,
+  dependenciesCore,
   dependencyRootsCore,
-  installedDependenciesCore,
   keptBareImportsCore,
   staleCacheReason,
 } from '../cache/cache-validity.js';
@@ -115,19 +114,13 @@ export async function bundleSharedCore(
   );
 
   const roots = dependencyRootsCore(packages, deps.repo);
-  const installedWith = (names: readonly string[]) =>
-    installedDependenciesCore(deps.io, roots, names, deps.repo);
+  const dependencies = (stopAt: readonly string[]) =>
+    dependenciesCore(deps.io, roots, stopAt, deps.repo);
 
   const cacheMetadata = bundleCache.getMetadata(checksum);
   const stale =
     cacheMetadata &&
-    staleCacheReason(
-      cacheMetadata,
-      bareImports,
-      installedWith,
-      () => dependencyClosureCore(deps.io, roots, deps.repo),
-      !!fedOptions.adapter.cacheData
-    );
+    staleCacheReason(cacheMetadata, bareImports, dependencies, !!fedOptions.adapter.cacheData);
   if (stale) {
     logger.info(`Cached ${bundleName} shared bundle is stale (${stale}), rebuilding.`);
   } else if (cacheMetadata) {
@@ -181,7 +174,7 @@ export async function bundleSharedCore(
     })
   );
   if (entryPoints.length === 0) return { entries: {}, outputFiles: [] };
-  const installedDependencies = installedWith(loadedForNames ? [] : bareImports);
+  const installedDependencies = dependencies(loadedForNames ? [] : bareImports).installed;
 
   const blamingPackage = async <T>(step: () => Promise<T>): Promise<T> => {
     try {
