@@ -35,9 +35,9 @@
     targets is under the file's folder, or the folder of one of its entry files, mapping or
     exposed, holds the file), or a deleted pending path held one of its inputs.
 - A pending file is classified by kind first: deleted (gone from disk), created (core's watcher
-  saw it appear; without the watcher, no island read it) or edited. An edited file reaches only
-  the islands that read it; a created one reaches those and its neighbourhood, even when an island
-  read it.
+  saw it appear; without the watcher, no island read it, or core marked it) or edited. An edited
+  file reaches only the islands that read it; a created one reaches those and its neighbourhood,
+  even when an island read it.
 - Core's watcher tells an edit from a create: it lists its watched folders at the first `fb.build`
   that takes it, a folder added later at once, and a new folder on its first event. An event for
   a listed path is an edit, an atomic save onto one included; any other existing path is a create,
@@ -46,8 +46,13 @@
   creates seen so far, and only a successful one forgets them: those its `modifiedFiles` name,
   and after a run that builds all, every one not at or under a path still in the watcher's
   debounce window when the run started.
-  Without a watcher, for a path it never saw, or for one changed before the listing, a file no
-  island read counts as created.
+  For a path it never saw, or for one changed before the listing, a file no island read counts as
+  created.
+- Without a watcher a file no island read counts as created, and so does the next report of a file
+  core has marked: one an island's record names that is gone from disk when a run starts, or one a
+  bundle read that core had neither read nor been told of, with a ctime not before the start of the
+  last run that completed (of this run, when it builds all). A run that selects clears the mark of
+  the files its `modifiedFiles` name, unless they are gone.
 - Every path is compared in one spelling: its folder's real path through the nearest existing
   ancestor, case-folded.
 - Core's own files are never pending: anything under its cache folder (`<cacheRoot>/<name>`), and
@@ -95,6 +100,11 @@
   builds, so its dirty set cannot tell what was delivered. One that arrives during the run or still waits out the
   debounce, or a path deleted and created again, still counts at the next; a failed run forgets
   none. A folder in `modifiedFiles` names only itself: a file created under it may still wait.
+- Without a watcher, an island that read a new file does not prove that the others saw it: one built
+  before it in the same run, or skipped by that run, still holds what the file shadows. The event
+  may lag a run by the adapter's debounce, and a run may stop before it reads the file, hence the
+  start of the last completed run. The ctime, since a copy or a move can keep an old mtime. Deletes
+  are looked up on disk, since a run may hear of the folder only, or stop before it selects.
 - In watch mode a missed change is silent: the dev server keeps serving the last bundle until it
   is restarted, and a library that never reloads looks broken.
 - Native file watching fails in the ways that matter here. Editors that save by replacing the file
@@ -157,6 +167,14 @@
   resolved entry file) and `paths` edits need a new `init`.
 - A file created in a shared parent folder selects every island below it, and without core's
   watcher every save of an unread file does too.
+- Without core's watcher, a file moved in with its folder keeps its ctime, so when a bundle reads it
+  in the same run and the adapter reports the file but not the folder, it counts as an edit. So
+  does a new file on a disk whose clock runs behind.
+- Without core's watcher, a file first read and saved during a full build counts as created at its
+  next report, once. So does a file first read after a series of failed or aborted runs, if it
+  changed since the last run that completed: one save then rebuilds more bundles than it needs.
+- Without core's watcher, a file deleted and restored before another run starts counts as an edit;
+  so does one no bundle had read yet, when no run was told of the delete.
 - A bundler that caches by the spelling it read, not the one reported (a path through a
   symlinked folder), keeps the old text: core passes the reported spelling on.
 - A symlink retarget of a path never recorded is not seen.
@@ -183,5 +201,6 @@ History: the adapter fed its bundler cache → 5.0 the watcher follows `fb.input
 symlinked packages outside `node_modules` → 5.0 every package outside it, placed ones included.
 Affected shared keys: per entry point → 5.0 per package. Every save rebuilt every mapping bundle
 → 5.0 the islands a change reaches. Decisions kept for every importer a build did not ask about →
-5.0 dropped too for an edited one that asked nothing
+5.0 dropped too for an edited one that asked nothing. Without a watcher, a file an island read was
+always an edit → 5.0 a create when core marked it
 Related: [Shared cache](shared-cache.md) (linked packages), [Shared mappings](shared-mappings.md)

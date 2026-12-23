@@ -196,6 +196,8 @@ export interface Workspace {
   expectMatchesRebuildAll(opts?: { stale?: string[] }): Promise<void>;
   // The next build of that bundle throws.
   failNext(label: string): void;
+  // Runs the action right before the next build of that bundle, after the ones before it built.
+  beforeNext(label: string, action: () => void): void;
   // Writes the files and reports them to the watcher, without a build.
   change(files: Save['files']): void;
   // Inits the builder again, so the next save is a full build; the watcher stays.
@@ -289,13 +291,22 @@ export async function createWorkspace(
     }
   };
 
+  const beforeNext = (label: string, action: () => void) => {
+    build.mockImplementation(async (name, opts) => {
+      if (labels.get(name) === label) {
+        build.mockImplementation(realBuild);
+        action();
+      }
+      return realBuild(name, opts);
+    });
+  };
+
   return {
     root,
     attempted: () => build.mock.calls.map(([name]) => labels.get(name)!),
+    beforeNext,
     failNext(label) {
-      build.mockImplementation(async (name, opts) => {
-        if (labels.get(name) !== label) return realBuild(name, opts);
-        build.mockImplementation(realBuild);
+      beforeNext(label, () => {
         throw new Error(`${label} failed`);
       });
     },

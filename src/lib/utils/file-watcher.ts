@@ -118,7 +118,6 @@ export function createNfWatcherCore(
   // An event for a path in `known` is an edit (an atomic save renames onto a known path); any
   // other existing path is a create. See docs/architecture/file-watcher.md.
   const known = new Set<string>();
-  const knownDirs = new Set<string>();
   const children = new Map<string, Set<string>>();
   // Add-only until consumed or deleted; the version tells a path created again after a snapshot.
   const created = new Map<string, number>();
@@ -138,14 +137,12 @@ export function createNfWatcherCore(
     known.delete(path);
     created.delete(path);
     children.get(toPosix(dirname(path)))?.delete(path);
-    if (!knownDirs.delete(path)) return;
     for (const child of children.get(path) ?? []) forget(child);
     children.delete(path);
   };
 
   // Symlinks are not followed, so a link cycle cannot recurse; node_modules is never an input.
   const listDir = (dir: string, asCreated: boolean) => {
-    knownDirs.add(dir);
     remember(dir);
     for (const name of io.readDir(dir)) {
       const entry = toPosix(join(dir, name));
@@ -314,7 +311,6 @@ export function createNfWatcherCore(
       trackedFiles.clear();
       lastSeen.clear();
       known.clear();
-      knownDirs.clear();
       children.clear();
       created.clear();
       unlisted = [];
