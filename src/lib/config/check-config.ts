@@ -8,7 +8,6 @@ import type { ChunkFilesConfig } from '../domain/core/chunk.js';
 import { formatList } from '../utils/format-list.js';
 import { logger } from '../utils/logger.js';
 import { removedInV5 } from './migration-guide.js';
-import { isPlainObject } from './package-secondaries.js';
 
 // Every option of a type, so the typecheck fails here when the two differ. `false` marks a key
 // that is accepted but never named as an option.
@@ -114,9 +113,11 @@ export const checkSharedPackages = (packages: object): void =>
 export const checkMappingPackages = (packages: object): void =>
   assertNone(unknownOptions(packages, MAPPING_PACKAGE));
 
-// An option set to undefined counts as left out; a value of another kind has none.
+// An option set to undefined counts as left out. An exposes entry may be a string, which has none.
 const optionsIn = (cfg: unknown): string[] =>
-  isPlainObject(cfg) ? Object.keys(cfg).filter(key => cfg[key] !== undefined) : [];
+  Object.entries(typeof cfg === 'object' && cfg !== null ? cfg : {})
+    .filter(([, value]) => value !== undefined)
+    .map(([key]) => key);
 
 const removedOptions = (cfg: unknown, removed: Removed): string[] =>
   optionsIn(cfg)

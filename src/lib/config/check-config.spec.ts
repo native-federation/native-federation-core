@@ -122,6 +122,21 @@ describe('unknown options in withNativeFederation', () => {
     ]);
   });
 
+  it('checks a class instance too', () => {
+    class Config {
+      name = 'a';
+      skip = ['rxjs'];
+    }
+
+    expect(() => declare(new Config())).toThrow('Top-level skip was removed in v5.');
+  });
+
+  it('throws for features written as a list', () => {
+    expect(() => declare({ features: ['strictImports'] })).toThrow(
+      "Unknown option '0' in 'features'."
+    );
+  });
+
   it('names every removed option first, each once', async () => {
     const config = { exposed: {}, skip: [], features: { ignoreUnusedDeps: true } };
 
