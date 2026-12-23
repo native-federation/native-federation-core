@@ -67,13 +67,16 @@ describe('bundle names', () => {
     );
   });
 
-  it('D74: keeps a package, a pool and a mapping of one name apart', () => {
+  // 'mappings' is also the segment of build: 'all'.
+  it('D74: keeps a package, a mapping, their pools and every mapping apart', () => {
     const names = [
-      sharedBundleOf('vendor', { build: 'package' }, 'browser'),
-      sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'browser'),
-      mappingBundleOf('vendor'),
+      sharedBundleOf('mappings', { build: 'package' }, 'browser'),
+      sharedBundleOf('x', { build: 'pool', pool: 'mappings' }, 'browser'),
+      mappingBundleOf('mappings'),
+      mappingBundleOf('x', { build: 'pool', pool: 'mappings' }),
+      mappingBundleOf('x', { build: 'all' }),
     ];
-    expect(new Set(names).size).toBe(3);
+    expect(new Set(names).size).toBe(names.length);
   });
 
   it('keeps names that fold alike apart, case included', () => {

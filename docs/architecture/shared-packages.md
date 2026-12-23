@@ -97,10 +97,11 @@
 - `platform` is the config's, one per build: a package, a `.patch`, an `.override`, the base cfg,
   a hand-written key or a custom entry that sets one throws, naming the top-level field (D73; see
   [Package resolution](package-resolution.md#platform)).
-- `chunks` is a package's, default `true`; the top-level one throws (D75). Only the packages of a
-  pool can disagree on `chunks`; the build throws, naming them. A pool's packages must also agree on
+- `chunks` is a package's, default `true`; the top-level one throws (D75). The packages of a pool
+  must agree on it, an unset one counting as `true`, or the build throws. They must also agree on
   the effective `shareScope`. A `pool` label, with or without `build: 'pool'`, in two scopes warns:
-  the runtime forms one pool per scope (see [Chunks](chunks.md)).
+  the runtime forms one pool per scope. A label that shared packages and mappings both use with
+  `build: 'pool'` warns too: they are never built in one bundle (see [Chunks](chunks.md)).
 - A package's `shareScope`, shared or mapping, is the effective one: normalize fills it from the
   top-level `shareScope` when the package sets none, so the record and every check read one field.
   An empty scope (unset or `''`) is the default scope and writes no field; under a top-level scope
@@ -112,7 +113,7 @@
   Every package resolves its `requiredVersion` and `version` one way, whichever call put it there
   or whether it was written by hand (D26).
 - `build` is `'package'`, a bundle of its own, or `'pool'`; anything else throws, naming the
-  migration guide.
+  migration guide. `'all'` is for mappings only (see [Mapping packages](mapping-packages.md)).
 - An `.override` starts the package it names over from the defaults and adds it if absent; it never
   touches another package whose name starts with it.
 - Which file an entry point bundles follows the package's `exports` and the config's `platform`: see

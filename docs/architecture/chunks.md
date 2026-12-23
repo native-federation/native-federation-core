@@ -33,20 +33,24 @@
   mapping its import with every character outside `[A-Za-z0-9]` as `_`, and a name another entry
   already took, in any case, gets the first free `_2`, `_3` suffix. Exposed modules are named
   first, then mappings in bundle order.
-- Every package, shared or mapping, is built in a bundle of its own; `build: 'pool'` builds the
-  shared packages of one pool in one bundle. Every bundle is named `<segment>-<hash>`: the segment
-  is the package name or pool label, lowercased with every character outside `[a-z0-9]` as `_`;
-  the hash is 8 hex characters of the bundle's identity, JSON-encoded: `[platform, name]` for a
-  shared package, `[platform, 'pool', label]` for a pool, `['mapping', name]` for a mapping. It
+- Every package, shared or mapping, is built in a bundle of its own unless its `build` says
+  otherwise: `'pool'` builds the packages of one pool in one bundle, shared packages and mappings
+  apart, and `'all'`, for mappings only, builds every mapping that sets no `build` in one. Every
+  bundle is named `<segment>-<hash>`: the segment is the package name or pool label (`mappings` for
+  `'all'`), lowercased with every character outside `[a-z0-9]` as `_`; the hash is 8 hex characters
+  of the bundle's identity, JSON-encoded: `[platform, name]` for a shared package,
+  `[platform, 'pool', label]` for its pool, `['mapping', name]` for a mapping,
+  `['mapping', 'pool', label]` for its pool and `['mappings']` for `'all'`. It
   keeps names that fold alike (`@foo/bar`, `foo-bar`; `Foo`, `foo`) apart, on a case-insensitive
-  disk too, and a browser build's bundles apart from a node build's. No name holds a kind word or
-  the platform. Two packages, shared or mapping, that still get one name throw, naming both.
-  Code splitting (`chunks`) is set per bundle. Like
-  the rest of a package's config, `chunks` comes from the package, never from one of its entry
-  points (see [Shared packages](shared-packages.md)), so only the packages of a pool can disagree.
-  They must agree on `chunks`, or the build throws; a package that leaves it out takes the
-  others' value, else `true`. There is no top-level `chunks`: setting one throws, naming
-  `fromPackageJson(…, { chunks })` and `fromTsConfig(…, { chunks })` (D75).
+  disk too, and a browser build's bundles apart from a node build's. No name holds the platform.
+  Two packages, shared or mapping, that still get one name throw, naming both; so do two pools.
+- Code splitting (`chunks`) is set per bundle, by its packages, never by an entry point (see
+  [Shared packages](shared-packages.md)). The packages of one bundle, a pool's or those of `'all'`,
+  must agree on it, and one that leaves it out counts as `true`: a lone `chunks: false` fails the
+  build, naming each package with its value. `build: 'package'` keeps such a package out, and
+  `chunks: false` on every package builds the bundle without splitting. There is no top-level
+  `chunks`: setting one throws, naming `fromPackageJson(…, { chunks })` and
+  `fromTsConfig(…, { chunks })` (D75).
 - The exposed bundle always splits (`chunks: true`): it holds every exposed module and lazy route
   of the remote, and no setting turns that off.
 - A chunk is never a `shared` record: a record or exposed module lists its own in `eagerChunks`, and
@@ -65,18 +69,21 @@
 - The bare-import check needs nothing for a relative chunk import; a relative import that names
   no published file fails the build (see [Published imports](published-imports.md)). With
   `relative: false`, `chunkImports` declares the bare chunk names.
-- `build: 'pool'` builds the shared packages of one `pool` label in one bundle. A pool is one build,
+- `build: 'pool'` builds the packages of one `pool` label in one bundle. A pool is one build,
   so one share scope: its packages must agree on their effective `shareScope` (an empty one is the
   default scope), or the build throws, naming them. A `pool` label, with or without `build: 'pool'`,
-  on published packages in two scopes warns: the runtime forms one pool per scope. The label is
-  compared as written, like the runtime does, so `'Vendor'` and `'vendor'`, or `'a.b'` and `'a_b'`,
-  are two bundles.
-- A bundle of several packages, a pool's, keeps every
+  on published packages in two scopes warns: the runtime forms one pool per scope. Core
+  compares the label as written, so `'Vendor'` and `'vendor'`, or `'a.b'` and `'a_b'`, are two
+  bundles and two families; the runtime only trims it first. One label with `build: 'pool'` on both
+  a shared package and a mapping warns: they are two bundles, which the label only groups at
+  runtime. The mappings of `'all'` need not agree on `shareScope`: nothing in `remoteEntry.json`
+  groups them.
+- A bundle of several shared packages, a pool's, keeps every
   shared specifier bare, its members' own subpaths included, so a subpath a member does not
   publish stays unresolved; so does a bundle of one package with `chunks` off. A bundle of one
   package with `chunks` on, a pool of one included, drops only its own names, the package and its
-  entry points; an external, a mapping or another shared key under its name stays bare. `pool`
-  alone builds nothing together.
+  entry points; an external, a mapping or another shared key under its name stays bare. A mapping
+  bundle always keeps every shared specifier bare. `pool` alone builds nothing together.
 - Which packages share a chunk within one build is not promised; a shared chunk never creates
   more instances than inlining would. Coupling is done with `pool` (see Mapping packages).
 - `eagerChunks` holds the chunks an exposed module's file, or any entry of a shared or mapping
@@ -123,6 +130,8 @@
 - `relative: false` is for a host that maintains its own import map and wants to name chunks in it. It
   costs an import map row per chunk and breaks redirects, workers and symlinked node deployments
   (see Limits).
+- An unset `chunks` counts as `true`, since without splitting each entry point has a copy of its
+  package's private files: one package's `chunks: false` would silently split the state of another.
 - What to preload is a fact of one owner, and what a bare chunk name resolves to is a fact of the
   remote, so each has a field of its own, and the default publishes only the first. `chunkImports`
   is literal, so a runtime copies it into the remote's scope and derives nothing from a file name.
@@ -167,12 +176,15 @@
 - `build: 'separate'`, a bundle per entry point of a shared package or per paths key of a mapping
   package: each entry point inlined the private files it shares with its siblings, so Angular 22's
   `_currentInjector` existed three times (core#246). The package is the smallest unit of build.
-- One combined bundle for every shared package without `build` (`<platform>-shared`), and one for
-  every mapping without it (`mapping-bundle`): adding a package rebuilt them all, and code was split
-  across packages that asked for nothing of the kind.
+- One combined bundle by default, for every shared package without `build` (`<platform>-shared`) and
+  for every mapping without it (`mapping-bundle`): adding a package rebuilt them all, and code was
+  split across packages that asked for nothing of the kind. For mappings `build: 'all'` is the
+  opt-in.
 - Building packages whose names fold to one bundle name in one bundle (the first 5.0 naming):
   unrelated packages kept each other's names bare and had to agree on `chunks`, so a bundle that
   was no pool held several packages by accident.
+- A package that leaves `chunks` out taking the value of the others in its pool (the first 5.0
+  rule): see Why.
 - A top-level `chunks`, the exposed bundle's setting and the fallback of every package that set
   none (the first 5.0 shape): two places for one bundle setting. Without splitting, the exposed
   modules would each inline the code they share, so module state in it would exist once per
@@ -241,8 +253,9 @@
   their file names and the chunks they lead to.
 - Every package is a bundle, so more packages cost more cold-build time and memory: shared
   bundles run at once, mapping bundles one after another. A watch save rebuilds only the
-  bundles it reaches ([File watcher](file-watcher.md)). `build: 'pool'` puts several shared packages
-  in one; mappings only share one as a single package (see [Mapping packages](mapping-packages.md)).
+  bundles it reaches ([File watcher](file-watcher.md)), each as a whole. `build: 'pool'` puts several
+  packages in one, and `build: 'all'` the mappings (see
+  [Mapping packages](mapping-packages.md#limits)).
 - No setting turns splitting off for the exposed bundle; a remote whose exposed modules must not
   share chunks exposes them from separate builds.
 - With `chunks: false`, a package bundle keeps its own entry points bare, so they import each
@@ -267,7 +280,8 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/output/published-chunks.spec.ts`, `src/lib/core/chunk-files.spec.ts`,
 `src/lib/core/build/rename-by-content.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`,
-`src/lib/core/build/shared-bundle-plan.spec.ts`, `src/lib/core/real-bundler.spec.ts`
+`src/lib/core/build/shared-bundle-plan.spec.ts`,
+`src/lib/core/build/mapping-bundle-plan.spec.ts`, `src/lib/core/real-bundler.spec.ts`
 Issues: core#138, core#144, core#145, core#196, core#246, core#248, core#249
 History: core#6 dense chunk list per bundle → core#141 content-named, shared by name → core#145
 build-local, unshared, mappings built apart from exposed modules → 5.0 dense chunk list only,
@@ -288,6 +302,8 @@ lists; rows keyed by import name removed → 5.0 chunk imports stay relative; pr
 opt-in bare chunk imports; `chunks` as `[eager, file, specifier?]` tuples, the specifier
 only where it is not `./<file>`; a chunk is what the adapter reports as one, cached bundles
 included; `chunkNames.filePrefix` and the flag become `chunkFiles: { prefix, relative }` → 5.0
-`eagerChunks` per owner and one `chunkImports` per remote replace the tuples
+`eagerChunks` per owner and one `chunkImports` per remote replace the tuples → 5.0 mappings may
+share a bundle again, on request: `build: 'pool'` and `build: 'all'` → 5.0 an unset `chunks`
+counts as `true` in every bundle, so a lone `chunks: false` in a pool throws
 Related: [Mapping packages](mapping-packages.md), [Build adapter](build-adapter.md),
 [Output files](output-files.md)

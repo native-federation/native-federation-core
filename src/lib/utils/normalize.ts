@@ -1,4 +1,5 @@
 import type { NormalizedSharedPackage } from '../domain/config/dependency-config.contract.js';
+import type { NormalizedMappingPackage } from '../domain/config/federation-config.contract.js';
 import { toPosix } from './path-patterns.js';
 
 export function normalize(path: string, trailingSlash?: boolean): string {
@@ -62,7 +63,15 @@ const packageBundleOf = (platform: 'browser' | 'node', name: string): string =>
 const poolBundleOf = (platform: 'browser' | 'node', label: string): string =>
   bundleNameOf(label, [platform, 'pool', label]);
 
-export const mappingBundleOf = (name: string): string => bundleNameOf(name, ['mapping', name]);
+export function mappingBundleOf(
+  name: string,
+  { build, pool = '' }: Pick<NormalizedMappingPackage, 'build' | 'pool'> = {}
+): string {
+  if (build === 'all') return bundleNameOf('mappings', ['mappings']);
+  return build === 'pool'
+    ? bundleNameOf(pool, ['mapping', 'pool', pool])
+    : bundleNameOf(name, ['mapping', name]);
+}
 
 export function sharedBundleOf(
   name: string,

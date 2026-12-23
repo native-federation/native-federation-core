@@ -27,8 +27,8 @@
   (`./chunk-x.js`), or the chunk's bare file stem (`chunk-x`) with `chunkFiles.relative: false`.
   `chunkImports` in `remoteEntry.json` maps the bare names; an owner's `eagerChunks` lists the files
   it imports statically. See [Chunks](architecture/chunks.md).
-- **Island**: a mapping bundle or the exposed bundle: built, and swapped at runtime, on its own. A
-  watch rebuild builds only the islands a change reaches. See
+- **Island**: a mapping bundle, of one or several mapping packages, or the exposed bundle: the unit
+  a watch rebuild builds. It builds only the islands a change reaches. See
   [File watcher](architecture/file-watcher.md).
 - **Mapping import**: a relative import into a mapping's folder from outside it. Core's resolver
   rewrites it to the mapping's specifier or declines, and the bundler inlines the file. See

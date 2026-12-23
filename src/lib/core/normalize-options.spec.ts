@@ -17,6 +17,7 @@ import { logger } from '../utils/logger.js';
 import type {
   DeclaredFederationConfig,
   FederationConfig,
+  MappingPackageConfig,
   NormalizedFederationConfig,
   SharedMappingsConfig,
 } from '../domain/config/federation-config.contract.js';
@@ -746,6 +747,94 @@ describe('normalizeFederationOptionsCore', () => {
       ],
     ] as const)('stays quiet for %s', async (_, a, b, overrides) => {
       expect(await warnings({ a, b }, overrides)).toEqual([]);
+    });
+  });
+
+  describe('build on shared mappings', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    const library = (name: string, cfg: Omit<MappingPackageConfig, 'entries'> = {}) => ({
+      [`@org/${name}`]: { ...cfg, entries: { [`@org/${name}`]: `libs/${name}.ts` } },
+    });
+    // 'lib' is installed, and `imports` is what the exposed module imports.
+    const normalized = async (
+      imports: string[],
+      mappings: SharedMappingsConfig['packages'],
+      lib: DependencyConfig = {}
+    ) => {
+      const io = importing(
+        installing(declaring(createMemoryIo().setFile(CONFIG_PATH, ''), 'lib'), 'lib'),
+        imports
+      );
+      for (const name of ['a', 'b', 'c', 'd']) io.setFile(`/ws/libs/${name}.ts`, 'export {};');
+      vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const { config } = await normalizeFederationOptionsCore(
+        {
+          io,
+          loadConfig: loaderFor(
+            makeConfig({
+              exposes: { './comp': { file: 'src/comp.ts' } },
+              shared: { packages: { lib } },
+              sharedMappings: { packages: mappings },
+            })
+          ),
+        },
+        { ...baseOptions, cacheRoot }
+      );
+      return { config, warnings: warn.mock.calls.map(([message]) => message) };
+    };
+
+    it("gives 'all' to every mapping without a build, also when the one that sets it is pruned", async () => {
+      const { config } = await normalized(['@org/a', '@org/b', '@org/c'], {
+        ...library('a'),
+        ...library('b', { build: 'package' }),
+        ...library('c', { build: 'pool', pool: 'p' }),
+        ...library('d', { build: 'all' }),
+      });
+
+      expect(
+        Object.entries(config.sharedMappings).map(([name, { build }]) => [name, build])
+      ).toEqual([
+        ['@org/a', 'all'],
+        ['@org/b', 'package'],
+        ['@org/c', 'pool'],
+      ]);
+    });
+
+    it('warns on a pool of shared packages and mappings, which build apart', async () => {
+      const pool = { build: 'pool', pool: 'p' } as const;
+      const { warnings } = await normalized(['lib', '@org/a'], library('a', pool), pool);
+
+      expect(warnings).toEqual([
+        "Shared packages 'lib' and mappings '@org/a' set build: 'pool' with pool 'p', but shared " +
+          'packages and mappings are never built in one bundle; the label only groups them at ' +
+          'runtime.',
+      ]);
+    });
+
+    it.each<[string, DependencyConfig, Omit<MappingPackageConfig, 'entries'>]>([
+      ['the labels alone', { pool: 'p' }, { pool: 'p' }],
+      ['a label on the shared package', { pool: 'p' }, { build: 'pool', pool: 'p' }],
+      ['a label on the mapping', { build: 'pool', pool: 'p' }, { pool: 'p' }],
+      ["a label under 'all'", { build: 'pool', pool: 'p' }, { build: 'all', pool: 'p' }],
+      ['two pools', { build: 'pool', pool: 'p' }, { build: 'pool', pool: 'q' }],
+    ])('stays quiet for %s', async (_, lib, mapping) => {
+      const { warnings } = await normalized(['lib', '@org/a'], library('a', mapping), lib);
+
+      expect(warnings).toEqual([]);
+    });
+
+    it('warns on a label of a shared package and a mapping in two share scopes', async () => {
+      const { warnings } = await normalized(
+        ['lib', '@org/a'],
+        library('a', { pool: 'p', shareScope: 'x' }),
+        { pool: 'p' }
+      );
+
+      expect(warnings).toEqual([
+        expect.stringMatching(/^Packages 'lib', '@org\/a' share pool 'p'/),
+      ]);
     });
   });
 

@@ -1,9 +1,10 @@
 import type {
   NormalizedFederationConfig,
+  NormalizedMappingPackage,
   NormalizedSharedMappingsConfig,
 } from '../../domain/config/federation-config.contract.js';
 import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
-import { bundleChunks, bundleNameClash } from './shared-bundle-plan.js';
+import { assertOneScope, bundleChunks, bundleNameClash } from './shared-bundle-plan.js';
 
 // The exposed build's name is hard-coded in the orchestrator, which registers it for every remote.
 export const EXPOSED_BUNDLE = 'mapping-or-exposed';
@@ -11,7 +12,7 @@ export const EXPOSED_BUNDLE = 'mapping-or-exposed';
 export interface MappingBundlePlan {
   bundleName: string;
   chunks: boolean;
-  // Always one package: a mapping package is never pooled.
+  // One package, the several of a pool, or every one with `build: 'all'`.
   packages: NormalizedSharedMappingsConfig;
 }
 
@@ -30,13 +31,27 @@ export function planMappingBundles(config: NormalizedFederationConfig): MappingB
       name,
     ])
   );
-  return Object.entries(config.sharedMappings).map(([name, pkg]) => {
-    const bundleName = mappingBundleOf(name);
-    // Only a hash collision gets here.
+  const bundles = new Map<string, NormalizedSharedMappingsConfig>();
+  for (const [name, pkg] of Object.entries(config.sharedMappings)) {
+    const bundleName = mappingBundleOf(name, pkg);
+    // Only a hash collision throws.
     const other = taken.get(bundleName);
-    if (other !== undefined) throw bundleNameClash(bundleName, [other, name]);
+    if (other !== undefined && !buildTogether(config.sharedMappings[other], pkg)) {
+      throw bundleNameClash(bundleName, [other, name]);
+    }
     taken.set(bundleName, name);
-    const packages = { [name]: pkg };
+    bundles.set(bundleName, { ...bundles.get(bundleName), [name]: pkg });
+  }
+  return [...bundles].map(([bundleName, packages]) => {
+    if (Object.values(packages)[0]!.build === 'pool') assertOneScope(bundleName, packages);
     return { bundleName, chunks: bundleChunks(bundleName, packages), packages };
   });
+}
+
+// `a` is undefined when a shared package has the name.
+function buildTogether(
+  a: NormalizedMappingPackage | undefined,
+  b: NormalizedMappingPackage
+): boolean {
+  return a?.build === b.build && (b.build === 'all' || (b.build === 'pool' && a?.pool === b.pool));
 }

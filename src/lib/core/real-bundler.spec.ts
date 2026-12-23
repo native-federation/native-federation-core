@@ -10,6 +10,8 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
 import { federationBuilder, type FederationBuilder } from './federation-builder.js';
+import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
+import type { FederationInfo } from '../domain/core/federation-info.contract.js';
 
 // Builds a workspace on disk with esbuild through core: a rebuild must publish what a fresh full
 // build of the same files does, and the output must run through core's import map.
@@ -17,7 +19,8 @@ import { federationBuilder, type FederationBuilder } from './federation-builder.
 // Longer, or to replay a failure:
 //   REAL_BUNDLER_SEEDS=1,2,3 REAL_BUNDLER_STEPS=200 pnpm test real-bundler
 
-const SEEDS = (process.env['REAL_BUNDLER_SEEDS'] ?? '1,2').split(',').map(Number);
+// Each default seed makes every kind of change within the default steps.
+const SEEDS = (process.env['REAL_BUNDLER_SEEDS'] ?? '5,7').split(',').map(Number);
 const STEPS = Number(process.env['REAL_BUNDLER_STEPS'] ?? 25);
 
 // What a save can change; the sources and the text the app returns follow from it.
@@ -25,7 +28,9 @@ const INITIAL = {
   value: 0,
   hidden: 0,
   util: 0,
+  common: 0,
   lazy: 0,
+  c: 0,
   app: 0,
   // Whether a's barrel publishes hidden.ts: b imports it by path, so this flips b's import.
   published: true,
@@ -42,7 +47,11 @@ const sources = (s: State): Record<string, string> => ({
     export { util } from './util';
     ${s.published ? `export { hidden } from './hidden';` : ''}
     export const loadLazy = () => import('./lazy').then(m => m.lazy());`,
-  'libs/a/value.ts': `export const value = { text: 'value${s.value}' };`,
+  // In no library: where two are built in one bundle, it is a chunk of both.
+  'libs/common.ts': `export const common = 'common${s.common}';`,
+  'libs/a/value.ts': `
+    import { common } from '../common';
+    export const value = { text: 'value${s.value} ' + common };`,
   'libs/a/hidden.ts': `export const hidden = 'hidden${s.hidden}';`,
   [s.utilIsFolder ? 'libs/a/util/index.ts' : 'libs/a/util.ts']:
     `export const util = 'util${s.util}';`,
@@ -58,7 +67,13 @@ const sources = (s: State): Record<string, string> => ({
     import { value } from '../a/value';
     import { hidden } from '../a/hidden';
     import { util } from '../a/util';
-    export const b = { value, texts: [hidden, util] };`,
+    import { common } from '../common';
+    export const b = { value, texts: [hidden, util, common] };`,
+  'libs/c/index.ts': `
+    import { hidden } from '../a/hidden';
+    import { common } from '../common';
+    import { b } from '@org/b';
+    export const c = ['c${s.c}', common, hidden, ...b.texts];`,
   'app/shared.ts': `export const app = 'app${s.app}';`,
   'app/one.ts': `
     import { increment } from 'esm-lib';
@@ -70,14 +85,20 @@ const sources = (s: State): Record<string, string> => ({
   'app/two.ts': `
     import { count } from 'esm-lib/extra';
     import { loadLazy } from '@org/a';
+    import { c } from '@org/c';
     import { app } from './shared';
-    export const run = async () => [app, count(), ...(await loadLazy())];`,
+    export const run = async () => [app, count(), ...(await loadLazy()), ...c];`,
 });
 
-const returned = (s: State) => [
-  [`app${s.app}`, 'cjs', 1, true, `hidden${s.hidden}`, `util${s.util}`],
-  [`app${s.app}`, 1, `value${s.value}`, `lazy${s.lazy}`, `back to lazy${s.lazy}`],
-];
+const returned = (s: State) => {
+  const [app, common, hidden] = [`app${s.app}`, `common${s.common}`, `hidden${s.hidden}`];
+  const b = [hidden, `util${s.util}`, common];
+  const lazy = [`value${s.value} ${common}`, `lazy${s.lazy}`, `back to lazy${s.lazy}`];
+  return [
+    [app, 'cjs', 1, true, ...b],
+    [app, 1, ...lazy, `c${s.c}`, common, hidden, ...b],
+  ];
+};
 
 const PACKAGES = {
   'package.json': JSON.stringify({ name: 'workspace', version: '1.0.0', type: 'module' }),
@@ -118,9 +139,11 @@ const RUN = `
 interface Mode {
   dev: boolean;
   relative: boolean;
+  // What each library sets beside its entries.
+  libraries?: Partial<Record<'a' | 'b' | 'c', Pick<MappingPackageConfig, 'build' | 'pool'>>>;
 }
 
-async function createWorkspace({ dev, relative }: Mode) {
+async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
   const root = fs.mkdtempSync(path.join(nodeIo.realpath(os.tmpdir()), 'nf-real-bundler-'));
   onTestFinished(() => nodeIo.removeDir(root));
   const abs = (file: string) => path.join(root, file);
@@ -141,12 +164,17 @@ async function createWorkspace({ dev, relative }: Mode) {
   }
 
   const state = { ...INITIAL };
-  const library = (name: string) => ({ entries: { [name]: `libs/${name.at(-1)}/index.ts` } });
+  const library = (name: 'a' | 'b' | 'c') => ({
+    ...libraries[name],
+    entries: { [`@org/${name}`]: `libs/${name}/index.ts` },
+  });
   const config = withNativeFederation({
     name: 'app',
     exposes: { './One': './app/one.ts', './Two': './app/two.ts' },
     shared: { packages: { 'esm-lib': {}, 'cjs-lib': {} } },
-    sharedMappings: { packages: { '@org/a': library('@org/a'), '@org/b': library('@org/b') } },
+    sharedMappings: {
+      packages: { '@org/a': library('a'), '@org/b': library('b'), '@org/c': library('c') },
+    },
     chunkFiles: { relative },
     features: { integrityHashes: true },
   });
@@ -171,7 +199,7 @@ async function createWorkspace({ dev, relative }: Mode) {
       },
       adapter,
     });
-    return { fb, kinds: () => new Set(setup.mock.calls.map(([, { kind }]) => kind)) };
+    return { fb, setups: () => setup.mock.calls.map(([, options]) => options) };
   };
 
   const published = (fb: FederationBuilder, out: string) => ({
@@ -201,12 +229,12 @@ async function createWorkspace({ dev, relative }: Mode) {
     state,
     problems,
     published: () => published(fb, 'dist'),
-    // What a new builder publishes for the files as they are, and the kinds of bundle it built.
+    // What a new builder publishes for the files as they are, and the bundles it set up.
     async fresh(cacheRoot?: string) {
-      const { fb, kinds } = await init('fresh', cacheRoot);
+      const { fb, setups } = await init('fresh', cacheRoot);
       try {
         await fb.build();
-        return { ...published(fb, 'fresh'), kinds: kinds() };
+        return { ...published(fb, 'fresh'), setups: setups() };
       } finally {
         await fb.close();
       }
@@ -235,17 +263,35 @@ async function createWorkspace({ dev, relative }: Mode) {
 type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
 
 async function expectMatchesFreshBuild(ws: Workspace) {
-  const { kinds: _, ...expected } = await ws.fresh();
+  const { setups: _, ...expected } = await ws.fresh();
   expect(ws.published()).toEqual(expected);
   expect(ws.problems).toEqual([]);
 }
 
 function randomChange(state: State, random: (below: number) => number): Partial<State> {
-  const numbers = ['value', 'hidden', 'util', 'lazy', 'app'] as const;
+  const numbers = ['value', 'hidden', 'util', 'common', 'lazy', 'c', 'app'] as const;
   const flags = ['published', 'utilIsFolder'] as const;
   const at = random(numbers.length + flags.length);
   const flag = flags[at - numbers.length];
   return flag ? { [flag]: !state[flag] } : { [numbers[at]!]: state[numbers[at]!] + 1 };
+}
+
+const TIMEOUT = 10_000 + STEPS * 1_000;
+
+async function rebuildRandomSaves(ws: Workspace, seed: number) {
+  const saves: string[] = [];
+  onTestFailed(() =>
+    console.error(`seed ${seed}, step ${saves.length}, saves: ${saves.join(' ')}`)
+  );
+  let last = seed;
+  const random = (below: number) => (last = (last * 48271) % 2147483647) % below;
+  for (let step = 0; step < STEPS; step++) {
+    const change = randomChange(ws.state, random);
+    saves.push(JSON.stringify(change));
+    await ws.save(change);
+    await expectMatchesFreshBuild(ws);
+  }
+  expect(ws.run()).toEqual(returned(ws.state));
 }
 
 describe.each<Mode & { mode: string; seeds: number[] }>([
@@ -266,21 +312,28 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
       const { version, file = js } = JSON.parse(files[`${js}.map`]!);
       expect({ version, file }).toEqual({ version: 3, file: js });
     }
-    expect('chunkImports' in JSON.parse(files['remoteEntry.json']!)).toBe(!mode.relative);
+    const info: FederationInfo = JSON.parse(files['remoteEntry.json']!);
+    expect('chunkImports' in info).toBe(!mode.relative);
+    expect(info.shared.filter(s => s.eagerChunks).map(s => s.packageName)).toEqual([
+      'esm-lib',
+      '@org/a',
+    ]);
     expect(ws.run()).toEqual(returned(ws.state));
   });
 
   it('publishes the same from a filled cache', async () => {
     const ws = await createWorkspace(mode);
-    const { kinds, ...cached } = await ws.fresh();
-    expect(kinds).toEqual(new Set(['mapping', 'exposed']));
+    const { setups, ...cached } = await ws.fresh();
+    expect(new Set(setups.map(({ kind }) => kind))).toEqual(new Set(['mapping', 'exposed']));
     expect(cached).toEqual(ws.published());
   });
 
   it.skipIf(mode.dev)('publishes the same from an empty cache', async () => {
     const ws = await createWorkspace(mode);
-    const { kinds, ...rebuilt } = await ws.fresh('.empty-cache');
-    expect(kinds).toEqual(new Set(['shared', 'mapping', 'exposed']));
+    const { setups, ...rebuilt } = await ws.fresh('.empty-cache');
+    expect(new Set(setups.map(({ kind }) => kind))).toEqual(
+      new Set(['shared', 'mapping', 'exposed'])
+    );
     expect(rebuilt).toEqual(ws.published());
   });
 
@@ -295,22 +348,47 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
 
   it.each(seeds)(
     'rebuilds random saves as a fresh build does, seed %i',
-    async seed => {
-      const saves: string[] = [];
-      onTestFailed(() =>
-        console.error(`seed ${seed}, step ${saves.length}, saves: ${saves.join(' ')}`)
-      );
-      const ws = await createWorkspace(mode);
-      let last = seed;
-      const random = (below: number) => (last = (last * 48271) % 2147483647) % below;
-      for (let step = 0; step < STEPS; step++) {
-        const change = randomChange(ws.state, random);
-        saves.push(JSON.stringify(change));
-        await ws.save(change);
-        await expectMatchesFreshBuild(ws);
-      }
-      expect(ws.run()).toEqual(returned(ws.state));
-    },
-    10_000 + STEPS * 1_000
+    async seed => rebuildRandomSaves(await createWorkspace(mode), seed),
+    TIMEOUT
   );
+});
+
+describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] }>([
+  {
+    grouping: "'all' with one 'package'",
+    libraries: { a: { build: 'all' }, c: { build: 'package' } },
+    bundles: [['_org_a.js', '_org_b.js'], ['_org_c.js']],
+  },
+  {
+    grouping: "a pool beside 'all'",
+    libraries: {
+      a: { build: 'pool', pool: 'p' },
+      b: { build: 'all' },
+      c: { build: 'pool', pool: 'p' },
+    },
+    bundles: [['_org_a.js', '_org_c.js'], ['_org_b.js']],
+  },
+])('real bundler: $grouping', ({ libraries, bundles }) => {
+  describe.each([{ dev: true }, { dev: false }])('dev: $dev', ({ dev }) => {
+    it.each(SEEDS.slice(0, 1))(
+      'rebuilds random saves as a fresh build does, seed %i',
+      async seed => {
+        const ws = await createWorkspace({ dev, relative: true, libraries });
+        const { setups } = await ws.fresh();
+        expect(
+          setups
+            .filter(({ kind }) => kind === 'mapping')
+            .map(({ entryPoints }) => entryPoints.map(({ outName }) => outName))
+        ).toEqual(bundles);
+        // libs/common.ts is one chunk, which both libraries of the bundle load.
+        const { shared }: FederationInfo = JSON.parse(ws.published().files['remoteEntry.json']!);
+        const [first, second] = bundles[0]!.map(outName =>
+          shared.find(s => outName === `${s.packageName.replace(/\W/g, '_')}.js`)!
+        );
+        expect(first!.eagerChunks).toEqual(expect.arrayContaining(second!.eagerChunks!));
+        await rebuildRandomSaves(ws, seed);
+      },
+      TIMEOUT
+    );
+  });
 });
