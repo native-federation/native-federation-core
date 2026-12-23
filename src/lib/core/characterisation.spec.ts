@@ -3169,7 +3169,7 @@ describe('characterisation: selection calls', () => {
     expect(outcome).toMatchObject({
       throws:
         ".patch() names 'ghost', which the dependencies of <ws>/package.json do not declare. " +
-        'Add it to those dependencies, or fix the name.',
+        "Fix the name, or add it to those dependencies. A '*' in a name is literal.",
     });
   });
 
@@ -3200,19 +3200,19 @@ describe('characterisation: selection calls', () => {
         scan: mainImports('@scope/a', 'b'),
       });
 
-    intended('D58', ".skip(['@scope/*']) throws", async () => {
+    intended('D58', ".skip(['@scope/*']) throws as a typo", async () => {
       const outcome = await scoped(h => h.fromPackageJson('package.json', AUTO).skip(['@scope/*']));
 
       expect(outcome).toMatchObject({
-        throws: expect.stringContaining(".skip() names '@scope/*', and a '*' is literal there"),
+        throws: expect.stringContaining(".skip() names '@scope/*', which the dependencies of"),
       });
     });
 
-    intended('D58', ".only(['@scope/*']) throws", async () => {
+    intended('D58', ".only(['@scope/*']) throws as a typo", async () => {
       const outcome = await scoped(h => h.fromPackageJson('package.json', AUTO).only(['@scope/*']));
 
       expect(outcome).toMatchObject({
-        throws: expect.stringContaining(".only() names '@scope/*', and a '*' is literal there"),
+        throws: expect.stringContaining(".only() names '@scope/*', which the dependencies of"),
       });
     });
 

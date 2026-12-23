@@ -53,7 +53,7 @@
   `.patch` never add; a name an earlier call removed is a silent no-op for them.
 - A name in `.only`, `.skip` or `.patch` is a package key: it covers the key equal to it and the
   keys under it at a `/` (`'@angular'` covers `@angular/core`), and a `*` in it is literal text
-  (D58). So `'@angular/*'` matches no key, and each of the three throws it at the call, saying so.
+  (D58). So `'@angular/*'` matches no key, and each of the three throws it as a typo.
   `*` keeps its pattern meaning in `secondaries` and `externals`.
 - The chain starts from every dependency but the runtime packages (`es-module-shims`,
   `@softarc/native-federation-orchestrator`, `@softarc/native-federation-runtime`,
@@ -64,8 +64,8 @@
   `.skip()` (D46): the builder that declares a package is the one that leaves it out, and an entry
   point is left out with `secondaries.exclude`.
 - A name in `.only`, `.patch` or `.override` must match a dependency of the files `from` names,
-  or `get()` throws, naming them; a package the result places needs none. A `.skip` name is not
-  checked against them: removing what is absent is what it asks for. Nothing is checked against what
+  or `get()` throws, naming them; a package the result places needs none. Of the `.skip`
+  names only one with a `*` is checked: removing what is absent is what the others ask for. Nothing is checked against what
   earlier calls left. A hand-written key is not checked against any `package.json`.
 - A call and a key name whole packages. A subpath in `.only`, `.skip` or `.patch`, and a subpath
   key in `.override` or a hand-written map, throws, naming `secondaries.include` or `exclude` on

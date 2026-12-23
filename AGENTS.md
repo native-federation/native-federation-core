@@ -237,9 +237,9 @@ export default withNativeFederation({
   order written: `.only(names)` narrows, `.skip` removes, `.patch` merges field by field,
   `.override` starts the package over and adds it. The runtime packages are an implicit first
   `.skip`. A name is a package key: it covers the keys under it at a `/` (`'@angular'`), and a `*`
-  in it is literal, so one in `.only`, `.skip` or `.patch` throws. A name in `.only`, `.patch` or
-  `.override` that matches no dependency of the files throws (`.skip` never). A call names whole
-  packages: a subpath in it throws, naming `secondaries`. `.filter()` throws, naming `.only`.
+  in it is literal. A name in `.only`, `.patch` or `.override` that matches no dependency of the
+  files throws (in `.skip` only one with a `*`). A call names whole packages: a subpath in it throws,
+  naming `secondaries`. `.filter()` throws, naming `.only`.
 - **`fromTsConfig(from, base?)`**: `from` names one tsconfig relative to the workspace root; its
   `get({ workspaceRoot })`, which normalize calls, writes `{ packages }`, one package per `paths`
   key with its first target as `entries`. Its calls read like `fromPackageJson`'s: names are

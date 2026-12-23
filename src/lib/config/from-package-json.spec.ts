@@ -376,22 +376,22 @@ describe('the name check', () => {
 
   it.each<[string, Chain]>([
     ['.only()', builder => builder.only(['a', 'ghost'])],
-    ['.patch()', builder => builder.patch(['ghost'], {})],
+    ['.patch()', builder => builder.patch(['ghost-*'], {})],
     ['.override()', builder => builder.override({ ghost: {} })],
   ])('rejects a name %s gives that matches no dependency', async (where, chain) => {
     await expect(run(chain)).rejects.toThrow(
-      `${where} names 'ghost', which the dependencies of ${PACKAGE_JSON} do not declare. ` +
-        'Add it to those dependencies, or fix the name.'
+      `${where} names '${where === '.patch()' ? 'ghost-*' : 'ghost'}', which the dependencies of ` +
+        `${PACKAGE_JSON} do not declare. Fix the name, or add it to those dependencies. A '*' in a name is literal.`
     );
   });
 
   it('names every unknown name once', async () => {
     await expect(run(builder => builder.only(['x', 'a', 'y']))).rejects.toThrow(
-      `.only() names 'x', 'y', which the dependencies of ${PACKAGE_JSON} do not declare. Add them`
+      `.only() names 'x', 'y', which the dependencies of ${PACKAGE_JSON} do not declare. Fix the name, or add them`
     );
   });
 
-  it('never checks .skip', async () => {
+  it('lets .skip name what is not declared', async () => {
     await expect(run(builder => builder.skip(['ghost']))).resolves.toBeDefined();
   });
 
@@ -410,18 +410,19 @@ describe('the name check', () => {
     await expect(run(chain)).resolves.toBeDefined();
   });
 
-  // D58: a `*` is literal text, so it matches no key.
-  it.each<[string, (builder: PackageJsonDependenciesBuilder) => unknown]>([
-    ['.only()', builder => builder.only(['a', '@angular/*'])],
+  // D58: a `*` is literal text, so it matches no key but one with that name.
+  it.each<[string, Chain]>([
+    ['.only()', builder => builder.only(['@angular/*'])],
     ['.skip()', builder => builder.skip(['@angular/*'])],
     ['.patch()', builder => builder.patch(['@angular/*'], {})],
-  ])('throws at the call for a * name in %s', (where, chain) => {
-    const message = thrown(() => chain(fromPackageJsonCore(declaring(declared), 'package.json')));
+  ])('rejects a * name in %s as a typo', async (where, chain) => {
+    await expect(run(chain)).rejects.toThrow(`${where} names '@angular/*', which the dependencies`);
+  });
 
-    expect(message).toBe(
-      `${where} names '@angular/*', and a '*' is literal there, so it matches no package. Name ` +
-        "the packages, or a scope for all of its packages, such as '@angular'."
-    );
+  it('skips a declared package with a * in its name', async () => {
+    const packages = await packagesOf(builder => builder.skip(['old*name']), ['a', 'old*name']);
+
+    expect(Object.keys(packages)).toEqual(['a']);
   });
 
   it('checks an .override key as a package name', async () => {

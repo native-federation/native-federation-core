@@ -93,7 +93,6 @@ function chain(
   const builder: PackageJsonDependenciesBuilder & { filter(): never } = {
     only: (names: string[]) => {
       assertWholePackages(names, '.only()');
-      assertNoWildcard(names, '.only()');
       return add({
         verb: 'only',
         names,
@@ -103,7 +102,6 @@ function chain(
     skip: (names: string[]) => {
       assertSkipNames(names);
       assertWholePackages(names, '.skip()', 'exclude');
-      assertNoWildcard(names, '.skip()');
       return add({
         verb: 'skip',
         names,
@@ -112,7 +110,6 @@ function chain(
     },
     patch: (names: string[], cfg: Partial<BaseConfig>) => {
       assertWholePackages(names, '.patch()');
-      assertNoWildcard(names, '.patch()');
       assertNotPlacedMany(cfg, '.patch()');
       return add({
         verb: 'patch',
@@ -214,15 +211,6 @@ function withDeclaredRange(
   return { ...cfg, requiredVersion: declared };
 }
 
-function assertNoWildcard(names: readonly string[], where: string): void {
-  const name = names.find(name => name.includes('*'));
-  if (name === undefined) return;
-  throw new Error(
-    `${where} names '${name}', and a '*' is literal there, so it matches no package. Name the ` +
-      "packages, or a scope for all of its packages, such as '@angular'."
-  );
-}
-
 interface DeclaredDependencies {
   names: ReadonlySet<string>;
   files: readonly string[];
@@ -240,8 +228,9 @@ function assertNamesDeclared(
     .map(([key]) => inferPackageFromSecondary(key));
   const known = [...declared.names, ...placed];
   for (const { verb, names } of steps) {
-    if (verb === 'skip') continue;
-    const unknown = names.filter(name =>
+    // Skipping what is absent is fine, but a `*` is literal, so one that matches nothing is a mistake.
+    const checked = verb === 'skip' ? names.filter(name => name.includes('*')) : names;
+    const unknown = checked.filter(name =>
       verb === 'override' ? !known.includes(name) : !known.some(key => matchesAny(key, [name]))
     );
     assertDeclared(unknown, `.${verb}()`, declared);
@@ -256,8 +245,8 @@ function assertDeclared(
   if (unknown.length === 0) return;
   throw new Error(
     `${where} names ${quotedList(unknown)}, which the dependencies of ${files.join(', ')} do ` +
-      `not declare. Add ${unknown.length === 1 ? 'it' : 'them'} to those dependencies, or fix ` +
-      'the name.'
+      `not declare. Fix the name, or add ${unknown.length === 1 ? 'it' : 'them'} to those ` +
+      "dependencies. A '*' in a name is literal."
   );
 }
 
