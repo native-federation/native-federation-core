@@ -267,7 +267,7 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/output/published-chunks.spec.ts`, `src/lib/core/chunk-files.spec.ts`,
 `src/lib/core/build/rename-by-content.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`,
-`src/lib/core/build/shared-bundle-plan.spec.ts`
+`src/lib/core/build/shared-bundle-plan.spec.ts`, `src/lib/core/real-bundler.spec.ts`
 Issues: core#138, core#144, core#145, core#196, core#246, core#248, core#249
 History: core#6 dense chunk list per bundle → core#141 content-named, shared by name → core#145
 build-local, unshared, mappings built apart from exposed modules → 5.0 dense chunk list only,
