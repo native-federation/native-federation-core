@@ -285,21 +285,8 @@ function addTransientDeps(
       }
     }
 
-    // Workspace code only: a package's own nested version is npm's everyday conflict. A package
-    // placed outside node_modules differs from the installed one on purpose.
-    if (
-      pkg?.packageJson &&
-      !isOutsideNodeModules(pkg.packageJson) &&
-      importer &&
-      isOutsideNodeModules(importer) &&
-      !warned.has(packageName)
-    ) {
-      const seen = deps.repo.findDepPackageJson(packageName, importer);
-      const shown = { packageJson: pkg.packageJson, version: pkg.version };
-      if (seen && warnOnOtherVersion(packageName, shown, seen, workspaceRoot, deps)) {
-        warned.add(packageName);
-      }
-    }
+    if (pkg && importer)
+      warnOnOtherVersion(packageName, pkg, importer, workspaceRoot, warned, deps);
 
     // see docs/architecture/package-resolution.md#which-install-the-walk-reads
     // A shared package opens at the package.json normalize recorded for it.
@@ -339,24 +326,30 @@ function installedVersion(repo: PackageJsonRepository, packageJson: string): str
   }
 }
 
+// Workspace code only: a package's own nested version is npm's everyday conflict. A package placed
+// outside node_modules differs from the installed one on purpose.
 function warnOnOtherVersion(
   name: string,
-  shared: { packageJson: string; version: string },
-  seen: string,
+  { packageJson, version }: { packageJson?: string; version: string },
+  importer: string,
   workspaceRoot: string,
+  warned: Set<string>,
   { io, repo }: WalkDeps
-): boolean {
-  if (io.realpath(seen) === io.realpath(shared.packageJson)) return false;
+): void {
+  if (warned.has(name) || !isOutsideNodeModules(importer)) return;
+  if (!packageJson || isOutsideNodeModules(packageJson)) return;
+  const seen = repo.findDepPackageJson(name, importer);
+  if (!seen || io.realpath(seen) === io.realpath(packageJson)) return;
   const seenVersion = installedVersion(repo, seen);
-  if (!seenVersion || seenVersion === shared.version) return false;
+  if (!seenVersion || seenVersion === version) return;
+  warned.add(name);
   const root = io.realpath(workspaceRoot);
   const folder = (file: string, from: string) => toPosix(path.relative(from, path.dirname(file)));
   logger.warn(
-    `'${name}' is shared at ${shared.version} from ${folder(shared.packageJson, workspaceRoot)}, ` +
+    `'${name}' is shared at ${version} from ${folder(packageJson, workspaceRoot)}, ` +
       `but other code in the build sees ${seenVersion} in ${folder(seen, root)} and gets ` +
-      `${shared.version} in the browser. Install one version for both.`
+      `${version} in the browser. Install one version for both.`
   );
-  return true;
 }
 
 interface OpenedEntry {
