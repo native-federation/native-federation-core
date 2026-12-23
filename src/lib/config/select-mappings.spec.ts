@@ -172,12 +172,12 @@ describe('groupMappingPackages', () => {
     });
   });
 
-  // `build: 'package'` is the only value, so the normalized package leaves it out.
-  it('keeps a written strictVersion: false and chunks, and drops build', () => {
+  it('keeps a written strictVersion: false, build, pool and chunks', () => {
     const packages = {
       '@org/ui': {
         strictVersion: false,
-        build: 'package' as const,
+        build: 'pool' as const,
+        pool: 'p',
         chunks: false,
         entries: { '@org/ui': 'x' },
       },
@@ -185,6 +185,8 @@ describe('groupMappingPackages', () => {
     expect(group({ '@org/ui': '/ui.ts' }, packages)['@org/ui']).toEqual({
       singleton: true,
       strictVersion: false,
+      build: 'pool',
+      pool: 'p',
       chunks: false,
       entryPoints: { '@org/ui': '/ui.ts' },
     });

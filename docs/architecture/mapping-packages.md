@@ -47,18 +47,25 @@
   tsconfig: `entries` required and non-empty, at most one `*` per key and per path, a `*` key's path
   with a `*` (else every name it matches would load one file), one entry key in one package only, no
   field a mapping cannot take (`platform`, as a mapping is built for the browser, `packageJson`,
-  `pool`, `entryPoint`, `packageInfo`, `includeSecondaries`), `build` only `'package'`.
+  `entryPoint`, `packageInfo`, `includeSecondaries`), `build` only `'package'`, `'pool'` with a
+  `pool` label, or `'all'`.
 - Every mapping package publishes under its own name, npm-style or not; a name fails the build
   only when it is not a barrel or a URL would not keep it a bare key (see
   [Published imports](published-imports.md)).
-- Every mapping package is built in a bundle of its own, `<package>-<hash>`, the hash of
-  `['mapping', name]` (see [Chunks](chunks.md)), so `@org/ui/kit` and `@org/ui-kit` build apart;
-  `build` takes only `'package'`, the default, and the normalized package has no `build`.
+- `build` says which bundle a mapping package is built in (names: see [Chunks](chunks.md)). Each
+  package keeps its own record, version and config in any of them.
+  - `'package'`, the default, is a bundle of its own, so `@org/ui/kit` and `@org/ui-kit` build apart.
+  - `'pool'` builds the mappings of one `pool` label in one bundle, as for shared packages: they
+    must agree on `shareScope` and `chunks`, and the runtime treats them as one family.
+  - `'all'` on any mapping builds every mapping that sets no `build` in one bundle; set it on the
+    `fromTsConfig` base. An explicit `'package'` or `'pool'` keeps a mapping out. Nothing in
+    `remoteEntry.json` shows it. Normalize fills it in from the declared packages, before the prune.
+- A `pool` label without `build: 'pool'` is published and builds nothing together.
 - A mapping record is an ordinary shared record, with `entries`, its own `eagerChunks` and, when the
   config sets it, `preload` (see [Chunks](chunks.md)).
-- Packages that hold shared state and depend on each other are coupled explicitly, as one package:
-  with `.package()` for keys at or under one package name, else as one hand-written packages key.
-  Core never infers coupling, and a mapping joins no pool.
+- Packages that hold shared state and depend on each other are coupled explicitly: as one package,
+  with `.package()` for keys at or under one package name, else as one hand-written packages key; or
+  as a pool, when each keeps its own version and config. Core never infers coupling.
 - The normalized `sharedMappings` holds one record per package: the config without `entries` and
   `secondaries`, and `entryPoints` as specifier -> file, the shape of the package's record in
   `remoteEntry.json`. Nothing in it but `entryPoints` is absolute, so output names do not depend
@@ -90,6 +97,11 @@
   both. Only `glob` reads the disk, so a build without it never globs a source tree; an exact
   `include` names its file through the lookup instead. Published entries seed the walk, since one
   that imports another mapping by name needs that mapping published too (core#135).
+- `'all'` is for an adapter that starts a compilation per bundle, where a bundle per mapping costs
+  a compilation per mapping. A pool is the wrong tool for that: the runtime takes its members
+  together, so one member at another version can load another copy of the whole set.
+- `'all'` is read before the prune, so removing the last import of the library that sets it does not
+  regroup the others.
 - A record without a version cannot be negotiated by the runtime. Resolving it in normalize gives
   every entry of a package the same one and fails before anything is built.
 
@@ -133,6 +145,11 @@
   bundle, the record and messages.
 - Code two mapping packages share by relative import is copied into each package's bundle and runs
   once per copy. Give the shared code a paths key of its own, or make them one package.
+- `'all'` changes that: such code becomes one chunk, so its modules share an instance they did not
+  share before, and modules can run in another order. It is no way to share state: the runtime may
+  still take one of the mappings from another remote, with a copy of its own.
+- A save in one mapping rebuilds the whole bundle it is in, so `'all'` can slow down saves for an
+  adapter that does not compile per bundle. `build: 'package'` keeps a heavy library out.
 - `.package` refuses a one-segment name; a hand-written object may use one (`'@org'`).
 - A catch-all `'*'` paths key yields every name, so beside it every name is inside package `'*'`
   and `.skip` of an unknown name throws. Write `.skip(['*'])` first when the catch-all is not a
@@ -152,6 +169,7 @@ Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/core/build/assemble-federation-info.spec.ts`, `src/lib/core/build/mapping-bundle-plan.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/config/expand-mappings.spec.ts`, `src/lib/config/discovery/published-mappings.spec.ts`,
+`src/lib/core/real-bundler.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D14, D17, D34, D35, D44, D45, D59)
 Issues: core#198, core#213, core#214, core#215
 History: core#206 per-mapping package field (closed) → core#208 `build: 'paths'` (4.9.0-next.1 only)
@@ -170,6 +188,7 @@ without `glob` published nothing → 5.0 the walk always decides what a mapping 
 `features.ignoreUnusedDeps` throws. A record derived its range at write time, `~` unfloored, and
 took a range written as `version` as its version → 5.0 both resolve in normalize, the `~` floored,
 and the version must be exact (D17) → 5.0 every mapping package is a bundle of its own;
-`mapping-bundle` and `build: 'separate'` removed (D12, D66)
+`mapping-bundle` and `build: 'separate'` removed (D12, D66) → 5.0 `build: 'pool'` and `'all'` build
+several mapping packages in one bundle, each with its own record
 Related: [Shared packages](shared-packages.md), [Shared mappings](shared-mappings.md),
 [Chunks](chunks.md)

@@ -4,12 +4,11 @@ import type {
 } from '../domain/config/federation-config.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { MIGRATION_GUIDE, removedInV5 } from './migration-guide.js';
-import { isPackageName, matchesAny, readBuilder } from './select-packages.js';
+import { readBuilder } from './select-packages.js';
 import { assertNoRemovedFields, kindOf } from './resolve-shared.js';
 import { isPlainObject, normalizeSecondaries } from './package-secondaries.js';
 import { quotedList } from '../utils/format-list.js';
 import { logger } from '../utils/logger.js';
-import { inferPackageFromSecondary } from '../utils/normalize.js';
 
 type Packages = SharedMappingsConfig['packages'];
 type Declared = SharedMappingsConfig | ConfigBuilder<SharedMappingsConfig> | undefined;
@@ -32,9 +31,17 @@ export function mappingPackagesOf(sharedMappings: SharedMappingsConfig | undefin
   if (Object.keys(packages).length === 0) {
     logger.info('No mapping is shared: sharedMappings lists no packages.');
   }
-  for (const [name, pkg] of Object.entries(packages)) assertMappingPackage(name, pkg, packages);
+  for (const [name, pkg] of Object.entries(packages)) assertMappingPackage(name, pkg);
   assertEntryKeysUnique(packages);
-  return packages;
+  return withBuildAll(packages);
+}
+
+// Read from the declared packages, so pruning the one that sets 'all' does not regroup the rest.
+function withBuildAll(packages: Packages): Packages {
+  if (!Object.values(packages).some(pkg => pkg.build === 'all')) return packages;
+  return Object.fromEntries(
+    Object.entries(packages).map(([name, pkg]) => [name, { ...pkg, build: pkg.build ?? 'all' }])
+  );
 }
 
 function assertMappingsShape(sharedMappings: SharedMappingsConfig): void {
@@ -77,7 +84,7 @@ const REFUSED: Record<string, string> = {
   packageJson: "its version comes from its library's package.json, or from version",
 };
 
-function assertMappingPackage(name: string, pkg: MappingPackageConfig, packages: Packages): void {
+function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
   const where = `Shared mapping package '${name}'`;
   if (!isPlainObject(pkg))
     throw new Error(`sharedMappings.packages '${name}' must be a plain object.`);
@@ -88,7 +95,7 @@ function assertMappingPackage(name: string, pkg: MappingPackageConfig, packages:
     );
   }
   assertNoRemovedFields([pkg], ['includeSecondaries']);
-  assertOwnBundle(where, name, pkg, packages);
+  assertBuild(where, pkg);
   assertEntries(where, pkg.entries);
   normalizeSecondaries(name, pkg.secondaries);
   const listed = [...(pkg.secondaries?.include ?? []), ...(pkg.secondaries?.exclude ?? [])];
@@ -100,35 +107,19 @@ function assertMappingPackage(name: string, pkg: MappingPackageConfig, packages:
   }
 }
 
-function assertOwnBundle(
-  where: string,
-  name: string,
-  pkg: MappingPackageConfig & { pool?: unknown },
-  packages: Packages
-): void {
-  const build: string = pkg.build === undefined ? 'package' : pkg.build;
-  const set = [
-    ...(build === 'package' ? [] : [`build: '${build}'`]),
-    ...(Object.hasOwn(pkg, 'pool') ? ['pool'] : []),
-  ];
-  if (set.length === 0) return;
-  const library = inferPackageFromSecondary(name);
-  const groups =
-    (build === 'pool' || set.includes('pool')) &&
-    isPackageName(library) &&
-    // The other packages are not checked yet, so one may have no entries.
-    Object.values(packages).filter(other =>
-      Object.keys(other?.entries ?? {}).some(entry => matchesAny(entry, [library]))
-    ).length > 1;
-  throw new Error(
-    `${where} sets ${set.join(' and ')}, but each mapping package is built in a bundle of its ` +
-      `own and cannot join a pool. Leave ${set.length > 1 ? 'both' : 'it'} out` +
-      (groups
-        ? `; to build the paths keys of '${library}' as one package, with one version, use ` +
-          `fromTsConfig(...).package('${library}').`
-        : '.') +
-      ` See ${MIGRATION_GUIDE}#build.`
-  );
+function assertBuild(where: string, { build = 'package', pool }: MappingPackageConfig): void {
+  if (!['package', 'pool', 'all'].includes(build)) {
+    throw new Error(
+      `${where} sets build: '${build}'; a mapping takes 'package' (the default), 'pool' or ` +
+        `'all'. See ${MIGRATION_GUIDE}#build.`
+    );
+  }
+  if (build === 'pool' && !pool) {
+    throw new Error(
+      `${where} sets build: 'pool' without a pool. Add pool: '<name>' to build it with the other ` +
+        'mappings of that pool, or leave build out.'
+    );
+  }
 }
 
 const stars = (text: string) => text.split('*').length - 1;

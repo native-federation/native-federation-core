@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readMappings, mappingPackagesOf } from './resolve-mappings.js';
 import { logger } from '../utils/logger.js';
+import { MIGRATION_GUIDE } from './migration-guide.js';
 import type { SharedMappingsConfig } from '../domain/config/federation-config.contract.js';
 
 afterEach(() => vi.restoreAllMocks());
@@ -97,70 +98,26 @@ describe('mappingPackagesOf', () => {
       );
     });
 
-    const bundleError = (names: string[], cfg: object) => {
-      const packages = Object.fromEntries(
-        names.map((name, i) => [name, { entries: { [name]: 'index.ts' }, ...(i === 0 && cfg) }])
+    it('another build, naming the three it takes', () => {
+      expect(one({ ...ENTRIES, build: 'separate' })).toThrow(
+        "Shared mapping package '@org/ui' sets build: 'separate'; a mapping takes 'package' (the " +
+          `default), 'pool' or 'all'. See ${MIGRATION_GUIDE}#build.`
       );
-      try {
-        mappingPackagesOf({ packages });
-      } catch (error) {
-        return (error as Error).message;
+    });
+
+    it.each([undefined, ''])("build: 'pool' with pool: %j", pool => {
+      expect(one({ ...ENTRIES, build: 'pool', pool })).toThrow(
+        "Shared mapping package '@org/ui' sets build: 'pool' without a pool. Add pool: '<name>' to " +
+          'build it with the other mappings of that pool, or leave build out.'
+      );
+    });
+
+    it.each([{ build: 'package' }, { build: 'all' }, { build: 'pool', pool: 'p' }, { pool: 'p' }])(
+      'not %j',
+      cfg => {
+        expect(one({ ...ENTRIES, ...cfg })).not.toThrow();
       }
-      throw new Error('did not throw');
-    };
-
-    it.each([
-      [{ build: 'separate' }, "build: 'separate'"],
-      [{ build: 'pool' }, "build: 'pool'"],
-      [{ pool: 'ui' }, 'pool'],
-      [{ build: 'pool', pool: 'ui' }, "build: 'pool' and pool"],
-    ])('%j, naming the package and the setting', (cfg, setting) => {
-      const message = bundleError(['@org/a', '@org/b'], cfg);
-
-      expect(message).toContain(`'@org/a' sets ${setting},`);
-      expect(message).toMatch(/bundle of its own.*Leave (it|both) out/);
-      // Two libraries that only share a scope: .package() cannot group them.
-      expect(message).not.toContain('.package(');
-    });
-
-    it.each([
-      ['@org/ui/a', '@org/ui/b', '@org/ui'],
-      ['@org/ui', '@org/ui/*', '@org/ui'],
-      ['libs/a', 'libs/b', 'libs'],
-    ])('a pool on %s beside %s, suggesting .package()', (name, sibling, library) => {
-      for (const cfg of [{ build: 'pool' }, { pool: 'ui' }]) {
-        expect(bundleError([name, sibling], cfg)).toContain(`.package('${library}')`);
-      }
-      expect(bundleError([name, sibling], { build: 'separate' })).not.toContain('.package(');
-    });
-
-    it.each([
-      ['@app', '@app/*'],
-      ['@shared', '@shared/utils'],
-      ['@org/*', '@org/*/testing'],
-      ['*', '*/x'],
-    ])('a pool on %s beside %s, without a .package() that would throw', (name, sibling) => {
-      expect(bundleError([name, sibling], { pool: 'ui' })).not.toContain('.package(');
-    });
-
-    it('a pool on a package key its entries do not match, without .package()', () => {
-      const packages = {
-        'libs/a': { pool: 'ui', entries: { '@org/a': 'a.ts' } },
-        'libs/b': { entries: { '@org/b': 'b.ts' } },
-      };
-
-      expect(resolve({ packages })).toThrow(/Leave it out\. See/);
-    });
-
-    it('a pool beside a package without entries', () => {
-      const packages = { '@org/ui': { pool: 'ui', ...ENTRIES }, '@org/ui/b': {} };
-
-      expect(resolve({ packages })).toThrow(/Leave it out\. See/);
-    });
-
-    it("accepts build: 'package'", () => {
-      expect(one({ ...ENTRIES, build: 'package' })).not.toThrow();
-    });
+    );
   });
 
   describe('entries', () => {

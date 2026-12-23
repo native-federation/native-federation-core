@@ -10,6 +10,7 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
 import { federationBuilder, type FederationBuilder } from './federation-builder.js';
+import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
 
 // Builds a workspace on disk with esbuild through core: a rebuild must publish what a fresh full
 // build of the same files does, and the output must run through core's import map.
@@ -26,6 +27,7 @@ const INITIAL = {
   hidden: 0,
   util: 0,
   lazy: 0,
+  c: 0,
   app: 0,
   // Whether a's barrel publishes hidden.ts: b imports it by path, so this flips b's import.
   published: true,
@@ -59,6 +61,10 @@ const sources = (s: State): Record<string, string> => ({
     import { hidden } from '../a/hidden';
     import { util } from '../a/util';
     export const b = { value, texts: [hidden, util] };`,
+  'libs/c/index.ts': `
+    import { hidden } from '../a/hidden';
+    import { b } from '@org/b';
+    export const c = ['c${s.c}', hidden, ...b.texts];`,
   'app/shared.ts': `export const app = 'app${s.app}';`,
   'app/one.ts': `
     import { increment } from 'esm-lib';
@@ -70,13 +76,17 @@ const sources = (s: State): Record<string, string> => ({
   'app/two.ts': `
     import { count } from 'esm-lib/extra';
     import { loadLazy } from '@org/a';
+    import { c } from '@org/c';
     import { app } from './shared';
-    export const run = async () => [app, count(), ...(await loadLazy())];`,
+    export const run = async () => [app, count(), ...(await loadLazy()), ...c];`,
 });
 
 const returned = (s: State) => [
   [`app${s.app}`, 'cjs', 1, true, `hidden${s.hidden}`, `util${s.util}`],
-  [`app${s.app}`, 1, `value${s.value}`, `lazy${s.lazy}`, `back to lazy${s.lazy}`],
+  [
+    ...[`app${s.app}`, 1, `value${s.value}`, `lazy${s.lazy}`, `back to lazy${s.lazy}`],
+    ...[`c${s.c}`, `hidden${s.hidden}`, `hidden${s.hidden}`, `util${s.util}`],
+  ],
 ];
 
 const PACKAGES = {
@@ -118,9 +128,11 @@ const RUN = `
 interface Mode {
   dev: boolean;
   relative: boolean;
+  // What each library sets beside its entries.
+  libraries?: Partial<Record<'a' | 'b' | 'c', Pick<MappingPackageConfig, 'build' | 'pool'>>>;
 }
 
-async function createWorkspace({ dev, relative }: Mode) {
+async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
   const root = fs.mkdtempSync(path.join(nodeIo.realpath(os.tmpdir()), 'nf-real-bundler-'));
   onTestFinished(() => nodeIo.removeDir(root));
   const abs = (file: string) => path.join(root, file);
@@ -141,12 +153,17 @@ async function createWorkspace({ dev, relative }: Mode) {
   }
 
   const state = { ...INITIAL };
-  const library = (name: string) => ({ entries: { [name]: `libs/${name.at(-1)}/index.ts` } });
+  const library = (name: 'a' | 'b' | 'c') => ({
+    ...libraries[name],
+    entries: { [`@org/${name}`]: `libs/${name}/index.ts` },
+  });
   const config = withNativeFederation({
     name: 'app',
     exposes: { './One': './app/one.ts', './Two': './app/two.ts' },
     shared: { packages: { 'esm-lib': {}, 'cjs-lib': {} } },
-    sharedMappings: { packages: { '@org/a': library('@org/a'), '@org/b': library('@org/b') } },
+    sharedMappings: {
+      packages: { '@org/a': library('a'), '@org/b': library('b'), '@org/c': library('c') },
+    },
     chunkFiles: { relative },
     features: { integrityHashes: true },
   });
@@ -171,7 +188,7 @@ async function createWorkspace({ dev, relative }: Mode) {
       },
       adapter,
     });
-    return { fb, kinds: () => new Set(setup.mock.calls.map(([, { kind }]) => kind)) };
+    return { fb, setups: () => setup.mock.calls.map(([, options]) => options) };
   };
 
   const published = (fb: FederationBuilder, out: string) => ({
@@ -201,12 +218,12 @@ async function createWorkspace({ dev, relative }: Mode) {
     state,
     problems,
     published: () => published(fb, 'dist'),
-    // What a new builder publishes for the files as they are, and the kinds of bundle it built.
+    // What a new builder publishes for the files as they are, and the bundles it set up.
     async fresh(cacheRoot?: string) {
-      const { fb, kinds } = await init('fresh', cacheRoot);
+      const { fb, setups } = await init('fresh', cacheRoot);
       try {
         await fb.build();
-        return { ...published(fb, 'fresh'), kinds: kinds() };
+        return { ...published(fb, 'fresh'), setups: setups() };
       } finally {
         await fb.close();
       }
@@ -235,17 +252,35 @@ async function createWorkspace({ dev, relative }: Mode) {
 type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
 
 async function expectMatchesFreshBuild(ws: Workspace) {
-  const { kinds: _, ...expected } = await ws.fresh();
+  const { setups: _, ...expected } = await ws.fresh();
   expect(ws.published()).toEqual(expected);
   expect(ws.problems).toEqual([]);
 }
 
 function randomChange(state: State, random: (below: number) => number): Partial<State> {
-  const numbers = ['value', 'hidden', 'util', 'lazy', 'app'] as const;
+  const numbers = ['value', 'hidden', 'util', 'lazy', 'c', 'app'] as const;
   const flags = ['published', 'utilIsFolder'] as const;
   const at = random(numbers.length + flags.length);
   const flag = flags[at - numbers.length];
   return flag ? { [flag]: !state[flag] } : { [numbers[at]!]: state[numbers[at]!] + 1 };
+}
+
+const TIMEOUT = 10_000 + STEPS * 1_000;
+
+async function rebuildRandomSaves(ws: Workspace, seed: number) {
+  const saves: string[] = [];
+  onTestFailed(() =>
+    console.error(`seed ${seed}, step ${saves.length}, saves: ${saves.join(' ')}`)
+  );
+  let last = seed;
+  const random = (below: number) => (last = (last * 48271) % 2147483647) % below;
+  for (let step = 0; step < STEPS; step++) {
+    const change = randomChange(ws.state, random);
+    saves.push(JSON.stringify(change));
+    await ws.save(change);
+    await expectMatchesFreshBuild(ws);
+  }
+  expect(ws.run()).toEqual(returned(ws.state));
 }
 
 describe.each<Mode & { mode: string; seeds: number[] }>([
@@ -272,15 +307,17 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
 
   it('publishes the same from a filled cache', async () => {
     const ws = await createWorkspace(mode);
-    const { kinds, ...cached } = await ws.fresh();
-    expect(kinds).toEqual(new Set(['mapping', 'exposed']));
+    const { setups, ...cached } = await ws.fresh();
+    expect(new Set(setups.map(({ kind }) => kind))).toEqual(new Set(['mapping', 'exposed']));
     expect(cached).toEqual(ws.published());
   });
 
   it.skipIf(mode.dev)('publishes the same from an empty cache', async () => {
     const ws = await createWorkspace(mode);
-    const { kinds, ...rebuilt } = await ws.fresh('.empty-cache');
-    expect(kinds).toEqual(new Set(['shared', 'mapping', 'exposed']));
+    const { setups, ...rebuilt } = await ws.fresh('.empty-cache');
+    expect(new Set(setups.map(({ kind }) => kind))).toEqual(
+      new Set(['shared', 'mapping', 'exposed'])
+    );
     expect(rebuilt).toEqual(ws.published());
   });
 
@@ -295,22 +332,41 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
 
   it.each(seeds)(
     'rebuilds random saves as a fresh build does, seed %i',
-    async seed => {
-      const saves: string[] = [];
-      onTestFailed(() =>
-        console.error(`seed ${seed}, step ${saves.length}, saves: ${saves.join(' ')}`)
-      );
-      const ws = await createWorkspace(mode);
-      let last = seed;
-      const random = (below: number) => (last = (last * 48271) % 2147483647) % below;
-      for (let step = 0; step < STEPS; step++) {
-        const change = randomChange(ws.state, random);
-        saves.push(JSON.stringify(change));
-        await ws.save(change);
-        await expectMatchesFreshBuild(ws);
-      }
-      expect(ws.run()).toEqual(returned(ws.state));
-    },
-    10_000 + STEPS * 1_000
+    async seed => rebuildRandomSaves(await createWorkspace(mode), seed),
+    TIMEOUT
   );
+});
+
+describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] }>([
+  {
+    grouping: "'all' with one 'package'",
+    libraries: { a: { build: 'all' }, c: { build: 'package' } },
+    bundles: [['_org_a.js', '_org_b.js'], ['_org_c.js']],
+  },
+  {
+    grouping: "a pool beside 'all'",
+    libraries: {
+      a: { build: 'pool', pool: 'p' },
+      b: { build: 'all' },
+      c: { build: 'pool', pool: 'p' },
+    },
+    bundles: [['_org_a.js', '_org_c.js'], ['_org_b.js']],
+  },
+])('real bundler: $grouping', ({ libraries, bundles }) => {
+  describe.each([{ dev: true }, { dev: false }])('dev: $dev', ({ dev }) => {
+    it.each(SEEDS)(
+      'rebuilds random saves as a fresh build does, seed %i',
+      async seed => {
+        const ws = await createWorkspace({ dev, relative: true, libraries });
+        const { setups } = await ws.fresh();
+        expect(
+          setups
+            .filter(({ kind }) => kind === 'mapping')
+            .map(({ entryPoints }) => entryPoints.map(({ outName }) => outName))
+        ).toEqual(bundles);
+        await rebuildRandomSaves(ws, seed);
+      },
+      TIMEOUT
+    );
+  });
 });

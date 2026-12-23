@@ -1729,6 +1729,38 @@ describe('mapping output with declared packages', () => {
     ]);
   });
 
+  it.each([{ build: 'all' as const }, { build: 'pool' as const, pool: 'p' }])(
+    'publishes a record per package of one bundle, each with its own config: %j',
+    async cfg => {
+      const io = createMemoryIo();
+      const adapter = createFakeBuildAdapter({ io });
+      const fedOptions = makeFedOptions({ dev: false });
+      const config = makeConfig({
+        sharedMappings: { '@org/a': './libs/a', '@org/b': './libs/b' },
+        packages: {
+          '@org/a': { ...cfg, version: '1.0.0' },
+          '@org/b': { ...cfg, version: '2.0.0', singleton: false },
+        },
+      });
+      const artifacts = await bundleExposedAndMappingsCore({ adapter, io }, config, fedOptions, []);
+      const info = assembleFederationInfo(config, { ...fedOptions, adapter }, artifacts);
+
+      expect(adapter.calls.setup.map(c => c.options.entryPoints.length)).toEqual([2]);
+      const pool = cfg.pool && { pool: cfg.pool };
+      const common = { strictVersion: true, ...pool };
+      expect(info.shared).toEqual([
+        {
+          ...{ ...common, packageName: '@org/a', version: '1.0.0', requiredVersion: '~1.0.0' },
+          ...{ singleton: true, entries: { '@org/a': hashed('_org_a') } },
+        },
+        {
+          ...{ ...common, packageName: '@org/b', version: '2.0.0', requiredVersion: '~2.0.0' },
+          ...{ singleton: false, entries: { '@org/b': hashed('_org_b') } },
+        },
+      ]);
+    }
+  );
+
   // The user clustered the libraries into one package, so it publishes one version: normalize reads
   // it once, from the source entry (D19).
   describe('versions', () => {

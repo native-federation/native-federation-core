@@ -76,6 +76,24 @@ describe('bundle names', () => {
     expect(new Set(names).size).toBe(3);
   });
 
+  it('names the bundle of a mapping pool and of every mapping, apart from a library', () => {
+    expect(mappingBundleOf('@org/a', { build: 'all' })).toBe(
+      mappingBundleOf('@org/b', { build: 'all', pool: 'p' })
+    );
+    const names = [
+      mappingBundleOf('x', { build: 'all' }),
+      mappingBundleOf('all'),
+      mappingBundleOf('mappings'),
+      mappingBundleOf('x', { build: 'pool', pool: 'mappings' }),
+      sharedBundleOf('x', { build: 'pool', pool: 'mappings' }, 'browser'),
+    ];
+    expect(new Set(names).size).toBe(names.length);
+  });
+
+  it('names a mapping by itself when it only has a pool label', () => {
+    expect(mappingBundleOf('@org/a', { pool: 'p' })).toBe(mappingBundleOf('@org/a'));
+  });
+
   it('keeps names that fold alike apart, case included', () => {
     expect(sharedBundleOf('@foo/bar', { build: 'package' }, 'browser')).not.toBe(
       sharedBundleOf('foo-bar', { build: 'package' }, 'browser')

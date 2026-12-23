@@ -148,6 +148,74 @@ describe('planMappingBundles', () => {
     });
   });
 
+  // Normalize has already given 'all' to every mapping without a `build`.
+  describe('several packages in one bundle', () => {
+    const LIBS = { '@org/a': './a', '@org/b': './b', '@org/c': './c', '@org/d': './d' };
+    const ALL = { build: 'all' } as const;
+    const pooled = (pool: string) => ({ build: 'pool', pool }) as const;
+    const planned = (a: MappingCfg, b: MappingCfg, c: MappingCfg = {}, d: MappingCfg = {}) =>
+      planMappingBundles(config(LIBS, { '@org/a': a, '@org/b': b, '@org/c': c, '@org/d': d }));
+    const members = (...cfgs: Parameters<typeof planned>) =>
+      planned(...cfgs).map(p =>
+        Object.keys(p.packages)
+          .map(name => name.at(-1))
+          .join('')
+      );
+
+    it.each<[string, Parameters<typeof planned>, string[]]>([
+      ["'all' beside a 'package'", [ALL, { build: 'package' }, ALL, ALL], ['acd', 'b']],
+      ["'all' beside a pool", [ALL, pooled('p'), ALL, pooled('p')], ['ac', 'bd']],
+      ['two pools', [pooled('p'), pooled('q'), pooled('p'), pooled('q')], ['ac', 'bd']],
+      ['a label alone', [pooled('p'), { pool: 'p' }, pooled('p')], ['ac', 'b', 'd']],
+      [
+        "labels under 'all'",
+        [
+          { ...ALL, pool: 'p' },
+          { ...ALL, pool: 'q' },
+        ],
+        ['ab', 'c', 'd'],
+      ],
+    ])('groups %s', (_, cfgs, expected) => {
+      expect(members(...cfgs)).toEqual(expected);
+    });
+
+    it("throws when a pool's members differ in share scope, and builds 'all' across scopes", () => {
+      expect(() => planned({ ...pooled('p'), shareScope: 'x' }, pooled('p'))).toThrow(
+        /^Packages '@org\/a', '@org\/b' are built in one bundle, 'p-.*', but set different shareScope;/
+      );
+      expect(members({ ...ALL, shareScope: 'x' }, ALL)).toEqual(['ab', 'c', 'd']);
+    });
+
+    it("lets a pool's member that sets chunks decide it, and throws when two differ", () => {
+      const off = { ...pooled('p'), chunks: false };
+      expect(planned(off, pooled('p'))[0]!.chunks).toBe(false);
+      expect(() => planned(off, { ...pooled('p'), chunks: true })).toThrow('set different chunks;');
+    });
+
+    // Without splitting, a library's private state exists once per entry point, so one library may
+    // not turn it off for another.
+    it("counts an unset chunks as true under 'all'", () => {
+      const off = { ...ALL, chunks: false };
+      expect(() => planned(off, ALL)).toThrow(
+        /^Packages '@org\/a', '@org\/b' are built in one bundle, 'mappings-.*', but set different chunks;/
+      );
+      expect(planned(ALL, { ...ALL, chunks: true })[0]!.chunks).toBe(true);
+      expect(planned(off, off)[0]!.chunks).toBe(false);
+      expect(planned(ALL, { build: 'package', chunks: false }).map(p => p.chunks)).toEqual([
+        ...[true, false],
+        ...[true, true],
+      ]);
+    });
+
+    // The two labels fold alike and collide under 32-bit FNV-1a.
+    it('throws on two pools with one bundle name', () => {
+      expect(() => planned(pooled('pOOLcOLLiSIONlabel'), pooled('POOLcolLIsIonlaBel'))).toThrow(
+        "Packages '@org/a', '@org/b' get one bundle name, 'poolcollisionlabel-1a1b4f2d'; rename " +
+          'one of them.'
+      );
+    });
+  });
+
   // The two names fold alike and collide under 32-bit FNV-1a.
   it('throws on a bundle name clash, naming both packages', () => {
     const cfg = config({ COLlisIONfiNderabc: './libs/a', CoLlISIOnFInDerabc: './libs/b' });

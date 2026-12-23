@@ -15,9 +15,12 @@ export type ExposeConfig = {
 };
 
 /** A workspace library shared as one package. */
-export type MappingPackageConfig = Omit<DependencyConfig, 'packageJson' | 'pool' | 'build'> & {
-  /** Each mapping package is built in a bundle of its own. */
-  build?: 'package';
+export type MappingPackageConfig = Omit<DependencyConfig, 'packageJson' | 'build'> & {
+  /**
+   * `'pool'` builds the mappings of one `pool` label in one bundle. `'all'`, on any mapping, builds
+   * every mapping that sets no `build` in one bundle. Default: `'package'`.
+   */
+  build?: 'package' | 'pool' | 'all';
   /** The exact version the library provides. Default: its package.json version. */
   version?: string;
   /** Specifier, or a pattern with one '*', -> path from the workspace root with the same '*'. */
@@ -33,13 +36,7 @@ export interface SharedMappingsConfig {
 // but `entryPoints`.
 export type NormalizedMappingPackage = Omit<
   MappingPackageConfig,
-  | 'entries'
-  | 'secondaries'
-  | 'build'
-  | 'singleton'
-  | 'strictVersion'
-  | 'version'
-  | 'requiredVersion'
+  'entries' | 'secondaries' | 'singleton' | 'strictVersion' | 'version' | 'requiredVersion'
 > & {
   singleton: boolean;
   strictVersion: boolean;

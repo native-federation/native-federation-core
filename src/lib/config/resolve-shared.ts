@@ -7,7 +7,10 @@ import type {
   PackagesConfig,
   SharedDependenciesConfig,
 } from '../domain/config/dependency-config.contract.js';
-import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
+import type {
+  DeclaredFederationConfig,
+  NormalizedSharedMappingsConfig,
+} from '../domain/config/federation-config.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { quotedList as listed } from '../utils/format-list.js';
 import { packageJsonResolver, sharePackages } from './share-utils.js';
@@ -278,9 +281,16 @@ function normalizeShared(
 }
 
 // The runtime forms one pool per share scope. Normalize writes no empty scope.
-export function warnSplitPools(shared: NormalizedSharedDependenciesConfig): void {
+export function warnSplitPools(
+  shared: NormalizedSharedDependenciesConfig,
+  mappings: NormalizedSharedMappingsConfig
+): void {
+  const pooledIn = (packages: Record<string, { build?: string; pool?: string }>, label: string) =>
+    Object.keys(packages).filter(
+      name => packages[name]!.build === 'pool' && packages[name]!.pool === label
+    );
   const byLabel = new Map<string, [name: string, scope: string | undefined][]>();
-  for (const [name, pkg] of Object.entries(shared)) {
+  for (const [name, pkg] of Object.entries({ ...shared, ...mappings })) {
     if (pkg.pool) byLabel.set(pkg.pool, [...(byLabel.get(pkg.pool) ?? []), [name, pkg.shareScope]]);
   }
   for (const [label, members] of byLabel) {
@@ -288,6 +298,15 @@ export function warnSplitPools(shared: NormalizedSharedDependenciesConfig): void
       logger.warn(
         `Packages ${listed(members.map(([name]) => name))} share pool '${label}' but not ` +
           `a shareScope, so the runtime makes one pool per scope. Give them one shareScope.`
+      );
+    }
+    const packages = pooledIn(shared, label);
+    const libraries = pooledIn(mappings, label);
+    if (packages.length > 0 && libraries.length > 0) {
+      logger.warn(
+        `Shared packages ${listed(packages)} and mappings ${listed(libraries)} set build: 'pool' ` +
+          `with pool '${label}', but shared packages and mappings are never built in one bundle; ` +
+          'the label only groups them at runtime.'
       );
     }
   }

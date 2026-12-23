@@ -113,11 +113,11 @@ export async function normalizeFederationOptionsCore(
     providerOptions,
     federationCache
   );
-  // On what is published, as the pool throw sees it.
-  warnSplitPools(config.shared);
   await attachAnalysis(options, providerOptions, federationCache, config);
 
   const resolved = finishMappings(deps.io, config, paths.workspaceRoot);
+  // On what is published, as the pool throw sees it.
+  warnSplitPools(resolved.shared, resolved.sharedMappings);
   const run = { options: normalized, federationCache };
   if (!adapter?.externals?.length) return { config: resolved, ...run };
   return { config: { ...resolved, externals }, ...run };

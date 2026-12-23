@@ -33,14 +33,7 @@ export function planSharedBundles(
     const names = Object.keys(packages);
     const first = packages[names[0]!]!;
     const chunks = bundleChunks(bundleName, packages);
-    // An empty scope is the default one.
-    if (first.build === 'pool') {
-      assertAgree(
-        bundleName,
-        'shareScope',
-        names.map(n => [n, packages[n]!.shareScope || ''])
-      );
-    }
+    if (first.build === 'pool') assertOneScope(bundleName, packages);
     // A package's own names are what its bundle builds; an external, a mapping or another key under
     // its name stays bare. Two packages in one bundle, or a bundle without chunks, keeps every name
     // bare, so no entry point inlines a sibling.
@@ -76,6 +69,18 @@ export function bundleChunks(
     setting.map(([name, pkg]) => [name, pkg.chunks])
   );
   return setting[0]?.[1].chunks ?? true;
+}
+
+// A pool is one build, so one share scope; an empty scope is the default one.
+export function assertOneScope(
+  bundleName: string,
+  packages: Record<string, { shareScope?: string }>
+): void {
+  assertAgree(
+    bundleName,
+    'shareScope',
+    Object.entries(packages).map(([name, pkg]) => [name, pkg.shareScope || ''])
+  );
 }
 
 // A bundle is built once, so its packages agree on what it is built with (D67, D69).
