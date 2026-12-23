@@ -343,6 +343,7 @@ describe('staleCacheReason', () => {
     chunks: [],
     builtBareImports: ['rxjs', '@angular/core'],
     keptBareImports: ['rxjs/operators', '@angular/core'],
+    loadedForNames: false,
     installedDependencies: ['foo > bar@1.0.0'],
     ...fields,
   });

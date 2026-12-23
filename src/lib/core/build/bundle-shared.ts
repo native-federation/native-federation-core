@@ -146,7 +146,7 @@ export async function bundleSharedCore(
   }
 
   bundleCache.clear();
-  const installedDependencies = installedWith(bareImports);
+  let loadedForNames = false;
   let namesMayBeOld = false;
 
   const entryPoints: KeyedEntryPoint[] = Object.entries(packages).flatMap(([name, pkg]) =>
@@ -168,7 +168,10 @@ export async function bundleSharedCore(
       const synthetic = evaluateModule
         ? synthesizeCjsNamedExportsEntry(
             deps.io,
-            module => evaluateModule(module, () => (namesMayBeOld = true)),
+            module => {
+              loadedForNames = true;
+              return evaluateModule(module, () => (namesMayBeOld = true));
+            },
             { ...pi, entryPoint: file },
             bundleCache.dir,
             outName
@@ -178,6 +181,7 @@ export async function bundleSharedCore(
     })
   );
   if (entryPoints.length === 0) return { entries: {}, outputFiles: [] };
+  const installedDependencies = installedWith(loadedForNames ? [] : bareImports);
 
   const blamingPackage = async <T>(step: () => Promise<T>): Promise<T> => {
     try {
@@ -257,6 +261,7 @@ export async function bundleSharedCore(
     integrity,
     builtBareImports: bareImports,
     keptBareImports: keptBareImportsCore(deps.io, bundleCache.dir, persistedFiles, bareImports),
+    loadedForNames,
     installedDependencies,
     adapterData,
   };

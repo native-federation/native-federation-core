@@ -157,7 +157,7 @@ export function dependencyClosureCore(
 
 // Core cannot see what the bundler inlined, so another version of a dependency it can inline is a
 // miss, and so is a name newly in `bareImports` that the entries can reach. `installed` takes the
-// names the entry was built against.
+// names to stop at, as the entry was built.
 export function staleCacheReason(
   metadata: CacheMetadata,
   bareImports: readonly string[],
@@ -173,7 +173,7 @@ export function staleCacheReason(
   if (dropped) return `it imports '${dropped}', which is no longer kept bare`;
 
   const before = metadata.installedDependencies;
-  const now = installed(metadata.builtBareImports);
+  const now = installed(metadata.loadedForNames ? [] : metadata.builtBareImports);
   const longest = now.length < before.length ? before : now;
   const at = longest.findIndex((_, i) => now[i] !== before[i]);
   if (at >= 0) return `its installed dependencies changed: ${now[at] ?? before[at]}`;

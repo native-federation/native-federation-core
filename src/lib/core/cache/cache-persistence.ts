@@ -127,6 +127,8 @@ export type CacheMetadata = {
   // Checked on a hit against the current plan (cache-validity.ts).
   builtBareImports: string[];
   keptBareImports: string[];
+  // Loading a CommonJS package runs what the bundle keeps bare too, so its dependencies count.
+  loadedForNames: boolean;
   installedDependencies: string[];
   adapterData?: unknown;
 };
@@ -191,7 +193,7 @@ export const cacheEntryCore = (
 
 const STAMP_FILE = '.nf-cache.json';
 // Bump when the on-disk layout changes within a minor.
-const CACHE_LAYOUT = 8;
+const CACHE_LAYOUT = 9;
 
 type CacheStamp = { layout: number; version: string };
 
