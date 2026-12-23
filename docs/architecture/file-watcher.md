@@ -177,7 +177,7 @@
 Enforced by: `src/lib/utils/file-watcher.spec.ts`, `src/lib/utils/io/node-io-adapter.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/cache/federation-cache.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/build/select-islands.spec.ts`,
-`src/lib/core/bundle-selection.spec.ts`
+`src/lib/core/bundle-selection.spec.ts`, `src/lib/core/real-bundler.spec.ts`
 Issues: core#182, core#225, angular-adapter#94
 History: the adapter fed its bundler cache → 5.0 the watcher follows `fb.inputs`. Linked dirs:
 symlinked packages outside `node_modules` → 5.0 every package outside it, placed ones included.

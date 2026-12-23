@@ -1,0 +1,316 @@
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { describe, expect, it, onTestFailed, onTestFinished, vi } from 'vitest';
+import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
+import { withNativeFederation } from '../config/with-native-federation.js';
+import { createNfWatcherCore } from '../utils/file-watcher.js';
+import { nodeIo } from '../utils/io/node-io-adapter.js';
+import { logger } from '../utils/logger.js';
+import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
+import { federationBuilder, type FederationBuilder } from './federation-builder.js';
+
+// Builds a workspace on disk with esbuild through core: a rebuild must publish what a fresh full
+// build of the same files does, and the output must run through core's import map.
+//
+// Longer, or to replay a failure:
+//   REAL_BUNDLER_SEEDS=1,2,3 REAL_BUNDLER_STEPS=200 pnpm test real-bundler
+
+const SEEDS = (process.env['REAL_BUNDLER_SEEDS'] ?? '1,2').split(',').map(Number);
+const STEPS = Number(process.env['REAL_BUNDLER_STEPS'] ?? 25);
+
+// What a save can change; the sources and the text the app returns follow from it.
+const INITIAL = {
+  value: 0,
+  hidden: 0,
+  util: 0,
+  lazy: 0,
+  app: 0,
+  // Whether a's barrel publishes hidden.ts: b imports it by path, so this flips b's import.
+  published: true,
+  // util.ts or util/index.ts.
+  utilIsFolder: false,
+  // A syntax error in b, which is built after a and before the exposed modules.
+  broken: false,
+};
+type State = typeof INITIAL;
+
+const sources = (s: State): Record<string, string> => ({
+  'libs/a/index.ts': `
+    export { value } from './value';
+    export { util } from './util';
+    ${s.published ? `export { hidden } from './hidden';` : ''}
+    export const loadLazy = () => import('./lazy').then(m => m.lazy());`,
+  'libs/a/value.ts': `export const value = { text: 'value${s.value}' };`,
+  'libs/a/hidden.ts': `export const hidden = 'hidden${s.hidden}';`,
+  [s.utilIsFolder ? 'libs/a/util/index.ts' : 'libs/a/util.ts']:
+    `export const util = 'util${s.util}';`,
+  // Two lazy chunks that import each other; value.ts lands in a static one.
+  'libs/a/lazy.ts': `
+    import { value } from './value';
+    export const name = 'lazy${s.lazy}';
+    export const lazy = async () => [value.text, name, await (await import('./back')).back()];`,
+  'libs/a/back.ts': `export const back = async () => 'back to ' + (await import('./lazy')).name;`,
+  'libs/b/index.ts': s.broken
+    ? `export const = ;`
+    : `
+    import { value } from '../a/value';
+    import { hidden } from '../a/hidden';
+    import { util } from '../a/util';
+    export const b = { value, texts: [hidden, util] };`,
+  'app/shared.ts': `export const app = 'app${s.app}';`,
+  'app/one.ts': `
+    import { increment } from 'esm-lib';
+    import { cjs } from 'cjs-lib';
+    import { value } from '@org/a';
+    import { b } from '@org/b';
+    import { app } from './shared';
+    export const run = () => [app, cjs, increment(), b.value === value, ...b.texts];`,
+  'app/two.ts': `
+    import { count } from 'esm-lib/extra';
+    import { loadLazy } from '@org/a';
+    import { app } from './shared';
+    export const run = async () => [app, count(), ...(await loadLazy())];`,
+});
+
+const returned = (s: State) => [
+  [`app${s.app}`, 'cjs', 1, true, `hidden${s.hidden}`, `util${s.util}`],
+  [`app${s.app}`, 1, `value${s.value}`, `lazy${s.lazy}`, `back to lazy${s.lazy}`],
+];
+
+const PACKAGES = {
+  'package.json': JSON.stringify({ name: 'workspace', version: '1.0.0', type: 'module' }),
+  'node_modules/esm-lib/package.json': JSON.stringify({
+    name: 'esm-lib',
+    version: '1.0.0',
+    type: 'module',
+    exports: { '.': './index.js', './extra': './extra.js' },
+  }),
+  'node_modules/esm-lib/index.js': `export { increment } from './state.js';`,
+  'node_modules/esm-lib/extra.js': `export { count } from './state.js';`,
+  'node_modules/esm-lib/state.js': `
+    let n = 0;
+    export const increment = () => ++n;
+    export const count = () => n;`,
+  'node_modules/cjs-lib/package.json': JSON.stringify({ name: 'cjs-lib', version: '1.0.0' }),
+  'node_modules/cjs-lib/index.js': `exports.cjs = require('./text.js');`,
+  'node_modules/cjs-lib/text.js': `module.exports = 'cjs';`,
+};
+
+// Runs both exposed modules in Node, resolving bare imports through importmap.json alone.
+const RUN = `
+  import { readFileSync } from 'node:fs';
+  import { registerHooks } from 'node:module';
+  import { pathToFileURL } from 'node:url';
+  const { imports } = JSON.parse(readFileSync('importmap.json', 'utf8'));
+  const base = pathToFileURL(process.cwd() + '/');
+  registerHooks({
+    resolve: (name, context, next) =>
+      next(Object.hasOwn(imports, name) ? new URL(imports[name], base).href : name, context),
+  });
+  const results = [];
+  for (const { outFileName } of JSON.parse(readFileSync('remoteEntry.json', 'utf8')).exposes) {
+    results.push(await (await import(new URL(outFileName, base).href)).run());
+  }
+  console.log(JSON.stringify(results));`;
+
+interface Mode {
+  dev: boolean;
+  relative: boolean;
+}
+
+async function createWorkspace({ dev, relative }: Mode) {
+  const root = fs.mkdtempSync(path.join(nodeIo.realpath(os.tmpdir()), 'nf-real-bundler-'));
+  onTestFinished(() => nodeIo.removeDir(root));
+  const abs = (file: string) => path.join(root, file);
+  const read = (file: string) => nodeIo.readText(abs(file));
+  const write = (file: string, text: string) => {
+    nodeIo.mkdirp(path.dirname(abs(file)));
+    nodeIo.writeText(abs(file), text);
+  };
+
+  const problems: string[] = [];
+  for (const level of ['info', 'notice', 'measure', 'warn', 'error', 'debug', 'verbose'] as const) {
+    vi.spyOn(logger, level).mockImplementation((...args: unknown[]) => {
+      const text = args.join(' ');
+      // The one warning a save asks for: the barrel stopped publishing hidden.ts.
+      if (!state.published && text.includes('does not re-export hidden')) return;
+      if (level === 'warn' || level === 'error') problems.push(text);
+    });
+  }
+
+  const state = { ...INITIAL };
+  const library = (name: string) => ({ entries: { [name]: `libs/${name.at(-1)}/index.ts` } });
+  const config = withNativeFederation({
+    name: 'app',
+    exposes: { './One': './app/one.ts', './Two': './app/two.ts' },
+    shared: { packages: { 'esm-lib': {}, 'cjs-lib': {} } },
+    sharedMappings: { packages: { '@org/a': library('@org/a'), '@org/b': library('@org/b') } },
+    chunkFiles: { relative },
+    features: { integrityHashes: true },
+  });
+  const files = { ...PACKAGES, ...sources(state) };
+  for (const [file, text] of Object.entries(files)) write(file, text);
+  write('federation.config.mjs', `export default ${JSON.stringify(config)};`);
+
+  // Builds that must publish the same share one cache folder: in development esbuild writes its
+  // path into a CommonJS bundle.
+  const init = async (outputPath: string, cacheRoot = '.cache') => {
+    const adapter = createEsbuildAdapter({ root, minify: !dev });
+    const setup = vi.spyOn(adapter, 'setup');
+    const fb = await federationBuilder.init({
+      options: {
+        workspaceRoot: root,
+        outputPath,
+        federationConfig: 'federation.config.mjs',
+        navigator: typescriptNavigator,
+        analysis: typescriptAnalysis,
+        cacheRoot,
+        dev,
+      },
+      adapter,
+    });
+    return { fb, kinds: () => new Set(setup.mock.calls.map(([, { kind }]) => kind)) };
+  };
+
+  const published = (fb: FederationBuilder, out: string) => ({
+    inputs: [...fb.inputs].sort(),
+    files: Object.fromEntries(
+      ['remoteEntry.json', 'importmap.json', ...fb.outputFiles.map(file => file.fileName)]
+        .sort()
+        .map(file => [file, read(`${out}/${file}`)])
+    ),
+  });
+
+  const { fb } = await init('dist');
+  onTestFinished(() => fb.close());
+
+  // Core's watcher, its events fired by save(), so nothing depends on fs.watch timing.
+  let fire: (file: string) => void = () => {};
+  const watcher = createNfWatcherCore(nodeIo, {
+    watch: (_, __, onEvent) => {
+      fire = onEvent;
+      return { close: () => {} };
+    },
+  });
+  watcher.addPaths(root);
+  await fb.build({ watcher });
+
+  return {
+    state,
+    problems,
+    published: () => published(fb, 'dist'),
+    // What a new builder publishes for the files as they are, and the kinds of bundle it built.
+    async fresh(cacheRoot?: string) {
+      const { fb, kinds } = await init('fresh', cacheRoot);
+      try {
+        await fb.build();
+        return { ...published(fb, 'fresh'), kinds: kinds() };
+      } finally {
+        await fb.close();
+      }
+    },
+    async save(change: Partial<State>, { report = true } = {}) {
+      const before = sources(state);
+      const after = sources(Object.assign(state, change));
+      const changed = Object.keys({ ...before, ...after }).filter(f => before[f] !== after[f]);
+      for (const file of changed) {
+        if (file in after) write(file, after[file]!);
+        else nodeIo.remove(abs(file));
+        fire(file);
+      }
+      await fb.build({ modifiedFiles: report ? changed.map(abs) : [], watcher });
+    },
+    run: () =>
+      JSON.parse(
+        execFileSync(process.execPath, ['--input-type=module', '-e', RUN], {
+          cwd: abs('dist'),
+          encoding: 'utf8',
+        })
+      ),
+  };
+}
+
+type Workspace = Awaited<ReturnType<typeof createWorkspace>>;
+
+async function expectMatchesFreshBuild(ws: Workspace) {
+  const { kinds: _, ...expected } = await ws.fresh();
+  expect(ws.published()).toEqual(expected);
+  expect(ws.problems).toEqual([]);
+}
+
+function randomChange(state: State, random: (below: number) => number): Partial<State> {
+  const numbers = ['value', 'hidden', 'util', 'lazy', 'app'] as const;
+  const flags = ['published', 'utilIsFolder'] as const;
+  const at = random(numbers.length + flags.length);
+  const flag = flags[at - numbers.length];
+  return flag ? { [flag]: !state[flag] } : { [numbers[at]!]: state[numbers[at]!] + 1 };
+}
+
+describe.each<Mode & { mode: string; seeds: number[] }>([
+  { mode: 'development', dev: true, relative: true, seeds: SEEDS },
+  { mode: 'production', dev: false, relative: true, seeds: SEEDS },
+  { mode: 'bare chunk imports', dev: false, relative: false, seeds: SEEDS.slice(0, 1) },
+])('real bundler: $mode', ({ seeds, ...mode }) => {
+  it('publishes a complete build that runs in Node', async () => {
+    const ws = await createWorkspace(mode);
+    const { files } = ws.published();
+    const names = Object.keys(files);
+
+    expect(ws.problems).toEqual([]);
+    const scripts = names.filter(name => name.endsWith('.js'));
+    expect(names.filter(name => name.endsWith('.map'))).toEqual(scripts.map(js => `${js}.map`));
+    for (const js of scripts) {
+      expect(files[js]).toContain(`//# sourceMappingURL=${js}.map`);
+      const { version, file = js } = JSON.parse(files[`${js}.map`]!);
+      expect({ version, file }).toEqual({ version: 3, file: js });
+    }
+    expect('chunkImports' in JSON.parse(files['remoteEntry.json']!)).toBe(!mode.relative);
+    expect(ws.run()).toEqual(returned(ws.state));
+  });
+
+  it('publishes the same from a filled cache', async () => {
+    const ws = await createWorkspace(mode);
+    const { kinds, ...cached } = await ws.fresh();
+    expect(kinds).toEqual(new Set(['mapping', 'exposed']));
+    expect(cached).toEqual(ws.published());
+  });
+
+  it.skipIf(mode.dev)('publishes the same from an empty cache', async () => {
+    const ws = await createWorkspace(mode);
+    const { kinds, ...rebuilt } = await ws.fresh('.empty-cache');
+    expect(kinds).toEqual(new Set(['shared', 'mapping', 'exposed']));
+    expect(rebuilt).toEqual(ws.published());
+  });
+
+  // app/shared.ts changes in the failed run too, and the repair does not name it.
+  it.each([true, false])('repairs a failed save, reported: %s', async report => {
+    const ws = await createWorkspace(mode);
+    await expect(ws.save({ broken: true, app: 1 }, { report })).rejects.toThrow('Build failed');
+    ws.problems.length = 0;
+    await ws.save({ broken: false });
+    await expectMatchesFreshBuild(ws);
+  });
+
+  it.each(seeds)(
+    'rebuilds random saves as a fresh build does, seed %i',
+    async seed => {
+      const saves: string[] = [];
+      onTestFailed(() =>
+        console.error(`seed ${seed}, step ${saves.length}, saves: ${saves.join(' ')}`)
+      );
+      const ws = await createWorkspace(mode);
+      let last = seed;
+      const random = (below: number) => (last = (last * 48271) % 2147483647) % below;
+      for (let step = 0; step < STEPS; step++) {
+        const change = randomChange(ws.state, random);
+        saves.push(JSON.stringify(change));
+        await ws.save(change);
+        await expectMatchesFreshBuild(ws);
+      }
+      expect(ws.run()).toEqual(returned(ws.state));
+    },
+    10_000 + STEPS * 1_000
+  );
+});

@@ -188,7 +188,7 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/rebuild-queue.spec.ts`,
 `src/lib/core/normalize-options.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`,
-`src/lib/core/build/read-bundle-outputs.spec.ts`
+`src/lib/core/build/read-bundle-outputs.spec.ts`, `src/lib/core/real-bundler.spec.ts`
 Issues: core#193, core#200, core#203, core#204, core#218, core#219, core#226, core#227
 History: `FederationOptions`, a positional cache and `NFAdapterInput`, `init` resolving to nothing
 → 5.0 one `NFAdapterOptions` object, `init` resolving to the builder → 5.0 `NFBundleOptions`,

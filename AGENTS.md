@@ -355,6 +355,8 @@ or the dirty set grows for the process lifetime.
   A change to its snapshot cites an id from `INTENDED_DIFFS`
   (`src/lib/core/__test-helpers__/characterisation/intended-diffs.ts`), or it is a bug. A row an
   intended diff covers is an assertion named after that id (`D2: …`).
+- `src/lib/core/real-bundler.spec.ts` builds with esbuild and compares random saves with fresh builds;
+  `REAL_BUNDLER_SEEDS=1,2,3` and `REAL_BUNDLER_STEPS=200` make it longer or replay a failure.
 - CI runs the typecheck and the suite a second time on the TypeScript floor (last step of
   `verify.yml`). To repeat it locally, run the same commands, then
   `git checkout package.json pnpm-lock.yaml && pnpm install`.
