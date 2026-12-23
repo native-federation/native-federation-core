@@ -1,5 +1,6 @@
 import type {
   NormalizedFederationConfig,
+  NormalizedMappingPackage,
   NormalizedSharedMappingsConfig,
 } from '../../domain/config/federation-config.contract.js';
 import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
@@ -33,19 +34,24 @@ export function planMappingBundles(config: NormalizedFederationConfig): MappingB
   const bundles = new Map<string, NormalizedSharedMappingsConfig>();
   for (const [name, pkg] of Object.entries(config.sharedMappings)) {
     const bundleName = mappingBundleOf(name, pkg);
-    const joined = bundles.get(bundleName) ?? {};
-    const [first] = Object.values(joined);
-    const joins =
-      first?.build === pkg.build &&
-      (pkg.build === 'all' || (pkg.build === 'pool' && first?.pool === pkg.pool));
     // Only a hash collision throws.
     const other = taken.get(bundleName);
-    if (other !== undefined && !joins) throw bundleNameClash(bundleName, [other, name]);
+    if (other !== undefined && !buildTogether(config.sharedMappings[other], pkg)) {
+      throw bundleNameClash(bundleName, [other, name]);
+    }
     taken.set(bundleName, name);
-    bundles.set(bundleName, { ...joined, [name]: pkg });
+    bundles.set(bundleName, { ...bundles.get(bundleName), [name]: pkg });
   }
   return [...bundles].map(([bundleName, packages]) => {
     if (Object.values(packages)[0]!.build === 'pool') assertOneScope(bundleName, packages);
     return { bundleName, chunks: bundleChunks(bundleName, packages), packages };
   });
+}
+
+// `a` is undefined when a shared package has the name.
+function buildTogether(
+  a: NormalizedMappingPackage | undefined,
+  b: NormalizedMappingPackage
+): boolean {
+  return a?.build === b.build && (b.build === 'all' || (b.build === 'pool' && a?.pool === b.pool));
 }

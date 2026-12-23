@@ -380,6 +380,7 @@ describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] 
             .filter(({ kind }) => kind === 'mapping')
             .map(({ entryPoints }) => entryPoints.map(({ outName }) => outName))
         ).toEqual(bundles);
+        // libs/common.ts is one chunk, which both libraries of the bundle load.
         const { shared }: FederationInfo = JSON.parse(ws.published().files['remoteEntry.json']!);
         const [first, second] = bundles[0]!.map(outName =>
           shared.find(s => outName === `${s.packageName.replace(/\W/g, '_')}.js`)!

@@ -147,8 +147,9 @@
 - In one bundle, `'all'` or a pool, with splitting on, such code is one chunk, so the libraries of
   one build share its instance. `'all'` is no way to share state: the runtime may still take one of
   the mappings from another remote, with a copy of its own.
-- In such a bundle a file outside the libraries that imports one of them, and that this library also
-  uses, can read `undefined` from it at load. Keep one of the libraries out with `build: 'package'`.
+- In such a bundle the files the libraries share can run before the libraries themselves. A shared
+  file that imports a library, or relies on something a library sets up at load, can then read
+  `undefined`. Keep that library out with `build: 'package'`; keeping another one out does not help.
 - A save in one mapping rebuilds the whole bundle it is in, so `'all'` can slow down saves for an
   adapter that does not compile per bundle. `build: 'package'` keeps a heavy library out.
 - `.package` refuses a one-segment name; a hand-written object may use one (`'@org'`).
