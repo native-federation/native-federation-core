@@ -210,40 +210,21 @@ describe('withNativeFederation', () => {
     expect(result.features.strictImports).toBe(expected);
   });
 
-  // The flags left the config; a config that still sets them builds dense without a word,
-  // preload included (flat chunking used to warn that it preloads no chunks).
+  // The keys never reach the normalized features, nor the cache checksum.
   it.each([
-    [{ denseChunking: false, denseExternals: false }],
-    [{ denseChunking: true }],
-    [{ denseExternals: false }],
-  ])('drops the removed dense flags for %j, silently', features => {
+    [{ denseChunking: true }, ['denseChunking']],
+    [{ denseChunking: false, denseExternals: false }, ['denseChunking', 'denseExternals']],
+    [{ synthesizeCjsExports: false }, ['synthesizeCjsExports']],
+    [{ denseExternals: undefined }, []],
+  ])('drops the removed flags of %j, with a warning for each', (features, flags) => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
 
-    const result = declare({
-      shared: { 'chart-lib': { build: 'package', preload: true } },
-      features,
-    } as Partial<FederationConfig>);
+    const result = declare({ features } as Partial<FederationConfig>);
 
-    expect(result.features).not.toHaveProperty('denseChunking');
-    expect(result.features).not.toHaveProperty('denseExternals');
-    expect(warn).not.toHaveBeenCalled();
-    expect(notice).not.toHaveBeenCalled();
-  });
-
-  // The CommonJS wrapper is always generated now; a config that still sets the key builds
-  // without a word, and the key never reaches the normalized features (or the cache checksum).
-  it.each([true, false])('drops a leftover synthesizeCjsExports: %s, silently', value => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
-
-    const result = declare({
-      features: { synthesizeCjsExports: value },
-    } as Partial<FederationConfig>);
-
-    expect(result.features).not.toHaveProperty('synthesizeCjsExports');
-    expect(warn).not.toHaveBeenCalled();
-    expect(notice).not.toHaveBeenCalled();
+    expect(Object.keys(result.features)).toEqual(['integrityHashes', 'strictImports']);
+    expect(warn.mock.calls).toEqual(
+      flags.map(flag => [`features.${flag} was removed in v5 and has no effect: it is always on.`])
+    );
   });
 
   it('passes the configured name and externals through', () => {

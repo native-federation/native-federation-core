@@ -25,9 +25,9 @@
   which would drop them; those of a shared or mapping package in normalize, once the builders are
   read. Each check lists all it finds in one error, a line per option with up to three packages that
   set it, so a typo in the base cfg is one line. Removed 4.x options come first. An option set to
-  `undefined` there counts as left out, and `features.denseChunking`, `denseExternals` and
-  `synthesizeCjsExports`, and `$version` on a declared config passed in again, are accepted in
-  silence. `externals` must be an array.
+  `undefined` there counts as left out. `features.denseChunking`, `denseExternals` and
+  `synthesizeCjsExports` each warn that they were removed and are always on; `$version`, on a declared
+  config passed in again, is accepted in silence. `externals` must be an array.
 - `custom` maps a key to one file with no package around it: `entryPoint` (resolved from the
   workspace root) and `version` (an exact semver version, not `'auto'`) are required, `esm` and
   `prune` optional, plus the package config fields. It is never looked up in `node_modules`, starts from the defaults table and publishes `~`

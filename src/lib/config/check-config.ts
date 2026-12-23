@@ -6,11 +6,12 @@ import type {
 } from '../domain/config/federation-config.contract.js';
 import type { ChunkFilesConfig } from '../domain/core/chunk.js';
 import { formatList } from '../utils/format-list.js';
+import { logger } from '../utils/logger.js';
 import { removedInV5 } from './migration-guide.js';
 import { isPlainObject } from './package-secondaries.js';
 
 // Every option of a type, so the typecheck fails here when the two differ. `false` marks a key
-// that is accepted in silence and never named as an option.
+// that is accepted but never named as an option.
 type Options<T, Silent extends string = never> = Record<keyof T, true> & Record<Silent, false>;
 
 const CONFIG = {
@@ -31,7 +32,7 @@ const CONFIG = {
 const FEATURES = {
   integrityHashes: true,
   strictImports: true,
-  // 4.x flags for what is always on now.
+  // 4.x flags for what is always on now; each warns.
   denseChunking: false,
   denseExternals: false,
   synthesizeCjsExports: false,
@@ -104,6 +105,7 @@ export function checkConfig(config: FederationConfig): void {
       ? []
       : ["externals takes an array of names, such as ['react']."]),
   ]);
+  warnRemovedFlags(features);
 }
 
 export const checkSharedPackages = (packages: object): void =>
@@ -120,6 +122,13 @@ const removedOptions = (cfg: unknown, removed: Removed): string[] =>
   optionsIn(cfg)
     .filter(key => Object.hasOwn(removed, key))
     .map(key => removedInV5(...removed[key]!).message);
+
+function warnRemovedFlags(features: unknown): void {
+  const accepted: Record<string, boolean> = FEATURES;
+  for (const flag of optionsIn(features).filter(key => !accepted[key])) {
+    logger.warn(`features.${flag} was removed in v5 and has no effect: it is always on.`);
+  }
+}
 
 // One line per option, with the names that set it: one in a base cfg is on every package.
 function unknownOptions(configs: object, accepted: Record<string, unknown>): string[] {
