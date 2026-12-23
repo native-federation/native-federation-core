@@ -19,6 +19,7 @@
 - **Built with raw esbuild** (`esbuild.config.mjs`) for JS, plus `tsc` for `.d.ts` declarations
 - Single package published from the repository root; managed with pnpm
 - Testing with Vitest, run in CI (`.github/workflows/verify.yml`)
+- Runs on Node 22 and newer: `engines.node` in `package.json`
 - `typescript` is a runtime dependency ranged `>=5.0.0 <7`, imported only in `src/lib/typescript`:
   by the TypeScript providers, and by `fromTsConfig(...).get()`
   ([TypeScript dependency](docs/architecture/typescript-dependency.md))
@@ -51,7 +52,7 @@ This is a **single-package repository** published as `@softarc/native-federation
   for specs, which the build config excludes and vitest never typechecks. It also includes
   `__test-helpers__`, so a helper no spec imports yet is checked too.
 - `pnpm lint` → `eslint src`.
-- `pnpm test` → `vitest`, run in CI twice: as is and on the TypeScript floor.
+- `pnpm test` → `vitest`, run in CI three times: as is, on the TypeScript floor and on the Node floor.
 
 esbuild does **not** emit declarations, so `tsc` owns `.d.ts` generation. Both
 write into `dist/` with `rootDir: src`, so JS and types land side by side.
@@ -361,9 +362,11 @@ or the dirty set grows for the process lifetime.
   intended diff covers is an assertion named after that id (`D2: …`).
 - `src/lib/core/real-bundler.spec.ts` builds with esbuild and compares random saves with fresh builds;
   `REAL_BUNDLER_SEEDS=1,2,3` and `REAL_BUNDLER_STEPS=200` make it longer or replay a failure.
-- CI runs the typecheck and the suite a second time on the TypeScript floor (last step of
+- CI runs the typecheck and the suite a second time on the TypeScript floor (see
   `verify.yml`). To repeat it locally, run the same commands, then
   `git checkout package.json pnpm-lock.yaml && pnpm install`.
+- The last steps of `verify.yml` load the build and run the suite on the lowest version of
+  `engines.node`. pnpm and some dev dependencies need a newer Node, so they start vitest with `node`.
 - CI runs the suite on pushes to `main` and `v5-release` and on pull requests against either (a
   stacked PR is checked once it is retargeted), so a flaky spec blocks merges: fix it rather than
   retrying it.

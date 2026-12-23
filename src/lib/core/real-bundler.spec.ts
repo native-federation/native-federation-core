@@ -1,5 +1,6 @@
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
+import * as nodeModule from 'module';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it, onTestFailed, onTestFinished, vi } from 'vitest';
@@ -118,6 +119,9 @@ const PACKAGES = {
   'node_modules/cjs-lib/index.js': `exports.cjs = require('./text.js');`,
   'node_modules/cjs-lib/text.js': `module.exports = 'cjs';`,
 };
+
+// Below Node 22.15, which has no registerHooks, the output is compared but not run.
+const canRun = 'registerHooks' in nodeModule;
 
 // Runs both exposed modules in Node, resolving bare imports through importmap.json alone.
 const RUN = `
@@ -291,7 +295,7 @@ async function rebuildRandomSaves(ws: Workspace, seed: number) {
     await ws.save(change);
     await expectMatchesFreshBuild(ws);
   }
-  expect(ws.run()).toEqual(returned(ws.state));
+  if (canRun) expect(ws.run()).toEqual(returned(ws.state));
 }
 
 describe.each<Mode & { mode: string; seeds: number[] }>([
@@ -318,7 +322,7 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
       'esm-lib',
       '@org/a',
     ]);
-    expect(ws.run()).toEqual(returned(ws.state));
+    if (canRun) expect(ws.run()).toEqual(returned(ws.state));
   });
 
   it('publishes the same from a filled cache', async () => {

@@ -9,6 +9,9 @@
     "url": "git+https://github.com/native-federation/native-federation-core.git"
   },
   "bugs": "https://github.com/native-federation/native-federation-core/issues",
+  "engines": {
+    "node": ">=22"
+  },
   "packageManager": "pnpm@11.28.10",
   "scripts": {
     "build": "node esbuild.config.mjs && tsc -p tsconfig.build.json",
