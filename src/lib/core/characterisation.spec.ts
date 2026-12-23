@@ -1362,8 +1362,9 @@ describe('characterisation: config forms', () => {
         scan: mainImports('a', 'b'),
       })
     ).rejects.toThrow(
-      `Packages 'a', 'b' are built in one bundle, '${sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')}', but set ` +
-        'different chunks; set the same value on all of them.'
+      `Packages 'a' (true), 'b' (false) are built in one bundle, ` +
+        `'${sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')}', but differ in chunks; ` +
+        "set one value on all of them, or build: 'package' to keep one out."
     );
   });
 
@@ -1420,8 +1421,9 @@ describe('characterisation: config forms', () => {
         )
       )
     ).rejects.toThrow(
-      `Packages 'a', 'b' are built in one bundle, '${sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')}', but set ` +
-        'different shareScope; set the same value on all of them.'
+      `Packages 'a' ('x'), 'b' ('') are built in one bundle, ` +
+        `'${sharedBundleOf('p', { build: 'pool', pool: 'p' }, 'browser')}', but differ in shareScope; ` +
+        "set one value on all of them, or build: 'package' to keep one out."
     );
   });
 

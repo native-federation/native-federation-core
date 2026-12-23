@@ -56,10 +56,11 @@
   package keeps its own record, version and config in any of them.
   - `'package'`, the default, is a bundle of its own, so `@org/ui/kit` and `@org/ui-kit` build apart.
   - `'pool'` builds the mappings of one `pool` label in one bundle, as for shared packages: they
-    must agree on `shareScope` and `chunks`, and the runtime treats them as one family.
+    must agree on `shareScope`, and the runtime treats them as one family.
   - `'all'` on any mapping builds every mapping that sets no `build` in one bundle; set it on the
     `fromTsConfig` base. An explicit `'package'` or `'pool'` keeps a mapping out. Nothing in
-    `remoteEntry.json` shows it. Normalize fills it in from the declared packages, before the prune.
+    `remoteEntry.json` shows it. Normalize fills it in from the declared packages, before the prune,
+    so removing the last import of the library that sets it does not regroup the others.
 - A `pool` label without `build: 'pool'` is published and builds nothing together.
 - A mapping record is an ordinary shared record, with `entries`, its own `eagerChunks` and, when the
   config sets it, `preload` (see [Chunks](chunks.md)).
@@ -100,8 +101,6 @@
 - `'all'` is for an adapter that starts a compilation per bundle, where a bundle per mapping costs
   a compilation per mapping. A pool is the wrong tool for that: the runtime takes its members
   together, so one member at another version can load another copy of the whole set.
-- `'all'` is read before the prune, so removing the last import of the library that sets it does not
-  regroup the others.
 - A record without a version cannot be negotiated by the runtime. Resolving it in normalize gives
   every entry of a package the same one and fails before anything is built.
 
@@ -145,9 +144,11 @@
   bundle, the record and messages.
 - Code two mapping packages share by relative import is copied into each package's bundle and runs
   once per copy. Give the shared code a paths key of its own, or make them one package.
-- `'all'` changes that: such code becomes one chunk, so its modules share an instance they did not
-  share before, and modules can run in another order. It is no way to share state: the runtime may
-  still take one of the mappings from another remote, with a copy of its own.
+- In one bundle, `'all'` or a pool, with splitting on, such code is one chunk, so the libraries of
+  one build share its instance. `'all'` is no way to share state: the runtime may still take one of
+  the mappings from another remote, with a copy of its own.
+- In such a bundle a file outside the libraries that imports one of them, and that this library also
+  uses, can read `undefined` from it at load. Keep one of the libraries out with `build: 'package'`.
 - A save in one mapping rebuilds the whole bundle it is in, so `'all'` can slow down saves for an
   adapter that does not compile per bundle. `build: 'package'` keeps a heavy library out.
 - `.package` refuses a one-segment name; a hand-written object may use one (`'@org'`).

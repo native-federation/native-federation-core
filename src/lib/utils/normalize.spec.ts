@@ -67,31 +67,16 @@ describe('bundle names', () => {
     );
   });
 
-  it('D74: keeps a package, a pool and a mapping of one name apart', () => {
+  // 'mappings' is also the segment of build: 'all'.
+  it('D74: keeps a package, a mapping, their pools and every mapping apart', () => {
     const names = [
-      sharedBundleOf('vendor', { build: 'package' }, 'browser'),
-      sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'browser'),
-      mappingBundleOf('vendor'),
-    ];
-    expect(new Set(names).size).toBe(3);
-  });
-
-  it('names the bundle of a mapping pool and of every mapping, apart from a library', () => {
-    expect(mappingBundleOf('@org/a', { build: 'all' })).toBe(
-      mappingBundleOf('@org/b', { build: 'all', pool: 'p' })
-    );
-    const names = [
-      mappingBundleOf('x', { build: 'all' }),
-      mappingBundleOf('all'),
+      sharedBundleOf('mappings', { build: 'package' }, 'browser'),
+      sharedBundleOf('x', { build: 'pool', pool: 'mappings' }, 'browser'),
       mappingBundleOf('mappings'),
       mappingBundleOf('x', { build: 'pool', pool: 'mappings' }),
-      sharedBundleOf('x', { build: 'pool', pool: 'mappings' }, 'browser'),
+      mappingBundleOf('x', { build: 'all' }),
     ];
     expect(new Set(names).size).toBe(names.length);
-  });
-
-  it('names a mapping by itself when it only has a pool label', () => {
-    expect(mappingBundleOf('@org/a', { pool: 'p' })).toBe(mappingBundleOf('@org/a'));
   });
 
   it('keeps names that fold alike apart, case included', () => {

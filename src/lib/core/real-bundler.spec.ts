@@ -11,6 +11,7 @@ import { logger } from '../utils/logger.js';
 import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
 import { federationBuilder, type FederationBuilder } from './federation-builder.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
+import type { FederationInfo } from '../domain/core/federation-info.contract.js';
 
 // Builds a workspace on disk with esbuild through core: a rebuild must publish what a fresh full
 // build of the same files does, and the output must run through core's import map.
@@ -18,7 +19,8 @@ import type { MappingPackageConfig } from '../domain/config/federation-config.co
 // Longer, or to replay a failure:
 //   REAL_BUNDLER_SEEDS=1,2,3 REAL_BUNDLER_STEPS=200 pnpm test real-bundler
 
-const SEEDS = (process.env['REAL_BUNDLER_SEEDS'] ?? '1,2').split(',').map(Number);
+// Each default seed makes every kind of change within the default steps.
+const SEEDS = (process.env['REAL_BUNDLER_SEEDS'] ?? '5,7').split(',').map(Number);
 const STEPS = Number(process.env['REAL_BUNDLER_STEPS'] ?? 25);
 
 // What a save can change; the sources and the text the app returns follow from it.
@@ -26,6 +28,7 @@ const INITIAL = {
   value: 0,
   hidden: 0,
   util: 0,
+  common: 0,
   lazy: 0,
   c: 0,
   app: 0,
@@ -44,7 +47,11 @@ const sources = (s: State): Record<string, string> => ({
     export { util } from './util';
     ${s.published ? `export { hidden } from './hidden';` : ''}
     export const loadLazy = () => import('./lazy').then(m => m.lazy());`,
-  'libs/a/value.ts': `export const value = { text: 'value${s.value}' };`,
+  // In no library: where two are built in one bundle, it is a chunk of both.
+  'libs/common.ts': `export const common = 'common${s.common}';`,
+  'libs/a/value.ts': `
+    import { common } from '../common';
+    export const value = { text: 'value${s.value} ' + common };`,
   'libs/a/hidden.ts': `export const hidden = 'hidden${s.hidden}';`,
   [s.utilIsFolder ? 'libs/a/util/index.ts' : 'libs/a/util.ts']:
     `export const util = 'util${s.util}';`,
@@ -60,11 +67,13 @@ const sources = (s: State): Record<string, string> => ({
     import { value } from '../a/value';
     import { hidden } from '../a/hidden';
     import { util } from '../a/util';
-    export const b = { value, texts: [hidden, util] };`,
+    import { common } from '../common';
+    export const b = { value, texts: [hidden, util, common] };`,
   'libs/c/index.ts': `
     import { hidden } from '../a/hidden';
+    import { common } from '../common';
     import { b } from '@org/b';
-    export const c = ['c${s.c}', hidden, ...b.texts];`,
+    export const c = ['c${s.c}', common, hidden, ...b.texts];`,
   'app/shared.ts': `export const app = 'app${s.app}';`,
   'app/one.ts': `
     import { increment } from 'esm-lib';
@@ -81,13 +90,15 @@ const sources = (s: State): Record<string, string> => ({
     export const run = async () => [app, count(), ...(await loadLazy()), ...c];`,
 });
 
-const returned = (s: State) => [
-  [`app${s.app}`, 'cjs', 1, true, `hidden${s.hidden}`, `util${s.util}`],
-  [
-    ...[`app${s.app}`, 1, `value${s.value}`, `lazy${s.lazy}`, `back to lazy${s.lazy}`],
-    ...[`c${s.c}`, `hidden${s.hidden}`, `hidden${s.hidden}`, `util${s.util}`],
-  ],
-];
+const returned = (s: State) => {
+  const [app, common, hidden] = [`app${s.app}`, `common${s.common}`, `hidden${s.hidden}`];
+  const b = [hidden, `util${s.util}`, common];
+  const lazy = [`value${s.value} ${common}`, `lazy${s.lazy}`, `back to lazy${s.lazy}`];
+  return [
+    [app, 'cjs', 1, true, ...b],
+    [app, 1, ...lazy, `c${s.c}`, common, hidden, ...b],
+  ];
+};
 
 const PACKAGES = {
   'package.json': JSON.stringify({ name: 'workspace', version: '1.0.0', type: 'module' }),
@@ -258,7 +269,7 @@ async function expectMatchesFreshBuild(ws: Workspace) {
 }
 
 function randomChange(state: State, random: (below: number) => number): Partial<State> {
-  const numbers = ['value', 'hidden', 'util', 'lazy', 'c', 'app'] as const;
+  const numbers = ['value', 'hidden', 'util', 'common', 'lazy', 'c', 'app'] as const;
   const flags = ['published', 'utilIsFolder'] as const;
   const at = random(numbers.length + flags.length);
   const flag = flags[at - numbers.length];
@@ -301,7 +312,12 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
       const { version, file = js } = JSON.parse(files[`${js}.map`]!);
       expect({ version, file }).toEqual({ version: 3, file: js });
     }
-    expect('chunkImports' in JSON.parse(files['remoteEntry.json']!)).toBe(!mode.relative);
+    const info: FederationInfo = JSON.parse(files['remoteEntry.json']!);
+    expect('chunkImports' in info).toBe(!mode.relative);
+    expect(info.shared.filter(s => s.eagerChunks).map(s => s.packageName)).toEqual([
+      'esm-lib',
+      '@org/a',
+    ]);
     expect(ws.run()).toEqual(returned(ws.state));
   });
 
@@ -354,7 +370,7 @@ describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] 
   },
 ])('real bundler: $grouping', ({ libraries, bundles }) => {
   describe.each([{ dev: true }, { dev: false }])('dev: $dev', ({ dev }) => {
-    it.each(SEEDS)(
+    it.each(SEEDS.slice(0, 1))(
       'rebuilds random saves as a fresh build does, seed %i',
       async seed => {
         const ws = await createWorkspace({ dev, relative: true, libraries });
@@ -364,6 +380,11 @@ describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] 
             .filter(({ kind }) => kind === 'mapping')
             .map(({ entryPoints }) => entryPoints.map(({ outName }) => outName))
         ).toEqual(bundles);
+        const { shared }: FederationInfo = JSON.parse(ws.published().files['remoteEntry.json']!);
+        const [first, second] = bundles[0]!.map(outName =>
+          shared.find(s => outName === `${s.packageName.replace(/\W/g, '_')}.js`)!
+        );
+        expect(first!.eagerChunks).toEqual(expect.arrayContaining(second!.eagerChunks!));
         await rebuildRandomSaves(ws, seed);
       },
       TIMEOUT

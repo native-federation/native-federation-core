@@ -33,8 +33,8 @@ export function planMappingBundles(config: NormalizedFederationConfig): MappingB
   const bundles = new Map<string, NormalizedSharedMappingsConfig>();
   for (const [name, pkg] of Object.entries(config.sharedMappings)) {
     const bundleName = mappingBundleOf(name, pkg);
-    const joined = bundles.get(bundleName);
-    const first = joined && Object.values(joined)[0]!;
+    const joined = bundles.get(bundleName) ?? {};
+    const [first] = Object.values(joined);
     const joins =
       first?.build === pkg.build &&
       (pkg.build === 'all' || (pkg.build === 'pool' && first?.pool === pkg.pool));
@@ -42,10 +42,7 @@ export function planMappingBundles(config: NormalizedFederationConfig): MappingB
     const other = taken.get(bundleName);
     if (other !== undefined && !joins) throw bundleNameClash(bundleName, [other, name]);
     taken.set(bundleName, name);
-    // Under 'all' an unset `chunks` is `true`: one library's `false` would copy the private files
-    // of the others into each of their entry points.
-    const member = pkg.build === 'all' ? { chunks: true, ...pkg } : pkg;
-    bundles.set(bundleName, { ...joined, [name]: member });
+    bundles.set(bundleName, { ...joined, [name]: pkg });
   }
   return [...bundles].map(([bundleName, packages]) => {
     if (Object.values(packages)[0]!.build === 'pool') assertOneScope(bundleName, packages);

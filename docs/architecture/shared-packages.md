@@ -97,8 +97,8 @@
 - `platform` is the config's, one per build: a package, a `.patch`, an `.override`, the base cfg,
   a hand-written key or a custom entry that sets one throws, naming the top-level field (D73; see
   [Package resolution](package-resolution.md#platform)).
-- `chunks` is a package's, default `true`; the top-level one throws (D75). Only the packages of a
-  pool can disagree on `chunks`; the build throws, naming them. A pool's packages must also agree on
+- `chunks` is a package's, default `true`; the top-level one throws (D75). The packages
+  of a pool must agree on it, an unset one counting as `true`, or the build throws. A pool's packages must also agree on
   the effective `shareScope`. A `pool` label, with or without `build: 'pool'`, in two scopes warns:
   the runtime forms one pool per scope. A label that shared packages and mappings both use with
   `build: 'pool'` warns too: they are never built in one bundle (see [Chunks](chunks.md)).

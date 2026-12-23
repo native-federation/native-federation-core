@@ -57,18 +57,18 @@ export function bundleNameClash(bundleName: string, names: string[]): Error {
   );
 }
 
-// A bundle takes one chunks setting, so its packages must agree (D67); unset splits.
+// A bundle takes one chunks setting, so its packages must agree (D67). Unset is `true`, else one
+// package's `false` would silently split the private state of another.
 export function bundleChunks(
   bundleName: string,
   packages: Record<string, { chunks?: boolean }>
 ): boolean {
-  const setting = Object.entries(packages).filter(([, pkg]) => pkg.chunks !== undefined);
-  assertAgree(
-    bundleName,
-    'chunks',
-    setting.map(([name, pkg]) => [name, pkg.chunks])
-  );
-  return setting[0]?.[1].chunks ?? true;
+  const settings = Object.entries(packages).map(([name, pkg]): [string, boolean] => [
+    name,
+    pkg.chunks ?? true,
+  ]);
+  assertAgree(bundleName, 'chunks', settings);
+  return settings[0]![1];
 }
 
 // A pool is one build, so one share scope; an empty scope is the default one.
@@ -79,7 +79,7 @@ export function assertOneScope(
   assertAgree(
     bundleName,
     'shareScope',
-    Object.entries(packages).map(([name, pkg]) => [name, pkg.shareScope || ''])
+    Object.entries(packages).map(([name, pkg]) => [name, `'${pkg.shareScope || ''}'`])
   );
 }
 
@@ -87,8 +87,9 @@ export function assertOneScope(
 function assertAgree(bundleName: string, field: string, values: [string, unknown][]): void {
   if (new Set(values.map(([, value]) => value)).size > 1) {
     throw new Error(
-      `Packages ${listed(values.map(([name]) => name))} are built in one bundle, ` +
-        `'${bundleName}', but set different ${field}; set the same value on all of them.`
+      `Packages ${values.map(([name, value]) => `'${name}' (${value})`).join(', ')} are built in ` +
+        `one bundle, '${bundleName}', but differ in ${field}; set one value on all of them, or ` +
+        `build: 'package' to keep one out.`
     );
   }
 }

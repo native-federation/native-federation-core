@@ -217,14 +217,14 @@ export default withNativeFederation({
   `chunks` throws, and the exposed bundle always splits. Every package, shared or
   mapping, is built in a bundle of its own (`build: 'package'`, the default); `build: 'pool'` builds
   the packages of one `pool` label in one bundle, so unshared code they share is split out
-  once. The packages of one bundle must agree on `chunks`, and a pool's on `shareScope` (a
-  package's, else the top-level one), or the build throws. A `pool` label, with or without
-  `build: 'pool'`, in two scopes warns: the runtime forms one pool per scope. A pool of shared
-  packages and mappings warns: they are never built in one bundle. Any other `build` throws.
+  once. The packages of one bundle must agree on `chunks` (unset counts as `true`), and a pool's on
+  `shareScope` (a package's, else the top-level one), or the build throws. A `pool` label, with or
+  without `build: 'pool'`, in two scopes warns: the runtime forms one pool per scope. A pool of
+  shared packages and mappings warns: they are never built in one bundle. Any other `build` throws.
 - **`build: 'all'`**: on any mapping, usually the `fromTsConfig` base, builds every mapping that sets
   no `build` in one bundle, for adapters that compile per bundle; `build: 'package'` keeps a library
-  out. An unset `chunks` counts as `true` there. It is no way to share state, and a pool is the
-  wrong tool for build speed ([Mapping packages](docs/architecture/mapping-packages.md#limits)).
+  out. It is no way to share state, and a pool is the wrong tool for build speed
+  ([Mapping packages](docs/architecture/mapping-packages.md#limits)).
 - **`fromPackageJson(from, base?)`**: `from` names one `package.json` file or several, relative to
   the workspace root, the first declaring file winning. Normalize calls its `get({ workspaceRoot })`
   when the build starts, which reads the files, replays the calls and returns the plain

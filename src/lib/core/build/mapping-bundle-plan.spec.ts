@@ -181,27 +181,26 @@ describe('planMappingBundles', () => {
 
     it("throws when a pool's members differ in share scope, and builds 'all' across scopes", () => {
       expect(() => planned({ ...pooled('p'), shareScope: 'x' }, pooled('p'))).toThrow(
-        /^Packages '@org\/a', '@org\/b' are built in one bundle, 'p-.*', but set different shareScope;/
+        "Packages '@org/a' ('x'), '@org/b' ('') are built in one bundle, 'p-2a946571', but " +
+          "differ in shareScope; set one value on all of them, or build: 'package' to keep one out."
       );
       expect(members({ ...ALL, shareScope: 'x' }, ALL)).toEqual(['ab', 'c', 'd']);
     });
 
-    it("lets a pool's member that sets chunks decide it, and throws when two differ", () => {
-      const off = { ...pooled('p'), chunks: false };
-      expect(planned(off, pooled('p'))[0]!.chunks).toBe(false);
-      expect(() => planned(off, { ...pooled('p'), chunks: true })).toThrow('set different chunks;');
-    });
-
     // Without splitting, a library's private state exists once per entry point, so one library may
     // not turn it off for another.
-    it("counts an unset chunks as true under 'all'", () => {
-      const off = { ...ALL, chunks: false };
-      expect(() => planned(off, ALL)).toThrow(
-        /^Packages '@org\/a', '@org\/b' are built in one bundle, 'mappings-.*', but set different chunks;/
+    it.each([
+      ["'all'", ALL, 'mappings-5d6a042e'],
+      ['a pool', pooled('p'), 'p-2a946571'],
+    ])('counts an unset chunks as true in %s', (_, cfg, name) => {
+      const off = { ...cfg, chunks: false };
+      expect(() => planned(cfg, off)).toThrow(
+        `Packages '@org/a' (true), '@org/b' (false) are built in one bundle, '${name}', but ` +
+          "differ in chunks; set one value on all of them, or build: 'package' to keep one out."
       );
-      expect(planned(ALL, { ...ALL, chunks: true })[0]!.chunks).toBe(true);
+      expect(planned(cfg, { ...cfg, chunks: true })[0]!.chunks).toBe(true);
       expect(planned(off, off)[0]!.chunks).toBe(false);
-      expect(planned(ALL, { build: 'package', chunks: false }).map(p => p.chunks)).toEqual([
+      expect(planned(cfg, { ...off, build: 'package' }).map(p => p.chunks)).toEqual([
         ...[true, false],
         ...[true, true],
       ]);

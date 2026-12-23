@@ -273,8 +273,9 @@ describe('planSharedBundles', () => {
           []
         )
       ).toThrow(
-        `Packages 'libA', 'libB' are built in one bundle, '${sharedBundleOf('p1', { build: 'pool', pool: 'p1' }, 'browser')}', but set ` +
-          'different shareScope; set the same value on all of them.'
+        `Packages 'libA' ('${a === 'unset' ? '' : a}'), 'libB' ('${b}') are built in one bundle, ` +
+          `'${sharedBundleOf('p1', { build: 'pool', pool: 'p1' }, 'browser')}', but differ in ` +
+          "shareScope; set one value on all of them, or build: 'package' to keep one out."
       );
     });
 
@@ -346,17 +347,19 @@ describe('planSharedBundles', () => {
       expect(plans.map(p => p.bundleName)).toEqual(['vendor-ffcd0001']);
     });
 
-    it('lets a member that sets chunks decide it for the pool', () => {
-      const plans = planSharedBundles(
-        config({ libA: pooled('p1'), libB: pooled('p1', { chunks: false }) }),
-        []
-      );
+    it('throws when one member turns chunks off, an unset one counting as true', () => {
+      const off = pooled('p1', { chunks: false });
 
-      expect(plans[0]!.chunks).toBe(false);
+      expect(() => planSharedBundles(config({ libA: pooled('p1'), libB: off }), [])).toThrow(
+        "Packages 'libA' (true), 'libB' (false) are built in one bundle, " +
+          `'${sharedBundleOf('p1', { build: 'pool', pool: 'p1' }, 'browser')}', but differ in ` +
+          "chunks; set one value on all of them, or build: 'package' to keep one out."
+      );
+      expect(planSharedBundles(config({ libA: off, libB: off }), [])[0]!.chunks).toBe(false);
     });
   });
 
-  // `chunks` is a setting of the bundle; a package that leaves it out has no vote (core#216).
+  // `chunks` is a setting of the bundle; a package that leaves it out splits.
   describe('chunks', () => {
     const chunksOf = (cfg: NormalizedFederationConfig) =>
       planSharedBundles(cfg, []).map(p => [p.bundleName, p.chunks]);
