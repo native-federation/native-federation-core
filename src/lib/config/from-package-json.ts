@@ -228,8 +228,9 @@ function assertNamesDeclared(
     .map(([key]) => inferPackageFromSecondary(key));
   const known = [...declared.names, ...placed];
   for (const { verb, names } of steps) {
-    if (verb === 'skip') continue;
-    const unknown = names.filter(name =>
+    // Skipping what is absent is fine, but a `*` is literal, so one that matches nothing is a mistake.
+    const checked = verb === 'skip' ? names.filter(name => name.includes('*')) : names;
+    const unknown = checked.filter(name =>
       verb === 'override' ? !known.includes(name) : !known.some(key => matchesAny(key, [name]))
     );
     assertDeclared(unknown, `.${verb}()`, declared);
@@ -244,8 +245,8 @@ function assertDeclared(
   if (unknown.length === 0) return;
   throw new Error(
     `${where} names ${quotedList(unknown)}, which the dependencies of ${files.join(', ')} do ` +
-      `not declare. Add ${unknown.length === 1 ? 'it' : 'them'} to those dependencies, or fix ` +
-      'the name.'
+      "not declare. In .only, .skip and .patch, '@scope' covers every package of that scope and " +
+      "a '*' is literal."
   );
 }
 

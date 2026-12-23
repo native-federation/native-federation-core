@@ -3,6 +3,7 @@ import type {
   ExposeConfig,
   FederationConfig,
 } from '../domain/config/federation-config.contract.js';
+import { checkConfig } from './check-config.js';
 import { removedInV5 } from './migration-guide.js';
 import { DEFAULT_CHUNK_FILES } from '../domain/core/chunk.js';
 
@@ -18,32 +19,7 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
   if (config.version === 'auto') {
     throw removedInV5("version: 'auto'", 'version: versionFromPackageJson()', 'app-version');
   }
-  if (Object.hasOwn(config, 'skip')) {
-    throw removedInV5('Top-level skip', "each builder's .skip([...])", 'skip-list');
-  }
-  if (Object.hasOwn(config, 'chunks')) {
-    throw removedInV5(
-      'Top-level chunks',
-      "chunks per package, fromPackageJson('package.json', { chunks }) or " +
-        "fromTsConfig('tsconfig.json', { chunks }); the exposed modules always split",
-      'chunks'
-    );
-  }
-  if (config.features && Object.hasOwn(config.features, 'mappingVersion')) {
-    throw removedInV5(
-      'features.mappingVersion',
-      "a version in the library's package.json, or .patch([name], { version }); strictVersion: " +
-        'false only relaxes the check',
-      'shared-mappings'
-    );
-  }
-  if (config.features && Object.hasOwn(config.features, 'ignoreUnusedDeps')) {
-    throw removedInV5(
-      'features.ignoreUnusedDeps',
-      'secondaries.include to publish what nothing imports',
-      'ignore-unused-deps'
-    );
-  }
+  checkConfig(config);
 
   // Kept as written: normalize calls a builder's get() when the build starts.
   const { version, shared, sharedMappings } = config;

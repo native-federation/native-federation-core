@@ -48,7 +48,8 @@
   with a `*` (else every name it matches would load one file), one entry key in one package only, no
   field a mapping cannot take (`platform`, as a mapping is built for the browser, `packageJson`,
   `entryPoint`, `packageInfo`, `includeSecondaries`), `build` only `'package'`, `'pool'` with a
-  `pool` label, or `'all'`.
+  `pool` label, or `'all'`. An unknown option on a mapping package throws as on a shared one (see
+  [Shared packages](shared-packages.md)).
 - Every mapping package publishes under its own name, npm-style or not; a name fails the build
   only when it is not a barrel or a URL would not keep it a bare key (see
   [Published imports](published-imports.md)).
@@ -166,7 +167,8 @@
   shows only after a restart.
 
 Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
-`src/lib/config/resolve-mappings.spec.ts`, `src/lib/config/select-mappings.spec.ts`,
+`src/lib/config/resolve-mappings.spec.ts`, `src/lib/config/check-config.spec.ts`,
+`src/lib/config/select-mappings.spec.ts`,
 `src/lib/config/mapping-version.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/core/build/assemble-federation-info.spec.ts`, `src/lib/core/build/mapping-bundle-plan.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,

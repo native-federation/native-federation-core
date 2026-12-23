@@ -381,17 +381,18 @@ describe('the name check', () => {
   ])('rejects a name %s gives that matches no dependency', async (where, chain) => {
     await expect(run(chain)).rejects.toThrow(
       `${where} names '${where === '.patch()' ? 'ghost-*' : 'ghost'}', which the dependencies of ` +
-        `${PACKAGE_JSON} do not declare. Add it to those dependencies, or fix the name.`
+        `${PACKAGE_JSON} do not declare. In .only, .skip and .patch, '@scope' covers ` +
+        "every package of that scope and a '*' is literal."
     );
   });
 
   it('names every unknown name once', async () => {
     await expect(run(builder => builder.only(['x', 'a', 'y']))).rejects.toThrow(
-      `.only() names 'x', 'y', which the dependencies of ${PACKAGE_JSON} do not declare. Add them`
+      `.only() names 'x', 'y', which the dependencies of ${PACKAGE_JSON} do not declare. In`
     );
   });
 
-  it('never checks .skip', async () => {
+  it('lets .skip name what is not declared', async () => {
     await expect(run(builder => builder.skip(['ghost']))).resolves.toBeDefined();
   });
 
@@ -410,20 +411,19 @@ describe('the name check', () => {
     await expect(run(chain)).resolves.toBeDefined();
   });
 
-  // D58: a `*` is literal text, so it matches no key; `.skip` stays silent.
+  // D58: a `*` is literal text, so it matches no key but one with that name.
   it.each<[string, Chain]>([
     ['.only()', builder => builder.only(['@angular/*'])],
+    ['.skip()', builder => builder.skip(['@angular/*'])],
     ['.patch()', builder => builder.patch(['@angular/*'], {})],
   ])('rejects a * name in %s as a typo', async (where, chain) => {
     await expect(run(chain)).rejects.toThrow(`${where} names '@angular/*', which the dependencies`);
   });
 
-  it('skips nothing for a * name in .skip', async () => {
-    expect(Object.keys(await run(builder => builder.skip(['@angular/*'])))).toEqual([
-      'a',
-      'p',
-      '@angular/core',
-    ]);
+  it('skips a declared package with a * in its name', async () => {
+    const packages = await packagesOf(builder => builder.skip(['old*name']), ['a', 'old*name']);
+
+    expect(Object.keys(packages)).toEqual(['a']);
   });
 
   it('checks an .override key as a package name', async () => {
