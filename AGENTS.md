@@ -367,6 +367,8 @@ or the dirty set grows for the process lifetime.
   `git checkout package.json pnpm-lock.yaml && pnpm install`.
 - The last steps of `verify.yml` load the build and run the suite on the lowest version of
   `engines.node`. pnpm and some dev dependencies need a newer Node, so they start vitest with `node`.
+- The `windows` job runs the build and the specs that use a real disk. Add a new one to its list, and
+  compare paths there with `path.join` or `toPosix`.
 - CI runs the suite on pushes to `main` and `v5-release` and on pull requests against either (a
   stacked PR is checked once it is retargeted), so a flaky spec blocks merges: fix it rather than
   retrying it.

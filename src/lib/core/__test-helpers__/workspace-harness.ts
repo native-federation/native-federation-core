@@ -9,6 +9,7 @@ import { typescriptAnalysis, typescriptNavigator } from '../../../typescript.js'
 import { createGraphBuildAdapter, type GraphAdapterOptions } from './graph-build-adapter.js';
 import type { FederationBuilder, federationBuilder } from '../federation-builder.js';
 import { createNfWatcherCore } from '../../utils/file-watcher.js';
+import { toPosix } from '../../utils/path-patterns.js';
 
 // The workspace every row starts from. Each library is a mapping package, so a bundle of its own;
 // E is the exposed app. The comments say which row a file serves.
@@ -329,7 +330,7 @@ export async function createWorkspace(
         modifiedFiles: Object.fromEntries(
           calls.map(([label, opts]) => [
             label,
-            (opts?.modifiedFiles ?? []).map(file => path.relative(root, file)),
+            (opts?.modifiedFiles ?? []).map(file => toPosix(path.relative(root, file))),
           ])
         ),
       };
