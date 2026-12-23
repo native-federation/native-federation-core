@@ -93,6 +93,7 @@ See [Public API](docs/architecture/public-api.md).
 - `src/lib/core/cache/` - Shared cache (on disk) and federation cache (in memory)
 - `src/lib/core/output/` - `remoteEntry.json` assembly, output checks
 - `src/lib/config/with-native-federation.ts` - Configuration normalization
+- `src/lib/config/check-config.ts` - Throws on unknown options and removed top-level ones
 - `src/lib/config/from-package-json.ts` - the `fromPackageJson()` builder
 - `src/lib/config/resolve-shared.ts` - Reads `shared` in normalize
 - `src/lib/typescript/from-ts-config.ts` - the `fromTsConfig()` builder, exported from `./config`
@@ -185,6 +186,8 @@ export default withNativeFederation({
 
 - **`version`** (top level): the app's own version in remoteEntry.json, a string or
   `versionFromPackageJson(file?)`; not the version of a shared package.
+- An unknown option throws, naming the ones that go there, after the removed 4.x options. A new
+  option goes in its type and in the table of `check-config.ts`, or the typecheck fails.
 - **`requiredVersion`**: the one version input; it gives the record its `version` and its range.
   `'auto'` (default): `fromPackageJson` writes the declared range when semver reads it; otherwise
   (a protocol value, an undeclared or hand-written key), `~` on the installed version, floored. A
@@ -204,10 +207,11 @@ export default withNativeFederation({
   the main entry); on a mapping package, full names. `prune: false` publishes every explicit
   `exports` entry of a package something reaches; `glob` lists the files under its wildcard exports;
   `include` publishes a path nothing reaches: an exact path is listed, a `*` in it lists nothing and
-  only matches what is listed; `exclude` always wins. A reached entry point is published unless
-  excluded. A `.patch` merges it deeply. Any other key, `includeSecondaries` in any shape and a
-  subpath key throw, naming it. A mapping package lists its literal entry keys, with `glob` the
-  matches of its `*` entries on disk; an exact `include` must resolve through an entry of its own
+  only matches what is listed; `exclude` always wins, and a full name in it (`'rxjs/ajax'` on `rxjs`)
+  warns. A reached entry point is published unless excluded. A `.patch` merges it deeply. Any other
+  key, `includeSecondaries` in any shape and a subpath key throw, naming it. A mapping package lists
+  its literal entry keys, with `glob` the matches of its `*` entries on disk; an exact `include` must
+  resolve through an entry of its own
   package. Every published entry seeds the walk.
 - **`platform`**: top-level only, `'browser'` (default) or `'node'`; one per build. Every shared
   bundle, the walk and the `exports` conditions use it. A `platform` on a shared package, a
@@ -233,9 +237,9 @@ export default withNativeFederation({
   order written: `.only(names)` narrows, `.skip` removes, `.patch` merges field by field,
   `.override` starts the package over and adds it. The runtime packages are an implicit first
   `.skip`. A name is a package key: it covers the keys under it at a `/` (`'@angular'`), and a `*`
-  in it is literal. A name in `.only`, `.patch` or `.override` that matches no dependency of the
-  files throws (`.skip` never). A call names whole packages: a subpath in it throws, naming
-  `secondaries`. `.filter()` throws, naming `.only`.
+  in it is literal, so one in `.only`, `.skip` or `.patch` throws. A name in `.only`, `.patch` or
+  `.override` that matches no dependency of the files throws (`.skip` never). A call names whole
+  packages: a subpath in it throws, naming `secondaries`. `.filter()` throws, naming `.only`.
 - **`fromTsConfig(from, base?)`**: `from` names one tsconfig relative to the workspace root; its
   `get({ workspaceRoot })`, which normalize calls, writes `{ packages }`, one package per `paths`
   key with its first target as `entries`. Its calls read like `fromPackageJson`'s: names are

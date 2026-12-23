@@ -100,7 +100,12 @@ export function listSecondaries(
     policy.exclude.some(pattern => matchesWildcard(subpath, pattern));
   const included = policy.include.filter(pattern => !isExcluded(pattern));
   for (const subpath of included.filter(pattern => !pattern.includes('*'))) {
-    if (!listed.has(subpath)) assertResolves(name, subpath, packageJson, ctx);
+    if (!listed.has(subpath) && !resolves(name, subpath, packageJson, ctx)) {
+      throw new Error(
+        `secondaries.include of '${name}' names '${subpath}', which does not resolve in ` +
+          `${packageJson}. Name an entry point the package exports.`
+      );
+    }
     listed.add(subpath);
   }
   for (const pattern of included.filter(pattern => pattern.includes('*'))) {
@@ -110,6 +115,14 @@ export function listSecondaries(
           `(glob: true lists the files under a wildcard export).`
       );
     }
+  }
+  // A full name is the likely mistake. Any other path may come from a base cfg, for another package.
+  for (const subpath of policy.exclude.filter(path => path.startsWith(`${name}/`))) {
+    if (subpath.includes('*') || resolves(name, subpath, packageJson, ctx)) continue;
+    logger.warn(
+      `secondaries.exclude of '${name}' has '${subpath}'. Paths are relative to the package: ` +
+        `write '${subpath.slice(name.length + 1)}'.`
+    );
   }
   return [...listed].filter(subpath => !isExcluded(subpath));
 }
@@ -152,19 +165,15 @@ function expand(
 }
 
 // An exact path is checked the way Node resolves the import: one lookup, no listing.
-function assertResolves(
+function resolves(
   name: string,
   subpath: string,
   packageJson: string,
   { io, repo, platform }: ListContext
-): void {
+): boolean {
   const specifier = subpath === '.' ? name : `${name}/${subpath}`;
   const info = resolveInstalledPackageInfo(repo, specifier, packageJson, platform);
-  if (info && info !== NOT_EXPORTED && io.exists(info.entryPoint)) return;
-  throw new Error(
-    `secondaries.include of '${name}' names '${subpath}', which does not resolve in ` +
-      `${packageJson}. Name an entry point the package exports.`
-  );
+  return !!info && info !== NOT_EXPORTED && io.exists(info.entryPoint);
 }
 
 const isScriptFile = (file: string | undefined): boolean => !!file && /\.(m|c)?js$/.test(file);

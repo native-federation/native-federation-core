@@ -93,6 +93,7 @@ function chain(
   const builder: PackageJsonDependenciesBuilder & { filter(): never } = {
     only: (names: string[]) => {
       assertWholePackages(names, '.only()');
+      assertNoWildcard(names, '.only()');
       return add({
         verb: 'only',
         names,
@@ -102,6 +103,7 @@ function chain(
     skip: (names: string[]) => {
       assertSkipNames(names);
       assertWholePackages(names, '.skip()', 'exclude');
+      assertNoWildcard(names, '.skip()');
       return add({
         verb: 'skip',
         names,
@@ -110,6 +112,7 @@ function chain(
     },
     patch: (names: string[], cfg: Partial<BaseConfig>) => {
       assertWholePackages(names, '.patch()');
+      assertNoWildcard(names, '.patch()');
       assertNotPlacedMany(cfg, '.patch()');
       return add({
         verb: 'patch',
@@ -209,6 +212,15 @@ function withDeclaredRange(
   const declared = source?.range.trim();
   if (cfg.requiredVersion !== 'auto' || !declared || !semver.validRange(declared)) return cfg;
   return { ...cfg, requiredVersion: declared };
+}
+
+function assertNoWildcard(names: readonly string[], where: string): void {
+  const name = names.find(name => name.includes('*'));
+  if (name === undefined) return;
+  throw new Error(
+    `${where} names '${name}', and a '*' is literal there, so it matches no package. Name the ` +
+      "packages, or a scope for all of its packages, such as '@angular'."
+  );
 }
 
 interface DeclaredDependencies {

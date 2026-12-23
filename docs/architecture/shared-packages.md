@@ -20,6 +20,14 @@
   without a file, `shareAll()`, `share()`, `.filter()`, a `packageInfo` field, an
   `includeSecondaries` field and a subpath key throw, naming their v5 form and the migration
   guide.
+- An unknown option throws, naming the options that go there (`src/lib/config/check-config.ts`):
+  those at the top, in `features`, `chunkFiles` and an `exposes` entry in `withNativeFederation`,
+  which would drop them; those of a shared or mapping package in normalize, once the builders are
+  read. Each check lists all it finds in one error, a line per option with up to three packages that
+  set it, so a typo in the base cfg is one line. Removed 4.x options come first. An option set to
+  `undefined` there counts as left out, and `features.denseChunking`, `denseExternals` and
+  `synthesizeCjsExports`, and `$version` on a declared config passed in again, are accepted in
+  silence. `externals` must be an array.
 - `custom` maps a key to one file with no package around it: `entryPoint` (resolved from the
   workspace root) and `version` (an exact semver version, not `'auto'`) are required, `esm` and
   `prune` optional, plus the package config fields. It is never looked up in `node_modules`, starts from the defaults table and publishes `~`
@@ -45,8 +53,8 @@
   `.patch` never add; a name an earlier call removed is a silent no-op for them.
 - A name in `.only`, `.skip` or `.patch` is a package key: it covers the key equal to it and the
   keys under it at a `/` (`'@angular'` covers `@angular/core`), and a `*` in it is literal text
-  (D58). So `'@angular/*'` matches no key: `.only` and `.patch` throw it as a typo, `.skip` skips
-  nothing. `*` keeps its pattern meaning in `secondaries` and `externals`.
+  (D58). So `'@angular/*'` matches no key, and each of the three throws it at the call, saying so.
+  `*` keeps its pattern meaning in `secondaries` and `externals`.
 - The chain starts from every dependency but the runtime packages (`es-module-shims`,
   `@softarc/native-federation-orchestrator`, `@softarc/native-federation-runtime`,
   `vanilla-native-federation`): they load before the import map. An `.override` adds one back
@@ -56,9 +64,9 @@
   `.skip()` (D46): the builder that declares a package is the one that leaves it out, and an entry
   point is left out with `secondaries.exclude`.
 - A name in `.only`, `.patch` or `.override` must match a dependency of the files `from` names,
-  or `get()` throws, naming them; a package the result places needs none. `.skip` is never
-  checked: removing what is absent is what it asks for. Nothing is checked against what earlier
-  calls left. A hand-written key is not checked against any `package.json`.
+  or `get()` throws, naming them; a package the result places needs none. A `.skip` name is not
+  checked against them: removing what is absent is what it asks for. Nothing is checked against what
+  earlier calls left. A hand-written key is not checked against any `package.json`.
 - A call and a key name whole packages. A subpath in `.only`, `.skip` or `.patch`, and a subpath
   key in `.override` or a hand-written map, throws, naming `secondaries.include` or `exclude` on
   its package (D24).
@@ -129,7 +137,10 @@
   A pattern matches the listed entry points only; it lists nothing, so a wildcard export's files
   need `glob: true` (`{ glob: true, include: ['locales/*'] }`, D52). A pattern that matches
   nothing warns, naming `glob: true`. `exclude` always wins and is never an error; an `include`
-  path an `exclude` matches is not checked. Every listed entry point takes its package's config.
+  path an `exclude` matches is not checked. An exact `exclude` path that starts with the
+  package's own name and does not exist warns (`'rxjs/ajax'` on `rxjs`); no other path is checked,
+  since one in a base cfg may be meant for a package this project does not share.
+  Every listed entry point takes its package's config.
   `.patch` merges `secondaries` deeply: `prune` and `glob` replace, `include` and `exclude` union,
   the base cfg's value included. `secondaries` is a plain object with no keys but those four,
   `prune` and `glob` booleans, `include` and `exclude` arrays of strings; anything else throws,
@@ -339,7 +350,7 @@
   content, and no watch set covers it, as with 4.x `packageInfo`: after an edit to the file, the
   shared cache keeps serving the old bundle until `version` changes or the cache folder is deleted.
 
-Enforced by: `src/lib/config/with-native-federation.spec.ts`,
+Enforced by: `src/lib/config/with-native-federation.spec.ts`, `src/lib/config/check-config.spec.ts`,
 `src/lib/config/from-package-json.spec.ts`, `src/lib/config/resolve-shared.spec.ts`,
 `src/lib/config/package-config.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,

@@ -4,6 +4,7 @@ import type {
 } from '../domain/config/federation-config.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { MIGRATION_GUIDE, removedInV5 } from './migration-guide.js';
+import { checkMappingPackages } from './check-config.js';
 import { readBuilder } from './select-packages.js';
 import { assertNoRemovedFields, kindOf } from './resolve-shared.js';
 import { isPlainObject, normalizeSecondaries } from './package-secondaries.js';
@@ -32,6 +33,7 @@ export function mappingPackagesOf(sharedMappings: SharedMappingsConfig | undefin
     logger.info('No mapping is shared: sharedMappings lists no packages.');
   }
   for (const [name, pkg] of Object.entries(packages)) assertMappingPackage(name, pkg);
+  checkMappingPackages(packages);
   assertEntryKeysUnique(packages);
   return withBuildAll(packages);
 }

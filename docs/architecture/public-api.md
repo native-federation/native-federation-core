@@ -32,6 +32,8 @@
   core to a minor version (`~`). Adding such a place is a review decision.
 - A declared config from an older 5.x core still normalizes: its `$version` stays for all of 5.x,
   and a field a minor adds is optional on the declared config and defaulted in normalize.
+- An unknown option in the config throws (see [Shared packages](shared-packages.md)), so a config that
+  sets one a minor added fails on an older 5.x core.
 - A frozen contract changes in a 5.x minor by direction:
   - what core hands an adapter in-process (`NFBundleOptions`, `OutputFile`,
     `FederationBuilder` …) or a config (`PackageJsonDependenciesBuilder`, `TsConfigMappingsBuilder`)

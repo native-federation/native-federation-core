@@ -21,6 +21,7 @@ import {
   withPackageDefaults,
 } from './select-packages.js';
 import { MIGRATION_GUIDE, removedInV5 } from './migration-guide.js';
+import { checkSharedPackages } from './check-config.js';
 import { customEntries } from './custom-dependencies.js';
 import { dropExternalPackages } from './drop-external-declarations.js';
 import { placedPackages } from './placed-packages.js';
@@ -178,6 +179,7 @@ function assertSharedShape(shared: SharedDependenciesConfig): void {
   assertNoRemovedFields(Object.values(packages));
   assertNoRemovedFields(Object.values(shared.custom ?? {}), ['platform']);
   assertWholePackages(Object.keys(packages), 'shared.packages');
+  checkSharedPackages(packages);
 }
 
 // A key no `packageJson` places is looked up from the workspace root.

@@ -3200,20 +3200,19 @@ describe('characterisation: selection calls', () => {
         scan: mainImports('@scope/a', 'b'),
       });
 
-    intended('D58', ".skip(['@scope/*']) removes nothing, silently", async () => {
-      const outcome = projected(
-        await scoped(h => h.fromPackageJson('package.json', AUTO).skip(['@scope/*']))
-      );
+    intended('D58', ".skip(['@scope/*']) throws", async () => {
+      const outcome = await scoped(h => h.fromPackageJson('package.json', AUTO).skip(['@scope/*']));
 
-      expect(Object.keys(outcome.shared).sort()).toEqual(['@scope/a', 'b']);
-      expect(outcome.warnings).toEqual([]);
+      expect(outcome).toMatchObject({
+        throws: expect.stringContaining(".skip() names '@scope/*', and a '*' is literal there"),
+      });
     });
 
-    intended('D58', ".only(['@scope/*']) throws as a typo", async () => {
+    intended('D58', ".only(['@scope/*']) throws", async () => {
       const outcome = await scoped(h => h.fromPackageJson('package.json', AUTO).only(['@scope/*']));
 
       expect(outcome).toMatchObject({
-        throws: expect.stringContaining(".only() names '@scope/*', which the dependencies of"),
+        throws: expect.stringContaining(".only() names '@scope/*', and a '*' is literal there"),
       });
     });
 

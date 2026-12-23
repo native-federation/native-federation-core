@@ -376,12 +376,12 @@ describe('the name check', () => {
 
   it.each<[string, Chain]>([
     ['.only()', builder => builder.only(['a', 'ghost'])],
-    ['.patch()', builder => builder.patch(['ghost-*'], {})],
+    ['.patch()', builder => builder.patch(['ghost'], {})],
     ['.override()', builder => builder.override({ ghost: {} })],
   ])('rejects a name %s gives that matches no dependency', async (where, chain) => {
     await expect(run(chain)).rejects.toThrow(
-      `${where} names '${where === '.patch()' ? 'ghost-*' : 'ghost'}', which the dependencies of ` +
-        `${PACKAGE_JSON} do not declare. Add it to those dependencies, or fix the name.`
+      `${where} names 'ghost', which the dependencies of ${PACKAGE_JSON} do not declare. ` +
+        'Add it to those dependencies, or fix the name.'
     );
   });
 
@@ -410,20 +410,18 @@ describe('the name check', () => {
     await expect(run(chain)).resolves.toBeDefined();
   });
 
-  // D58: a `*` is literal text, so it matches no key; `.skip` stays silent.
-  it.each<[string, Chain]>([
-    ['.only()', builder => builder.only(['@angular/*'])],
+  // D58: a `*` is literal text, so it matches no key.
+  it.each<[string, (builder: PackageJsonDependenciesBuilder) => unknown]>([
+    ['.only()', builder => builder.only(['a', '@angular/*'])],
+    ['.skip()', builder => builder.skip(['@angular/*'])],
     ['.patch()', builder => builder.patch(['@angular/*'], {})],
-  ])('rejects a * name in %s as a typo', async (where, chain) => {
-    await expect(run(chain)).rejects.toThrow(`${where} names '@angular/*', which the dependencies`);
-  });
+  ])('throws at the call for a * name in %s', (where, chain) => {
+    const message = thrown(() => chain(fromPackageJsonCore(declaring(declared), 'package.json')));
 
-  it('skips nothing for a * name in .skip', async () => {
-    expect(Object.keys(await run(builder => builder.skip(['@angular/*'])))).toEqual([
-      'a',
-      'p',
-      '@angular/core',
-    ]);
+    expect(message).toBe(
+      `${where} names '@angular/*', and a '*' is literal there, so it matches no package. Name ` +
+        "the packages, or a scope for all of its packages, such as '@angular'."
+    );
   });
 
   it('checks an .override key as a package name', async () => {
