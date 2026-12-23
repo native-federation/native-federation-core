@@ -66,6 +66,11 @@ export type FederationCache = {
   unfinished?: string[];
   // Every importer each bundle's build in flight asked the resolver about, with its answers.
   stagedDecisions?: Record<string, Decisions>;
+  // When the latest run started.
+  runStartedAt?: number;
+  // Canonical paths whose next report is a create: reported deleted, or read by a build before any
+  // run was told they appeared.
+  awaitedCreates?: Set<string>;
   // The bundler's file names the latest run's renames removed from the outdir, and the run's before
   // it: a watcher reports their deletes on a later run, up to a run late, and they are core's own.
   renamedAway?: string[];

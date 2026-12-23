@@ -21,7 +21,7 @@ export interface SelectionPaths extends CanonicalPaths {
   // The islands with an entry point in a folder that holds the file.
   islandsContaining(file: string): ReadonlySet<string>;
   // Created since the last run, as core's watcher saw it. Without a watcher, a file no island read
-  // counts as created.
+  // or one of the cache's awaitedCreates counts as created.
   isNew?(file: string): boolean;
   exists(file: string): boolean;
 }
@@ -52,7 +52,7 @@ export function selectIslands(
     return { selection: 'all', tableKey, flipped };
   }
 
-  const reaches = reachOf(islands, built, paths);
+  const reaches = reachOf(islands, built, paths, cache.awaitedCreates);
   const selected = new Set(
     [...(cache.unfinished ?? []), ...flipped.keys()].filter(island => islands.includes(island))
   );
@@ -69,7 +69,8 @@ export function selectIslands(
 function reachOf(
   islands: readonly string[],
   built: Readonly<Record<string, BuiltBundle>>,
-  paths: SelectionPaths
+  paths: SelectionPaths,
+  awaited: ReadonlySet<string> = new Set()
 ): (file: string) => ReadonlySet<string> {
   const records = islands.map(island => {
     const { canonicalInputs, decisions } = built[island]!;
@@ -93,7 +94,7 @@ function reachOf(
       return new Set(gone.map(({ island }) => island));
     }
     const direct = readers.get(real) ?? [];
-    const created = paths.isNew ? paths.isNew(file) : direct.length === 0;
+    const created = paths.isNew ? paths.isNew(file) : direct.length === 0 || awaited.has(real);
     if (!created) return new Set(direct);
     const dir = paths.canonicalDir(path.dirname(path.resolve(file)));
     const near = records.filter(

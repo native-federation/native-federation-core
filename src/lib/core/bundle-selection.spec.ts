@@ -760,6 +760,154 @@ describe('bundle selection: what the watcher counts as created', () => {
   });
 });
 
+// A and C inline shared/q/index.ts, which shared/q.ts shadows once it exists.
+describe.each([
+  ["with core's watcher", undefined],
+  ['without a watcher', false],
+] as const)('bundle selection: a file created while a run builds, %s', (_, watcher) => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const q = 'shared/q.ts';
+  const created = { [q]: `export const q = 'file';\n` };
+  const editC = (text: string) => ({
+    'libs/c/index.ts': `${FIXTURE['libs/c/index.ts']}export const edited = '${text}';\n`,
+  });
+
+  it('a full build: the bundle built before it rebuilds', async () => {
+    const ws = await createWorkspace();
+    await ws.reinit();
+    ws.beforeNext('C', () => {
+      ws.change(created);
+      // As a copy that keeps its dates.
+      fs.utimesSync(path.join(ws.root, q), 1, 1);
+    });
+    await ws.save({ files: {}, watcher });
+
+    const next = await ws.save({ files: {}, modified: [q], watcher });
+    expect(next.rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
+    await ws.expectMatchesFullBuild();
+
+    const edit = await ws.save({ files: { [q]: `export const q = 'edited';\n` }, watcher });
+    expect(edit.rebuilt).toEqual(['A', 'C']);
+  });
+
+  it.each([
+    ['skipped', []],
+    ['built before it', ['libs/a/internal.ts']],
+  ])('a rebuild: a bundle it %s rebuilds', async (_, alsoModified) => {
+    const ws = await createWorkspace();
+    ws.beforeNext('C', () => ws.change(created));
+    const files = editC('once');
+    const during = await ws.save({
+      files,
+      modified: [...Object.keys(files), ...alsoModified],
+      watcher,
+    });
+    const next = await ws.save({ files: {}, modified: [q], watcher });
+
+    expect(during.rebuilt).toEqual(alsoModified.length ? ['A', 'C'] : ['C']);
+    expect(next.rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('a failed run keeps it', async () => {
+    const ws = await createWorkspace();
+    ws.beforeNext('C', () => {
+      ws.change(created);
+      ws.failNext('E');
+    });
+    const files = { ...editC('once'), 'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}\n` };
+    await expect(ws.save({ files, watcher })).rejects.toThrow('E failed');
+    await expect(
+      ws.save({ files: {}, modified: [q], watcher, signal: AbortSignal.abort() })
+    ).rejects.toThrow(/Aborted/);
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [q], watcher });
+
+    expect(rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('created before the run, reported after it', async () => {
+    const ws = await createWorkspace();
+    await ws.save({
+      files: { ...created, ...editC('once') },
+      modified: ['libs/c/index.ts'],
+      watcher,
+    });
+    // Its event still waits, so an unrelated save comes first.
+    await ws.save({ files: editC('twice'), watcher });
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [q], watcher });
+
+    expect(rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('deleted before the run and restored during it', async () => {
+    const ws = await createWorkspace();
+    await ws.save({ files: created, watcher });
+    ws.beforeNext('C', () => ws.change(created));
+    await ws.save({ files: { [q]: null }, watcher });
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [q], watcher });
+
+    expect(rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
+    await ws.expectMatchesFullBuild();
+  });
+
+  // C, which the failed run never reached, still has it in its record.
+  it('deleted before a run and restored as it fails', async () => {
+    const ws = await createWorkspace();
+    await ws.save({ files: created, watcher });
+    ws.beforeNext('C', () => {
+      ws.change(created);
+      throw new Error('C failed');
+    });
+    await expect(ws.save({ files: { [q]: null }, watcher })).rejects.toThrow('C failed');
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [q], watcher });
+
+    expect(rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('a file reported before a bundle read it is an edit at its next save', async () => {
+    const ws = await createWorkspace();
+    const extra = 'libs/c/extra.ts';
+    await ws.save({ files: { [extra]: `export const e = 'e';\n` }, watcher });
+    await ws.save({
+      files: {
+        'libs/c/index.ts': `${FIXTURE['libs/c/index.ts']}export { e } from './extra';\n`,
+        'libs/d/more.ts': `export const more = 'more';\n`,
+        'libs/d/index.ts': `export { more as d } from './more';\n`,
+      },
+      watcher,
+    });
+
+    for (const [file, bundle] of [
+      [extra, 'C'],
+      ['libs/d/more.ts', 'D'],
+    ] as const) {
+      const text = `export const e = 'edited', more = 'edited';\n`;
+      expect((await ws.save({ files: { [file]: text }, watcher })).rebuilt).toEqual([bundle]);
+    }
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('a file saved while a run builds is an edit', async () => {
+    const ws = await createWorkspace();
+    const u = 'shared/u.ts';
+    ws.beforeNext('C', () => ws.change({ [u]: `export const u = 'edited';\n` }));
+    await ws.save({ files: editC('once'), watcher });
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [u], watcher });
+
+    expect(rebuilt).toEqual(['B', 'C']);
+    await ws.expectMatchesFullBuild();
+  });
+});
+
 async function expectOracle(
   ws: Workspace,
   { oracle, stale, staleUntilInit, inputsDiffer }: Step

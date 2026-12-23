@@ -54,10 +54,12 @@ import { isUnderDir } from '../../utils/path-patterns.js';
 // of both: the exposed module would keep this build's copy while the import map may serve the
 // mapping from another remote, with a copy of its own.
 
-// What a run's start hands its bundling: the plans, and one realpath cache for the run.
+// What a run's start hands its bundling: the plans, one realpath cache for the run, and whether a
+// file a bundle read appeared too late for this run to be told of it.
 export interface ExposedAndMappingRun {
   plans: MappingBundlePlan[];
   paths: CanonicalPaths;
+  isUnreported(file: string): boolean;
 }
 
 // Once per run, before anything can throw, so a run that fails or aborts still hands its files on.
@@ -78,7 +80,29 @@ export function startExposedAndMappingRun(
   );
   cache.renamedAwayBefore = cache.renamedAway ?? [];
   cache.renamedAway = [];
-  return { plans, paths };
+  return { plans, paths, isUnreported: unreportedCheck(cache, paths, modifiedFiles, io) };
+}
+
+// Neither read nor reported before, and changed since the previous run started, as an event may lag
+// a run. By ctime, as a copy or a move can keep its mtime. See docs/architecture/file-watcher.md.
+function unreportedCheck(
+  cache: FederationCache,
+  { canonicalFile }: CanonicalPaths,
+  modifiedFiles: string[] | undefined,
+  io: FileReaderPort
+): (file: string) => boolean {
+  const startedAt = Date.now();
+  const since = (modifiedFiles?.length && cache.runStartedAt) || startedAt;
+  cache.runStartedAt = startedAt;
+  const known = new Set([
+    ...Object.values(cache.builtBundles ?? {}).flatMap(built => built.canonicalInputs),
+    ...[...new Set(Object.values(cache.pendingFiles ?? {}).flat())].map(canonicalFile),
+  ]);
+  return file => {
+    if (known.has(canonicalFile(file))) return false;
+    const stat = io.stat(file);
+    return !!stat && (stat.ctimeMs ?? stat.mtimeMs) >= since;
+  };
 }
 
 // A watcher over the workspace reports core's own writes back; they are never a source. Exactly
@@ -142,7 +166,7 @@ export async function runExposedAndMappings(
   deps: Deps,
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,
-  { plans, paths: canonical }: ExposedAndMappingRun,
+  { plans, paths: canonical, isUnreported }: ExposedAndMappingRun,
   bareImports: string[],
   modifiedFiles?: string[],
   signal?: AbortSignal
@@ -209,6 +233,10 @@ export async function runExposedAndMappings(
   markUnfinished(cache, selected);
   // Here, not after the run: an island a failed run built answered from this table.
   cache.mappingTableKey = tableKey;
+  const awaited = (cache.awaitedCreates ??= new Set());
+  for (const file of modifiedFiles ?? []) {
+    awaited[paths.exists(file) ? 'delete' : 'add'](paths.canonicalFile(file));
+  }
 
   // Returns each entry's final file name, renamed before the next bundle builds, so the two never
   // hold the bundler's names at once.
@@ -268,6 +296,7 @@ export async function runExposedAndMappings(
     cache.renamedAway = [...(cache.renamedAway ?? []), ...removed];
     if (fedOptions.dev && result.inputs.length === 0) warnNoInputs(cache, bundleName);
     const inputs = withNearestPackageJsons(io, result.inputs, fedOptions.workspaceRoot);
+    for (const file of inputs.filter(isUnreported)) awaited.add(paths.canonicalFile(file));
     return {
       entries,
       told,
