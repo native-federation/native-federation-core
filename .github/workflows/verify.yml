@@ -40,8 +40,8 @@ jobs:
         env:
           CI: true
 
-      # Last, since it rewrites package.json and the lockfile. The floor is read from the
-      # typescript range, so the two cannot drift.
+      # After the checks above, since it rewrites package.json and the lockfile. The floor is read
+      # from the typescript range, so the two cannot drift.
       - name: Typecheck and test OK on the lowest supported TypeScript
         run: |
           FLOOR=$(node -p "require('./package.json').dependencies.typescript.match(/^>=(\\d+\\.\\d+)/)[1]")
@@ -49,3 +49,40 @@ jobs:
           node -e "const v = require('typescript').version; if (!v.startsWith('$FLOOR.')) throw new Error('typescript ' + v + ' is not the floor $FLOOR')"
           pnpm typecheck
           pnpm test
+
+      # Last, since pnpm does not run on the lowest Node version. It is read from engines.node.
+      - name: Find the lowest supported Node version
+        id: node-floor
+        run: node -p "'version=' + require('semver').minVersion(require('./package.json').engines.node)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: ${{ steps.node-floor.outputs.version }}
+      - name: Load the build and test OK on the lowest supported Node version
+        run: |
+          node -e "for (const e of Object.values(require('./package.json').exports)) if (e.import) import(e.import)"
+          node node_modules/vitest/vitest.mjs
+
+  # Only the build and the specs that use a real disk or Windows paths: many others compare paths
+  # like '/ws/src', which get a drive letter on Windows.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '26.x'
+      - name: Setup PNPM
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - name: Dependencies OK
+        run: pnpm install --frozen-lockfile
+
+      - name: Build OK
+        run: pnpm build
+
+      - name: Test OK
+        run: >-
+          pnpm test win32 disk-case real-paths node-io-adapter file-watcher fresh-require
+          config/from-package-json from-ts-config workspace-goldens walk-on-disk
+          federation-builder-init build-for-federation validate-bare-imports
+          characterisation bundle-selection real-bundler

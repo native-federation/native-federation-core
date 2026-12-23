@@ -93,7 +93,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
     io.setSymlink(path.join(root, link), path.join(root, target));
   const repo = createPackageJsonRepository(io);
   const scrub = (text: string) =>
-    text.split(root).join('<ws>').split(root.replace(/\\/g, '/')).join('<ws>');
+    text.replace(/\\/g, '/').split(root.replace(/\\/g, '/')).join('<ws>');
   const relative = (file: string) => path.relative(root, file).replace(/\\/g, '/');
 
   const warnings: string[] = [];

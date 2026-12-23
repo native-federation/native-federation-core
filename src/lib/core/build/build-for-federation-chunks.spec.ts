@@ -9,6 +9,7 @@ import type { SharedInfo, FederationInfo } from '../../domain/core/federation-in
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
+import { toPosix } from '../../utils/path-patterns.js';
 import { createFederationCache } from '../cache/federation-cache.js';
 import {
   createFakeBuildAdapter,
@@ -78,7 +79,7 @@ const chunksOf = (): Record<string, Record<string, string>> => ({
     'chunk-SHAREDAA.js': `/* exposed-shared */ export const s = 1;`,
     'chunk-ROUTEAAA.js': `/* home-route */ export {};`,
     // A source map and an asset are output files too, never chunks.
-    'home.js.map': '{}',
+    'styles.css.map': '{}',
     'styles.css': '',
   },
   [sourceOf('src/cart.ts')]: {
@@ -313,8 +314,8 @@ function devRemoteEntry(): FederationInfo {
   info.shared[3]!.dev = { entryPoint: MY_LIB };
   const [home, cart] = info.exposes;
   info.exposes = [
-    { ...home!, outFileName: 'Home.js', dev: { entryPoint: sourceOf('src/home.ts') } },
-    { ...cart!, outFileName: 'Cart.js', dev: { entryPoint: sourceOf('src/cart.ts') } },
+    { ...home!, outFileName: 'Home.js', dev: { entryPoint: toPosix(sourceOf('src/home.ts')) } },
+    { ...cart!, outFileName: 'Cart.js', dev: { entryPoint: toPosix(sourceOf('src/cart.ts')) } },
   ];
   return info;
 }

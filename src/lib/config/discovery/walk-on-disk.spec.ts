@@ -82,7 +82,10 @@ describe('workspace scan on a real disk', () => {
       '@org/ui': path.join(root, 'libs/ui/index.ts'),
       '@org/kit/sub': path.join(root, 'libs/kit/sub/index.ts'),
     });
-    expect([...used.mappingImports!]).toContainEqual(['@org/kit/sub', 'libs/kit/index.ts']);
+    expect([...used.mappingImports!]).toContainEqual([
+      '@org/kit/sub',
+      path.normalize('libs/kit/index.ts'),
+    ]);
   });
 
   // Asset edges: reported from files inside a mapping only, and never as packages (G4).
@@ -92,8 +95,8 @@ describe('workspace scan on a real disk', () => {
     // An array, not a Map: toEqual ignores Map order, and the unresolvable-subpath warning logs
     // in this order.
     expect([...used.mappingImports!]).toEqual([
-      ['@org/kit/theme.json', 'libs/ui/index.ts'],
-      ['pkg-a/config.json', 'libs/ui/index.ts'],
+      ['@org/kit/theme.json', path.normalize('libs/ui/index.ts')],
+      ['pkg-a/config.json', path.normalize('libs/ui/index.ts')],
     ]);
     expect([...used.reached].filter(s => /\.(json|css)$/.test(s))).toEqual([]);
   });
@@ -120,7 +123,9 @@ describe('workspace scan on a real disk', () => {
       'cjs-pkg',
       'lazy-pkg',
     ]);
-    expect(both.mappingImports?.get('pkg-a/config.json')).toBe('libs/ui/index.ts');
-    expect(otherFirst.mappingImports?.get('pkg-a/config.json')).toBe('libs/ui/index.ts');
+    expect(both.mappingImports?.get('pkg-a/config.json')).toBe(path.normalize('libs/ui/index.ts'));
+    expect(otherFirst.mappingImports?.get('pkg-a/config.json')).toBe(
+      path.normalize('libs/ui/index.ts')
+    );
   });
 });
