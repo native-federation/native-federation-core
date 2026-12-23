@@ -36,6 +36,7 @@ import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js'
 import {
   addFlippedFiles,
   builtBundleFiles,
+  collectInputs,
   collectOutputFiles,
   commitBuiltBundle,
   markUnfinished,
@@ -54,12 +55,11 @@ import { isUnderDir } from '../../utils/path-patterns.js';
 // of both: the exposed module would keep this build's copy while the import map may serve the
 // mapping from another remote, with a copy of its own.
 
-// What a run's start hands its bundling: the plans, one realpath cache for the run, and whether a
-// file a bundle read appeared too late for this run to be told of it.
+// What a run's start hands its bundling: the plans, one realpath cache for the run, and its time.
 export interface ExposedAndMappingRun {
   plans: MappingBundlePlan[];
   paths: CanonicalPaths;
-  isUnreported(file: string): boolean;
+  startedAt: number;
 }
 
 // Once per run, before anything can throw, so a run that fails or aborts still hands its files on.
@@ -80,29 +80,12 @@ export function startExposedAndMappingRun(
   );
   cache.renamedAwayBefore = cache.renamedAway ?? [];
   cache.renamedAway = [];
-  return { plans, paths, isUnreported: unreportedCheck(cache, paths, modifiedFiles, io) };
-}
-
-// Neither read nor reported before, and changed since the previous run started, as an event may lag
-// a run. By ctime, as a copy or a move can keep its mtime. See docs/architecture/file-watcher.md.
-function unreportedCheck(
-  cache: FederationCache,
-  { canonicalFile }: CanonicalPaths,
-  modifiedFiles: string[] | undefined,
-  io: FileReaderPort
-): (file: string) => boolean {
-  const startedAt = Date.now();
-  const since = (modifiedFiles?.length && cache.runStartedAt) || startedAt;
-  cache.runStartedAt = startedAt;
-  const known = new Set([
-    ...Object.values(cache.builtBundles ?? {}).flatMap(built => built.canonicalInputs),
-    ...[...new Set(Object.values(cache.pendingFiles ?? {}).flat())].map(canonicalFile),
-  ]);
-  return file => {
-    if (known.has(canonicalFile(file))) return false;
-    const stat = io.stat(file);
-    return !!stat && (stat.ctimeMs ?? stat.mtimeMs) >= since;
-  };
+  const known = (cache.knownFiles ??= new Map());
+  // Checked on disk, as a delete may be reported by its folder, or not yet.
+  for (const file of collectInputs(cache)) {
+    if (!io.exists(file)) known.set(paths.canonicalFile(file), false);
+  }
+  return { plans, paths, startedAt: Date.now() };
 }
 
 // A watcher over the workspace reports core's own writes back; they are never a source. Exactly
@@ -166,7 +149,7 @@ export async function runExposedAndMappings(
   deps: Deps,
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,
-  { plans, paths: canonical, isUnreported }: ExposedAndMappingRun,
+  { plans, paths: canonical, startedAt }: ExposedAndMappingRun,
   bareImports: string[],
   modifiedFiles?: string[],
   signal?: AbortSignal
@@ -233,10 +216,15 @@ export async function runExposedAndMappings(
   markUnfinished(cache, selected);
   // Here, not after the run: an island a failed run built answered from this table.
   cache.mappingTableKey = tableKey;
-  const awaited = (cache.awaitedCreates ??= new Set());
-  for (const file of modifiedFiles ?? []) {
-    awaited[paths.exists(file) ? 'delete' : 'add'](paths.canonicalFile(file));
-  }
+  const known = cache.knownFiles!;
+  for (const file of modifiedFiles ?? []) known.set(paths.canonicalFile(file), paths.exists(file));
+  // Reaches back to the last run that completed: an event may lag a run, and a run may stop before
+  // it reads the file. By ctime, as a copy or a move can keep its mtime.
+  const since = (modifiedFiles?.length && cache.runStartedAt) || startedAt;
+  const isOld = (file: string) => {
+    const stat = io.stat(file);
+    return !!stat && (stat.ctimeMs ?? stat.mtimeMs) < since;
+  };
 
   // Returns each entry's final file name, renamed before the next bundle builds, so the two never
   // hold the bundler's names at once.
@@ -296,13 +284,16 @@ export async function runExposedAndMappings(
     cache.renamedAway = [...(cache.renamedAway ?? []), ...removed];
     if (fedOptions.dev && result.inputs.length === 0) warnNoInputs(cache, bundleName);
     const inputs = withNearestPackageJsons(io, result.inputs, fedOptions.workspaceRoot);
-    for (const file of inputs.filter(isUnreported)) awaited.add(paths.canonicalFile(file));
+    const canonicalInputs = inputs.map(paths.canonicalFile);
+    canonicalInputs.forEach((file, i) => {
+      if (!known.has(file)) known.set(file, isOld(inputs[i]!));
+    });
     return {
       entries,
       told,
       record: {
         inputs,
-        canonicalInputs: inputs.map(paths.canonicalFile).sort(),
+        canonicalInputs: canonicalInputs.sort(),
         files: toOutputFiles(files, 'browser', writtenChunks),
       },
     };
@@ -341,6 +332,7 @@ export async function runExposedAndMappings(
     if (exposes.length > 0) logger.measure(exposedStart, 'Bundling exposed modules');
   }
 
+  cache.runStartedAt = startedAt;
   logger.verbose(`Rebuilt ${selected.length} of ${islands.length} islands.`);
 
   // Over every kept file, not only this run's; after the renames so SRI matches the final bytes.

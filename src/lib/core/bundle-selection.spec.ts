@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { setTimeout as sleep } from 'timers/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   ALL,
@@ -856,18 +857,55 @@ describe.each([
     await ws.expectMatchesFullBuild();
   });
 
-  // C, which the failed run never reached, still has it in its record.
-  it('deleted before a run and restored as it fails', async () => {
+  it.each([
+    ['aborts', 'libs/n/index.ts', AbortSignal.abort()],
+    ['fails', 'libs/c/index.ts', undefined],
+  ])('created, then a run that %s before a bundle reads it', async (_, file, signal) => {
     const ws = await createWorkspace();
-    await ws.save({ files: created, watcher });
-    ws.beforeNext('C', () => {
-      ws.change(created);
-      throw new Error('C failed');
-    });
-    await expect(ws.save({ files: { [q]: null }, watcher })).rejects.toThrow('C failed');
+    ws.change(created);
+    // Nothing can set a ctime, so the next run must start visibly later.
+    await sleep(5);
+    ws.failNext('C');
+    const edit = { [file]: `${FIXTURE[file]}export const more = 1;\n` };
+    await expect(ws.save({ files: edit, watcher, signal })).rejects.toThrow(/Aborted|C failed/);
+    ws.beforeNext('C', () => {});
+    await ws.save({ files: editC('once'), watcher });
 
     const { rebuilt } = await ws.save({ files: {}, modified: [q], watcher });
 
+    expect(rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('deleted before an aborted run and restored during the next', async () => {
+    const ws = await createWorkspace();
+    await ws.save({ files: created, watcher });
+    const signal = AbortSignal.abort();
+    await expect(ws.save({ files: { [q]: null }, watcher, signal })).rejects.toThrow(/Aborted/);
+    ws.beforeNext('C', () => ws.change(created));
+    await ws.save({ files: editC('once'), watcher });
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [q], watcher });
+
+    expect(rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('in a folder deleted and reported as a folder, restored during the run', async () => {
+    const ws = await createWorkspace();
+    const part = 'libs/a/parts/p/index.ts';
+    const files = { [part]: `export const p = 'p';\n` };
+    const glob = `export const parts = import.meta.glob('../a/parts/*/index.ts');\n`;
+    await ws.save({
+      files: { ...files, 'libs/c/index.ts': `${FIXTURE['libs/c/index.ts']}${glob}` },
+      watcher,
+    });
+    ws.beforeNext('C', () => ws.change(files));
+    const during = await ws.save({ files: { 'libs/a/parts/p': null }, watcher });
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [part], watcher });
+
+    expect(during.rebuilt).toEqual(['A', 'C']);
     expect(rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
     await ws.expectMatchesFullBuild();
   });
