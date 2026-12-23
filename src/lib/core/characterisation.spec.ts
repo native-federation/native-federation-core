@@ -3169,7 +3169,7 @@ describe('characterisation: selection calls', () => {
     expect(outcome).toMatchObject({
       throws:
         ".patch() names 'ghost', which the dependencies of <ws>/package.json do not declare. " +
-        "Fix the name, or add it to those dependencies. A '*' in a name is literal.",
+        "In .only, .skip and .patch, '@scope' covers every package of that scope and a '*' is literal.",
     });
   });
 

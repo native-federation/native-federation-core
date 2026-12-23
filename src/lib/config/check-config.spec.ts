@@ -194,7 +194,7 @@ describe('a full name in secondaries.exclude', () => {
 
   it('warns for its own package only', async () => {
     expect(await warningsFor(['rxjs/ajax'])).toEqual([
-      "secondaries.exclude of 'rxjs' has 'rxjs/ajax'. Paths are relative to the package: write 'ajax'.",
+      "secondaries.exclude of 'rxjs' has 'rxjs/ajax'. Paths are relative to the package: 'ajax', not 'rxjs/ajax'.",
     ]);
   });
 

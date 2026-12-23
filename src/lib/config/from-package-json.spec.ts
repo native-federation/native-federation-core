@@ -381,13 +381,14 @@ describe('the name check', () => {
   ])('rejects a name %s gives that matches no dependency', async (where, chain) => {
     await expect(run(chain)).rejects.toThrow(
       `${where} names '${where === '.patch()' ? 'ghost-*' : 'ghost'}', which the dependencies of ` +
-        `${PACKAGE_JSON} do not declare. Fix the name, or add it to those dependencies. A '*' in a name is literal.`
+        `${PACKAGE_JSON} do not declare. In .only, .skip and .patch, '@scope' covers ` +
+        "every package of that scope and a '*' is literal."
     );
   });
 
   it('names every unknown name once', async () => {
     await expect(run(builder => builder.only(['x', 'a', 'y']))).rejects.toThrow(
-      `.only() names 'x', 'y', which the dependencies of ${PACKAGE_JSON} do not declare. Fix the name, or add them`
+      `.only() names 'x', 'y', which the dependencies of ${PACKAGE_JSON} do not declare. In`
     );
   });
 

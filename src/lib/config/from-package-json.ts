@@ -245,8 +245,8 @@ function assertDeclared(
   if (unknown.length === 0) return;
   throw new Error(
     `${where} names ${quotedList(unknown)}, which the dependencies of ${files.join(', ')} do ` +
-      `not declare. Fix the name, or add ${unknown.length === 1 ? 'it' : 'them'} to those ` +
-      "dependencies. A '*' in a name is literal."
+      "not declare. In .only, .skip and .patch, '@scope' covers every package of that scope and " +
+      "a '*' is literal."
   );
 }
 

@@ -121,7 +121,7 @@ export function listSecondaries(
     if (subpath.includes('*') || resolves(name, subpath, packageJson, ctx)) continue;
     logger.warn(
       `secondaries.exclude of '${name}' has '${subpath}'. Paths are relative to the package: ` +
-        `write '${subpath.slice(name.length + 1)}'.`
+        `'${subpath.slice(name.length + 1)}', not '${subpath}'.`
     );
   }
   return [...listed].filter(subpath => !isExcluded(subpath));
