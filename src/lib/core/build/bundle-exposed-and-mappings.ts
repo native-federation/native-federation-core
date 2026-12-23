@@ -81,9 +81,11 @@ export function startExposedAndMappingRun(
   cache.renamedAwayBefore = cache.renamedAway ?? [];
   cache.renamedAway = [];
   const known = (cache.knownFiles ??= new Map());
-  // Checked on disk, as a delete may be reported by its folder, or not yet.
+  // Checked on disk, as a delete may be reported by its folder, or not yet. With a realpath cache of
+  // its own: a link missing now may be back before a bundle reads through it.
+  const { canonicalFile } = canonicalPaths(io);
   for (const file of collectInputs(cache)) {
-    if (!io.exists(file)) known.set(paths.canonicalFile(file), false);
+    if (!io.exists(file)) known.set(canonicalFile(file), false);
   }
   return { plans, paths, startedAt: Date.now() };
 }

@@ -933,6 +933,30 @@ describe.each([
     await ws.expectMatchesFullBuild();
   });
 
+  it('a symlinked folder gone at the start of a run and back during it keeps its spelling', async () => {
+    const ws = await createWorkspace();
+    const link = path.join(ws.root, 'libs/ext');
+    const relink = () => fs.symlinkSync(path.join(ws.root, 'ext-src'), link, 'dir');
+    const readsLink = (text: string) => ({
+      'libs/c/index.ts': `${editC(text)['libs/c/index.ts']}export { e } from '../ext/e';\n`,
+    });
+    ws.change({ 'ext-src/e.ts': `export const e = 'e';\n` });
+    relink();
+    await ws.save({ files: readsLink('once'), watcher });
+    fs.unlinkSync(link);
+    ws.beforeNext('C', relink);
+    await ws.save({ files: readsLink('twice'), watcher });
+
+    const { rebuilt } = await ws.save({
+      files: { 'ext-src/e.ts': `export const e = 'edited';\n` },
+      modified: ['libs/ext/e.ts'],
+      watcher,
+    });
+
+    expect(rebuilt).toContain('C');
+    await ws.expectMatchesFullBuild();
+  });
+
   it('a file saved while a run builds is an edit', async () => {
     const ws = await createWorkspace();
     const u = 'shared/u.ts';
