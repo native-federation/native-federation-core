@@ -563,7 +563,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       packageJson: '/ws/node_modules/lib/package.json',
     };
 
-    const setup = (lib = LIB) => {
+    const setup = (lib = LIB, evaluateModule?: () => unknown) => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
       const install = (dir: string, version: string, fields: object = {}) => {
         const name = dir.slice(dir.lastIndexOf('node_modules/') + 'node_modules/'.length);
@@ -577,7 +577,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const run = async (bareImports: string[] = []) => {
         const adapter = createFakeBuildAdapter({ io: mem });
         await bundleSharedCore(
-          { io: mem, repo, adapter },
+          { io: mem, repo, adapter, evaluateModule },
           planOf({ lib }, bareImports, { ...BUILD_OPTIONS, bundleName: 'browser-lib' }),
           makeConfig(),
           makeFedOptions()
@@ -638,6 +638,50 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       install('node_modules/rxjs', '7.0.1', { dependencies: { tslib: '2' } });
       install('node_modules/tslib', '2.0.1');
       expect(await run(['rxjs'])).toBe('hit');
+    });
+
+    // Core loads a CommonJS package for its export names, and what it re-exports with it.
+    describe('a CommonJS package that re-exports one kept bare', () => {
+      const setupCjs = (names: () => Record<string, unknown>) => {
+        const lib = setup(LIB, names);
+        const upgradeRxjs = (version: string) => lib.install('node_modules/rxjs', version);
+        lib.install('node_modules/lib', '1.0.0', {
+          module: undefined,
+          main: 'index.js',
+          dependencies: { rxjs: '7' },
+        });
+        lib.mem.setFile('/ws/node_modules/lib/index.js', "module.exports = require('rxjs');");
+        upgradeRxjs('7.0.0');
+        return { ...lib, upgradeRxjs };
+      };
+
+      it('misses once that one is upgraded, and hits again after', async () => {
+        let names: Record<string, unknown> = { of: 1 };
+        const { run, upgradeRxjs } = setupCjs(() => names);
+        expect([await run(['rxjs']), await run(['rxjs'])]).toEqual(['built', 'hit']);
+
+        names = { of: 1, added: 1 };
+        upgradeRxjs('7.0.1');
+        expect([await run(['rxjs']), await run(['rxjs'])]).toEqual(['built', 'hit']);
+      });
+
+      // Default-only so far, so there is no synthesized entry to tell it by.
+      it.each([
+        { title: 'had no names', before: () => ({}) },
+        {
+          title: 'did not load',
+          before: () => {
+            throw new Error('boom');
+          },
+        },
+      ])('misses too when it $title before', async ({ before }) => {
+        vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+        const { run, upgradeRxjs } = setupCjs(before);
+        expect(await run(['rxjs'])).toBe('built');
+
+        upgradeRxjs('7.0.1');
+        expect(await run(['rxjs'])).toBe('built');
+      });
     });
 
     // Both versions stay installed, so the set of installed packages alone does not change.

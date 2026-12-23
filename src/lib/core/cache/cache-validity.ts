@@ -73,24 +73,34 @@ const contentHash = (io: FileReaderPort & HashPort, file: string): string => {
   }
 };
 
-// The dependencies the entries can inline, as installed now: one `<package> > <dependency>` per
-// install, sorted. Copies of one version are numbered in the order of the walk, breadth first and by
-// name, so the numbers follow from the tree alone. The walk stops at a name kept bare: the bundle
-// holds nothing of it.
-export function installedDependenciesCore(
+export interface Dependencies {
+  // One `<package> > <dependency>` per install, sorted.
+  installed: string[];
+  // Every package name on the walk, installed or not.
+  names: Set<string>;
+  // A package.json that does not parse: what it declares is missing from both.
+  unreadable?: string;
+}
+
+// The dependencies the entries can inline, as installed now. Copies of one version are numbered in
+// the order of the walk, breadth first and by name, so the numbers follow from the tree alone. The
+// walk stops at a name in `stopAt`, the ones kept bare: the bundle holds nothing of it.
+export function dependenciesCore(
   io: FileReaderPort & HashPort,
   roots: DependencyRoots,
-  bareImports: readonly string[],
+  stopAt: readonly string[],
   repo: PackageJsonRepository
-): string[] {
+): Dependencies {
   const labels = new Map<string, string>();
   const copies = new Map<string, number>();
   const queue: Array<{ label: string; dir: string; dependencies: string[] }> = [];
-  const edges: string[] = [];
+  const installed: string[] = [];
+  const names = new Set(Object.keys(roots).map(getPkgFolder));
+  let unreadable: string | undefined;
 
   // A pattern such as `@org/*-ui` keeps a package bare but not its subpaths.
   const isKeptBare = (name: string) =>
-    bareImports.some(e => matchesName(name, e) && matchesName(`${name}/*`, e));
+    stopAt.some(e => matchesName(name, e) && matchesName(`${name}/*`, e));
 
   const open = (pkgJsonPath: string, name: string, isRoot = false): string => {
     // From the real path: pnpm installs a package's own dependencies next to its store copy.
@@ -99,6 +109,7 @@ export function installedDependenciesCore(
     if (known !== undefined) return known;
 
     const pkgJson = readPackage(repo, pkgJsonPath);
+    if (pkgJson === undefined) unreadable ??= pkgJsonPath;
     const version = pkgJson
       ? `${pkgJson.name ?? name}@${pkgJson.version}`
       : `${name}@unreadable:${contentHash(io, file)}`;
@@ -119,50 +130,21 @@ export function installedDependenciesCore(
   for (const { label, dir, dependencies } of queue) {
     for (const name of dependencies) {
       if (isKeptBare(name)) continue;
+      names.add(name);
       const found = repo.findDepPackageJson(name, dir);
-      edges.push(`${label} > ${found ? open(found, name) : `${name}@missing`}`);
+      installed.push(`${label} > ${found ? open(found, name) : `${name}@missing`}`);
     }
   }
-  return edges.sort();
-}
-
-// Every package the entries declare a dependency on, directly or transitively.
-export function dependencyClosureCore(
-  io: FileReaderPort,
-  roots: DependencyRoots,
-  repo: PackageJsonRepository
-): Set<string> {
-  const names = new Set<string>();
-  const visited = new Set<string>();
-  const queue: Array<{ name: string; from?: string; packageJson?: string }> = Object.entries(
-    roots
-  ).map(([name, { packageJson }]) => ({ name: getPkgFolder(name), packageJson }));
-
-  while (queue.length > 0) {
-    const { name, from, packageJson } = queue.pop()!;
-    names.add(name);
-    const pkgJsonPath = packageJson ?? (from ? repo.findDepPackageJson(name, from) : null);
-    if (!pkgJsonPath || visited.has(pkgJsonPath)) continue;
-    visited.add(pkgJsonPath);
-
-    const pkgJson = repo.readJson(pkgJsonPath);
-    // From the real path: pnpm installs a package's own dependencies next to its store copy.
-    const dir = path.dirname(io.realpath(pkgJsonPath));
-    for (const field of DEPENDENCY_FIELDS) {
-      for (const dep of Object.keys(pkgJson?.[field] ?? {})) queue.push({ name: dep, from: dir });
-    }
-  }
-  return names;
+  return { installed: installed.sort(), names, unreadable };
 }
 
 // Core cannot see what the bundler inlined, so another version of a dependency it can inline is a
-// miss, and so is a name newly in `bareImports` that the entries can reach. `installed` takes the
-// names the entry was built against.
+// miss, and so is a name newly in `bareImports` that the entries can reach. `dependencies`
+// walks up to the names it gets.
 export function staleCacheReason(
   metadata: CacheMetadata,
   bareImports: readonly string[],
-  installed: (builtBareImports: readonly string[]) => string[],
-  reachable: () => Set<string>,
+  dependencies: (stopAt: readonly string[]) => Dependencies,
   expectsAdapterData = false
 ): string | undefined {
   if (expectsAdapterData && !('adapterData' in metadata)) {
@@ -173,7 +155,7 @@ export function staleCacheReason(
   if (dropped) return `it imports '${dropped}', which is no longer kept bare`;
 
   const before = metadata.installedDependencies;
-  const now = installed(metadata.builtBareImports);
+  const now = dependencies(metadata.loadedForNames ? [] : metadata.builtBareImports).installed;
   const longest = now.length < before.length ? before : now;
   const at = longest.findIndex((_, i) => now[i] !== before[i]);
   if (at >= 0) return `its installed dependencies changed: ${now[at] ?? before[at]}`;
@@ -182,12 +164,8 @@ export function staleCacheReason(
   const added = bareImports.filter(e => !built.has(e));
   if (added.length === 0) return undefined;
 
-  let packages: Set<string>;
-  try {
-    packages = reachable();
-  } catch (e) {
-    return `its dependencies could not be read: ${(e as Error).message}`;
-  }
-  const inlined = added.find(e => packages.has(getPkgFolder(e)));
+  const { names, unreadable } = dependencies([]);
+  if (unreadable) return `${unreadable} could not be read`;
+  const inlined = added.find(e => names.has(getPkgFolder(e)));
   return inlined ? `'${inlined}' is now kept bare and may be inlined in it` : undefined;
 }

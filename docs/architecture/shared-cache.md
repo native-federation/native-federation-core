@@ -61,6 +61,9 @@
     that declares dependencies, within its installed package if it is in one. For a file of the
     workspace itself that can be the app's: it may import any of the app's dependencies, so an
     upgrade of one that is not kept bare rebuilds the entry.
+    A bundle with a CommonJS package core loaded for its export names is walked past the names kept
+    bare as well: loading it ran those too, and it can re-export them. So an upgrade of any
+    dependency, direct or not, rebuilds such a bundle, also when its names stay the same.
 - When in doubt, the cache misses. An entry with unreadable metadata or a missing file is a miss
   too.
 - Packages outside every `node_modules` (npm-linked, or placed with `packageJson`) are also keyed
@@ -128,7 +131,7 @@
   npm-linked one, keeps its hit, as does a patched shared package. Delete the cache folder.
 - Two npm aliases of one package that swap versions keep the hit. Delete the cache folder.
 - A package a bundle inlines that no package.json on the walk declares, or only one behind a name
-  kept bare, is not seen, so its upgrade keeps the hit. Delete the cache folder.
+  the walk stops at, is not seen, so its upgrade keeps the hit. Delete the cache folder.
 - The `cacheRoot` guard corrects letter case but compares a symlinked `cacheRoot` as spelled, so
   a link to the workspace root or above passes it.
 - A custom entry edited in place keeps its hit: its file is keyed by path, `esm` and `version`
@@ -178,6 +181,7 @@ bundle's identity, the platform included, instead of carrying the platform as a 
 layout stays 6, as every name moves once (D74) → 5.0 cached bundles import their chunks
 relatively, or by bare stem with `chunkFiles.relative: false`, instead of under the chunk import
 prefix, and the metadata lists the bundle's chunks (cache layout 7) → 5.0 the metadata records the
-installed dependencies a bundle can inline, checked on every hit (cache layout 8)
+installed dependencies a bundle can inline, checked on every hit (cache layout 8) → 5.0 for a
+bundle core loaded for its names, that record goes past the names kept bare (cache layout 9)
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)
