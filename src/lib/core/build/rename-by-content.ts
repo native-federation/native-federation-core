@@ -122,13 +122,17 @@ export function renameByContentCore(
 
   // A cycle is hashed as one unit: inside it the bundler's names are replaced by the position of
   // the referenced member, so the names it chose leave no trace in any member's name. The position
-  // keeps the reference's form, bare or relative, so the hash still covers the served bytes.
+  // keeps the reference's form, bare or relative, and an entry's stem or the chunk prefix, so the
+  // hash still covers the served bytes.
   const settleCycle = (members: string[]): void => {
     const cycle = new Set(members);
     const canonical = (file: string, position: (file: string) => string): string =>
       bodyOf(file, reference =>
         cycle.has(reference.file)
-          ? specifierOf(reference.file, position(reference.file))
+          ? specifierOf(
+              reference.file,
+              (entryStems.get(reference.file) ?? prefix) + position(reference.file)
+            )
           : renamedName(reference)
       );
     const shape = new Map(members.map(file => [file, canonical(file, () => '#')]));
