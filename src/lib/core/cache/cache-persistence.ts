@@ -31,8 +31,8 @@ const getBundleDir = (cachePath: string, title: string, dev?: boolean) =>
 
 export type FeatureFlags = Partial<NormalizedFederationConfig['features']>;
 
-// Check-only flags never change what a shared bundle holds; see docs/architecture/shared-cache.md.
-const UNKEYED_FEATURES: ReadonlySet<string> = new Set(['strictImports']);
+// These flags never change what a shared bundle holds; see docs/architecture/shared-cache.md.
+const UNKEYED_FEATURES: ReadonlySet<string> = new Set(['strictImports', 'importGraph']);
 
 const featureState = (features: FeatureFlags): string =>
   Object.entries(features)

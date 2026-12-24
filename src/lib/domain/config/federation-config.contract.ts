@@ -73,6 +73,11 @@ export interface FederationConfig {
     integrityHashes?: boolean;
     /** A full build fails on a bare import remoteEntry.json does not declare. Default: `true`. */
     strictImports?: boolean;
+    /**
+     * Adds what each built file imports to remoteEntry.json, for devtools. It names source files
+     * and unshared packages: a debug option. Default: `false`.
+     */
+    importGraph?: boolean;
   };
 }
 
@@ -92,6 +97,7 @@ export interface NormalizedFederationConfig {
   features: {
     integrityHashes: boolean;
     strictImports: boolean;
+    importGraph?: boolean;
   };
 }
 

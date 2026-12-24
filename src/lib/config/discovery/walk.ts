@@ -112,7 +112,7 @@ export function walk(
 
 // A `paths` alias can resolve an external into the workspace; its edge then loses the file, as an
 // installed one has none, so the walk stops there too.
-function stopAtExternals(
+export function stopAtExternals(
   navigator: ModuleNavigator,
   externals: readonly string[]
 ): ModuleNavigator {

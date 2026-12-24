@@ -39,6 +39,7 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
     features: {
       integrityHashes: config.features?.integrityHashes ?? false,
       strictImports: config.features?.strictImports ?? true,
+      importGraph: config.features?.importGraph ?? false,
     },
     ...(config.shareScope && { shareScope: config.shareScope }),
     platform: config.platform ?? 'browser',

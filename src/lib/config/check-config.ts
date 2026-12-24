@@ -31,6 +31,7 @@ const CONFIG = {
 const FEATURES = {
   integrityHashes: true,
   strictImports: true,
+  importGraph: true,
   // 4.x flags for what is always on now; each warns.
   denseChunking: false,
   denseExternals: false,

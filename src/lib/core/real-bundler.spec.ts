@@ -180,7 +180,7 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
       packages: { '@org/a': library('a'), '@org/b': library('b'), '@org/c': library('c') },
     },
     chunkFiles: { relative },
-    features: { integrityHashes: true },
+    features: { integrityHashes: true, importGraph: true },
   });
   const files = { ...PACKAGES, ...sources(state) };
   for (const [file, text] of Object.entries(files)) write(file, text);
