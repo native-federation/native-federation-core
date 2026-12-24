@@ -1,7 +1,6 @@
 import * as path from 'path';
 import * as esbuild from 'esbuild';
 import type { NFBuildAdapter } from '../../domain/core/build-adapter.contract.js';
-import { toRequireResult } from '../../utils/package/require-result.js';
 import { matchesName } from '../../utils/path-patterns.js';
 
 // The smallest adapter over a real bundler that follows docs/architecture/build-adapter.md.
@@ -22,9 +21,7 @@ export function createEsbuildAdapter(options: { root: string; minify: boolean })
           build.onResolve({ filter: /.*/ }, async ({ path: specifier, pluginData, ...from }) => {
             if (from.kind === 'entry-point' || pluginData === 'resolving') return undefined;
             if (bareImports.some(bare => matchesName(specifier, bare))) {
-              if (from.kind !== 'require-call') return { path: specifier, external: true };
-              const namespace = from.namespace === 'required' ? 'imported' : 'required';
-              return { path: specifier, namespace };
+              return { path: specifier, external: true };
             }
             if (from.kind !== 'import-statement' || !specifier.startsWith('.')) return undefined;
             const { kind, importer, resolveDir } = from;
@@ -37,15 +34,6 @@ export function createEsbuildAdapter(options: { root: string; minify: boolean })
             const mapped = found.path && resolveMappingImport?.(found.path, importer);
             return mapped ? { path: mapped, external: true } : undefined;
           });
-          // A `require` of a bare import gets a CommonJS module around an ES one that imports it.
-          build.onLoad({ filter: /.*/, namespace: 'required' }, ({ path: specifier }) => ({
-            contents: `module.exports = require(${JSON.stringify(specifier)}).result;`,
-          }));
-          build.onLoad({ filter: /.*/, namespace: 'imported' }, ({ path: specifier }) => ({
-            contents: `
-              import * as namespace from ${JSON.stringify(specifier)};
-              export const result = (${toRequireResult})(namespace);`,
-          }));
         },
       };
       const context = await esbuild.context({
@@ -71,9 +59,7 @@ export function createEsbuildAdapter(options: { root: string; minify: boolean })
       const { context, outNames } = contexts.get(name)!;
       const { inputs, outputs } = (await context.rebuild()).metafile!;
       return {
-        inputs: Object.keys(inputs)
-          .filter(file => !/^(required|imported):/.test(file))
-          .map(file => path.resolve(root, file)),
+        inputs: Object.keys(inputs).map(file => path.resolve(root, file)),
         outputs: Object.keys(outputs).map(file => {
           const fileName = path.resolve(root, file);
           const entry = path.basename(file);

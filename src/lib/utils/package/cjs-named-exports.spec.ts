@@ -5,7 +5,6 @@ import {
   buildSyntheticCjsEntry,
   isEsmInteropError,
 } from './cjs-named-exports.js';
-import { toRequireResult } from './require-result.js';
 
 // Runs a synthetic entry with its one import bound to `namespace` and returns its exports.
 const evaluateEntry = (code: string, namespace: object): Record<string, unknown> => {
@@ -158,17 +157,16 @@ describe('buildSyntheticCjsEntry', () => {
     }
   });
 
-  it.each([{}, { named: 1 }])(
-    'lets a require give back a function that is its own default',
-    names => {
-      const fn = ownDefault(names);
-      const out = buildSyntheticCjsEntry('/n/x/index.js', planCjsWrap(fn));
+  it.each([{}, { named: 1 }])('keeps a function that is its own default as the default', names => {
+    const fn = ownDefault(names);
+    const out = buildSyntheticCjsEntry('/n/x/index.js', planCjsWrap(fn));
 
-      for (const namespace of [{ ...fn }, { ...fn, default: fn }]) {
-        expect(toRequireResult(evaluateEntry(out, namespace))).toBe(fn);
-      }
+    for (const namespace of [{ ...fn }, { ...fn, default: fn }]) {
+      const exports = evaluateEntry(out, namespace);
+      expect(exports['default']).toBe(fn);
+      expect(exports).not.toHaveProperty('__esModule');
     }
-  );
+  });
 
   it('publishes a default that exists only in the browser', () => {
     const out = buildSyntheticCjsEntry('/n/x/index.js', planCjsWrap({ __esModule: true, a: 1 }));
