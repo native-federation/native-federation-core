@@ -44,6 +44,13 @@ function assemble(
 const RXJS = { rxjs: { rxjs: 'rxjs.js', 'rxjs/operators': 'rxjs-operators.js' } };
 
 describe('assembleFederationInfo', () => {
+  it('names the format of the file, first', () => {
+    const info = assemble(makeConfig({ version: '1.2.3' }), { shared: RXJS });
+
+    expect(info.$version).toBe('v5');
+    expect(Object.keys(info)[0]).toBe('$version');
+  });
+
   it('writes the version only when the config has one', () => {
     expect(assemble(makeConfig({ version: '1.2.3' }), {}).version).toBe('1.2.3');
     expect(assemble(makeConfig(), {})).not.toHaveProperty('version');

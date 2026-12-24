@@ -1,3 +1,5 @@
+import { types } from 'util';
+
 /** A key is re-exportable only if it is a syntactically valid identifier name. */
 export const isIdentifierName = (name: string): boolean => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
 
@@ -5,49 +7,56 @@ export interface CjsWrapPlan {
   wrap: boolean;
   keys: string[];
   esModule: boolean;
+  hasDefault: boolean;
 }
 
 // UMD/CJS packages (e.g. dayjs) assign named exports at runtime, invisible to static lexers.
 export const planCjsWrap = (mod: unknown): CjsWrapPlan => {
-  const none = { wrap: false, keys: [], esModule: false };
+  const none = { wrap: false, keys: [], esModule: false, hasDefault: false };
   if (mod === null || (typeof mod !== 'object' && typeof mod !== 'function')) return none;
-  if ((mod as Record<PropertyKey, unknown>)[Symbol.toStringTag] === 'Module') return none;
+  if (types.isModuleNamespaceObject(mod)) return none;
 
   const keys = Object.keys(mod as object).filter(
     key => key !== 'default' && key !== '__esModule' && isIdentifierName(key)
   );
 
-  return {
-    wrap: keys.length > 0,
-    keys,
-    esModule: !!(mod as Record<string, unknown>)['__esModule'],
-  };
+  // A module that is its own default is a plain one: marked, its namespace would pass for it.
+  // Read through its descriptor, since a getter may throw in Node.
+  const own = Object.getOwnPropertyDescriptor(mod, 'default')?.value;
+  const esModule = !!(mod as Record<string, unknown>)['__esModule'] && own !== mod;
+
+  return { wrap: esModule || keys.length > 0, keys, esModule, hasDefault: 'default' in mod };
 };
 
 /**
- * Synthetic ESM entry re-exporting the CommonJS default plus each discovered name.
+ * Synthetic ESM entry re-exporting the CommonJS default plus each discovered name, and
+ * `__esModule` when `esModule` is set.
  * The `export { local as key }` clause lets reserved-word keys (`class`, `default`)
  * pass without escaping.
  */
 export const buildSyntheticCjsEntry = (
   importPath: string,
-  { keys, esModule }: Pick<CjsWrapPlan, 'keys' | 'esModule'>
+  { keys, esModule, hasDefault }: Omit<CjsWrapPlan, 'wrap'>
 ): string => {
   const spec = JSON.stringify(importPath);
   // An `__esModule` module's default export is its `default` property. Under node-style
-  // interop the namespace's `default` is the whole module instead, so unwrap it once more.
+  // interop the namespace's `default` is the whole module instead, so unwrap it once more. Without
+  // a `default` in Node, unwrap always: the whole module must not become the default.
   const lines = esModule
     ? [
         `import * as _nfModule from ${spec};`,
         `const _nfDefault = _nfModule.default;`,
-        `export default _nfDefault && _nfDefault.__esModule ? _nfDefault.default : _nfDefault;`,
+        `export default _nfDefault && _nfDefault.__esModule${hasDefault ? ` && 'default' in _nfDefault` : ''} ? _nfDefault.default : _nfDefault;`,
       ]
     : [`import _nfModule from ${spec};`, `export default _nfModule;`];
 
-  if (keys.length > 0) {
-    keys.forEach((key, i) => lines.push(`const _nf${i} = _nfModule[${JSON.stringify(key)}];`));
-    lines.push(`export { ${keys.map((key, i) => `_nf${i} as ${key}`).join(', ')} };`);
+  keys.forEach((key, i) => lines.push(`const _nf${i} = _nfModule[${JSON.stringify(key)}];`));
+  const names = keys.map((key, i) => `_nf${i} as ${key}`);
+  if (esModule) {
+    lines.push(`const _nfEsModule = true;`);
+    names.push(`_nfEsModule as __esModule`);
   }
+  if (names.length > 0) lines.push(`export { ${names.join(', ')} };`);
 
   return lines.join('\n') + '\n';
 };

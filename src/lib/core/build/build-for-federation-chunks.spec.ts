@@ -850,6 +850,6 @@ describe('buildForFederation — published chunk closures', () => {
   it('returns what it publishes', async () => {
     const { returned, published } = await build();
 
-    expect(JSON.parse(JSON.stringify({ $version: 'v5', ...returned }))).toEqual(published);
+    expect(JSON.parse(JSON.stringify(returned))).toEqual(published);
   });
 });

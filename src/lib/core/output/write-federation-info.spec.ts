@@ -5,6 +5,7 @@ import type { FederationInfo } from '../../domain/core/federation-info.contract.
 import type { NFAdapterOptions } from '../../domain/core/federation-options.contract.js';
 
 const info = (): FederationInfo => ({
+  $version: 'v5',
   name: 'remote',
   shared: [],
   exposes: [],
@@ -34,14 +35,7 @@ describe('writeFederationInfoCore', () => {
     const federationInfo = info();
     writeFederationInfoCore(io, federationInfo, opts());
     const written = io.readText('/ws/dist/remoteEntry.json');
-    expect(JSON.parse(written)).toEqual({ $version: 'v5', ...federationInfo });
+    expect(JSON.parse(written)).toEqual(federationInfo);
     expect(written).toContain('\n  '); // 2-space indentation
-  });
-
-  it('adds a $version of v5 to the remoteEntry', () => {
-    const io = createMemoryIo();
-    writeFederationInfoCore(io, info(), opts());
-    const written = io.readText('/ws/dist/remoteEntry.json');
-    expect(JSON.parse(written).$version).toBe('v5');
   });
 });

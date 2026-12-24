@@ -152,6 +152,10 @@ describe('frozen within 5.x', () => {
     >();
   });
 
+  it('keeps the format remoteEntry.json names', () => {
+    expectTypeOf<FederationInfo['$version']>().toEqualTypeOf<'v5'>();
+  });
+
   it('keeps the deprecated aliases', () => {
     expectTypeOf<FederationOptions>().toEqualTypeOf<NFAdapterOptions>();
     expectTypeOf<NFBuildAdapterOptions>().toEqualTypeOf<NFBundleOptions>();

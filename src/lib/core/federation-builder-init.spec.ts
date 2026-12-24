@@ -89,7 +89,7 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
       path.join(workspaceRoot, 'src/home.ts'),
     ]);
 
-    const { $version: _version, ...published } = JSON.parse(
+    const published = JSON.parse(
       fs.readFileSync(path.join(workspaceRoot, 'dist/remoteEntry.json'), 'utf-8')
     );
     expect(fb.federationInfo).toEqual(published);

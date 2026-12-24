@@ -67,7 +67,7 @@ function makeConfig({
 }
 
 function info(overrides: Partial<FederationInfo> = {}): FederationInfo {
-  return { name: 'host', shared: [], exposes: [], ...overrides };
+  return { $version: 'v5', name: 'host', shared: [], exposes: [], ...overrides };
 }
 
 // The files the build reported writing; what is scanned no longer depends on remoteEntry.json.
