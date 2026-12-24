@@ -28,6 +28,14 @@ describe.each([
     expect(importDefault(result).default).toBe(exported);
   });
 
+  it('gives back a function whose property was reassigned after it loaded', () => {
+    const exported = Object.assign(() => 1, { a: 1 });
+    const namespace = { default: exported, a: exported.a };
+    exported.a = 2;
+
+    expect(toResult(namespace)).toBe(exported);
+  });
+
   it('keeps the default and names of a package that sets __esModule', () => {
     const result = toResult({ __esModule: true, default: fn, named: 1 });
 
@@ -47,6 +55,22 @@ describe.each([
 
     expect(result).toEqual({ __esModule: true, default: fn, other: 1 });
     expect(importDefault(result).default).toBe(fn);
+  });
+
+  // `name` is also a property of every function, but not one that core publishes.
+  it('keeps the export `name` of an ES module that has a function as default', () => {
+    expect(toResult({ default: fn, name: 'x' })).toEqual({
+      __esModule: true,
+      default: fn,
+      name: 'x',
+    });
+  });
+
+  it('reads the namespace of a real ES module', async () => {
+    const code = 'export default function f() {} export const other = 1;';
+    const namespace = await import(/* @vite-ignore */ `data:text/javascript,${code}`);
+
+    expect(toResult(namespace)).toEqual({ __esModule: true, default: namespace.default, other: 1 });
   });
 
   it('gives the names of an ES module without a default', () => {
