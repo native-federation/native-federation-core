@@ -13,25 +13,25 @@ export interface FederationInfo {
   chunkImports?: Record<string, string>;
   integrity?: IntegrityMap;
   buildNotificationsEndpoint?: string;
-  /** Who imports what, for devtools; `features.importGraph` adds it. Its shape may change in a minor. */
-  graph?: ImportGraph;
-}
-
-export interface ImportGraph {
-  /** One item per bundle: each script's file name -> what it imports. */
-  bundles: Record<string, FileImports>[];
   /**
-   * What the built files can hide, by name; empty ones are left out. An entry point of a shared or
-   * mapping package -> the entry points of its own package it imports, and a file of the adapter's
-   * `entryPoints`, relative to the workspace -> every name it imports.
+   * Who imports what, by built file name, for devtools; `features.importGraph` adds it. A file that
+   * is missing could not be read. Its shape may change in a minor.
    */
-  sources: Record<string, string[]>;
+  graph?: Record<string, GraphFile>;
 }
 
 /** The specifiers a built script imports, as written; a list with none is left out. */
 export interface FileImports {
   static?: string[];
   dynamic?: string[];
+}
+
+/** A file of `graph`. */
+export interface GraphFile extends FileImports {
+  /** To group by: the build that wrote the file, one of them if several did. */
+  bundle: string;
+  /** Set when the adapter reported the file as `kind: 'chunk'`. */
+  chunk?: true;
 }
 
 export type SharedInfo = {

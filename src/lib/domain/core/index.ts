@@ -4,7 +4,7 @@ export type {
   FederationInfo,
   ExposesInfo,
   FileImports,
-  ImportGraph,
+  GraphFile,
   IntegrityMap,
   OutputFile,
 } from './federation-info.contract.js';

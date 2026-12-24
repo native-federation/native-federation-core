@@ -74,8 +74,8 @@ export interface FederationConfig {
     /** A full build fails on a bare import remoteEntry.json does not declare. Default: `true`. */
     strictImports?: boolean;
     /**
-     * Adds what each built file imports to remoteEntry.json, for devtools. It names source files
-     * and unshared packages: a debug option. Default: `false`.
+     * Adds what each built file imports to remoteEntry.json, for devtools. It shows how the app is
+     * built: a debug option. Default: `false`.
      */
     importGraph?: boolean;
   };
