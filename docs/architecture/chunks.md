@@ -78,7 +78,7 @@
   bundles and two families; the runtime only trims it first. One label with `build: 'pool'` on both
   a shared package and a mapping warns: they are two bundles, which the label only groups at
   runtime. The mappings of `'all'` need not agree on `shareScope`: nothing in `remoteEntry.json`
-  groups them.
+  but the debug `graph` groups them.
 - A bundle of several shared packages, a pool's, keeps every
   shared specifier bare, its members' own subpaths included, so a subpath a member does not
   publish stays unresolved; so does a bundle of one package with `chunks` off. A bundle of one

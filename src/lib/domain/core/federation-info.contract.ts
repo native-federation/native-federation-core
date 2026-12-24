@@ -13,7 +13,7 @@ export interface FederationInfo {
   chunkImports?: Record<string, string>;
   integrity?: IntegrityMap;
   buildNotificationsEndpoint?: string;
-  /** Who imports what, for devtools; `features.importGraph` adds it. */
+  /** Who imports what, for devtools; `features.importGraph` adds it. Its shape may change in a minor. */
   graph?: ImportGraph;
 }
 
@@ -21,7 +21,7 @@ export interface ImportGraph {
   /** One item per bundle: each script's file name -> what it imports. */
   bundles: Record<string, FileImports>[];
   /**
-   * What no built file shows, by name; empty ones are left out. A package's entry point -> the
+   * What the built files can hide, by name; empty ones are left out. A package's entry point -> the
    * entry points of its own package it imports, and a file of the adapter's `entryPoints`, relative
    * to the workspace -> every name it imports.
    */

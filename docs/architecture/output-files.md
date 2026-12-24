@@ -12,7 +12,7 @@
   every output it reported, assets included, and again before `remoteEntry.json` is written.
 - That list is the single source for integrity hashes, import validation and adapter
   post-processing. It is exposed as `fb.outputFiles`, on the builder `federationBuilder.init`
-  returns, and is never published; `graph` names only its scripts.
+  returns. The list itself is never published; the debug `graph` below does name the scripts in it.
 - Before `remoteEntry.json` is written, core checks that every reported file is still on disk, so
   a later bundle that deletes an earlier one's files is caught before anything is published.
 - Adapters post-process from `outputFiles`, not from a glob or from `remoteEntry.json`.
@@ -29,16 +29,18 @@
   for each package with a built entry; a file the config does not list is never published.
 - `features.importGraph` (default `false`) adds `graph`, who imports what, to `remoteEntry.json`:
   `{ bundles: Record<file, { static?, dynamic? }>[], sources: Record<name, string[]> }`. It is a debug
-  option, meant for devtools: it makes the file larger and names source files and unshared packages.
+  option, meant for devtools: it makes the file larger and names source files and unshared packages,
+  and its shape is not frozen (see [Public API](public-api.md)).
   - `bundles` has one item per bundle. Every script the import check could read is a key, by its
     published file name, `{}` when it imports nothing. The specifiers are as written, each once per list.
   - `sources` holds the imports the built files can hide, empty lists left out. A shared package's entry
     point lists the entry points of its own package that its source imports, by name or by path; the
     list stops at the next entry point, so it is not everything it reaches. A file of the adapter's
-    `entryPoints`, keyed by its workspace-relative path with forward slashes, lists every bare name
-    it imports, directly or through workspace files that are not published, and a published mapping
-    by its name also when imported by path. An exposed module is left out, since its built file
-    shows its imports.
+    `entryPoints`, keyed by its workspace-relative path with forward slashes, lists the bare
+    names it imports, directly or through other workspace files, type and asset imports left out.
+    That walk stops at a shared name, any other installed package, an external and a published
+    mapping's entry, which it lists by name also when imported by path. An entry point that is an exposed module is left out, since its
+    built file shows its imports. With nothing shared or mapped no walk runs, and `sources` is empty.
   - To read what an entry loads, start at its file, follow the relative imports within its bundle, and
     the bare names `chunkImports` maps, collect the other names, then add its `sources`.
 
@@ -54,8 +56,8 @@
   `remoteEntry.json`. Hosts that load an exposed bundle directly do read it, so a specifier missing
   there fails only for them.
 - `graph` has two parts because the built files are the truth about what loads, but do not show
-  everything. A package's own bundle keeps its entry points' imports of each other inside, as
-  chunks or inlined code, and core does not build the adapter's `entryPoints`.
+  everything. A bundle of one shared package with `chunks` on keeps its entry points' imports of
+  each other inside, and core does not build the adapter's `entryPoints`.
 
 ## Rejected
 

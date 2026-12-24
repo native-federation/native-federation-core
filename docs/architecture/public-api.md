@@ -30,8 +30,8 @@
   uncalled stays stable.
 - A stable signature reaches an unfrozen type only at `fb.config`, `fb.options`, `build`'s
   `watcher` (`NfFileWatcher`), `withNativeFederation`'s result, the `navigator` and `analysis` of
-  `NFAdapterOptions`, and the providers of `./typescript`. Code that reads into one pins
-  core to a minor version (`~`). Adding such a place is a review decision.
+  `NFAdapterOptions`, the providers of `./typescript`, and `FederationInfo.graph`. Code that reads
+  into one pins core to a minor version (`~`). Adding such a place is a review decision.
 - A declared config from an older 5.x core still normalizes: its `$version` stays for all of 5.x,
   and a field a minor adds is optional on the declared config and defaulted in normalize.
 - An unknown option in the config throws (see [Shared packages](shared-packages.md)), so a config that
