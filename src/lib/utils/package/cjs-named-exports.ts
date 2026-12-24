@@ -17,15 +17,14 @@ export const planCjsWrap = (mod: unknown): CjsWrapPlan => {
     key => key !== 'default' && key !== '__esModule' && isIdentifierName(key)
   );
 
-  return {
-    wrap: keys.length > 0,
-    keys,
-    esModule: !!(mod as Record<string, unknown>)['__esModule'],
-  };
+  const esModule = !!(mod as Record<string, unknown>)['__esModule'];
+
+  return { wrap: esModule || keys.length > 0, keys, esModule };
 };
 
 /**
- * Synthetic ESM entry re-exporting the CommonJS default plus each discovered name.
+ * Synthetic ESM entry re-exporting the CommonJS default plus each discovered name, and
+ * `__esModule` when the module sets it.
  * The `export { local as key }` clause lets reserved-word keys (`class`, `default`)
  * pass without escaping.
  */
@@ -44,10 +43,13 @@ export const buildSyntheticCjsEntry = (
       ]
     : [`import _nfModule from ${spec};`, `export default _nfModule;`];
 
-  if (keys.length > 0) {
-    keys.forEach((key, i) => lines.push(`const _nf${i} = _nfModule[${JSON.stringify(key)}];`));
-    lines.push(`export { ${keys.map((key, i) => `_nf${i} as ${key}`).join(', ')} };`);
+  keys.forEach((key, i) => lines.push(`const _nf${i} = _nfModule[${JSON.stringify(key)}];`));
+  const names = keys.map((key, i) => `_nf${i} as ${key}`);
+  if (esModule) {
+    lines.push(`const _nfEsModule = true;`);
+    names.push(`_nfEsModule as __esModule`);
   }
+  if (names.length > 0) lines.push(`export { ${names.join(', ')} };`);
 
   return lines.join('\n') + '\n';
 };
