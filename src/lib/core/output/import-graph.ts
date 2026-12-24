@@ -8,6 +8,7 @@ import type { PackageJsonRepository } from '../../domain/utils/package-json.cont
 import { stopAtExternals } from '../../config/discovery/walk.js';
 import { packagesOf, walkImports } from '../../config/discovery/walk-imports.js';
 import { moduleFileOf } from '../../config/select-mappings.js';
+import { resolveModuleFile } from '../../utils/module-file.js';
 import { getBareImports } from '../build/get-bare-imports.js';
 import { packageEntryPoints } from '../build/shared-record.js';
 import { toWorkspaceRelative } from '../cache/cache-persistence.js';
@@ -37,7 +38,7 @@ export function importGraphCore(
         .map(({ fileName }) => [fileName, imports[fileName]!])
     )
   );
-  // Without a navigator nothing is shared or mapped, so there is no name to import.
+  // No navigator is opened when nothing is shared or mapped; `sources` is then empty.
   const sources = navigator
     ? [
         ...siblingImports(deps, navigator, config),
@@ -62,7 +63,8 @@ function siblingImports(
     .flatMap(pkg => {
       const files = new Map(
         packageEntryPoints(pkg, repo, platform).map(
-          ({ packageName, entryPoint }) => [packageName, entryPoint] as const
+          ({ packageName, entryPoint }) =>
+            [packageName, resolveModuleFile(io, entryPoint) ?? entryPoint] as const
         )
       );
       const names = new Map([...files].map(([name, file]) => [file, name] as const));

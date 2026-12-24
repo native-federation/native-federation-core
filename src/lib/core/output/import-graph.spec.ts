@@ -219,6 +219,25 @@ describe('features.importGraph', () => {
     expect(info.graph!.sources['linked']).toEqual(['linked/sub']);
   });
 
+  it('finds the edges from and to a main without an extension', async () => {
+    const { build } = createWorkspace({
+      'node_modules/cjs/package.json': JSON.stringify({
+        name: 'cjs',
+        version: '1.0.0',
+        main: './lib/index',
+      }),
+      'node_modules/cjs/lib/index.js': `exports.sub = require('../sub');`,
+      'node_modules/cjs/sub.js': `module.exports = 'sub';`,
+      'node_modules/cjs/two.js': `exports.main = require('./lib/index');`,
+      'app/one.ts': `import 'cjs'; import 'cjs/sub'; import 'cjs/two';`,
+    });
+    const { info } = await build({ shared: { packages: { cjs: {} } } });
+    expect(info.graph!.sources).toMatchObject({
+      cjs: ['cjs/sub'],
+      'cjs/two': ['cjs'],
+    });
+  });
+
   it('names an absolute entry point relative to the workspace', async () => {
     const { root, build } = createWorkspace();
     const { info } = await build({}, { entryPoints: [path.join(root, 'app/main.ts')] });
