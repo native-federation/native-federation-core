@@ -39,3 +39,5 @@ export { linkedSharedDirs, sharedMappingDirs } from './lib/core/build/resolve-sh
 export { isUnderDir, isUnderAnyDir } from './lib/utils/path-patterns.js';
 // For an adapter whose bundler does not read `bareImports` the way core does.
 export { matchesName } from './lib/utils/path-patterns.js';
+// For an adapter that turns a `require` of a shared package into an ES import.
+export { toRequireResult } from './lib/utils/package/require-result.js';
