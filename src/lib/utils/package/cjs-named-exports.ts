@@ -17,14 +17,16 @@ export const planCjsWrap = (mod: unknown): CjsWrapPlan => {
     key => key !== 'default' && key !== '__esModule' && isIdentifierName(key)
   );
 
-  const esModule = !!(mod as Record<string, unknown>)['__esModule'];
+  // A module that is its own default is a plain one: a `require` must give back that very value.
+  const { __esModule, default: own } = mod as Record<string, unknown>;
+  const esModule = !!__esModule && own !== mod;
 
   return { wrap: esModule || keys.length > 0, keys, esModule };
 };
 
 /**
  * Synthetic ESM entry re-exporting the CommonJS default plus each discovered name, and
- * `__esModule` when the module sets it.
+ * `__esModule` when `esModule` is set.
  * The `export { local as key }` clause lets reserved-word keys (`class`, `default`)
  * pass without escaping.
  */

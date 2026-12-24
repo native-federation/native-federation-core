@@ -7,12 +7,12 @@
 export function toRequireResult(namespace: Record<string, unknown>): unknown {
   if (namespace['__esModule']) return namespace;
   const hasDefault = 'default' in namespace;
-  const names = Object.keys(Object(namespace['default']));
+  const names = new Set(Object.keys(Object(namespace['default'])));
   // By name, not by value: a CommonJS package may change a property after it loaded.
   const isCommonJs =
     hasDefault &&
     Object.keys(namespace).every(
-      key => key === 'default' || names.includes(key) || namespace[key] === undefined
+      key => key === 'default' || names.has(key) || namespace[key] === undefined
     );
   return isCommonJs
     ? namespace['default']

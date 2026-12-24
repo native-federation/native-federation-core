@@ -5,11 +5,13 @@ import {
   buildSyntheticCjsEntry,
   isEsmInteropError,
 } from './cjs-named-exports.js';
+import { toRequireResult } from './require-result.js';
 
 // Runs a synthetic entry with its one import bound to `namespace` and returns its exports.
 const evaluateEntry = (code: string, namespace: object): Record<string, unknown> => {
   const body = code
     .replace(/^import \* as _nfModule from .*$/m, 'const _nfModule = namespace;')
+    .replace(/^import _nfModule from .*$/m, 'const _nfModule = namespace.default;')
     .replace(/^export default (.*);$/m, 'exports.default = $1;')
     .replace(/^export \{ (.*) \};$/m, (_, list: string) =>
       list
@@ -21,6 +23,12 @@ const evaluateEntry = (code: string, namespace: object): Record<string, unknown>
   const exports: Record<string, unknown> = {};
   new Function('namespace', 'exports', body)(namespace, exports);
   return exports;
+};
+
+// The shape of @babel/runtime's CommonJS helpers.
+const ownDefault = (names: object) => {
+  const fn = () => 'called';
+  return Object.assign(fn, { __esModule: true, default: fn }, names);
 };
 
 describe('isIdentifierName', () => {
@@ -58,6 +66,13 @@ describe('planCjsWrap', () => {
       keys: [],
       esModule: true,
     });
+  });
+
+  it.each([
+    ['without other properties', {}, { wrap: false, keys: [], esModule: false }],
+    ['with a named one', { named: 1 }, { wrap: true, keys: ['named'], esModule: false }],
+  ])('treats an __esModule function that is its own default as plain: %s', (_, names, plan) => {
+    expect(planCjsWrap(ownDefault(names))).toEqual(plan);
   });
 
   it('does not wrap primitives, null, or objects with no extra keys', () => {
@@ -126,6 +141,18 @@ describe('buildSyntheticCjsEntry', () => {
       expect(exports).toMatchObject({ named: 'named', __esModule: true });
     }
   });
+
+  it.each([{}, { named: 1 }])(
+    'lets a require give back a function that is its own default',
+    names => {
+      const fn = ownDefault(names);
+      const out = buildSyntheticCjsEntry('/n/x/index.js', planCjsWrap(fn));
+
+      for (const namespace of [{ ...fn }, { ...fn, default: fn }]) {
+        expect(toRequireResult(evaluateEntry(out, namespace))).toBe(fn);
+      }
+    }
+  );
 
   it('emits default-only when there are no names', () => {
     const out = buildSyntheticCjsEntry('/n/x/index.js', { keys: [], esModule: false });

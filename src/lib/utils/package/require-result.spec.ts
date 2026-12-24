@@ -36,6 +36,12 @@ describe.each([
     expect(toResult(namespace)).toBe(exported);
   });
 
+  it('gives back an object that lost a property after it loaded', () => {
+    const exported = { a: 1 };
+
+    expect(toResult({ default: exported, gone: undefined })).toBe(exported);
+  });
+
   it('keeps the default and names of a package that sets __esModule', () => {
     const result = toResult({ __esModule: true, default: fn, named: 1 });
 
