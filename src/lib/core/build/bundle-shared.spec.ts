@@ -1453,6 +1453,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         platform?: 'browser' | 'node';
         asset?: boolean;
         entryText?: string;
+        dev?: boolean;
       } = {}
     ) => {
       const adapter: FakeBuildAdapter = createFakeBuildAdapter({
@@ -1483,7 +1484,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         fooWith(),
         config,
-        makeFedOptions({ cacheExternalArtifacts: !!opts.cache }),
+        makeFedOptions({ cacheExternalArtifacts: !!opts.cache, dev: !!opts.dev }),
         [],
         { ...BUILD_OPTIONS, chunks: true, platform: opts.platform ?? 'browser' }
       );
@@ -1507,6 +1508,18 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
       expect(entry).toContain(chunk.packageName);
       expect(entry).not.toContain('AAAAAAAA');
+    });
+
+    // Dev keeps the entry's name, but its chunks are renamed all the same.
+    it('points a dev entry at the published chunk', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+
+      const result = await chunkedBuild(mem, 'export const a = 1;\n', false, { dev: true });
+
+      const chunk = result.externals.find(e => e.packageName.startsWith('@nf-internal/'))!;
+      const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
+      expect(chunk.outFileName).not.toBe('chunk-AAAAAAAA.js');
+      expect(entry).toBe(`export * from '${chunk.packageName}';\n`);
     });
 
     it('follows a backtick chunk import and leaves a relative CSS import as written', async () => {

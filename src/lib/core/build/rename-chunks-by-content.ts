@@ -43,7 +43,7 @@ export function renameChunksByContentCore(
   const entrySet = new Set(entries);
   const scripts = [...chunks, ...entries].filter(isScript);
   const chunkSet = new Set(scripts);
-  const byStem = new Map(scripts.map(file => [stemOf(file), file]));
+  const byStem = new Map(chunks.filter(isScript).map(file => [stemOf(file), file]));
   const renamed = new Map<string, string>();
   const identities = new Map<string, string>();
   const texts = new Map<string, string>();
@@ -91,10 +91,13 @@ export function renameChunksByContentCore(
   const bodyOf = (file: string): string =>
     withRenames(textOf(file)).replace(SOURCE_MAP_COMMENT, '');
 
-  const assign = (file: string, identity: string): void => {
-    const target = entrySet.has(file)
+  const nameOf = (file: string, identity: string): string =>
+    entrySet.has(file)
       ? `${file.split('.')[0]}.${hashEntryContent(io, identity)}.js`
       : hashedName(io, file, identity);
+
+  const assign = (file: string, identity: string): void => {
+    const target = nameOf(file, identity);
     const taken = identities.get(target);
     if (taken !== undefined && taken !== identity) {
       throw new Error(`Chunks with different content hash to the same name '${target}'.`);
@@ -104,7 +107,8 @@ export function renameChunksByContentCore(
   };
 
   // A cycle is hashed as one unit: inside it the bundler's names are replaced by the position of
-  // the referenced member, so the names it chose leave no trace in any member's name.
+  // the referenced member, so the hashes it chose leave no trace in any member's name. The rest of
+  // each name is served inside the others, so `nameOf(file, '')` puts it in the unit.
   const settleCycle = (members: string[]): void => {
     const cycle = new Set(members);
     const canonical = (body: string, position: (file: string) => string): string =>
@@ -115,7 +119,9 @@ export function renameChunksByContentCore(
     const shape = new Map(members.map(file => [file, canonical(bodyOf(file), () => '#')]));
     const order = [...members].sort((a, b) => compare(shape.get(a)!, shape.get(b)!));
     const index = new Map(order.map((file, at) => [file, at]));
-    const unit = order.map(file => canonical(bodyOf(file), at => `#${index.get(at)}`)).join('\n');
+    const unit = order
+      .map(file => nameOf(file, '') + canonical(bodyOf(file), at => `#${index.get(at)}`))
+      .join('\n');
     const digest = io.hash('sha256', unit).base64();
     for (const file of order) assign(file, `${digest}\n${index.get(file)}`);
   };

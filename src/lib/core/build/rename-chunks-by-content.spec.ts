@@ -409,4 +409,36 @@ describe('renameChunksByContentCore with entries', () => {
     expect(read('chunk-AAAAAAAA.js')).toContain(`'./${renamed.get('b.v1.js')}'`);
     expect(read('a.v1.js')).toContain(`'@nf-internal/${chunk.replace('.js', '')}'`);
   });
+
+  // `import('./index.js')` in a package's lazy file. The prefixes are in the served text, so
+  // leaving them out of the hash gives different bytes one name.
+  it.each([
+    ['chunk', 'a', 'other'],
+    ['entry', 'b', 'lazy'],
+  ])('names a cycle after the %s names in it too', (_, entry, lazy) => {
+    const build = (entry: string, lazy: string) => {
+      const files = {
+        [`${entry}.v1.js`]: `export const l = () => import('@nf-internal/${lazy}-AAAAAAAA');\n`,
+        [`${lazy}-AAAAAAAA.js`]: `export const e = () => import('./${entry}.v1.js');\n`,
+      };
+      const { renamed } = rename(files, [`${lazy}-AAAAAAAA.js`]);
+      return [`${entry}.v1.js`, `${lazy}-AAAAAAAA.js`].map(file =>
+        renamed.get(file)!.replace(/^(a|b|lazy|other)[.-]/, '')
+      );
+    };
+
+    const [first, second] = [build('a', 'lazy'), build(entry, lazy)];
+    expect(first[0]).not.toBe(second[0]);
+    expect(first[1]).not.toBe(second[1]);
+  });
+
+  it('reads an @nf-internal name as the chunk, not as an entry with the same stem', () => {
+    const { renamed, read } = rename(
+      { 'x.js': "import '@nf-internal/x';\n", 'x.mjs': 'export const chunk = 1;\n' },
+      ['x.mjs']
+    );
+
+    const chunk = renamed.get('x.mjs')!;
+    expect(read('x.js')).toBe(`import '@nf-internal/${chunk.replace('.mjs', '')}';\n`);
+  });
 });
