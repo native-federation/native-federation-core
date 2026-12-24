@@ -1,4 +1,9 @@
-import type { ExposesInfo, IntegrityMap, OutputFile } from './federation-info.contract.js';
+import type {
+  ExposesInfo,
+  FileImports,
+  IntegrityMap,
+  OutputFile,
+} from './federation-info.contract.js';
 import type { MappingImportResolver } from './build-adapter.contract.js';
 import type { ModuleAnalysis, ModuleNavigator } from './providers.contract.js';
 
@@ -88,10 +93,7 @@ export type FederationCache = {
   unpublished?: Record<string, Unpublished>;
   // Core-owned: what each published script imports, by absolute path, with the stamp it was read
   // at. Replaced on every build.
-  importScans?: Record<
-    string,
-    { mtimeMs: number; ctimeMs?: number; size: number; bare: string[]; relative: string[] }
-  >;
+  importScans?: Record<string, { mtimeMs: number; ctimeMs?: number; size: number } & FileImports>;
   // `<cacheRoot>/<name>`: core owns this folder and may empty it.
   cachePath: string;
 };

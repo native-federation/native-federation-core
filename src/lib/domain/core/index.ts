@@ -3,6 +3,7 @@ export type {
   DenseSharedInfo,
   FederationInfo,
   ExposesInfo,
+  FileImports,
   IntegrityMap,
   OutputFile,
 } from './federation-info.contract.js';

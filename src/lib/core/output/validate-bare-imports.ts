@@ -1,6 +1,10 @@
 import * as path from 'path';
 import { isBuiltin } from 'module';
-import type { FederationInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type {
+  FederationInfo,
+  FileImports,
+  OutputFile,
+} from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
@@ -8,7 +12,7 @@ import type { FederationCache, Unpublished } from '../../domain/core/federation-
 import { isScript } from '../../utils/script-file.js';
 import { inferPackageFromSecondary, subpathOf } from '../../utils/normalize.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
-import { readImports } from '../../utils/bare-specifier.js';
+import { allImports, isBare, isRelative, readImports } from '../../utils/bare-specifier.js';
 import { sameStamp, stampOf } from '../../utils/file-stamp.js';
 import { matchesName } from '../../utils/path-patterns.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
@@ -27,11 +31,11 @@ export interface BareImportScan {
   dangling: { importer: string; specifier: string }[];
   unparsable: { fileName: string; error: string }[];
   scans: ImportScans;
+  graph: Record<string, FileImports>;
 }
 
 type ImportScans = NonNullable<FederationCache['importScans']>;
 type ImportScan = ImportScans[string];
-type Imports = ReturnType<typeof readImports>;
 
 // A younger stamp can share a clock tick with the next write (FAT ticks in 2 s): git's racy-index rule.
 const RACY_STAMP_MS = 2000;
@@ -53,7 +57,7 @@ export function validateBareImports(
   federationInfo: FederationInfo,
   files: OutputFile[],
   { fullReport }: { fullReport: boolean }
-): void {
+): Record<string, FileImports> {
   const start = process.hrtime();
   const outputDir = resolveOutputPath(fedOptions);
   const { federationCache } = fedOptions;
@@ -100,6 +104,7 @@ export function validateBareImports(
   if (problems.length > 0) {
     throw new Error(`${problems.join(' and ')}. See the errors above.`);
   }
+  return scan.graph;
 }
 
 const PROBLEM: Record<FindingKind, (count: number) => string> = {
@@ -148,13 +153,14 @@ export function findUnresolvedImportsCore(
   const dangling: BareImportScan['dangling'] = [];
   const unparsable: BareImportScan['unparsable'] = [];
   const scans: ImportScans = {};
+  const graph: BareImportScan['graph'] = {};
 
   for (const file of files.filter(f => isScript(f.fileName))) {
     const filePath = path.join(outputDir, file.fileName);
     // validateOutputFiles has reported it.
     if (!io.exists(filePath)) continue;
 
-    let imports: Imports;
+    let imports: FileImports;
     try {
       const scanned = scanImports(io, filePath, file.fileName, previousScans[filePath]);
       imports = scanned.imports;
@@ -163,7 +169,11 @@ export function findUnresolvedImportsCore(
       unparsable.push({ fileName: file.fileName, error: (e as Error).message });
       continue;
     }
-    for (const specifier of imports.relative) {
+    // A kept scan carries its stamp, which stays out of the graph.
+    const { static: eager, dynamic: lazy } = imports;
+    graph[file.fileName] = { ...(eager && { static: eager }), ...(lazy && { dynamic: lazy }) };
+    const specifiers = allImports(imports);
+    for (const specifier of specifiers.filter(isRelative)) {
       // The browser fetches `./x.js?v=1#y` as the file `x.js`.
       const target = path.posix.join(
         path.posix.dirname(file.fileName),
@@ -171,7 +181,7 @@ export function findUnresolvedImportsCore(
       );
       if (!published.has(target)) dangling.push({ importer: file.fileName, specifier });
     }
-    for (const specifier of imports.bare) {
+    for (const specifier of specifiers.filter(isBare)) {
       if (declared.has(specifier)) continue;
       if (config.externals.some(e => matchesName(specifier, e))) continue;
       if (file.platform === 'node' && isBuiltin(specifier)) continue;
@@ -193,7 +203,7 @@ export function findUnresolvedImportsCore(
       );
       return { specifier, importers, reason };
     });
-  return { unresolved, dangling, unparsable, scans };
+  return { unresolved, dangling, unparsable, scans, graph };
 }
 
 // Stat before reading: a write in between leaves an older stamp, which only misses next time.
@@ -202,7 +212,7 @@ function scanImports(
   filePath: string,
   fileName: string,
   previous: ImportScan | undefined
-): { imports: Imports; keep?: ImportScan } {
+): { imports: FileImports; keep?: ImportScan } {
   const stat = io.stat(filePath);
   if (!stat || stat.isSymbolicLink) return { imports: readImports(io, filePath, fileName) };
   if (previous && sameStamp(previous, stat)) return { imports: previous, keep: previous };
@@ -210,7 +220,7 @@ function scanImports(
   const imports = readImports(io, filePath, fileName);
   if (Date.now() - Math.max(stat.mtimeMs, stat.ctimeMs ?? 0) < RACY_STAMP_MS) return { imports };
   // Each lexed specifier is a slice that keeps the whole file's text alive; kept, they need a copy.
-  const kept: Imports = JSON.parse(JSON.stringify(imports));
+  const kept: FileImports = JSON.parse(JSON.stringify(imports));
   return { imports, keep: { ...stampOf(stat), ...kept } };
 }
 

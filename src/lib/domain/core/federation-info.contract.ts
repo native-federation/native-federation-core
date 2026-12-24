@@ -15,6 +15,12 @@ export interface FederationInfo {
   buildNotificationsEndpoint?: string;
 }
 
+/** The specifiers a built script imports, as written; a list with none is left out. */
+export interface FileImports {
+  static?: string[];
+  dynamic?: string[];
+}
+
 export type SharedInfo = {
   singleton: boolean;
   strictVersion: boolean;
