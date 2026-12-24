@@ -217,6 +217,7 @@ describe('features.importGraph', () => {
     const { info, rebuild } = await createWorkspace().build();
     const rebuilt = await rebuild('libs/data.ts', `export const data = 'changed';`);
 
+    expect(rebuilt.bundles).toContain(info.graph![entryFile(info, '@org/data')]!.bundle);
     expect(rebuilt.bundles).not.toContain('mapping-or-exposed');
     expect(rebuilt.info.graph![lazyFile(rebuilt.info)]).toEqual(info.graph![lazyFile(info)]);
     expect(rebuilt.info.graph![lazyFile(rebuilt.info)]!.name).toMatch(/^lazy-/);
