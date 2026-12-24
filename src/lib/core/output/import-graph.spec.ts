@@ -164,6 +164,67 @@ describe('features.importGraph', () => {
     expect(read().graph!.sources['app/main.ts']).toEqual(['p1']);
   });
 
+  // `@org/data` reads a private file that imports a sibling of `@org/ui`, which must not leak in.
+  const LIBRARIES = {
+    'libs/ui/index.ts': `
+      export * from './button'; export * from '@org/ui/card'; export * from '../data';`,
+    'libs/ui/button.ts': `export const button = 'button';`,
+    'libs/ui/card.ts': `export { button as card } from './button';`,
+    'libs/ui/icon.ts': `export const icon = 'icon';`,
+    'libs/data.ts': `export { data } from './private'; export * from './ui/index';`,
+    'libs/data-more.ts': `export { data as more } from './data';`,
+    'libs/private.ts': `import '@org/ui/icon'; export const data = 'data';`,
+    'tsconfig.json': JSON.stringify({
+      compilerOptions: {
+        module: 'esnext',
+        moduleResolution: 'bundler',
+        paths: {
+          '@org/data': ['./libs/data.ts'],
+          '@org/data/more': ['./libs/data-more.ts'],
+          '@org/ui': ['./libs/ui/index.ts'],
+          '@org/ui/*': ['./libs/ui/*'],
+        },
+      },
+    }),
+    'app/one.ts': `
+      import '@org/ui'; import '@org/ui/button'; import '@org/ui/card'; import '@org/ui/icon';
+      import '@org/data'; import '@org/data/more';`,
+  };
+
+  it.each([{ build: 'package' }, { build: 'all' }] as const)(
+    'names the siblings each mapping package entry imports, and no other package: $build',
+    async ({ build: mode }) => {
+      const { build } = createWorkspace(LIBRARIES);
+      const { info } = await build({
+        shared: undefined,
+        sharedMappings: {
+          packages: {
+            '@org/ui': {
+              build: mode,
+              entries: {
+                '@org/ui': 'libs/ui/index.ts',
+                '@org/ui/button': 'libs/ui/button.ts',
+                '@org/ui/card': 'libs/ui/card.ts',
+                '@org/ui/icon': 'libs/ui/icon.ts',
+              },
+            },
+            '@org/data': {
+              build: mode,
+              entries: { '@org/data': 'libs/data.ts', '@org/data/more': 'libs/data-more.ts' },
+            },
+          },
+        },
+      });
+      expect(info.graph!.bundles).toHaveLength(mode === 'all' ? 2 : 3);
+      expect(info.graph!.sources).toEqual({
+        '@org/ui': ['@org/ui/button', '@org/ui/card'],
+        '@org/ui/card': ['@org/ui/button'],
+        '@org/data/more': ['@org/data'],
+        'app/main.ts': ['@org/data', 'unshared'],
+      });
+    }
+  );
+
   it('names an import that is left bare where tsconfig paths point it at a file', async () => {
     const { build } = createWorkspace({ 'app/boot.ts': `import 'sdk'; import '../libs/data';` });
     const { info } = await build({ externals: ['sdk'] });

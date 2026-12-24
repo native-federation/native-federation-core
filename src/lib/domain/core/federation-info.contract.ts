@@ -21,9 +21,9 @@ export interface ImportGraph {
   /** One item per bundle: each script's file name -> what it imports. */
   bundles: Record<string, FileImports>[];
   /**
-   * What the built files can hide, by name; empty ones are left out. A package's entry point -> the
-   * entry points of its own package it imports, and a file of the adapter's `entryPoints`, relative
-   * to the workspace -> every name it imports.
+   * What the built files can hide, by name; empty ones are left out. An entry point of a shared or
+   * mapping package -> the entry points of its own package it imports, and a file of the adapter's
+   * `entryPoints`, relative to the workspace -> every name it imports.
    */
   sources: Record<string, string[]>;
 }

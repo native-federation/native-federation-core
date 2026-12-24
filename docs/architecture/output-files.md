@@ -33,14 +33,15 @@
   and its shape is not frozen (see [Public API](public-api.md)).
   - `bundles` has one item per bundle. Every script the import check could read is a key, by its
     published file name, `{}` when it imports nothing. The specifiers are as written, each once per list.
-  - `sources` holds the imports the built files can hide, empty lists left out. A shared package's entry
-    point lists the entry points of its own package that its source imports, by name or by path; the
-    list stops at the next entry point, so it is not everything it reaches. A file of the adapter's
-    `entryPoints`, keyed by its workspace-relative path with forward slashes, lists the bare
-    names it imports, directly or through other workspace files, type and asset imports left out.
-    That walk stops at a shared name, any other installed package, an external and a published
-    mapping's entry, which it lists by name also when imported by path. An entry point that is an exposed module is left out, since its
-    built file shows its imports. With nothing shared or mapped no walk runs, and `sources` is empty.
+  - `sources` holds the imports the built files can hide, empty lists left out. An entry point of a
+    shared package or a mapping package lists the entry points of its own package that its source
+    imports, by name or by path; the list stops at the next entry point, also one of another mapping
+    package, so it is not everything it reaches. A file of the adapter's `entryPoints`, keyed by its
+    workspace-relative path with forward slashes, lists the bare names it imports, directly or
+    through other workspace files, type and asset imports left out. That walk stops at a shared name,
+    any other installed package, an external and a published mapping's entry, which it lists by name
+    also when imported by path. An entry point that is an exposed module is left out, since its built
+    file shows its imports. With nothing shared or mapped no walk runs, and `sources` is empty.
   - To read what an entry loads, start at its file, follow the relative imports within its bundle, and
     the bare names `chunkImports` maps, collect the other names, then add its `sources`.
 
@@ -57,7 +58,8 @@
   there fails only for them.
 - `graph` has two parts because the built files are the truth about what loads, but do not show
   everything. A bundle of one shared package with `chunks` on keeps its entry points' imports of
-  each other inside, and core does not build the adapter's `entryPoints`.
+  each other inside, a mapping bundle keeps those written as a path inside, and core does not build
+  the adapter's `entryPoints`.
 
 ## Rejected
 
@@ -75,7 +77,9 @@
 - A file an adapter does not report is neither hashed nor checked.
 - `graph` leaves out an `import()` of a computed specifier, and does not tell static from dynamic
   imports in `sources`. An edge in `bundles` says a file loads something, not that the entry uses it;
-  one in `sources` may be an import the bundler dropped.
+  one in `sources` may be an import the bundler dropped, or one the compiler can inject that no code
+  uses, such as `tslib` with `importHelpers`.
+- Two exposed modules that import each other only show a common chunk in `graph`.
 
 Enforced by: `src/lib/core/output/validate-output-files.spec.ts`,
 `src/lib/core/output/write-federation-outputs.spec.ts`, `src/lib/core/output/import-graph.spec.ts`,
