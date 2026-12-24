@@ -26,6 +26,7 @@ const record = (
 });
 
 const info = (fields: Partial<FederationInfo>): FederationInfo => ({
+  $version: 'v5',
   name: 'mfe',
   shared: [],
   exposes: [],

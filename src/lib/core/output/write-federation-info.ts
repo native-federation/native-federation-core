@@ -11,7 +11,7 @@ export function writeFederationInfoCore(
   fedOptions: NFAdapterOptions
 ) {
   const metaDataPath = path.join(resolveOutputPath(fedOptions), 'remoteEntry.json');
-  io.writeText(metaDataPath, JSON.stringify({ $version: 'v5', ...federationInfo }, null, 2));
+  io.writeText(metaDataPath, JSON.stringify(federationInfo, null, 2));
 }
 
 export function writeFederationInfo(federationInfo: FederationInfo, fedOptions: NFAdapterOptions) {

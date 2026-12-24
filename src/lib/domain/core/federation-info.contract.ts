@@ -1,7 +1,8 @@
 export interface FederationInfo {
-  $version?: string;
+  /** The format of this file; a runtime refuses one it doesn't know. */
+  $version: 'v5';
   name: string;
-  /** The app's version; `$version` is the format of this file. */
+  /** The app's version. */
   version?: string;
   exposes: ExposesInfo[];
   shared: SharedInfo[];

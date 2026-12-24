@@ -76,7 +76,7 @@ describe('fb.build', () => {
 
   it('publishes the info of the latest build, a rebuild included', async () => {
     const { rebuildForFederation } = await import('./build/rebuild-for-federation.js');
-    const rebuilt = { name: 'rebuilt', exposes: [], shared: [] };
+    const rebuilt = { $version: 'v5' as const, name: 'rebuilt', exposes: [], shared: [] };
     vi.mocked(rebuildForFederation).mockResolvedValueOnce(rebuilt);
 
     const fb = await init();

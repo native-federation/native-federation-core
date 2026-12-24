@@ -1778,7 +1778,7 @@ describe('adapter externals', () => {
       '/ws/dist',
       [{ fileName: 'a.js', platform: 'browser' }],
       config,
-      { name: 'host', shared: [], exposes: [] }
+      { $version: 'v5', name: 'host', shared: [], exposes: [] }
     );
 
     expect(scan.unresolved).toEqual([]);

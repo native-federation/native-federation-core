@@ -196,7 +196,13 @@ describe('withPublishedChunksCore', () => {
   function run(files: Record<string, string>, info: Partial<FederationInfo>, bare = false) {
     const io = createMemoryIo();
     for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
-    const federationInfo: FederationInfo = { name: 'mfe', exposes: [], shared: [], ...info };
+    const federationInfo: FederationInfo = {
+      $version: 'v5',
+      name: 'mfe',
+      exposes: [],
+      shared: [],
+      ...info,
+    };
     return withPublishedChunksCore(io, OUT, browser(...Object.keys(files)), federationInfo, !bare);
   }
 
@@ -371,6 +377,7 @@ describe('assertNoChunkNameCollision', () => {
   const config = (externals: string[] = []) =>
     ({ externals }) as unknown as NormalizedFederationConfig;
   const info = (chunkImports?: Record<string, string>): FederationInfo => ({
+    $version: 'v5',
     name: 'mfe',
     exposes: [{ key: './Home', outFileName: 'home.js', eagerChunks: ['lib.js'] }],
     shared: [

@@ -48,6 +48,7 @@ export function assembleFederationInfo(
     : undefined;
 
   const federationInfo: FederationInfo = {
+    $version: 'v5',
     name: config.name,
     ...(config.version && { version: config.version }),
     shared: [
