@@ -45,10 +45,11 @@ describe('planCjsWrap', () => {
     expect(plan.keys.sort()).toEqual(['extend', 'isDayjs']);
   });
 
-  it('does not wrap ES-module namespaces', () => {
-    const ns = { foo: 1 } as Record<PropertyKey, unknown>;
-    ns[Symbol.toStringTag] = 'Module';
-    expect(planCjsWrap(ns).wrap).toBe(false);
+  it('does not wrap ES-module namespaces', async () => {
+    const code = 'export const foo = 1;';
+    const namespace = await import(/* @vite-ignore */ `data:text/javascript,${code}`);
+
+    expect(planCjsWrap(namespace).wrap).toBe(false);
   });
 
   // rxjs's dist/cjs: a CommonJS build compiled from ES modules.
@@ -142,6 +143,18 @@ describe('buildSyntheticCjsEntry', () => {
       const exports = evaluateEntry(out, namespace);
       expect(exports).toStrictEqual({ default: undefined, ...cjs });
       expect(exports['default']).toBe(own.default);
+    }
+  });
+
+  // Some CommonJS packages put the tag of an ES module namespace on their exports.
+  it.each([{}, { named: 1 }])('publishes the default of a package tagged as a module', names => {
+    const cjs = { [Symbol.toStringTag]: 'Module', __esModule: true, default: 'D', ...names };
+    const plan = planCjsWrap(cjs);
+    expect(plan.wrap).toBe(true);
+
+    const out = buildSyntheticCjsEntry('/n/x/index.js', plan);
+    for (const namespace of [{ ...cjs }, { ...cjs, default: cjs }]) {
+      expect(evaluateEntry(out, namespace)).toMatchObject({ default: 'D', ...names });
     }
   });
 

@@ -1,3 +1,5 @@
+import { types } from 'util';
+
 /** A key is re-exportable only if it is a syntactically valid identifier name. */
 export const isIdentifierName = (name: string): boolean => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
 
@@ -12,7 +14,7 @@ export interface CjsWrapPlan {
 export const planCjsWrap = (mod: unknown): CjsWrapPlan => {
   const none = { wrap: false, keys: [], esModule: false, hasDefault: false };
   if (mod === null || (typeof mod !== 'object' && typeof mod !== 'function')) return none;
-  if ((mod as Record<PropertyKey, unknown>)[Symbol.toStringTag] === 'Module') return none;
+  if (types.isModuleNamespaceObject(mod)) return none;
 
   const keys = Object.keys(mod as object).filter(
     key => key !== 'default' && key !== '__esModule' && isIdentifierName(key)
