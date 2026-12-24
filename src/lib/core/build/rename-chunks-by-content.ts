@@ -5,7 +5,7 @@ import type {
   HashPort,
 } from '../../domain/utils/io-port.contract.js';
 import { CHUNK_PREFIX, SCRIPT_EXTENSION } from '../../domain/core/chunk.js';
-import { DEFAULT_HASH_LENGTH, hashChunkContent } from '../../utils/hash.js';
+import { DEFAULT_HASH_LENGTH, hashChunkContent, hashEntryContent } from '../../utils/hash.js';
 import {
   applyEdits,
   shiftSourceMap,
@@ -31,14 +31,17 @@ const CHUNK_REFERENCE = new RegExp(
 // The bundler names a chunk after the build graph it belongs to, so the same bytes can land under
 // two names and different bytes under one. The hash segment is therefore replaced by a hash of the
 // bytes that will be served, dependencies first, because renaming a chunk changes the text of
-// everything that imports it. Only `chunks` are renamed; `referrers` get their references updated.
+// everything that imports it. `entries` are renamed in the same pass, so whatever imports one
+// follows; `referrers` only get their references updated.
 export function renameChunksByContentCore(
   io: RenameDeps,
   dir: string,
   chunks: string[],
-  referrers: string[]
+  referrers: string[],
+  entries: string[] = []
 ): Map<string, string> {
-  const scripts = chunks.filter(isScript);
+  const entrySet = new Set(entries);
+  const scripts = [...chunks, ...entries].filter(isScript);
   const chunkSet = new Set(scripts);
   const byStem = new Map(scripts.map(file => [stemOf(file), file]));
   const renamed = new Map<string, string>();
@@ -89,7 +92,9 @@ export function renameChunksByContentCore(
     withRenames(textOf(file)).replace(SOURCE_MAP_COMMENT, '');
 
   const assign = (file: string, identity: string): void => {
-    const target = hashedName(io, file, identity);
+    const target = entrySet.has(file)
+      ? `${file.split('.')[0]}.${hashEntryContent(io, identity)}.js`
+      : hashedName(io, file, identity);
     const taken = identities.get(target);
     if (taken !== undefined && taken !== identity) {
       throw new Error(`Chunks with different content hash to the same name '${target}'.`);

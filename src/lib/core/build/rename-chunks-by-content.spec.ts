@@ -373,3 +373,40 @@ describe('renameChunksByContentCore', () => {
     expect(renamed.get('lazy.js')).toMatch(/^lazy-[A-Z2-7]{8}\.js$/);
   });
 });
+
+// The names production entries get: `<encoded package name>.<hash>.js`.
+describe('renameChunksByContentCore with entries', () => {
+  const rename = (files: Record<string, string>, chunks: string[] = []) => {
+    const io = createMemoryIo();
+    for (const [file, text] of Object.entries(files)) io.setFile(`/out/${file}`, text);
+    const entries = Object.keys(files).filter(file => !chunks.includes(file));
+    const renamed = renameChunksByContentCore(io, '/out', chunks, [], entries);
+    return { renamed, read: (file: string) => io.readText(`/out/${renamed.get(file)!}`) };
+  };
+
+  it('points two entries that import each other at the published names', () => {
+    const { renamed, read } = rename({
+      'a.v1.js': "export const b = () => import('./b.v1.js');\n",
+      'b.v1.js': "export const a = () => import('./a.v1.js');\n",
+    });
+
+    expect(renamed.get('a.v1.js')).toMatch(/^a\.[\w-]{10}\.js$/);
+    expect(read('a.v1.js')).toContain(`'./${renamed.get('b.v1.js')}'`);
+    expect(read('b.v1.js')).toContain(`'./${renamed.get('a.v1.js')}'`);
+  });
+
+  it('points a chunk that imports an entry at its published name', () => {
+    const { renamed, read } = rename(
+      {
+        'a.v1.js': "import '@nf-internal/chunk-AAAAAAAA';\n",
+        'chunk-AAAAAAAA.js': "export const b = () => import('./b.v1.js');\n",
+        'b.v1.js': 'export const b = 1;\n',
+      },
+      ['chunk-AAAAAAAA.js']
+    );
+
+    const chunk = renamed.get('chunk-AAAAAAAA.js')!;
+    expect(read('chunk-AAAAAAAA.js')).toContain(`'./${renamed.get('b.v1.js')}'`);
+    expect(read('a.v1.js')).toContain(`'@nf-internal/${chunk.replace('.js', '')}'`);
+  });
+});
