@@ -60,8 +60,9 @@
     must agree on `shareScope`, and the runtime treats them as one family.
   - `'all'` on any mapping builds every mapping that sets no `build` in one bundle; set it on the
     `fromTsConfig` base. An explicit `'package'` or `'pool'` keeps a mapping out. Nothing in
-    `remoteEntry.json` shows it. Normalize fills it in from the declared packages, before the prune,
-    so removing the last import of the library that sets it does not regroup the others.
+    `remoteEntry.json` but the debug `graph` shows it. Normalize fills it in from the declared
+    packages, before the prune, so removing the last import of the library that sets it does not
+    regroup the others.
 - A `pool` label without `build: 'pool'` is published and builds nothing together.
 - A mapping record is an ordinary shared record, with `entries`, its own `eagerChunks` and, when the
   config sets it, `preload` (see [Chunks](chunks.md)).

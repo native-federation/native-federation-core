@@ -36,8 +36,9 @@
   and everything that feeds a hash uses their workspace-relative posix form: the key and the
   entry path in a dev name. So one workspace at two roots shares a key and gets the same file
   names.
-  Every feature flag joins the key but a check-only one (`strictImports`), which only decides
-  whether a finished build throws. `chunkFiles` fields that differ from the defaults (a custom
+  Every feature flag joins the key but two: `strictImports`, which only decides whether a finished
+  build throws, and `importGraph`, which only adds to `remoteEntry.json` and is worked out again on
+  every build, a cache hit included. `chunkFiles` fields that differ from the defaults (a custom
   prefix, `relative: false`) join it by name, since a cached bundle holds its chunks under their
   final names and its chunk imports as written; the defaults add nothing, so existing keys stay
   valid.

@@ -130,7 +130,7 @@ the [Glossary](docs/glossary.md).
 | [Externals](docs/architecture/externals.md)                         | touching `externals` or anything that asks "is this external?"                           |
 | [Chunks](docs/architecture/chunks.md)                               | changing which bundle code lands in, code splitting, or chunk names                      |
 | **3. Output**                                                       |                                                                                          |
-| [Output files](docs/architecture/output-files.md)                   | reading, hashing or post-processing built files, or listing what a build wrote           |
+| [Output files](docs/architecture/output-files.md)                   | reading, hashing or post-processing built files, listing what a build wrote, or `graph`  |
 | [Published imports](docs/architecture/published-imports.md)         | an unresolved-import message, `strictImports` or the barrel rule is involved             |
 | **4. Across builds**                                                |                                                                                          |
 | [Shared cache](docs/architecture/shared-cache.md)                   | changing the shared cache key, layout or invalidation, or what a failed shared run keeps |
@@ -178,6 +178,7 @@ export default withNativeFederation({
 
   features: {
     strictImports: true, // Default: a full build fails on a bare import remoteEntry.json does not declare; rebuilds warn
+    importGraph: false, // Default; true adds who imports what to remoteEntry.json, for debugging
   },
 });
 ```
@@ -262,6 +263,10 @@ export default withNativeFederation({
   the build, and a wildcard never covers a chunk.
 - **`features.strictImports`**: on by default; a full build fails on a bare import
   `remoteEntry.json` does not declare. Rebuilds always warn.
+- **`features.importGraph`**: off by default; adds `graph` to `remoteEntry.json`, what each built
+  script imports, per bundle, plus the imports the built files can hide. A debug option, meant for
+  devtools: it names source files and unshared packages, and its shape may change in a minor
+  ([Output files](docs/architecture/output-files.md)).
 - **`chunkFiles.prefix`**: what every chunk's file name starts with, `<prefix><hash>`; letters,
   digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
 - **`chunkFiles.relative`**: `true` by default, and chunk imports stay relative (`./chunk-x.js`).

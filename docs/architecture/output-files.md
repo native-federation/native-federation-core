@@ -12,7 +12,7 @@
   every output it reported, assets included, and again before `remoteEntry.json` is written.
 - That list is the single source for integrity hashes, import validation and adapter
   post-processing. It is exposed as `fb.outputFiles`, on the builder `federationBuilder.init`
-  returns, and is never published.
+  returns, and is never published; `graph` names only its scripts.
 - Before `remoteEntry.json` is written, core checks that every reported file is still on disk, so
   a later bundle that deletes an earlier one's files is caught before anything is published.
 - Adapters post-process from `outputFiles`, not from a glob or from `remoteEntry.json`.
@@ -27,6 +27,20 @@
 - A bundle returns the entry file of each specifier it built, per package. `remoteEntry.json`
   takes one record per package from the config, shared packages then mappings in config order,
   for each package with a built entry; a file the config does not list is never published.
+- `features.importGraph` (default `false`) adds `graph`, who imports what, to `remoteEntry.json`:
+  `{ bundles: Record<file, { static?, dynamic? }>[], sources: Record<name, string[]> }`. It is a debug
+  option, meant for devtools: it makes the file larger and names source files and unshared packages.
+  - `bundles` has one item per bundle. Every script the import check could read is a key, by its
+    published file name, `{}` when it imports nothing. The specifiers are as written, each once per list.
+  - `sources` holds the imports the built files can hide, empty lists left out. A shared package's entry
+    point lists the entry points of its own package that its source imports, by name or by path; the
+    list stops at the next entry point, so it is not everything it reaches. A file of the adapter's
+    `entryPoints`, keyed by its workspace-relative path with forward slashes, lists every bare name
+    it imports, directly or through workspace files that are not published, and a published mapping
+    by its name also when imported by path. An exposed module is left out, since its built file
+    shows its imports.
+  - To read what an entry loads, start at its file, follow the relative imports within its bundle, and
+    the bare names `chunkImports` maps, collect the other names, then add its `sources`.
 
 ## Why
 
@@ -39,6 +53,9 @@
 - No Native Federation package reads `importmap.json`; the runtime builds its own map from
   `remoteEntry.json`. Hosts that load an exposed bundle directly do read it, so a specifier missing
   there fails only for them.
+- `graph` has two parts because the built files are the truth about what loads, but do not show
+  everything. A package's own bundle keeps its entry points' imports of each other inside, as
+  chunks or inlined code, and core does not build the adapter's `entryPoints`.
 
 ## Rejected
 
@@ -46,13 +63,20 @@
   runtime preloads what those lists hold.
 - A warning, not a failure, for a reported source map or stylesheet missing from the output folder
   (core#181): an adapter that reported files it never wrote went unnoticed.
+- Deriving from shared chunks which packages are built together: chunks are named by content, so
+  two bundles can hold a chunk of one name, and a pool without common code has none.
+- Taking every edge of `graph` from source: it names imports the bundler dropped, and misses the
+  chunks.
 
 ## Limits
 
 - A file an adapter does not report is neither hashed nor checked.
+- `graph` leaves out an `import()` of a computed specifier, and does not tell static from dynamic
+  imports in `sources`. An edge in `bundles` says a file loads something, not that the entry uses it;
+  one in `sources` may be an import the bundler dropped.
 
 Enforced by: `src/lib/core/output/validate-output-files.spec.ts`,
-`src/lib/core/output/write-federation-outputs.spec.ts`,
+`src/lib/core/output/write-federation-outputs.spec.ts`, `src/lib/core/output/import-graph.spec.ts`,
 `src/lib/core/cache/federation-cache.spec.ts`
 Issues: core#177, core#178, core#181, core#204, core#248
 History: 4.x a reported file that `remoteEntry.json` does not name only warns when missing → 5.0

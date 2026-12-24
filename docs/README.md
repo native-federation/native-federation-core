@@ -21,7 +21,7 @@ defines the terms the pages share.
 | [Externals](architecture/externals.md)                         | touching `externals` or anything that asks "is this external?"                           |
 | [Chunks](architecture/chunks.md)                               | changing which bundle code lands in, code splitting, or chunk names                      |
 | **3. Output**                                                  |                                                                                          |
-| [Output files](architecture/output-files.md)                   | reading, hashing or post-processing built files, or listing what a build wrote           |
+| [Output files](architecture/output-files.md)                   | reading, hashing or post-processing built files, listing what a build wrote, or `graph`  |
 | [Published imports](architecture/published-imports.md)         | an unresolved-import message, `strictImports` or the barrel rule is involved             |
 | **4. Across builds**                                           |                                                                                          |
 | [Shared cache](architecture/shared-cache.md)                   | changing the shared cache key, layout or invalidation, or what a failed shared run keeps |
