@@ -57,6 +57,7 @@ describe('planCjsWrap', () => {
       wrap: true,
       keys: ['Observable'],
       esModule: true,
+      hasDefault: true,
     });
   });
 
@@ -65,14 +66,30 @@ describe('planCjsWrap', () => {
       wrap: true,
       keys: [],
       esModule: true,
+      hasDefault: true,
+    });
+  });
+
+  it('keeps the names of a module whose default getter throws', () => {
+    const cjs = Object.defineProperty({ __esModule: true, named: 1 }, 'default', {
+      enumerable: true,
+      get: () => {
+        throw new ReferenceError('window is not defined');
+      },
+    });
+    expect(planCjsWrap(cjs)).toEqual({
+      wrap: true,
+      keys: ['named'],
+      esModule: true,
+      hasDefault: true,
     });
   });
 
   it.each([
-    ['without other properties', {}, { wrap: false, keys: [], esModule: false }],
-    ['with a named one', { named: 1 }, { wrap: true, keys: ['named'], esModule: false }],
+    ['without other properties', {}, { wrap: false, keys: [] }],
+    ['with a named one', { named: 1 }, { wrap: true, keys: ['named'] }],
   ])('treats an __esModule function that is its own default as plain: %s', (_, names, plan) => {
-    expect(planCjsWrap(ownDefault(names))).toEqual(plan);
+    expect(planCjsWrap(ownDefault(names))).toEqual({ ...plan, esModule: false, hasDefault: true });
   });
 
   it('does not wrap primitives, null, or objects with no extra keys', () => {
@@ -87,6 +104,7 @@ describe('buildSyntheticCjsEntry', () => {
     const out = buildSyntheticCjsEntry('/n/dayjs/dayjs.min.js', {
       keys: ['isDayjs', 'extend'],
       esModule: false,
+      hasDefault: false,
     });
     expect(out).toContain(`import _nfModule from "/n/dayjs/dayjs.min.js";`);
     expect(out).toContain(`export default _nfModule;`);
@@ -99,6 +117,7 @@ describe('buildSyntheticCjsEntry', () => {
     const out = buildSyntheticCjsEntry('/n/rxjs/dist/cjs/index.js', {
       keys: ['Observable'],
       esModule: true,
+      hasDefault: true,
     });
     expect(out).toContain(`import * as _nfModule from "/n/rxjs/dist/cjs/index.js";`);
     expect(out).toContain(`const _nf0 = _nfModule["Observable"];`);
@@ -108,37 +127,21 @@ describe('buildSyntheticCjsEntry', () => {
   // The namespace a bundler hands the entry for a CommonJS module differs by interop mode:
   // `default` is either `exports.default` or the whole `module.exports`. Both must yield the
   // module's own default.
-  it('default-exports the default property of an __esModule module in either interop mode', () => {
-    const theDefault = () => 'default';
-    const cjs = { __esModule: true, default: theDefault, named: 'named' };
-    const out = buildSyntheticCjsEntry('/n/x/index.js', { keys: ['named'], esModule: true });
+  it.each<[string, { default?: unknown; named?: string }]>([
+    ['a default and a name', { default: () => 'default', named: 'named' }],
+    ['only a default', { default: () => 'default' }],
+    ['a default that is an __esModule object', { default: { __esModule: true, a: 1 } }],
+    ['such a default and a name', { default: { __esModule: true, a: 1 }, named: 'named' }],
+    ['a name but no default', { named: 'named' }],
+    ['no exports', {}],
+  ])('publishes an __esModule module the same in either interop mode: %s', (_, own) => {
+    const cjs = { __esModule: true, ...own };
+    const out = buildSyntheticCjsEntry('/n/x/index.js', planCjsWrap(cjs));
 
     for (const namespace of [{ ...cjs }, { ...cjs, default: cjs }]) {
       const exports = evaluateEntry(out, namespace);
-      expect(exports['default']).toBe(theDefault);
-      expect(exports['named']).toBe('named');
-      expect(exports['__esModule']).toBe(true);
-    }
-  });
-
-  it('default-exports the only export of an __esModule module in either interop mode', () => {
-    const theDefault = () => 'default';
-    const cjs = { __esModule: true, default: theDefault };
-    const out = buildSyntheticCjsEntry('/n/x/index.js', { keys: [], esModule: true });
-
-    for (const namespace of [{ ...cjs }, { ...cjs, default: cjs }]) {
-      expect(evaluateEntry(out, namespace)).toEqual({ default: theDefault, __esModule: true });
-    }
-  });
-
-  it('default-exports undefined for an __esModule module without a default', () => {
-    const cjs = { __esModule: true, named: 'named' };
-    const out = buildSyntheticCjsEntry('/n/x/index.js', { keys: ['named'], esModule: true });
-
-    for (const namespace of [{ ...cjs }, { ...cjs, default: cjs }]) {
-      const exports = evaluateEntry(out, namespace);
-      expect(exports).toHaveProperty('default', undefined);
-      expect(exports).toMatchObject({ named: 'named', __esModule: true });
+      expect(exports).toStrictEqual({ default: undefined, ...cjs });
+      expect(exports['default']).toBe(own.default);
     }
   });
 
@@ -155,7 +158,7 @@ describe('buildSyntheticCjsEntry', () => {
   );
 
   it('emits default-only when there are no names', () => {
-    const out = buildSyntheticCjsEntry('/n/x/index.js', { keys: [], esModule: false });
+    const out = buildSyntheticCjsEntry('/n/x/index.js', planCjsWrap({}));
     expect(out).toContain('export default _nfModule;');
     expect(out).not.toContain('export {');
   });

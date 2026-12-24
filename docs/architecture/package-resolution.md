@@ -215,6 +215,8 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
 - `default` is `module.exports`, or its `default` property when the package sets `__esModule`;
   `undefined` when it sets `__esModule` without a default. Every key that is a valid identifier is
   a named export, and so is `__esModule` when set (`src/lib/utils/package/cjs-named-exports.ts`).
+- Known wrong: a `default` that is an `__esModule` object with its own `default` is published as
+  that inner one, in a workspace without `"type": "module"`.
 - A package that is its own `default` counts as one that does not set `__esModule`.
 - A package that throws when core loads it in Node has no named exports, and its `default` is what
   the bundler makes of it.

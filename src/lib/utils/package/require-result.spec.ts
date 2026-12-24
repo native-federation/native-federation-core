@@ -79,10 +79,11 @@ describe.each([
     expect(toResult(namespace)).toEqual({ __esModule: true, default: namespace.default, other: 1 });
   });
 
-  it('gives the names of an ES module without a default', () => {
-    const result = toResult({ a: 1 });
+  it('gives back the namespace itself of an ES module without a default', () => {
+    const namespace = { a: 1 };
+    const result = toResult(namespace);
 
-    expect(result).toEqual({ a: 1 });
+    expect(result).toBe(namespace);
     expect(importDefault(result).default).toBe(result);
   });
 });
