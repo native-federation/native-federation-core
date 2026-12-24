@@ -265,8 +265,8 @@ export default withNativeFederation({
   `remoteEntry.json` does not declare. Rebuilds always warn.
 - **`features.importGraph`**: off by default; adds `graph` to `remoteEntry.json`, per built script
   what it imports, the bundle that wrote it and whether it is a chunk. A debug option, meant for
-  devtools: it shows how the app is built, and its shape may change in a minor
-  ([Output files](docs/architecture/output-files.md)).
+  devtools: it shows how the app is built, `graph` can show a source file's name, and its shape
+  may change in a minor ([Output files](docs/architecture/output-files.md)).
 - **`chunkFiles.prefix`**: what every chunk's file name starts with, `<prefix><hash>`; letters,
   digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
 - **`chunkFiles.relative`**: `true` by default, and chunk imports stay relative (`./chunk-x.js`).
