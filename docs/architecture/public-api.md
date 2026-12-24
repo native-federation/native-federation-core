@@ -20,7 +20,7 @@
   every named type its fields take), the adapter contract (`federationBuilder`, what `init` takes
   and returns, every other type that reaches an adapter through them) and the records.
   `importmap.json` is not frozen: it is a standard import map, not a core contract. Nor is the shape
-  of `graph` in `remoteEntry.json` (`ImportGraph`, `FileImports`): it is debug output, and may change
+  of `graph` in `remoteEntry.json` (`GraphFile`, `FileImports`): it is debug output, and may change
   in a minor.
 - Core's derived views are not frozen: the declared config, the normalized config and the
   normalized options. `fb.config` and `fb.options` hand out the last two, and `./internal` exports

@@ -27,23 +27,23 @@
 - A bundle returns the entry file of each specifier it built, per package. `remoteEntry.json`
   takes one record per package from the config, shared packages then mappings in config order,
   for each package with a built entry; a file the config does not list is never published.
-- `features.importGraph` (default `false`) adds `graph`, who imports what, to `remoteEntry.json`:
-  `{ bundles: Record<file, { static?, dynamic? }>[], sources: Record<name, string[]> }`. It is a debug
-  option, meant for devtools: it makes the file larger and names source files and unshared packages,
-  and its shape is not frozen (see [Public API](public-api.md)).
-  - `bundles` has one item per bundle. Every script the import check could read is a key, by its
-    published file name, `{}` when it imports nothing. The specifiers are as written, each once per list.
-  - `sources` holds the imports the built files can hide, empty lists left out. An entry point of a
-    shared package or a mapping package lists the entry points of its own package that its source
-    imports, by name or by path; the list stops at the next entry point, also one of another mapping
-    package, so it is not everything it reaches. A file of the adapter's `entryPoints`, keyed by its
-    workspace-relative path with forward slashes, lists the bare names it imports, directly or
-    through other workspace files, type and asset imports left out. That walk stops at a shared name,
-    any other installed package, an external and a published mapping's entry, which it lists by name
-    also when imported by path. An entry point that is an exposed module is left out, since its built
-    file shows its imports. With nothing shared or mapped no walk runs, and `sources` is empty.
-  - To read what an entry loads, start at its file, follow the relative imports within its bundle, and
-    the bare names `chunkImports` maps, collect the other names, then add its `sources`.
+- `features.importGraph` (default `false`) adds `graph` to `remoteEntry.json`: one flat map from the
+  file name of a built script to `{ bundle, chunk?, name?, static?, dynamic? }`. It is a debug
+  option, meant for devtools: it makes the file larger and shows how the app is built, and its shape
+  is not frozen, so it may change in a minor (see [Public API](public-api.md)).
+  - Every script the import check could read is a key. One with neither `static` nor `dynamic`
+    imports nothing; what a script missing from the map imports is unknown.
+  - `static` and `dynamic` (an `import()`) list the specifiers as written, each once per list. They
+    are not resolved to files, since the page's import map may serve a package from another remote.
+  - `bundle` is the bundle that wrote the file, to group by; one of them if several wrote it.
+  - `chunk: true` marks a file the adapter reported as a chunk (see [Chunks](chunks.md)).
+  - `name` is only on a chunk of a mapping or exposed bundle that some file imports with `import()`:
+    the file name the adapter reported, hash included. It can show a source file's name.
+  - To tell what a file is, look it up in the `entries` of `shared` and the `outFileName` of
+    `exposes`, then check `chunk`. Never judge by its name or by a leading `./`: the chunk prefix is
+    configurable, and `./x.js` can be a published entry point too.
+  - To read what an entry loads, start at its file and follow its relative specifiers and the bare
+    names `chunkImports` maps, file by file. Every other name goes through the import map.
 
 ## Why
 
@@ -56,10 +56,10 @@
 - No Native Federation package reads `importmap.json`; the runtime builds its own map from
   `remoteEntry.json`. Hosts that load an exposed bundle directly do read it, so a specifier missing
   there fails only for them.
-- `graph` has two parts because the built files are the truth about what loads, but do not show
-  everything. A bundle of one shared package with `chunks` on keeps its entry points' imports of
-  each other inside, a mapping bundle keeps those written as a path inside, and core does not build
-  the adapter's `entryPoints`.
+- `graph` is read from the built files, since they are what the browser follows. `bundle` is stated
+  because two packages built together need not share a chunk, and `name` because a chunk named after
+  its content does not say which lazy part of the app it is. A shared bundle's chunks get no `name`:
+  it would have to be kept in the shared cache, for code the app does not own.
 
 ## Rejected
 
@@ -75,10 +75,8 @@
 ## Limits
 
 - A file an adapter does not report is neither hashed nor checked.
-- `graph` leaves out an `import()` of a computed specifier, and does not tell static from dynamic
-  imports in `sources`. An edge in `bundles` says a file loads something, not that the entry uses it;
-  one in `sources` may be an import the bundler dropped, or one the compiler can inject that no code
-  uses, such as `tslib` with `importHelpers`.
+- `graph` has no edge for an `import()` of a computed specifier, `loadRemoteModule(...)` or
+  `new Worker(...)`. An edge says a file loads something, not that a given entry uses it.
 - Two exposed modules that import each other only show a common chunk in `graph`.
 
 Enforced by: `src/lib/core/output/validate-output-files.spec.ts`,

@@ -263,9 +263,9 @@ export default withNativeFederation({
   the build, and a wildcard never covers a chunk.
 - **`features.strictImports`**: on by default; a full build fails on a bare import
   `remoteEntry.json` does not declare. Rebuilds always warn.
-- **`features.importGraph`**: off by default; adds `graph` to `remoteEntry.json`, what each built
-  script imports, per bundle, plus the imports the built files can hide. A debug option, meant for
-  devtools: it names source files and unshared packages, and its shape may change in a minor
+- **`features.importGraph`**: off by default; adds `graph` to `remoteEntry.json`, per built script
+  what it imports, the bundle that wrote it and whether it is a chunk. A debug option, meant for
+  devtools: it shows how the app is built, and its shape may change in a minor
   ([Output files](docs/architecture/output-files.md)).
 - **`chunkFiles.prefix`**: what every chunk's file name starts with, `<prefix><hash>`; letters,
   digits, `.`, `_` and `-` only, not starting with `.`, and may be empty.
