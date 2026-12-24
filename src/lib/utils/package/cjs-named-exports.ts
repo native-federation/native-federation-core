@@ -39,12 +39,12 @@ export const buildSyntheticCjsEntry = (
   const spec = JSON.stringify(importPath);
   // An `__esModule` module's default export is its `default` property. Under node-style
   // interop the namespace's `default` is the whole module instead, so unwrap it once more. Without
-  // a `default` that whole module can't be told from a default that is an `__esModule` object.
+  // a `default` in Node, unwrap always: the whole module must not become the default.
   const lines = esModule
     ? [
         `import * as _nfModule from ${spec};`,
-        `const _nfDefault = ${hasDefault ? '_nfModule.default' : 'undefined'};`,
-        `export default _nfDefault && _nfDefault.__esModule && 'default' in _nfDefault ? _nfDefault.default : _nfDefault;`,
+        `const _nfDefault = _nfModule.default;`,
+        `export default _nfDefault && _nfDefault.__esModule${hasDefault ? ` && 'default' in _nfDefault` : ''} ? _nfDefault.default : _nfDefault;`,
       ]
     : [`import _nfModule from ${spec};`, `export default _nfModule;`];
 

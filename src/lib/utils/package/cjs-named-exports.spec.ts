@@ -157,6 +157,14 @@ describe('buildSyntheticCjsEntry', () => {
     }
   );
 
+  it('publishes a default that exists only in the browser', () => {
+    const out = buildSyntheticCjsEntry('/n/x/index.js', planCjsWrap({ __esModule: true, a: 1 }));
+    const cjs = { __esModule: true, a: 1, default: 'D' };
+    for (const namespace of [cjs, { ...cjs, default: cjs }]) {
+      expect(evaluateEntry(out, namespace)['default']).toBe('D');
+    }
+  });
+
   it('emits default-only when there are no names', () => {
     const out = buildSyntheticCjsEntry('/n/x/index.js', planCjsWrap({}));
     expect(out).toContain('export default _nfModule;');
