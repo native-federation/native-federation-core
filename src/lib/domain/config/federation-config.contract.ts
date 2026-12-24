@@ -75,7 +75,7 @@ export interface FederationConfig {
     strictImports?: boolean;
     /**
      * Adds what each built file imports to remoteEntry.json, for devtools. It shows how the app is
-     * built: a debug option. Default: `false`.
+     * built, and `graph` can show a source file's name: a debug option. Default: `false`.
      */
     importGraph?: boolean;
   };

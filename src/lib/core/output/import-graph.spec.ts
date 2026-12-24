@@ -50,14 +50,31 @@ const CONFIG: FederationConfig = {
   features: { importGraph: true },
 };
 
-function createWorkspace() {
+// A split file in a shared package.
+const SPLIT_LIB = {
+  'node_modules/lib/index.js': `export const lib = () => import('./more.js');`,
+  'node_modules/lib/more.js': `export const more = 'more';`,
+};
+
+// A chunk the exposed modules share, imported statically only.
+const COMMON_CHUNK = {
+  'app/common.ts': `export const common = 'common';`,
+  'app/one.ts': `
+    import { common } from './common';
+    export const run = async () => [common, (await import('./lazy')).lazy];`,
+  'app/plain.ts': `export { common as plain } from './common';`,
+};
+
+function createWorkspace(overrides: Record<string, string> = {}) {
   const root = fs.mkdtempSync(path.join(nodeIo.realpath(os.tmpdir()), 'nf-import-graph-'));
   onTestFinished(() => nodeIo.removeDir(root));
   const write = (file: string, text: string) => {
     nodeIo.mkdirp(path.dirname(path.join(root, file)));
     nodeIo.writeText(path.join(root, file), text);
   };
-  for (const [file, text] of Object.entries(FILES)) write(file, text);
+  for (const [file, text] of Object.entries({ ...FILES, ...overrides })) write(file, text);
+  const readInfo = (): FederationInfo =>
+    JSON.parse(nodeIo.readText(path.join(root, 'dist/remoteEntry.json')));
 
   return {
     async build(config: Partial<FederationConfig> = {}, { cacheRoot = '.cache', dev = true } = {}) {
@@ -67,6 +84,7 @@ function createWorkspace() {
       write(federationConfig, `export default ${JSON.stringify(declared)};`);
       const adapter = createEsbuildAdapter({ root, minify: false });
       const setup = vi.spyOn(adapter, 'setup');
+      const bundled = vi.spyOn(adapter, 'build');
       const fb = await federationBuilder.init({
         options: {
           workspaceRoot: root,
@@ -82,10 +100,23 @@ function createWorkspace() {
       });
       onTestFinished(() => fb.close());
       await fb.build();
-      const info: FederationInfo = JSON.parse(
-        nodeIo.readText(path.join(root, 'dist/remoteEntry.json'))
-      );
-      return { info, kinds: setup.mock.calls.map(([, { kind }]) => kind) };
+      const results = await Promise.all(bundled.mock.results.map(result => result.value));
+      return {
+        info: readInfo(),
+        kinds: setup.mock.calls.map(([, { kind }]) => kind),
+        // The chunks by the names the adapter gave them.
+        reported: results.flatMap(({ outputs }) =>
+          outputs
+            .filter(({ kind }: { kind: string }) => kind === 'chunk')
+            .map(({ fileName }: { fileName: string }) => path.basename(fileName))
+        ),
+        async rebuild(file: string, text: string) {
+          write(file, text);
+          bundled.mockClear();
+          await fb.build({ modifiedFiles: [path.join(root, file)] });
+          return { info: readInfo(), bundles: bundled.mock.calls.map(([name]) => name) };
+        },
+      };
     },
   };
 }
@@ -97,6 +128,15 @@ const entryFile = ({ shared }: FederationInfo, name: string) =>
 
 const exposedFile = ({ exposes }: FederationInfo, key: string) =>
   exposes.find(e => e.key === key)!.outFileName;
+
+// The file behind the first `import()` of `./One`, written relatively or as a bare stem.
+const lazyFile = (info: FederationInfo) => {
+  const specifier = info.graph![exposedFile(info, './One')]!.dynamic![0]!;
+  return info.chunkImports?.[specifier] ?? specifier.slice(2);
+};
+
+const namedFiles = ({ graph }: FederationInfo) =>
+  Object.keys(graph!).filter(file => graph![file]!.name);
 
 // The marked files, and every file that is no published entry: here the two are the same.
 const chunkFilesOf = ({ graph, shared, exposes }: FederationInfo) => {
@@ -136,8 +176,50 @@ describe('features.importGraph', () => {
     expect(info.graph![lazy!.slice(2)]).toEqual({
       bundle: 'mapping-or-exposed',
       chunk: true,
+      name: expect.stringMatching(/^lazy-/),
       static: ['p1'],
     });
+  });
+
+  it('names a lazy chunk as the adapter reported it, hash included', async () => {
+    const { info, reported } = await createWorkspace().build();
+    const { name } = info.graph![lazyFile(info)]!;
+
+    expect(name).toMatch(/^lazy-[A-Z0-9]+\.js$/);
+    expect(reported).toContain(name);
+    expect(namedFiles(info)).toEqual([lazyFile(info)]);
+  });
+
+  it('names no chunk that is only imported statically, and no entry', async () => {
+    const { info } = await createWorkspace(COMMON_CHUNK).build();
+
+    expect(chunkFilesOf(info).marked).toHaveLength(2);
+    expect(namedFiles(info)).toEqual([lazyFile(info)]);
+  });
+
+  it('marks a split file of a shared bundle, also from the cache, and names none', async () => {
+    const { build } = createWorkspace(SPLIT_LIB);
+    const cold = await build();
+    const cached = await build();
+    expect(cold.kinds).toContain('shared');
+    expect(cached.kinds).not.toContain('shared');
+
+    for (const { info } of [cold, cached]) {
+      const [split] = info.graph![entryFile(info, 'lib')]!.dynamic!;
+      expect(info.graph![split!.slice(2)]).toEqual({
+        bundle: info.graph![entryFile(info, 'lib')]!.bundle,
+        chunk: true,
+      });
+    }
+  });
+
+  it('keeps the name of a lazy chunk when a rebuild skips its bundle', async () => {
+    const { info, rebuild } = await createWorkspace().build();
+    const rebuilt = await rebuild('libs/data.ts', `export const data = 'changed';`);
+
+    expect(rebuilt.bundles).not.toContain('mapping-or-exposed');
+    expect(rebuilt.info.graph![lazyFile(rebuilt.info)]).toEqual(info.graph![lazyFile(info)]);
+    expect(rebuilt.info.graph![lazyFile(rebuilt.info)]!.name).toMatch(/^lazy-/);
   });
 
   it('marks chunks, and no entry', async () => {
@@ -162,16 +244,19 @@ describe('features.importGraph', () => {
     expect(info.graph![file]).toEqual({ bundle: 'mapping-or-exposed' });
   });
 
-  it.each([{ prefix: 'part-' }, { prefix: '' }, { relative: false }])(
-    'marks the same files with chunkFiles %o',
-    async chunkFiles => {
-      const { info } = await createWorkspace().build({ chunkFiles });
-      const { marked, others } = chunkFilesOf(info);
+  it.each([
+    { chunkFiles: { prefix: 'part-' }, named: /^part-/, bare: false },
+    { chunkFiles: { prefix: '' }, named: /^(?!chunk-)/, bare: false },
+    { chunkFiles: { relative: false }, named: /^chunk-/, bare: true },
+  ])('marks and names the same files with $chunkFiles', async ({ chunkFiles, named, bare }) => {
+    const { info } = await createWorkspace().build({ chunkFiles });
+    const { marked, others } = chunkFilesOf(info);
 
-      expect(marked).toHaveLength(1);
-      expect(marked).toEqual(others);
-    }
-  );
+    expect(marked).toEqual([expect.stringMatching(named)]);
+    expect(marked).toEqual(others);
+    expect(Object.values(info.chunkImports ?? {})).toEqual(bare ? marked : []);
+    expect(info.graph![marked[0]!]!.name).toMatch(/^lazy-/);
+  });
 
   it('publishes the graph of a cold build from a cache filled without it', async () => {
     const { build } = createWorkspace();
@@ -187,6 +272,7 @@ describe('features.importGraph', () => {
   it('publishes no graph by default', async () => {
     const { info } = await createWorkspace().build({ features: {} });
     expect('graph' in info).toBe(false);
+    expect(JSON.stringify(info)).not.toMatch(/builtAs|lazy-/);
   });
 });
 

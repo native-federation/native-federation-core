@@ -278,7 +278,7 @@ export async function runExposedAndMappings(
       throw error;
     }
 
-    const { files, writtenChunks, entries, removed } = finalizeBundleOutputs(io, outputs, {
+    const { files, builtAs, entries, removed } = finalizeBundleOutputs(io, outputs, {
       hashEntries: !fedOptions.dev,
       outdir,
       chunkFiles: config.chunkFiles,
@@ -296,7 +296,9 @@ export async function runExposedAndMappings(
       record: {
         inputs,
         canonicalInputs: canonicalInputs.sort(),
-        files: toOutputFiles(files, 'browser', writtenChunks),
+        files: toOutputFiles(files, 'browser', [...builtAs.keys()]).map(file =>
+          builtAs.has(file.fileName) ? { ...file, builtAs: builtAs.get(file.fileName) } : file
+        ),
       },
     };
   };
@@ -424,7 +426,13 @@ function finalizeBundleOutputs(
     outdir,
     chunkFiles,
   }: { hashEntries: boolean; outdir: string; chunkFiles: Required<ChunkFilesConfig> }
-): { files: string[]; writtenChunks: string[]; entries: Map<string, string>; removed: string[] } {
+): {
+  files: string[];
+  // A chunk's written base name -> the one the adapter reported.
+  builtAs: Map<string, string>;
+  entries: Map<string, string>;
+  removed: string[];
+} {
   const entryFiles = [...entries.values()];
   assertWrittenToOutdir(io, [...entryFiles, ...chunks, ...assets], outdir);
   const entryStems = new Map(
@@ -446,7 +454,9 @@ function finalizeBundleOutputs(
   );
   return {
     files: [...entryFiles, ...chunks, ...assets].map(file => renamedPath(file, renamed)),
-    writtenChunks: chunks.map(file => renamedPath(file, renamed)),
+    builtAs: new Map(
+      chunks.map(file => [path.basename(renamedPath(file, renamed)), path.basename(file)])
+    ),
     entries: new Map(
       [...entries].map(([outName, file]) => [outName, path.basename(renamedPath(file, renamed))])
     ),

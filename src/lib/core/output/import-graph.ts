@@ -1,5 +1,6 @@
 import type { FederationCache } from '../../domain/core/federation-cache.contract.js';
 import type { FileImports, GraphFile } from '../../domain/core/federation-info.contract.js';
+import { chunkStem } from '../../domain/core/chunk.js';
 
 // `imports` is what each built script imports, by file name.
 export function importGraph(
@@ -10,13 +11,20 @@ export function importGraph(
     ...Object.entries(sharedFiles),
     ...Object.entries(builtBundles).map(([bundle, { files }]) => [bundle, files] as const),
   ];
+  const lazy = new Set(Object.values(imports).flatMap(({ dynamic }) => dynamic ?? []));
+  const isLazy = (file: string) => lazy.has(`./${file}`) || lazy.has(chunkStem(file));
   return Object.fromEntries(
     bundles.flatMap(([bundle, files]) =>
       files
         .filter(({ fileName }) => imports[fileName])
-        .map(({ fileName, chunk }) => [
+        .map(({ fileName, chunk, builtAs }) => [
           fileName,
-          { bundle, ...(chunk && { chunk }), ...imports[fileName] },
+          {
+            bundle,
+            ...(chunk && { chunk }),
+            ...(builtAs && isLazy(fileName) && { name: builtAs }),
+            ...imports[fileName],
+          },
         ])
     )
   );
