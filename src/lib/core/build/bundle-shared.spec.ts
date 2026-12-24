@@ -1453,6 +1453,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         platform?: 'browser' | 'node';
         asset?: boolean;
         entryText?: string;
+        dev?: boolean;
       } = {}
     ) => {
       const adapter: FakeBuildAdapter = createFakeBuildAdapter({
@@ -1483,7 +1484,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
         { io: mem, repo: repoAtVersion('2.0.0'), adapter },
         fooWith(),
         config,
-        makeFedOptions({ cacheExternalArtifacts: !!opts.cache }),
+        makeFedOptions({ cacheExternalArtifacts: !!opts.cache, dev: !!opts.dev }),
         [],
         { ...BUILD_OPTIONS, chunks: true, platform: opts.platform ?? 'browser' }
       );
@@ -1507,6 +1508,18 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
       expect(entry).toContain(chunk.packageName);
       expect(entry).not.toContain('AAAAAAAA');
+    });
+
+    // Dev keeps the entry's name, but its chunks are renamed all the same.
+    it('points a dev entry at the published chunk', async () => {
+      const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
+
+      const result = await chunkedBuild(mem, 'export const a = 1;\n', false, { dev: true });
+
+      const chunk = result.externals.find(e => e.packageName.startsWith('@nf-internal/'))!;
+      const entry = mem.readText(path.join('/ws/dist', result.externals[0]!.outFileName));
+      expect(chunk.outFileName).not.toBe('chunk-AAAAAAAA.js');
+      expect(entry).toBe(`export * from '${chunk.packageName}';\n`);
     });
 
     it('follows a backtick chunk import and leaves a relative CSS import as written', async () => {
@@ -1537,16 +1550,15 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
     // A bundler may import one entry from another. Only reported chunks become @nf-internal/*: an
     // entry is published under its own name, so it is never a chunk.
-    it.each([false, true])(
-      'leaves an import of another entry relative and unlisted (denseChunking: %s)',
-      async denseChunking => {
+    describe('an entry that imports another entry', () => {
+      const build = async ({ denseChunking = false, dev = false, imported = 'b' } = {}) => {
         const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
         const adapter: FakeBuildAdapter = createFakeBuildAdapter({
           results: name => {
             const { options } = [...adapter.calls.setup].reverse().find(s => s.name === name)!;
             const [a, b] = options.entryPoints.map(ep => path.join(options.outdir, ep.outName));
             mem.setFile(a!, `export * from './${path.basename(b!)}';\n`);
-            mem.setFile(b!, 'export const b = 1;\n');
+            mem.setFile(b!, `export const ${imported} = 1;\n`);
             return [{ fileName: a! }, { fileName: b! }];
           },
         });
@@ -1557,17 +1569,37 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           { io: mem, repo: repoAtVersion('2.0.0'), adapter },
           { ...fooWith(), bar: fooWith().foo! },
           config,
-          makeFedOptions({ dev: true }),
+          makeFedOptions({ dev }),
           [],
           { ...BUILD_OPTIONS, chunks: true }
         );
+
+        return { mem, result };
+      };
+
+      // Production renames every entry, so the import has to follow (dev keeps the names).
+      it.each([
+        { dev: true, denseChunking: false },
+        { dev: true, denseChunking: true },
+        { dev: false, denseChunking: false },
+        { dev: false, denseChunking: true },
+      ])('stays relative, unlisted and points at the published file (%o)', async options => {
+        const { mem, result } = await build(options);
 
         const [a, b] = result.externals.map(e => e.outFileName);
         expect(result.externals.map(e => e.packageName)).toEqual(['foo', 'bar']);
         expect(result.chunks).toBeUndefined();
         expect(mem.readText(path.join('/ws/dist', a!))).toBe(`export * from './${b}';\n`);
-      }
-    );
+      });
+
+      // Under its old name, a cached importer would keep asking for the file that is gone.
+      it('gets a new name when the entry it imports changes', async () => {
+        const [before, after] = [await build(), await build({ imported: 'c' })];
+
+        const names = [before, after].map(({ result }) => result.externals[0]!.outFileName);
+        expect(names[0]).not.toBe(names[1]);
+      });
+    });
 
     // core#177: the list adapters copy from, and the one integrity is computed over.
     it('reports every written file with the platform of its bundle', async () => {

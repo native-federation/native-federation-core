@@ -134,6 +134,25 @@ describe('renameChunksByContentCore', () => {
     }
   });
 
+  // Pinned: the files that import these chunks are not renamed, so a cached one asks for old names.
+  it('keeps the published names of a cycle of chunks only', () => {
+    const io = createMemoryIo()
+      .setFile('/out/chunk-AAAAAAAA.js', "import './chunk-BBBBBBBB.js';\nexport const a = 1;\n")
+      .setFile('/out/chunk-BBBBBBBB.js', "import './chunk-AAAAAAAA.js';\nexport const b = 1;\n");
+
+    const renamed = renameChunksByContentCore(
+      io,
+      '/out',
+      ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
+      []
+    );
+
+    expect(Object.fromEntries(renamed)).toEqual({
+      'chunk-AAAAAAAA.js': 'chunk-7EEBZTYX.js',
+      'chunk-BBBBBBBB.js': 'chunk-DMDAA7C6.js',
+    });
+  });
+
   it('moves the source map along and keeps the sourceMappingURL comment in step', () => {
     const io = createMemoryIo()
       .setFile(
@@ -371,5 +390,74 @@ describe('renameChunksByContentCore', () => {
     const renamed = renameChunksByContentCore(io, '/out', ['lazy.js'], []);
 
     expect(renamed.get('lazy.js')).toMatch(/^lazy-[A-Z2-7]{8}\.js$/);
+  });
+});
+
+// The names production entries get: `<encoded package name>.<hash>.js`.
+describe('renameChunksByContentCore with entries', () => {
+  const rename = (files: Record<string, string>, chunks: string[] = []) => {
+    const io = createMemoryIo();
+    for (const [file, text] of Object.entries(files)) io.setFile(`/out/${file}`, text);
+    const entries = Object.keys(files).filter(file => !chunks.includes(file));
+    const renamed = renameChunksByContentCore(io, '/out', chunks, [], entries);
+    return { renamed, read: (file: string) => io.readText(`/out/${renamed.get(file)!}`) };
+  };
+
+  it('points two entries that import each other at the published names', () => {
+    const { renamed, read } = rename({
+      'a.v1.js': "export const b = () => import('./b.v1.js');\n",
+      'b.v1.js': "export const a = () => import('./a.v1.js');\n",
+    });
+
+    expect(renamed.get('a.v1.js')).toMatch(/^a\.[\w-]{10}\.js$/);
+    expect(read('a.v1.js')).toContain(`'./${renamed.get('b.v1.js')}'`);
+    expect(read('b.v1.js')).toContain(`'./${renamed.get('a.v1.js')}'`);
+  });
+
+  it('points a chunk that imports an entry at its published name', () => {
+    const { renamed, read } = rename(
+      {
+        'a.v1.js': "import '@nf-internal/chunk-AAAAAAAA';\n",
+        'chunk-AAAAAAAA.js': "export const b = () => import('./b.v1.js');\n",
+        'b.v1.js': 'export const b = 1;\n',
+      },
+      ['chunk-AAAAAAAA.js']
+    );
+
+    const chunk = renamed.get('chunk-AAAAAAAA.js')!;
+    expect(read('chunk-AAAAAAAA.js')).toContain(`'./${renamed.get('b.v1.js')}'`);
+    expect(read('a.v1.js')).toContain(`'@nf-internal/${chunk.replace('.js', '')}'`);
+  });
+
+  // `import('./index.js')` in a package's lazy file. The prefixes are in the served text, so
+  // leaving them out of the hash gives different bytes one name.
+  it.each([
+    ['chunk', 'a', 'other'],
+    ['entry', 'b', 'lazy'],
+  ])('names a cycle after the %s names in it too', (_, entry, lazy) => {
+    const build = (entry: string, lazy: string) => {
+      const files = {
+        [`${entry}.v1.js`]: `export const l = () => import('@nf-internal/${lazy}-AAAAAAAA');\n`,
+        [`${lazy}-AAAAAAAA.js`]: `export const e = () => import('./${entry}.v1.js');\n`,
+      };
+      const { renamed } = rename(files, [`${lazy}-AAAAAAAA.js`]);
+      return [`${entry}.v1.js`, `${lazy}-AAAAAAAA.js`].map(file =>
+        renamed.get(file)!.replace(/^(a|b|lazy|other)[.-]/, '')
+      );
+    };
+
+    const [first, second] = [build('a', 'lazy'), build(entry, lazy)];
+    expect(first[0]).not.toBe(second[0]);
+    expect(first[1]).not.toBe(second[1]);
+  });
+
+  it('reads an @nf-internal name as the chunk, not as an entry with the same stem', () => {
+    const { renamed, read } = rename(
+      { 'x.js': "import '@nf-internal/x';\n", 'x.mjs': 'export const chunk = 1;\n' },
+      ['x.mjs']
+    );
+
+    const chunk = renamed.get('x.mjs')!;
+    expect(read('x.js')).toBe(`import '@nf-internal/${chunk.replace('.mjs', '')}';\n`);
   });
 });

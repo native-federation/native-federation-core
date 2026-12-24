@@ -5,7 +5,7 @@ import type {
   HashPort,
 } from '../../domain/utils/io-port.contract.js';
 import { CHUNK_PREFIX, SCRIPT_EXTENSION } from '../../domain/core/chunk.js';
-import { DEFAULT_HASH_LENGTH, hashChunkContent } from '../../utils/hash.js';
+import { DEFAULT_HASH_LENGTH, hashChunkContent, hashEntryContent } from '../../utils/hash.js';
 import {
   applyEdits,
   shiftSourceMap,
@@ -31,16 +31,19 @@ const CHUNK_REFERENCE = new RegExp(
 // The bundler names a chunk after the build graph it belongs to, so the same bytes can land under
 // two names and different bytes under one. The hash segment is therefore replaced by a hash of the
 // bytes that will be served, dependencies first, because renaming a chunk changes the text of
-// everything that imports it. Only `chunks` are renamed; `referrers` get their references updated.
+// everything that imports it. `entries` are renamed in the same pass, so whatever imports one
+// follows; `referrers` only get their references updated.
 export function renameChunksByContentCore(
   io: RenameDeps,
   dir: string,
   chunks: string[],
-  referrers: string[]
+  referrers: string[],
+  entries: string[] = []
 ): Map<string, string> {
-  const scripts = chunks.filter(isScript);
+  const entrySet = new Set(entries);
+  const scripts = [...chunks, ...entries].filter(isScript);
   const chunkSet = new Set(scripts);
-  const byStem = new Map(scripts.map(file => [stemOf(file), file]));
+  const byStem = new Map(chunks.filter(isScript).map(file => [stemOf(file), file]));
   const renamed = new Map<string, string>();
   const identities = new Map<string, string>();
   const texts = new Map<string, string>();
@@ -88,8 +91,13 @@ export function renameChunksByContentCore(
   const bodyOf = (file: string): string =>
     withRenames(textOf(file)).replace(SOURCE_MAP_COMMENT, '');
 
+  const nameOf = (file: string, identity: string): string =>
+    entrySet.has(file)
+      ? `${file.split('.')[0]}.${hashEntryContent(io, identity)}.js`
+      : hashedName(io, file, identity);
+
   const assign = (file: string, identity: string): void => {
-    const target = hashedName(io, file, identity);
+    const target = nameOf(file, identity);
     const taken = identities.get(target);
     if (taken !== undefined && taken !== identity) {
       throw new Error(`Chunks with different content hash to the same name '${target}'.`);
@@ -99,7 +107,8 @@ export function renameChunksByContentCore(
   };
 
   // A cycle is hashed as one unit: inside it the bundler's names are replaced by the position of
-  // the referenced member, so the names it chose leave no trace in any member's name.
+  // the referenced member, so the hashes it chose leave no trace in any member's name. With an entry
+  // in the cycle the rest of each name counts too; chunk-only cycles keep the names they always had.
   const settleCycle = (members: string[]): void => {
     const cycle = new Set(members);
     const canonical = (body: string, position: (file: string) => string): string =>
@@ -110,7 +119,11 @@ export function renameChunksByContentCore(
     const shape = new Map(members.map(file => [file, canonical(bodyOf(file), () => '#')]));
     const order = [...members].sort((a, b) => compare(shape.get(a)!, shape.get(b)!));
     const index = new Map(order.map((file, at) => [file, at]));
-    const unit = order.map(file => canonical(bodyOf(file), at => `#${index.get(at)}`)).join('\n');
+    const hasEntry = members.some(file => entrySet.has(file));
+    const prefixOf = (file: string): string => (hasEntry ? nameOf(file, '') : '');
+    const unit = order
+      .map(file => prefixOf(file) + canonical(bodyOf(file), at => `#${index.get(at)}`))
+      .join('\n');
     const digest = io.hash('sha256', unit).base64();
     for (const file of order) assign(file, `${digest}\n${index.get(file)}`);
   };

@@ -8,6 +8,8 @@
   only meaningful within its own build, not a share key.
 - Chunks are named by a hash of the bytes they serve, so identical bytes keep one name across
   rebuilds and changed bytes always get a new one.
+- Production shared entries are named the same way, in the same pass, so a file that imports one
+  follows its rename. Dev entries keep their name.
 - Shared packages, mappings and exposed modules are bundled apart.
 - Code splitting (`chunks`) is set per bundle; `build` gives a package, or a pool, a bundle of its
   own.
