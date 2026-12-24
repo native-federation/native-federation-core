@@ -140,6 +140,15 @@ describe('getChecksumCore', () => {
     );
   });
 
+  // importGraph only adds to remoteEntry.json what the published files already show.
+  it('leaves the checksum unchanged when importGraph toggles', () => {
+    const at = (flags: FeatureFlags) =>
+      getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_FILES, '0', '1.0.0', flags);
+
+    expect(at({ importGraph: true })).toBe(at({ importGraph: false }));
+    expect(at({ importGraph: true })).toBe(at({}));
+  });
+
   // A flag present-and-false must not hash like a flag absent: adding a flag to the contract has
   // to invalidate, even when it defaults off.
   it('distinguishes an explicitly disabled flag from an absent one', () => {

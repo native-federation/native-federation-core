@@ -6,9 +6,11 @@ import * as path from 'path';
 import { describe, expect, it, onTestFailed, onTestFinished, vi } from 'vitest';
 import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
 import { withNativeFederation } from '../config/with-native-federation.js';
+import { allImports } from '../utils/bare-specifier.js';
 import { createNfWatcherCore } from '../utils/file-watcher.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
+import { matchesName } from '../utils/path-patterns.js';
 import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
 import { federationBuilder, type FederationBuilder } from './federation-builder.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
@@ -180,7 +182,7 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
       packages: { '@org/a': library('a'), '@org/b': library('b'), '@org/c': library('c') },
     },
     chunkFiles: { relative },
-    features: { integrityHashes: true },
+    features: { integrityHashes: true, importGraph: true },
   });
   const files = { ...PACKAGES, ...sources(state) };
   for (const [file, text] of Object.entries(files)) write(file, text);
@@ -206,14 +208,34 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
     return { fb, setups: () => setup.mock.calls.map(([, options]) => options) };
   };
 
-  const published = (fb: FederationBuilder, out: string) => ({
-    inputs: [...fb.inputs].sort(),
-    files: Object.fromEntries(
-      ['remoteEntry.json', 'importmap.json', ...fb.outputFiles.map(file => file.fileName)]
+  // Every written script is in the graph, and every import in it leads somewhere known.
+  const expectWholeGraph = (remoteEntry: string, written: string[]) => {
+    const { graph = {}, shared, chunkImports = {} }: FederationInfo = JSON.parse(remoteEntry);
+    const names = [...shared.flatMap(s => Object.keys(s.entries)), ...(config.externals ?? [])];
+    const known = (specifier: string) => {
+      if (specifier.startsWith('./')) return specifier.slice(2) in graph;
+      if (specifier in chunkImports) return chunkImports[specifier]! in graph;
+      return names.some(name => matchesName(specifier, name));
+    };
+
+    expect(Object.keys(graph).sort()).toEqual(written.filter(f => f.endsWith('.js')).sort());
+    expect(
+      Object.values(graph)
+        .flatMap(allImports)
+        .filter(s => !known(s))
+    ).toEqual([]);
+  };
+
+  const published = (fb: FederationBuilder, out: string) => {
+    const written = fb.outputFiles.map(file => file.fileName);
+    const files = Object.fromEntries(
+      ['remoteEntry.json', 'importmap.json', ...written]
         .sort()
         .map(file => [file, read(`${out}/${file}`)])
-    ),
-  });
+    );
+    expectWholeGraph(files['remoteEntry.json']!, written);
+    return { inputs: [...fb.inputs].sort(), files };
+  };
 
   const { fb } = await init('dist');
   onTestFinished(() => fb.close());

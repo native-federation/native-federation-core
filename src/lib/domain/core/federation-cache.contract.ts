@@ -1,4 +1,9 @@
-import type { ExposesInfo, IntegrityMap, OutputFile } from './federation-info.contract.js';
+import type {
+  ExposesInfo,
+  FileImports,
+  IntegrityMap,
+  OutputFile,
+} from './federation-info.contract.js';
 import type { MappingImportResolver } from './build-adapter.contract.js';
 import type { ModuleAnalysis, ModuleNavigator } from './providers.contract.js';
 
@@ -27,6 +32,8 @@ export interface BuiltBundle {
   // The inputs with symlinks resolved and case folded, the spelling selection compares; sorted.
   canonicalInputs: string[];
   files: OutputFile[];
+  // A chunk's written base name -> the one the adapter reported.
+  builtAs?: Record<string, string>;
   decisions: Decisions;
   // The exposed bundle's records.
   exposes?: ExposesInfo[];
@@ -90,7 +97,7 @@ export type FederationCache = {
   // at. Replaced on every build.
   importScans?: Record<
     string,
-    { mtimeMs: number; ctimeMs?: number; size: number; bare: string[]; relative: string[] }
+    { mtimeMs: number; ctimeMs?: number; size: number; imports: FileImports }
   >;
   // `<cacheRoot>/<name>`: core owns this folder and may empty it.
   cachePath: string;

@@ -27,7 +27,7 @@ const messageOf = async (run: () => unknown): Promise<string> => {
   return '';
 };
 
-const FEATURES = 'The options are integrityHashes, strictImports.';
+const FEATURES = 'The options are integrityHashes, strictImports, importGraph.';
 const SHARED =
   'The options are singleton, strictVersion, requiredVersion, secondaries, build, pool, chunks, ' +
   'shareScope, preload, packageJson.';

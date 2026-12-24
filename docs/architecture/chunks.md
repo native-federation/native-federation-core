@@ -78,7 +78,7 @@
   bundles and two families; the runtime only trims it first. One label with `build: 'pool'` on both
   a shared package and a mapping warns: they are two bundles, which the label only groups at
   runtime. The mappings of `'all'` need not agree on `shareScope`: nothing in `remoteEntry.json`
-  groups them.
+  but the debug `graph` groups them.
 - A bundle of several shared packages, a pool's, keeps every
   shared specifier bare, its members' own subpaths included, so a subpath a member does not
   publish stays unresolved; so does a bundle of one package with `chunks` off. A bundle of one
@@ -93,9 +93,10 @@
   bare chunk names; any other bare specifier ends it. It goes on through another owner's entry, which
   that owner publishes.
 - `chunkImports` maps the bare name of every chunk the adapters reported, lazy ones included, to its
-  file, sorted; it is left out when there are none. By default `remoteEntry.json` names no lazy chunk
-  but in `integrity`, where a hand-made import map finds its hash; a build tool reads
-  `fb.outputFiles`.
+  file, sorted; it is left out when there are none. By default `remoteEntry.json` names no lazy chunk.
+  With `features.integrityHashes`, `integrity` does, where a hand-made import map finds its hash,
+  and with `features.importGraph`, `graph` does (see [Output files](output-files.md)); a build tool
+  reads `fb.outputFiles`.
 - `importmap.json` has no chunk rows by default; with `relative: false` it has one per `chunkImports`
   entry. Its `integrity` covers every script `remoteEntry.json` has a hash for, chunks
   included, whether a row maps it or not.

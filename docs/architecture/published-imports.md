@@ -36,6 +36,8 @@
   imports is remembered on the federation cache, what resolves is decided on every build. A
   stamp under two seconds old is not kept, since a second write within the same clock tick
   would leave it unchanged.
+- What the check reads is also what the debug `graph` lists per file (see
+  [Output files](output-files.md)), so a script it could not scan is not in there.
 
 ## Why
 

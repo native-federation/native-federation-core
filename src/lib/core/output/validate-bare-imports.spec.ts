@@ -515,7 +515,7 @@ describe('findUnresolvedImportsCore', () => {
   it('reports a relative import, static or dynamic, that names no published file', () => {
     const io = createMemoryIo().setFile(
       out('a.js'),
-      "import './b.js'; import './gone.js'; export const l = () => import('./lazy.js');"
+      "import './b.js'; import './gone.js'; import './gone.js'; export const l = () => import('./lazy.js');"
     );
 
     const { dangling } = findUnresolvedImportsCore(
@@ -579,6 +579,36 @@ describe('findUnresolvedImportsCore', () => {
     expect(unparsable).toEqual([{ fileName: 'a.js', error: expect.any(String) }]);
   });
 
+  it('returns what each script imports, static and dynamic apart', () => {
+    const io = createMemoryIo()
+      .setFile(out('a.js'), `import 'a'; import './c.js'; export const l = () => import('b');`)
+      .setFile(out('c.js'), `export const u = import.meta.url;`);
+
+    const { graph } = findUnresolvedImportsCore(
+      io,
+      OUT,
+      browser('a.js', 'c.js'),
+      makeConfig(),
+      info()
+    );
+
+    expect(graph).toEqual({
+      'a.js': { static: ['a', './c.js'], dynamic: ['b'] },
+      'c.js': {},
+    });
+  });
+
+  it('lists a specifier once per kind', () => {
+    const io = createMemoryIo().setFile(
+      out('a.js'),
+      `import 'a'; import { x } from 'a'; export const l = () => import('a');`
+    );
+
+    const { graph } = findUnresolvedImportsCore(io, OUT, browser('a.js'), makeConfig(), info());
+
+    expect(graph).toEqual({ 'a.js': { static: ['a'], dynamic: ['a'] } });
+  });
+
   // core#300: a watch rebuild leaves the shared bundles alone, so lexing them again is wasted.
   describe('across builds', () => {
     // Holds the scans between builds, as validateBareImports does on the federation cache.
@@ -621,6 +651,16 @@ describe('findUnresolvedImportsCore', () => {
 
       expect(scan(io, cache, files)).toEqual(first);
       expect(readText).not.toHaveBeenCalled();
+    });
+
+    it('returns the same map from a kept scan, without its stamp', () => {
+      const { io, cache, files } = twoFiles();
+      const first = scan(io, cache, files);
+
+      const second = scan(io, cache, files);
+
+      expect(second.graph).toEqual(first.graph);
+      expect(second.graph['a.js']).not.toHaveProperty('mtimeMs');
     });
 
     // The relative imports are remembered too: the dangling check reads them on every build.
@@ -752,6 +792,15 @@ describe('validateBareImports', () => {
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining("'@angular/common/http' will not resolve (imported by 'a.js')")
     );
+  });
+
+  it('returns what each published script imports', () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const { config, fedOptions, fedInfo, files } = setup(false);
+
+    expect(validateBareImports(config, fedOptions, fedInfo, files, FULL)).toEqual({
+      'a.js': { static: ['@angular/common/http'] },
+    });
   });
 
   it('fails the build with strictImports', () => {

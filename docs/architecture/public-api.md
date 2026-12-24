@@ -19,7 +19,9 @@
   provider. That covers what the user writes in `federation.config.mjs` (`FederationConfig` and
   every named type its fields take), the adapter contract (`federationBuilder`, what `init` takes
   and returns, every other type that reaches an adapter through them) and the records.
-  `importmap.json` is not frozen: it is a standard import map, not a core contract.
+  `importmap.json` is not frozen: it is a standard import map, not a core contract. Nor is the shape
+  of `graph` in `remoteEntry.json` (`GraphFile`, `FileImports`): it is debug output, and may change
+  in a minor.
 - Core's derived views are not frozen: the declared config, the normalized config and the
   normalized options. `fb.config` and `fb.options` hand out the last two, and `./internal` exports
   only the two adapters use, `NormalizedFederationConfig` and `DeclaredFederationConfig`.
@@ -28,8 +30,8 @@
   uncalled stays stable.
 - A stable signature reaches an unfrozen type only at `fb.config`, `fb.options`, `build`'s
   `watcher` (`NfFileWatcher`), `withNativeFederation`'s result, the `navigator` and `analysis` of
-  `NFAdapterOptions`, and the providers of `./typescript`. Code that reads into one pins
-  core to a minor version (`~`). Adding such a place is a review decision.
+  `NFAdapterOptions`, the providers of `./typescript`, and `FederationInfo.graph`. Code that reads
+  into one pins core to a minor version (`~`). Adding such a place is a review decision.
 - A declared config from an older 5.x core still normalizes: its `$version` stays for all of 5.x,
   and a field a minor adds is optional on the declared config and defaulted in normalize.
 - An unknown option in the config throws (see [Shared packages](shared-packages.md)), so a config that

@@ -198,6 +198,7 @@ describe('withNativeFederation', () => {
     expect(result.features).toEqual({
       integrityHashes: true,
       strictImports: true,
+      importGraph: false,
     });
   });
 
@@ -221,7 +222,11 @@ describe('withNativeFederation', () => {
 
     const result = declare({ features } as Partial<FederationConfig>);
 
-    expect(Object.keys(result.features)).toEqual(['integrityHashes', 'strictImports']);
+    expect(Object.keys(result.features)).toEqual([
+      'integrityHashes',
+      'strictImports',
+      'importGraph',
+    ]);
     expect(warn.mock.calls).toEqual(
       flags.map(flag => [`features.${flag} was removed in v5 and has no effect: it is always on.`])
     );
