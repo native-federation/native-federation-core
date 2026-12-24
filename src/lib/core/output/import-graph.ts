@@ -1,4 +1,4 @@
-import type { FederationCache } from '../../domain/core/federation-cache.contract.js';
+import type { BuiltBundle, FederationCache } from '../../domain/core/federation-cache.contract.js';
 import type { FileImports, GraphFile } from '../../domain/core/federation-info.contract.js';
 import { chunkStem } from '../../domain/core/chunk.js';
 
@@ -7,22 +7,22 @@ export function importGraph(
   { sharedFiles = {}, builtBundles = {} }: FederationCache,
   imports: Record<string, FileImports>
 ): Record<string, GraphFile> {
-  const bundles = [
-    ...Object.entries(sharedFiles),
-    ...Object.entries(builtBundles).map(([bundle, { files }]) => [bundle, files] as const),
+  const bundles: (readonly [string, Pick<BuiltBundle, 'files' | 'builtAs'>])[] = [
+    ...Object.entries(sharedFiles).map(([bundle, files]) => [bundle, { files }] as const),
+    ...Object.entries(builtBundles),
   ];
   const lazy = new Set(Object.values(imports).flatMap(({ dynamic }) => dynamic ?? []));
   const isLazy = (file: string) => lazy.has(`./${file}`) || lazy.has(chunkStem(file));
   return Object.fromEntries(
-    bundles.flatMap(([bundle, files]) =>
+    bundles.flatMap(([bundle, { files, builtAs }]) =>
       files
         .filter(({ fileName }) => imports[fileName])
-        .map(({ fileName, chunk, builtAs }) => [
+        .map(({ fileName, chunk }) => [
           fileName,
           {
             bundle,
             ...(chunk && { chunk }),
-            ...(builtAs && isLazy(fileName) && { name: builtAs }),
+            ...(builtAs?.[fileName] && isLazy(fileName) && { name: builtAs[fileName] }),
             ...imports[fileName],
           },
         ])

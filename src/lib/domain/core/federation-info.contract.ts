@@ -66,15 +66,13 @@ export type DenseSharedInfo = SharedInfo;
 export type IntegrityMap = Record<string, string>;
 
 // A file the build wrote into the output folder: scripts, their source maps and any other asset.
-// Never published as such.
+// Never published.
 export interface OutputFile {
   /** The base name: adapters write flat into the output folder. */
   fileName: string;
   platform: 'browser' | 'node';
   /** Set when the adapter reported the file as `kind: 'chunk'`. */
   chunk?: true;
-  /** On a chunk of a mapping or exposed bundle: the base name the adapter reported. */
-  builtAs?: string;
 }
 
 export interface ExposesInfo {

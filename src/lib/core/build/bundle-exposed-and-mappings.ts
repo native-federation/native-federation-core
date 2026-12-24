@@ -296,9 +296,8 @@ export async function runExposedAndMappings(
       record: {
         inputs,
         canonicalInputs: canonicalInputs.sort(),
-        files: toOutputFiles(files, 'browser', [...builtAs.keys()]).map(file =>
-          builtAs.has(file.fileName) ? { ...file, builtAs: builtAs.get(file.fileName) } : file
-        ),
+        files: toOutputFiles(files, 'browser', Object.keys(builtAs)),
+        builtAs,
       },
     };
   };
@@ -429,7 +428,7 @@ function finalizeBundleOutputs(
 ): {
   files: string[];
   // A chunk's written base name -> the one the adapter reported.
-  builtAs: Map<string, string>;
+  builtAs: Record<string, string>;
   entries: Map<string, string>;
   removed: string[];
 } {
@@ -454,7 +453,7 @@ function finalizeBundleOutputs(
   );
   return {
     files: [...entryFiles, ...chunks, ...assets].map(file => renamedPath(file, renamed)),
-    builtAs: new Map(
+    builtAs: Object.fromEntries(
       chunks.map(file => [path.basename(renamedPath(file, renamed)), path.basename(file)])
     ),
     entries: new Map(

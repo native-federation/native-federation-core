@@ -515,7 +515,7 @@ describe('findUnresolvedImportsCore', () => {
   it('reports a relative import, static or dynamic, that names no published file', () => {
     const io = createMemoryIo().setFile(
       out('a.js'),
-      "import './b.js'; import './gone.js'; export const l = () => import('./lazy.js');"
+      "import './b.js'; import './gone.js'; import './gone.js'; export const l = () => import('./lazy.js');"
     );
 
     const { dangling } = findUnresolvedImportsCore(

@@ -32,6 +32,8 @@ export interface BuiltBundle {
   // The inputs with symlinks resolved and case folded, the spelling selection compares; sorted.
   canonicalInputs: string[];
   files: OutputFile[];
+  // A chunk's written base name -> the one the adapter reported.
+  builtAs?: Record<string, string>;
   decisions: Decisions;
   // The exposed bundle's records.
   exposes?: ExposesInfo[];
@@ -93,7 +95,10 @@ export type FederationCache = {
   unpublished?: Record<string, Unpublished>;
   // Core-owned: what each published script imports, by absolute path, with the stamp it was read
   // at. Replaced on every build.
-  importScans?: Record<string, { mtimeMs: number; ctimeMs?: number; size: number } & FileImports>;
+  importScans?: Record<
+    string,
+    { mtimeMs: number; ctimeMs?: number; size: number; imports: FileImports }
+  >;
   // `<cacheRoot>/<name>`: core owns this folder and may empty it.
   cachePath: string;
 };

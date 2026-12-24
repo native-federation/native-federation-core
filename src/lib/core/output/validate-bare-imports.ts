@@ -169,9 +169,7 @@ export function findUnresolvedImportsCore(
       unparsable.push({ fileName: file.fileName, error: (e as Error).message });
       continue;
     }
-    // A kept scan carries its stamp, which stays out of the graph.
-    const { static: eager, dynamic: lazy } = imports;
-    graph[file.fileName] = { ...(eager && { static: eager }), ...(lazy && { dynamic: lazy }) };
+    graph[file.fileName] = imports;
     const specifiers = allImports(imports);
     for (const specifier of specifiers.filter(isRelative)) {
       // The browser fetches `./x.js?v=1#y` as the file `x.js`.
@@ -215,13 +213,13 @@ function scanImports(
 ): { imports: FileImports; keep?: ImportScan } {
   const stat = io.stat(filePath);
   if (!stat || stat.isSymbolicLink) return { imports: readImports(io, filePath, fileName) };
-  if (previous && sameStamp(previous, stat)) return { imports: previous, keep: previous };
+  if (previous && sameStamp(previous, stat)) return { imports: previous.imports, keep: previous };
 
   const imports = readImports(io, filePath, fileName);
   if (Date.now() - Math.max(stat.mtimeMs, stat.ctimeMs ?? 0) < RACY_STAMP_MS) return { imports };
   // Each lexed specifier is a slice that keeps the whole file's text alive; kept, they need a copy.
   const kept: FileImports = JSON.parse(JSON.stringify(imports));
-  return { imports, keep: { ...stampOf(stat), ...kept } };
+  return { imports, keep: { ...stampOf(stat), imports: kept } };
 }
 
 function declaredSpecifiers(federationInfo: FederationInfo): Set<string> {

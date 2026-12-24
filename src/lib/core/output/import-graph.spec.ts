@@ -103,6 +103,7 @@ function createWorkspace(overrides: Record<string, string> = {}) {
       const results = await Promise.all(bundled.mock.results.map(result => result.value));
       return {
         info: readInfo(),
+        outputFiles: fb.outputFiles,
         kinds: setup.mock.calls.map(([, { kind }]) => kind),
         // The chunks by the names the adapter gave them.
         reported: results.flatMap(({ outputs }) =>
@@ -269,6 +270,17 @@ describe('features.importGraph', () => {
     expect(cold.kinds).toContain('shared');
     expect(cached.info).toEqual(cold.info);
   });
+
+  it.each([{}, { importGraph: true }])(
+    'keeps the output files free of the reported names with features %j',
+    async features => {
+      const { outputFiles } = await createWorkspace().build({ features });
+      const keys = new Set(outputFiles.flatMap(file => Object.keys(file)));
+
+      expect(outputFiles.some(file => file.chunk)).toBe(true);
+      expect([...keys].sort()).toEqual(['chunk', 'fileName', 'platform']);
+    }
+  );
 
   it('publishes no graph by default', async () => {
     const { info } = await createWorkspace().build({ features: {} });
