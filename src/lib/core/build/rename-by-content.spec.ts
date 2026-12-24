@@ -614,6 +614,72 @@ describe('renameByContentCore with entries', () => {
     expect([other.a, other.b]).toEqual([a, b]);
   });
 
+  // One package under two npm aliases: the lazy chunk imports its own entry back, so its bytes say
+  // which entry. Bundled apart, both land in one output folder; a pool renames them in one pass.
+  describe('two entries with the same code, each in a cycle with its lazy chunk', () => {
+    const LAZY = { pa: 'chunk-AAAAAAAA.js', pb: 'chunk-BBBBBBBB.js' };
+    const build = (...stems: ('pa' | 'pb')[]) => {
+      const io = createMemoryIo();
+      for (const stem of stems) {
+        io.setFile(`/out/${stem}.js`, `export const load = () => import('./${LAZY[stem]}');\n`);
+        io.setFile(`/out/${LAZY[stem]}`, `export const back = () => import('./${stem}.js');\n`);
+      }
+      const renamed = rename(
+        io,
+        stems.map(stem => LAZY[stem]),
+        stems.map(stem => [`${stem}.js`, stem])
+      );
+      return stems.map(stem => {
+        const [entry, lazy] = [renamed.get(`${stem}.js`)!, renamed.get(LAZY[stem])!];
+        return { entry, lazy, lazyText: io.readText(`/out/${lazy}`) };
+      });
+    };
+
+    it.each([
+      ['two bundles', () => [...build('pa'), ...build('pb')]],
+      ['one bundle', () => build('pa', 'pb')],
+    ])('names the chunks apart in %s', (_, buildBoth) => {
+      const [a, b] = buildBoth();
+
+      expect(a!.lazy).not.toBe(b!.lazy);
+      for (const { entry, lazyText } of [a!, b!]) {
+        expect(lazyText).toBe(`export const back = () => import('./${entry}');\n`);
+      }
+    });
+  });
+
+  it('orders chunks that differ only in the entry they import by that entry, not by bundler name', () => {
+    const build = (toA: string, toB: string) => {
+      const io = createMemoryIo()
+        .setFile('/out/a.js', `import './b.js';\nexport const a = () => import('./${toA}');\n`)
+        .setFile('/out/b.js', `import './a.js';\nexport const b = () => import('./${toB}');\n`)
+        .setFile(`/out/${toA}`, "export const back = () => import('./a.js');\n")
+        .setFile(`/out/${toB}`, "export const back = () => import('./b.js');\n");
+      const renamed = rename(io, [toA, toB].sort(), [
+        ['a.js', 'a'],
+        ['b.js', 'b'],
+      ]);
+      return ['a.js', 'b.js', toA, toB].map(file => renamed.get(file));
+    };
+
+    expect(build('chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js')).toEqual(
+      build('chunk-BBBBBBBB.js', 'chunk-AAAAAAAA.js')
+    );
+  });
+
+  // Under its old name, a cached entry would keep asking for the chunk of the old prefix.
+  it('gives an entry in a cycle a new name when the chunk prefix changes', () => {
+    const build = (prefix: string) => {
+      const io = createMemoryIo()
+        .setFile('/out/a.js', "export const load = () => import('./chunk-AAAAAAAA.js');\n")
+        .setFile('/out/chunk-AAAAAAAA.js', "export const back = () => import('./a.js');\n");
+      const naming = { ...RELATIVE, prefix };
+      return rename(io, ['chunk-AAAAAAAA.js'], [['a.js', 'a']], naming).get('a.js');
+    };
+
+    expect(build('chunk-')).not.toBe(build('c-'));
+  });
+
   it("keeps an entry's script extension", () => {
     const io = createMemoryIo().setFile('/out/a.mjs', 'export const a = 1;\n');
 

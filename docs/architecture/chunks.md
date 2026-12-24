@@ -18,10 +18,11 @@
 - Core names every production entry `<stem>.<hash>` after its final bytes, keeping its script
   extension, the stem being the entry's `outName` without its extension (a shared package's
   encoded name), in the same pass as the chunks: files are named dependencies first, a cycle as
-  one unit, and every file that imports a renamed entry or chunk, by a static or dynamic import or
-  a re-export, is rewritten and its source map shifted. Only those specifiers are rewritten, as
-  the import lexer reports them: a plain string naming a file keeps the old name. A dev entry
-  keeps its `outName`. Records and integrity use the final names.
+  one unit, its entries' stems and the chunk prefix included, and every file that imports a
+  renamed entry or chunk, by a static or dynamic import or a re-export, is rewritten and its source
+  map shifted. Only those specifiers are rewritten, as the import lexer reports them: a plain
+  string naming a file keeps the old name. A dev entry keeps its `outName`. Records and integrity
+  use the final names.
 - A rename never removes a file another rename of the same bundle just wrote: every file's new
   text is computed before any file is removed or written. A renamed file's source map moves with
   it and names it in `file`; a map that does not parse fails the build, naming the map file.
