@@ -184,14 +184,6 @@ through another package is kept. `findInstalledPackage` picks the install it rea
   or move it into `devDependencies`.
 - The scan skips a package in either case, without a warning.
 
-### CommonJS packages
-
-- `default` is `module.exports`, or its `default` property when the package sets `__esModule`;
-  `undefined` when it sets `__esModule` without a default. Every key that is a valid identifier is
-  a named export, and so is `__esModule` when set (`src/lib/utils/package/cjs-named-exports.ts`).
-- A package that throws when core loads it in Node has no named exports, and its `default` is what
-  the bundler makes of it.
-
 ### Examples
 
 Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the conditions
@@ -217,6 +209,15 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
 | `{ "require": "./c.cjs" }`                                             | `.`            | fallback             | not exported         |
 | `{ ".": "./m.js" }`                                                    | `./other`      | fallback             | not exported         |
 | `{ "types": "./t.d.ts" }`                                              | `.`            | fallback             | not exported         |
+
+### CommonJS packages
+
+- `default` is `module.exports`, or its `default` property when the package sets `__esModule`;
+  `undefined` when it sets `__esModule` without a default. Every key that is a valid identifier is
+  a named export, and so is `__esModule` when set (`src/lib/utils/package/cjs-named-exports.ts`).
+- A package that is its own `default` counts as one that does not set `__esModule`.
+- A package that throws when core loads it in Node has no named exports, and its `default` is what
+  the bundler makes of it.
 
 ## Why
 
