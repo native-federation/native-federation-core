@@ -93,9 +93,10 @@
   bare chunk names; any other bare specifier ends it. It goes on through another owner's entry, which
   that owner publishes.
 - `chunkImports` maps the bare name of every chunk the adapters reported, lazy ones included, to its
-  file, sorted; it is left out when there are none. By default only `integrity` names a lazy chunk,
-  where a hand-made import map finds its hash; with `features.importGraph`, `graph` names them too
-  (see [Output files](output-files.md)). A build tool reads `fb.outputFiles`.
+  file, sorted; it is left out when there are none. By default `remoteEntry.json` names no lazy chunk.
+  With `features.integrityHashes`, `integrity` does, where a hand-made import map finds its hash,
+  and with `features.importGraph`, `graph` does (see [Output files](output-files.md)); a build tool
+  reads `fb.outputFiles`.
 - `importmap.json` has no chunk rows by default; with `relative: false` it has one per `chunkImports`
   entry. Its `integrity` covers every script `remoteEntry.json` has a hash for, chunks
   included, whether a row maps it or not.
