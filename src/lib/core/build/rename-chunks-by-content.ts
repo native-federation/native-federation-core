@@ -107,8 +107,8 @@ export function renameChunksByContentCore(
   };
 
   // A cycle is hashed as one unit: inside it the bundler's names are replaced by the position of
-  // the referenced member, so the hashes it chose leave no trace in any member's name. The rest of
-  // each name is served inside the others, so `nameOf(file, '')` puts it in the unit.
+  // the referenced member, so the hashes it chose leave no trace in any member's name. With an entry
+  // in the cycle the rest of each name counts too; chunk-only cycles keep the names they always had.
   const settleCycle = (members: string[]): void => {
     const cycle = new Set(members);
     const canonical = (body: string, position: (file: string) => string): string =>
@@ -119,8 +119,10 @@ export function renameChunksByContentCore(
     const shape = new Map(members.map(file => [file, canonical(bodyOf(file), () => '#')]));
     const order = [...members].sort((a, b) => compare(shape.get(a)!, shape.get(b)!));
     const index = new Map(order.map((file, at) => [file, at]));
+    const hasEntry = members.some(file => entrySet.has(file));
+    const prefixOf = (file: string): string => (hasEntry ? nameOf(file, '') : '');
     const unit = order
-      .map(file => nameOf(file, '') + canonical(bodyOf(file), at => `#${index.get(at)}`))
+      .map(file => prefixOf(file) + canonical(bodyOf(file), at => `#${index.get(at)}`))
       .join('\n');
     const digest = io.hash('sha256', unit).base64();
     for (const file of order) assign(file, `${digest}\n${index.get(file)}`);

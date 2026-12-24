@@ -134,6 +134,25 @@ describe('renameChunksByContentCore', () => {
     }
   });
 
+  // Pinned: the files that import these chunks are not renamed, so a cached one asks for old names.
+  it('keeps the published names of a cycle of chunks only', () => {
+    const io = createMemoryIo()
+      .setFile('/out/chunk-AAAAAAAA.js', "import './chunk-BBBBBBBB.js';\nexport const a = 1;\n")
+      .setFile('/out/chunk-BBBBBBBB.js', "import './chunk-AAAAAAAA.js';\nexport const b = 1;\n");
+
+    const renamed = renameChunksByContentCore(
+      io,
+      '/out',
+      ['chunk-AAAAAAAA.js', 'chunk-BBBBBBBB.js'],
+      []
+    );
+
+    expect(Object.fromEntries(renamed)).toEqual({
+      'chunk-AAAAAAAA.js': 'chunk-7EEBZTYX.js',
+      'chunk-BBBBBBBB.js': 'chunk-DMDAA7C6.js',
+    });
+  });
+
   it('moves the source map along and keeps the sourceMappingURL comment in step', () => {
     const io = createMemoryIo()
       .setFile(
