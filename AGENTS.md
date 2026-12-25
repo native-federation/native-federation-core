@@ -202,7 +202,9 @@ export default withNativeFederation({
   `range: 'minor'`/`'patch'` throw. A mapping's `version` is exact, what the library provides.
   A declared package is looked up as Node would from the folder of the `package.json` declaring it,
   any other key from the workspace root; one that is not installed throws.
-- **`singleton`** / **`strictVersion`**: one instance of a dependency / throw on a version mismatch.
+- **`singleton`**: remotes share one copy of the package.
+- **`strictVersion`**: keep your own copy when the shared one is outside your range; `false` takes it
+  anyway.
 - Config is per package: a shared package is one key, and its entry points take its config. A
   mapping package is one key of `sharedMappings.packages`, and its `entries` take its config
   ([Shared packages](docs/architecture/shared-packages.md),
@@ -290,75 +292,30 @@ export default withNativeFederation({
 
 ## Writing an adapter
 
-Detail lives in `src/lib/domain/core/build-adapter.contract.ts`; the why in
-[Build adapter](docs/architecture/build-adapter.md) and [Externals](docs/architecture/externals.md).
-
-Start core with `init`, which resolves to the builder:
+What an adapter must do is in [The contract](docs/contract.md), how core works with it in
+[Build adapter](docs/architecture/build-adapter.md), and each field in
+`src/lib/domain/core/build-adapter.contract.ts`. Start core with `init`, which resolves to the
+builder:
 
 ```ts
 const fb = await federationBuilder.init({ options, adapter }); // options: NFAdapterOptions
 await fb.build(); // full build; later calls rebuild what changed
 ```
 
-- A value that changes when a different adapter builds the same app is an adapter option; one
-  that changes when the same adapter builds a different app is a `federation.config.mjs` field.
-  Never both, and no adapter option overrides a config field.
-- Pass core only the run facts it reads (`NFAdapterOptions`); logging, watching (linked deps
-  included), ports and bundler settings stay in the adapter. Hold an `NFAdapterOptions` in your
-  own options type, never extend it.
-- Pass the providers: `navigator: typescriptNavigator, analysis: typescriptAnalysis` from
-  `@softarc/native-federation/typescript`, uncalled. Core calls each at most once per normalize,
-  only when the build needs it, and throws naming the field when it is missing.
-- Write ESM, flat into `outdir`; core reads only ESM syntax.
-- `build` returns every file it wrote, chunks, source maps and assets included, on a rebuild too,
-  and its `inputs` (absolute, per bundle, may be empty): an `NFBundleResult`.
-- List in `inputs` the config files a bundle read too, the tsconfig `extends` chain included: a
-  rebuild skips a bundle whose `inputs` miss the changed file.
-- Pass core's watcher (`createNfWatcher`) to `fb.build({ modifiedFiles, watcher })`, one watcher
-  per builder, so a rebuild tells a created file from an edited one.
-- Report each output's `kind` and, on an entry, its `entry`: a dynamically imported module is a
-  `'chunk'`, a source map or a worker an `'asset'`. Core names chunks and production entries.
-- Read `bareImports` the way `matchesName` does; widen bundler externals that match exactly.
-- Imports the adapter adds itself go in `NFBuildAdapter.externals`; `init` adds them to the config's
-  externals.
-- Core reads nothing while a config evaluates: normalize calls the `get({ workspaceRoot })` of
-  `fromPackageJson(...)`, whose files are relative to the workspace root. Any other config-time
-  helper that must read a file anchors to the config file (`import.meta.dirname`), never cwd.
-- `setup` receives `NFBundleOptions` (`NFBuildAdapterOptions` is its deprecated alias): copies of
-  the entry points sorted by `outName`, and no tsconfig, dev flag or cache. Take those, and your
-  bundler cache, when the adapter is created.
-- `sharedCacheKey` is required (`federationBuilder.init` rejects an adapter that still sets the
-  old `externalsCacheKey`); implement `cacheData` only if you need data from a cached build.
-- Core passes `resolveMappingImport` to mapping and exposed bundles when anything is mapped: call
-  it from your resolve hook, for that bundle only and for the relative imports of every file in
-  `modifiedFiles`, and never reset it. A bundle core does not build takes
-  `fb.createMappingImportResolver()` at the start of each of its runs
-  ([Mapping imports](docs/architecture/mapping-imports.md)).
-- Core owns its cache: pass the folder as `cacheRoot` (not the workspace root or above it) and
-  keep your own caches outside `<cacheRoot>/<name>`.
-- Follow the seed-or-check rule for every bundle you build yourself with core's `bareImports`
-  ([Build adapter](docs/architecture/build-adapter.md)).
-- Prove the contract in CI with a real full build and one rebuild through `fb.build()`, from an
-  empty `cacheRoot`: the full build throws on a broken rule, the rebuild warns. Check that a file
-  only a plugin reads is in `fb.inputs`, and name it in the rebuild's `modifiedFiles` so the
-  rebuild builds its bundle. After a save that flips a deep import (a barrel drops a name another
-  library deep-imports) and after one that skips a bundle, `remoteEntry.json` and every listed file
-  equal a fresh full build's ([Build adapter](docs/architecture/build-adapter.md)).
+Its `navigator` and `analysis` are `typescriptNavigator` and `typescriptAnalysis` from
+`@softarc/native-federation/typescript`, uncalled.
 
 ## Watch mode
 
 During development builds core can emit build notifications, and `rebuildForFederation()`
-re-bundles only what changed: each mapping bundle and the exposed bundle is an island, rebuilt
-when a modified file is in its `inputs`, a recorded resolver decision flips, its last build failed,
-or a file is created or deleted near it. Adapters can drive their rebuild loop with core's watcher
-([File watcher](docs/architecture/file-watcher.md)), fed from `fb.inputs` through
-`syncNfFileWatcher`. A consumer that only uses the `onChange` listener must still call `clear()`,
-or the dirty set grows for the process lifetime.
+re-bundles only what changed ([File watcher](docs/architecture/file-watcher.md)). Adapters can
+drive their rebuild loop with core's watcher, fed from `fb.inputs` through `syncNfFileWatcher`. A
+consumer that only uses the `onChange` listener must still call `clear()`, or the dirty set grows
+for the process lifetime.
 
 **Key files**:
 
 - `src/lib/domain/core/build-notification-options.contract.ts` - Contract for notifications
-- `src/lib/core/build/rebuild-for-federation.ts` - Incremental rebuild logic
 - `src/lib/core/build/select-islands.ts` - Which mapping and exposed bundles a rebuild builds
 - `src/lib/utils/file-watcher.ts` - `createNfWatcher` / `syncNfFileWatcher`
 
