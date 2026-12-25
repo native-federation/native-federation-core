@@ -110,6 +110,9 @@ See [Public API](docs/architecture/public-api.md).
 
 ## Architecture
 
+Writing a remote or an adapter, or changing what `remoteEntry.json` means: open
+[The contract](docs/contract.md) first.
+
 Each page in `docs/architecture/` describes how one part of core works today. A PR that changes a
 rule edits its page; a PR that replaces a design also appends to History and moves the old design
 to Rejected. Open the page before changing what it covers. This table mirrors
