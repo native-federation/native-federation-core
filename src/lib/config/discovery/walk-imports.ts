@@ -24,7 +24,7 @@ export function walkImports(
   while (stack.length > 0) {
     const file = stack.pop()!;
     if (walked.has(file)) continue;
-    const edges = navigator.imports(file, scope);
+    const edges = navigator.imports(file, scope).map(withoutEndSlash);
     walked.set(file, edges);
     for (let i = edges.length - 1; i >= 0; i--) {
       const { file: target, kind } = edges[i]!;
@@ -33,6 +33,12 @@ export function walkImports(
   }
   return walked;
 }
+
+// `buffer/` asks for the npm package instead of Node's own module; see docs/architecture/externals.md.
+const withoutEndSlash = (edge: ImportEdge): ImportEdge =>
+  !edge.file && isBare(edge.specifier) && edge.specifier.endsWith('/')
+    ? { ...edge, specifier: edge.specifier.slice(0, -1) }
+    : edge;
 
 export function packagesOf(walked: WalkedImports): string[] {
   const packages = new Set<string>();

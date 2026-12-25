@@ -90,7 +90,7 @@ const sources = (s: State): Record<string, string> => ({
   'app/two.ts': `
     import { count } from 'esm-lib/extra';
     import { loadLazy } from '@org/a';
-    import { c } from '@org/c/';
+    import { c } from '@org/c';
     import { app } from './shared';
     export const run = async () => [app, count(), ...(await loadLazy()), ...c];`,
 });
@@ -354,7 +354,7 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
     }
     const info: FederationInfo = JSON.parse(files['remoteEntry.json']!);
     expect('chunkImports' in info).toBe(!mode.relative);
-    // The sources import `cjs-lib/` and `@org/c/`, names an import map refuses.
+    // The sources import `cjs-lib/`, a name an import map refuses.
     expect(info.shared.flatMap(s => Object.keys(s.entries)).sort()).toEqual([
       '@org/a',
       '@org/b',

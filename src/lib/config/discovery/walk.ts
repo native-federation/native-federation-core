@@ -56,12 +56,11 @@ export interface WalkInput {
 // walk has not read is walked too, until nothing new is published; only then are the packages
 // scanned, once.
 export function walk(
-  { io, repo, navigator: written }: WalkDeps,
+  deps: WalkDeps,
   input: WalkInput,
   publish: (reached: ImportToPath) => ImportToPath
 ): WalkResult {
   const { workspaceRoot, entryPoints, externals, shared } = input;
-  const deps = { io, repo, navigator: withoutEndSlash(written) };
   // An entry published unreached is walked too, so what it imports is reached; it is not
   // reached itself, or `prune: false` would publish its whole package.
   const seeds = alwaysPublished(shared);
@@ -108,21 +107,6 @@ export function walk(
     importers,
     mappings: mappings.mappings,
     mappingImports: mappings.mappingImports,
-  };
-}
-
-// `buffer/` asks for the npm package instead of Node's own module; see docs/architecture/externals.md.
-function withoutEndSlash(navigator: ModuleNavigator): ModuleNavigator {
-  return {
-    ...navigator,
-    imports: (file, scope) =>
-      navigator
-        .imports(file, scope)
-        .map(edge =>
-          !edge.file && isBare(edge.specifier) && edge.specifier.endsWith('/')
-            ? { ...edge, specifier: edge.specifier.slice(0, -1) }
-            : edge
-        ),
   };
 }
 

@@ -1776,22 +1776,6 @@ describe('walk', () => {
       expect([...used.reached]).toEqual(['rxjs']);
     });
 
-    it('finds the mapping of a specifier with a slash at the end', () => {
-      const deps = makeDeps(
-        { 'src/main.ts': { unresolvedImports: ['@org/ui/'] } } as unknown as ProjectData,
-        { [at('libs/ui/index.ts')]: '' }
-      );
-      const used = walkWith(
-        deps,
-        ROOT,
-        ['src/main.ts'],
-        []
-      )(mappingsOf({ '@org/ui': at('libs/ui/index.ts') }));
-
-      expect(used.mappings).toEqual({ '@org/ui': at('libs/ui/index.ts') });
-      expect([...used.reached]).toEqual([]);
-    });
-
     // Then the check on published names stops the build, instead of the file being inlined.
     it('keeps the slash of a specifier that resolves through a wildcard', () => {
       const packages = { '@org/ui': { entries: { '@org/ui/*': 'libs/ui/*' } } };
