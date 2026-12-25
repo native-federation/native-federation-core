@@ -174,6 +174,13 @@ describe('fromPackageJson(from, base)', () => {
   });
 });
 
+it('reads a package.json that starts with a byte order mark', async () => {
+  const io = createMemoryIo().setFile(PACKAGE_JSON, '\uFEFF{ "dependencies": { "a": "^1.0.0" } }');
+
+  const { packages } = await fromPackageJsonCore(io, 'package.json').get(ctx);
+  expect(Object.keys(packages!)).toEqual(['a']);
+});
+
 describe('what fromPackageJson() throws', () => {
   const untyped = fromPackageJson as (...args: unknown[]) => unknown;
 

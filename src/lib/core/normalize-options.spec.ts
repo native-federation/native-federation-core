@@ -169,7 +169,7 @@ describe('normalizeFederationOptionsCore', () => {
         { io, loadConfig: loaderFor(makeConfig()) },
         { ...baseOptions, cacheRoot }
       )
-    ).rejects.toThrow(/Expected/);
+    ).rejects.toThrow(/No federation config at/);
   });
 
   // contract/08: a config another core copy's withNativeFederation built has another shape.

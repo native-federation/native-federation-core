@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { classifyByExtension, hasEsmSyntax, isCjsCandidate } from './esm-detection.js';
+import { hasEsmSyntax } from '../lex-imports.js';
+import { classifyByExtension, isCjsCandidate } from './esm-detection.js';
 
 describe('classifyByExtension', () => {
   it('maps extensions to formats', () => {
@@ -22,11 +23,30 @@ describe('hasEsmSyntax', () => {
     expect(hasEsmSyntax(`export{a};import"b"`)).toBe(true);
   });
 
+  it('detects a file with only import.meta or an empty export', () => {
+    expect(hasEsmSyntax(`console.log(import.meta.url);`)).toBe(true);
+    expect(hasEsmSyntax(`window.foo = 1;\nexport {};`)).toBe(true);
+  });
+
   it('does not flag CommonJS/UMD or dynamic import as ESM', () => {
     expect(hasEsmSyntax(`!function(t,e){module.exports=e()}(this,function(){return {}})`)).toBe(
       false
     );
     expect(hasEsmSyntax(`const m = await import('x');`)).toBe(false);
+  });
+
+  it.each([
+    ['a block comment', `/*\nimport x from 'pkg';\n*/\nexports.a = 1;`],
+    ['a template literal', 'exports.a = `\nimport x from "pkg";\n`;'],
+    ['a function named import$', `import$(exports, {});\nexports.VERSION = '1';`],
+    ['a function whose name starts with import', `importDefault(exports);\nexports.a = 1;`],
+  ])('is not fooled by %s', (_, source) => {
+    expect(hasEsmSyntax(source)).toBe(false);
+  });
+
+  it('finds a statement after a byte order mark or a long banner', () => {
+    expect(hasEsmSyntax(`\uFEFFexport * from './a.js';`)).toBe(true);
+    expect(hasEsmSyntax(`/*${'x'.repeat(20_000)}*/\nexport * from './a.js';`)).toBe(true);
   });
 });
 

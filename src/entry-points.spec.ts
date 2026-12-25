@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 // TypeScript loads only when an adapter calls a ./typescript factory, or when normalize awaits
 // fromTsConfig(...).get(). The federation config imports ./config while it evaluates.
@@ -6,6 +6,10 @@ const loaded = vi.hoisted(() => ({ typescript: false }));
 vi.mock('typescript', () => {
   loaded.typescript = true;
   throw new Error('an entry point loaded typescript');
+});
+
+beforeEach(() => {
+  loaded.typescript = false;
 });
 
 it.each([
@@ -34,9 +38,7 @@ it('loads TypeScript once an adapter calls a ./typescript factory', async () => 
   expect(loaded.typescript).toBe(true);
 });
 
-// The guard row above loaded it, so the flag is reset first.
 it('loads TypeScript once normalize awaits fromTsConfig(...).get()', async () => {
-  loaded.typescript = false;
   const { fromTsConfig } = await import('./config.js');
   await expect(fromTsConfig('tsconfig.json').get({ workspaceRoot: '/' })).rejects.toThrow();
   expect(loaded.typescript).toBe(true);

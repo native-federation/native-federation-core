@@ -140,7 +140,9 @@ function resolveRunPaths(io: FileReaderPort, options: NFAdapterOptions): RunPath
   const fullConfigPath = path.join(workspaceRoot, options.federationConfig);
 
   if (!io.exists(fullConfigPath)) {
-    throw new Error('Expected ' + fullConfigPath);
+    throw new Error(
+      `No federation config at ${fullConfigPath}; create it or fix the adapter option \`federationConfig\`.`
+    );
   }
   return { workspaceRoot, tsConfig, fullConfigPath };
 }

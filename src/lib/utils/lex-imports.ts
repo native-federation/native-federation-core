@@ -1,9 +1,17 @@
+import { parse as parseFull } from 'es-module-lexer/js';
 import { parse, type ImportSpecifier } from 'es-module-lexer/minimal';
 
+// es-module-lexer misses the statement directly after a BOM; a space keeps every offset in place.
+const blankBom = (sourceCode: string) => sourceCode.replace(/^\uFEFF/, ' ');
+
 export function lexImports(sourceCode: string, fileName: string): readonly ImportSpecifier[] {
-  // es-module-lexer misses the statement directly after a BOM; a space keeps every offset in place.
-  const [imports] = parse(sourceCode.replace(/^\uFEFF/, ' '), fileName);
-  return imports;
+  return parse(blankBom(sourceCode), fileName)[0];
+}
+
+/** Does the source hold ES module syntax? `import()` does not count, since CommonJS may use it. */
+export function hasEsmSyntax(sourceCode: string): boolean {
+  // The minimal build does not report an empty `export {}`.
+  return parseFull(blankBom(sourceCode))[3];
 }
 
 export interface SpecifierSpan {

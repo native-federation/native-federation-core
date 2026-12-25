@@ -140,6 +140,16 @@ describe('createTypescriptNavigator: imports', () => {
     expect(edgesOf(io, 'b.tsx', ctx)).toEqual([]);
   });
 
+  it.each(['js', 'mjs', 'cjs', 'jsx'])('reports the JSX runtime for a .%s file too', ext => {
+    const io = withCompilerOptions(
+      createMemoryIo().setFile(f(`a.${ext}`), `export const A = () => <div />;`),
+      { jsx: 'react-jsx' }
+    );
+    expect(kinds(edgesOf(io, `a.${ext}`, context({ tsConfig: TSCONFIG })))).toEqual([
+      'value react/jsx-runtime',
+    ]);
+  });
+
   it('reports the runtime of jsxImportSource, react-jsxdev and a file pragma', () => {
     const io = withCompilerOptions(
       createMemoryIo()
@@ -410,6 +420,15 @@ describe('createTypescriptNavigator: resolve', () => {
   const distScope = {
     aliases: { '@org/lib': [f('dist/lib')], '@org/lib/*': [f('dist/lib/*')] },
   };
+
+  it('reads a package.json that starts with a byte order mark', () => {
+    const io = builtLib({ typings: './index.d.ts', module: './fesm2022/org-lib.mjs' });
+    io.setFile(f('dist/lib/package.json'), '\uFEFF' + io.readText(f('dist/lib/package.json')));
+    const navigator = createTypescriptNavigator(io, context());
+    expect(navigator.resolve('@org/lib', f('src/a.ts'), distScope)).toBe(
+      f('dist/lib/fesm2022/org-lib.mjs')
+    );
+  });
 
   it('names the script the package.json exports for a declaration file without one beside it', () => {
     const io = builtLib({
