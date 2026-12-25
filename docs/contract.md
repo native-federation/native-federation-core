@@ -73,7 +73,8 @@ or `bootstrap`.
 Core chooses what to share, names the files and writes `remoteEntry.json`. Your adapter runs the
 bundler, and:
 
-1. leaves every name in `bareImports` a bare import, subpaths included (`matchesName`);
+1. leaves every name in `bareImports` a bare import, subpaths included (`matchesName`). It drops a
+   slash at the end before matching: `require('buffer/')` asks for `buffer`;
 2. turns a `require()` of such a name into an import that gives back what `require()` would:
    `module.exports` for a plain CommonJS package, otherwise the whole module;
 3. replaces `process.env.NODE_ENV`, following the `dev` it passes to core;

@@ -115,6 +115,24 @@ describe('walk', () => {
     expect(used.reached).toContain('@angular/core');
   });
 
+  // `buffer/` asks for the npm package instead of Node's own module (readable-stream, tr46).
+  it('drops a slash at the end of a bare name, in the app and in a package', () => {
+    const deps = makeDeps(
+      {
+        'src/main.ts': { externalLibraries: ['dep/', '@scope/pkg/', 'pkg/sub/', 'node:fs/'] },
+      } as unknown as ProjectData,
+      {
+        '/ws/node_modules/dep/package.json': JSON.stringify({ name: 'dep', version: '1.0.0' }),
+        '/ws/node_modules/dep/index.js': "require('buffer/'); require('./'); require('../');",
+      }
+    );
+
+    const used = walkWith(deps, '/ws', ['src/main.ts'], [])(mappingsOf({}));
+
+    expect([...used.reached].sort()).toEqual(['@scope/pkg', 'buffer', 'dep', 'node:fs', 'pkg/sub']);
+    expect(used.importers.get('dep')).toBe('src/main.ts');
+  });
+
   // Under node_modules, as makeDeps reads the imports of no other file.
   it.each([
     ['in full', '/ws/node_modules/vendor/sdk.js', '/ws/node_modules/vendor/sdk.js'],
@@ -1756,6 +1774,14 @@ describe('walk', () => {
 
       expect(used.mappings).toEqual({ '@org/ui': at('libs/ui/index.ts') });
       expect([...used.reached]).toEqual(['rxjs']);
+    });
+
+    // Then the check on published names stops the build, instead of the file being inlined.
+    it('keeps the slash of a specifier that resolves through a wildcard', () => {
+      const packages = { '@org/ui': { entries: { '@org/ui/*': 'libs/ui/*' } } };
+      const used = walk({ 'libs/ui/index.ts': ['@org/ui/'] }, packages);
+
+      expect(used.mappings).toEqual({ '@org/ui/': at('libs/ui/index.ts') });
     });
 
     // TypeScript falls back past a missing target; the import is then no mapping (a Limit).
