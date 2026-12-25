@@ -336,7 +336,7 @@ export async function runExposedAndMappings(
   }
 
   cache.runStartedAt = startedAt;
-  logger.verbose(`Rebuilt ${selected.length} of ${islands.length} islands.`);
+  logger.verbose(`Rebuilt ${selected.length} of ${islands.length} bundles.`);
 
   // Over every kept file, not only this run's; after the renames so SRI matches the final bytes.
   const integrity: IntegrityMap | undefined = config.features.integrityHashes
