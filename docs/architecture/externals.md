@@ -11,8 +11,8 @@
 - Core defines how an import matches a name in `bareImports` (an external or a dependency) and
   exports the rule as `matchesName` (from `./internal`): a name also covers its subpaths, a single
   `*` is a wildcard, and the specifier is matched as written, never as a resolved path.
-- A slash at the end of a bare name is dropped, by core in the walk and by the adapter in what it
-  leaves bare: `require('buffer/')` asks for the shared `buffer`.
+- A slash at the end of a bare name is dropped before matching, by core in the walk and by the
+  adapter: `require('buffer/')` asks for the shared `buffer`.
 - Every bundle core plans and every check in core use this rule, and adapters apply it to every
   `bareImports` they receive. An adapter for a bundler that matches exactly widens them, for
   example with a function that calls `matchesName`.

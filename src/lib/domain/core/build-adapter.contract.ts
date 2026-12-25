@@ -77,8 +77,8 @@ export interface NFBundleOptions {
   /** Sorted by outName: the order decides how shared code is split into chunks. */
   entryPoints: EntryPoint[];
   /**
-   * Read as matchesName does, relative imports too. A match stays as written, never resolved, but a
-   * bare name loses a slash at its end: `buffer/` becomes `buffer`.
+   * Read as matchesName does, relative imports too; a match stays as written, never resolved. Drop
+   * a slash at the end of a bare name before matching: `buffer/` is `buffer`.
    */
   bareImports: readonly string[];
   /**

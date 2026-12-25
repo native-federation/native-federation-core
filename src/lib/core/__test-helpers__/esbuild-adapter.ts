@@ -20,8 +20,9 @@ export function createEsbuildAdapter(options: { root: string; minify: boolean })
         setup(build) {
           build.onResolve({ filter: /.*/ }, async ({ path: specifier, pluginData, ...from }) => {
             if (from.kind === 'entry-point' || pluginData === 'resolving') return undefined;
-            if (bareImports.some(bare => matchesName(specifier, bare))) {
-              return { path: specifier.replace(/(?<=[^./])\/$/, ''), external: true };
+            const name = specifier.replace(/(?<=[^./])\/$/, '');
+            if (bareImports.some(bare => matchesName(name, bare))) {
+              return { path: name, external: true };
             }
             if (from.kind !== 'import-statement' || !specifier.startsWith('.')) return undefined;
             const { kind, importer, resolveDir } = from;
