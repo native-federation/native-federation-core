@@ -329,7 +329,7 @@ export function createTypescriptNavigator(
     ts.forEachChild(source, visit);
 
     if (injected.helpers && isTypeScript(file)) add(injected.helpers, false);
-    if (injected.jsx && hasJsx && /\.[jt]sx$/.test(file)) {
+    if (injected.jsx && hasJsx) {
       const importSource = jsxImportSource(text) ?? injected.jsx.source;
       add(`${importSource}/${injected.jsx.runtime}`, false);
     }

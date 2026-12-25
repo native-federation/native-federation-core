@@ -140,6 +140,16 @@ describe('createTypescriptNavigator: imports', () => {
     expect(edgesOf(io, 'b.tsx', ctx)).toEqual([]);
   });
 
+  it.each(['js', 'mjs', 'cjs', 'jsx'])('reports the JSX runtime for a .%s file too', ext => {
+    const io = withCompilerOptions(
+      createMemoryIo().setFile(f(`a.${ext}`), `export const A = () => <div />;`),
+      { jsx: 'react-jsx' }
+    );
+    expect(kinds(edgesOf(io, `a.${ext}`, context({ tsConfig: TSCONFIG })))).toEqual([
+      'value react/jsx-runtime',
+    ]);
+  });
+
   it('reports the runtime of jsxImportSource, react-jsxdev and a file pragma', () => {
     const io = withCompilerOptions(
       createMemoryIo()
