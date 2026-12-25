@@ -1,10 +1,14 @@
+/** The content of remoteEntry.json; docs/contract.md says what a runtime does with it. */
 export interface FederationInfo {
   /** The format of this file; a runtime refuses one it doesn't know. */
   $version: 'v5';
+  /** Unique on the page. */
   name: string;
   /** The app's version. */
   version?: string;
+  /** The modules a host can load. */
   exposes: ExposesInfo[];
+  /** One record per package. */
   shared: SharedInfo[];
   /**
    * The bare name the built code imports each chunk by -> its file, lazy chunks included. Map them
@@ -12,7 +16,9 @@ export interface FederationInfo {
    * packages. Absent when chunk imports are relative (the default) or there are no chunks.
    */
   chunkImports?: Record<string, string>;
+  /** File name to hash. */
   integrity?: IntegrityMap;
+  /** Development only: the server-sent events address, relative to this file's folder. */
   buildNotificationsEndpoint?: string;
   /**
    * Who imports what, by built file name, for devtools; `features.importGraph` adds it. A file that
@@ -41,18 +47,25 @@ export interface GraphFile extends FileImports {
 }
 
 export type SharedInfo = {
+  /** `true`: remotes share one copy. `false`: this remote keeps its own. */
   singleton: boolean;
+  /** Keep the own copy when the shared one is outside `requiredVersion`; `false` takes it anyway. */
   strictVersion: boolean;
+  /** The range this remote accepts. */
   requiredVersion: string;
+  /** The version of these files. */
   version?: string;
   packageName: string;
+  /** Share only with records that have the same scope. */
   shareScope?: string;
+  /** Packages with the same label must come from the same build. */
   pool?: string;
-  // see docs/architecture/shared-packages.md
+  /** A hint to fetch it early; see docs/architecture/shared-packages.md. */
   preload?: true;
   dev?: {
     entryPoint: string;
   };
+  /** Every import name it publishes -> its file. */
   entries: Record<string, string>;
   /**
    * Every chunk file static imports reach from any of its entries, directly or through other files,
@@ -77,6 +90,7 @@ export interface OutputFile {
 }
 
 export interface ExposesInfo {
+  /** The name a host loads it by, such as './cart'. */
   key: string;
   outFileName: string;
   /**
@@ -84,6 +98,7 @@ export interface ExposesInfo {
    * them with it. Absent when static imports reach none; it may have lazy ones.
    */
   eagerChunks?: string[];
+  /** The custom element tag it is meant for; for the host, a runtime does nothing with it. */
   element?: string;
   dev?: {
     entryPoint: string;

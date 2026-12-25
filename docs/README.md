@@ -4,6 +4,9 @@ Each page describes how one part of core works today: the rules it keeps, why, t
 that were rejected, and the designs it replaced. A PR that changes a rule edits its page. A PR
 that replaces a design also appends to History and moves the old design to Rejected.
 
+Writing a remote or an adapter, or changing what `remoteEntry.json` means: open
+[The contract](contract.md) first.
+
 Open the page for the part of the build you are about to change. The [Glossary](glossary.md)
 defines the terms the pages share.
 

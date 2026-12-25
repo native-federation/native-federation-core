@@ -20,7 +20,8 @@ export const planCjsWrap = (mod: unknown): CjsWrapPlan => {
     key => key !== 'default' && key !== '__esModule' && isIdentifierName(key)
   );
 
-  // A module that is its own default is a plain one: marked, its namespace would pass for it.
+  // A module that is its own default is a plain one: marked, a `require` could give its namespace,
+  // which can't be called.
   // Read through its descriptor, since a getter may throw in Node.
   const own = Object.getOwnPropertyDescriptor(mod, 'default')?.value;
   const esModule = !!(mod as Record<string, unknown>)['__esModule'] && own !== mod;

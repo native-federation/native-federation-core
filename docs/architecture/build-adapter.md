@@ -8,71 +8,59 @@
   value that would change if the same adapter built a different app belongs in
   `federation.config.mjs`. No knob is settable in both places, and no adapter option overrides a
   config field.
-- The adapter passes core only the run facts core reads, as one `NFAdapterOptions` object:
-  `workspaceRoot`, `outputPath`, `federationConfig`, `tsConfig`, `entryPoints`, `dev`, `cacheRoot`
-  and `buildNotificationsEndpoint`. Everything else the adapter knows (logging, its watcher,
-  linked-dep watching, ports, bundler settings) stays in the adapter. An adapter's own options type
-  holds an `NFAdapterOptions` and never extends it, so a new core field is a deliberate adapter
-  change.
+- The adapter passes core only the run facts core reads, as one `NFAdapterOptions` object.
+  Everything else the adapter knows (logging, its watcher, linked-dep watching, ports, bundler
+  settings) stays in the adapter. An adapter's own options type holds an `NFAdapterOptions` and
+  never extends it.
 - Changing `dev`, `outputPath`, `cacheRoot` or `buildNotificationsEndpoint` never changes the
   published selection. The other run facts and `NFBuildAdapter.externals` may.
 - The config's `externals` name what the host or another micro frontend provides to this app;
   `NFBuildAdapter.externals` name what the adapter adds to every app it builds (a dev client, a
   polyfill). Both are externals in one list (see [Externals](externals.md)).
-- `const fb = await federationBuilder.init({ options, adapter })` is the way to start core; `init`
-  adds the adapter's `externals` to the config's externals and resolves to a new builder, whose
-  `config` and `options` hold what was normalized and `bareImports` the names the bundler leaves
-  bare (each bundle's `NFBundleOptions.bareImports` adjusts it; see the
-  [glossary](../glossary.md)). A builder's first build is a full build; `fb.build()` rebuilds
-  what changed after that. Each builder builds and closes through the adapter its `init` took.
-- Core plans the bundles (what is shared, mapped and exposed) and post-processes what comes out:
-  import rewriting, content naming, integrity, `remoteEntry.json`. An `NFBuildAdapter` does the
-  bundling.
-- `setup` receives what one bundle needs, `NFBundleOptions`: its `kind`, copies of its entry
-  points (`fileName`, the file on disk with its symlinks kept, and `outName`, sorted by
-  `outName`), `bareImports`, the mapping resolver, `outdir`, `chunks` (always `true` for the exposed bundle) and `platform` (on shared bundles
-  only: the config's). Bundle names are opaque: `<segment>-<hash>`, unique across shared and
-  mapping bundles (see [Chunks](chunks.md)). Compile context (the tsconfig, dev mode) and the
-  bundler's own caches belong to the adapter, which takes them when it is created.
-- A second `setup` for a name replaces the first; a rebuild calls it when an exposed module's file moved. A mapped entry that moves needs a restart.
+- `const fb = await federationBuilder.init({ options, adapter })` starts core and resolves to a new
+  builder, whose `config` and `options` hold what was normalized and `bareImports` the names the
+  bundler leaves bare (each bundle's `NFBundleOptions.bareImports` adjusts it; see the
+  [glossary](../glossary.md)). A builder's first build is a full build; `fb.build()` rebuilds what
+  changed after that. Each builder builds and closes through the adapter its `init` took.
+- Core plans the bundles and post-processes what comes out: import rewriting, content naming,
+  integrity, `remoteEntry.json`.
+- `setup` receives what one bundle needs, `NFBundleOptions`: its `kind`, copies of its entry points
+  (`fileName`, the file on disk with its symlinks kept, and `outName`, sorted by `outName`),
+  `bareImports`, the mapping resolver, `outdir`, `chunks` (always `true` for the exposed bundle) and
+  `platform` (on shared bundles only: the config's). Bundle names are opaque: `<segment>-<hash>`,
+  unique across shared and mapping bundles (see [Chunks](chunks.md)). Compile context (the tsconfig,
+  dev mode) and the bundler's own caches belong to the adapter, which takes them when it is created.
+- A second `setup` for a name replaces the first; a rebuild calls it when an exposed module's file
+  moved. A mapped entry that moves needs a restart.
 - The adapter passes the providers in `NFAdapterOptions`: `navigator` and `analysis`, the factories
   `./typescript` exports. Core calls each at most once per normalize, only when the build needs it
   (the navigator when something is shared or mapped, for the walk; the analysis when a mapping
   is published), and throws naming the field when it is missing.
-- Core builds the mapping import resolver and passes it as `resolveMappingImport`; the adapter
-  only calls it from its resolve hook (see [Mapping imports](mapping-imports.md)). Core rebuilds a
-  bundle's context only through `build`: a context the bundler rebuilds on its own (its own watch
-  mode) keeps answering from the run it was last built in.
+- The adapter only calls `resolveMappingImport`, from its resolve hook (see
+  [Mapping imports](mapping-imports.md)). Core rebuilds a bundle's context only through `build`: a context
+  the bundler rebuilds on its own (its own watch mode) keeps answering from the run it was last
+  built in.
 - Use the resolver a bundle's `setup` received for that bundle only, and call it for the relative
-  imports of every file of that bundle in `modifiedFiles`: core records each bundle's answers to
-  decide what a later save rebuilds ([File watcher](file-watcher.md)).
+  imports of every file of that bundle in `modifiedFiles`: a later save rebuilds by those
+  answers.
 - A rebuild passes each mapping and exposed bundle's `build` its `modifiedFiles`: every file changed
-  since that bundle's last successful build. A bundle a failed run never reached still gets the
-  files that run saw, on top of the next run's. An empty list means unknown: the bundler trusts no
-  cache. A rebuild handed an empty `modifiedFiles` means the same to core: it rebuilds every
-  island.
-- Pass core's watcher with the files it reported, `fb.build({ modifiedFiles, watcher })`, so core
-  can tell an edit from a create. Without it, every changed file no bundle read counts as created
-  and rebuilds the islands near it.
+  since that bundle's last successful build, those a failed run saw included. An empty list means
+  unknown: the bundler trusts no cache, and core, handed one, rebuilds every island.
+- Pass core's watcher with the files it reported, `fb.build({ modifiedFiles, watcher })`: it tells
+  an edit from a create ([File watcher](file-watcher.md)).
 - Seed or check: every bundle an adapter builds with core's `bareImports` is either a starting file
   of the walk (`entryPoints`) or hands its output files to core's bare-import check, because the
   check scans only the files core built, and a declared package that only such a bundle imports
-  would stay bare and be published nowhere. Core takes no such files yet, so starting files are the
-  means; the input lands when an adapter asks. A bundle built without core's `bareImports` is
-  outside the rule. Every `entryPoints` file starts the walk, next to the exposed modules; one that
-  does not exist throws, naming the option.
+  would stay bare and be published nowhere. Core takes no such files yet (see Limits). A bundle
+  built without core's `bareImports` is outside the rule. Every `entryPoints` file starts the walk,
+  next to the exposed modules; one that does not exist throws, naming the option.
 - `sharedCacheKey` is required: the adapter states what, besides core's own inputs, changes the
-  bytes of a shared bundle (see [Shared cache](shared-cache.md)). `NFBuildAdapter` is an interface
-  an adapter type can extend. `federationBuilder.init` checks the key at runtime too, since a JS
-  adapter bypasses the types, and throws when it is missing; when the adapter still sets the old
-  name `externalsCacheKey`, the message names the rename, because such an adapter would also read
-  the removed `NFBundleOptions.external` and inline every shared package.
-- Core owns its cache. The adapter passes the folder as `cacheRoot` and never a cache object; core
-  keeps its files under `<cacheRoot>/<name>` and may empty that folder. An adapter keeps its own
-  compiler caches in a folder it names outside it (see [Shared cache](shared-cache.md)).
+  bytes of a shared bundle (see [Shared cache](shared-cache.md)). `federationBuilder.init` checks it
+  at runtime too, since a JS adapter bypasses the types, and throws when it is missing or still has
+  its old name `externalsCacheKey`.
+- Core owns its cache; the adapter passes only `cacheRoot` (see [Shared cache](shared-cache.md)).
 - Core imports no bundler and contains no framework-specific code.
-- Adapter output follows a contract core can check: ES modules, written flat into the one output
-  directory core hands it, with every written file reported back. The exact rules live in
+- What an adapter must do is in [The contract](../contract.md); the exact rules are in
   `build-adapter.contract.ts`, next to the fields they apply to.
 - `build` returns an `NFBundleResult`: `outputs`, each with its absolute `fileName` and its
   `kind`, and `inputs`. An `'entry'` output names the `EntryPoint.outName` it was built from in
@@ -83,14 +71,11 @@
   `entry` no `outName` asks for (a dynamically imported module reported as an entry), an entry or
   chunk that is not a script, a `kind` other than the three, a file reported twice (as one kind or
   two), and a relative path.
-- `inputs` lists, as absolute paths, every file whose change can change the bundle's output: the
-  modules the bundler resolved and the files its plugins read themselves. It is reported on every
-  build, may be empty, and is attributed per bundle: a compiler cache that spans every bundle is
-  not one bundle's inputs. `inputs` include every config file the bundle's build read, the
-  tsconfig's `extends` chain included. Core adds the nearest `package.json` above each input
-  itself.
-- When core needs a fact only the bundler knows, the adapter reports it through a contract field;
-  core does not guess per bundler.
+- `inputs` lists, as absolute paths, every file whose change can change the bundle's output, a
+  tsconfig's `extends` chain and files its plugins read included. It may be empty, and is attributed
+  per bundle: a compiler cache that spans every bundle is not one bundle's inputs. Core adds the
+  nearest `package.json` above each input itself.
+- When core needs a fact only the bundler knows, the adapter reports it through a contract field.
 - An adapter proves the contract with a real build through core, in its own CI: a full
   `fb.build()` and one rebuild (`fb.build({ modifiedFiles })`), from an empty `cacheRoot` with at
   least two shared packages, so shared bundles build in parallel. The full build throws on every
@@ -99,7 +84,7 @@
   the rebuild, whose `modifiedFiles` names that file, so the rebuild really builds its bundle. After
   a rebuild whose save flips a deep import (a barrel drops a name another library deep-imports),
   and after a save that skips a bundle, `remoteEntry.json` and every listed file equal those of a
-  fresh full build. Core exports no conformance kit.
+  fresh full build.
 
 ## Why
 
