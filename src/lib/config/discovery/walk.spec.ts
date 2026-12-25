@@ -1777,12 +1777,27 @@ describe('walk', () => {
     });
 
     it('finds the mapping of a specifier with a slash at the end', () => {
-      const used = walk({ 'libs/legacy/index.ts': ['@org/ui/'] }, ui('libs/ui/index.ts'), {
-        onDisk: ['libs/ui/index.ts'],
-      });
+      const deps = makeDeps(
+        { 'src/main.ts': { unresolvedImports: ['@org/ui/'] } } as unknown as ProjectData,
+        { [at('libs/ui/index.ts')]: '' }
+      );
+      const used = walkWith(
+        deps,
+        ROOT,
+        ['src/main.ts'],
+        []
+      )(mappingsOf({ '@org/ui': at('libs/ui/index.ts') }));
 
       expect(used.mappings).toEqual({ '@org/ui': at('libs/ui/index.ts') });
       expect([...used.reached]).toEqual([]);
+    });
+
+    // Then the check on published names stops the build, instead of the file being inlined.
+    it('keeps the slash of a specifier that resolves through a wildcard', () => {
+      const packages = { '@org/ui': { entries: { '@org/ui/*': 'libs/ui/*' } } };
+      const used = walk({ 'libs/ui/index.ts': ['@org/ui/'] }, packages);
+
+      expect(used.mappings).toEqual({ '@org/ui/': at('libs/ui/index.ts') });
     });
 
     // TypeScript falls back past a missing target; the import is then no mapping (a Limit).

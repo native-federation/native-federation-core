@@ -119,7 +119,7 @@ function withoutEndSlash(navigator: ModuleNavigator): ModuleNavigator {
       navigator
         .imports(file, scope)
         .map(edge =>
-          isBare(edge.specifier) && edge.specifier.endsWith('/')
+          !edge.file && isBare(edge.specifier) && edge.specifier.endsWith('/')
             ? { ...edge, specifier: edge.specifier.slice(0, -1) }
             : edge
         ),
