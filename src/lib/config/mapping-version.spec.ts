@@ -50,6 +50,14 @@ describe('readMappingVersion', () => {
     expect(readMappingVersion(io, '/outer/ws/libs/shared/src/index.ts', '/outer/ws')).toBe('');
   });
 
+  it('reads a package.json that starts with a byte order mark', () => {
+    const io = createMemoryIo()
+      .setFile('/ws/libs/shared/package.json', '\uFEFF{ "version": "1.2.3" }')
+      .setFile('/ws/package.json', JSON.stringify({ version: '9.9.9' }))
+      .setFile('/ws/libs/shared/src/index.ts', '');
+    expect(readMappingVersion(io, '/ws/libs/shared/src/index.ts', '/ws')).toBe('1.2.3');
+  });
+
   it('warns and returns "" when a present package.json is malformed', () => {
     const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const io = createMemoryIo()

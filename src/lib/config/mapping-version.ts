@@ -7,6 +7,7 @@ import type {
 import type { RequiredVersionConfig } from '../domain/config/dependency-config.contract.js';
 import { packageSources } from './package-config.js';
 import { exactVersion, pinOf, resolveVersions } from './required-version.js';
+import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { logger } from '../utils/logger.js';
 import { toPosix } from '../utils/path-patterns.js';
 
@@ -92,7 +93,7 @@ export function readMappingVersion(
     const candidate = path.join(dir, 'package.json');
     if (io.isFile(candidate)) {
       try {
-        const json = JSON.parse(io.readText(candidate));
+        const json = createPackageJsonRepository(io).readJson(candidate);
         if (typeof json.version === 'string' && json.version) return json.version;
       } catch (err: unknown) {
         logger.warn(`Failed to parse ${candidate}: ${(err as Error).message}`);

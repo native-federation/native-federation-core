@@ -421,6 +421,15 @@ describe('createTypescriptNavigator: resolve', () => {
     aliases: { '@org/lib': [f('dist/lib')], '@org/lib/*': [f('dist/lib/*')] },
   };
 
+  it('reads a package.json that starts with a byte order mark', () => {
+    const io = builtLib({ typings: './index.d.ts', module: './fesm2022/org-lib.mjs' });
+    io.setFile(f('dist/lib/package.json'), '\uFEFF' + io.readText(f('dist/lib/package.json')));
+    const navigator = createTypescriptNavigator(io, context());
+    expect(navigator.resolve('@org/lib', f('src/a.ts'), distScope)).toBe(
+      f('dist/lib/fesm2022/org-lib.mjs')
+    );
+  });
+
   it('names the script the package.json exports for a declaration file without one beside it', () => {
     const io = builtLib({
       typings: './index.d.ts',

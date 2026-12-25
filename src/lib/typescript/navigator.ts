@@ -10,6 +10,7 @@ import type {
 } from '../domain/core/providers.contract.js';
 import { BASE_OPTIONS, compilerHost, readOrUndefined } from './host.js';
 import { readAliases, readCompilerOptions } from './tsconfig.js';
+import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { lexSpecifiers } from '../utils/lex-imports.js';
 import { findOptimalExport, resolveExportsEntry } from '../utils/package/exports-resolver.js';
 
@@ -224,11 +225,10 @@ export function createTypescriptNavigator(
   // whose types name it: `exports` when present, else `module`, else `main`.
   const packageScript = (declaration: string): string | undefined => {
     const pkgJsonPath = nearestPackageJson(io, path.dirname(declaration));
-    const text = pkgJsonPath && readOrUndefined(io, pkgJsonPath);
-    if (!pkgJsonPath || !text) return undefined;
+    if (!pkgJsonPath) return undefined;
     let pkg;
     try {
-      pkg = JSON.parse(text);
+      pkg = createPackageJsonRepository(io).readJson(pkgJsonPath);
     } catch {
       return undefined;
     }

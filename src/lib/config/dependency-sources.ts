@@ -1,4 +1,5 @@
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { logger } from '../utils/logger.js';
 
 export interface DependencySource {
@@ -13,11 +14,11 @@ export function readDependencySources(
   io: FileReaderPort,
   files: readonly string[]
 ): Map<string, DependencySource> {
+  const repo = createPackageJsonRepository(io);
   const sources = new Map<string, DependencySource>();
   for (const packageJson of files) {
     if (!io.isFile(packageJson)) throw new Error(`Could not resolve '${packageJson}'.`);
-    const dependencies: Record<string, string> =
-      JSON.parse(io.readText(packageJson))['dependencies'] ?? {};
+    const dependencies: Record<string, string> = repo.readJson(packageJson)['dependencies'] ?? {};
     for (const [name, range] of Object.entries(dependencies)) {
       const first = sources.get(name);
       if (!first) {
