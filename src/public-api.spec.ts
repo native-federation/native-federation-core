@@ -1,8 +1,10 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
+import { isBuiltin } from 'module';
 import ts from 'typescript';
 import { lexImports } from './lib/utils/lex-imports.js';
+import { matchesName } from './lib/utils/path-patterns.js';
 import type {
   DenseSharedInfo,
   ExposesInfo,
@@ -130,6 +132,16 @@ describe('public API', () => {
   // Imported by the orchestrator and other browser bundles, so nothing it reaches may need Node.
   it('./domain reaches no Node built-in or package at runtime', () => {
     expect(nonRelativeImportsReachedFrom(entryFile('./domain'))).toEqual([]);
+  });
+
+  // A devDependency, such as a bundler, resolves here but not for users.
+  it.each(Object.keys(ENTRIES) as Entry[])('%s reaches only Node and dependencies', entry => {
+    const { dependencies } = JSON.parse(fs.readFileSync(path.join(SRC, '../package.json'), 'utf8'));
+    const other = nonRelativeImportsReachedFrom(entryFile(entry)).filter(found => {
+      const name = found.split(' -> ')[1] ?? '';
+      return !isBuiltin(name) && !Object.keys(dependencies).some(dep => matchesName(name, dep));
+    });
+    expect(other).toEqual([]);
   });
 
   // Guards the walk itself: an empty result above only means something if it can find one.
