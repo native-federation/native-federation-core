@@ -80,16 +80,17 @@ const sources = (s: State): Record<string, string> => ({
   'app/shared.ts': `export const app = 'app${s.app}';`,
   'app/one.ts': `
     import { increment } from 'esm-lib';
-    import { cjs } from 'cjs-lib';
+    import { cjs } from 'cjs-lib/';
+    import { inlined } from 'inline-lib/';
     import onlyDefault from 'default-lib';
     import { value } from '@org/a';
     import { b } from '@org/b';
     import { app } from './shared';
-    export const run = () => [app, cjs, onlyDefault, increment(), b.value === value, ...b.texts];`,
+    export const run = () => [app, cjs, inlined, onlyDefault, increment(), b.value === value, ...b.texts];`,
   'app/two.ts': `
     import { count } from 'esm-lib/extra';
     import { loadLazy } from '@org/a';
-    import { c } from '@org/c';
+    import { c } from '@org/c/';
     import { app } from './shared';
     export const run = async () => [app, count(), ...(await loadLazy()), ...c];`,
 });
@@ -99,7 +100,7 @@ const returned = (s: State) => {
   const b = [hidden, `util${s.util}`, common];
   const lazy = [`value${s.value} ${common}`, `lazy${s.lazy}`, `back to lazy${s.lazy}`];
   return [
-    [app, 'cjs', 'only default', 1, true, ...b],
+    [app, 'cjs', 'inlined', 'only default', 1, true, ...b],
     [app, 1, ...lazy, `c${s.c}`, common, hidden, ...b],
   ];
 };
@@ -112,7 +113,9 @@ const PACKAGES = {
     type: 'module',
     exports: { '.': './index.js', './extra': './extra.js' },
   }),
-  'node_modules/esm-lib/index.js': `export { increment } from './state.js';`,
+  'node_modules/esm-lib/index.js': `
+    import 'cjs-lib/';
+    export { increment } from './state.js';`,
   'node_modules/esm-lib/extra.js': `export { count } from './state.js';`,
   'node_modules/esm-lib/state.js': `
     let n = 0;
@@ -121,6 +124,9 @@ const PACKAGES = {
   'node_modules/cjs-lib/package.json': JSON.stringify({ name: 'cjs-lib', version: '1.0.0' }),
   'node_modules/cjs-lib/index.js': `exports.cjs = require('./text.js');`,
   'node_modules/cjs-lib/text.js': `module.exports = 'cjs';`,
+  // Not shared, so it is bundled.
+  'node_modules/inline-lib/package.json': JSON.stringify({ name: 'inline-lib', version: '1.0.0' }),
+  'node_modules/inline-lib/index.js': `exports.inlined = 'inlined';`,
   'node_modules/default-lib/package.json': JSON.stringify({
     name: 'default-lib',
     version: '1.0.0',
@@ -348,6 +354,16 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
     }
     const info: FederationInfo = JSON.parse(files['remoteEntry.json']!);
     expect('chunkImports' in info).toBe(!mode.relative);
+    // The sources import `cjs-lib/` and `@org/c/`, names an import map refuses.
+    expect(info.shared.flatMap(s => Object.keys(s.entries)).sort()).toEqual([
+      '@org/a',
+      '@org/b',
+      '@org/c',
+      'cjs-lib',
+      'default-lib',
+      'esm-lib',
+      'esm-lib/extra',
+    ]);
     expect(info.shared.filter(s => s.eagerChunks).map(s => s.packageName)).toEqual([
       'esm-lib',
       '@org/a',

@@ -21,7 +21,7 @@ export function createEsbuildAdapter(options: { root: string; minify: boolean })
           build.onResolve({ filter: /.*/ }, async ({ path: specifier, pluginData, ...from }) => {
             if (from.kind === 'entry-point' || pluginData === 'resolving') return undefined;
             if (bareImports.some(bare => matchesName(specifier, bare))) {
-              return { path: specifier, external: true };
+              return { path: specifier.replace(/(?<=[^./])\/$/, ''), external: true };
             }
             if (from.kind !== 'import-statement' || !specifier.startsWith('.')) return undefined;
             const { kind, importer, resolveDir } = from;
