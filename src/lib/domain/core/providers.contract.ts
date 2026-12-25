@@ -44,7 +44,8 @@ export interface ModuleNavigator {
   aliases: () => AliasMap;
   /**
    * `null` for a package (bare, and resolves into an installed package or not at all) or an
-   * unresolved specifier.
+   * unresolved specifier. A package linked into `node_modules` counts as installed, unless an alias
+   * names it.
    * `fromFile` need not exist.
    */
   resolve: (specifier: string, fromFile: string, scope: ResolveScope) => string | null;
