@@ -17,11 +17,11 @@
   rebuild re-asks them at the start of the run and rebuilds the bundles whose answer changed
   ([File watcher](file-watcher.md)). An import outside every mapping, or within the importer's own,
   is not recorded.
-- A mapping bundle of one package never gets its own names from its resolver: core declines an
-  answer that is one of its specifiers, so the import stays relative and the bundler links to the
-  file the bundle already has. The answer is still recorded, so a flip rebuilds the bundle. With
-  `chunks: false` and several entry points the answer stands, as without code splitting an inlined
-  file is copied into each entry.
+- A mapping bundle of one package, with `chunks` on or one entry point, never gets its own names
+  from its resolver: core declines an answer that is one of its specifiers, so the import stays
+  relative and the bundler links to the file the bundle already has. The answer is still recorded,
+  so a flip rebuilds the bundle. With `chunks: false` and several entry points the answer stands, as
+  without code splitting an inlined file is copied into each entry.
 - A bundle core does not build (an app build the adapter runs itself) takes a resolver from
   `fb.createMappingImportResolver()` at the start of each of its runs: a fresh one per call,
   `undefined` when nothing is mapped.
@@ -53,8 +53,8 @@
   relies on one instance breaks.
 - Every adapter needs the same answer, so core owns the rule.
 - A file the library pulls in from outside an entry point's folder, its own or not, may import
-  back into that folder. Rewritten to the library's own name, that import made the bundle import itself and read the export before it
-  was set. It is not an error: the source has no circle.
+  back into that folder. Rewritten to the library's own name, that import made the bundle import
+  itself and read the export before it was set. It is not an error: the source has no circle.
 - The policy reads only the navigator and an analysis session, so what the answer is computed
   from (the provider the adapter passes) can change without touching the policy.
 - A resolver answers from the files as its session first read them, so a session kept across
@@ -94,9 +94,12 @@ Recorded so they are not proposed again:
   - a bundle of several packages, `build: 'all'` or a pool, when a file they pull in imports one of
     them by a relative path: it still gets the name (see
     [Mapping packages](mapping-packages.md#limits));
-  - two bundles that import each other;
-  - two bundles that both pull in one file of no library, which imports from both libraries and is
-    exported by both: each bundle imports the other by name.
+  - bundles that import each other, directly, in a ring, or through a file of no library that both
+    pull in and that imports from both;
+  - a bundle of one package with several entry points, when a file two of them use relies on
+    something an entry point sets up at load: that file is a chunk, which runs before the entry
+    point. `chunks: false` on the package avoids it where the other entry point's import of the file
+    is rewritten to the first one's name and no file imports back (above).
 - An adapter that hands one bundle's resolver to another records the decision on the wrong
   bundle, which is then not rebuilt when it flips.
 - Cost: one analysis session over the mappings per build run (with `./typescript`, a TypeScript
