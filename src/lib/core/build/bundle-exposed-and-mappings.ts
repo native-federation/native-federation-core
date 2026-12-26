@@ -234,7 +234,8 @@ export async function runExposedAndMappings(
     bundleName: string,
     entryPoints: EntryPoint[],
     chunks: boolean,
-    kind: NFBundleKind
+    kind: NFBundleKind,
+    own: readonly string[] = []
   ): Promise<{ entries: Map<string, string>; record: BundleRecord; told?: string[] }> => {
     if (entryPoints.length === 0) {
       return { entries: new Map(), record: { inputs: [], canonicalInputs: [], files: [] } };
@@ -255,7 +256,7 @@ export async function runExposedAndMappings(
           kind,
           entryPoints: resolved,
           bareImports,
-          resolveMappingImport: resolver && recordingResolver(cache, resolver, bundleName),
+          resolveMappingImport: resolver && recordingResolver(cache, resolver, bundleName, own),
           outdir,
           chunks,
         });
@@ -303,13 +304,17 @@ export async function runExposedAndMappings(
   };
 
   for (const plan of mappingPlans.filter(plan => isSelected(plan.bundleName))) {
+    const { entryPoints } = plan;
+    const isOneCopy = plan.chunks || entryPoints.length === 1;
+    const isOnePackage = new Set(entryPoints.map(ep => ep.name)).size === 1;
     logger.info(`Bundling shared mappings with bundle type '${plan.bundleName}'`);
     const start = process.hrtime();
     const { entries, record, told } = await buildBundle(
       plan.bundleName,
       plan.entryPoints,
       plan.chunks,
-      'mapping'
+      'mapping',
+      isOneCopy && isOnePackage ? entryPoints.map(ep => ep.key) : []
     );
     commitBuiltBundle(cache, plan.bundleName, record, paths.canonicalFile, told);
     const built = plan.entryPoints.map(ep => ({ ...ep, outName: entries.get(ep.outName)! }));
@@ -355,13 +360,15 @@ export async function runExposedAndMappings(
 function recordingResolver(
   cache: FederationCache,
   resolver: ResettableMappingResolver,
-  bundleName: string
+  bundleName: string,
+  own: readonly string[]
 ): MappingImportResolver {
   return (importedFile, importerFile) => {
     const answer = resolver.decide(importedFile, importerFile);
     const asked = (((cache.stagedDecisions ??= {})[bundleName] ??= {})[importerFile] ??= {});
     if (answer !== undefined) asked[importedFile] = answer;
-    return answer ?? null;
+    // Its own name would make the bundle import itself.
+    return answer && !own.includes(answer) ? answer : null;
   };
 }
 

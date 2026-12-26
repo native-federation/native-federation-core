@@ -442,3 +442,176 @@ describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] 
     );
   });
 });
+
+// One shape of imports, built once: `app` is the exposed module, `packages` the shared mappings.
+async function buildApp(
+  app: string,
+  libs: Record<string, string>,
+  packages: Record<string, MappingPackageConfig>
+) {
+  const root = fs.mkdtempSync(path.join(nodeIo.realpath(os.tmpdir()), 'nf-real-bundler-'));
+  onTestFinished(() => nodeIo.removeDir(root));
+  for (const level of ['info', 'notice', 'measure', 'warn', 'error', 'debug', 'verbose'] as const) {
+    vi.spyOn(logger, level).mockImplementation(() => {});
+  }
+  const config = withNativeFederation({
+    name: 'app',
+    exposes: { './App': './app.ts' },
+    sharedMappings: { packages },
+  });
+  const files = {
+    'package.json': PACKAGES['package.json'],
+    'federation.config.mjs': `export default ${JSON.stringify(config)};`,
+    'app.ts': app,
+    ...libs,
+  };
+  for (const [file, text] of Object.entries(files)) {
+    nodeIo.mkdirp(path.dirname(path.join(root, file)));
+    nodeIo.writeText(path.join(root, file), text);
+  }
+  const fb = await federationBuilder.init({
+    options: {
+      workspaceRoot: root,
+      outputPath: 'dist',
+      federationConfig: 'federation.config.mjs',
+      navigator: typescriptNavigator,
+      analysis: typescriptAnalysis,
+      cacheRoot: '.cache',
+      dev: true,
+    },
+    adapter: createEsbuildAdapter({ root, minify: false }),
+  });
+  onTestFinished(() => fb.close());
+  await fb.build();
+  return {
+    read: (file: string) => nodeIo.readText(path.join(root, 'dist', file)),
+    run: () =>
+      JSON.parse(
+        execFileSync(process.execPath, ['--input-type=module', '-e', RUN], {
+          cwd: path.join(root, 'dist'),
+          encoding: 'utf8',
+          stdio: 'pipe',
+        })
+      )[0],
+  };
+}
+
+// Core must not rewrite an import to a name the bundle in flight publishes: the bundle would import
+// itself and read its own exports before they are set.
+describe('real bundler: a bundle of one library never imports itself', () => {
+  const x = `export const x = { name: 'x' };`;
+  const w = (from: string) => `
+    import { x } from '${from}';
+    export const w = { name: 'w' + x.name, x };`;
+  const a = { entries: { '@org/a': 'libs/a/index.ts' } };
+  const b = { entries: { '@org/b': 'libs/b/index.ts' } };
+  const twoEntries = {
+    entries: { '@org/a': 'libs/a/index.ts', '@org/a/sub': 'libs/a/sub/index.ts' },
+  };
+
+  it.skipIf(!canRun)('when a file of no library imports it back', async () => {
+    const ws = await buildApp(
+      `
+        import { w, x } from '@org/a';
+        export const run = () => [w.name, w.x === x];`,
+      {
+        'libs/a/index.ts': `
+          export { w } from '../../shared/w';
+          export { x } from './x';`,
+        'libs/a/x.ts': x,
+        'shared/w.ts': w('../libs/a/x'),
+      },
+      { '@org/a': a }
+    );
+
+    expect(ws.run()).toEqual(['wx', true]);
+  });
+
+  it.skipIf(!canRun)('when an unpublished file of another library imports it back', async () => {
+    const ws = await buildApp(
+      `
+        import { w, x } from '@org/a';
+        import { b } from '@org/b';
+        export const run = () => [w.name, w.x === x, b];`,
+      {
+        'libs/a/index.ts': `
+          export { w } from '../b/w';
+          export { x } from './x';`,
+        'libs/a/x.ts': x,
+        'libs/b/index.ts': `export const b = 'b';`,
+        'libs/b/w.ts': w('../a/x'),
+      },
+      { '@org/a': a, '@org/b': b }
+    );
+
+    expect(ws.run()).toEqual(['wx', true, 'b']);
+  });
+
+  it.skipIf(!canRun)('when two of its entry points import each other', async () => {
+    const ws = await buildApp(
+      `
+        import { fromX, y } from '@org/a/sub';
+        import { fromY, x } from '@org/a';
+        export const run = () => [fromX.name, fromX.x === x, fromY.name, fromY.y === y];`,
+      {
+        'libs/a/main/index.ts': `
+          import { y } from '../sub/y';
+          export { x } from './x';
+          export const fromY = { name: 'from ' + y.name, y };`,
+        'libs/a/main/x.ts': x,
+        'libs/a/sub/index.ts': `
+          import { x } from '../main/x';
+          export { y } from './y';
+          export const fromX = { name: 'from ' + x.name, x };`,
+        'libs/a/sub/y.ts': `export const y = { name: 'y' };`,
+      },
+      {
+        '@org/a': {
+          entries: { '@org/a': 'libs/a/main/index.ts', '@org/a/sub': 'libs/a/sub/index.ts' },
+        },
+      }
+    );
+
+    expect(ws.run()).toEqual(['from x', true, 'from y', true]);
+  });
+
+  // Guard: without code splitting each entry would inline a copy of its own.
+  it.skipIf(!canRun)('keeps one copy across two entry points without chunks', async () => {
+    const ws = await buildApp(
+      `
+        import { x } from '@org/a';
+        import { w } from '@org/a/sub';
+        export const run = () => [w.name, w.x === x];`,
+      {
+        'libs/a/index.ts': `export { x } from './x';`,
+        'libs/a/x.ts': x,
+        'libs/a/sub/index.ts': `export { w } from '../../../shared/w';`,
+        'shared/w.ts': w('../libs/a/x'),
+      },
+      { '@org/a': { ...twoEntries, chunks: false } }
+    );
+
+    expect(ws.run()).toEqual(['wx', true]);
+  });
+
+  // Guard: the runtime may take either library from another remote.
+  it("keeps the other library's name in a bundle of several", async () => {
+    const ws = await buildApp(
+      `
+        import { x } from '@org/a';
+        import { bx } from '@org/b';
+        export const run = () => [bx === x];`,
+      {
+        'libs/a/index.ts': `export { x } from './x';`,
+        'libs/a/x.ts': x,
+        'libs/b/index.ts': `
+          import { x } from '../a/x';
+          export const bx = x;`,
+      },
+      { '@org/a': { ...a, build: 'all' }, '@org/b': { ...b, build: 'all' } }
+    );
+
+    expect(ws.read('_org_b.js')).toContain('from "@org/a"');
+    if (canRun) expect(ws.run()).toEqual([true]);
+  });
+});

@@ -458,6 +458,23 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: 'T46',
+    change:
+      'a loose file in A imports back into A; the sub barrel starts and stops publishing its target',
+    steps: [
+      step(['A', 'B', 'C'], {
+        'shared/back.ts': `import { t } from '../libs/a/sub/t';\nexport const back = t;\n`,
+        'libs/a/index.ts': `import { back } from '../../shared/back';\nexport const ab = back;\nexport { t } from './sub/t';\n${barrel}`,
+      }),
+      step([], { 'docs/guide.md': '# guide, edited\n' }),
+      step(['sub', 'A'], {
+        'libs/a/sub/index.ts': `export const st = 'st';\nexport { t } from './t';\n`,
+      }),
+      step([], { 'docs/guide.md': '# guide, edited twice\n' }),
+      step(['sub', 'A'], { 'libs/a/sub/index.ts': `export const st = 'st';\n` }),
+    ],
+  },
+  {
     id: 'production',
     change: "hashed entry names: edit A's internal file, then a library only",
     dev: false,
