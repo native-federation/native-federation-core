@@ -496,9 +496,9 @@ async function buildApp(
   };
 }
 
-// Core must not rewrite an import to a name the bundle in flight publishes: the bundle would import
-// itself and read its own exports before they are set.
-describe('real bundler: a bundle of one library never imports itself', () => {
+// In a bundle of one library, core must not rewrite an import to that library's own names: the
+// bundle would import itself and read its own exports before they are set.
+describe('real bundler: a bundle of one library and its own names', () => {
   const x = `export const x = { name: 'x' };`;
   const w = (from: string) => `
     import { x } from '${from}';

@@ -311,13 +311,13 @@ export async function runExposedAndMappings(
     const start = process.hrtime();
     const { entries, record, told } = await buildBundle(
       plan.bundleName,
-      plan.entryPoints,
+      entryPoints,
       plan.chunks,
       'mapping',
       isOneCopy && isOnePackage ? entryPoints.map(ep => ep.key) : []
     );
     commitBuiltBundle(cache, plan.bundleName, record, paths.canonicalFile, told);
-    const built = plan.entryPoints.map(ep => ({ ...ep, outName: entries.get(ep.outName)! }));
+    const built = entryPoints.map(ep => ({ ...ep, outName: entries.get(ep.outName)! }));
     cache.mappingEntryFiles = { ...cache.mappingEntryFiles, ...packageFiles(built) };
 
     logger.measure(start, `Bundling '${plan.bundleName}' shared mappings`);
