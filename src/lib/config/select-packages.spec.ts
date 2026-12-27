@@ -476,6 +476,88 @@ describe('a requiredVersion set twice', () => {
   });
 });
 
+// A library's watch build stamps a version no release range admits.
+describe('a declared range the version does not fit', () => {
+  const CHECKOUT = path.resolve('/dev/mylib');
+  const linked = (declared: string, version: string) =>
+    workspace({ mylib: declared }, { mylib: null })
+      .setFile(path.join(CHECKOUT, 'package.json'), JSON.stringify({ name: 'mylib', version }))
+      .setSymlink(path.join(WS, 'node_modules/mylib'), CHECKOUT);
+
+  it.each([
+    ['^1.0.0', '0.0.0-watch+1766840000000', '0.0.0-watch', '~0.0.0-watch'],
+    ['*', '0.0.0-watch+1766840000000', '0.0.0-watch', '~0.0.0-watch'],
+    ['^1.0.0', '2.1.3', '2.1.3', '~2.1.0'],
+    ['^1.0.0', '1.4.2', '1.4.2', '^1.0.0'],
+  ])(
+    '%s over a linked %s publishes %s, %s',
+    async (declared, stamped, version, requiredVersion) => {
+      const result = await resolve(linked(declared, stamped), h =>
+        h.fromPackageJson('package.json', AUTO)
+      );
+
+      expect(result['mylib']).toMatchObject({ version, requiredVersion });
+    }
+  );
+
+  it('derives it for a package placed with packageJson', async () => {
+    const io = linked('^1.0.0', '0.0.0-watch+1').setFile(
+      path.join(WS, 'vendor/mylib/package.json'),
+      JSON.stringify({ name: 'mylib', version: '0.0.0-watch+2' })
+    );
+
+    const result = await resolve(io, h =>
+      h
+        .fromPackageJson('package.json', AUTO)
+        .override({ mylib: { packageJson: 'vendor/mylib/package.json' } })
+    );
+
+    expect(result['mylib']!.requiredVersion).toBe('~0.0.0-watch');
+  });
+
+  // A watch build may be rewriting it.
+  it('names a package.json it cannot read', async () => {
+    const io = linked('^1.0.0', '1.0.0').setFile(path.join(CHECKOUT, 'package.json'), '');
+
+    await expect(resolve(io, h => h.fromPackageJson('package.json', AUTO))).rejects.toThrow(
+      `Could not read ${path.join(WS, 'node_modules/mylib/package.json')}: `
+    );
+  });
+
+  it('still throws for a range the config sets', async () => {
+    await expect(
+      resolve(linked('^1.0.0', '2.1.3'), h =>
+        h.fromPackageJson('package.json', { requiredVersion: '^1.0.0' })
+      )
+    ).rejects.toThrow("'mylib' requires '^1.0.0', which its version 2.1.3 does not satisfy.");
+  });
+
+  // npm installs the `latest` prerelease under '*', and an override installs outside the range.
+  it.each([
+    ['*', '2.0.0-rc.1', '~2.0.0-rc.1'],
+    ['^1.0.0', '2.1.3', '~2.1.0'],
+  ])('%s over an installed %s publishes %s', async (declared, version, requiredVersion) => {
+    const result = await resolve(workspace({ mylib: declared }, { mylib: { version } }), h =>
+      h.fromPackageJson('package.json', AUTO)
+    );
+
+    expect(result['mylib']).toMatchObject({ version, requiredVersion });
+  });
+
+  it('derives it for a package only the workspace root has', async () => {
+    const io = linked('^1.0.0', '0.0.0-watch+1').setFile(
+      path.resolve('/other/package.json'),
+      JSON.stringify({ dependencies: { mylib: '^1.0.0' } })
+    );
+
+    const result = await resolve(io, h =>
+      h.fromPackageJson(path.resolve('/other/package.json'), AUTO)
+    );
+
+    expect(result['mylib']!.requiredVersion).toBe('~0.0.0-watch');
+  });
+});
+
 // The orchestrator cannot parse a protocol value or a dist-tag, so these publish a range on the
 // installed version instead.
 describe('a declared value that is not a semver range', () => {

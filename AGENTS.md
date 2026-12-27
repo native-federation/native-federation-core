@@ -193,10 +193,10 @@ export default withNativeFederation({
 - An unknown option throws, naming the ones that go there, after the removed 4.x options. A new
   option goes in its type and in the table of `check-config.ts`, or the typecheck fails.
 - **`requiredVersion`**: the one version input; it gives the record its `version` and its range.
-  `'auto'` (default): `fromPackageJson` writes the declared range when semver reads it; otherwise
-  (a protocol value, an undeclared or hand-written key), `~` on the installed version, floored. A
-  semver range stays as written. `{ version, range, floor }` derives the range (`'exact'`, `'^'`,
-  `'~'` default; `floor` default `true`: `^17.0.0`, `~17.3.0`); its `version` overrides the
+  `'auto'` (default): the declared range when the installed version fits it; otherwise (a protocol
+  value, an undeclared or hand-written key, a version outside the range), `~` on the installed
+  version, floored. A semver range stays as written. `{ version, range, floor }` derives the range
+  (`'exact'`, `'^'`, `'~'` default; `floor` default `true`: `^17.0.0`, `~17.3.0`); its `version` overrides the
   installed one and is published as the record's. Every range must admit the record's version,
   or the build fails. `version` on a shared package, a non-semver string, `''` and
   `range: 'minor'`/`'patch'` throw. A mapping's `version` is exact, what the library provides.
