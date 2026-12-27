@@ -3,7 +3,7 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { assembleFederationInfo } from './assemble-federation-info.js';
 import { assertNoChunkNameCollision, withPublishedChunks } from '../output/published-chunks.js';
-import { collectOutputFiles } from '../cache/federation-cache.js';
+import { collectOutputFiles, filesByBundle } from '../cache/federation-cache.js';
 import { importGraph } from '../output/import-graph.js';
 import { validateBareImports } from '../output/validate-bare-imports.js';
 import { validateOutputFiles } from '../output/validate-output-files.js';
@@ -17,7 +17,12 @@ export function finalizeFederationBuild(
 ): FederationInfo {
   const federationInfo = assembleFederationInfo(config, fedOptions, artifactInfo);
   const outputFiles = collectOutputFiles(fedOptions.federationCache);
-  const published = withPublishedChunks(config, fedOptions, outputFiles, federationInfo);
+  const published = withPublishedChunks(
+    config,
+    fedOptions,
+    filesByBundle(fedOptions.federationCache),
+    federationInfo
+  );
   assertNoChunkNameCollision(config, published);
   validateOutputFiles(fedOptions, outputFiles);
   const imports = validateBareImports(config, fedOptions, published, outputFiles, { fullReport });

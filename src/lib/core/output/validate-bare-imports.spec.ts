@@ -290,7 +290,7 @@ describe('findUnresolvedImportsCore', () => {
       browser('main.js', 'chunk-A.js', 'chunk-B.js'),
       makeConfig(),
       info({
-        exposes: [{ key: './main', outFileName: 'main.js', eagerChunks: ['chunk-A.js'] }],
+        exposes: [{ key: './main', outFileName: 'main.js' }],
         chunkImports: { 'chunk-A': 'chunk-A.js', 'chunk-B': 'chunk-B.js' },
       })
     );

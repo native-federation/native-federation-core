@@ -59,13 +59,13 @@
   - `'pool'` builds the mappings of one `pool` label in one bundle, as for shared packages: they
     must agree on `shareScope`, and the runtime treats them as one family.
   - `'all'` on any mapping builds every mapping that sets no `build` in one bundle; set it on the
-    `fromTsConfig` base. An explicit `'package'` or `'pool'` keeps a mapping out. Nothing in
-    `remoteEntry.json` but the debug `graph` shows it. Normalize fills it in from the declared
+    `fromTsConfig` base. An explicit `'package'` or `'pool'` keeps a mapping out. In
+    `remoteEntry.json` only `chunks` and the debug `graph` show it. Normalize fills it in from the declared
     packages, before the prune, so removing the last import of the library that sets it does not
     regroup the others.
 - A `pool` label without `build: 'pool'` is published and builds nothing together.
-- A mapping record is an ordinary shared record, with `entries`, its own `eagerChunks` and, when the
-  config sets it, `preload` (see [Chunks](chunks.md)).
+- A mapping record is an ordinary shared record, with `entries` and, when the config sets it,
+  `preload`; its chunks are in the row of its bundle (see [Chunks](chunks.md)).
 - Packages that hold shared state and depend on each other are coupled explicitly: as one package,
   with `.package()` for keys at or under one package name, else as one hand-written packages key; or
   as a pool, when each keeps its own version and config. Core never infers coupling.

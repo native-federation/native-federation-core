@@ -318,7 +318,7 @@ describe('collectInputs', () => {
     );
     commitBuiltBundle(
       cache,
-      'mapping-or-exposed',
+      'exposed',
       {
         inputs: ['/ws/src/comp.ts', '/ws/libs/shared.ts'],
         files: [],

@@ -1,0 +1,56 @@
+import { expect } from 'vitest';
+import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
+import { allImports } from '../../utils/bare-specifier.js';
+
+// `chunks` against the graph, which core reads from the files on its own.
+export function expectChunks({
+  graph,
+  integrity,
+  shared,
+  exposes,
+  chunkImports,
+  chunks,
+}: FederationInfo) {
+  const filesIn = (specifiers: string[] = []) =>
+    specifiers.flatMap(s => (s.startsWith('./') ? [s.slice(2)] : (chunkImports?.[s] ?? [])));
+  const reach = (roots: string[], next: (file: string) => string[]) => {
+    const reached = new Set(roots);
+    for (const file of reached) next(file).forEach(dep => reached.add(dep));
+    return reached;
+  };
+  const eagerOf = (entries: string[]) =>
+    [...reach(entries, file => filesIn(graph![file]!.static))].filter(f => graph![f]!.chunk).sort();
+  const entriesOf = (names: string[]) =>
+    shared.filter(s => names.includes(s.packageName)).flatMap(s => Object.values(s.entries));
+
+  const { exposed, ...rows } = chunks ?? {};
+  for (const { key, outFileName } of exposes) {
+    expect(exposed?.exposes?.[key] ?? [], key).toEqual(eagerOf([outFileName]));
+  }
+  const named = Object.values(rows).flatMap(({ packages = [] }) => packages);
+  const alone = shared.map(s => s.packageName).filter(name => !named.includes(name));
+  expect(new Set(named).size).toBe(named.length);
+  for (const { packages = [], eager = [] } of Object.values(rows)) {
+    const marked = packages.filter(name => shared.find(s => s.packageName === name)!.preload);
+    expect(eager, packages.join()).toEqual(eagerOf(entriesOf(marked)));
+  }
+  for (const name of alone) {
+    if (shared.find(s => s.packageName === name)!.preload) {
+      expect(eagerOf(entriesOf([name])), name).toEqual([]);
+    }
+  }
+
+  // While a page serves one bundle or none, the hashes it may leave out are of files it can't load.
+  const groups = [
+    ...Object.values(rows).map(({ packages = [], other = [] }) => ({ packages, other })),
+    ...alone.map(name => ({ packages: [name], other: [] as string[] })),
+  ];
+  for (const used of [undefined, ...groups]) {
+    const left = groups.filter(group => group !== used);
+    const out = new Set(left.flatMap(g => [...entriesOf(g.packages), ...g.other]));
+    expect([...out].filter(file => !integrity![file])).toEqual([]);
+    const roots = [...exposes.map(e => e.outFileName), ...entriesOf(used?.packages ?? [])];
+    const needed = reach(roots, file => filesIn(allImports(graph![file]!)));
+    expect([...needed].filter(file => out.has(file))).toEqual([]);
+  }
+}

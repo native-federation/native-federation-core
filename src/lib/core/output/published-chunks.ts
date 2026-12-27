@@ -1,15 +1,22 @@
 import * as path from 'path';
-import type { FederationInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type {
+  BundleChunks,
+  FederationInfo,
+  OutputFile,
+  SharedInfo,
+} from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { chunkStem } from '../../domain/core/chunk.js';
 import { isScript } from '../../utils/script-file.js';
 import { lexImports } from '../../utils/lex-imports.js';
+import { EXPOSED_BUNDLE } from '../../utils/normalize.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 
 type ChunkImports = Readonly<Record<string, string>>;
+type BundleFiles = Readonly<Record<string, readonly OutputFile[]>>;
 type StaticImports = (fileName: string) => readonly string[];
 
 const chunksOf = (files: readonly OutputFile[]): string[] =>
@@ -72,25 +79,73 @@ export function eagerChunksOf(
   return [...reached].filter(file => chunks.has(file)).sort();
 }
 
+const entryFiles = (packages: readonly SharedInfo[]) =>
+  packages.flatMap(({ entries }) => Object.values(entries));
+
+function chunksByBundle(
+  bundles: BundleFiles,
+  { shared, exposes, integrity }: FederationInfo,
+  eagerOf: (entries: readonly string[]) => string[]
+): Record<string, BundleChunks> {
+  const bundleOf = new Map<string, string>();
+  const repeated = new Set<string>();
+  for (const [bundle, files] of Object.entries(bundles)) {
+    for (const { fileName } of files) {
+      const first = bundleOf.get(fileName) ?? bundle;
+      if (first !== bundle) repeated.add(fileName);
+      bundleOf.set(fileName, first);
+    }
+  }
+  const packagesOf = new Map<string | undefined, SharedInfo[]>();
+  for (const record of shared) {
+    const bundle = bundleOf.get(entryFiles([record])[0]!);
+    packagesOf.set(bundle, [...(packagesOf.get(bundle) ?? []), record]);
+  }
+
+  const chunks: Record<string, BundleChunks> = {};
+  for (const [bundle, files] of Object.entries(bundles)) {
+    const packages = packagesOf.get(bundle);
+    if (!packages) continue;
+    const eager = eagerOf(entryFiles(packages.filter(({ preload }) => preload)));
+    const listed = new Set([...entryFiles(packages), ...eager]);
+    // Two chunks of one bundle with the same content are one file, reported twice.
+    const other = [...new Set(files.map(({ fileName }) => fileName))]
+      .filter(file => integrity?.[file] && !repeated.has(file) && !listed.has(file))
+      .sort();
+    // Without a row, a package counts as built alone.
+    const isHashedPool = integrity && packages.length > 1;
+    if (!isHashedPool && eager.length + other.length === 0) continue;
+    chunks[bundle] = {
+      packages: packages.map(({ packageName }) => packageName),
+      ...(eager.length > 0 && { eager }),
+      ...(other.length > 0 && { other }),
+    };
+  }
+  const lists = exposes
+    .map(({ key, outFileName }) => [key, eagerOf([outFileName])] as const)
+    .filter(([, eager]) => eager.length > 0);
+  if (lists.length > 0) chunks[EXPOSED_BUNDLE] = { exposes: Object.fromEntries(lists) };
+  return chunks;
+}
+
 export function withPublishedChunksCore(
   io: FileReaderPort,
   outputDir: string,
-  files: readonly OutputFile[],
+  bundles: BundleFiles,
   info: FederationInfo,
   relative: boolean
 ): FederationInfo {
-  const chunks = new Set(chunksOf(files));
+  const files = Object.values(bundles).flat();
+  const chunkFiles = new Set(chunksOf(files));
   const chunkImports = relative ? {} : chunkImportsOf(files);
   const staticImports = readStaticImports(io, outputDir, files, chunkImports);
-  const withEagerChunks = <T extends object>(owner: T, roots: readonly string[]): T => {
-    const eagerChunks = eagerChunksOf(roots, staticImports, chunks);
-    return eagerChunks.length > 0 ? { ...owner, eagerChunks } : owner;
-  };
+  const chunks = chunksByBundle(bundles, info, entries =>
+    eagerChunksOf(entries, staticImports, chunkFiles)
+  );
 
   return {
     ...info,
-    exposes: info.exposes.map(e => withEagerChunks(e, [e.outFileName])),
-    shared: info.shared.map(s => withEagerChunks(s, Object.values(s.entries))),
+    ...(Object.keys(chunks).length > 0 && { chunks }),
     ...(Object.keys(chunkImports).length > 0 && { chunkImports }),
   };
 }
@@ -98,13 +153,13 @@ export function withPublishedChunksCore(
 export function withPublishedChunks(
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,
-  files: readonly OutputFile[],
+  bundles: BundleFiles,
   info: FederationInfo
 ): FederationInfo {
   return withPublishedChunksCore(
     nodeIo,
     resolveOutputPath(fedOptions),
-    files,
+    bundles,
     info,
     config.chunkFiles.relative
   );

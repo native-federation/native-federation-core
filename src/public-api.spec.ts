@@ -7,7 +7,6 @@ import { lexImports } from './lib/utils/lex-imports.js';
 import { matchesName } from './lib/utils/path-patterns.js';
 import type {
   DenseSharedInfo,
-  ExposesInfo,
   FederationInfo,
   FederationOptions,
   NFAdapterOptions,
@@ -157,8 +156,18 @@ describe('public API', () => {
 // catches a broken pin, not vitest, which runs the bodies empty.
 describe('frozen within 5.x', () => {
   it('keeps how remoteEntry.json names chunks', () => {
-    expectTypeOf<ExposesInfo['eagerChunks']>().toEqualTypeOf<string[] | undefined>();
-    expectTypeOf<SharedInfo['eagerChunks']>().toEqualTypeOf<string[] | undefined>();
+    expectTypeOf<FederationInfo['chunks']>().toEqualTypeOf<
+      | Record<
+          string,
+          {
+            packages?: string[];
+            eager?: string[];
+            other?: string[];
+            exposes?: Record<string, string[]>;
+          }
+        >
+      | undefined
+    >();
     expectTypeOf<FederationInfo['chunkImports']>().toEqualTypeOf<
       Record<string, string> | undefined
     >();

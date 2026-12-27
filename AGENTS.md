@@ -260,7 +260,8 @@ export default withNativeFederation({
 - **`packageJson`**: on an `.override` or a hand-written key, places that package
   by its own package.json, such as a vendored copy's; in `.patch()` or the base cfg it throws.
 - **`preload`**: on a shared package or a mapping, asks the runtime to fetch it, with the
-  `eagerChunks` its record lists, once the import map is in place, before anything imports it.
+  `eager` chunks of its bundle, once the import map is in place, before anything imports it. A host
+  that sets `preload` itself gets no chunk hints.
 - **`externals`**: specifiers left bare and never published; something else provides them. The walk
   stops at them, so what only an external imports is not shared. Externals win: a name also in
   `shared` or `sharedMappings` is not built or published, and core warns. A chunk import is

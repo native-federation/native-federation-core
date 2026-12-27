@@ -66,7 +66,7 @@ const { bundleExposedAndMappings } = await import('./bundle-exposed-and-mappings
 const builtOnce = (artifactInfo: ArtifactInfo, files: OutputFile[] = []) =>
   vi.mocked(bundleExposedAndMappings).mockImplementationOnce(async (_config, fedOptions) => {
     fedOptions.federationCache.builtBundles = {
-      'mapping-or-exposed': { inputs: [], canonicalInputs: [], files, decisions: {} },
+      exposed: { inputs: [], canonicalInputs: [], files, decisions: {} },
     };
     return artifactInfo;
   });

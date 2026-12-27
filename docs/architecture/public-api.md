@@ -58,8 +58,8 @@
 - Something is exported only when it has a known consumer, or a contract tells adapters to use it.
   Review enforces this, not the snapshot.
 - Every export of every entry point is snapshotted. Adding, removing or renaming an export means
-  updating the snapshot on purpose. Deprecations show in the snapshot; the chunk fields of the
-  records and the deprecated aliases are pinned by type as well.
+  updating the snapshot on purpose. Deprecations show in the snapshot; the chunk fields of
+  `remoteEntry.json` and the deprecated aliases are pinned by type as well.
 - On `.`, `./config`, `./domain` and `./typescript`, removals go through a deprecation and land in
   a major version.
 - No name the 5.0 dependency vocabulary renamed (`external` → dependency, bare import, shared)

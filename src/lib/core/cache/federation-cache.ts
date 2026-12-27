@@ -152,11 +152,14 @@ export function builtBundleFiles(cache: FederationCache): OutputFile[] {
   return uniqueByName(Object.values(cache.builtBundles ?? {}).flatMap(built => built.files));
 }
 
+// A chunk that several bundles emit is in each of them.
+export function filesByBundle(cache: FederationCache): Record<string, OutputFile[]> {
+  const built = Object.entries(cache.builtBundles ?? {}).map(([name, { files }]) => [name, files]);
+  return { ...cache.sharedFiles, ...Object.fromEntries(built) };
+}
+
 export function collectOutputFiles(cache: FederationCache): OutputFile[] {
-  return uniqueByName([
-    ...Object.values(cache.sharedFiles ?? {}).flat(),
-    ...builtBundleFiles(cache),
-  ]);
+  return uniqueByName(Object.values(filesByBundle(cache)).flat());
 }
 
 // Bundles write flat into one folder, so two that emit the same content-named chunk share one file.
