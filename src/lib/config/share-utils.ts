@@ -67,7 +67,7 @@ function versionsNow(
   });
 }
 
-function readInstalled(
+export function readInstalled(
   repo: PackageJsonRepository,
   packageJson: string
 ): ReturnType<PackageJsonRepository['readJson']> {

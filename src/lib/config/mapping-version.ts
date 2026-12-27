@@ -7,8 +7,8 @@ import type {
 import type { RequiredVersionConfig } from '../domain/config/dependency-config.contract.js';
 import { packageSources } from './package-config.js';
 import { exactVersion, pinOf, resolveVersions, type Versions } from './required-version.js';
+import { readInstalled } from './share-utils.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
-import { logger } from '../utils/logger.js';
 import { toPosix } from '../utils/path-patterns.js';
 
 export type UnversionedMappingPackage = Omit<
@@ -116,12 +116,8 @@ export function readMappingVersion(
   while (true) {
     const candidate = path.join(dir, 'package.json');
     if (io.isFile(candidate)) {
-      try {
-        const json = createPackageJsonRepository(io).readJson(candidate);
-        if (typeof json.version === 'string' && json.version) return json.version;
-      } catch (err: unknown) {
-        logger.warn(`Failed to parse ${candidate}: ${(err as Error).message}`);
-      }
+      const { version } = readInstalled(createPackageJsonRepository(io), candidate);
+      if (typeof version === 'string' && version) return version;
     }
     const parent = path.dirname(dir);
     if (dir === resolvedRoot || parent === dir) return '';

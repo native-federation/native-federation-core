@@ -131,6 +131,17 @@ describe('a version that changes during a session', () => {
     expect(published('dep')).toEqual(['1.2.0', '~1.2.0', 'code of 1.2.0']);
   });
 
+  // Not the version of the workspace, whose package.json is the next one up.
+  it('fails on a mapping whose package.json is half written, and recovers', async () => {
+    const { builder, release, write, published } = await session({ lib: {}, dep: LINKED });
+
+    const broken = write('mapped/package.json', '');
+    await expect(builder.build({ modifiedFiles: [broken] })).rejects.toThrow('Could not read');
+    await builder.build({ modifiedFiles: release('mapped', '@org/m', '1.2.0') });
+
+    expect(published('@org/m')).toEqual(['1.2.0', '~1.2.0', 'code of 1.2.0']);
+  });
+
   it.each([
     ['its own version', {}, ['2.0.0', '~2.0.0', 'code of 2.0.0']],
     ['a version the config sets', { version: '1.5.0' }, ['1.5.0', '~1.5.0', 'code of 2.0.0']],
