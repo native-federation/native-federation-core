@@ -31,7 +31,8 @@ export function expectChunks(
   const named = Object.values(rows).flatMap(({ packages = [] }) => packages);
   const alone = shared.map(s => s.packageName).filter(name => !named.includes(name));
   expect(new Set(named).size).toBe(named.length);
-  for (const { packages = [], eager = [] } of Object.values(rows)) {
+  for (const [bundle, { packages = [], eager = [], other = [] }] of Object.entries(rows)) {
+    expect(other.filter(file => graph[file]?.bundle !== bundle)).toEqual([]);
     const marked = packages.filter(name => shared.find(s => s.packageName === name)!.preload);
     expect(eager, packages.join()).toEqual(eagerOf(entriesOf(marked)));
   }

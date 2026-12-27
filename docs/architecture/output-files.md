@@ -34,10 +34,12 @@
   [Public API](public-api.md)).
   - `features.importGraph: false` writes neither the file nor the field, and deletes a file an
     earlier build left in the output folder. To turn it off for production only, decide it in the
-    config: `features: { importGraph: process.env.STAGE !== 'production' }`. When one build goes from
-    staging to production, leave the file out of the deploy instead.
-  - Give the file the same access rules as your scripts: it lists every script, lazy ones included,
-    and what each imports. The scripts show the same to who can read them.
+    config: `features: { importGraph: process.env.STAGE !== 'production' }`. Set the variable where
+    the production build runs: unset, or with another value such as `prod`, the file is written. When
+    one build goes from staging to production, leave the file out of the deploy instead.
+  - Give the file the same access rules as your scripts, and the same cache rules as
+    `remoteEntry.json`: its name never changes. It lists every script core knows of, also one that no
+    other script names, and such a file's name can be its source file's name.
   - It is written before `remoteEntry.json`, so the field never names a file still to come. The field
     says that the build wrote the file, not that it was deployed: a reader takes a missing one as
     "imports unknown".
@@ -49,7 +51,8 @@
     imports is unknown.
   - `static` and `dynamic` (an `import()`) list the specifiers as written, each once per list. They
     are not resolved to files, since the page's import map may serve a package from another remote.
-  - `bundle` is the bundle that wrote the file, to group by; one of them if several wrote it.
+  - `bundle` is the bundle that wrote the file, to group by; one of them if several wrote it. It is
+    the bundle's row name in `chunks` of `remoteEntry.json`, where most bundles have no row.
   - `name` is only in a development build, on a chunk of a mapping or exposed bundle that some file
     imports with `import()`: the file name the adapter reported, hash included. It can show a source
     file's name.
@@ -76,8 +79,8 @@
   default because the remotes on a development or staging server are production builds, made by teams
   that would otherwise each have to turn it on. The field holds a file name, so a reader needs no
   fixed name and makes no request for a remote without a graph.
-- `name` stays out of a production build because it is the one field that shows something the
-  published scripts do not.
+- `name` stays out of a production build because it shows the source name of every lazy page, which
+  the published scripts do not.
 - The graph is read from the built files, since they are what the browser follows. `bundle` is stated
   because two packages built together need not share a chunk, and `name` because a chunk named after
   its content does not say which lazy part of the app it is. A shared bundle's chunks get no `name`:
@@ -101,7 +104,8 @@
 
 ## Limits
 
-- A file an adapter does not report is neither hashed nor checked.
+- A file an adapter does not report is neither hashed nor checked, nor in the graph: an app the
+  adapter builds beside the federation files, its own `main` file and lazy pages, is missing there.
 - The graph has no edge for an `import()` of a computed specifier, `loadRemoteModule(...)` or
   `new Worker(...)`. An edge says a file loads something, not that a given entry uses it.
 - A static `import` between two exposed modules is no edge from one file to the other in the graph:

@@ -59,10 +59,10 @@
   - `'pool'` builds the mappings of one `pool` label in one bundle, as for shared packages: they
     must agree on `shareScope`, and the runtime treats them as one family.
   - `'all'` on any mapping builds every mapping that sets no `build` in one bundle; set it on the
-    `fromTsConfig` base. An explicit `'package'` or `'pool'` keeps a mapping out. In
-    `remoteEntry.json` only `chunks` shows it, and `bundle` in `nf-graph.json` does too. Normalize
-    fills it in from the declared packages, before the prune, so removing the last import of the
-    library that sets it does not regroup the others.
+    `fromTsConfig` base. An explicit `'package'` or `'pool'` keeps a mapping out.
+    `chunks` in `remoteEntry.json` shows it when the bundle has a row, `bundle` in `nf-graph.json`
+    always. Normalize fills it in from the declared packages, before the prune, so removing the last
+    import of the library that sets it does not regroup the others.
 - A `pool` label without `build: 'pool'` is published and builds nothing together.
 - A mapping record is an ordinary shared record, with `entries` and, when the config sets it,
   `preload`; its chunks are in the row of its bundle (see [Chunks](chunks.md)).

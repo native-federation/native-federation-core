@@ -29,7 +29,7 @@ import { adapterEntryPoints, packageFiles, type KeyedEntryPoint } from './build-
 import { islandNames, planMappingBundles, type MappingBundlePlan } from './mapping-bundle-plan.js';
 import { mappingImportResolverFor } from '../../config/mapping-imports.js';
 import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
-import { IMPORT_GRAPH_FILE } from '../output/write-import-graph.js';
+import { IMPORT_GRAPH_FILE } from '../output/import-graph.js';
 import {
   addFlippedFiles,
   builtBundleFiles,

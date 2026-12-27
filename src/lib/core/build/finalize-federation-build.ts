@@ -1,3 +1,4 @@
+import * as path from 'path';
 import type { ArtifactInfo, FederationInfo } from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
@@ -8,16 +9,12 @@ import {
   chunksByBundle,
 } from '../output/published-chunks.js';
 import { collectOutputFiles, filesByBundle } from '../cache/federation-cache.js';
-import { importGraph } from '../output/import-graph.js';
+import { importGraph, IMPORT_GRAPH_FILE } from '../output/import-graph.js';
 import { validateBareImports } from '../output/validate-bare-imports.js';
 import { validateOutputFiles } from '../output/validate-output-files.js';
 import { writeFederationOutputs } from '../output/write-federation-outputs.js';
-import {
-  IMPORT_GRAPH_FILE,
-  removeImportGraphCore,
-  writeImportGraphCore,
-} from '../output/write-import-graph.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
+import { resolveOutputPath } from '../../utils/output-path.js';
 
 export function finalizeFederationBuild(
   config: NormalizedFederationConfig,
@@ -35,12 +32,13 @@ export function finalizeFederationBuild(
   const bundles = filesByBundle(fedOptions.federationCache);
   const chunks = chunksByBundle(config, bundles, published, imports);
   if (Object.keys(chunks).length > 0) published.chunks = chunks;
-  // Before remoteEntry.json, which names it.
+  const graphFile = path.join(resolveOutputPath(fedOptions), IMPORT_GRAPH_FILE);
   if (config.features.importGraph) {
     published.importGraph = IMPORT_GRAPH_FILE;
-    writeImportGraphCore(nodeIo, importGraph(fedOptions, imports), fedOptions);
-  } else {
-    removeImportGraphCore(nodeIo, fedOptions);
+    nodeIo.writeText(graphFile, JSON.stringify(importGraph(fedOptions, imports)));
+  } else if (nodeIo.exists(graphFile)) {
+    // Left by an earlier build, it would be deployed with this one.
+    nodeIo.remove(graphFile);
   }
   writeFederationOutputs(published, fedOptions);
   return published;
