@@ -12,6 +12,7 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import { matchesName } from '../utils/path-patterns.js';
 import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
+import { expectChunks } from './__test-helpers__/expect-chunks.js';
 import { federationBuilder, type FederationBuilder } from './federation-builder.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
 import type { FederationInfo } from '../domain/core/federation-info.contract.js';
@@ -160,7 +161,9 @@ interface Mode {
   dev: boolean;
   relative: boolean;
   // What each library sets beside its entries.
-  libraries?: Partial<Record<'a' | 'b' | 'c', Pick<MappingPackageConfig, 'build' | 'pool'>>>;
+  libraries?: Partial<
+    Record<'a' | 'b' | 'c', Pick<MappingPackageConfig, 'build' | 'pool' | 'preload'>>
+  >;
 }
 
 async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
@@ -191,7 +194,7 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
   const config = withNativeFederation({
     name: 'app',
     exposes: { './One': './app/one.ts', './Two': './app/two.ts' },
-    shared: { packages: { 'esm-lib': {}, 'cjs-lib': {}, 'default-lib': {} } },
+    shared: { packages: { 'esm-lib': { preload: true }, 'cjs-lib': {}, 'default-lib': {} } },
     sharedMappings: {
       packages: { '@org/a': library('a'), '@org/b': library('b'), '@org/c': library('c') },
     },
@@ -224,7 +227,8 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
 
   // Every written script is in the graph, and every import in it leads somewhere known.
   const expectWholeGraph = (remoteEntry: string, written: string[]) => {
-    const { graph = {}, shared, chunkImports = {} }: FederationInfo = JSON.parse(remoteEntry);
+    const info: FederationInfo = JSON.parse(remoteEntry);
+    const { graph = {}, shared, chunkImports = {} } = info;
     const names = [...shared.flatMap(s => Object.keys(s.entries)), ...(config.externals ?? [])];
     const known = (specifier: string) => {
       if (specifier.startsWith('./')) return specifier.slice(2) in graph;
@@ -238,6 +242,7 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
         .flatMap(allImports)
         .filter(s => !known(s))
     ).toEqual([]);
+    expectChunks(info);
   };
 
   const published = (fb: FederationBuilder, out: string) => {
@@ -364,10 +369,9 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
       'esm-lib',
       'esm-lib/extra',
     ]);
-    expect(info.shared.filter(s => s.eagerChunks).map(s => s.packageName)).toEqual([
-      'esm-lib',
-      '@org/a',
-    ]);
+    const rows = Object.values(info.chunks!);
+    expect(rows.filter(row => row.eager).map(row => row.packages)).toEqual([['esm-lib']]);
+    expect(rows.filter(row => row.other).map(row => row.packages)).toEqual([['@org/a']]);
     if (canRun) expect(ws.run()).toEqual(returned(ws.state));
   });
 
@@ -406,13 +410,13 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
 describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] }>([
   {
     grouping: "'all' with one 'package'",
-    libraries: { a: { build: 'all' }, c: { build: 'package' } },
+    libraries: { a: { build: 'all', preload: true }, c: { build: 'package' } },
     bundles: [['_org_a.js', '_org_b.js'], ['_org_c.js']],
   },
   {
     grouping: "a pool beside 'all'",
     libraries: {
-      a: { build: 'pool', pool: 'p' },
+      a: { build: 'pool', pool: 'p', preload: true },
       b: { build: 'all' },
       c: { build: 'pool', pool: 'p' },
     },
@@ -430,12 +434,12 @@ describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] 
             .filter(({ kind }) => kind === 'mapping')
             .map(({ entryPoints }) => entryPoints.map(({ outName }) => outName))
         ).toEqual(bundles);
+        const { chunks }: FederationInfo = JSON.parse(ws.published().files['remoteEntry.json']!);
+        const row = Object.values(chunks!).find(({ packages = [] }) => packages.length === 2)!;
+        expect(row.packages!.map(name => `${name.replace(/\W/g, '_')}.js`)).toEqual(bundles[0]);
         // libs/common.ts is one chunk, which both libraries of the bundle load.
-        const { shared }: FederationInfo = JSON.parse(ws.published().files['remoteEntry.json']!);
-        const [first, second] = bundles[0]!.map(outName =>
-          shared.find(s => outName === `${s.packageName.replace(/\W/g, '_')}.js`)!
-        );
-        expect(first!.eagerChunks).toEqual(expect.arrayContaining(second!.eagerChunks!));
+        expect(row.eager!.length).toBeGreaterThan(0);
+        expect(row.other!.length).toBeGreaterThan(0);
         await rebuildRandomSaves(ws, seed);
       },
       TIMEOUT

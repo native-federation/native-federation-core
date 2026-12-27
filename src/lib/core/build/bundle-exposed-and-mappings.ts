@@ -13,7 +13,7 @@ import { readBundleOutputs, type BundleOutputs } from './read-bundle-outputs.js'
 import { computeIntegrityMapCore } from './compute-integrity.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { logger } from '../../utils/logger.js';
-import { normalize } from '../../utils/normalize.js';
+import { EXPOSED_BUNDLE, normalize } from '../../utils/normalize.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { type BuildContext } from '../../domain/core/federation-options.contract.js';
 import { AbortedError } from '../../utils/errors.js';
@@ -26,12 +26,7 @@ import type {
 import { SCRIPT_EXTENSION, type ChunkFilesConfig } from '../../domain/core/chunk.js';
 import { renameByContentCore } from './rename-by-content.js';
 import { adapterEntryPoints, packageFiles, type KeyedEntryPoint } from './build-adapter.js';
-import {
-  EXPOSED_BUNDLE,
-  islandNames,
-  planMappingBundles,
-  type MappingBundlePlan,
-} from './mapping-bundle-plan.js';
+import { islandNames, planMappingBundles, type MappingBundlePlan } from './mapping-bundle-plan.js';
 import { mappingImportResolverFor } from '../../config/mapping-imports.js';
 import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
 import {

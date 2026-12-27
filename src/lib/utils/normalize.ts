@@ -51,6 +51,9 @@ export function nameHash(name: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
+// Published in `chunks`, so a rename breaks runtimes.
+export const EXPOSED_BUNDLE = 'exposed';
+
 // The segment is for reading; the hash of the bundle's identity keeps every other bundle apart,
 // names that fold alike and the platforms included. JSON-encoded, so a pool label cannot spell
 // another identity; a segment never holds '-', so the suffix cannot be spelled by a longer name.

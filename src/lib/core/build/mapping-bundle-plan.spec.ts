@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planMappingBundles } from './mapping-bundle-plan.js';
-import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
+import { EXPOSED_BUNDLE, mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
@@ -138,14 +138,20 @@ describe('planMappingBundles', () => {
       ]);
       expect(bundle('@org/ui/kit')).not.toBe(bundle('@org/ui-kit'));
     });
+  });
 
-    // A segment never holds '-', so no mapping bundle is the exposed one.
-    it("a package named 'mapping-or-exposed' is built as mapping_or_exposed-<hash>", () => {
-      expect(chunksOf(config({ 'mapping-or-exposed': './libs/x' }))).toEqual([
-        [bundle('mapping-or-exposed'), true],
-      ]);
-      expect(bundle('mapping-or-exposed')).toMatch(/^mapping_or_exposed-[0-9a-f]{8}$/);
-    });
+  // A runtime reads the row `exposed` of remoteEntry.json as the exposed modules.
+  it('gives no package or pool the name of the exposed bundle', () => {
+    const pool = { build: 'pool', pool: 'exposed' } as const;
+    const names = [
+      mappingBundleOf('exposed'),
+      mappingBundleOf('a', pool),
+      sharedBundleOf('exposed', { build: 'package' }, 'browser'),
+      sharedBundleOf('a', pool, 'browser'),
+    ];
+
+    expect(new Set([...names, EXPOSED_BUNDLE]).size).toBe(5);
+    for (const name of names) expect(name).toMatch(/^exposed-[0-9a-f]{8}$/);
   });
 
   // Normalize has already given 'all' to every mapping without a `build`.

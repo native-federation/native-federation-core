@@ -2,8 +2,12 @@ import type { ArtifactInfo, FederationInfo } from '../../domain/core/federation-
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { assembleFederationInfo } from './assemble-federation-info.js';
-import { assertNoChunkNameCollision, withPublishedChunks } from '../output/published-chunks.js';
-import { collectOutputFiles } from '../cache/federation-cache.js';
+import {
+  assertNoChunkNameCollision,
+  chunkImportsOf,
+  chunksByBundle,
+} from '../output/published-chunks.js';
+import { collectOutputFiles, filesByBundle } from '../cache/federation-cache.js';
 import { importGraph } from '../output/import-graph.js';
 import { validateBareImports } from '../output/validate-bare-imports.js';
 import { validateOutputFiles } from '../output/validate-output-files.js';
@@ -15,12 +19,16 @@ export function finalizeFederationBuild(
   artifactInfo: ArtifactInfo,
   { fullReport }: { fullReport: boolean }
 ): FederationInfo {
-  const federationInfo = assembleFederationInfo(config, fedOptions, artifactInfo);
+  const published = assembleFederationInfo(config, fedOptions, artifactInfo);
   const outputFiles = collectOutputFiles(fedOptions.federationCache);
-  const published = withPublishedChunks(config, fedOptions, outputFiles, federationInfo);
+  const chunkImports = config.chunkFiles.relative ? {} : chunkImportsOf(outputFiles);
+  if (Object.keys(chunkImports).length > 0) published.chunkImports = chunkImports;
   assertNoChunkNameCollision(config, published);
   validateOutputFiles(fedOptions, outputFiles);
   const imports = validateBareImports(config, fedOptions, published, outputFiles, { fullReport });
+  const bundles = filesByBundle(fedOptions.federationCache);
+  const chunks = chunksByBundle(config, bundles, published, imports);
+  if (Object.keys(chunks).length > 0) published.chunks = chunks;
   if (config.features.importGraph) {
     published.graph = importGraph(fedOptions.federationCache, imports);
   }

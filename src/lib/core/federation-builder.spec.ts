@@ -19,7 +19,7 @@ vi.mock('./build/build-for-federation.js', () => ({
       'vendor-bundle': [{ fileName: 'react.js', platform: 'browser' }],
     };
     fedOptions.federationCache.builtBundles = {
-      'mapping-or-exposed': {
+      exposed: {
         inputs: [],
         files: [{ fileName: 'Component.js', platform: 'browser' }],
         decisions: {},

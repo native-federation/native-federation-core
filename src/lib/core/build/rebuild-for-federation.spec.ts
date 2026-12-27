@@ -13,13 +13,18 @@ import type {
 } from '../../domain/core/federation-info.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
 
+import type * as validation from '../output/validate-bare-imports.js';
+import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
+
+const bundleOf = (name: string) => sharedBundleOf(name, { build: 'package' }, 'browser');
+
 vi.mock('../output/write-federation-info.js', () => ({ writeFederationInfo: vi.fn() }));
 vi.mock('../output/write-import-map.js', () => ({ writeImportMapCore: vi.fn() }));
 vi.mock('./bundle-exposed-and-mappings.js', () => ({
   runExposedAndMappings: vi.fn(async () => ({ exposes: [] })),
   startExposedAndMappingRun: vi.fn(() => ({ plans: [] })),
 }));
-vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.fn() }));
+vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.fn(() => ({})) }));
 vi.mock('../output/validate-output-files.js', () => ({ validateOutputFiles: vi.fn() }));
 vi.mock('../cache/cache-persistence.js', () => ({
   cacheEntryCore: vi.fn(() => ({ clear: vi.fn() })),
@@ -33,7 +38,7 @@ vi.mock('./build-for-federation.js', () => ({
     // Like the real one, it replaces the cached shared entry files rather than adding to them.
     fedOptions.federationCache.sharedEntryFiles = { a: { a: 'a.fresh.js' } };
     fedOptions.federationCache.sharedFiles = {
-      'vendor-bundle': [{ fileName: 'a.fresh.js', platform: 'browser' }],
+      [bundleOf('a')]: [{ fileName: 'a.fresh.js', platform: 'browser' }],
     };
   }),
 }));
@@ -46,10 +51,10 @@ const { validateBareImports } = await import('../output/validate-bare-imports.js
 const { collectOutputFiles } = await import('../cache/federation-cache.js');
 
 // Like the real one, the mocked bundle step leaves its files in the cache's bundle record.
-const builtOnce = (artifactInfo: ArtifactInfo, files: OutputFile[] = []) =>
+const builtOnce = (artifactInfo: ArtifactInfo, files: OutputFile[] = [], bundle = 'exposed') =>
   vi.mocked(runExposedAndMappings).mockImplementationOnce(async (_deps, _config, fedOptions) => {
     fedOptions.federationCache.builtBundles = {
-      'mapping-or-exposed': { inputs: [], canonicalInputs: [], files, decisions: {} },
+      [bundle]: { inputs: [], canonicalInputs: [], files, decisions: {} },
     };
     return artifactInfo;
   });
@@ -77,6 +82,7 @@ function config(
       Object.fromEntries(mappings.map(name => [name, `/ws/libs/${name}/index.ts`]))
     ),
     platform: 'browser',
+    externals: [],
     chunkFiles: { prefix: 'chunk-', relative: true },
     features: {},
   } as unknown as NormalizedFederationConfig;
@@ -92,7 +98,13 @@ function fedOptions(
     dev: true,
     federationConfig: 'federation.config.js',
     entryPoints: [],
-    federationCache: { sharedEntryFiles, cachePath: '/cache' },
+    federationCache: {
+      sharedEntryFiles,
+      sharedFiles: Object.fromEntries(
+        Object.keys(sharedEntryFiles).map(name => [bundleOf(name), []])
+      ),
+      cachePath: '/cache',
+    },
     ...overrides,
   } as BuildContext;
 }
@@ -163,7 +175,7 @@ describe('rebuildForFederation — output files (core#177)', () => {
   it('carries the shared files over when no shared package was hit', async () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set());
     const options = fedOptions({});
-    options.federationCache.sharedFiles = { 'vendor-bundle': browser('a.cached.js') };
+    options.federationCache.sharedFiles = { [bundleOf('a')]: browser('a.cached.js') };
     artifactsWrite('Comp.js');
 
     await rebuildForFederation(config(), options, ['a'], ['/ws/src/comp.ts']);
@@ -180,7 +192,7 @@ describe('rebuildForFederation — output files (core#177)', () => {
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set(['a']));
     const options = fedOptions({});
     options.federationCache.sharedFiles = {
-      'vendor-bundle': browser('a.stale.js'),
+      [bundleOf('a')]: browser('a.stale.js'),
       'gone-bundle': browser('gone.js'),
     };
     artifactsWrite('Comp.js');
@@ -269,8 +281,10 @@ describe('rebuildForFederation — build notification endpoint', () => {
 describe('rebuildForFederation — exposed chunk closures', () => {
   let workspaceRoot: string;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.clearAllMocks();
+    const actual = await vi.importActual<typeof validation>('../output/validate-bare-imports.js');
+    vi.mocked(validateBareImports).mockImplementation(actual.validateBareImports);
     vi.mocked(affectedSharedKeys).mockReturnValue(new Set());
     workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-chunks-'));
     fs.mkdirSync(path.join(workspaceRoot, 'dist'));
@@ -296,7 +310,7 @@ describe('rebuildForFederation — exposed chunk closures', () => {
 
   // Chunks are named by content, so an edit renames them; a watch rebuild must publish the new
   // names or the runtime preloads files that no longer exist.
-  it('recomputes exposes[].eagerChunks from the files of each rebuild', async () => {
+  it('recomputes the chunks of an exposed module from the files of each rebuild', async () => {
     const options = fedOptions({}, { workspaceRoot });
 
     write({ 'home.js': `import './chunk-OLD.js';`, 'chunk-OLD.js': '' });
@@ -305,15 +319,14 @@ describe('rebuildForFederation — exposed chunk closures', () => {
     write({ 'home.js': `import './chunk-NEW.js';`, 'chunk-NEW.js': '' });
     const second = await rebuildForFederation(config(), options, ['a'], ['/src/home.ts']);
 
-    expect(first.exposes[0]!.eagerChunks).toEqual(['chunk-OLD.js']);
-    expect(second.exposes[0]!.eagerChunks).toEqual(['chunk-NEW.js']);
+    expect(first.chunks).toEqual({ exposed: { exposes: { './Home': ['chunk-OLD.js'] } } });
+    expect(second.chunks).toEqual({ exposed: { exposes: { './Home': ['chunk-NEW.js'] } } });
   });
 
   it('recomputes chunkImports from the files of each rebuild, lazy chunks included', async () => {
     const options = fedOptions({}, { workspaceRoot });
     const bare = {
       ...config(),
-      externals: [],
       chunkFiles: { prefix: 'chunk-', relative: false },
     };
     const rebuild = async (lazy: string) => {
@@ -326,18 +339,32 @@ describe('rebuildForFederation — exposed chunk closures', () => {
     };
 
     await rebuild('chunk-OLD');
-    const { chunkImports, exposes } = await rebuild('chunk-NEW');
+    const { chunkImports, chunks } = await rebuild('chunk-NEW');
 
     expect(chunkImports).toEqual({ 'chunk-A': 'chunk-A.js', 'chunk-NEW': 'chunk-NEW.js' });
-    expect(exposes[0]!.eagerChunks).toEqual(['chunk-A.js']);
+    expect(chunks).toEqual({ exposed: { exposes: { './Home': ['chunk-A.js'] } } });
+  });
+
+  it('omits chunks and chunkImports when the remote has no chunk', async () => {
+    write({ 'home.js': '' });
+    const bare = { ...config(), chunkFiles: { prefix: 'chunk-', relative: false } };
+    const info = await rebuildForFederation(
+      bare,
+      fedOptions({}, { workspaceRoot }),
+      ['a'],
+      ['/src/home.ts']
+    );
+
+    expect(info).not.toHaveProperty('chunks');
+    expect(info).not.toHaveProperty('chunkImports');
   });
 
   // A shared record whose bundle the rebuild kept still gets its list, read from the files on disk;
   // a mapping record's list follows its rebuilt entry like an exposed module's.
-  it('lists the chunks of shared and mapping records on every rebuild', async () => {
+  it('lists the chunks of shared packages and mappings on every rebuild', async () => {
     const options = fedOptions({ a: { a: 'a.js' } }, { workspaceRoot });
     options.federationCache.sharedFiles = {
-      'vendor-bundle': [
+      [bundleOf('a')]: [
         { fileName: 'a.js', platform: 'browser' },
         { fileName: 'chunk-A.js', platform: 'browser', chunk: true },
       ],
@@ -349,18 +376,16 @@ describe('rebuildForFederation — exposed chunk closures', () => {
       fs.writeFileSync(path.join(workspaceRoot, 'dist', name), code);
     }
     options.federationCache.mappingEntryFiles = { lib: { lib: 'lib.js' } };
-    builtOnce({ exposes: [] }, Object.keys(files).map(browserFile));
+    builtOnce({ exposes: [] }, Object.keys(files).map(browserFile), mappingBundleOf('lib'));
 
-    const info = await rebuildForFederation(
-      config({ mappings: ['lib'] }),
-      options,
-      ['a'],
-      ['/src/lib.ts']
-    );
+    const preloading = config({ mappings: ['lib'] });
+    preloading.shared['a']!.preload = true;
+    preloading.sharedMappings['lib']!.preload = true;
+    const info = await rebuildForFederation(preloading, options, ['a'], ['/src/lib.ts']);
 
-    expect(Object.fromEntries(info.shared.map(s => [s.packageName, s.eagerChunks]))).toEqual({
-      a: ['chunk-A.js'],
-      lib: ['chunk-L.js'],
-    });
+    expect(Object.values(info.chunks!)).toEqual([
+      { packages: ['a'], eager: ['chunk-A.js'] },
+      { packages: ['lib'], eager: ['chunk-L.js'] },
+    ]);
   });
 });

@@ -16,6 +16,7 @@ import type * as outputValidation from '../output/validate-output-files.js';
 import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js';
 import type { SharedBundleResult } from './bundle-shared.js';
 
+import { sharedBundleOf } from '../../utils/normalize.js';
 import { clustered } from '../../config/__test-helpers__/shared-packages.js';
 
 // Isolate the assembly logic in buildForFederation: no real FS writes, no build adapter.
@@ -25,7 +26,7 @@ vi.mock('./bundle-exposed-and-mappings.js', () => ({
   bundleExposedAndMappings: vi.fn(async () => ({ exposes: [] })),
 }));
 
-vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.fn() }));
+vi.mock('../output/validate-bare-imports.js', () => ({ validateBareImports: vi.fn(() => ({})) }));
 vi.mock('../output/validate-output-files.js', () => ({ validateOutputFiles: vi.fn() }));
 
 // A full build replaces the cached shared entry files with what its plans bundled, so each test seeds
@@ -66,7 +67,7 @@ const { bundleExposedAndMappings } = await import('./bundle-exposed-and-mappings
 const builtOnce = (artifactInfo: ArtifactInfo, files: OutputFile[] = []) =>
   vi.mocked(bundleExposedAndMappings).mockImplementationOnce(async (_config, fedOptions) => {
     fedOptions.federationCache.builtBundles = {
-      'mapping-or-exposed': { inputs: [], canonicalInputs: [], files, decisions: {} },
+      exposed: { inputs: [], canonicalInputs: [], files, decisions: {} },
     };
     return artifactInfo;
   });
@@ -94,12 +95,18 @@ function makeConfig(): NormalizedFederationConfig {
   };
 }
 
+const bundleOf = (name: string) => sharedBundleOf(name, { build: 'package' }, 'browser');
+
 function makeFedOptions(
   entries: PackageFiles,
   overrides: Partial<BuildContext> = {}
 ): BuildContext {
-  bundled =
-    Object.keys(entries).length > 0 ? { 'vendor-bundle': { entries, outputFiles: [] } } : {};
+  bundled = Object.fromEntries(
+    Object.entries(entries).map(([name, files]) => [
+      bundleOf(name),
+      { entries: { [name]: files }, outputFiles: [] },
+    ])
+  );
   return {
     workspaceRoot: '/ws',
     outputPath: 'dist',
@@ -144,6 +151,7 @@ describe('buildForFederation — shared records', () => {
 
     for (const owner of [...info.exposes, ...info.shared])
       expect(owner).not.toHaveProperty('chunks');
+    expect(info).not.toHaveProperty('chunks');
   });
 
   it("names each builder's .skip() in the build-start notice", async () => {
@@ -268,7 +276,7 @@ describe('buildForFederation — output files (core#177)', () => {
     ]);
     const fedOptions = makeFedOptions({}, { workspaceRoot });
     bundled = {
-      'vendor-bundle': {
+      [bundleOf('rxjs')]: {
         entries: { rxjs: { rxjs: 'rxjs.js' } },
         outputFiles: [{ fileName: 'rxjs.js', platform: 'browser' }],
       },
@@ -289,7 +297,7 @@ describe('buildForFederation — an aborted build', () => {
     await buildForFederation(makeConfig(), fedOptions, []);
 
     bundled = {
-      'vendor-bundle': { entries: { vue: { vue: 'vue.js' } }, outputFiles: [] },
+      [bundleOf('vue')]: { entries: { vue: { vue: 'vue.js' } }, outputFiles: [] },
       'lib-bundle': { entries: { 'fs-extra': { 'fs-extra': 'fs-extra.js' } }, outputFiles: [] },
     };
     const controller = new AbortController();
@@ -330,7 +338,7 @@ describe('buildForFederation — an aborted build', () => {
     await expect(buildForFederation(makeConfig(), fedOptions, [])).rejects.toThrow();
 
     bundled = {
-      'vendor-bundle': { entries: { react: { react: 'react.js' } }, outputFiles: [] },
+      [bundleOf('react')]: { entries: { react: { react: 'react.js' } }, outputFiles: [] },
     };
     await buildForFederation(makeConfig(), fedOptions, []);
 

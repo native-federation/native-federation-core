@@ -1,4 +1,5 @@
 export type {
+  BundleChunks,
   SharedInfo,
   DenseSharedInfo,
   FederationInfo,

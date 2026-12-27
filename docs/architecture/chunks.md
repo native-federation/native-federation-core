@@ -54,10 +54,11 @@
   `fromTsConfig(…, { chunks })` (D75).
 - The exposed bundle always splits (`chunks: true`): it holds every exposed module and lazy route
   of the remote, and no setting turns that off.
-- A chunk is never a `shared` record: a record or exposed module lists its own in `eagerChunks`, and
-  with `relative: false` the remote names all of them in `chunkImports`. Records are made from the
+- A chunk is never a `shared` record: `chunks` at the root of `remoteEntry.json` lists them by
+  bundle, and with `relative: false` `chunkImports` names all of them. Records are made from the
   config and the entry files, one per package. Both fields come from the output files, on every
-  build and rebuild, so a cached bundle publishes the same as a fresh one.
+  build and rebuild, so a cached bundle publishes the same as a fresh one. `chunks` follows the
+  imports the bare-import check read, so it is made after that check.
 - A chunk import stays what the bundler wrote, relative (`./chunk-x.js`), in every entry and chunk
   of every bundle kind; a rename only points it at the new name.
 - `chunkFiles.relative: false` (default `true`) makes every chunk import bare: the rename writes
@@ -77,8 +78,8 @@
   compares the label as written, so `'Vendor'` and `'vendor'`, or `'a.b'` and `'a_b'`, are two
   bundles and two families; the runtime only trims it first. One label with `build: 'pool'` on both
   a shared package and a mapping warns: they are two bundles, which the label only groups at
-  runtime. The mappings of `'all'` need not agree on `shareScope`: nothing in `remoteEntry.json`
-  but the debug `graph` groups them.
+  runtime. The mappings of `'all'` need not agree on `shareScope`: `remoteEntry.json`
+  groups them only in `chunks` and the debug `graph`, which say nothing about sharing.
 - A bundle of several shared packages, a pool's, keeps every
   shared specifier bare, its members' own subpaths included, so a subpath a member does not
   publish stays unresolved; so does a bundle of one package with `chunks` off. A bundle of one
@@ -87,23 +88,34 @@
   bundle always keeps every shared specifier bare. `pool` alone builds nothing together.
 - Which packages share a chunk within one build is not promised; a shared chunk never creates
   more instances than inlining would. Coupling is done with `pool` (see Mapping packages).
-- `eagerChunks` holds the chunks an exposed module's file, or any entry of a shared or mapping
-  record, reaches by static imports alone, directly or through other files: base file names, sorted,
-  left out when there are none. The walk follows relative imports and, with `relative: false`, the
-  bare chunk names; any other bare specifier ends it. It goes on through another owner's entry, which
-  that owner publishes.
+- `chunks` has a row per shared or mapping bundle, by bundle name, and one named `exposed` for all
+  exposed modules. No package or pool gets that name, since theirs end in a hash. Lists hold base
+  file names, sorted, and an empty one is left out, as is a row with nothing to say:
+  - `packages`: every package the bundle built, in `shared` order. The config says which, not the
+    file names: two bundles can write one entry file, when names that fold alike (`to-kens`,
+    `to_kens`) have entries of the same content.
+  - `eager`: the chunks that static imports reach from any entry of its packages with `preload`.
+  - `exposes`, only in `exposed`: the same per exposed module, by `key`.
+  - `other`, only with `features.integrityHashes`: the bundle's remaining scripts, such as lazy
+    chunks, workers and the chunks of packages without `preload`. A file that a second bundle emits
+    too, `exposed` included, is in no `other`. `exposed` never has `other`: a page can always load it.
+- With `integrityHashes`, a bundle of several packages always has a row, so a package in no row was
+  built alone and has nothing to list. Without them a bundle has a row only for its `eager`.
+- "Reach by static imports" is directly or through other files. The walk follows relative imports
+  and, with `relative: false`, the bare chunk names; any other bare specifier ends it. It goes on
+  through another owner's entry, which that owner publishes.
 - `chunkImports` maps the bare name of every chunk the adapters reported, lazy ones included, to its
   file, sorted; it is left out when there are none. By default `remoteEntry.json` names no lazy chunk.
-  With `features.integrityHashes`, `integrity` does, where a hand-made import map finds its hash,
-  and with `features.importGraph`, `graph` does (see [Output files](output-files.md)); a build tool
-  reads `fb.outputFiles`.
+  With `features.integrityHashes`, `other` and `integrity` do, the latter so that a hand-made import
+  map finds its hash, and with `features.importGraph`, `graph` does (see
+  [Output files](output-files.md)); a build tool reads `fb.outputFiles`.
 - `importmap.json` has no chunk rows by default; with `relative: false` it has one per `chunkImports`
   entry. Its `integrity` covers every script `remoteEntry.json` has a hash for, chunks
   included, whether a row maps it or not.
 - A package's entry points are never split across bundles, so a shared or mapping package is
   built in one bundle and publishes one record (see [Mapping packages](mapping-packages.md)).
-- A shared package or a mapping that sets `preload` preloads the `eagerChunks` of its own
-  record.
+- A shared package or a mapping that sets `preload` is preloaded with the `eager` of its bundle. A
+  host that preloads a package whose config does not set it gets no chunk hints for it.
 
 ## Why
 
@@ -134,9 +146,13 @@
   (see Limits).
 - An unset `chunks` counts as `true`, since without splitting each entry point has a copy of its
   package's private files: one package's `chunks: false` would silently split the state of another.
-- What to preload is a fact of one owner, and what a bare chunk name resolves to is a fact of the
-  remote, so each has a field of its own, and the default publishes only the first. `chunkImports`
-  is literal, so a runtime copies it into the remote's scope and derives nothing from a file name.
+- Chunks belong to a build, not to a package, so they are listed by bundle. What a bare chunk name
+  resolves to is a fact of the remote, so it has a field of its own, `chunkImports`. That is
+  literal, so a runtime copies it into the remote's scope and derives nothing from a file name.
+- `other` and the row of every pool let a runtime leave out the hashes of a bundle the page takes
+  nothing from. A runtime cannot work that out itself: a lazy chunk is named by no record, and with
+  an enforced Integrity-Policy the browser blocks a file whose hash is missing. That is also why a
+  file two bundles emit is in no `other`: it would lose its hash with the first bundle not in use.
 - A bundler orders the modules of a shared chunk by the order of the entries that import them,
   so the bytes, and with them the content name, follow entry order. Code-unit order does not
   depend on the locale.
@@ -149,11 +165,9 @@
   mapped or external name would be one key in the owner's scope for two things; the stems are
   content hashes known only once the files are written, so the check runs at finalize, not in
   normalize.
-- A shared or mapping record is an owner like an exposed module. A package in a pool bundle
-  shares that bundle with other packages, so a list per bundle would preload every member's chunks
-  for one package, and the runtime would have to work out which chunks belong to which record.
-  The lists are per record, not per entry point, because a record is published and loaded as one
-  unit.
+- `eager` starts from the packages with `preload` only: a list of every member's chunks would make
+  one preloaded package of a pool slower than no preload. It takes all their entry points, because a
+  package is published and loaded as one unit.
 - Core names chunks itself rather than keeping the bundler's name with a fresh hash, so no rule
   per bundler decides where a hash starts; a reference that changes length is carried into the
   source maps.
@@ -171,6 +185,12 @@
   shape for the same chunks, and a chunk record that looks like a package to the runtime.
 - Finding the references to rename by a pattern over quoted file names: it also rewrote a plain
   string or comment that names a chunk or entry (follow-ups/02).
+- `eagerChunks` on every shared record and exposed module (the 5.0 pre-releases): a chunk that
+  several packages of a pool import was repeated in each record, packages without `preload` had a
+  list too, and nothing said which packages and lazy chunks were built together, so a runtime had to
+  keep every hash.
+- Naming a record's row by a `bundle` field on it: some orchestrators 4.x look that name up as a 4.x
+  chunk list and crash. A separate `bundles` field next to `eagerChunks`: two places for one fact.
 - A top-level chunk list per bundle with a `bundle` name on each shared record (4.x
   `denseChunking`, the first 5.0 shape): a preload package in a combined or pool bundle preloaded
   every member's chunks, a lazy chunk preloaded with the static ones, and a package built in two
@@ -198,9 +218,8 @@
 - Replacing only the bundler's hash segment (`HASH_SEGMENT`): it had to guess where a hash starts
   in each bundler's naming, misread a hashless name ending in a word of eight characters, and took
   every script that was not an entry for a chunk.
-- One record per pool, a chunk table per pool or bundle, or rows that refer to another record's: a
-  pool is a build and election label, not a package. A record or table per pool loses which chunks a
-  member needs, and rows by reference leave a member served from another build without its chunks.
+- One record per pool, or rows that refer to another record's: a pool is a build and election label,
+  not a package, and rows by reference leave a member served from another build without its chunks.
 - The chunk import prefix on the wire (`chunkImportPrefix`, `chunkNames.importPrefix`, the 5.0
   pre-releases): every chunk import bare under `@nf-internal`, with its own regex, built-in ban,
   collision checks and unlisted-chunk finding, kept for a cross-remote sharing that chunks no
@@ -216,7 +235,7 @@
 - Rows keyed by import name, `{ "<prefix>/<name>": { file, initial? } }` (the first 5.0 shape):
   the prefix and the file repeat on every row, two and a half times the bytes of the lists, and a
   custom prefix had no field of its own.
-- Lazy chunks in the owner's list, as `{ initial?, lazy? }` lists or as
+- Lazy chunks in the list to preload, as `{ initial?, lazy? }` lists or as
   `[eager, file, specifier?]` tuples (the 5.0 pre-releases): by default no reader used the lazy rows
   or the specifier, a chunk's bare name repeated in every owner that reached it, and a tuple grows
   only by position.
@@ -263,7 +282,9 @@
 - With `chunks: false`, a package bundle keeps its own entry points bare, so they import each
   other by name and a singleton exists once. Code the entry points share through private
   relative imports is still copied into each (core#246, the limit below).
-- Every build lexes every published script, cached shared bundles included.
+- The first build of a builder lexes every published script, cached shared bundles included; a
+  later one reuses what it read of a file that did not change (see
+  [Published imports](published-imports.md)).
 - Without code splitting, each entry point of a bundle inlines its own copy of the private files
   it shares with the other entry points (a relative import cannot be made external), so module
   state in those files exists once per entry point. `pool` alone does not help: it couples which
@@ -273,13 +294,16 @@
   `build: 'pool'` splits it into one chunk, but that keeps one instance only where one build
   serves the remote's whole pool in that share scope: the runtime may still publish a member the
   serving build does not ship from another build, with its own copy.
+- `eager` is one list for all packages of a bundle with `preload`, so when another remote serves one
+  of two such packages, its chunks are preloaded with the other for nothing.
 - A reference to a renamed chunk or entry that is no import, such as
   `new URL('./x.js', import.meta.url)`, keeps the old name and 404s. A file reached only that way
   is an asset by contract and keeps its name.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
-`src/lib/core/output/published-chunks.spec.ts`, `src/lib/core/chunk-files.spec.ts`,
+`src/lib/core/output/published-chunks.spec.ts`, `src/lib/core/chunks.real-bundler.spec.ts`,
+`src/lib/core/chunk-files.spec.ts`,
 `src/lib/core/build/rename-by-content.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`,
 `src/lib/core/build/shared-bundle-plan.spec.ts`,
@@ -306,6 +330,7 @@ only where it is not `./<file>`; a chunk is what the adapter reports as one, cac
 included; `chunkNames.filePrefix` and the flag become `chunkFiles: { prefix, relative }` → 5.0
 `eagerChunks` per owner and one `chunkImports` per remote replace the tuples → 5.0 mappings may
 share a bundle again, on request: `build: 'pool'` and `build: 'all'` → 5.0 an unset `chunks`
-counts as `true` in every bundle, so a lone `chunks: false` in a pool throws
+counts as `true` in every bundle, so a lone `chunks: false` in a pool throws → 5.0 `chunks` by
+bundle replaces `eagerChunks` per owner
 Related: [Mapping packages](mapping-packages.md), [Build adapter](build-adapter.md),
 [Output files](output-files.md)

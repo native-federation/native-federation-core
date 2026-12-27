@@ -1,16 +1,16 @@
 import * as path from 'path';
-import type { FederationInfo, OutputFile } from '../../domain/core/federation-info.contract.js';
+import type {
+  BundleChunks,
+  FederationInfo,
+  FileImports,
+  OutputFile,
+  SharedInfo,
+} from '../../domain/core/federation-info.contract.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { BuildContext } from '../../domain/core/federation-options.contract.js';
-import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { chunkStem } from '../../domain/core/chunk.js';
-import { isScript } from '../../utils/script-file.js';
-import { lexImports } from '../../utils/lex-imports.js';
-import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import { resolveOutputPath } from '../../utils/output-path.js';
+import { EXPOSED_BUNDLE, mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
 
-type ChunkImports = Readonly<Record<string, string>>;
-type StaticImports = (fileName: string) => readonly string[];
+type BundleFiles = Readonly<Record<string, readonly OutputFile[]>>;
 
 const chunksOf = (files: readonly OutputFile[]): string[] =>
   files
@@ -22,92 +22,66 @@ const chunksOf = (files: readonly OutputFile[]): string[] =>
 export const chunkImportsOf = (files: readonly OutputFile[]): Record<string, string> =>
   Object.fromEntries(chunksOf(files).map(file => [chunkStem(file), file]));
 
-// The build's own scripts a file imports statically. Any other bare specifier is resolved by the
-// import map, possibly to another build's file, so it is left out.
-export function readStaticImports(
-  io: FileReaderPort,
-  outputDir: string,
-  files: readonly OutputFile[],
-  chunkImports: ChunkImports
-): StaticImports {
-  const scripts = new Set(files.map(f => f.fileName).filter(isScript));
-  const memo = new Map<string, readonly string[]>();
+const entryFiles = (packages: readonly SharedInfo[]) =>
+  packages.flatMap(({ entries }) => Object.values(entries));
 
+// `imports` is what each built script imports, by file name.
+export function chunksByBundle(
+  config: Pick<NormalizedFederationConfig, 'shared' | 'sharedMappings' | 'platform'>,
+  bundles: BundleFiles,
+  { shared, exposes, integrity, chunkImports = {} }: FederationInfo,
+  imports: Readonly<Record<string, FileImports>>
+): Record<string, BundleChunks> {
+  const files = Object.values(bundles).flat();
+  const chunkFiles = new Set(chunksOf(files));
+  // Any other bare specifier is the import map's, possibly another build's file.
   const resolve = (specifier: string): string[] => {
     if (Object.hasOwn(chunkImports, specifier)) return [chunkImports[specifier]!];
-    const fileName = path.posix.normalize(specifier);
-    return specifier.startsWith('./') && scripts.has(fileName) ? [fileName] : [];
+    return specifier.startsWith('./') ? [path.posix.normalize(specifier)] : [];
   };
-
-  const read = (fileName: string): string[] => {
-    const filePath = path.join(outputDir, fileName);
-    if (!scripts.has(fileName) || !io.exists(filePath)) return [];
-    try {
-      return lexImports(io.readText(filePath), fileName).flatMap(imp =>
-        imp.d === -1 && imp.n !== undefined ? resolve(imp.n) : []
-      );
-    } catch {
-      // validateBareImports reports it.
-      return [];
+  const eagerOf = (entries: readonly string[]): string[] => {
+    const reached = new Set(entries);
+    // A Set yields what is added while it is iterated.
+    for (const file of reached) {
+      imports[file]?.static?.flatMap(resolve).forEach(dep => reached.add(dep));
     }
+    return [...reached].filter(file => chunkFiles.has(file)).sort();
   };
 
-  return fileName => {
-    const imports = memo.get(fileName) ?? read(fileName);
-    memo.set(fileName, imports);
-    return imports;
-  };
-}
+  // Not by file name: two bundles can write the same entry file.
+  const bundleOf = ({ packageName: name }: SharedInfo): string =>
+    Object.hasOwn(config.sharedMappings, name)
+      ? mappingBundleOf(name, config.sharedMappings[name])
+      : sharedBundleOf(name, config.shared[name]!, config.platform);
+  const packagesOf = new Map<string, SharedInfo[]>();
+  for (const record of shared) {
+    const bundle = bundleOf(record);
+    packagesOf.set(bundle, [...(packagesOf.get(bundle) ?? []), record]);
+  }
+  const writers = new Map<string, number>();
+  for (const { fileName } of files) writers.set(fileName, (writers.get(fileName) ?? 0) + 1);
 
-// The chunks the owner's roots import statically, also through another owner's entry, which that
-// owner publishes itself.
-export function eagerChunksOf(
-  roots: readonly string[],
-  staticImports: StaticImports,
-  chunks: ReadonlySet<string>
-): string[] {
-  const reached = new Set(roots);
-  // A Set yields what is added while it is iterated.
-  for (const file of reached) staticImports(file).forEach(dep => reached.add(dep));
-  return [...reached].filter(file => chunks.has(file)).sort();
-}
-
-export function withPublishedChunksCore(
-  io: FileReaderPort,
-  outputDir: string,
-  files: readonly OutputFile[],
-  info: FederationInfo,
-  relative: boolean
-): FederationInfo {
-  const chunks = new Set(chunksOf(files));
-  const chunkImports = relative ? {} : chunkImportsOf(files);
-  const staticImports = readStaticImports(io, outputDir, files, chunkImports);
-  const withEagerChunks = <T extends object>(owner: T, roots: readonly string[]): T => {
-    const eagerChunks = eagerChunksOf(roots, staticImports, chunks);
-    return eagerChunks.length > 0 ? { ...owner, eagerChunks } : owner;
-  };
-
-  return {
-    ...info,
-    exposes: info.exposes.map(e => withEagerChunks(e, [e.outFileName])),
-    shared: info.shared.map(s => withEagerChunks(s, Object.values(s.entries))),
-    ...(Object.keys(chunkImports).length > 0 && { chunkImports }),
-  };
-}
-
-export function withPublishedChunks(
-  config: NormalizedFederationConfig,
-  fedOptions: BuildContext,
-  files: readonly OutputFile[],
-  info: FederationInfo
-): FederationInfo {
-  return withPublishedChunksCore(
-    nodeIo,
-    resolveOutputPath(fedOptions),
-    files,
-    info,
-    config.chunkFiles.relative
-  );
+  const chunks: Record<string, BundleChunks> = {};
+  for (const [bundle, packages] of packagesOf) {
+    const eager = eagerOf(entryFiles(packages.filter(({ preload }) => preload)));
+    const listed = new Set([...entryFiles(packages), ...eager]);
+    const other = bundles[bundle]!.map(({ fileName }) => fileName)
+      .filter(file => integrity?.[file] && writers.get(file) === 1 && !listed.has(file))
+      .sort();
+    // Without a row, a package counts as built alone.
+    const isHashedPool = integrity && packages.length > 1;
+    if (!isHashedPool && eager.length + other.length === 0) continue;
+    chunks[bundle] = {
+      packages: packages.map(({ packageName }) => packageName),
+      ...(eager.length > 0 && { eager }),
+      ...(other.length > 0 && { other }),
+    };
+  }
+  const lists = exposes
+    .map(({ key, outFileName }) => [key, eagerOf([outFileName])] as const)
+    .filter(([, eager]) => eager.length > 0);
+  if (lists.length > 0) chunks[EXPOSED_BUNDLE] = { exposes: Object.fromEntries(lists) };
+  return chunks;
 }
 
 export function assertNoChunkNameCollision(

@@ -5,6 +5,7 @@ exports[`public API > exports exactly the snapshotted names from each entry poin
   ".": [
     "BuildHelperParams: type",
     "BuildNotificationType: value+type",
+    "BundleChunks: type",
     "ChunkFilesConfig: type",
     "ConfigBuilder: type",
     "CustomDependencyConfig: type",
@@ -67,6 +68,7 @@ exports[`public API > exports exactly the snapshotted names from each entry poin
   ],
   "./domain": [
     "BuildNotificationType: value+type",
+    "BundleChunks: type",
     "ChunkFilesConfig: type",
     "ConfigBuilder: type",
     "CustomDependencyConfig: type",
