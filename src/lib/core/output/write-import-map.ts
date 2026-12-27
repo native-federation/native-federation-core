@@ -10,8 +10,6 @@ export function writeImportMapCore(
   fedOption: NFAdapterOptions,
   fileIntegrity: IntegrityMap | undefined
 ) {
-  // Urls are relative to this file. A browser resolves an inlined map's urls against the
-  // document, so whoever inlines it rebases them to where the remote is served.
   const relative = Object.fromEntries(
     Object.entries(imports).map(([key, file]) => [key, file.startsWith('./') ? file : `./${file}`])
   );

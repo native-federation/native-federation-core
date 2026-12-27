@@ -37,14 +37,11 @@ export interface WalkDeps {
   navigator: ModuleNavigator;
 }
 
-// What the walk reached: the packages (`reached`, `importers`), the mapping names and the bare
-// specifiers each mapping file imports, with the first file that imports each.
 export interface WalkResult extends Discovery {
   mappings: ImportToPath;
   mappingImports: ReadonlyMap<string, string>;
 }
 
-// The run facts the walk starts from, and the part of the config it reads.
 export interface WalkInput {
   workspaceRoot: string;
   entryPoints: readonly string[];
@@ -56,17 +53,13 @@ export interface WalkInput {
   platform: 'browser' | 'node';
 }
 
-// `publish` names the mappings published of what is reached so far. What it publishes that the
-// walk has not read is walked too, until nothing new is published; only then are the packages
-// scanned, once.
 export function walk(
   deps: WalkDeps,
   input: WalkInput,
   publish: (reached: ImportToPath) => ImportToPath
 ): WalkResult {
   const { workspaceRoot, entryPoints, externals, shared } = input;
-  // An entry published unreached is walked too, so what it imports is reached; it is not
-  // reached itself, or `prune: false` would publish its whole package.
+  // Walked but not reached, or `prune: false` would publish their whole package.
   const seeds = alwaysPublished(shared);
   const mapped = mappedFiles(input.lookup, deps.io, workspaceRoot);
   const navigator = stopAtExternals(resolvingMappings(deps.navigator, mapped), externals);
@@ -114,8 +107,7 @@ export function walk(
   };
 }
 
-// A `paths` alias can resolve an external into the workspace; its edge then loses the file, as an
-// installed one has none, so the walk stops there too.
+// A `paths` alias can resolve an external into the workspace; without a file the walk stops there.
 function stopAtExternals(
   navigator: ModuleNavigator,
   externals: readonly string[]
@@ -132,10 +124,7 @@ function stopAtExternals(
   };
 }
 
-// A mapped specifier resolves to its entry's path, so the walk reads what the bundles build. One
-// its package excludes, or whose path names no module (a declaration included), is the
-// navigator's, as TypeScript falls back past a missing `paths` target. Memoised: the answer
-// depends on the specifier alone. See docs/architecture/shared-mappings.md.
+// Null leaves the specifier to the navigator: see docs/architecture/shared-mappings.md.
 function mappedFiles(
   lookup: MappingLookup<MappingPackageConfig>,
   io: FileReaderPort,
@@ -177,8 +166,6 @@ export const resolveEntryPoints = (
     resolveEntryPoint(io, workspaceRoot, file, 'adapter option `entryPoints`')
   );
 
-// The analysis needs an existing file, while the bundler also accepts an extensionless path or
-// a folder.
 function resolveEntryPoint(
   io: FileReaderPort,
   workspaceRoot: string,
@@ -202,7 +189,6 @@ interface PendingPackage {
   seed?: true;
 }
 
-// The first workspace file that imports each bare specifier.
 function importersOf(workspace: WalkedImports, workspaceRoot: string): Map<string, string> {
   const importers = new Map<string, string>();
   for (const [file, edges] of workspace) {
@@ -215,8 +201,7 @@ function importersOf(workspace: WalkedImports, workspaceRoot: string): Map<strin
   return importers;
 }
 
-// Each package once per nearest node_modules of the files that import it: two can hold different
-// installs, and a lookup per folder is slow in a large workspace.
+// Once per nearest node_modules: two can hold different installs, and a lookup per folder is slow.
 function workspaceImports(io: FileReaderPort, workspace: WalkedImports): PendingPackage[] {
   const nearest = new Map<string, string>();
   const nearestInstall = (dir: string): string => {
@@ -276,12 +261,10 @@ function addTransientDeps(
     // see docs/architecture/externals.md
     if (externals.some(pattern => matchesName(name, pattern))) continue;
 
-    // A custom entry names its file; any other name opens at its package's record.
     const custom = sharedPackage(shared, name)?.custom;
     const packageName = inferPackageFromSecondary(name);
     const pkg = custom ? undefined : sharedPackage(shared, packageName);
 
-    // With `prune: false` a reached package publishes every listed entry, so each is walked.
     if (!seed && pkg?.secondaries.prune === false && !seeded.has(packageName)) {
       seeded.add(packageName);
       for (const key of Object.keys(pkg.entryPoints)) {
@@ -293,7 +276,6 @@ function addTransientDeps(
       warnOnOtherVersion(packageName, pkg, importer, workspaceRoot, warned, deps);
 
     // see docs/architecture/package-resolution.md#which-install-the-walk-reads
-    // A shared package opens at the package.json normalize recorded for it.
     const at =
       custom?.file ??
       pkg?.packageJson ??
@@ -360,11 +342,9 @@ function warnOnOtherVersion(
 
 interface OpenedEntry {
   entryPoint: string;
-  // Where the entry's own bare imports resolve from.
   directory: string;
 }
 
-// A custom entry names its file instead of a package to resolve.
 function configuredFile(entryPoint: string, deps: WalkDeps): OpenedEntry | null {
   const file = resolveModuleFile(deps.io, entryPoint);
   return file ? { entryPoint: file, directory: path.dirname(deps.io.realpath(file)) } : null;
@@ -405,7 +385,6 @@ function openPackage(
   return { entryPoint: info.entryPoint, directory: deps.io.realpath(path.dirname(pkgJsonPath)) };
 }
 
-// A file matches one specifier: of two keys on one target the later wins.
 function byPath(mappings: ImportToPath): PathToImport {
   const paths: PathToImport = {};
   for (const [mappedImport, mappedPath] of Object.entries(mappings))
@@ -427,7 +406,7 @@ function resolveUsedMappings(
   const specifiersInMappings = new Map<string, string>();
 
   for (const [fullFileName, edges] of workspace) {
-    // Asset edges too: a `.json` or `.css` subpath of a mapping is checked like a script one (G4).
+    // Asset edges too: a `.json` or `.css` subpath of a mapping is checked like a script one.
     const inMapping = isSharedCompiled(fullFileName, compiled);
     if (inMapping) {
       const fileName = path.relative(workspaceRoot, fullFileName);
@@ -440,15 +419,13 @@ function resolveUsedMappings(
 
     for (const { specifier, file, kind } of edges) {
       if (!file || kind !== 'value') continue;
-      // By the specifier it resolved through, else by path: of two keys on one file, path alone
-      // picks one.
+      // By specifier first: of two keys on one file, path alone picks one.
       const name = mapped(specifier) === file ? specifier : matchCompiled(file, compiled);
       if (name !== null) {
         // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
         // imported by specifier is another entry point that must be published (core#135).
         const bySpecifier = !isNonBarrelImport(name) && specifier === name;
-        // A name counts only for the file it resolves to: TypeScript never falls back to a
-        // weaker key, so a file under one is not that name.
+        // TypeScript never falls back to a weaker key, so a file under one is not that name.
         if (mapped(name) === file && (!inMapping || bySpecifier)) usedMappings[name] = file;
       } else if (!inMapping && matchesIgnoringCase(file)) caseOnlyMisses.add(file);
     }
@@ -461,10 +438,7 @@ function resolveUsedMappings(
   };
 }
 
-/**
- * Diagnosis only: never decides whether a mapping is used. Lower-casing the set once keeps it
- * cheap enough for every unmatched import, which is what makes a partial mismatch visible.
- */
+// Diagnosis only: never decides whether a mapping is used.
 function createCaseInsensitiveMatcher(sharedMappings: PathToImport): (filePath: string) => boolean {
   const lowerCased = compileMappings(
     Object.fromEntries(
@@ -478,12 +452,7 @@ function createCaseInsensitiveMatcher(sharedMappings: PathToImport): (filePath: 
   return filePath => matchCompiled(filePath.toLowerCase(), lowerCased) !== null;
 }
 
-/**
- * A case-only hit means one directory spelled two ways: the workspace root (see
- * utils/disk-case.ts), or a mis-cased tsconfig `paths` value that TypeScript resolves anyway on a
- * case-insensitive filesystem. `warnOnPublishedMappings` covers all-pruned; only this sees a
- * partial one.
- */
+// The workspace root (see utils/disk-case.ts) or a `paths` value in another case than on disk.
 function warnOnCaseOnlyMisses(misses: ReadonlySet<string>): void {
   if (misses.size === 0) return;
 

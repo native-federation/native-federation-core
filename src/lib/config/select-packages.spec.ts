@@ -142,7 +142,6 @@ describe('the defaults table', () => {
   });
 });
 
-// The rows share-utils.spec.ts ran on shareAllCore, through normalize.
 describe('versions and secondaries of what the calls select', () => {
   it('builds every declared package from the base, honouring .skip and .override', async () => {
     const io = workspace({ mylib: '^1.2.3', skipme: '^2.0.0', overridden: '^3.0.0' });
@@ -263,7 +262,7 @@ describe('versions and secondaries of what the calls select', () => {
     });
   });
 
-  // An override key used to act as a name prefix, so `react` also removed `react-dom`.
+  // An override key is no name prefix: `react` must not remove `react-dom`.
   describe('an override names one package', () => {
     const reactDeps = () =>
       workspace({ react: '^19.0.0', 'react-dom': '^19.0.0', 'react-router': '^7.0.0' });
@@ -365,7 +364,7 @@ describe('versions and secondaries of what the calls select', () => {
       await expect(result).rejects.toThrow(`Could not resolve 'mylib' from ${WS}`);
     });
 
-    // core#233: shareAngularLocales shared '@angular/common/locales/nl' as a subpath key.
+    // 4.x took such a key, for example '@angular/common/locales/nl' (core#233).
     it.each(['mylib', '@org/lib'])(
       'throws for a %s/sub key, naming secondaries.include',
       async name => {

@@ -13,14 +13,12 @@ import { resolvePackageJsonExportsWildcardCore } from '../utils/package/resolve-
 import { matchesWildcard, toPosix } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
 
-// Paths are written without './'; './' and '' are the main entry.
 const toSubpath = (entry: string): string => entry.replace(/^\.\//, '') || '.';
 
 const SECONDARIES_FIELDS = new Set(['prune', 'glob', 'include', 'exclude']);
 
 export const DEFAULT_SECONDARIES: NormalizedSecondaries = { prune: true, include: [], exclude: [] };
 
-// A selected package with the entry points its policy lists, possibly none; a custom entry too.
 // Here, not in resolve-shared.ts, so custom-dependencies.ts can build one without an import cycle.
 export interface ListedPackage {
   name: string;
@@ -69,9 +67,7 @@ export function normalizeSecondaries(
 }
 
 interface PackageExports {
-  // Explicit subpath keys that name a script, without './'.
   explicit: string[];
-  // Wildcard keys, without './', each with the target its platform resolves.
   wildcards: { key: string; target: string }[];
 }
 
@@ -81,7 +77,7 @@ interface ListContext {
   platform: 'browser' | 'node';
 }
 
-// see docs/architecture/shared-packages.md
+// see docs/architecture/shared-packages.md#entry-points
 export function listSecondaries(
   name: string,
   packageJson: string,
@@ -143,7 +139,6 @@ function readExports(exports: unknown, platform: 'browser' | 'node'): PackageExp
   return result;
 }
 
-// The target the platform's conditions pick, relative to the package folder.
 function resolvedTarget(entry: ExportEntry, platform: 'browser' | 'node'): string | null {
   const info = findOptimalExport(
     entry,
@@ -153,7 +148,6 @@ function resolvedTarget(entry: ExportEntry, platform: 'browser' | 'node'): strin
   return info && info !== NOT_EXPORTED ? toPosix(info.entryPoint) : null;
 }
 
-// Sorted, since entry order decides the chunk bytes; scripts only.
 function expand(
   { key, target }: PackageExports['wildcards'][number],
   libPath: string,
@@ -164,7 +158,6 @@ function expand(
     .map(({ key: subpath }) => subpath);
 }
 
-// An exact path is checked the way Node resolves the import: one lookup, no listing.
 function resolves(
   name: string,
   subpath: string,
@@ -178,7 +171,7 @@ function resolves(
 
 const isScriptFile = (file: string | undefined): boolean => !!file && /\.(m|c)?js$/.test(file);
 
-// The 4.x reading of an explicit key: a string, else default, import, then require.
+// Only tells a script from an asset, so it ignores the platform.
 function defaultEntry(entry: ExportEntry): string | undefined {
   if (typeof entry === 'string') return entry;
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;

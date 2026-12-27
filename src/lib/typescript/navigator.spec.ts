@@ -204,7 +204,7 @@ describe('createTypescriptNavigator: imports', () => {
     expect(edgesOf(io, 'a.ts', context({ aliasSource: TSCONFIG }))).toEqual([]);
   });
 
-  // R7: a declaration file is dropped by the compile, so nothing it imports runs.
+  // A declaration file is dropped by the compile, so nothing it imports runs.
   it('marks every script edge of a declaration file as a type edge', () => {
     const io = createMemoryIo().setFile(
       f('a.d.ts'),

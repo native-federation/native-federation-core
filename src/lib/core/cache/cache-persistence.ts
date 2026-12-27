@@ -46,7 +46,6 @@ const featureState = (features: FeatureFlags): string =>
 export const toWorkspaceRelative = (workspaceRoot: string, file: string): string =>
   path.relative(workspaceRoot, file).replace(/\\/g, '/');
 
-// see docs/architecture/shared-cache.md
 const externalsState = (externals: readonly string[]): string =>
   externals.length === 0 ? '' : `:externals=${JSON.stringify([...new Set(externals)].sort())}`;
 
@@ -57,9 +56,7 @@ const adapterState = (key: SharedCacheKey | undefined): string => {
   return `:adapter=${JSON.stringify([key.adapter, options])}`;
 };
 
-// A cached bundle holds its chunks under their final names and its chunk imports as written.
-// Only fields that differ from the default are keyed, by name, so default keys stay as they were
-// and a new field moves no key.
+// Only fields that differ from the default are keyed, by name, so a new field moves no key.
 const chunkFilesState = (chunkFiles: Required<ChunkFilesConfig>): string => {
   const changed = (Object.keys(chunkFiles) as Array<keyof ChunkFilesConfig>)
     .filter(key => chunkFiles[key] !== DEFAULT_CHUNK_FILES[key])
@@ -76,19 +73,14 @@ export const getChecksumCore = (
   dev: '1' | '0',
   builderVersion = '',
   features: FeatureFlags = {},
-  // Per-package content signal, set only for symlinked deps; '' => version-only hash.
   contentSignals: Record<string, string> = {},
-  // Per-package installed version: the one that names the bundled bytes.
   resolvedVersions: Record<string, string> = {},
   adapterKey?: SharedCacheKey,
   externals: readonly string[] = [],
-  // The bundle's `chunks`: it decides which files a cached bundle holds (core#216).
   chunks?: boolean
 ): string => {
   const rel = (file: string) => toWorkspaceRelative(workspaceRoot, file);
-  // One JSON tuple per package, so a name or value cannot forge a delimiter. The publish-only
-  // fields stay out: records are made from the config, never from the cache. A pinned
-  // version stays, the one byte proxy of a custom entry; see docs/architecture/shared-cache.md.
+  // Which fields join, and why the rest stay out: docs/architecture/shared-cache.md.
   const depsState = Object.keys(packages)
     .sort()
     .map(name => {
@@ -125,7 +117,6 @@ export type CacheMetadata = {
   integrity?: IntegrityMap;
   files: string[];
   chunks: string[];
-  // Checked on a hit against the current plan (cache-validity.ts).
   builtBareImports: string[];
   keptBareImports: string[];
   // Loading a CommonJS package runs what the bundle keeps bare too, so its dependencies count.
@@ -209,8 +200,7 @@ const readStamp = (io: CachePort, file: string): CacheStamp | undefined => {
   }
 };
 
-// Patch releases already miss per bundle through the checksum;
-// see docs/architecture/shared-cache.md
+// A patch release already misses per bundle, through the checksum.
 export const prepareCacheCore = (io: CachePort, cachePath: string, builderVersion: string) => {
   const stampFile = path.join(cachePath, STAMP_FILE);
   const stamp = readStamp(io, stampFile);
@@ -220,8 +210,7 @@ export const prepareCacheCore = (io: CachePort, cachePath: string, builderVersio
     logger.debug(`Purging cache folder '${cachePath}' written by another builder version.`);
     io.removeDir(cachePath);
   } else {
-    // Without a stamp the folder may not be ours (a misdirected cachePath), so only cache entries
-    // go; an entry without its metadata can never hit, and older layouts' loose files stay behind.
+    // Without a stamp the folder may not be ours (a misdirected cachePath): only cache entries go.
     for (const name of io.readDir(cachePath).filter(n => n.endsWith(META_SUFFIX))) {
       io.remove(path.join(cachePath, name));
       io.removeDir(path.join(cachePath, name.slice(0, -META_SUFFIX.length)));
@@ -245,8 +234,7 @@ export function readBuilderPackageJson(io: FileReaderPort, fromFile: string): st
     const candidate = path.join(dir, 'package.json');
     if (io.exists(candidate)) return io.readText(candidate);
     const parent = path.dirname(dir);
-    // Stop at the package boundary: terminate at the filesystem root, and never ascend past a
-    // node_modules dir into an unrelated (consumer / monorepo-root) package.json.
+    // Never past a node_modules folder: a package.json above it is the consumer's.
     if (parent === dir || path.basename(parent) === 'node_modules') return '{}';
     dir = parent;
   }

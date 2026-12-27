@@ -3,8 +3,6 @@ import { cwd } from 'process';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 
-// The build's own tsconfig, so sharing and compiling read the same `paths` (core#149); see
-// docs/architecture/workspace-root.md (Why).
 export function resolveTsConfigCore(
   io: FileReaderPort,
   workspaceRoot: string,
@@ -22,8 +20,6 @@ export function resolveTsConfigCore(
   return toDiskCaseCore(io, file);
 }
 
-// Without a tsConfig: the alias file next to the package.json nearest the workspace root, then
-// nearest cwd. Null when neither has one; such a build has no aliases to share.
 export function findAliasFileCore(io: FileReaderPort, workspaceRoot: string): string | null {
   for (const base of new Set([workspaceRoot, toDiskCaseCore(io, cwd())])) {
     const dir = nearestPackageJsonDir(io, base);

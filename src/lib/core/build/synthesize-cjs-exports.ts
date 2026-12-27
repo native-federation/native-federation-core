@@ -11,13 +11,12 @@ import {
   type CjsWrapPlan,
 } from '../../utils/package/cjs-named-exports.js';
 
-/** Loads a module by absolute path in Node at build time and returns its exports, or throws. */
 export type ModuleEvaluator = (absPath: string) => unknown;
 
 const SYNTHETIC_DIR = '.nf-cjs-entries';
 const warned = new Set<string>();
 
-/** Nearest package.json `type`, walking up from `fromDir` (Node's rule). */
+// Node's rule: the nearest package.json decides, also when it has no `type`.
 function nearestPackageType(io: IoPort, fromDir: string): 'module' | 'commonjs' | undefined {
   const repo = createPackageJsonRepository(io);
   let dir = fromDir;
@@ -37,13 +36,7 @@ function nearestPackageType(io: IoPort, fromDir: string): 'module' | 'commonjs' 
   }
 }
 
-/**
- * For a CommonJS shared package, `require()`s it, enumerates its runtime named
- * exports, and writes a synthetic ESM entry re-exporting them.
- *
- * Returns the synthetic entry path, or `null` to keep the original entry (not a CJS
- * candidate, no names to wrap, or a `require()` failure → default-only fallback).
- */
+// `null` keeps the original entry: not CommonJS, no names to wrap, or its `require()` failed.
 export function synthesizeCjsNamedExportsEntry(
   io: IoPort,
   evaluateModule: ModuleEvaluator,
@@ -81,8 +74,7 @@ export function synthesizeCjsNamedExportsEntry(
 
   const dir = path.join(cachePath, SYNTHETIC_DIR);
   io.mkdirp(dir);
-  // Name the synthetic entry after `outName` (version + entry + config hash) so two shared
-  // packages whose names normalize to the same identifier can't clobber each other's entry.
+  // `outName` holds a hash, so two packages whose names fold alike keep an entry each.
   const syntheticPath = path.join(dir, outName);
   io.writeText(syntheticPath, buildSyntheticCjsEntry(entryPoint, plan));
   return syntheticPath;

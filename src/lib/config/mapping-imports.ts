@@ -21,8 +21,7 @@ import type {
 } from '../domain/core/providers.contract.js';
 import { walkImports } from './discovery/walk-imports.js';
 
-// A resolve takes a specifier, not a path, so the last segment is re-spelled relative to its own
-// directory.
+// A resolve takes a specifier, so the last segment is re-spelled relative to its own directory.
 function resolvePath(resolve: Resolve, rawPath: string): string | null {
   const absolute = path.resolve(rawPath);
   return resolve(
@@ -36,8 +35,7 @@ interface MappingSession extends AnalysisSession {
 }
 
 // `aliases` carries the mappings, so a barrel re-exporting a sibling through its published alias
-// resolves rather than leaving the surface short. Whether the barrels reach a file is core's own
-// walk over the navigator's edges, taken only when a decline asks (G3).
+// resolves rather than leaving the surface short.
 function openSession(
   io: FileReaderPort,
   navigator: ModuleNavigator,
@@ -57,7 +55,6 @@ function openSession(
   };
 }
 
-// Undefined when nothing is mapped, so an adapter installs no hook.
 export function mappingImportResolverFor(
   sharedMappings: NormalizedSharedMappingsConfig,
   io: FileReaderPort,
@@ -65,13 +62,11 @@ export function mappingImportResolverFor(
 ): ResettableMappingResolver | undefined {
   if (Object.keys(sharedMappings).length === 0) return undefined;
   const { navigator, analysis } = providers;
-  // Normalize leaves both on the cache whenever a mapping survives.
   if (!navigator || !analysis) throw new Error('Internal: a shared mapping without providers');
   return createMappingImportResolverCore(sharedMappings, io, navigator, analysis);
 }
 
-// Takes the pruned mappings: an unpruned key rewrites onto an unpublished specifier; see
-// docs/architecture/mapping-imports.md.
+// Takes the pruned mappings: an unpruned key rewrites onto an unpublished specifier.
 export function createMappingImportResolverCore(
   sharedMappings: NormalizedSharedMappingsConfig,
   io: FileReaderPort,
@@ -97,8 +92,7 @@ export function createMappingImportResolverCore(
         if (!resolvedKey) return [];
         // A mis-cased key resolves anyway on a case-insensitive fs, then fails every prefix
         // test against the spelling the bundler reports.
-        // `toDiskCase` ends in `path.normalize`, which is backslash-separated on Windows,
-        // while the target compared against it below is always posix.
+        // Posix, as `toDiskCase` returns backslashes on Windows and the target below has none.
         const entryPoint = toPosix(toDiskCaseCore(io, io.realpath(resolvedKey)));
         const dir = path.dirname(entryPoint);
         return [{ dir, dirPosix: toPosix(dir).replace(/\/+$/, ''), entryPoint, importName }];
@@ -133,11 +127,7 @@ export function createMappingImportResolverCore(
 
   const real = createRealPaths(io);
 
-  /**
-   * The one decline a caller can act on: the entry point was readable and does not carry what the
-   * target publishes. Every other decline means "unknown" and stays silent. Widening the barrel
-   * makes the import rewritable rather than stopping it (#122).
-   */
+  // The one decline a library author can act on; every other one means "unknown" and stays silent.
   const warnUnpublished = (
     session: MappingSession,
     mapping: { entryPoint: string; importName: string } | undefined,
@@ -146,8 +136,7 @@ export function createMappingImportResolverCore(
   ): void => {
     if (!mapping) return;
 
-    // Marked before the verdict: every importer of the target asks again within a build, and the
-    // answer does not change until reset().
+    // Marked before the verdict: every importer asks again, and the answer holds until reset().
     const key = `${target}\0${mapping.importName}`;
     if (warned.has(key)) return;
     warned.add(key);
@@ -157,7 +146,6 @@ export function createMappingImportResolverCore(
     const surface = session.exports(mapping.entryPoint, { complete: true });
     if (!surface) return;
 
-    // Absent from the program, so there are no names to quote -- the file itself is the subject.
     const missing = targetSurface && [...targetSurface.keys()].filter(name => !surface.has(name));
     if (missing && missing.length === 0) return;
 
@@ -226,7 +214,6 @@ export function createMappingImportResolverCore(
     return null;
   };
 
-  // The next lookup starts a new session.
   const reset = () => {
     resolved = null;
     warned.clear();

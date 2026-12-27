@@ -8,7 +8,7 @@ export function lexImports(sourceCode: string, fileName: string): readonly Impor
   return parse(blankBom(sourceCode), fileName)[0];
 }
 
-/** Does the source hold ES module syntax? `import()` does not count, since CommonJS may use it. */
+// `import()` does not count, since CommonJS may use it.
 export function hasEsmSyntax(sourceCode: string): boolean {
   // The minimal build does not report an empty `export {}`.
   return parseFull(blankBom(sourceCode))[3];
@@ -21,7 +21,6 @@ export interface SpecifierSpan {
   end: number;
 }
 
-// The literal specifiers of `import`, `export … from` and `import()`, in source order.
 export function lexSpecifiers(sourceCode: string, fileName: string): SpecifierSpan[] {
   return lexImports(sourceCode, fileName)
     .flatMap(({ n, s, e, d }) => {

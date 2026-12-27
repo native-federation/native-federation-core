@@ -19,11 +19,9 @@ export function readCompilerOptions(io: FileReaderPort, tsConfigPath: string): t
     );
   }
 
-  // Only `options` is read; an empty `readDirectory` keeps TypeScript from walking `include`.
-  // Option diagnostics are the compile's to report, but a broken `extends` chain would silently
-  // drop the inherited options, so those are rethrown.
   const host: ts.ParseConfigHost = {
     useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
+    // Only `options` is read, so TypeScript need not walk `include`.
     readDirectory: () => [],
     fileExists: file => io.isFile(file),
     readFile: file => readOrUndefined(io, file),
@@ -36,6 +34,7 @@ export function readCompilerOptions(io: FileReaderPort, tsConfigPath: string): t
     tsConfigPath
   );
 
+  // Other diagnostics are the compile's; a broken `extends` silently drops the inherited options.
   const extendsErrors = errors.filter(e => EXTENDS_DIAGNOSTICS.has(e.code));
   if (extendsErrors.length) {
     const messages = extendsErrors.map(e => ts.flattenDiagnosticMessageText(e.messageText, '\n'));
@@ -46,8 +45,6 @@ export function readCompilerOptions(io: FileReaderPort, tsConfigPath: string): t
   return options;
 }
 
-// Resolved like the compile resolves them: through `extends`, against `baseUrl` or else the
-// tsconfig that defines `paths` (core#149).
 export function readAliases(
   io: FileReaderPort,
   tsConfigPath: string,
@@ -58,8 +55,7 @@ export function readAliases(
 
   const base = path.normalize(pathsBase(options, tsConfigPath));
   for (const [key, targets] of Object.entries(options.paths)) {
-    // An empty substitution would name the whole base folder; a non-string one is TS5064 for the
-    // compile to report. Neither is a mapping target.
+    // An empty target would name the whole base folder; a non-string one the compile reports.
     aliases[key] = targets
       .filter((t: unknown) => typeof t === 'string' && t)
       .map(t => path.resolve(base, t));

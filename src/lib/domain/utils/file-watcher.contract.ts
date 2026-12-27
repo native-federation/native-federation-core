@@ -1,26 +1,28 @@
 import type { WatchPort } from './io-port.contract.js';
 
 export interface NfFileWatcherOptions {
-  /** Watch implementation, defaulting to Node's fs. The built-in poll is dependency-free
-   *  but sweeps the tree every `pollIntervalMs`; a host that already ships a real watcher
-   *  should pass it here. An event-driven implementation may ignore `opts.poll`, but must
-   *  then survive inode replacement on its own: a polled dir supersedes the native watches
-   *  beneath it, so a missed rename-replace is never re-covered. */
+  /**
+   * Default: Node's `fs`, which sweeps polled folders every `pollIntervalMs`. An implementation that
+   * ignores `opts.poll` must itself notice a file that is replaced by a rename: nothing else watches
+   * under a polled folder.
+   */
   watch?: WatchPort['watch'];
   onChange?: (path: string) => void;
+  /** Default: `300`. */
   pollIntervalMs?: number;
+  /** Default: `0`, which reports each event at once. */
   debounceMs?: number;
-  /** Drop events whose mtime is unchanged since the last one seen for that path.
-   *  macOS FSEvents re-delivers 'changed' for recently edited files roughly every
-   *  30s; with a watch list of a few thousand sources that replay alone keeps a
-   *  rebuild loop awake forever. Default: true. */
+  /**
+   * Drops an event for a file that did not change since the last one: macOS replays events, which
+   * would keep a rebuild loop busy. With `false`, one save can also report several times.
+   * Default: `true`.
+   */
   dedupeReplays?: boolean;
-  /** Grace period after a path's recorded mtime during which an event whose mtime
-   *  and byte length both match still passes, covering a second save inside one
-   *  mtime tick. The 2000 default is twice the coarsest mtime granularity in play
-   *  (1s on gRPC-FUSE/NFS/WSL2 drvfs/HFS+); raise it for a filesystem coarser than
-   *  that, or for a network mount whose server clock runs behind the client.
-   *  See docs/architecture/file-watcher.md. Default: 2000. */
+  /**
+   * How long after a file's mtime an event that shows no change still passes, as it can be a second
+   * save within one mtime tick. The default is twice a tick of 1s, the coarsest expected; raise it
+   * for a coarser filesystem or a network mount whose clock runs behind. Default: `2000`.
+   */
   replayGraceMs?: number;
 }
 

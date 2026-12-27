@@ -125,7 +125,7 @@ describe('mappingPackagesOf', () => {
       "Shared mapping package '@org/ui' takes entries: { '<specifier>': '<path relative to the " +
       "workspace root>' }, at least one.";
 
-    // A next.2 `{ packages: { '@org/ui': { singleton: true } } }` would otherwise share nothing.
+    // `{ packages: { '@org/ui': { singleton: true } } }` would otherwise share nothing.
     it.each([
       ['missing', {}],
       ['empty', { entries: {} }],

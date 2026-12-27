@@ -2,8 +2,6 @@ import * as path from 'path';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 
-// Package name -> the absolute package.json a `packageJson` field points it at; every key names a
-// whole package.
 export type PlacedPackages = ReadonlyMap<string, string>;
 
 export function placedPackages(
@@ -26,7 +24,6 @@ export function placedPackages(
   return placed;
 }
 
-// It would point every package the call names at one file.
 export function assertNotPlacedMany(cfg: object, where: string): void {
   if (!Object.hasOwn(cfg, 'packageJson')) return;
   throw new Error(

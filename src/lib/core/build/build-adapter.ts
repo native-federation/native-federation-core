@@ -14,8 +14,7 @@ export function assertSharedCacheKey(buildAdapter: NFBuildAdapter): void {
   );
 }
 
-// `name` is the package and `key` the specifier, for core's records and messages; adapters never
-// see either.
+// `name` is the package and `key` the specifier.
 export type KeyedEntryPoint = EntryPoint & { name: string; key: string };
 
 // Read once the adapter's rename and the rename by content are done. Each package's object is
@@ -30,9 +29,8 @@ export function packageFiles(entryPoints: readonly KeyedEntryPoint[]): PackageFi
   );
 }
 
-// Copies of the adapter's fields only, since core later changes its own entries. Sorted, because
-// a bundler orders a shared chunk's modules by entry order, so config key order would move chunk
-// names; code-unit order, so the locale cannot. A file that is not there keeps its path, so the
+// Copies, since core later changes its own entries. In code-unit order, because entry order moves
+// chunk names (docs/architecture/chunks.md). A file that is not there keeps its path, so the
 // bundler reports it or a plugin supplies it.
 export function adapterEntryPoints(
   io: FileReaderPort,

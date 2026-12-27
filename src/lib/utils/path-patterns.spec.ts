@@ -21,9 +21,8 @@ describe('isUnderDir', () => {
     expect(isUnderDir('/dev/lib-other/a.ts', '/dev/lib')).toBe(false);
   });
 
-  // The regression this helper exists for: linkedSharedDirs and the file watcher both
-  // emit posix, so a caller comparing with a native `\` separator matched nothing on
-  // Windows and the npm-link rebuild trigger silently never fired.
+  // linkedSharedDirs and the file watcher both emit posix, so a caller comparing with a native
+  // `\` separator would match nothing on Windows, and an npm-link rebuild would never fire.
   it('matches regardless of which separator either side arrives with', () => {
     expect(isUnderDir('C:/dev/lib/src/a.ts', 'C:/dev/lib')).toBe(true);
     expect(isUnderDir('C:\\dev\\lib\\src\\a.ts', 'C:/dev/lib')).toBe(true);

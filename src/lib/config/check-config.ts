@@ -9,8 +9,7 @@ import { formatList } from '../utils/format-list.js';
 import { logger } from '../utils/logger.js';
 import { removedInV5 } from './migration-guide.js';
 
-// Every option of a type, so the typecheck fails here when the two differ. `false` marks a key
-// that is accepted but never named as an option.
+// `false` marks a key that is accepted but never named as an option.
 type Options<T, Silent extends string = never> = Record<keyof T, true> & Record<Silent, false>;
 
 const CONFIG = {
@@ -32,7 +31,6 @@ const FEATURES = {
   integrityHashes: true,
   strictImports: true,
   importGraph: true,
-  // 4.x flags for what is always on now; each warns.
   denseChunking: false,
   denseExternals: false,
   synthesizeCjsExports: false,
@@ -91,7 +89,6 @@ const REMOVED_FEATURES: Removed = {
   ],
 };
 
-/** What `withNativeFederation` checks; the packages are checked once normalize read the builders. */
 export function checkConfig(config: FederationConfig): void {
   const { features, chunkFiles, exposes, externals } = config;
   assertNone([
@@ -114,7 +111,7 @@ export const checkSharedPackages = (packages: object): void =>
 export const checkMappingPackages = (packages: object): void =>
   assertNone(unknownOptions(packages, MAPPING_PACKAGE));
 
-// An option set to undefined counts as left out. An exposes entry may be a string, which has none.
+// An exposes entry may be a string, which has no options.
 const optionsIn = (cfg: unknown): string[] =>
   Object.entries(typeof cfg === 'object' && cfg !== null ? cfg : {})
     .filter(([, value]) => value !== undefined)
@@ -132,7 +129,6 @@ function warnRemovedFlags(features: unknown): void {
   }
 }
 
-// One line per option, with the names that set it: one in a base cfg is on every package.
 function unknownOptions(configs: object, accepted: Record<string, unknown>): string[] {
   const set = Object.entries(configs).map(([name, cfg]) => ({ name, keys: optionsIn(cfg) }));
   const unknown = new Set(

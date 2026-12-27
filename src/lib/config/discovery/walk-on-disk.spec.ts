@@ -1,6 +1,5 @@
-// The walk on a real disk through the ./typescript navigator. Every other spec
-// feeds a canned scan, so these rows are the only ones that pin what the walk reports and how core
-// reads it.
+// The walk on a real disk through the ./typescript navigator: what it reports and how core reads
+// it. walk.spec.ts feeds a canned scan.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -88,7 +87,7 @@ describe('workspace scan on a real disk', () => {
     ]);
   });
 
-  // Asset edges: reported from files inside a mapping only, and never as packages (G4).
+  // Asset edges: reported from files inside a mapping only, and never as packages.
   it('reports .json and .css subpaths only from inside a mapping, never as external', () => {
     const used = scan('src/main.ts');
 

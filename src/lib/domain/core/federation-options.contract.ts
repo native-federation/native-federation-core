@@ -6,7 +6,6 @@ import type { ModuleAnalysis, ModuleNavigator, ProviderOptions } from './provide
 export interface NFAdapterOptions {
   /** Every relative path in these options and in the config resolves against it. */
   workspaceRoot: string;
-  /** Where the remote's files and remoteEntry.json go. */
   outputPath: string;
   federationConfig: string;
   /** The tsconfig the build compiles with; read against `workspaceRoot`, a missing file throws. */
@@ -16,7 +15,7 @@ export interface NFAdapterOptions {
    * the walk.
    */
   entryPoints?: string[];
-  /** A development build. Default: `false`. */
+  /** Default: `false`. */
   dev?: boolean;
   /**
    * Core keeps its files under `<cacheRoot>/<name>`. Default:
@@ -47,10 +46,7 @@ export interface NormalizedFederationOptions extends Omit<
   entryPoints: string[];
 }
 
-// Core's own view of a run: not exported from any entry point. The providers' instances live on
-// the federationCache.
 export interface BuildContext extends NormalizedFederationOptions {
-  // Its cachePath is `<cacheRoot>/<name>`.
   federationCache: FederationCache;
   adapter: NFBuildAdapter;
 }

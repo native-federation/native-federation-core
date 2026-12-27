@@ -73,7 +73,6 @@ export async function bundleShared(
 interface BundleSharedDeps {
   io: IoPort;
   repo: PackageJsonRepository;
-  /** Omitted → no named-export synthesis; CJS packages stay default-only. */
   evaluateModule?: FreshRequire;
 }
 
@@ -154,7 +153,6 @@ export async function bundleSharedCore(
         contentSignals[name]!
       );
 
-      // Re-emit named exports of CommonJS packages as static exports. ESM packages are left untouched.
       const { evaluateModule } = deps;
       // A `main` without its extension says nothing about the module format.
       const file = resolveModuleFile(deps.io, pi.entryPoint) ?? pi.entryPoint;
@@ -214,9 +212,7 @@ export async function bundleSharedCore(
   );
   const cachedFiles = bundleResult.outputs.map(output => path.basename(output.fileName));
   assertWrittenToOutdir(deps.io, cachedFiles, bundleCache.dir);
-  // Re-key entry files (version-based names) to a hash of their final content, so a changed
-  // bundle always gets a new name and never reuses a stale cached one. The stem is core's own
-  // `<encName>`, whatever file name the adapter chose.
+  // The stem is core's own `<encName>`, whatever file name the adapter chose.
   const entryStems = new Map(
     fedOptions.dev
       ? []
@@ -241,7 +237,6 @@ export async function bundleSharedCore(
   const persistedChunks = chunks.map(file => renamed.get(file) ?? file);
   const entries = packageFiles(entryPoints);
 
-  // Must run after finalizeSharedOutputs so SRI matches the bytes copied to dist.
   const integrity = config.features.integrityHashes
     ? computeIntegrityMapCore(deps.io, persistedFiles, bundleCache.dir)
     : undefined;
@@ -324,8 +319,6 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-// One of their entry points is published though nothing imports it, so one that imports an
-// uninstalled optional peer fails the bundle (core#195).
 function packagesPublishedUnreached(packages: NormalizedSharedDependenciesConfig): string[] {
   return Object.entries(packages)
     .filter(([, pkg]) => !pkg.custom)
@@ -333,7 +326,6 @@ function packagesPublishedUnreached(packages: NormalizedSharedDependenciesConfig
     .map(([name]) => `'${name}'`);
 }
 
-// An asset is never rewritten or renamed, a script among them too.
 function finalizeSharedOutputs(
   io: IoPort,
   bundleDir: string,
@@ -342,8 +334,6 @@ function finalizeSharedOutputs(
   entryStems: Map<string, string>,
   chunkFiles: Required<ChunkFilesConfig>
 ): Map<string, string> {
-  // Chunks and production entries are published under their file name, so the name has to say
-  // what the bytes are.
   const renamed = new Map<string, string>();
   const renames = renameByContentCore(
     io,

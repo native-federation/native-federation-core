@@ -24,8 +24,8 @@ describe('resolveTsConfigCore', () => {
     expect(resolveTsConfigCore(io, WS, abs)).toBe(abs);
   });
 
-  // pathsBasePath, and with it every mapping path, descends from this path, so it has to carry
-  // the disk spelling the reachability scan compares against.
+  // The base folder of the aliases, and with it every aliased path, descends from this path, so it
+  // has to carry the disk spelling the walk compares against.
   it('returns the on-disk spelling', () => {
     const asked = path.join(WS, 'Apps/Shell/tsconfig.app.json');
     const disk = path.join(WS, 'apps/shell/tsconfig.app.json');
@@ -95,8 +95,8 @@ describe('findAliasFileCore', () => {
     expect(findAliasFileCore(io(at(WS, 'tsconfig.json')), WS)).toBeNull();
   });
 
-  // The mirror image of the Nx case bug: cwd() is the mis-cased side. The returned path
-  // seeds every sharedMappings key, so it has to agree with the workspace root.
+  // The mirror image: cwd() is the mis-cased side. Aliased paths descend from the returned path, so
+  // it has to agree with the workspace root.
   it('returns the on-disk spelling when cwd() is mis-cased', () => {
     const disk = path.join(path.dirname(ROOT), path.basename(ROOT).toUpperCase());
     const files = io(at(disk, 'package.json', 'tsconfig.base.json')).setDiskCase(ROOT, disk);

@@ -8,8 +8,6 @@ export interface DependencySource {
   packageJson: string;
 }
 
-// The `dependencies` of each package.json file; the first file declaring a name wins. Read on
-// every call, so a re-init sees an edit.
 export function readDependencySources(
   io: FileReaderPort,
   files: readonly string[]

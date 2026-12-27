@@ -43,10 +43,7 @@ export async function rebuildForFederation(
   return finalizeFederationBuild(config, fedOptions, artifactInfo, { fullReport: false });
 }
 
-/**
- * When a modified file belongs to a shared package (e.g. npm-linked dev dep),
- * re-bundle the affected bundle(s); unchanged bundles hit their cache. No package touched → no-op.
- */
+// Runs every plan, not only the affected ones: unchanged bundles hit their cache.
 export async function rebuildAffectedShared(
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,
@@ -68,9 +65,8 @@ export async function rebuildAffectedShared(
   const affectedPlans = plans.filter(p => Object.keys(p.packages).some(n => affected.has(n)));
   if (affectedPlans.length === 0 && !incomplete) return;
 
-  // Authoritative, modifiedFiles-driven invalidation. bundleShared already misses
-  // its cache when the content-signal changes, but that signal is an mtime heuristic;
-  // clearing here covers the cases it can miss (mtime granularity, a deleted file).
+  // bundleShared misses its cache when the content signal changes, but that is an mtime, which can
+  // miss a deleted file or a save within one clock tick.
   for (const plan of affectedPlans) {
     logger.info(`Detected change in linked shared package(s); re-bundling '${plan.bundleName}'.`);
     cacheEntryCore(io, federationCache.cachePath, plan.bundleName, fedOptions.dev).clear();

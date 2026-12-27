@@ -279,7 +279,7 @@ describe('versionMappingPackages', () => {
     );
   });
 
-  // F14-30 (a): `.patch` takes the `*` key, never a name it yields.
+  // `.patch` takes the `*` key, never a name it yields.
   it('names the * key a versionless package is a match of', () => {
     const io = createMemoryIo().setFile('/ws/package.json', JSON.stringify({ name: 'shell' }));
     const packages: Record<string, MappingPackageConfig> = {

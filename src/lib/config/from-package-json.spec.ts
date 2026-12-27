@@ -336,7 +336,7 @@ describe('the declared range', () => {
     ]);
   });
 
-  // F14-14 filled `{ range }` with the declared range; it now applies to the installed version.
+  // It applies to the installed version, which normalize looks up.
   it('leaves { range } alone', async () => {
     const packages = await packagesOf(builder =>
       builder

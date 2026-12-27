@@ -85,8 +85,6 @@ describe('nodeIo', () => {
     });
   });
 
-  // Pins the glob semantics expand-mappings and resolve-wildcard-keys rely on, and that
-  // createMemoryIo mimics; the glob library was swapped once already (angular-adapter#140).
   describe('removeDir', () => {
     it('removes nested content', () => {
       const dir = path.join(root, 'bundle');
@@ -104,6 +102,8 @@ describe('nodeIo', () => {
     });
   });
 
+  // Pins the glob semantics expand-mappings and resolve-wildcard-keys rely on, and that
+  // createMemoryIo mimics.
   describe('globFiles', () => {
     const touch = (rel: string) => {
       const file = path.join(root, rel);

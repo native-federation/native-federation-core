@@ -4,9 +4,7 @@ export interface FederationInfo {
   $version: 'v5';
   /** Unique on the page. */
   name: string;
-  /** The app's version. */
   version?: string;
-  /** The modules a host can load. */
   exposes: ExposesInfo[];
   /** One record per package. */
   shared: SharedInfo[];
@@ -21,7 +19,6 @@ export interface FederationInfo {
    * packages. Absent when chunk imports are relative (the default) or there are no chunks.
    */
   chunkImports?: Record<string, string>;
-  /** File name to hash. */
   integrity?: IntegrityMap;
   /** Development only: the server-sent events address, relative to this file's folder. */
   buildNotificationsEndpoint?: string;
@@ -74,7 +71,6 @@ export type SharedInfo = {
   strictVersion: boolean;
   /** The range this remote accepts. */
   requiredVersion: string;
-  /** The version of these files. */
   version?: string;
   packageName: string;
   /** Share only with records that have the same scope. */
@@ -95,13 +91,10 @@ export type DenseSharedInfo = SharedInfo;
 
 export type IntegrityMap = Record<string, string>;
 
-// A file the build wrote into the output folder: scripts, their source maps and any other asset.
-// Never published.
 export interface OutputFile {
   /** The base name: adapters write flat into the output folder. */
   fileName: string;
   platform: 'browser' | 'node';
-  /** Set when the adapter reported the file as `kind: 'chunk'`. */
   chunk?: true;
 }
 

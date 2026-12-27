@@ -10,7 +10,6 @@ export interface BundleOutputs {
   assets: string[];
 }
 
-// The one place a result is read: core never infers from a file name what a file is.
 export function readBundleOutputs(
   result: NFBundleResult,
   outNames: readonly string[]
@@ -82,7 +81,6 @@ export function readBundleOutputs(
   return read;
 }
 
-// Core rewrites and renames an entry or chunk as a script; anything else is an asset.
 function assertScript({ fileName, kind }: NFBundleOutput): void {
   if (isScript(fileName)) return;
   throw new Error(

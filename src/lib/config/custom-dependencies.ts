@@ -20,7 +20,6 @@ const CUSTOM_FIELDS = new Set([
   'preload',
 ]);
 
-// `packages` is the final set the calls left, so a custom key may reuse a skipped name.
 export function customEntries(
   custom: Record<string, CustomDependencyConfig>,
   packages: readonly string[],

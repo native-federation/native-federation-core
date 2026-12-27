@@ -6,7 +6,6 @@ import { isOutsideNodeModules, isUnderDir, toPosix } from '../../utils/path-patt
 
 interface SharedDir {
   name: string;
-  /** realpath'd package directory (symlink resolved to its dev checkout). */
   realDir: string;
   // Outside every node_modules: a linked checkout or a package placed with `packageJson`.
   isLinkedCheckout: boolean;
@@ -27,8 +26,6 @@ function resolvePackages(
   return out;
 }
 
-/** Each shared package → its realpath'd package dir, so watcher, checksum, and
- *  file-mapping agree on one identity for symlinked (npm-linked) deps. */
 export function resolveSharedPackageDirs(
   config: NormalizedFederationConfig,
   io: FileReaderPort = nodeIo
@@ -36,8 +33,10 @@ export function resolveSharedPackageDirs(
   return new Map(resolvePackages(config.shared, io).map(e => [e.name, e.realDir]));
 }
 
-/** Realpath'd dirs of shared packages outside every node_modules — the bounded watch set.
- *  The adapter decides whether to watch them. */
+/**
+ * The real folders of shared packages outside every node_modules: npm-linked, or placed with
+ * `packageJson`. The adapter decides whether to watch them.
+ */
 export function linkedSharedDirs(config: NormalizedFederationConfig): string[] {
   return linkedSharedDirsCore(config, nodeIo);
 }
@@ -51,18 +50,10 @@ export function linkedSharedDirsCore(
 }
 
 /**
- * Source directories of the workspace libs in `config.sharedMappings` — the watch set
- * for mappings, derived from config alone rather than from a bundler cache.
- *
- * Coarser than the inputs a build actually compiled, and deliberately so: it covers
- * files added to a lib after the last build, which a compiled-inputs watch set cannot
- * know about yet. It does not follow imports out of the lib, so an adapter that can
- * enumerate its build inputs should watch both. See angular-adapter#94.
- *
- * How coarse is the caller's to bound: an entry point that is not a lib barrel widens the
- * watch to whatever directory it sits in (`'@app/env': 'src/environments/environment.ts'`
- * to that folder, `'@shared': 'src/index.ts'` to all of `src`). Watch these natively rather
- * than polled — they are source trees, not the dist output `linkedSharedDirs` exists for.
+ * The folder of each published mapping's entry file. Watch it beside `fb.inputs`: it covers files
+ * added to a library after the last build, but not what the library imports from elsewhere. An
+ * entry high up, such as `src/index.ts`, takes in that whole folder. Watch these natively, not
+ * polled: they are source trees.
  */
 export function sharedMappingDirs(config: NormalizedFederationConfig): string[] {
   const dirs = Object.values(config.sharedMappings)
@@ -80,12 +71,9 @@ function maxMtime(io: FileReaderPort, dir: string): number {
   const walk = (d: string) => {
     for (const name of io.readDir(d)) {
       const full = path.join(d, name);
-      // stat is lstat-based, so this reports the link itself, not its target.
       const entry = io.stat(full);
       if (entry?.isSymbolicLink) {
-        // Never descend a linked dir: io.isDirectory follows links, so the walk would
-        // wander out of the package (pnpm's store, a workspace sibling) or back at an
-        // ancestor. A linked file still follows, so editing the real file moves the signal.
+        // isDirectory follows links, so walking a linked dir could leave the package or loop.
         if (!io.isDirectory(full)) bump(io.stat(io.realpath(full)));
         continue;
       }
@@ -97,11 +85,8 @@ function maxMtime(io: FileReaderPort, dir: string): number {
   return max;
 }
 
-/** Per-package content signal (max mtime of the resolved dir) for linked checkouts only.
- *  Every other package gets '', keeping its checksum version-only. (Every package is
- *  still resolved: telling them apart requires the realpath.)
- *  Not gated on whether the adapter watches linked deps: that decides whether an edit is
- *  noticed live, never whether the next build is correct. */
+// '' for a package inside node_modules: its version tells a change. Also for packages the adapter does
+// not watch: that only decides whether an edit is noticed live.
 export function linkedContentSignals(
   shared: Record<string, { packageJson?: string }>,
   io: FileReaderPort = nodeIo
@@ -119,7 +104,6 @@ export function linkedContentSignals(
   );
 }
 
-/** Shared packages whose directory contains at least one modified file. */
 export function affectedSharedKeys(
   modifiedFiles: readonly string[],
   dirs: Map<string, string>,
