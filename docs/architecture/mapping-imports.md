@@ -67,6 +67,10 @@
 Recorded so they are not proposed again:
 
 - Fixing it in the barrel: the compiler emits the same deep import either way.
+- In a bundle of several packages, inlining a deep import when the library it belongs to loads the
+  importing file: it removes the circle, but a walk over imports cannot tell one used at load from
+  one used later. The second works, and would get a copy of its own when the page takes the library
+  from another remote.
 - Failing the build on deep imports: it breaks working builds and blames the app author.
 - Widening the mapping bundle to cover the file: it widens the remote's public surface, and the
   mapping is bundled before the app build that finds the import.
@@ -93,9 +97,9 @@ Recorded so they are not proposed again:
     in, imports back into it;
   - a bundle of several packages, `build: 'all'` or a pool, when a file they pull in imports one of
     them by a relative path: it still gets the name (see
-    [Mapping packages](mapping-packages.md#limits));
+    [Mapping packages](mapping-packages.md#limits) for the errors and the way out);
   - bundles that import each other, directly, in a ring, or through a file of no library that both
-    pull in and that imports from both;
+    pull in and that imports from both (same place);
   - a bundle of one package with several entry points, in nested folders too, when a file two of
     them use relies on something an entry point sets up at load: that file is a chunk, which runs
     before the entry point. The same goes for one entry point, when a file it loads with `import()`
