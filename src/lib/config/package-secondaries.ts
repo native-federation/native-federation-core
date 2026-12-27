@@ -34,6 +34,15 @@ export const isPlainObject = (value: unknown): value is Record<string, unknown> 
   value !== null &&
   [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
+export const kindOf = (value: unknown): string =>
+  Array.isArray(value)
+    ? 'an array'
+    : value === null || value === undefined
+      ? String(value)
+      : typeof value === 'object'
+        ? `an instance of ${(value as object).constructor?.name ?? 'a class'}`
+        : `a ${typeof value}`;
+
 const isPathList = (value: unknown): boolean =>
   value === undefined || (Array.isArray(value) && value.every(item => typeof item === 'string'));
 

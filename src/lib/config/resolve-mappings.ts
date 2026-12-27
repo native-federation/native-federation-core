@@ -6,8 +6,8 @@ import type { ConfigBuilder } from '../domain/config/config-builders.contract.js
 import { MIGRATION_GUIDE, removedInV5 } from './migration-guide.js';
 import { checkMappingPackages } from './check-config.js';
 import { readBuilder } from './select-packages.js';
-import { assertNoRemovedFields, kindOf } from './resolve-shared.js';
-import { isPlainObject, normalizeSecondaries } from './package-secondaries.js';
+import { assertNoRemovedFields } from './resolve-shared.js';
+import { isPlainObject, kindOf, normalizeSecondaries } from './package-secondaries.js';
 import { quotedList } from '../utils/format-list.js';
 import { logger } from '../utils/logger.js';
 

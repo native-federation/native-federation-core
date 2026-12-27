@@ -28,6 +28,7 @@ import { placedPackages } from './placed-packages.js';
 import { toPosix } from '../utils/path-patterns.js';
 import {
   isPlainObject,
+  kindOf,
   listSecondaries,
   normalizeSecondaries,
   type ListedPackage,
@@ -127,15 +128,6 @@ function listEntryPoints(
 }
 
 const SHARED_KEYS = new Set(['packages', 'custom']);
-
-export const kindOf = (value: unknown): string =>
-  Array.isArray(value)
-    ? 'an array'
-    : value === null || value === undefined
-      ? String(value)
-      : typeof value === 'object'
-        ? `an instance of ${(value as object).constructor?.name ?? 'a class'}`
-        : `a ${typeof value}`;
 
 function assertMap(value: unknown, field: string, maps: string): void {
   if (value === undefined) return;

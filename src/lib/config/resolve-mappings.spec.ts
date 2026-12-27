@@ -211,8 +211,8 @@ describe('readMappings', () => {
 
   it('throws for a get() that resolves to nothing', async () => {
     await expect(readMappings({ get: async () => undefined as never }, ctx)).rejects.toThrow(
-      "'sharedMappings' has a get() that resolved to undefined; 'sharedMappings' takes " +
-        "{ packages } or a builder such as fromTsConfig('tsconfig.json')."
+      "'sharedMappings' is an instance of Object whose get() resolved to undefined; " +
+        "'sharedMappings' takes { packages } or a builder such as fromTsConfig('tsconfig.json')."
     );
   });
 });

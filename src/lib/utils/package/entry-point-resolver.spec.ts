@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { resolvePackageInfo } from './entry-point-resolver.js';
+import { resolveInstalledPackageInfo, resolvePackageInfo } from './entry-point-resolver.js';
 import { NOT_EXPORTED } from './exports-resolver.js';
 import { asExported } from './__test-helpers__/as-exported.js';
 import { createPackageJsonRepository } from '../io/package-json-repository.js';
@@ -17,6 +17,16 @@ const repoWith = (pkgJson: object, extraFiles: Record<string, string> = {}) => {
   }
   return createPackageJsonRepository(io);
 };
+
+describe('resolveInstalledPackageInfo', () => {
+  it('throws for a name without a package, quoting the package.json', () => {
+    const file = nm('pkg/package.json');
+
+    expect(() => resolveInstalledPackageInfo(repoWith({}), '', file, 'browser')).toThrow(
+      `Could not resolve "" in "${file}"`
+    );
+  });
+});
 
 describe('resolvePackageInfo', () => {
   it('resolves via the exports field, preferring ESM', () => {
