@@ -133,10 +133,11 @@
   `glob: true` the script files under each wildcard export, for the condition the config's
   platform picks, sorted. A package without `exports` lists only its main entry; nothing crawls
   its folder.
-- An exact `include` path is listed too, and throws when it resolves to no file. A pattern matches
-  the listed entry points only; it lists nothing, so a wildcard export's files need `glob: true`
-  (`{ glob: true, include: ['locales/*'] }`). A pattern that matches nothing warns, naming
-  `glob: true`.
+- An exact `include` path is listed too, and throws when it resolves to no file or when the
+  package's `exports` leaves it out; a package without `exports` takes any file that resolves, as in
+  Node. A pattern matches the listed entry points only; it lists nothing, so a wildcard export's
+  files need `glob: true` (`{ glob: true, include: ['locales/*'] }`). A pattern that matches nothing
+  warns, naming `glob: true`.
 - `exclude` always wins and is never an error; an `include` path an `exclude` matches is not
   checked. An exact `exclude` path that starts with the package's own name and does not exist warns
   (`'rxjs/ajax'` on `rxjs`); no other path is checked, since one in a base cfg may be meant for a
