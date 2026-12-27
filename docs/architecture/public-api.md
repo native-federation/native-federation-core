@@ -20,8 +20,8 @@
   every named type its fields take), the adapter contract (`federationBuilder`, what `init` takes
   and returns, every other type that reaches an adapter through them) and the records.
   `importmap.json` is not frozen: it is a standard import map, not a core contract. Nor is the
-  content of `nf-graph.json` (`GraphFile`, `FileImports`): it is debug output, and may change in a
-  minor. The `importGraph` field that names the file is frozen.
+  content of `nf-graph.json` (`ImportGraph`): a minor may add fields, and a change that breaks a
+  reader gets another key than `files`. The `importGraph` field that names the file is frozen.
 - Core's derived views are not frozen: the declared config, the normalized config and the
   normalized options. `fb.config` and `fb.options` hand out the last two, and `./internal` exports
   only the two adapters use, `NormalizedFederationConfig` and `DeclaredFederationConfig`.
