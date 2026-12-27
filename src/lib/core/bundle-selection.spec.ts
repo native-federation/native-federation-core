@@ -54,6 +54,13 @@ const step = (rebuilt: Step['rebuilt'], files: Save['files'], extra: Partial<Ste
 // Every bundle with an input or a decision target under libs/a: what a file created there selects.
 const NEAR_A = ['A', 'sub', 'B', 'C', 'E'];
 
+// B and C without shared/w.ts, which deep-imports A's x.
+const B_AWAY = `export const b = 'b';\n`;
+const B_BACK = `import { w } from '../../shared/w';\nexport const b = w;\n`;
+const C_AWAY = `export { q as c } from '../../shared/q';\n`;
+const NO_X = barrel.replace(`export { x } from './x';\n`, '');
+const NO_WATCHER = { watcher: false } as const;
+
 const STALE_FLIP = ['_org_b.js', '_org_c.js', 'remoteEntry.json'];
 
 const ROWS: Row[] = [
@@ -475,6 +482,47 @@ const ROWS: Row[] = [
     ],
   },
   {
+    id: '38',
+    change: "B leaves w.ts, A's barrel drops the x it deep-imports, B takes w.ts back",
+    steps: [
+      step(['B'], { 'libs/b/index.ts': B_AWAY }),
+      step(['A', 'C'], { 'libs/a/index.ts': NO_X }),
+      step(['B'], { 'libs/b/index.ts': B_BACK }),
+    ],
+  },
+  {
+    // B's second build hears of w.ts without reading it.
+    id: '38, built in between',
+    change: "B leaves w.ts and builds again, A's barrel drops x, B takes w.ts back",
+    steps: [
+      step(['B'], { 'libs/b/index.ts': B_AWAY }),
+      step(['B'], { 'libs/b/index.ts': `${B_AWAY}// edited\n` }),
+      step(['A', 'C'], { 'libs/a/index.ts': NO_X }),
+      step(['B'], { 'libs/b/index.ts': B_BACK }),
+    ],
+  },
+  {
+    id: '38, back before the answer changes',
+    change: "B leaves w.ts and takes it back, then A's barrel drops x",
+    steps: [
+      step(['B'], { 'libs/b/index.ts': B_AWAY }),
+      step(['B'], { 'libs/b/index.ts': B_BACK }),
+      step(['A', 'B', 'C'], { 'libs/a/index.ts': NO_X }),
+    ],
+  },
+  {
+    // Without a watcher a file nothing reads counts as created, so a pending w.ts would select B
+    // and C at every save.
+    id: '38, unrelated saves',
+    change: "without a watcher: B and C leave w.ts, A's barrel drops x, a doc is saved twice",
+    steps: [
+      step(['B', 'C'], { 'libs/b/index.ts': B_AWAY, 'libs/c/index.ts': C_AWAY }, NO_WATCHER),
+      step(['A'], { 'libs/a/index.ts': NO_X }, NO_WATCHER),
+      step([], { 'docs/guide.md': '# guide, edited\n' }, NO_WATCHER),
+      step([], { 'docs/guide.md': '# guide, edited again\n' }, NO_WATCHER),
+    ],
+  },
+  {
     id: 'production',
     change: "hashed entry names: edit A's internal file, then a library only",
     dev: false,
@@ -674,6 +722,45 @@ describe('bundle selection: what each bundle is told changed', () => {
       ['C', 'D'].map(() => ['libs/a/y.ts', 'libs/d/index.ts'])
     );
     await ws.expectMatchesFullBuild();
+  });
+
+  // A bundler keeps what it resolved in a build that failed, and does not ask again.
+  it.each([
+    ['fails to resolve an import', true],
+    ['is aborted after the bundle built', false],
+  ])(
+    'a build that asked about w.ts and %s still rebuilds D when the answer changes',
+    async (_, fails) => {
+      const ws = await createWorkspace(CACHING);
+      const d = `import { w } from '../../shared/w';\nexport const d = w;\n`;
+      const aborted = new AbortController();
+      if (!fails) ws.beforeNext('D', () => aborted.abort());
+      await expect(
+        ws.save({
+          files: { 'libs/d/index.ts': fails ? `${d}import './typo';\n` : d },
+          signal: aborted.signal,
+        })
+      ).rejects.toThrow(fails ? /Cannot resolve/ : /Aborted after bundle/);
+
+      const retry = await ws.save({ files: { 'libs/d/index.ts': d } });
+      const flip = await ws.save({ files: { 'libs/a/index.ts': NO_X } });
+
+      expect(retry.modifiedFiles).toEqual({ D: ['libs/d/index.ts', 'shared/w.ts'] });
+      expect(flip.rebuilt.sort()).toEqual(['A', 'B', 'C', 'D']);
+      await ws.expectMatchesFullBuild();
+    }
+  );
+
+  it('a file that left a bundle is told to its next build only', async () => {
+    const ws = await createWorkspace();
+    const save = (text: string) => ws.save({ files: { 'libs/b/index.ts': text } });
+
+    await save(B_AWAY);
+    const next = await save(`${B_AWAY}// edited\n`);
+    const later = await save(B_AWAY);
+
+    expect(next.modifiedFiles).toEqual({ B: ['libs/b/index.ts', 'shared/w.ts'] });
+    expect(later.modifiedFiles).toEqual({ B: ['libs/b/index.ts'] });
   });
 });
 

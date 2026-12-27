@@ -35,12 +35,14 @@ export interface BuiltBundle {
   // A chunk's written base name -> the one the adapter reported.
   builtAs?: Record<string, string>;
   decisions: Decisions;
+  // Importers with decisions before this build that it no longer reads; its next build is told.
+  left?: string[];
   // The exposed bundle's records.
   exposes?: ExposesInfo[];
 }
 
 // What a build produces, before core records its decisions.
-export type BundleRecord = Omit<BuiltBundle, 'decisions'>;
+export type BundleRecord = Omit<BuiltBundle, 'decisions' | 'left'>;
 
 // Importer -> imported file -> the resolver's answer to an import that crossed into another
 // mapping. See docs/architecture/file-watcher.md.
@@ -66,12 +68,13 @@ export type FederationCache = {
   entryFiles?: Record<string, string | undefined>;
   // Keyed like builtBundles: every file changed since that bundle's last successful build.
   pendingFiles?: Record<string, string[]>;
-  // The pending files a flip added that no run reported, by bundle, canonically spelled; cleared
-  // when it builds.
+  // The pending files core added that no run reported (a flip, or an answer it no longer holds), by
+  // bundle, canonically spelled; cleared when it builds.
   flippedOnly?: Record<string, string[]>;
   // Bundles a rebuild set out to build that have not built successfully since.
   unfinished?: string[];
-  // Every importer each bundle's build in flight asked the resolver about, with its answers.
+  // Every importer each bundle's build in flight asked the resolver about, with its answers; kept
+  // when it fails, until that bundle's next build.
   stagedDecisions?: Record<string, Decisions>;
   // When the latest run that built all it selected started.
   runStartedAt?: number;

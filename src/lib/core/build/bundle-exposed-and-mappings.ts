@@ -240,6 +240,13 @@ export async function runExposedAndMappings(
     if (entryPoints.length === 0) {
       return { entries: new Map(), record: { inputs: [], canonicalInputs: [], files: [] } };
     }
+    // A bundler may still hold answers core has no record of: those a build that failed asked for,
+    // and those to importers that left the bundle.
+    const forgotten = [
+      ...Object.keys(cache.stagedDecisions?.[bundleName] ?? {}),
+      ...(cache.builtBundles?.[bundleName]?.left ?? []),
+    ];
+    addFlippedFiles(cache, bundleName, forgotten, paths.canonicalFile);
     // An empty modifiedFiles means unknown, so the bundle trusts no cache: never its pending list.
     const told = modifiedFiles?.length ? cache.pendingFiles?.[bundleName] : modifiedFiles;
 

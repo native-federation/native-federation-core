@@ -76,7 +76,8 @@ export function startBundleRun(
   }
 }
 
-// A flipped importer joins the pending files; one no run reported stays apart, as unedited.
+// An importer the bundler must ask about again joins the pending files; one no run reported stays
+// apart, as unedited.
 export function addFlippedFiles(
   cache: FederationCache,
   name: string,
@@ -121,13 +122,15 @@ export function commitBuiltBundle(
   const flipped = new Set(cache.flippedOnly?.[name]);
   const edited = new Set(told.map(canonicalFile).filter(file => !flipped.has(file)));
   const askedAbout = new Set(Object.keys(asked).map(canonicalFile));
-  const kept = Object.entries(cache.builtBundles?.[name]?.decisions ?? {}).filter(([importer]) => {
+  const previous = cache.builtBundles?.[name]?.decisions ?? {};
+  const kept = Object.entries(previous).filter(([importer]) => {
     const file = canonicalFile(importer);
     return !askedAbout.has(file) && !edited.has(file) && reads.has(file);
   });
   const answered = Object.entries(asked).filter(([, answers]) => Object.keys(answers).length > 0);
   const decisions = Object.fromEntries([...kept, ...answered]);
-  cache.builtBundles = { ...cache.builtBundles, [name]: { ...built, decisions } };
+  const left = Object.keys(previous).filter(importer => !reads.has(canonicalFile(importer)));
+  cache.builtBundles = { ...cache.builtBundles, [name]: { ...built, decisions, left } };
   cache.stagedDecisions = staged;
   const { [name]: _done, ...pending } = cache.pendingFiles ?? {};
   cache.pendingFiles = pending;
