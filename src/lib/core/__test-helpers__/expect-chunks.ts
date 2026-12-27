@@ -1,12 +1,12 @@
 import { expect } from 'vitest';
-import type { FederationInfo, GraphFile } from '../../domain/core/federation-info.contract.js';
+import type { FederationInfo, ImportGraph } from '../../domain/core/federation-info.contract.js';
 import { allImports } from '../../utils/bare-specifier.js';
 
 // `chunks` against nf-graph.json by the rules of docs/contract.md. Core makes both from one import
 // scan, so this does not check the scan.
 export function expectChunks(
   { integrity, shared, exposes, chunkImports, chunks }: FederationInfo,
-  graph: Record<string, GraphFile>
+  graph: ImportGraph['files']
 ) {
   const published = new Set([
     ...shared.flatMap(s => Object.values(s.entries)),
@@ -31,8 +31,7 @@ export function expectChunks(
   const named = Object.values(rows).flatMap(({ packages = [] }) => packages);
   const alone = shared.map(s => s.packageName).filter(name => !named.includes(name));
   expect(new Set(named).size).toBe(named.length);
-  for (const [bundle, { packages = [], eager = [], other = [] }] of Object.entries(rows)) {
-    expect(other.filter(file => graph[file]?.bundle !== bundle)).toEqual([]);
+  for (const { packages = [], eager = [] } of Object.values(rows)) {
     const marked = packages.filter(name => shared.find(s => s.packageName === name)!.preload);
     expect(eager, packages.join()).toEqual(eagerOf(entriesOf(marked)));
   }

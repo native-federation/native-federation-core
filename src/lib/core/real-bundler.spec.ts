@@ -15,7 +15,7 @@ import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
 import { expectChunks } from './__test-helpers__/expect-chunks.js';
 import { federationBuilder, type FederationBuilder } from './federation-builder.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
-import type { FederationInfo, GraphFile } from '../domain/core/federation-info.contract.js';
+import type { FederationInfo, ImportGraph } from '../domain/core/federation-info.contract.js';
 
 // Builds a workspace on disk with esbuild through core: a rebuild must publish what a fresh full
 // build of the same files does, and the output must run through core's import map.
@@ -228,7 +228,7 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
   // Every written script is in the graph, and every import in it leads somewhere known.
   const expectWholeGraph = (files: Record<string, string>, written: string[]) => {
     const info: FederationInfo = JSON.parse(files['remoteEntry.json']!);
-    const graph: Record<string, GraphFile> = JSON.parse(files['nf-graph.json']!);
+    const { files: graph }: ImportGraph = JSON.parse(files['nf-graph.json']!);
     const { shared, chunkImports = {} } = info;
     const names = [...shared.flatMap(s => Object.keys(s.entries)), ...(config.externals ?? [])];
     const known = (specifier: string) => {
