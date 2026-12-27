@@ -206,7 +206,8 @@
 - `requiredVersion` is one of:
   - `'auto'`, the default: the declared range when semver reads it (`get()` writes it in), else `~`
     on the version, floored. A protocol value (`catalog:`, `workspace:`, `npm:`, `file:`) and a
-    key nothing declares take the `~`.
+    key nothing declares take the `~`, and so does a package outside every `node_modules`, linked or
+    placed, whose version the declared range does not admit.
   - A semver range, kept as written (trimmed). An exact string (`'17.3.5'`) is an exact range,
     not an override.
   - `{ version, range, floor }`: a range derived from the version. `range` is `'exact'`, `'^'` or
@@ -235,6 +236,10 @@
   declared mapping package publishes one version for all its libraries instead (see
   [Mapping packages](mapping-packages.md)).
 - A record whose range its own version fails is broken at runtime, so the build fails first.
+- A linked package was not installed to fit the declared range, and a library built in watch mode
+  may carry a version no release range admits (`0.0.0-watch+<time>`). A range on its own version lets
+  the app start and run that copy; under the declared one the runtime could pick a released copy, and
+  the edits would not show.
 - A derived range names the release line the build was made against, not the patch it happened
   to install, so remotes that installed different patches still share.
 - Publishing every entry point of every dependency makes `remoteEntry.json` and the shared
@@ -414,7 +419,8 @@ the version, with a warning; a pinned version for a vendored copy was rejected i
 the main entry's at assembly; a custom entry published its version as written (D16, D23, D60,
 D61, D62, D63, D65) → 5.0 `requiredVersion` is the one input, its `{ version }` overrides the
 record's version, every range must admit it, and a package has one version for all its entry
-points. Scope: the top-level `shareScope` was applied only to records, so a package inheriting it
+points. A linked package outside the declared range failed the build → 5.0 `~` on its own
+version. Scope: the top-level `shareScope` was applied only to records, so a package inheriting it
 and one setting it named two pool bundles (D68) → 5.0 normalize fills each package's scope.
 Platform: a key, then a package or custom entry, set its own, the top-level one a default → 5.0
 one platform per build, a per-package one throws (D73). Chunks: a top-level `chunks` set the

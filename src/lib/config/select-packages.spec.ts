@@ -476,6 +476,69 @@ describe('a requiredVersion set twice', () => {
   });
 });
 
+// It was not installed to fit the declared range, and a library's watch build stamps its version.
+describe('a declared range a checkout outside node_modules does not fit', () => {
+  const CHECKOUT = path.resolve('/dev/mylib');
+  const linked = (declared: string, version: string) =>
+    workspace({ mylib: declared }, { mylib: null })
+      .setFile(path.join(CHECKOUT, 'package.json'), JSON.stringify({ name: 'mylib', version }))
+      .setSymlink(path.join(WS, 'node_modules/mylib'), CHECKOUT);
+
+  it.each([
+    ['^1.0.0', '0.0.0-watch+1766840000000', '0.0.0-watch', '~0.0.0-watch'],
+    ['*', '0.0.0-watch+1766840000000', '0.0.0-watch', '~0.0.0-watch'],
+    ['^1.0.0', '2.1.3', '2.1.3', '~2.1.0'],
+    ['^1.0.0', '1.4.2', '1.4.2', '^1.0.0'],
+  ])(
+    '%s over a linked %s publishes %s, %s',
+    async (declared, stamped, version, requiredVersion) => {
+      const result = await resolve(linked(declared, stamped), h =>
+        h.fromPackageJson('package.json', AUTO)
+      );
+
+      expect(result['mylib']).toMatchObject({ version, requiredVersion });
+    }
+  );
+
+  it('derives it for a package placed with packageJson', async () => {
+    const io = linked('^1.0.0', '0.0.0-watch+1').setFile(
+      path.join(WS, 'vendor/mylib/package.json'),
+      JSON.stringify({ name: 'mylib', version: '0.0.0-watch+2' })
+    );
+
+    const result = await resolve(io, h =>
+      h
+        .fromPackageJson('package.json', AUTO)
+        .override({ mylib: { packageJson: 'vendor/mylib/package.json' } })
+    );
+
+    expect(result['mylib']!.requiredVersion).toBe('~0.0.0-watch');
+  });
+
+  it('still throws for a range the config sets', async () => {
+    await expect(
+      resolve(linked('^1.0.0', '2.1.3'), h =>
+        h.fromPackageJson('package.json', { requiredVersion: '^1.0.0' })
+      )
+    ).rejects.toThrow("'mylib' requires '^1.0.0', which its version 2.1.3 does not satisfy.");
+  });
+
+  // pnpm links every package, into its store under node_modules.
+  it('still throws for an installed package', async () => {
+    const store = path.join(WS, 'node_modules/.pnpm/mylib@2.1.3/node_modules/mylib');
+    const io = workspace({ mylib: '^1.0.0' }, { mylib: null })
+      .setFile(
+        path.join(store, 'package.json'),
+        JSON.stringify({ name: 'mylib', version: '2.1.3' })
+      )
+      .setSymlink(path.join(WS, 'node_modules/mylib'), store);
+
+    await expect(resolve(io, h => h.fromPackageJson('package.json', AUTO))).rejects.toThrow(
+      "'mylib' requires '^1.0.0', which its version 2.1.3 does not satisfy."
+    );
+  });
+});
+
 // The orchestrator cannot parse a protocol value or a dist-tag, so these publish a range on the
 // installed version instead.
 describe('a declared value that is not a semver range', () => {

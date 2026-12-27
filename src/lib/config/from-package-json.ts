@@ -11,7 +11,7 @@ import type { PackageJsonRepository } from '../domain/utils/package-json.contrac
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { quotedList } from '../utils/format-list.js';
-import { isUnderDir } from '../utils/path-patterns.js';
+import { isOutsideNodeModules, isUnderDir } from '../utils/path-patterns.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
 import { readDependencySources, type DependencySource } from './dependency-sources.js';
@@ -173,7 +173,10 @@ function read(
     [...packages].map(([key, entry]) => {
       const source = sources.get(key);
       const folder = source && folders.get(source.packageJson);
-      return [key, withDeclaredInstall(key, withDeclaredRange(entry, source), folder, repo)];
+      const cfg = withDeclaredInstall(key, entry, folder, repo);
+      const file = cfg.packageJson && path.resolve(workspaceRoot, cfg.packageJson);
+      const misfit = source && file && isMisfitCheckout(source.range, file, io, repo);
+      return [key, misfit ? cfg : withDeclaredRange(cfg, source)];
     })
   );
 }
@@ -209,6 +212,21 @@ function withDeclaredRange(
   const declared = source?.range.trim();
   if (cfg.requiredVersion !== 'auto' || !declared || !semver.validRange(declared)) return cfg;
   return { ...cfg, requiredVersion: declared };
+}
+
+// A checkout outside node_modules was not installed to fit the declared range, and a library's watch
+// build stamps a version no release range admits. It stays 'auto': the `~` on its own version.
+function isMisfitCheckout(
+  range: string,
+  packageJson: string,
+  io: FileReaderPort,
+  repo: PackageJsonRepository
+): boolean {
+  return (
+    io.isFile(packageJson) &&
+    isOutsideNodeModules(io.realpath(path.dirname(packageJson))) &&
+    !semver.satisfies(repo.readJson(packageJson)['version'] as string, range)
+  );
 }
 
 interface DeclaredDependencies {
