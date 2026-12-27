@@ -62,7 +62,7 @@ export type FederationCache = {
   sharedFiles?: Record<string, OutputFile[]>;
   // What the adapter's cacheData returned per shared bundle, from the build or its cache entry.
   adapterData?: Record<string, unknown>;
-  // Keyed by mapping or exposed bundle name; a full build starts it empty.
+  // Keyed by mapping or exposed bundle name; a full build starts it without decisions.
   builtBundles?: Record<string, BuiltBundle>;
   // Keyed like builtBundles: the entry files the adapter's context was set up with.
   entryFiles?: Record<string, string | undefined>;

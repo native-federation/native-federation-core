@@ -15,21 +15,20 @@
   resolved against its importer, against the files the build reported. A chunk import is
   relative by default; with `chunkFiles.relative: false` the names in `chunkImports`
   are declared too (see [Chunks](chunks.md)). Each finding is one of three kinds, and one rule
-  decides whether it fails or warns:
-  - an unresolved bare import fails a full build with `features.strictImports`, which is on by
-    default, and warns with `strictImports: false`;
+  decides whether it fails or warns in a builder's first build, or in each until one succeeds:
+  - an unresolved bare import fails with `features.strictImports`, which is on by default, and
+    warns with `strictImports: false`;
   - a relative import (static, dynamic or a re-export) that names no published file, once a
-    `?…` or `#…` suffix is stripped, fails a full build whatever `strictImports` says;
-  - a script the check could not scan fails a full build whatever `strictImports` says.
+    `?…` or `#…` suffix is stripped, fails whatever `strictImports` says;
+  - a script the check could not scan fails whatever `strictImports` says.
 - An unresolved subpath of a shared package names why it is not published: the reason the walk
   recorded on `FederationCache.unpublished` (`excluded`, `unexported`, `unresolved`) with the
   first importer, else that nothing reached it, naming `secondaries.include` (see
   [Shared packages](shared-packages.md)).
-- A watch rebuild only warns, for every kind and whatever `strictImports` says, so the dev loop
-  keeps running. The first build of a watch session is a full build and fails like any other; so
-  does the next full build.
-- A watch rebuild whose specifiers are the same as the previous build's only notes how many there
-  are. A file that could not be scanned has no specifier and is reported on every rebuild.
+- After the builder's first success every build only warns, a full build included, for every kind
+  and whatever `strictImports` says, so the dev loop keeps running.
+- A later build whose specifiers are the same as the previous build's only notes how many there
+  are. A file that could not be scanned has no specifier and is reported on every build.
 - The check reads the files in the output directory, so cached bundles are covered too, and it
   never passes a file it could not read.
 - A rebuild reads again only the scripts whose mtime, ctime or size changed; what each file
@@ -56,8 +55,8 @@
 - An unresolved import fails by default because it fails in the browser as soon as the code that
   imports it runs. `strictImports: false` remains for an import that is resolved some other way,
   or a lazy import on a path that is never taken.
-- A rebuild never fails: an import added during a watch session warns, and the restart or the next
-  full build reports it as an error. Failing would stop the dev loop on every half-written edit.
+- An import added during a watch session only warns, and a restart reports it as an error. Failing
+  would stop the dev loop on every half-written edit.
 - A relative import that names no published file 404s in the browser, and nothing else sees it:
   the output check reads only reported names. It catches a rename in core or an adapter that
   missed an importer, and a chunk the adapter did not report, so a relative chunk import needs no
@@ -80,6 +79,8 @@
   such as an unpublished subpath of a shared package, built fine and failed in the browser.
 - A strict rebuild that fails (4.x): watch mode stopped on an import the next restart would report
   anyway.
+- A later full build that fails: every save after it was a full build that failed too, until the
+  import was fixed.
 - A warning for a mapping name npm would not publish (4.x): such a name works in an import map,
   and the warning only kept `build: 'package'`'s npm-style grouping sound.
 
@@ -97,7 +98,8 @@ Enforced by: `src/lib/core/output/validate-bare-imports.spec.ts`,
 Issues: core#30, core#168, core#172, core#186, core#300, vitejs/vite#21036
 History: core#168 checked, warns; `features.strictImports` fails → 5.0 unlisted chunks and
 unscannable files fail every full build → 5.0 a dangling relative import fails every full build →
-5.0 `strictImports` on by default and for full builds only; every rebuild warns. An unpublished
+5.0 `strictImports` on by default and for full builds only; every rebuild warns → 5.0 a full build
+after the builder's first success warns too. An unpublished
 subpath named `keepAll` → 5.0 the reason the walk recorded, or `secondaries.include`. Mapping
 names: barrels only, a warning for a non-npm name → 5.0 one error for a non-barrel name or one a URL
 does not keep bare, no npm rule. Chunk imports under a prefix → 5.0 relative; the unlisted-chunk

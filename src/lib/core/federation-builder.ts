@@ -31,9 +31,12 @@ export interface BuildHelperParams {
  * `outputPath`; builds of one builder may not.
  */
 export interface FederationBuilder {
-  /** Builds in full until one succeeds; later builds rebuild what changed. */
+  /** Builds in full until one succeeds; later builds given `modifiedFiles` rebuild what changed. */
   build(opts?: {
-    /** On a rebuild, the files changed since the last; empty or missing means unknown: rebuild all. */
+    /**
+     * The files changed since the last build; empty means none did. Leave it out when you don't
+     * know: core then builds in full.
+     */
     modifiedFiles?: string[];
     /**
      * Aborting rejects the build: with `AbortedError` (`./internal`), or with what the adapter's
@@ -75,29 +78,24 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
   );
   const context: BuildContext = { ...options, federationCache, adapter: params.adapter };
   const bareImports = getBareImports(config);
-  let fedInfo: FederationInfo;
+  let fedInfo!: FederationInfo;
   let built = false;
 
   return {
     async build(opts = {}) {
       const created = opts.watcher && createdFilesSource(opts.watcher)?.snapshotCreated();
-      const full = !built;
-      if (full) {
-        fedInfo = await buildForFederation(config, context, bareImports, opts.signal);
-        built = true;
+      const modifiedFiles = built ? opts.modifiedFiles : undefined;
+      if (modifiedFiles) {
+        fedInfo = await rebuildForFederation(config, context, bareImports, modifiedFiles, {
+          signal: opts.signal,
+          isNew: created?.isNew,
+        });
       } else {
-        fedInfo = await rebuildForFederation(
-          config,
-          context,
-          bareImports,
-          opts.modifiedFiles ?? [],
-          {
-            signal: opts.signal,
-            isNew: created?.isNew,
-          }
-        );
+        built = false;
+        fedInfo = await buildForFederation(config, context, bareImports, opts.signal, !fedInfo);
+        built = true;
       }
-      created?.consume(opts.modifiedFiles ?? [], full || !opts.modifiedFiles?.length);
+      created?.consume(opts.modifiedFiles ?? [], !modifiedFiles);
     },
     close() {
       return params.adapter.dispose();

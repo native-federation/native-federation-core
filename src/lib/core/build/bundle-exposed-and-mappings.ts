@@ -223,7 +223,7 @@ export async function runExposedAndMappings(
   for (const file of modifiedFiles ?? []) known.set(paths.canonicalFile(file), paths.exists(file));
   // Reaches back to the last run that completed: an event may lag a run, and a run may stop before
   // it reads the file. By ctime, as a copy or a move can keep its mtime.
-  const since = (modifiedFiles?.length && cache.runStartedAt) || startedAt;
+  const since = (modifiedFiles && cache.runStartedAt) || startedAt;
   const isOld = (file: string) => {
     const stat = io.stat(file);
     return !!stat && (stat.ctimeMs ?? stat.mtimeMs) < since;
@@ -249,8 +249,7 @@ export async function runExposedAndMappings(
       .map(([importer]) => importer);
     const forgotten = [...unsaved, ...left];
     addFlippedFiles(cache, bundleName, forgotten, paths.canonicalFile);
-    // An empty modifiedFiles means unknown, so the bundle trusts no cache: never its pending list.
-    const told = modifiedFiles?.length ? cache.pendingFiles?.[bundleName] : modifiedFiles;
+    const told = modifiedFiles && cache.pendingFiles?.[bundleName];
 
     let result: NFBundleResult;
     let outputs: BundleOutputs;

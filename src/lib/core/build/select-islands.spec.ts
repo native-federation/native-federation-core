@@ -84,7 +84,7 @@ const select = (
 
 describe('selectIslands', () => {
   it.each([
-    ['an empty modifiedFiles', [], undefined, {}, 'all'],
+    ['an empty modifiedFiles', [], undefined, {}, []],
     ['a direct hit', ['/ws/libs/a/x.ts'], { known: ['/ws/libs/a/x.ts'] }, {}, ['a']],
     [
       'a file two islands read',
@@ -129,6 +129,8 @@ describe('selectIslands', () => {
       { flips: ['/ws/libs/b/index.ts'] },
       ['b', 'c'],
     ],
+    ['an empty modifiedFiles, unfinished', [], undefined, { unfinished: ['c'] }, ['c']],
+    ['an empty modifiedFiles, flipped', [], undefined, { flips: ['/ws/libs/b/index.ts'] }, ['b']],
     [
       'an island the plan no longer has',
       ['/ws/README.md'],
@@ -220,10 +222,12 @@ describe('selectIslands', () => {
     expect([...(selection as ReadonlySet<string>)].sort()).toEqual(['a', 'c']);
   });
 
-  it('builds all when an island has no record, or the mapping table changed', () => {
+  it.each([
+    ['a file', ['/ws/libs/a/x.ts']],
+    ['nothing', []],
+  ])('told %s, builds all when an island has no record or the table changed', (_told, files) => {
     const { exposed: _, ...partial } = built;
     const base = { cachePath: '/cache', mappingTableKey: '', pendingFiles: {} };
-    const files = ['/ws/libs/a/x.ts'];
 
     expect(
       selectIslands({ ...base, builtBundles: partial }, resolver(), islands, files, paths())

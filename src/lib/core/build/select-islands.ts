@@ -28,8 +28,8 @@ export interface SelectionPaths extends CanonicalPaths {
 
 // Which islands a rebuild builds, each against its own pending files, and the importers whose
 // recorded answer changed, by island; see docs/architecture/file-watcher.md. A full build (no
-// modifiedFiles) builds all and re-asks nothing; an empty one, a missing record or a changed
-// mapping table builds all.
+// modifiedFiles) builds all and re-asks nothing; a missing record or a changed mapping table builds
+// all.
 export function selectIslands(
   cache: FederationCache,
   resolver: ResettableMappingResolver | undefined,
@@ -45,7 +45,7 @@ export function selectIslands(
       ? reaskDecisions(built, resolver, islands)
       : new Map<string, string[]>();
   if (
-    !modifiedFiles?.length ||
+    !modifiedFiles ||
     cache.mappingTableKey !== tableKey ||
     islands.some(island => !built[island])
   ) {

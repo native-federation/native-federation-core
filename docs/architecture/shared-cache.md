@@ -130,6 +130,10 @@
   copy their own identical bundles.
 - A dependency the bundle inlines that is edited in place under one version, such as a patched or an
   npm-linked one, keeps its hit, as does a patched shared package. Delete the cache folder.
+- A full build sees a change in a linked package only by its newest modification time, so when a file
+  was deleted, or changed with its time kept, it can reuse the cached bundle. A rebuild rebuilds the
+  packages its `modifiedFiles` name, but the first build after a failed `fb.build()` is a full one,
+  also with a list. Save a file in the package, or delete the cache folder.
 - Two npm aliases of one package that swap versions keep the hit. Delete the cache folder.
 - A package a bundle inlines that no package.json on the walk declares, or only one behind a name
   the walk stops at, is not seen, so its upgrade keeps the hit. Delete the cache folder.

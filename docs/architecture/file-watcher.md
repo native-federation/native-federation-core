@@ -44,15 +44,16 @@
   the new folder itself included, and a deletion drops the path and every listed path under it.
   The adapter passes the watcher to `fb.build({ modifiedFiles, watcher })`: a run takes the
   creates seen so far, and only a successful one forgets them: those its `modifiedFiles` name,
-  and after a run that builds all, every one not at or under a path still in the watcher's
-  debounce window when the run started.
+  and after a full build, every one not at or under a path still in the watcher's debounce window
+  when the run started.
   For a path it never saw, or for one changed before the listing, a file no island read counts as
   created.
 - Without a watcher a file no island read counts as created, and so does the next report of a file
   core has marked: one an island's record names that is gone from disk when a run starts, or one a
   bundle read that core had neither read nor been told of, with a ctime not before the start of the
-  last run that completed (of this run, when it builds all). A run that selects clears the mark of
-  the files its `modifiedFiles` name, unless they are gone.
+  last run that completed (of this run, when it is a full build). A full build first
+  forgets what core knew of every file. A run that selects clears the mark of the files its
+  `modifiedFiles` name, unless they are gone.
 - Every path is compared in one spelling: its folder's real path through the nearest existing
   ancestor, case-folded.
 - Core's own files are never pending: anything under its cache folder (`<cacheRoot>/<name>`), and
@@ -60,9 +61,12 @@
   removed in the last two runs (the bundler's names of the files it renamed; a watcher may report
   the delete a run late), in that one spelling.
   Never the whole output folder: a source may live under it.
-- Every island rebuilds on an empty `modifiedFiles`, and each is told `[]`, or when the mapping
-  table (each specifier and the entry file it resolves to) differs from the one the last
-  selection saw.
+- A build without `modifiedFiles` is a full build, and so is the next one until one succeeds. An
+  empty `modifiedFiles` means nothing changed: it builds only what an earlier run left, or what an
+  answer that differs selects. Until a full build has rebuilt an island, its `inputs` and files stay
+  on record, so a failed one leaves `fb.inputs` and `fb.outputFiles` whole; its decisions go at once.
+- Every island rebuilds when the mapping table (each specifier and the entry file it resolves to)
+  differs from the one the last selection saw.
 - A skipped island keeps its record (`inputs`, files, decisions, and the exposed bundle's
   records), its files on disk and its entry files. Its next build gets every file changed since
   its last successful build.
@@ -101,8 +105,8 @@
 - A created file can change what an existing import resolves to (a `foo.ts` beside `foo/index.ts`,
   a glob match) without touching any input or decision, hence the neighbourhood.
 - An edit is told from a create when the event arrives: by the run, a new file and an edited one
-  look alike on disk. A run forgets only the creates it took and was told of, or when it builds
-  all, those no longer waiting out the debounce: an adapter may `clear()` the watcher before it
+  look alike on disk. A run forgets only the creates it took and was told of, or after a full
+  build, those no longer waiting out the debounce: an adapter may `clear()` the watcher before it
   builds, so its dirty set cannot tell what was delivered. One that arrives during the run or still waits out the
   debounce, or a path deleted and created again, still counts at the next; a failed run forgets
   none. A folder in `modifiedFiles` names only itself: a file created under it may still wait.
@@ -159,6 +163,8 @@
 - The exposed bundle always rebuilding: it is an island like the others.
 - Keeping the decisions of an importer that left its bundle: they are re-asked on every save, and
   selection needs exceptions so that a file no bundle reads does not rebuild one.
+- Reading an empty `modifiedFiles` as "unknown": an adapter could not say that nothing changed, and
+  when that build failed, the next one no longer knew that something could have.
 
 ## Limits
 
@@ -180,11 +186,15 @@
 - Without core's watcher, a file moved in with its folder keeps its ctime, so when a bundle reads it
   in the same run and the adapter reports the file but not the folder, it counts as an edit. So
   does a new file on a disk whose clock runs behind.
-- Without core's watcher, a file first read and saved during a full build counts as created at its
-  next report, once. So does a file first read after a series of failed or aborted runs, if it
-  changed since the last run that completed: one save then rebuilds more bundles than it needs.
+- Without core's watcher, a file saved during a full build before any bundle has read it counts as
+  created at its next report, once. So does a file first read after a series of failed or aborted
+  runs, if it changed since the last run that completed: one save then rebuilds more bundles than it
+  needs.
 - Without core's watcher, a file deleted and restored before another run starts counts as an edit;
   so does one no bundle had read yet, when no run was told of the delete.
+- Without core's watcher, a file created before a run that neither reads it nor is told of it (one
+  with an empty `modifiedFiles`, for example) counts as an edit when a bundle reads it in a later
+  run and it is reported only after that. The bundles built before it keep what the file shadows.
 - A bundler that caches by the spelling it read, not the one reported (a path through a
   symlinked folder), keeps the old text: core passes the reported spelling on.
 - A symlink retarget of a path never recorded is not seen.
@@ -212,5 +222,6 @@ symlinked packages outside `node_modules` → 5.0 every package outside it, plac
 Affected shared keys: per entry point → 5.0 per package. Every save rebuilt every mapping bundle
 → 5.0 the islands a change reaches. Decisions kept for every importer a build did not ask about →
 5.0 dropped too for an edited one that asked nothing, and the bundler told of one that left. Without a watcher, a file an island read was
-always an edit → 5.0 a create when core marked it
+always an edit → 5.0 a create when core marked it. An empty or missing
+`modifiedFiles` rebuilt every island → 5.0 empty means nothing changed, missing means a full build
 Related: [Shared cache](shared-cache.md) (linked packages), [Shared mappings](shared-mappings.md)
