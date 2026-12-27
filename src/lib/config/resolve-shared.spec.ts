@@ -426,6 +426,7 @@ describe('normalizing shared', () => {
     const result = await resolved({ shared: { react: {} } });
 
     expect(result['react']).toEqual({
+      asked: 'auto',
       requiredVersion: '~1.0.0',
       singleton: true,
       strictVersion: true,
@@ -857,6 +858,7 @@ describe('secondaries', () => {
     expect(shared).toEqual({
       lib: {
         ...AUTO,
+        asked: { declared: '^1.0.0' },
         requiredVersion: '^1.0.0',
         build: 'package',
         version: '1.0.0',

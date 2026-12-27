@@ -32,6 +32,7 @@ import {
   planMappingBundles,
   type MappingBundlePlan,
 } from './mapping-bundle-plan.js';
+import { rereadMappingVersions } from '../../config/mapping-version.js';
 import { mappingImportResolverFor } from '../../config/mapping-imports.js';
 import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
 import {
@@ -161,6 +162,7 @@ export async function runExposedAndMappings(
     throw new AbortedError('[bundle-exposed-and-mappings] Aborted before bundling');
   }
   const io = deps.io ?? nodeIo;
+  rereadMappingVersions(io, config.sharedMappings, fedOptions.workspaceRoot);
   // Exposed modules first, so a collision suffixes the mapping.
   const outNames = flatOutNames([
     ...Object.keys(config.exposes).map(key => path.posix.basename(key)),

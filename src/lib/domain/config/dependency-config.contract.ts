@@ -74,6 +74,8 @@ export interface CustomDependencyConfig extends Omit<
 export type SharedEntryConfig = Omit<DependencyConfig, 'requiredVersion'> & {
   requiredVersion: string;
   version: string;
+  // Absent on a custom entry, which has its own version.
+  asked?: string | RequiredVersionConfig;
   prune?: false;
 };
 
@@ -108,6 +110,8 @@ interface NormalizedEntryPoint {
 }
 
 export interface NormalizedSharedPackage extends NormalizedDependencyConfig {
+  // The config's requiredVersion, to settle the versions again; absent on a custom entry.
+  asked?: string | RequiredVersionConfig;
   // The package's own package.json, absolute; absent on a custom entry.
   packageJson?: string;
   // Set only on a custom entry: the absolute file it bundles, instead of resolving its key.

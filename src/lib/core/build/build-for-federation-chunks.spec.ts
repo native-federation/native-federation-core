@@ -141,7 +141,7 @@ function makeConfig() {
       tslib: shared(TSLIB, VENDOR),
       'tiny-lib': shared(TINY, VENDOR),
     }),
-    sharedMappings: mappingPackages({ 'my-lib': MY_LIB }),
+    sharedMappings: mappingPackages({ 'my-lib': MY_LIB }, { 'my-lib': { version: '1.0.0' } }),
     externals: [],
     platform: 'browser',
     chunkFiles: { prefix: 'chunk-', relative: true },

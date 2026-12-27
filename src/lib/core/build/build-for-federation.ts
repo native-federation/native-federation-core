@@ -9,6 +9,8 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import { addSharedToCache, withStagedShared } from '../cache/federation-cache.js';
 import { finalizeFederationBuild } from './finalize-federation-build.js';
 import { planSharedBundles, type SharedBundlePlan } from './shared-bundle-plan.js';
+import { rereadSharedVersions } from '../../config/share-utils.js';
+import { sharedPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { prepareCache } from '../cache/cache-persistence.js';
 
 export async function buildForFederation(
@@ -61,6 +63,7 @@ export async function executeSharedBundlePlans(
   signal?: AbortSignal
 ): Promise<void> {
   await withStagedShared(fedOptions.federationCache, async staged => {
+    rereadSharedVersions(config.shared, sharedPackageJsonRepository);
     const start = process.hrtime();
     const evaluateModule = createFreshRequire();
     const results = await allOrFirstFailure(

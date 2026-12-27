@@ -5,7 +5,7 @@ import { isPlainObject } from './package-secondaries.js';
 
 type Range = NonNullable<RequiredVersionConfig['range']>;
 
-interface Versions {
+export interface Versions {
   version: string;
   requiredVersion: string;
 }

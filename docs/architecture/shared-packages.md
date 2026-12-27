@@ -197,12 +197,17 @@
 
 - `requiredVersion` is the one version input, and it gives the record both fields: `version`, what
   this build provides, and `requiredVersion`, the range it accepts. A package has one of each for
-  all its entry points, resolved once in normalize. `version` directly on a shared package throws,
+  all its entry points, resolved in normalize. `version` directly on a shared package throws,
   naming `requiredVersion` (D23).
 - `version` is the installed one, read from the package's recorded `package.json` as semver
   normalizes it, unless `requiredVersion: { version }` overrides it; the record then publishes the
   override (D63). A `package.json` without a version throws, naming the override, which builds such
   a package. The declared range is never a version.
+- A session that outlives an install, or a linked library's watch build, still publishes the version
+  its code has: core settles both fields again right before the shared bundles run, from what the
+  config asked for (`asked` on the normalized package). While no shared bundle runs, code and version
+  both stay as they were. The entry points and the declared range are those of `init`, so a new one
+  needs a restart.
 - `requiredVersion` is one of:
   - `'auto'`, the default: the declared range when the version fits it, else `~` on the version,
     floored. So a protocol value (`catalog:`, `workspace:`, `npm:`, `file:`), a version outside the
@@ -420,7 +425,9 @@ the version, with a warning; a pinned version for a vendored copy was rejected i
 the main entry's at assembly; a custom entry published its version as written (D16, D23, D60,
 D61, D62, D63, D65) → 5.0 `requiredVersion` is the one input, its `{ version }` overrides the
 record's version, every range must admit it, and a package has one version for all its entry
-points. A version outside the declared range failed the build → 5.0 `~` on that version.
+points. A version outside the declared range failed the build → 5.0 `~` on that version. A version
+was read once per `init`, so an upgrade during a session published new code under the old one → 5.0
+read again before the bundles run.
 Scope: the top-level `shareScope` was applied only to records, so a package inheriting it and one setting it named two pool bundles (D68) → 5.0 normalize fills each package's scope.
 Platform: a key, then a package or custom entry, set its own, the top-level one a default → 5.0
 one platform per build, a per-package one throws (D73). Chunks: a top-level `chunks` set the

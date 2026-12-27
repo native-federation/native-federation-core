@@ -268,6 +268,7 @@ function normalizeShared(
       singleton: cfg.singleton ?? PACKAGE_DEFAULTS.singleton,
       strictVersion: cfg.strictVersion ?? PACKAGE_DEFAULTS.strictVersion,
       version: cfg.version,
+      ...(cfg.asked && { asked: cfg.asked }),
       ...(cfg.chunks !== undefined && { chunks: cfg.chunks }),
       ...(custom && { custom }),
       build,

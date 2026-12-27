@@ -2,9 +2,11 @@ import { getPkgFolder } from '../utils/io/package-json-repository.js';
 import type { PackageJsonRepository } from '../domain/utils/package-json.contract.js';
 import type {
   DependencyConfig,
+  NormalizedSharedDependenciesConfig,
+  RequiredVersionConfig,
   SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
-import { resolveVersions } from './required-version.js';
+import { resolveVersions, type Versions } from './required-version.js';
 import semver from 'semver';
 import type { PlacedPackages } from './placed-packages.js';
 
@@ -32,27 +34,37 @@ export function sharePackages(
   repo: PackageJsonRepository
 ): Record<string, SharedEntryConfig> {
   return Object.fromEntries(
-    [...packages].map(([key, cfg]) => [key, withVersions(key, cfg, packageJsonOf(key), repo)])
+    [...packages].map(([key, { requiredVersion: asked = 'auto', ...cfg }]) => [
+      key,
+      { ...cfg, asked, ...versionsNow(key, asked, packageJsonOf(key), repo) },
+    ])
   );
 }
 
-function withVersions(
+// Before the shared bundles run: they bundle what is installed now, so the records must name that.
+export function rereadSharedVersions(
+  shared: NormalizedSharedDependenciesConfig,
+  repo: PackageJsonRepository
+): void {
+  for (const [name, pkg] of Object.entries(shared)) {
+    if (pkg.asked) Object.assign(pkg, versionsNow(name, pkg.asked, pkg.packageJson!, repo));
+  }
+}
+
+function versionsNow(
   key: string,
-  { requiredVersion = 'auto', ...rest }: DependencyConfig,
+  asked: string | RequiredVersionConfig,
   packageJson: string,
   repo: PackageJsonRepository
-): SharedEntryConfig {
-  return {
-    ...rest,
-    ...resolveVersions(key, requiredVersion, () => {
-      const own = semver.valid(readInstalled(repo, packageJson)['version']);
-      if (own) return own;
-      throw new Error(
-        `Shared package '${key}' resolves to ${packageJson}, which has no exact version. Add one, or ` +
-          `set requiredVersion: { version }.`
-      );
-    }),
-  };
+): Versions {
+  return resolveVersions(key, asked, () => {
+    const own = semver.valid(readInstalled(repo, packageJson)['version']);
+    if (own) return own;
+    throw new Error(
+      `Shared package '${key}' resolves to ${packageJson}, which has no exact version. Add one, or ` +
+        `set requiredVersion: { version }.`
+    );
+  });
 }
 
 function readInstalled(

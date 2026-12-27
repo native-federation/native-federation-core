@@ -182,8 +182,8 @@
   package and throws in each one that cannot yield it. Write it in `.patch(['<package>'], ...)`.
 - Objects belong in one module that every remote's config imports. Remotes that group the same
   library differently publish it differently, and core cannot detect that.
-- The version is read once per normalize, so in watch mode a library `package.json` version edit
-  shows only after a restart.
+- The version is read again on every build, whether or not a save reached the library, so a version
+  saved before its code names the old code for one build.
 
 Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/config/resolve-mappings.spec.ts`, `src/lib/config/check-config.spec.ts`,

@@ -33,6 +33,7 @@ import type {
 import type {
   DependencyConfig,
   SharedDependenciesConfig,
+  NormalizedSharedDependenciesConfig,
 } from '../domain/config/dependency-config.contract.js';
 import type {
   ImportEdge,
@@ -455,6 +456,8 @@ describe('normalizeFederationOptionsCore', () => {
         )
       ).config.shared;
     };
+    const withoutAsked = (shared: NormalizedSharedDependenciesConfig) =>
+      Object.values(shared).map(({ asked: _asked, ...pkg }) => pkg);
 
     // core#251: read against cwd, it would read another folder's dependencies.
     it('reads a relative file against the workspace root', async () => {
@@ -661,7 +664,8 @@ describe('normalizeFederationOptionsCore', () => {
         );
 
         expect(fromGet).toEqual(fromBuilder);
-        expect(fromLiteral).toEqual(fromBuilder);
+        // Only the builder knows what package.json declares; what it gives is the same.
+        expect(withoutAsked(fromLiteral!)).toEqual(withoutAsked(fromBuilder!));
       });
     });
   });
@@ -939,6 +943,7 @@ describe('normalizeFederationOptionsCore', () => {
       expect(config.sharedMappings).toEqual({
         '@org/lib': {
           ...pkg,
+          asked: {},
           version: '1.0.0',
           requiredVersion: '~1.0.0',
           entryPoints: {
@@ -948,6 +953,7 @@ describe('normalizeFederationOptionsCore', () => {
         },
         '@org/ui': {
           ...patch,
+          asked: {},
           version: '1.0.0',
           requiredVersion: '~1.0.0',
           entryPoints: { '@org/ui': file('libs/ui/index.ts') },
