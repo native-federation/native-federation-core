@@ -22,15 +22,20 @@ export interface NFBuildAdapter {
   /**
    * Every file written for the bundle, on a rebuild too, not only the changed ones, and what it
    * was built from. Every listed file is on disk with this build's bytes when the promise
-   * resolves: core renames and deletes them next. A watch rebuild of a mapping or exposed bundle
-   * calls build without setup, unless an exposed module's file moved.
+   * resolves: core renames and deletes them next. A rebuild of a mapping or exposed bundle calls
+   * build without setup, unless an exposed module's file moved; a full build, also a later one,
+   * calls setup first.
    */
   build(
     name: string,
     opts?: {
       /**
        * Every file changed since this bundle's last successful build. Authoritative: hand it to the
-       * bundler, whose own change detection may see nothing. Empty means unknown: trust no cache.
+       * bundler, whose own change detection may see nothing. It can name an unedited file, or one
+       * the bundle no longer reads: drop what is cached for it, resolved imports included. Left
+       * out on a full build, also when `fb.build` got a list, and always for a shared bundle. Keep
+       * a cache that bundles share right before each `fb.build`, not here: drop the listed files,
+       * or everything without a list.
        */
       modifiedFiles?: string[];
       signal?: AbortSignal;
@@ -76,7 +81,10 @@ export interface NFBundleOptions {
   kind: NFBundleKind;
   /** Sorted by outName: the order decides how shared code is split into chunks. */
   entryPoints: EntryPoint[];
-  /** Read as matchesName does, relative imports too; a match stays as written, never resolved. */
+  /**
+   * Read as matchesName does, relative imports too; a match stays as written, never resolved. Drop
+   * a slash at the end of a bare name before matching: `buffer/` is `buffer`.
+   */
   bareImports: readonly string[];
   /**
    * Mapping and exposed bundles, when the config maps anything; for that bundle only. Call it for

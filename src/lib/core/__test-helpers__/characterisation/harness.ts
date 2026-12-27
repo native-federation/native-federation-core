@@ -11,6 +11,8 @@ import { normalizeFederationOptionsCore } from '../../normalize-options.js';
 import { withNativeFederation } from '../../../config/with-native-federation.js';
 import { getBareImports } from '../../build/get-bare-imports.js';
 import { planSharedBundles } from '../../build/shared-bundle-plan.js';
+import { sharedVersions } from '../../../config/share-utils.js';
+import { versionMappingPackages } from '../../../config/mapping-version.js';
 import { planMappingBundles } from '../../build/mapping-bundle-plan.js';
 import { packageEntryPoints, packageRecord } from '../../build/shared-record.js';
 import { createMemoryIo } from '../../../utils/io/__test-helpers__/memory-io.js';
@@ -161,7 +163,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
       const entries = Object.fromEntries(
         infos.map(pi => [pi.packageName, relative(pi.entryPoint)])
       );
-      const record = packageRecord(name, pkg, entries);
+      const record = packageRecord(name, { ...pkg, ...sharedVersions(name, pkg, repo) }, entries);
       records.push(record);
       for (const [specifier, entry] of Object.entries(entries)) {
         projection.shared[specifier] = { ...projectRecord(plan.bundleName, record), entry };
@@ -175,6 +177,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   }
 
   const mappingPackageOf = new Map<string, string>();
+  const versioned = versionMappingPackages(io, config.sharedMappings, root);
   for (const plan of planMappingBundles(config)) {
     for (const [packageName, pkg] of Object.entries(plan.packages)) {
       for (const [specifier, entryPoint] of Object.entries(pkg.entryPoints)) {
@@ -184,7 +187,10 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
         }
         mappingPackageOf.set(specifier, packageName);
         projection.mappings[specifier] = {
-          ...projectRecord(plan.bundleName, packageRecord(packageName, pkg, {})),
+          ...projectRecord(
+            plan.bundleName,
+            packageRecord(packageName, versioned[packageName]!, {})
+          ),
           path: relative(entryPoint),
         };
       }

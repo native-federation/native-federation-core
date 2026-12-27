@@ -19,7 +19,7 @@ vi.mock('./build/build-for-federation.js', () => ({
       'vendor-bundle': [{ fileName: 'react.js', platform: 'browser' }],
     };
     fedOptions.federationCache.builtBundles = {
-      'mapping-or-exposed': {
+      exposed: {
         inputs: [],
         files: [{ fileName: 'Component.js', platform: 'browser' }],
         decisions: {},
@@ -82,7 +82,7 @@ describe('fb.build', () => {
     const fb = await init();
     await fb.build();
     expect(fb.federationInfo.name).toBe('mfe1');
-    await fb.build();
+    await fb.build({ modifiedFiles: [] });
 
     expect(fb.federationInfo).toBe(rebuilt);
   });

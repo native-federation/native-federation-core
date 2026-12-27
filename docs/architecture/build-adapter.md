@@ -20,8 +20,9 @@
 - `const fb = await federationBuilder.init({ options, adapter })` starts core and resolves to a new
   builder, whose `config` and `options` hold what was normalized and `bareImports` the names the
   bundler leaves bare (each bundle's `NFBundleOptions.bareImports` adjusts it; see the
-  [glossary](../glossary.md)). A builder's first build is a full build; `fb.build()` rebuilds what
-  changed after that. Each builder builds and closes through the adapter its `init` took.
+  [glossary](../glossary.md)). A builder's first build is a full build; after that
+  `fb.build({ modifiedFiles })` rebuilds what changed, and `fb.build()` is a full build again. Each
+  builder builds and closes through the adapter its `init` took.
 - Core plans the bundles and post-processes what comes out: import rewriting, content naming,
   integrity, `remoteEntry.json`.
 - `setup` receives what one bundle needs, `NFBundleOptions`: its `kind`, copies of its entry points
@@ -30,8 +31,9 @@
   `platform` (on shared bundles only: the config's). Bundle names are opaque: `<segment>-<hash>`,
   unique across shared and mapping bundles (see [Chunks](chunks.md)). Compile context (the tsconfig,
   dev mode) and the bundler's own caches belong to the adapter, which takes them when it is created.
-- A second `setup` for a name replaces the first; a rebuild calls it when an exposed module's file
-  moved. A mapped entry that moves needs a restart.
+- A second `setup` for a name replaces the first: a full build sets every mapping and exposed
+  bundle up again, and a rebuild calls it when an exposed module's file moved. A mapped entry that
+  moves needs a restart.
 - The adapter passes the providers in `NFAdapterOptions`: `navigator` and `analysis`, the factories
   `./typescript` exports. Core calls each at most once per normalize, only when the build needs it
   (the navigator when something is shared or mapped, for the walk; the analysis when a mapping
@@ -44,8 +46,20 @@
   imports of every file of that bundle in `modifiedFiles`: a later save rebuilds by those
   answers.
 - A rebuild passes each mapping and exposed bundle's `build` its `modifiedFiles`: every file changed
-  since that bundle's last successful build, those a failed run saw included. An empty list means
-  unknown: the bundler trusts no cache, and core, handed one, rebuilds every island.
+  since that bundle's last successful build, those a failed run saw included. It can also name a
+  file nobody edited, even one the bundle does not read now: the answers of `resolveMappingImport`
+  for its imports may have changed. Drop what the bundler cached for every file in the list, resolved
+  imports included, whether or not this build reads it.
+- `fb.build({ modifiedFiles: [] })` means nothing changed: core builds what an earlier run left, and
+  little else ([File watcher](file-watcher.md)). An adapter that does not know what changed leaves
+  `modifiedFiles` out: core then builds in full, again until a build succeeds, even if the next
+  `fb.build` gets a list. A full build runs the shared bundles too, through their
+  [cache](shared-cache.md), and calls every `build` without a list. A shared bundle's `build` never
+  gets one.
+- A cache that several bundles share is the adapter's to keep right, before each `fb.build`: drop
+  the files in the list, or everything when it leaves the list out. Not in `build`: that runs per
+  bundle, so emptying the cache there takes from it what the other bundles still need, and a full
+  build gets no list there, also when `fb.build` did.
 - Pass core's watcher with the files it reported, `fb.build({ modifiedFiles, watcher })`: it tells
   an edit from a create ([File watcher](file-watcher.md)).
 - Seed or check: every bundle an adapter builds with core's `bareImports` is either a starting file
@@ -78,7 +92,7 @@
 - When core needs a fact only the bundler knows, the adapter reports it through a contract field.
 - An adapter proves the contract with a real build through core, in its own CI: a full
   `fb.build()` and one rebuild (`fb.build({ modifiedFiles })`), from an empty `cacheRoot` with at
-  least two shared packages, so shared bundles build in parallel. The full build throws on every
+  least two shared packages, so shared bundles build in parallel. The first build throws on every
   output and bare-import rule; the rebuild only warns on findings, so the spec fails on a warning.
   The same spec checks that a file only a plugin reads is in `fb.inputs`, after the build and after
   the rebuild, whose `modifiedFiles` names that file, so the rebuild really builds its bundle. After

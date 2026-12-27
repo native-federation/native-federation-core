@@ -194,7 +194,7 @@ describe('features.importGraph', () => {
 
     expect(of('p1')).toBe(of('p2'));
     expect(of('lib')).not.toBe(of('p1'));
-    expect(graph[exposedFile(info, './One')]!.bundle).toBe('mapping-or-exposed');
+    expect(graph[exposedFile(info, './One')]!.bundle).toBe('exposed');
   });
 
   it('publishes what each file imports, a lazy import as dynamic', async () => {
@@ -205,7 +205,7 @@ describe('features.importGraph', () => {
     expect(one.static).toEqual(expect.arrayContaining(['lib', 'p2', '@org/data']));
     const [lazy] = one.dynamic!;
     expect(graph[lazy!.slice(2)]).toEqual({
-      bundle: 'mapping-or-exposed',
+      bundle: 'exposed',
       name: expect.stringMatching(/^lazy-/),
       static: ['p1'],
     });
@@ -224,7 +224,7 @@ describe('features.importGraph', () => {
     const output = await createWorkspace().build({}, { dev: false });
 
     expect(output.graph[lazyFile(output)]).toEqual({
-      bundle: 'mapping-or-exposed',
+      bundle: 'exposed',
       static: ['p1'],
     });
     expect(namedFiles(output)).toEqual([]);
@@ -260,7 +260,7 @@ describe('features.importGraph', () => {
 
     expect(first.graph[data]).not.toHaveProperty('static');
     expect(rebuilt.graph[data]!.static).toEqual(['lib']);
-    expect(rebuilt.bundles).not.toContain('mapping-or-exposed');
+    expect(rebuilt.bundles).not.toContain('exposed');
     expect(rebuilt.graph[lazyFile(rebuilt)]).toEqual(first.graph[lazyFile(first)]);
     expect(rebuilt.graph[lazyFile(rebuilt)]!.name).toMatch(/^lazy-/);
   });

@@ -85,8 +85,8 @@
 
 ## Rejected
 
-- Listing the files in the published `eagerChunks` of exposed modules and shared records: the
-  runtime preloads what those lists hold.
+- Listing the files in the published `eager` and `exposes` lists of `chunks`: the runtime preloads
+  what those lists hold.
 - A warning, not a failure, for a reported source map or stylesheet missing from the output folder
   (core#181): an adapter that reported files it never wrote went unnoticed.
 - Deriving from shared chunks which packages are built together: chunks are named by content, so

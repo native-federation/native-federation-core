@@ -179,10 +179,11 @@ describe('startBundleRun and commitBuiltBundle', () => {
   // A bundler may skip the resolver for a file it did not rebuild, so its answers are kept.
   it('keeps the decisions of an importer the build did not ask about', () => {
     const cache = createFederationCache('/cache');
+    const read = ['b.ts', 'c.ts'];
     startBundleRun(cache, ['a'], undefined, same);
-    commitAsked(cache, ['b.ts', 'c.ts'], { 'b.ts': { 'x.ts': '@org/a' } });
+    commitAsked(cache, read, { 'b.ts': { 'x.ts': '@org/a' } });
     startBundleRun(cache, ['a'], ['/ws/c.ts'], same);
-    commitAsked(cache, ['b.ts', 'c.ts'], { 'c.ts': { 'y.ts': null } });
+    commitAsked(cache, read, { 'c.ts': { 'y.ts': null } });
 
     expect(cache.builtBundles!['a']!.decisions).toEqual({
       'b.ts': { 'x.ts': '@org/a' },
@@ -192,7 +193,11 @@ describe('startBundleRun and commitBuiltBundle', () => {
 
     startBundleRun(cache, ['a'], undefined, same);
 
-    expect(cache).toMatchObject({ builtBundles: {}, pendingFiles: { a: [] }, unfinished: [] });
+    expect(cache).toMatchObject({ pendingFiles: { a: [] }, unfinished: [] });
+    // The inputs and files hold until the bundle is rebuilt.
+    expect(cache.builtBundles).toEqual({
+      a: { ...built, inputs: read, canonicalInputs: read, decisions: {}, left: [] },
+    });
   });
 
   // The build asked about b.ts, so what it did not repeat is gone, a crossing import it no longer
@@ -213,12 +218,14 @@ describe('startBundleRun and commitBuiltBundle', () => {
     expect(cache.builtBundles!['a']!.decisions).toEqual({ 'c.ts': { 'z.ts': null } });
   });
 
-  it('drops the decisions of an importer the bundle no longer reads', () => {
+  it('drops the decisions of an importer the bundle no longer reads, and names it once', () => {
     const cache = createFederationCache('/cache');
     commitAsked(cache, ['b.ts', 'c.ts'], { 'c.ts': { 'z.ts': null } });
     commitAsked(cache, ['b.ts'], {});
+    expect(cache.builtBundles!['a']).toMatchObject({ decisions: {}, left: ['c.ts'] });
 
-    expect(cache.builtBundles!['a']!.decisions).toEqual({});
+    commitAsked(cache, ['b.ts'], {});
+    expect(cache.builtBundles!['a']!.left).toEqual([]);
   });
 
   // The selection's spelling: symlinks resolved, case folded; here only the fold.
@@ -311,7 +318,7 @@ describe('collectInputs', () => {
     );
     commitBuiltBundle(
       cache,
-      'mapping-or-exposed',
+      'exposed',
       {
         inputs: ['/ws/src/comp.ts', '/ws/libs/shared.ts'],
         files: [],

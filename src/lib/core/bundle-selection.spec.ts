@@ -54,6 +54,13 @@ const step = (rebuilt: Step['rebuilt'], files: Save['files'], extra: Partial<Ste
 // Every bundle with an input or a decision target under libs/a: what a file created there selects.
 const NEAR_A = ['A', 'sub', 'B', 'C', 'E'];
 
+// B and C without shared/w.ts, which deep-imports A's x.
+const B_AWAY = `export const b = 'b';\n`;
+const B_BACK = `import { w } from '../../shared/w';\nexport const b = w;\n`;
+const C_AWAY = `export { q as c } from '../../shared/q';\n`;
+const NO_X = barrel.replace(`export { x } from './x';\n`, '');
+const NO_WATCHER = { watcher: false } as const;
+
 const STALE_FLIP = ['_org_b.js', '_org_c.js', 'remoteEntry.json'];
 
 const ROWS: Row[] = [
@@ -288,16 +295,15 @@ const ROWS: Row[] = [
     ],
   },
   {
-    // Every bundle but A keeps internal.ts pending; told of it, a caching bundler would keep B's
-    // old text.
+    // Nothing names B's file, so only a full build finds the edit.
     id: '31',
-    change: "edit A's internal file, then B's file with an empty modifiedFiles",
+    change: "edit A's internal file, then B's file without modifiedFiles",
     steps: [
       step(['A'], { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` }),
       step(
         'all',
         { 'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = 1;\n` },
-        { modified: [] }
+        { modified: 'unknown' }
       ),
     ],
   },
@@ -455,6 +461,64 @@ const ROWS: Row[] = [
         'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const late = () => import('./lazy');\n`,
       }),
       step(['D'], { 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` }),
+    ],
+  },
+  {
+    id: 'T46',
+    change:
+      'a loose file in A imports back into A; the sub barrel starts and stops publishing its target',
+    steps: [
+      step(['A', 'B', 'C'], {
+        'shared/back.ts': `import { t } from '../libs/a/sub/t';\nexport const back = t;\n`,
+        'libs/a/index.ts': `import { back } from '../../shared/back';\nexport const ab = back;\nexport { t } from './sub/t';\n${barrel}`,
+      }),
+      step([], { 'docs/guide.md': '# guide, edited\n' }),
+      step(['sub', 'A'], {
+        'libs/a/sub/index.ts': `export const st = 'st';\nexport { t } from './t';\n`,
+      }),
+      step([], { 'docs/guide.md': '# guide, edited twice\n' }),
+      step(['sub', 'A'], { 'libs/a/sub/index.ts': `export const st = 'st';\n` }),
+    ],
+  },
+  {
+    id: '38',
+    change: "B leaves w.ts, A's barrel drops the x it deep-imports, B takes w.ts back",
+    steps: [
+      step(['B'], { 'libs/b/index.ts': B_AWAY }),
+      step(['A', 'C'], { 'libs/a/index.ts': NO_X }),
+      step(['B'], { 'libs/b/index.ts': B_BACK }),
+    ],
+  },
+  {
+    // B's second build hears of w.ts without reading it.
+    id: '38, built in between',
+    change: "B leaves w.ts and builds again, A's barrel drops x, B takes w.ts back",
+    steps: [
+      step(['B'], { 'libs/b/index.ts': B_AWAY }),
+      step(['B'], { 'libs/b/index.ts': `${B_AWAY}// edited\n` }),
+      step(['A', 'C'], { 'libs/a/index.ts': NO_X }),
+      step(['B'], { 'libs/b/index.ts': B_BACK }),
+    ],
+  },
+  {
+    id: '38, back before the answer changes',
+    change: "B leaves w.ts and takes it back, then A's barrel drops x",
+    steps: [
+      step(['B'], { 'libs/b/index.ts': B_AWAY }),
+      step(['B'], { 'libs/b/index.ts': B_BACK }),
+      step(['A', 'B', 'C'], { 'libs/a/index.ts': NO_X }),
+    ],
+  },
+  {
+    // Without a watcher a file nothing reads counts as created, so a pending w.ts would select B
+    // and C at every save.
+    id: '38, unrelated saves',
+    change: "without a watcher: B and C leave w.ts, A's barrel drops x, a doc is saved twice",
+    steps: [
+      step(['B', 'C'], { 'libs/b/index.ts': B_AWAY, 'libs/c/index.ts': C_AWAY }, NO_WATCHER),
+      step(['A'], { 'libs/a/index.ts': NO_X }, NO_WATCHER),
+      step([], { 'docs/guide.md': '# guide, edited\n' }, NO_WATCHER),
+      step([], { 'docs/guide.md': '# guide, edited again\n' }, NO_WATCHER),
     ],
   },
   {
@@ -659,6 +723,112 @@ describe('bundle selection: what each bundle is told changed', () => {
     );
     await ws.expectMatchesFullBuild();
   });
+
+  // A bundler keeps what it resolved in a build that failed, and does not ask again.
+  it.each([
+    ['fails to resolve an import', true],
+    ['is aborted after the bundle built', false],
+  ])(
+    'a build that asked about w.ts and %s still rebuilds D when the answer changes',
+    async (_, fails) => {
+      const ws = await createWorkspace(CACHING);
+      const d = `import { w } from '../../shared/w';\nexport const d = w;\n`;
+      const aborted = new AbortController();
+      if (!fails) ws.beforeNext('D', () => aborted.abort());
+      await expect(
+        ws.save({
+          files: { 'libs/d/index.ts': fails ? `${d}import './typo';\n` : d },
+          signal: aborted.signal,
+        })
+      ).rejects.toThrow(fails ? /Cannot resolve/ : /Aborted after bundle/);
+
+      const retry = await ws.save({ files: { 'libs/d/index.ts': d } });
+      const flip = await ws.save({ files: { 'libs/a/index.ts': NO_X } });
+
+      expect(retry.modifiedFiles).toEqual({ D: ['libs/d/index.ts', 'shared/w.ts'] });
+      expect(flip.rebuilt.sort()).toEqual(['A', 'B', 'C', 'D']);
+      await ws.expectMatchesFullBuild();
+    }
+  );
+
+  // The adapter asks about every relative import in the bundle; B's other files are unchanged.
+  it('a failed build adds no file whose answers core still has', async () => {
+    const ws = await createWorkspace();
+    const b = `${FIXTURE['libs/b/index.ts']}export * from './models';\n`;
+    await ws.save({
+      files: {
+        'libs/b/index.ts': b,
+        'libs/b/models.ts': `export * from './more';\n`,
+        'libs/b/more.ts': `export const more = 1;\n`,
+      },
+    });
+
+    await expect(
+      ws.save({ files: { 'libs/b/index.ts': `${b}import './typo';\n` } })
+    ).rejects.toThrow(/Cannot resolve/);
+    const { modifiedFiles } = await ws.save({ files: { 'libs/b/index.ts': b } });
+
+    expect(modifiedFiles).toEqual({ B: ['libs/b/index.ts'] });
+  });
+
+  it('an empty modifiedFiles means nothing changed, so nothing is built', async () => {
+    const ws = await createWorkspace();
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [] });
+
+    expect(rebuilt).toEqual([]);
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('an empty modifiedFiles still builds what a failed run left, told of its files', async () => {
+    const ws = await createWorkspace();
+    ws.failNext('B');
+    await expect(
+      ws.save({
+        files: { 'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}export const n = 1;\n` },
+      })
+    ).rejects.toThrow('B failed');
+
+    const { modifiedFiles } = await ws.save({ files: {}, modified: [] });
+
+    expect(modifiedFiles).toEqual({ B: ['libs/b/index.ts'] });
+    await ws.expectMatchesFullBuild();
+  });
+
+  // No later list can name what an unknown change was.
+  it.each([
+    ['fails before it builds C', false],
+    ['is aborted early', true],
+  ])('a build without modifiedFiles that %s is repeated in full', async (_, aborts) => {
+    const ws = await createWorkspace(CACHING);
+    if (!aborts) ws.failNext('A');
+    await expect(
+      ws.save({
+        files: { 'libs/c/index.ts': `export const c = 'new';\n` },
+        modified: 'unknown',
+        signal: aborts ? AbortSignal.abort() : undefined,
+      })
+    ).rejects.toThrow(aborts ? /After shared bundles/ : /A failed/);
+
+    const retry = await ws.save({ files: { 'docs/guide.md': '# later\n' } });
+    await ws.expectMatchesFullBuild();
+    const idle = await ws.save({ files: { 'docs/guide.md': '# last\n' } });
+
+    expect(retry.rebuilt.sort()).toEqual(ALL);
+    expect(idle.rebuilt).toEqual([]);
+  });
+
+  it('a file that left a bundle is told to its next build only', async () => {
+    const ws = await createWorkspace();
+    const save = (text: string) => ws.save({ files: { 'libs/b/index.ts': text } });
+
+    await save(B_AWAY);
+    const next = await save(`${B_AWAY}// edited\n`);
+    const later = await save(B_AWAY);
+
+    expect(next.modifiedFiles).toEqual({ B: ['libs/b/index.ts', 'shared/w.ts'] });
+    expect(later.modifiedFiles).toEqual({ B: ['libs/b/index.ts'] });
+  });
 });
 
 describe('bundle selection: what the watcher counts as created', () => {
@@ -696,7 +866,7 @@ describe('bundle selection: what the watcher counts as created', () => {
 
     ws.change({ [spec]: `export const ys = 1;\n` });
     await ws.reinit();
-    const full = await ws.save({ files: {}, modified: [] });
+    const full = await ws.save({ files: {}, modified: 'unknown' });
     const next = await ws.save({ files: {}, modified: [spec] });
 
     expect(full.rebuilt.sort()).toEqual(ALL);
@@ -704,22 +874,22 @@ describe('bundle selection: what the watcher counts as created', () => {
     await ws.expectMatchesFullBuild();
   });
 
-  it('a rebuild with an empty modifiedFiles consumes the creates before it', async () => {
+  it('a build without modifiedFiles consumes the creates before it', async () => {
     const ws = await createWorkspace();
 
     ws.change({ [spec]: `export const ys = 1;\n` });
-    const all = await ws.save({ files: {}, modified: [] });
+    const all = await ws.save({ files: {}, modified: 'unknown' });
     const next = await ws.save({ files: {}, modified: [spec] });
 
     expect(all.rebuilt.sort()).toEqual(ALL);
     expect(next.rebuilt).toEqual([]);
   });
 
-  it('a rebuild with an empty modifiedFiles after a clear() consumes the creates before it', async () => {
+  it('a build without modifiedFiles after a clear() consumes the creates before it', async () => {
     const ws = await createWorkspace();
 
     ws.change({ [spec]: `export const ys = 1;\n` });
-    const all = await ws.save({ files: {}, modified: [], clear: true });
+    const all = await ws.save({ files: {}, modified: 'unknown', clear: true });
     const next = await ws.save({ files: {}, modified: [spec] });
 
     expect(all.rebuilt.sort()).toEqual(ALL);
@@ -871,6 +1041,40 @@ describe.each([
     await expect(ws.save({ files: edit, watcher, signal })).rejects.toThrow(/Aborted|C failed/);
     ws.beforeNext('C', () => {});
     await ws.save({ files: editC('once'), watcher });
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [q], watcher });
+
+    expect(rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('created, then read by a run told nothing changed', async () => {
+    const ws = await createWorkspace();
+    ws.failNext('C');
+    await expect(ws.save({ files: editC('once'), watcher })).rejects.toThrow('C failed');
+    ws.change(created);
+    // Nothing can set a ctime, so the next run must start visibly later.
+    await sleep(5);
+    const during = await ws.save({ files: {}, modified: [], watcher });
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [q], watcher });
+
+    expect(during.rebuilt).toEqual(['C']);
+    expect(rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
+    await ws.expectMatchesFullBuild();
+  });
+
+  // The failed run is told of the file, but no bundle's record names it.
+  it('created before a failed run, deleted, and restored during a full build', async () => {
+    const ws = await createWorkspace();
+    ws.failNext('A');
+    await expect(ws.save({ files: created, watcher })).rejects.toThrow('A failed');
+    ws.beforeNext('C', async () => {
+      // A file system's clock may lag, so the restore must come visibly later than the run's start.
+      await sleep(20);
+      ws.change(created);
+    });
+    await ws.save({ files: { [q]: null }, modified: 'unknown', watcher });
 
     const { rebuilt } = await ws.save({ files: {}, modified: [q], watcher });
 

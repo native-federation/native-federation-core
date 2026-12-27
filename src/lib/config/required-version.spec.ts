@@ -8,10 +8,15 @@ const resolve = (input: string | RequiredVersionConfig, installed = '17.3.5') =>
   resolveVersions('rxjs', input, () => installed);
 
 describe('resolveVersions', () => {
-  // One row per input form. A declared range reaches here already written in by fromPackageJson.
+  // One row per input form.
   it.each<[string, string | RequiredVersionConfig, string, string]>([
     ["V1 'auto'", 'auto', '17.3.5', '~17.3.0'],
-    ['V2 a declared or written range', '^17.3.0', '17.3.5', '^17.3.0'],
+    ['V2 a written range', '^17.3.0', '17.3.5', '^17.3.0'],
+    ['V2 a declared range the version fits', { declared: '^17.3.0' }, '17.3.5', '^17.3.0'],
+    ['V4 a declared range it does not fit', { declared: '^18.0.0' }, '17.3.5', '~17.3.0'],
+    ['V10 a declared range over a prerelease', { declared: '*' }, '1.0.0-rc.1', '~1.0.0-rc.1'],
+    ['V11 a declared protocol value', { declared: 'workspace:*' }, '17.3.5', '~17.3.0'],
+    ["V11 a declared ''", { declared: '' }, '17.3.5', '~17.3.0'],
     // No D15: an exact string is an exact range, not a pin.
     ['V3 an exact string', '17.3.5', '17.3.5', '17.3.5'],
     ['V5 {}', {}, '17.3.5', '~17.3.0'],
@@ -62,7 +67,7 @@ describe('resolveVersions', () => {
 
   // V4, V8, V10 (D16, S05-2, S05-3): one check for every range, plain semver.satisfies.
   it.each<[string, string, string]>([
-    ['V4 a declared range below the install', '~7.5.0', '7.8.1'],
+    ['V4 a range below the install', '~7.5.0', '7.8.1'],
     ['V8 a range above the install', '^18.0.0', '17.3.5'],
     ['V10 a release range over a prerelease', '^18.0.0', '18.0.0-rc.1'],
   ])('%s throws, naming the key, the version and the range', (_, input, installed) => {

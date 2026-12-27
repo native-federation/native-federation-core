@@ -6,6 +6,8 @@ export interface RequiredVersionConfig {
   range?: 'exact' | '^' | '~';
   /** Zeroes the parts the range lets float (`^17.0.0`). Default: `true`. */
   floor?: boolean;
+  /** Taken instead when the version fits it; `fromPackageJson` writes it for `'auto'`. */
+  declared?: string;
 }
 
 export interface DependencyConfig {
@@ -68,12 +70,14 @@ export interface CustomDependencyConfig extends Omit<
   prune?: boolean;
 }
 
-// A shared key's config with its versions resolved.
-export type SharedEntryConfig = Omit<DependencyConfig, 'requiredVersion'> & {
-  requiredVersion: string;
+// What a record publishes: the version provided and the range accepted.
+export interface Versions {
   version: string;
-  prune?: false;
-};
+  requiredVersion: string;
+}
+
+// A shared key's config.
+export type SharedEntryConfig = DependencyConfig & { prune?: false };
 
 // A shared package's secondaries as normalize resolved them: paths relative to the package,
 // without './', '.' for the main entry.
@@ -87,9 +91,8 @@ export interface NormalizedSecondaries {
 export interface NormalizedDependencyConfig {
   singleton: boolean;
   strictVersion: boolean;
-  requiredVersion: string;
-  // The override, else the installed version; a custom entry's own.
-  version: string;
+  // As the config asks for it, a custom entry by its version; the cache holds what a run settled.
+  requiredVersion: string | RequiredVersionConfig;
   // The package's, else the top-level one.
   shareScope?: string;
   pool?: string;

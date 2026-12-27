@@ -14,6 +14,7 @@ import { isOutsideNodeModules, matchesName, toPosix } from '../../utils/path-pat
 import { isNonBarrelImport } from '../validate-mappings.js';
 import { logger } from '../../utils/logger.js';
 import { sharedPackage } from '../shared-entries.js';
+import { sharedVersions } from '../share-utils.js';
 import { resolveModuleFile } from '../../utils/module-file.js';
 import * as path from 'path';
 import semver from 'semver';
@@ -25,7 +26,10 @@ import type {
 import { packagesOf, walkImports, type WalkedImports } from './walk-imports.js';
 import { isBare } from '../../utils/bare-specifier.js';
 import { alwaysPublished, type Discovery } from './published-packages.js';
-import type { NormalizedSharedDependenciesConfig } from '../../domain/config/dependency-config.contract.js';
+import type {
+  NormalizedSharedDependenciesConfig,
+  NormalizedSharedPackage,
+} from '../../domain/config/dependency-config.contract.js';
 
 export interface WalkDeps {
   io: FileReaderPort;
@@ -330,17 +334,19 @@ function installedVersion(repo: PackageJsonRepository, packageJson: string): str
 // outside node_modules differs from the installed one on purpose.
 function warnOnOtherVersion(
   name: string,
-  { packageJson, version }: { packageJson?: string; version: string },
+  pkg: NormalizedSharedPackage,
   importer: string,
   workspaceRoot: string,
   warned: Set<string>,
   { io, repo }: WalkDeps
 ): void {
+  const { packageJson } = pkg;
   if (warned.has(name) || !isOutsideNodeModules(importer)) return;
   if (!packageJson || isOutsideNodeModules(packageJson)) return;
   const seen = repo.findDepPackageJson(name, importer);
   if (!seen || io.realpath(seen) === io.realpath(packageJson)) return;
   const seenVersion = installedVersion(repo, seen);
+  const { version } = sharedVersions(name, pkg, repo);
   if (!seenVersion || seenVersion === version) return;
   warned.add(name);
   const root = io.realpath(workspaceRoot);

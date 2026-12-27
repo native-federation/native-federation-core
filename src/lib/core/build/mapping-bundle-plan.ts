@@ -3,11 +3,8 @@ import type {
   NormalizedMappingPackage,
   NormalizedSharedMappingsConfig,
 } from '../../domain/config/federation-config.contract.js';
-import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
+import { EXPOSED_BUNDLE, mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
 import { assertOneScope, bundleChunks, bundleNameClash } from './shared-bundle-plan.js';
-
-// The exposed build's name is hard-coded in the orchestrator, which registers it for every remote.
-export const EXPOSED_BUNDLE = 'mapping-or-exposed';
 
 export interface MappingBundlePlan {
   bundleName: string;

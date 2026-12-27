@@ -44,7 +44,8 @@ const resolve = async (
       { ...declared, shared: await readShared(declared.shared, { workspaceRoot: WS }) },
       WS,
       []
-    )
+    ),
+    createPackageJsonRepository(io)
   );
 };
 

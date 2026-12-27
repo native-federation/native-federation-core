@@ -176,8 +176,8 @@ async function freshBuilder(): Promise<typeof federationBuilder> {
 export interface Save {
   // Paths relative to the workspace root; `null` deletes, a folder path included.
   files: Record<string, string | null>;
-  // What modifiedFiles names, when not every key of `files`.
-  modified?: string[];
+  // What modifiedFiles names, when not every key of `files`; 'unknown' leaves it out.
+  modified?: string[] | 'unknown';
   // Build without core's watcher, so every file no bundle read counts as created.
   watcher?: false;
   // Clear the watcher's dirty set before building, as a loop that reads get() and clear()s first.
@@ -198,7 +198,7 @@ export interface Workspace {
   // The next build of that bundle throws.
   failNext(label: string): void;
   // Runs the action right before the next build of that bundle, after the ones before it built.
-  beforeNext(label: string, action: () => void): void;
+  beforeNext(label: string, action: () => void | Promise<void>): void;
   // Writes the files and reports them to the watcher, without a build.
   change(files: Save['files']): void;
   // Inits the builder again, so the next save is a full build; the watcher stays.
@@ -292,11 +292,11 @@ export async function createWorkspace(
     }
   };
 
-  const beforeNext = (label: string, action: () => void) => {
+  const beforeNext = (label: string, action: () => void | Promise<void>) => {
     build.mockImplementation(async (name, opts) => {
       if (labels.get(name) === label) {
         build.mockImplementation(realBuild);
-        action();
+        await action();
       }
       return realBuild(name, opts);
     });
@@ -320,7 +320,7 @@ export async function createWorkspace(
       if (clear) watcher.clear();
       build.mockClear();
       await fb.build({
-        modifiedFiles: modified.map(abs),
+        ...(modified !== 'unknown' && { modifiedFiles: modified.map(abs) }),
         signal,
         ...(useWatcher !== false && { watcher }),
       });
@@ -350,7 +350,7 @@ export async function createWorkspace(
     },
     async expectMatchesRebuildAll({ stale = [] } = {}) {
       const before = published(fb, 'dist');
-      await fb.build({ modifiedFiles: [] });
+      await fb.build();
       expectSame(before, published(fb, 'dist'), stale);
     },
   };

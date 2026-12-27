@@ -1,11 +1,12 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
+import { isBuiltin } from 'module';
 import ts from 'typescript';
 import { lexImports } from './lib/utils/lex-imports.js';
+import { matchesName } from './lib/utils/path-patterns.js';
 import type {
   DenseSharedInfo,
-  ExposesInfo,
   FederationInfo,
   FederationOptions,
   NFAdapterOptions,
@@ -132,6 +133,16 @@ describe('public API', () => {
     expect(nonRelativeImportsReachedFrom(entryFile('./domain'))).toEqual([]);
   });
 
+  // A devDependency, such as a bundler, resolves here but not for users.
+  it.each(Object.keys(ENTRIES) as Entry[])('%s reaches only Node and dependencies', entry => {
+    const { dependencies } = JSON.parse(fs.readFileSync(path.join(SRC, '../package.json'), 'utf8'));
+    const other = nonRelativeImportsReachedFrom(entryFile(entry)).filter(found => {
+      const name = found.split(' -> ')[1] ?? '';
+      return !isBuiltin(name) && !Object.keys(dependencies).some(dep => matchesName(name, dep));
+    });
+    expect(other).toEqual([]);
+  });
+
   // Guards the walk itself: an empty result above only means something if it can find one.
   it('finds the Node imports ./internal reaches', () => {
     expect(nonRelativeImportsReachedFrom(entryFile('./internal'))).toContainEqual(
@@ -145,8 +156,18 @@ describe('public API', () => {
 // catches a broken pin, not vitest, which runs the bodies empty.
 describe('frozen within 5.x', () => {
   it('keeps how remoteEntry.json names chunks', () => {
-    expectTypeOf<ExposesInfo['eagerChunks']>().toEqualTypeOf<string[] | undefined>();
-    expectTypeOf<SharedInfo['eagerChunks']>().toEqualTypeOf<string[] | undefined>();
+    expectTypeOf<FederationInfo['chunks']>().toEqualTypeOf<
+      | Record<
+          string,
+          {
+            packages?: string[];
+            eager?: string[];
+            other?: string[];
+            exposes?: Record<string, string[]>;
+          }
+        >
+      | undefined
+    >();
     expectTypeOf<FederationInfo['chunkImports']>().toEqualTypeOf<
       Record<string, string> | undefined
     >();

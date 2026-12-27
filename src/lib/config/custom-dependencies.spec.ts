@@ -38,7 +38,8 @@ const resolve = (shared: SharedDependenciesConfig, io = workspace()) =>
       { ...withNativeFederation({ name: 'mfe1', shared }), shared },
       WS,
       []
-    )
+    ),
+    createPackageJsonRepository(io)
   );
 
 const resolveBuilt = async (

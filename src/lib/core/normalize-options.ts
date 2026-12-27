@@ -140,7 +140,9 @@ function resolveRunPaths(io: FileReaderPort, options: NFAdapterOptions): RunPath
   const fullConfigPath = path.join(workspaceRoot, options.federationConfig);
 
   if (!io.exists(fullConfigPath)) {
-    throw new Error('Expected ' + fullConfigPath);
+    throw new Error(
+      `No federation config at ${fullConfigPath}; create it or fix the adapter option \`federationConfig\`.`
+    );
   }
   return { workspaceRoot, tsConfig, fullConfigPath };
 }
@@ -329,16 +331,14 @@ function finishMappings(
   assertMappingNames(Object.keys(config.sharedMappings));
   assertOneSpecifierPerFile(config.sharedMappings, workspaceRoot);
 
-  const packages = groupMappingPackages(config.sharedMappings, lookup, config.shareScope);
-  return {
-    ...unresolved,
-    sharedMappings: versionMappingPackages(
-      io,
-      packages,
-      workspaceRoot,
-      name => lookup(Object.keys(packages[name]!.entryPoints)[0]!)!.packageKey
-    ),
-  };
+  const sharedMappings = groupMappingPackages(config.sharedMappings, lookup, config.shareScope);
+  versionMappingPackages(
+    io,
+    sharedMappings,
+    workspaceRoot,
+    name => lookup(Object.keys(sharedMappings[name]!.entryPoints)[0]!)!.packageKey
+  );
+  return { ...unresolved, sharedMappings };
 }
 
 // Core deletes `<cacheRoot>/<name>` when its version changes; at or above the workspace root that

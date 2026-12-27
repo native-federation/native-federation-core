@@ -11,6 +11,8 @@
 - Core defines how an import matches a name in `bareImports` (an external or a dependency) and
   exports the rule as `matchesName` (from `./internal`): a name also covers its subpaths, a single
   `*` is a wildcard, and the specifier is matched as written, never as a resolved path.
+- A slash at the end of a bare name is dropped before matching, by core in the walk and by the
+  adapter: `require('buffer/')` asks for the shared `buffer`.
 - Every bundle core plans and every check in core use this rule, and adapters apply it to every
   `bareImports` they receive. An adapter for a bundler that matches exactly widens them, for
   example with a function that calls `matchesName`.
@@ -50,11 +52,16 @@
   check that the import map will resolve it and to tell user externals from shared packages.
   Bundlers match these names differently, and when the two disagree, an import is left bare that
   nothing resolves at runtime, or inlined where it should have been shared.
+- `buffer/` is how npm code asks for the package instead of Node's own `buffer`. An import map
+  refuses a key that ends in `/` unless its address does too, so it cannot be published as written.
 - What an external imports is resolved by whoever provides it. Walking into it would resolve it
   anyway and share packages for code this build never bundles.
 
 ## Rejected
 
+- Not sharing a name with a slash at its end: a second copy is bundled, and bundlers whose own
+  matching covers subpaths still leave it bare.
+- Only not publishing such a name: the import stays broken until the user skips the package.
 - A separate list for adapter-added imports: such an import has to be external anyway, and one
   list with one rule cannot drift.
 - Walking into externals like any other reached package (4.x): it shared what only an external

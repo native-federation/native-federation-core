@@ -180,7 +180,9 @@ describe('publishedPackages', () => {
       requiredVersion: '~1.2.0',
     });
 
-    expect(publish(['keep'], { keep: entry('keep', meta) }, {}).shared['keep']).toEqual(meta);
+    expect(publish(['keep'], { keep: entry('keep', meta) }, {}).shared['keep']).toEqual(
+      flattened(clustered({ keep: entry('keep', meta) }))['keep']
+    );
   });
 
   it('does not change the shared map it reads', () => {

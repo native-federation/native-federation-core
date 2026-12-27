@@ -4,6 +4,7 @@ import type {
   IntegrityMap,
   OutputFile,
 } from './federation-info.contract.js';
+import type { Versions } from '../config/dependency-config.contract.js';
 import type { MappingImportResolver } from './build-adapter.contract.js';
 import type { ModuleAnalysis, ModuleNavigator } from './providers.contract.js';
 
@@ -35,12 +36,14 @@ export interface BuiltBundle {
   // A chunk's written base name -> the one the adapter reported.
   builtAs?: Record<string, string>;
   decisions: Decisions;
+  // Importers with decisions before this build that it no longer reads; its next build is told.
+  left?: string[];
   // The exposed bundle's records.
   exposes?: ExposesInfo[];
 }
 
 // What a build produces, before core records its decisions.
-export type BundleRecord = Omit<BuiltBundle, 'decisions'>;
+export type BundleRecord = Omit<BuiltBundle, 'decisions' | 'left'>;
 
 // Importer -> imported file -> the resolver's answer to an import that crossed into another
 // mapping. See docs/architecture/file-watcher.md.
@@ -53,6 +56,8 @@ export type PackageFiles = Record<string, Record<string, string>>;
 export type FederationCache = {
   // Each shared package's entry files; records are made from the config at assembly.
   sharedEntryFiles?: PackageFiles;
+  // What each package provided and accepts when the shared bundles last ran.
+  sharedVersions?: Record<string, Versions>;
   // Each mapping package's entry files, merged per mapping bundle.
   mappingEntryFiles?: PackageFiles;
   integrity?: IntegrityMap;
@@ -60,18 +65,19 @@ export type FederationCache = {
   sharedFiles?: Record<string, OutputFile[]>;
   // What the adapter's cacheData returned per shared bundle, from the build or its cache entry.
   adapterData?: Record<string, unknown>;
-  // Keyed by mapping or exposed bundle name; a full build starts it empty.
+  // Keyed by mapping or exposed bundle name; a full build starts it without decisions.
   builtBundles?: Record<string, BuiltBundle>;
   // Keyed like builtBundles: the entry files the adapter's context was set up with.
   entryFiles?: Record<string, string | undefined>;
   // Keyed like builtBundles: every file changed since that bundle's last successful build.
   pendingFiles?: Record<string, string[]>;
-  // The pending files a flip added that no run reported, by bundle, canonically spelled; cleared
-  // when it builds.
+  // The pending files core added that no run reported (a flip, or an answer it no longer holds), by
+  // bundle, canonically spelled; cleared when it builds.
   flippedOnly?: Record<string, string[]>;
   // Bundles a rebuild set out to build that have not built successfully since.
   unfinished?: string[];
-  // Every importer each bundle's build in flight asked the resolver about, with its answers.
+  // Every importer each bundle's build in flight asked the resolver about, with its answers; kept
+  // when it fails, until that bundle's next build.
   stagedDecisions?: Record<string, Decisions>;
   // When the latest run that built all it selected started.
   runStartedAt?: number;

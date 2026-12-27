@@ -180,7 +180,7 @@ export default withNativeFederation({
   chunkFiles: { prefix: 'chunk-', relative: true },
 
   features: {
-    strictImports: true, // Default: a full build fails on a bare import remoteEntry.json does not declare; rebuilds warn
+    strictImports: true, // Default: a build fails on a bare import remoteEntry.json does not declare; after the first success it warns
     importGraph: true, // Default: writes nf-graph.json, who imports what, for devtools
   },
 });
@@ -193,10 +193,10 @@ export default withNativeFederation({
 - An unknown option throws, naming the ones that go there, after the removed 4.x options. A new
   option goes in its type and in the table of `check-config.ts`, or the typecheck fails.
 - **`requiredVersion`**: the one version input; it gives the record its `version` and its range.
-  `'auto'` (default): `fromPackageJson` writes the declared range when semver reads it; otherwise
-  (a protocol value, an undeclared or hand-written key), `~` on the installed version, floored. A
-  semver range stays as written. `{ version, range, floor }` derives the range (`'exact'`, `'^'`,
-  `'~'` default; `floor` default `true`: `^17.0.0`, `~17.3.0`); its `version` overrides the
+  `'auto'` (default): the declared range when the installed version fits it; otherwise (a protocol
+  value, an undeclared or hand-written key, a version outside the range), `~` on the installed
+  version, floored. A semver range stays as written. `{ version, range, floor }` derives the range
+  (`'exact'`, `'^'`, `'~'` default; `floor` default `true`: `^17.0.0`, `~17.3.0`); its `version` overrides the
   installed one and is published as the record's. Every range must admit the record's version,
   or the build fails. `version` on a shared package, a non-semver string, `''` and
   `range: 'minor'`/`'patch'` throw. A mapping's `version` is exact, what the library provides.
@@ -260,14 +260,15 @@ export default withNativeFederation({
 - **`packageJson`**: on an `.override` or a hand-written key, places that package
   by its own package.json, such as a vendored copy's; in `.patch()` or the base cfg it throws.
 - **`preload`**: on a shared package or a mapping, asks the runtime to fetch it, with the
-  `eagerChunks` its record lists, once the import map is in place, before anything imports it.
+  `eager` chunks of its bundle, once the import map is in place, before anything imports it. A host
+  that sets `preload` itself gets no chunk hints.
 - **`externals`**: specifiers left bare and never published; something else provides them. The walk
   stops at them, so what only an external imports is not shared. Externals win: a name also in
   `shared` or `sharedMappings` is not built or published, and core warns. A chunk import is
   relative by default; with `chunkFiles.relative: false` a chunk stem equal to an external fails
   the build, and a wildcard never covers a chunk.
-- **`features.strictImports`**: on by default; a full build fails on a bare import
-  `remoteEntry.json` does not declare. Rebuilds always warn.
+- **`features.strictImports`**: on by default; a builder's first build, or each until one
+  succeeds, fails on a bare import `remoteEntry.json` does not declare. Later builds only warn.
 - **`features.importGraph`**: on by default; every build writes `nf-graph.json` beside
   `remoteEntry.json`, which names it in `importGraph`: per built script what it imports and the
   bundle that wrote it, for devtools. A development build adds the source-like name of a lazy chunk.
@@ -300,7 +301,8 @@ builder:
 
 ```ts
 const fb = await federationBuilder.init({ options, adapter }); // options: NFAdapterOptions
-await fb.build(); // full build; later calls rebuild what changed
+await fb.build(); // a full build, also when called again
+await fb.build({ modifiedFiles }); // rebuilds what changed
 ```
 
 Its `navigator` and `analysis` are `typescriptNavigator` and `typescriptAnalysis` from

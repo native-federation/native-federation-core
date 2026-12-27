@@ -24,10 +24,10 @@ export interface GraphAdapterOptions {
   io: IoPort;
   // A file every build reads, as a tsconfig; listed or not in `inputs`.
   readsConfig?: { file: string; listed: boolean };
-  // Skips the resolver for an importer that is not in `modifiedFiles`, reusing the last answer;
-  // 'always' skips it for one in `modifiedFiles` too.
+  // Reuses the last answer for an importer until a build is told of it in `modifiedFiles`; 'always'
+  // reuses it then too.
   cachesResolutions?: boolean | 'always';
-  // Keeps the text a bundle last read of a file that is not in its `modifiedFiles`.
+  // Keeps the text a bundle last read of a file until a build is told of it in `modifiedFiles`.
   cachesSources?: boolean;
 }
 
@@ -65,13 +65,18 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     const setup = setups.get(name);
     if (!setup) throw new Error(`build('${name}') without setup`);
     const inputs = new Set<string>();
-    // An empty or missing modifiedFiles says nothing of what changed: no cache is trusted.
-    const unchanged = (file: string) =>
-      !!opts?.modifiedFiles?.length && !opts.modifiedFiles.includes(file);
+    // Whether the build reads the file or not: core tells of a change once.
+    for (const file of opts?.modifiedFiles ?? []) {
+      sources.delete(`${name}\0${file}`);
+      if (options.cachesResolutions === 'always') continue;
+      for (const key of answers.keys()) {
+        if (key.startsWith(`${name}\0${file}\0`)) answers.delete(key);
+      }
+    }
     const read = (file: string) => {
       inputs.add(file);
       const key = `${name}\0${file}`;
-      if (!options.cachesSources || !unchanged(file) || !sources.has(key)) {
+      if (!options.cachesSources || !sources.has(key)) {
         sources.set(key, io.readText(file));
       }
       return sources.get(key)!;
@@ -83,10 +88,7 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     const chunks = new Set<string>();
     const ask = (target: string, importer: string): string | null => {
       const key = `${name}\0${importer}\0${target}`;
-      const cached =
-        options.cachesResolutions === 'always' ||
-        (options.cachesResolutions && unchanged(importer));
-      if (cached && answers.has(key)) return answers.get(key)!;
+      if (options.cachesResolutions && answers.has(key)) return answers.get(key)!;
       const answer = setup.resolveMappingImport?.(target, importer) ?? null;
       answers.set(key, answer);
       return answer;
@@ -157,6 +159,10 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     async setup(name, opts) {
       io.mkdirp(opts.outdir);
       setups.set(name, opts);
+      // It replaces the context, so what that one cached goes.
+      for (const cache of [answers, sources]) {
+        for (const key of cache.keys()) if (key.startsWith(`${name}\0`)) cache.delete(key);
+      }
     },
     build,
     async dispose(name) {

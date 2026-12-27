@@ -1,18 +1,16 @@
 import semver from 'semver';
-import type { RequiredVersionConfig } from '../domain/config/dependency-config.contract.js';
+import type {
+  RequiredVersionConfig,
+  Versions,
+} from '../domain/config/dependency-config.contract.js';
 import { removedInV5 } from './migration-guide.js';
 import { isPlainObject } from './package-secondaries.js';
 
 type Range = NonNullable<RequiredVersionConfig['range']>;
 
-interface Versions {
-  version: string;
-  requiredVersion: string;
-}
-
 const RANGES: ReadonlySet<string> = new Set<Range>(['exact', '^', '~']);
 const RENAMED_RANGES: Record<string, Range> = { minor: '^', patch: '~' };
-const OPTION_FIELDS: ReadonlySet<string> = new Set(['version', 'range', 'floor']);
+const OPTION_FIELDS: ReadonlySet<string> = new Set(['version', 'range', 'floor', 'declared']);
 
 // see docs/architecture/shared-packages.md. `provided` is only called without an override, so a
 // package.json without a version can still be pinned.
@@ -26,9 +24,11 @@ export function resolveVersions(
     const version = provided();
     return checked(key, version, range === 'auto' ? derivedRange(version, '~', true) : range);
   }
-  const { version: pin, range = '~', floor = true } = requiredVersionConfig(key, input);
+  const { version: pin, range = '~', floor = true, declared } = requiredVersionConfig(key, input);
   const version = override(key, pin) ?? provided();
-  return checked(key, version, derivedRange(version, range, floor));
+  // satisfies is also false for a value semver cannot read, such as 'workspace:*'.
+  const fits = declared && semver.satisfies(version, declared);
+  return checked(key, version, fits ? declared : derivedRange(version, range, floor));
 }
 
 export function pinOf(key: string, input: string | RequiredVersionConfig): string | undefined {

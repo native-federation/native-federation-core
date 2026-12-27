@@ -17,6 +17,7 @@ import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { resolveSharedConfig } from '../../config/resolve-shared.js';
 import { helpersFor } from '../../config/__test-helpers__/config-helpers.js';
+import semver from 'semver';
 import { logger } from '../../utils/logger.js';
 import { sharedBundleOf } from '../../utils/normalize.js';
 import type { NormalizedSharedPackage } from '../../domain/config/dependency-config.contract.js';
@@ -30,8 +31,12 @@ import {
 import { versionMappingPackages } from '../../config/mapping-version.js';
 
 // A package with no entry point listed; rows that key the list set it.
-const ext = (version?: string, over: Partial<NormalizedSharedPackage> = {}) =>
-  ({ version, entryPoints: {}, ...over }) as NormalizedSharedPackage;
+const ext = (version = 'auto', over: Partial<NormalizedSharedPackage> = {}) =>
+  ({
+    requiredVersion: { version: semver.coerce(version)?.version },
+    entryPoints: {},
+    ...over,
+  }) as NormalizedSharedPackage;
 
 const meta = (over: Partial<CacheMetadata> = {}): CacheMetadata => ({
   checksum: 'abc',
@@ -239,7 +244,7 @@ describe('getChecksumCore', () => {
     expect(forged).not.toBe(real);
   });
 
-  // One tuple per package: name, entry points, installed version, version, custom file,
+  // One tuple per package: name, entry points, installed version, pinned version, custom file,
   // package.json and signal.
   it('matches a hand-computed sha256', () => {
     const expected = crypto
@@ -306,7 +311,7 @@ describe('getChecksumCore', () => {
       getChecksumCore(
         io,
         '/ws',
-        { react: { ...ext(version), requiredVersion: '~18.0.0' } },
+        { react: ext(version) },
         DEFAULT_CHUNK_FILES,
         '0',
         '',

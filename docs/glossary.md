@@ -25,8 +25,8 @@
   frozen within 5.x. See [Public API](architecture/public-api.md).
 - **Chunk import**: an import of a split-out chunk, relative as the bundler wrote it
   (`./chunk-x.js`), or the chunk's bare file stem (`chunk-x`) with `chunkFiles.relative: false`.
-  `chunkImports` in `remoteEntry.json` maps the bare names; an owner's `eagerChunks` lists the files
-  it imports statically. See [Chunks](architecture/chunks.md).
+  `chunkImports` in `remoteEntry.json` maps the bare names; `chunks` lists by bundle
+  which chunks to preload and which scripts were built together. See [Chunks](architecture/chunks.md).
 - **Island**: a mapping bundle, of one or several mapping packages, or the exposed bundle: the unit
   a watch rebuild builds. It builds only the islands a change reaches. See
   [File watcher](architecture/file-watcher.md).

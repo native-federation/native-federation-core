@@ -41,6 +41,9 @@ function declaring(names: string[], file = 'package.json'): MemoryIo {
   );
 }
 
+// What 'auto' becomes for a package `declaring` declares.
+const DECLARED = { declared: '^1.0.0' };
+
 const ABC = () => declaring(['a', 'b', 'c']);
 
 // The calls over a root package.json declaring `declared`.
@@ -55,7 +58,7 @@ const keysOf = async (chain: Chain, declared?: string[]) =>
   Object.keys(await packagesOf(chain, declared));
 
 describe('fromPackageJson(from, base)', () => {
-  it('returns the config object from get(), with the declared range written in', async () => {
+  it('returns the config object from get(), with what is declared written in', async () => {
     const shared = await fromPackageJsonCore(ABC(), 'package.json', { singleton: false })
       .skip(['b'])
       .patch(['c'], { pool: 'p', secondaries: { include: ['x'] } })
@@ -64,11 +67,11 @@ describe('fromPackageJson(from, base)', () => {
 
     expect(shared).toStrictEqual({
       packages: {
-        a: { ...PACKAGE_DEFAULTS, singleton: false, requiredVersion: '^1.0.0' },
+        a: { ...PACKAGE_DEFAULTS, singleton: false, requiredVersion: DECLARED },
         c: {
           ...PACKAGE_DEFAULTS,
           singleton: false,
-          requiredVersion: '^1.0.0',
+          requiredVersion: DECLARED,
           pool: 'p',
           secondaries: { include: ['x'] },
         },
@@ -88,7 +91,7 @@ describe('fromPackageJson(from, base)', () => {
     const shared = await fromPackageJsonCore(declaring(['a']), 'package.json').get(ctx);
 
     expect(shared.packages).toStrictEqual({
-      a: { ...PACKAGE_DEFAULTS, build: 'package', requiredVersion: '^1.0.0' },
+      a: { ...PACKAGE_DEFAULTS, build: 'package', requiredVersion: DECLARED },
     });
   });
 
@@ -114,8 +117,8 @@ describe('fromPackageJson(from, base)', () => {
     ).get(ctx);
 
     expect([packages!['a']?.requiredVersion, packages!['b']?.requiredVersion]).toEqual([
-      '^1.0.0',
-      '^2.0.0',
+      DECLARED,
+      { declared: '^2.0.0' },
     ]);
     expect(warn).toHaveBeenCalledWith(
       `'a' is declared as '^1.0.0' in ${PACKAGE_JSON} and as '~1.2.0' in ` +
@@ -172,6 +175,13 @@ describe('fromPackageJson(from, base)', () => {
       fromPackageJson('package.json').get
     ).returns.resolves.toEqualTypeOf<SharedDependenciesConfig>();
   });
+});
+
+it('reads a package.json that starts with a byte order mark', async () => {
+  const io = createMemoryIo().setFile(PACKAGE_JSON, '\uFEFF{ "dependencies": { "a": "^1.0.0" } }');
+
+  const { packages } = await fromPackageJsonCore(io, 'package.json').get(ctx);
+  expect(Object.keys(packages!)).toEqual(['a']);
 });
 
 describe('what fromPackageJson() throws', () => {
@@ -279,8 +289,8 @@ describe('the calls, in the order written', () => {
     );
 
     expect(packages).toStrictEqual({
-      b: { ...PACKAGE_DEFAULTS, singleton: true, pool: 'p', requiredVersion: '^1.0.0' },
-      a: { ...PACKAGE_DEFAULTS, singleton: false, pool: 'p', requiredVersion: '^1.0.0' },
+      b: { ...PACKAGE_DEFAULTS, singleton: true, pool: 'p', requiredVersion: DECLARED },
+      a: { ...PACKAGE_DEFAULTS, singleton: false, pool: 'p', requiredVersion: DECLARED },
     });
   });
 
@@ -292,7 +302,7 @@ describe('the calls, in the order written', () => {
     expect(packages['a']).toStrictEqual({
       ...PACKAGE_DEFAULTS,
       singleton: false,
-      requiredVersion: '^1.0.0',
+      requiredVersion: DECLARED,
     });
   });
 
@@ -321,8 +331,8 @@ describe('the declared range', () => {
     );
 
     expect([packages['a']!.requiredVersion, packages['b']!.requiredVersion]).toEqual([
-      '^1.0.0',
-      '^1.0.0',
+      DECLARED,
+      DECLARED,
     ]);
   });
 
@@ -338,9 +348,9 @@ describe('the declared range', () => {
     expect(packages['b']!.requiredVersion).toStrictEqual({ range: '~', version: '1.5.0' });
   });
 
-  // Normalize then takes '~' on the installed version, as groundwork/07 did for a protocol value.
+  // Normalize then takes '~' on the installed version.
   it.each(['workspace:*', 'catalog:', 'npm:real@^1.0.0', 'file:../a', 'latest', ''])(
-    "leaves 'auto' for a declared %j semver cannot read",
+    'hands over a declared %j semver cannot read',
     async declared => {
       const io = createMemoryIo().setFile(
         path.join(WS, 'package.json'),
@@ -348,7 +358,7 @@ describe('the declared range', () => {
       );
       const shared = await fromPackageJsonCore(io, 'package.json').get(ctx);
 
-      expect(shared.packages!['a']!.requiredVersion).toBe('auto');
+      expect(shared.packages!['a']!.requiredVersion).toStrictEqual({ declared });
     }
   );
 
@@ -491,7 +501,7 @@ describe('fromPackageJson on disk', () => {
       });
 
       expect(shared.packages).toStrictEqual({
-        rxjs: { ...PACKAGE_DEFAULTS, requiredVersion: '~7.8.0' },
+        rxjs: { ...PACKAGE_DEFAULTS, requiredVersion: { declared: '~7.8.0' } },
       });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

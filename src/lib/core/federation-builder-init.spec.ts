@@ -316,9 +316,37 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     expect(fb.inputs).toEqual([path.join(workspaceRoot, 'src/home.1.ts')]);
   });
 
-  // strictImports fails a full build only. Two inits: a full build that throws leaves no built
-  // cache, so the next fb.build() would be a full build again. The logger is the one the freshly
-  // imported builder logs through.
+  it.each([
+    ['fails', () => Promise.reject(new Error('boom')), 'boom'],
+    ['is aborted', (abort: () => void) => abort(), 'Aborted after bundle'],
+  ])('keeps fb.inputs and fb.outputFiles when a later full build %s', async (_, act, error) => {
+    writeConfig({});
+    const { federationBuilder } = await import('./federation-builder.js');
+    const { logger } = await import('../utils/logger.js');
+    vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+    const home = path.join(workspaceRoot, 'src/home.ts');
+    const adapter = createFakeBuildAdapter({ io: nodeIo, inputs: () => [home] });
+    const fb = await federationBuilder.init({ options: options(), adapter });
+    await fb.build();
+    const { inputs, outputFiles } = fb;
+    const controller = new AbortController();
+    const build = adapter.build.bind(adapter);
+    vi.spyOn(adapter, 'build').mockImplementationOnce(async (name, opts) => {
+      await act(() => controller.abort());
+      return build(name, opts);
+    });
+
+    await expect(fb.build({ signal: controller.signal })).rejects.toThrow(error);
+
+    expect(inputs).toEqual([home]);
+    expect(fb.inputs).toEqual(inputs);
+    expect(outputFiles).not.toEqual([]);
+    expect(fb.outputFiles).toEqual(outputFiles);
+  });
+
+  // strictImports fails a build only until the builder's first success. Two inits: a build that
+  // throws leaves the next one the first again. The logger is the one the freshly imported builder
+  // logs through.
   describe('an import remoteEntry.json does not publish', () => {
     const unpublished = 'import "left-pad";\n';
 
@@ -343,7 +371,10 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
       ).rejects.toThrow(/cannot be resolved from remoteEntry.json/);
     });
 
-    it('only warns on a rebuild', async () => {
+    it.each([
+      ['a rebuild', () => ({ modifiedFiles: [path.join(workspaceRoot, 'src/home.ts')] })],
+      ['a later full build', () => ({})],
+    ])('only warns on %s', async (_, build) => {
       writeConfig({});
       const { federationBuilder } = await import('./federation-builder.js');
       const { logger } = await import('../utils/logger.js');
@@ -358,6 +389,26 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
       const fb = await federationBuilder.init({ options: options(), adapter });
       await fb.build();
       contents = unpublished;
+      await fb.build(build());
+
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("'left-pad' will not resolve"));
+    });
+
+    // Or one half-written import would make every later save a full build that fails.
+    it('only warns on the full build that repeats a failed one', async () => {
+      writeConfig({});
+      const { federationBuilder } = await import('./federation-builder.js');
+      const { logger } = await import('../utils/logger.js');
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+      let contents = 'export {};\n';
+      const adapter = createFakeBuildAdapter({ io: nodeIo, contents: () => contents });
+      const fb = await federationBuilder.init({ options: options(), adapter });
+      await fb.build();
+      vi.spyOn(adapter, 'build').mockRejectedValueOnce(new Error('boom'));
+      await expect(fb.build()).rejects.toThrow('boom');
+      contents = unpublished;
+
       await fb.build({ modifiedFiles: [path.join(workspaceRoot, 'src/home.ts')] });
 
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("'left-pad' will not resolve"));

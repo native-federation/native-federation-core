@@ -1,3 +1,5 @@
+import { hasEsmSyntax } from '../lex-imports.js';
+
 export type ModuleFormat = 'esm' | 'cjs' | 'unknown';
 
 /** Node's format rule keyed on extension alone; `.js` stays ambiguous. */
@@ -6,15 +8,6 @@ export const classifyByExtension = (entryPoint: string): ModuleFormat => {
   if (entryPoint.endsWith('.cjs')) return 'cjs';
   if (entryPoint.endsWith('.js')) return 'unknown';
   return 'esm';
-};
-
-/** Does the source contain top-level ESM `import`/`export`? Dynamic `import()` is excluded (legal in CJS). */
-export const hasEsmSyntax = (source: string): boolean => {
-  const head = source.slice(0, 16_384);
-  const exportStmt =
-    /(?:^|[;\n}])\s*export\s*(?:\{|\*|default\b|const\b|let\b|var\b|function\b|async\b|class\b)/;
-  const importStmt = /(?:^|[;\n}])\s*import\s*(?:[A-Za-z_$]|\{|\*|['"])/;
-  return exportStmt.test(head) || importStmt.test(head);
 };
 
 export const isCjsCandidate = (input: {
@@ -36,7 +29,7 @@ export const isCjsCandidate = (input: {
     try {
       if (hasEsmSyntax(input.readSource())) return false;
     } catch {
-      // Unreadable: the guarded build-time require() at the call site still backstops a wrong guess.
+      // Unreadable or not lexable: the guarded build-time require() still backstops a wrong guess.
     }
   }
   return true;

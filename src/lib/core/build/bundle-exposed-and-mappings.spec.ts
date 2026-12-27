@@ -166,9 +166,9 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     ]);
     expect(adapter.calls.setup.map(c => [c.name, c.options.kind])).toEqual([
       [m('foo'), 'mapping'],
-      ['mapping-or-exposed', 'exposed'],
+      ['exposed', 'exposed'],
     ]);
-    expect(adapter.calls.build.map(c => c.name)).toEqual([m('foo'), 'mapping-or-exposed']);
+    expect(adapter.calls.build.map(c => c.name)).toEqual([m('foo'), 'exposed']);
   });
 
   // Pins what each bundle's setup receives when no mapping sets chunks: every bundle splits.
@@ -203,7 +203,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       { name: m('@org/b'), chunks, entryPoints: ['_org_b.js'] },
       { name: m('@org/c/x'), chunks, entryPoints: ['_org_c_x.js'] },
       { name: m('@org/c/y'), chunks, entryPoints: ['_org_c_y.js'] },
-      { name: 'mapping-or-exposed', chunks, entryPoints: ['Comp.js'] },
+      { name: 'exposed', chunks, entryPoints: ['Comp.js'] },
     ]);
   });
 
@@ -348,7 +348,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       await bundleExposedAndMappingsCore(onDisk(adapter), config(), fedOptions, []);
       expect(inputsOf()).toEqual({
         [m('@org/a')]: [`/ws/${m('@org/a')}/0.ts`, '/ws/libs/shared.ts'],
-        'mapping-or-exposed': ['/ws/mapping-or-exposed/0.ts', '/ws/libs/shared.ts'],
+        exposed: ['/ws/exposed/0.ts', '/ws/libs/shared.ts'],
       });
 
       // Both bundles read shared.ts, so both rebuild.
@@ -362,7 +362,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       );
       expect(inputsOf()).toEqual({
         [m('@org/a')]: [`/ws/${m('@org/a')}/1.ts`, '/ws/libs/shared.ts'],
-        'mapping-or-exposed': ['/ws/mapping-or-exposed/1.ts', '/ws/libs/shared.ts'],
+        exposed: ['/ws/exposed/1.ts', '/ws/libs/shared.ts'],
       });
     });
 
@@ -378,7 +378,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       const messages = warn.mock.calls.map(([m]) => String(m));
       expect(messages).toEqual([
         expect.stringContaining(`reported no inputs for '${m('@org/a')}'`),
-        expect.stringContaining("reported no inputs for 'mapping-or-exposed'"),
+        expect.stringContaining("reported no inputs for 'exposed'"),
       ]);
       warn.mockRestore();
     });
@@ -406,7 +406,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
     await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), []);
 
-    expect(adapter.calls.setup.map(c => c.name)).toEqual(['mapping-or-exposed']);
+    expect(adapter.calls.setup.map(c => c.name)).toEqual(['exposed']);
   });
 
   // core#156: a bare outputPath reached the adapter as-is and was resolved against cwd, so
@@ -1031,11 +1031,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
     const result = await published({ adapter, io }, config, makeFedOptions(), []);
 
-    expect(adapter.calls.build.map(c => c.name)).toEqual([
-      m('@org/a'),
-      m('@org/b'),
-      'mapping-or-exposed',
-    ]);
+    expect(adapter.calls.build.map(c => c.name)).toEqual([m('@org/a'), m('@org/b'), 'exposed']);
     expect(result.mappings.map(m => m.packageName)).toEqual(['@org/a', '@org/b']);
     for (const mapping of result.mappings) expect(mapping).not.toHaveProperty('bundle');
   });
@@ -1057,7 +1053,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(adapter.calls.setup.map(c => [c.name, c.options.chunks])).toEqual([
       [m('@org/a'), false],
       [m('@org/b'), true],
-      ['mapping-or-exposed', true],
+      ['exposed', true],
     ]);
   });
 
@@ -1454,6 +1450,26 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
 
     expect(adapter.calls.setup).toHaveLength(1);
     expect(adapter.calls.build.at(-1)!.modifiedFiles).toEqual(['/ws/src/x.ts']);
+  });
+
+  it('a later full build sets up again and leaves modifiedFiles out, an empty list does not', async () => {
+    const adapter = createFakeBuildAdapter({
+      results: [{ fileName: '/ws/dist/Comp.js' }],
+      inputs: () => ['/ws/src/x.ts'],
+    });
+    const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
+    const fedOptions = makeFedOptions();
+    const build = (modifiedFiles?: string[]) =>
+      bundleExposedAndMappingsCore(onDisk(adapter), config, fedOptions, [], modifiedFiles);
+
+    await build();
+    fedOptions.federationCache.unfinished = ['exposed'];
+    await build([]);
+    expect(adapter.calls.setup).toHaveLength(1);
+    await build();
+
+    expect(adapter.calls.setup).toHaveLength(2);
+    expect(adapter.calls.build.map(call => call.modifiedFiles)).toEqual([undefined, [], undefined]);
   });
 
   // One resolver per cache, which normalize creates on every init, and one session per run.

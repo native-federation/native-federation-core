@@ -3,7 +3,7 @@ import type { CustomDependencyConfig } from '../domain/config/dependency-config.
 import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { quotedList } from '../utils/format-list.js';
 import { withPackageDefaults } from './select-packages.js';
-import { derivedRange, exactVersion } from './required-version.js';
+import { exactVersion } from './required-version.js';
 import { DEFAULT_SECONDARIES, type ListedPackage } from './package-secondaries.js';
 
 const CUSTOM_FIELDS = new Set([
@@ -28,7 +28,7 @@ export function customEntries(
 ): ListedPackage[] {
   return Object.entries(custom).map(([key, cfg]) => {
     assertCustomEntry(key, cfg, packages);
-    const { entryPoint, esm, prune, ...rest } = cfg;
+    const { entryPoint, esm, prune, version: _version, ...rest } = cfg;
     const version = exactVersion(
       `shared.custom '${key}' sets version`,
       cfg.version,
@@ -38,8 +38,7 @@ export function customEntries(
       name: toPosix(key),
       cfg: {
         ...withPackageDefaults(rest),
-        requiredVersion: derivedRange(version, '~', true),
-        version,
+        requiredVersion: { version },
         ...(prune === false && { prune }),
       },
       custom: { file: path.resolve(workspaceRoot, entryPoint), esm: !!esm },

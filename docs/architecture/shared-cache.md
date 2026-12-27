@@ -8,7 +8,7 @@
   output directory on a hit. The project folder is named after the config's `name`, which must be
   set, contain a letter or digit, and be unique per workspace.
 - A cache entry holds the bundle's files and the entry file of each specifier, per package; never
-  a record. Records are made from the config on every build, so a hit and a fresh build publish
+  a record. Records are made from the config and the run's versions on every build, so a hit and a fresh build publish
   the same record.
 - Core creates and owns the cache. The adapter passes only the root folder, `cacheRoot`, resolved
   against `workspaceRoot`; core keeps its files under `<cacheRoot>/<name>` and may empty that
@@ -19,12 +19,12 @@
 - No switch turns the cache off. A wrong cache is fixed by deleting the cache folder.
 - The key covers one tuple per package, plus the core version, the relevant config and flags, and an
   identity the adapter declares (`sharedCacheKey`, which `federationBuilder.init` requires). A
-  package's tuple holds its name, its entry points, its installed version, its `version`, a custom
+  package's tuple holds its name, its entry points, its installed version, its pinned one, a custom
   entry's file and `esm`, the `package.json` it is read from, and its content signal. The installed
   version is empty for a custom entry and a package pinned through `requiredVersion: { version }`
-  whose `package.json` has none; there is no fallback to a declared one. `version` stays as the byte
-  proxy for those two.
-- A field only `remoteEntry.json` reads stays out of the key: `requiredVersion`, `singleton`,
+  whose `package.json` has none; there is no fallback to a declared one. The pinned version is the
+  byte proxy for those two: a custom entry's own, or `requiredVersion: { version }`.
+- A field only `remoteEntry.json` reads stays out of the key: the range, `singleton`,
   `strictVersion`, `shareScope`, `pool` and `preload`, so changing one hits. `pool` reaches the
   bytes only through the bundle name, which names the cache entry; `shareScope` never reaches
   them. The config's `platform` stays out of the key too: the bundle name hashes it, so a browser
@@ -130,6 +130,10 @@
   copy their own identical bundles.
 - A dependency the bundle inlines that is edited in place under one version, such as a patched or an
   npm-linked one, keeps its hit, as does a patched shared package. Delete the cache folder.
+- A full build sees a change in a linked package only by its newest modification time, so when a file
+  was deleted, or changed with its time kept, it can reuse the cached bundle. A rebuild rebuilds the
+  packages its `modifiedFiles` name, but the first build after a failed `fb.build()` is a full one,
+  also with a list. Save a file in the package, or delete the cache folder.
 - Two npm aliases of one package that swap versions keep the hit. Delete the cache folder.
 - A package a bundle inlines that no package.json on the walk declares, or only one behind a name
   the walk stops at, is not seen, so its upgrade keeps the hit. Delete the cache folder.

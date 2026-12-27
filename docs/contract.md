@@ -53,7 +53,8 @@ folder of `remoteEntry.json`, without `./` or `../`. Read them from here, never 
 | `pool`                           | Packages with the same label must come from the same build.                                                                                           |
 | `chunkImports`                   | Bare chunk name to file, for this remote only.                                                                                                        |
 | `integrity`                      | File name to hash.                                                                                                                                    |
-| `eagerChunks`, `preload`         | Hints to load faster. Ignoring them is safe.                                                                                                          |
+| `chunks`                         | What was built together, see below.                                                                                                                   |
+| `preload`                        | `true`, on a `shared` record: a hint to load the package early. Ignoring it is safe.                                                                  |
 | `version` (top level)            | The version of your app, for information. `$version` is the format of this file.                                                                      |
 | `element` (on an exposed module) | The custom element tag this module is meant for. Information for the host; the runtime does nothing with it.                                          |
 | `importGraph`                    | A file in this folder that says who imports what, such as `nf-graph.json`. For devtools: loading an app never needs it, and it may be missing.        |
@@ -61,6 +62,38 @@ folder of `remoteEntry.json`, without `./` or `../`. Read them from here, never 
 
 The fields from `shareScope` down are optional. A runtime ignores a field it doesn't know, and
 refuses a `$version` it doesn't know.
+
+### `chunks`
+
+```json
+"chunks": {
+  "ui-3f2a9c01": { "packages": ["p", "q"], "eager": ["chunk-A.js"], "other": ["chunk-B.js"] },
+  "exposed": { "exposes": { "./cart": ["chunk-C.js"] } }
+}
+```
+
+At most one row per build, under a name you choose. `exposed` is the build of all exposed modules.
+
+- `packages`: every package that build made. With `integrity`, a build of several packages always has
+  a row.
+- `eager`: the chunks to preload with those of `packages` that have `preload`, also the chunks those
+  chunks import.
+- `exposes`: the same for each exposed module, by `key`.
+- `other`: only with `integrity`, the build's remaining scripts, not in `entries` or `eager`, such as
+  lazy chunks and workers. A file that two builds write is in no `other`.
+
+**To load faster**, preload what `exposes` and `eager` list for what the page takes from this remote.
+Ignoring both is safe. A host that preloads a package without `preload` gets no chunk hints for it.
+
+**To leave out hashes**: keeping every hash is always right. If the page takes none of a row's
+`packages` from this remote, the row is not in use, and you may leave out the hashes of its `other`
+and of the `entries` of its packages. Keep every other hash, and always that of a file that an exposed
+module, any `eager` or `exposes` list, or the `entries` of a row in use names: two builds can write
+one file.
+
+- A package in no row counts as a row of its own.
+- A row without `packages`, or whose `packages` hold a name that is not in `shared`, always counts as
+  in use.
 
 ## What a runtime does
 
@@ -74,7 +107,8 @@ or `bootstrap`.
 Core chooses what to share, names the files and writes `remoteEntry.json`. Your adapter runs the
 bundler, and:
 
-1. leaves every name in `bareImports` a bare import, subpaths included (`matchesName`);
+1. leaves every name in `bareImports` a bare import, subpaths included (`matchesName`). It drops a
+   slash at the end before matching: `require('buffer/')` asks for `buffer`;
 2. turns a `require()` of such a name into an import that gives back what `require()` would:
    `module.exports` for a plain CommonJS package, otherwise the whole module;
 3. replaces `process.env.NODE_ENV`, following the `dev` it passes to core;

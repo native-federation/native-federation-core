@@ -8,7 +8,7 @@
   whole package name to its config; no call history, no functions. `fromPackageJson(from, base?)`
   is a builder around that object: `withNativeFederation` keeps it and reads nothing; normalize
   calls `get({ workspaceRoot })` when the build starts, and only then does it read its files,
-  replay its calls and return the object, with each declared range semver reads written into
+  replay its calls and return the object, with each declared range written into
   `requiredVersion`.
   A builder, what its `get()` returns and the same object written by hand take one path through
   normalize. A Promise as `shared` (what a `get()` called in the config returns) throws first in
@@ -87,8 +87,8 @@
   any up, with the externals-win warning, so such a package need not be installed.
 - A shared package is published as one unit, not entry point by entry point: one `shared` record
   in `remoteEntry.json` (`$version: 'v5'`), with each entry point's file under `entries`. Shared
-  mappings are published the same way. The record lists in `eagerChunks` the chunks its entry points
-  import statically (see [Chunks](chunks.md)), whichever shared bundles they are built in.
+  mappings are published the same way. Its chunks are listed by bundle in `chunks`, not on the record
+  (see [Chunks](chunks.md)).
 - Config is per package, like an npm package, not per entry point. A shared package is one key,
   and every entry point listed or reached under it takes its config: a
   subpath key with a config of its own throws (D24). An entry point that only runs on Node is
@@ -188,25 +188,34 @@
 - Which install of a package the import scan reads: see
   [Package resolution](package-resolution.md#which-install-the-walk-reads).
 - `preload: true` on a shared package is published on its record as `preload`. It is not part of
-  the shared cache key, so toggling it hits a cached bundle and changes only the record. It asks
-  the runtime to fetch the package, with the `eagerChunks` of its record, once the import map
-  is in place, before anything imports it. Other packages built in the same bundle are not fetched with it. Like the
+  the shared cache key, so toggling it hits a cached bundle and changes only the record and the
+  bundle's row in `chunks`. It asks
+  the runtime to fetch the package, with the `eager` chunks of its bundle, once the import map
+  is in place, before anything imports it. Other packages built in the same bundle are not fetched
+  with it; `eager` also holds the chunks of those that set `preload` too. A host that preloads a
+  package whose config does not set it gets no chunk hints, so only its entries come early. Like the
   rest of the package config, it comes from the package's main entry.
 
 ### Versions
 
 - `requiredVersion` is the one version input, and it gives the record both fields: `version`, what
   this build provides, and `requiredVersion`, the range it accepts. A package has one of each for
-  all its entry points, resolved once in normalize. `version` directly on a shared package throws,
+  all its entry points. `version` directly on a shared package throws,
   naming `requiredVersion` (D23).
 - `version` is the installed one, read from the package's recorded `package.json` as semver
   normalizes it, unless `requiredVersion: { version }` overrides it; the record then publishes the
   override (D63). A `package.json` without a version throws, naming the override, which builds such
   a package. The declared range is never a version.
+- A session that outlives an install, or a linked library's watch build, still publishes the version
+  its code has: the normalized package keeps what the config asked for, and each run of the shared
+  bundles settles both fields first and stores them with its files. While no shared bundle runs, code
+  and version both stay as they were. Normalize settles them too, only to refuse a config early. The
+  entry points and the declared range are those of `init`, so a new one needs a restart.
 - `requiredVersion` is one of:
-  - `'auto'`, the default: the declared range when semver reads it (`get()` writes it in), else `~`
-    on the version, floored. A protocol value (`catalog:`, `workspace:`, `npm:`, `file:`) and a
-    key nothing declares take the `~`.
+  - `'auto'`, the default: the declared range when the version fits it, else `~` on the version,
+    floored. So a protocol value (`catalog:`, `workspace:`, `npm:`, `file:`), a version outside the
+    declared range and a key nothing declares take the `~`. `get()` writes `'auto'` as
+    `{ declared }`, and normalize, which reads the version, settles it.
   - A semver range, kept as written (trimmed). An exact string (`'17.3.5'`) is an exact range,
     not an override.
   - `{ version, range, floor }`: a range derived from the version. `range` is `'exact'`, `'^'` or
@@ -215,7 +224,7 @@
     `~17.3.5` and `^17.3.5`. A prerelease keeps its tag (`~18.0.0-rc.1`). `version` unset, `''`
     or `'auto'` is the installed version; anything but an exact version throws. `{ range }`
     derives from the installed version, never the declared range (D60).
-- Every range, written, declared or derived, must admit the record's `version` under plain
+- Every range, written or derived, must admit the record's `version` under plain
   `semver.satisfies`, as the runtime checks it, or the build fails, naming the key, the version
   and the range (D16). A range derived from an override always does.
 - A string semver cannot read (`'workspace:*'`, `'latest'`, `''`) throws, naming the key (D62), and
@@ -235,6 +244,11 @@
   declared mapping package publishes one version for all its libraries instead (see
   [Mapping packages](mapping-packages.md)).
 - A record whose range its own version fails is broken at runtime, so the build fails first.
+- The declared range is what was asked for, not what was built against: a linked library built in
+  watch mode carries a version no release range admits (`0.0.0-watch+<time>`), and an override in the
+  package manager installs outside it. A range on its own version lets the app start, and with
+  `strictVersion` keeps the runtime from handing it a copy of another release line. Only a range the
+  config sets is a promise the version must keep.
 - A derived range names the release line the build was made against, not the patch it happened
   to install, so remotes that installed different patches still share.
 - Publishing every entry point of every dependency makes `remoteEntry.json` and the shared
@@ -359,6 +373,7 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`, `src/lib/config/ch
 `src/lib/config/package-secondaries.spec.ts`,
 `src/lib/config/discovery/published-packages.spec.ts`, `src/lib/config/select-packages.spec.ts`,
 `src/lib/config/custom-dependencies.spec.ts`, `src/lib/config/placed-packages.spec.ts`,
+`src/lib/core/rebuild-versions.spec.ts`,
 `src/lib/config/discovery/walk.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/typescript/navigator.spec.ts`,
 `src/lib/core/output/validate-bare-imports.spec.ts`,
@@ -414,8 +429,10 @@ the version, with a warning; a pinned version for a vendored copy was rejected i
 the main entry's at assembly; a custom entry published its version as written (D16, D23, D60,
 D61, D62, D63, D65) → 5.0 `requiredVersion` is the one input, its `{ version }` overrides the
 record's version, every range must admit it, and a package has one version for all its entry
-points. Scope: the top-level `shareScope` was applied only to records, so a package inheriting it
-and one setting it named two pool bundles (D68) → 5.0 normalize fills each package's scope.
+points. A version outside the declared range failed the build → 5.0 `~` on that version. A version
+was read once per `init`, so an upgrade during a session published new code under the old one → 5.0
+read again before the bundles run.
+Scope: the top-level `shareScope` was applied only to records, so a package inheriting it and one setting it named two pool bundles (D68) → 5.0 normalize fills each package's scope.
 Platform: a key, then a package or custom entry, set its own, the top-level one a default → 5.0
 one platform per build, a per-package one throws (D73). Chunks: a top-level `chunks` set the
 exposed bundle and every package that set none → 5.0 per package, default `true`, the top-level

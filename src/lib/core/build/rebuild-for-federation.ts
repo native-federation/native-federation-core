@@ -23,7 +23,7 @@ export async function rebuildForFederation(
   const run = startExposedAndMappingRun(config, fedOptions, modifiedFiles);
   await rebuildAffectedShared(config, fedOptions, bareImports, modifiedFiles, signal);
 
-  logger.info('Rebuilding the islands a change reaches');
+  logger.info('Rebuilding the bundles a change reaches');
   const start = process.hrtime();
 
   const artifactInfo = await runExposedAndMappings(
@@ -35,7 +35,7 @@ export async function rebuildForFederation(
     modifiedFiles,
     signal
   );
-  logger.measure(start, 'To rebuild the islands a change reaches.');
+  logger.measure(start, 'To rebuild the bundles a change reaches.');
 
   if (signal?.aborted)
     throw new AbortedError('[rebuildForFederation] After exposed-and-mappings bundle');

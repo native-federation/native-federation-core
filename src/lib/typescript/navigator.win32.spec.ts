@@ -30,4 +30,17 @@ describe('createTypescriptNavigator on Windows paths', () => {
       'C:\\ws\\dist\\lib\\fesm2022\\org-lib.mjs'
     );
   });
+
+  it('names a tsconfig that does not parse', () => {
+    const aliasSource = 'C:\\ws\\tsconfig.json';
+    const io = createMemoryIo().setFile(aliasSource, '{ "compilerOptions": ');
+
+    expect(() =>
+      createTypescriptNavigator(io, {
+        workspaceRoot: 'C:\\ws',
+        aliasSource,
+        tsConfig: null,
+      }).aliases()
+    ).toThrow(`Could not parse ${aliasSource}`);
+  });
 });

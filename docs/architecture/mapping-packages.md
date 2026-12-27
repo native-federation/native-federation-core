@@ -59,13 +59,13 @@
   - `'pool'` builds the mappings of one `pool` label in one bundle, as for shared packages: they
     must agree on `shareScope`, and the runtime treats them as one family.
   - `'all'` on any mapping builds every mapping that sets no `build` in one bundle; set it on the
-    `fromTsConfig` base. An explicit `'package'` or `'pool'` keeps a mapping out. Nothing in
-    `remoteEntry.json` shows it, only `bundle` in `nf-graph.json` does. Normalize fills it in
-    from the declared packages, before the prune, so removing the last import of the library that
-    sets it does not regroup the others.
+    `fromTsConfig` base. An explicit `'package'` or `'pool'` keeps a mapping out. In
+    `remoteEntry.json` only `chunks` shows it, and `bundle` in `nf-graph.json` does too. Normalize
+    fills it in from the declared packages, before the prune, so removing the last import of the
+    library that sets it does not regroup the others.
 - A `pool` label without `build: 'pool'` is published and builds nothing together.
-- A mapping record is an ordinary shared record, with `entries`, its own `eagerChunks` and, when the
-  config sets it, `preload` (see [Chunks](chunks.md)).
+- A mapping record is an ordinary shared record, with `entries` and, when the config sets it,
+  `preload`; its chunks are in the row of its bundle (see [Chunks](chunks.md)).
 - Packages that hold shared state and depend on each other are coupled explicitly: as one package,
   with `.package()` for keys at or under one package name, else as one hand-written packages key; or
   as a pool, when each keeps its own version and config. Core never infers coupling.
@@ -73,16 +73,18 @@
   `secondaries`, and `entryPoints` as specifier -> file, the shape of the package's record in
   `remoteEntry.json`. Nothing in it but `entryPoints` is absolute, so output names do not depend
   on the workspace root.
-- Every mapping package has a version, resolved once in normalize: `requiredVersion: { version }`,
+- Every mapping package has a version: `requiredVersion: { version }`,
   else its explicit `version`, else the first `package.json` with a `version` from its source
   entry's file up to the workspace root. Each must be an exact version, or the build fails,
   naming the package. The source entry is the one named like the package, else the first listed.
   A package with none fails the build, naming it and the `.patch` that sets one:
   `.patch(['<package>'], { version })`, or the `*` key for a package one yields, written after
   any `.package()` that groups it. `strictVersion: false` only relaxes the runtime check.
-- Its `requiredVersion` is resolved in normalize too, as a shared package's is (see
+- Its `requiredVersion` is resolved along with it, as a shared package's is (see
   [Shared packages](shared-packages.md#versions)), with no declared range: `'auto'` takes `~` on
-  the version, floored (`1.2.3` gives `~1.2.0`, D17). A record only copies both.
+  the version, floored (`1.2.3` gives `~1.2.0`, D17).
+- Normalize resolves both only to refuse a config early; the normalized package keeps what the
+  config asked for. Each `remoteEntry.json` resolves them again, after its bundles are built.
 - A package of several entries has one config by construction, and its libraries publish the
   source entry's version, whatever their own `package.json` files say.
 
@@ -125,8 +127,8 @@
   agreed, and two `@org/ui` records at different versions when they did not.
 - `features.mappingVersion` (4.x): off, it published `version: ''`. It throws now; the fix is a
   version.
-- Reading the version per entry while writing each record (4.x): every rebuild read the disk
-  again, and a missing version showed only as an empty record.
+- Reading the version per entry while writing each record (4.x): the entries of one package could
+  publish different versions, and a missing version showed only as an empty record.
 - Failing the build when the libraries of one package read different versions (core#215): the
   user made them one package, so it has one version.
 - tsconfig `paths` keys as package identity alone: tools that write one exact key per entry point
@@ -150,8 +152,26 @@
   one build share its instance. `'all'` is no way to share state: the runtime may still take one of
   the mappings from another remote, with a copy of its own.
 - In such a bundle the files the libraries share can run before the libraries themselves. A shared
-  file that imports a library, or relies on something a library sets up at load, can then read
-  `undefined`. Keep that library out with `build: 'package'`; keeping another one out does not help.
+  file that imports a library by a relative path, or relies on something a library sets up at load,
+  can then use it too early. The build is green, but the page reads `undefined` or throws, for
+  example `Class extends value undefined is not a constructor or null` or
+  `Cannot access 'x' before initialization`. It can depend on which library loads first.
+  - When a file of no library imports one of them: keep the library it imports out with
+    `build: 'package'`. Keeping only another one out may not help. With `chunks: false` and several
+    entry points neither does (see [Mapping imports](mapping-imports.md#limits)).
+  - When libraries need each other, and one imports a file of another by a relative path:
+    `build: 'package'` does not help, as their bundles then wait for each other. This also happens
+    with a bundle per package, the default. Make them one package, named after one of its entries;
+    every import name stays:
+
+    ```js
+    packages: {
+      '@org/a': { entries: { '@org/a': 'libs/a/index.ts', '@org/b': 'libs/b/index.ts' } },
+    }
+    ```
+
+    They then share one version and one config, and every remote must group them the same way.
+    A file that needs something a library sets up at load must still import that setup itself.
 - A save in one mapping rebuilds the whole bundle it is in, so `'all'` can slow down saves for an
   adapter that does not compile per bundle. `build: 'package'` keeps a heavy library out.
 - `.package` refuses a one-segment name; a hand-written object may use one (`'@org'`).
@@ -164,8 +184,11 @@
   package and throws in each one that cannot yield it. Write it in `.patch(['<package>'], ...)`.
 - Objects belong in one module that every remote's config imports. Remotes that group the same
   library differently publish it differently, and core cannot detect that.
-- The version is read once per normalize, so in watch mode a library `package.json` version edit
-  shows only after a restart.
+- The version is read again on every build, whether or not a save reached the library, so a version
+  saved before its code names the old code until the code is saved too. One the build refuses fails
+  it after bundling, so the new file is in the output folder and `remoteEntry.json` is the old one.
+- A `package.json` on that walk that does not parse fails the build, also when a save is only half
+  written; the next good save recovers. Reading on would publish the workspace's version.
 
 Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/config/resolve-mappings.spec.ts`, `src/lib/config/check-config.spec.ts`,
@@ -174,7 +197,7 @@ Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
 `src/lib/core/build/assemble-federation-info.spec.ts`, `src/lib/core/build/mapping-bundle-plan.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/config/expand-mappings.spec.ts`, `src/lib/config/discovery/published-mappings.spec.ts`,
-`src/lib/core/real-bundler.spec.ts`,
+`src/lib/core/real-bundler.spec.ts`, `src/lib/core/rebuild-versions.spec.ts`,
 `src/lib/core/characterisation.spec.ts` (D14, D17, D34, D35, D44, D45, D59)
 Issues: core#198, core#213, core#214, core#215
 History: core#206 per-mapping package field (closed) → core#208 `build: 'paths'` (4.9.0-next.1 only)
@@ -194,6 +217,7 @@ without `glob` published nothing → 5.0 the walk always decides what a mapping 
 took a range written as `version` as its version → 5.0 both resolve in normalize, the `~` floored,
 and the version must be exact (D17) → 5.0 every mapping package is a bundle of its own;
 `mapping-bundle` and `build: 'separate'` removed (D12, D66) → 5.0 `build: 'pool'` and `'all'` build
-several mapping packages in one bundle, each with its own record
+several mapping packages in one bundle, each with its own record → 5.0 the version is read again on
+every build, and an unreadable `package.json` throws instead of being skipped
 Related: [Shared packages](shared-packages.md), [Shared mappings](shared-mappings.md),
 [Chunks](chunks.md)

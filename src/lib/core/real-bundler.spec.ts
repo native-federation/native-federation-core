@@ -12,6 +12,7 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import { matchesName } from '../utils/path-patterns.js';
 import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
+import { expectChunks } from './__test-helpers__/expect-chunks.js';
 import { federationBuilder, type FederationBuilder } from './federation-builder.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
 import type { FederationInfo, GraphFile } from '../domain/core/federation-info.contract.js';
@@ -80,12 +81,13 @@ const sources = (s: State): Record<string, string> => ({
   'app/shared.ts': `export const app = 'app${s.app}';`,
   'app/one.ts': `
     import { increment } from 'esm-lib';
-    import { cjs } from 'cjs-lib';
+    import { cjs } from 'cjs-lib/';
+    import { inlined } from 'inline-lib/';
     import onlyDefault from 'default-lib';
     import { value } from '@org/a';
     import { b } from '@org/b';
     import { app } from './shared';
-    export const run = () => [app, cjs, onlyDefault, increment(), b.value === value, ...b.texts];`,
+    export const run = () => [app, cjs, inlined, onlyDefault, increment(), b.value === value, ...b.texts];`,
   'app/two.ts': `
     import { count } from 'esm-lib/extra';
     import { loadLazy } from '@org/a';
@@ -99,7 +101,7 @@ const returned = (s: State) => {
   const b = [hidden, `util${s.util}`, common];
   const lazy = [`value${s.value} ${common}`, `lazy${s.lazy}`, `back to lazy${s.lazy}`];
   return [
-    [app, 'cjs', 'only default', 1, true, ...b],
+    [app, 'cjs', 'inlined', 'only default', 1, true, ...b],
     [app, 1, ...lazy, `c${s.c}`, common, hidden, ...b],
   ];
 };
@@ -112,7 +114,9 @@ const PACKAGES = {
     type: 'module',
     exports: { '.': './index.js', './extra': './extra.js' },
   }),
-  'node_modules/esm-lib/index.js': `export { increment } from './state.js';`,
+  'node_modules/esm-lib/index.js': `
+    import 'cjs-lib/';
+    export { increment } from './state.js';`,
   'node_modules/esm-lib/extra.js': `export { count } from './state.js';`,
   'node_modules/esm-lib/state.js': `
     let n = 0;
@@ -121,6 +125,9 @@ const PACKAGES = {
   'node_modules/cjs-lib/package.json': JSON.stringify({ name: 'cjs-lib', version: '1.0.0' }),
   'node_modules/cjs-lib/index.js': `exports.cjs = require('./text.js');`,
   'node_modules/cjs-lib/text.js': `module.exports = 'cjs';`,
+  // Not shared, so it is bundled.
+  'node_modules/inline-lib/package.json': JSON.stringify({ name: 'inline-lib', version: '1.0.0' }),
+  'node_modules/inline-lib/index.js': `exports.inlined = 'inlined';`,
   'node_modules/default-lib/package.json': JSON.stringify({
     name: 'default-lib',
     version: '1.0.0',
@@ -154,7 +161,9 @@ interface Mode {
   dev: boolean;
   relative: boolean;
   // What each library sets beside its entries.
-  libraries?: Partial<Record<'a' | 'b' | 'c', Pick<MappingPackageConfig, 'build' | 'pool'>>>;
+  libraries?: Partial<
+    Record<'a' | 'b' | 'c', Pick<MappingPackageConfig, 'build' | 'pool' | 'preload'>>
+  >;
 }
 
 async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
@@ -185,7 +194,7 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
   const config = withNativeFederation({
     name: 'app',
     exposes: { './One': './app/one.ts', './Two': './app/two.ts' },
-    shared: { packages: { 'esm-lib': {}, 'cjs-lib': {}, 'default-lib': {} } },
+    shared: { packages: { 'esm-lib': { preload: true }, 'cjs-lib': {}, 'default-lib': {} } },
     sharedMappings: {
       packages: { '@org/a': library('a'), '@org/b': library('b'), '@org/c': library('c') },
     },
@@ -218,8 +227,9 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
 
   // Every written script is in the graph, and every import in it leads somewhere known.
   const expectWholeGraph = (files: Record<string, string>, written: string[]) => {
-    const { shared, chunkImports = {} }: FederationInfo = JSON.parse(files['remoteEntry.json']!);
+    const info: FederationInfo = JSON.parse(files['remoteEntry.json']!);
     const graph: Record<string, GraphFile> = JSON.parse(files['nf-graph.json']!);
+    const { shared, chunkImports = {} } = info;
     const names = [...shared.flatMap(s => Object.keys(s.entries)), ...(config.externals ?? [])];
     const known = (specifier: string) => {
       if (specifier.startsWith('./')) return specifier.slice(2) in graph;
@@ -233,6 +243,7 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
         .flatMap(allImports)
         .filter(s => !known(s))
     ).toEqual([]);
+    expectChunks(info, graph);
   };
 
   const published = (fb: FederationBuilder, out: string) => {
@@ -283,7 +294,7 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
         else nodeIo.remove(abs(file));
         fire(file);
       }
-      await fb.build({ modifiedFiles: report ? changed.map(abs) : [], watcher });
+      await fb.build({ modifiedFiles: report ? changed.map(abs) : undefined, watcher });
     },
     run: () =>
       JSON.parse(
@@ -349,10 +360,19 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
     }
     const info: FederationInfo = JSON.parse(files['remoteEntry.json']!);
     expect('chunkImports' in info).toBe(!mode.relative);
-    expect(info.shared.filter(s => s.eagerChunks).map(s => s.packageName)).toEqual([
-      'esm-lib',
+    // The sources import `cjs-lib/`, a name an import map refuses.
+    expect(info.shared.flatMap(s => Object.keys(s.entries)).sort()).toEqual([
       '@org/a',
+      '@org/b',
+      '@org/c',
+      'cjs-lib',
+      'default-lib',
+      'esm-lib',
+      'esm-lib/extra',
     ]);
+    const rows = Object.values(info.chunks!);
+    expect(rows.filter(row => row.eager).map(row => row.packages)).toEqual([['esm-lib']]);
+    expect(rows.filter(row => row.other).map(row => row.packages)).toEqual([['@org/a']]);
     if (canRun) expect(ws.run()).toEqual(returned(ws.state));
   });
 
@@ -391,13 +411,13 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
 describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] }>([
   {
     grouping: "'all' with one 'package'",
-    libraries: { a: { build: 'all' }, c: { build: 'package' } },
+    libraries: { a: { build: 'all', preload: true }, c: { build: 'package' } },
     bundles: [['_org_a.js', '_org_b.js'], ['_org_c.js']],
   },
   {
     grouping: "a pool beside 'all'",
     libraries: {
-      a: { build: 'pool', pool: 'p' },
+      a: { build: 'pool', pool: 'p', preload: true },
       b: { build: 'all' },
       c: { build: 'pool', pool: 'p' },
     },
@@ -415,15 +435,211 @@ describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] 
             .filter(({ kind }) => kind === 'mapping')
             .map(({ entryPoints }) => entryPoints.map(({ outName }) => outName))
         ).toEqual(bundles);
+        const { chunks }: FederationInfo = JSON.parse(ws.published().files['remoteEntry.json']!);
+        const row = Object.values(chunks!).find(({ packages = [] }) => packages.length === 2)!;
+        expect(row.packages!.map(name => `${name.replace(/\W/g, '_')}.js`)).toEqual(bundles[0]);
         // libs/common.ts is one chunk, which both libraries of the bundle load.
-        const { shared }: FederationInfo = JSON.parse(ws.published().files['remoteEntry.json']!);
-        const [first, second] = bundles[0]!.map(outName =>
-          shared.find(s => outName === `${s.packageName.replace(/\W/g, '_')}.js`)!
-        );
-        expect(first!.eagerChunks).toEqual(expect.arrayContaining(second!.eagerChunks!));
+        expect(row.eager!.length).toBeGreaterThan(0);
+        expect(row.other!.length).toBeGreaterThan(0);
         await rebuildRandomSaves(ws, seed);
       },
       TIMEOUT
     );
+  });
+});
+
+// One shape of imports, built once: `app` is the exposed module, `packages` the shared mappings.
+async function buildApp(
+  app: string,
+  libs: Record<string, string>,
+  packages: Record<string, MappingPackageConfig>
+) {
+  const root = fs.mkdtempSync(path.join(nodeIo.realpath(os.tmpdir()), 'nf-real-bundler-'));
+  onTestFinished(() => nodeIo.removeDir(root));
+  for (const level of ['info', 'notice', 'measure', 'warn', 'error', 'debug', 'verbose'] as const) {
+    vi.spyOn(logger, level).mockImplementation(() => {});
+  }
+  const config = withNativeFederation({
+    name: 'app',
+    exposes: { './App': './app.ts' },
+    sharedMappings: { packages },
+  });
+  const files = {
+    'package.json': PACKAGES['package.json'],
+    'federation.config.mjs': `export default ${JSON.stringify(config)};`,
+    'app.ts': app,
+    ...libs,
+  };
+  for (const [file, text] of Object.entries(files)) {
+    nodeIo.mkdirp(path.dirname(path.join(root, file)));
+    nodeIo.writeText(path.join(root, file), text);
+  }
+  const fb = await federationBuilder.init({
+    options: {
+      workspaceRoot: root,
+      outputPath: 'dist',
+      federationConfig: 'federation.config.mjs',
+      navigator: typescriptNavigator,
+      analysis: typescriptAnalysis,
+      cacheRoot: '.cache',
+      dev: true,
+    },
+    adapter: createEsbuildAdapter({ root, minify: false }),
+  });
+  onTestFinished(() => fb.close());
+  await fb.build();
+  return {
+    read: (file: string) => nodeIo.readText(path.join(root, 'dist', file)),
+    run: () =>
+      JSON.parse(
+        execFileSync(process.execPath, ['--input-type=module', '-e', RUN], {
+          cwd: path.join(root, 'dist'),
+          encoding: 'utf8',
+          stdio: 'pipe',
+        })
+      )[0],
+  };
+}
+
+// In a bundle of one library, core must not rewrite an import to that library's own names: the
+// bundle would import itself and read its own exports before they are set.
+describe('real bundler: a bundle of one library and its own names', () => {
+  const x = `export const x = { name: 'x' };`;
+  const w = (from: string) => `
+    import { x } from '${from}';
+    export const w = { name: 'w' + x.name, x };`;
+  const a = { entries: { '@org/a': 'libs/a/index.ts' } };
+  const b = { entries: { '@org/b': 'libs/b/index.ts' } };
+  const twoEntries = {
+    entries: { '@org/a': 'libs/a/index.ts', '@org/a/sub': 'libs/a/sub/index.ts' },
+  };
+
+  it.skipIf(!canRun).each([true, false])(
+    'when a file of no library imports it back, with chunks: %s',
+    async chunks => {
+      const ws = await buildApp(
+        `
+        import { w, x } from '@org/a';
+        export const run = () => [w.name, w.x === x];`,
+        {
+          'libs/a/index.ts': `
+          export { w } from '../../shared/w';
+          export { x } from './x';`,
+          'libs/a/x.ts': x,
+          'shared/w.ts': w('../libs/a/x'),
+        },
+        { '@org/a': { ...a, build: 'package', chunks } }
+      );
+
+      expect(ws.run()).toEqual(['wx', true]);
+    }
+  );
+
+  it.skipIf(!canRun)('when a file imports its second entry point back', async () => {
+    const ws = await buildApp(
+      `
+        import { a } from '@org/a';
+        import { w, x } from '@org/a/sub';
+        export const run = () => [a, w.name, w.x === x];`,
+      {
+        'libs/a/index.ts': `export const a = 'a';`,
+        'libs/a/sub/index.ts': `
+          export { w } from '../../../shared/w';
+          export { x } from './x';`,
+        'libs/a/sub/x.ts': x,
+        'shared/w.ts': w('../libs/a/sub/x'),
+      },
+      { '@org/a': twoEntries }
+    );
+
+    expect(ws.run()).toEqual(['a', 'wx', true]);
+  });
+
+  it.skipIf(!canRun)('when an unpublished file of another library imports it back', async () => {
+    const ws = await buildApp(
+      `
+        import { w, x } from '@org/a';
+        import { b } from '@org/b';
+        export const run = () => [w.name, w.x === x, b];`,
+      {
+        'libs/a/index.ts': `
+          export { w } from '../b/w';
+          export { x } from './x';`,
+        'libs/a/x.ts': x,
+        'libs/b/index.ts': `export const b = 'b';`,
+        'libs/b/w.ts': w('../a/x'),
+      },
+      { '@org/a': a, '@org/b': b }
+    );
+
+    expect(ws.run()).toEqual(['wx', true, 'b']);
+  });
+
+  it.skipIf(!canRun)('when two of its entry points import each other', async () => {
+    const ws = await buildApp(
+      `
+        import { fromX, y } from '@org/a/sub';
+        import { fromY, x } from '@org/a';
+        export const run = () => [fromX.name, fromX.x === x, fromY.name, fromY.y === y];`,
+      {
+        'libs/a/main/index.ts': `
+          import { y } from '../sub/y';
+          export { x } from './x';
+          export const fromY = { name: 'from ' + y.name, y };`,
+        'libs/a/main/x.ts': x,
+        'libs/a/sub/index.ts': `
+          import { x } from '../main/x';
+          export { y } from './y';
+          export const fromX = { name: 'from ' + x.name, x };`,
+        'libs/a/sub/y.ts': `export const y = { name: 'y' };`,
+      },
+      {
+        '@org/a': {
+          entries: { '@org/a': 'libs/a/main/index.ts', '@org/a/sub': 'libs/a/sub/index.ts' },
+        },
+      }
+    );
+
+    expect(ws.run()).toEqual(['from x', true, 'from y', true]);
+  });
+
+  // Guard: without code splitting each entry would inline a copy of its own.
+  it.skipIf(!canRun)('keeps one copy across two entry points without chunks', async () => {
+    const ws = await buildApp(
+      `
+        import { x } from '@org/a';
+        import { w } from '@org/a/sub';
+        export const run = () => [w.name, w.x === x];`,
+      {
+        'libs/a/index.ts': `export { x } from './x';`,
+        'libs/a/x.ts': x,
+        'libs/a/sub/index.ts': `export { w } from '../../../shared/w';`,
+        'shared/w.ts': w('../libs/a/x'),
+      },
+      { '@org/a': { ...twoEntries, chunks: false } }
+    );
+
+    expect(ws.run()).toEqual(['wx', true]);
+  });
+
+  // Guard: the runtime may take either library from another remote.
+  it("keeps the other library's name in a bundle of several", async () => {
+    const ws = await buildApp(
+      `
+        import { x } from '@org/a';
+        import { bx } from '@org/b';
+        export const run = () => [bx === x];`,
+      {
+        'libs/a/index.ts': `export { x } from './x';`,
+        'libs/a/x.ts': x,
+        'libs/b/index.ts': `
+          import { x } from '../a/x';
+          export const bx = x;`,
+      },
+      { '@org/a': { ...a, build: 'all' }, '@org/b': { ...b, build: 'all' } }
+    );
+
+    expect(ws.read('_org_b.js')).toContain('from "@org/a"');
+    if (canRun) expect(ws.run()).toEqual([true]);
   });
 });

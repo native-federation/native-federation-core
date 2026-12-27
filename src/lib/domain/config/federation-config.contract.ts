@@ -36,13 +36,10 @@ export interface SharedMappingsConfig {
 // but `entryPoints`.
 export type NormalizedMappingPackage = Omit<
   MappingPackageConfig,
-  'entries' | 'secondaries' | 'singleton' | 'strictVersion' | 'version' | 'requiredVersion'
+  'entries' | 'secondaries' | 'singleton' | 'strictVersion'
 > & {
   singleton: boolean;
   strictVersion: boolean;
-  // The explicit one, else the first package.json version from the source entry up to the root.
-  version: string;
-  requiredVersion: string;
   // Specifier -> its file, or the folder a path names.
   entryPoints: Record<string, string>;
 };
@@ -71,7 +68,10 @@ export interface FederationConfig {
   features?: {
     /** Writes integrity hashes into remoteEntry.json. Default: `false`. */
     integrityHashes?: boolean;
-    /** A full build fails on a bare import remoteEntry.json does not declare. Default: `true`. */
+    /**
+     * Fails the build on a bare import remoteEntry.json does not declare; after a builder's first
+     * success it only warns. Default: `true`.
+     */
     strictImports?: boolean;
     /**
      * Writes nf-graph.json beside remoteEntry.json: what each built file imports, for devtools.

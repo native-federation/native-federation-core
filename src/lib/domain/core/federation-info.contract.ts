@@ -11,6 +11,11 @@ export interface FederationInfo {
   /** One record per package. */
   shared: SharedInfo[];
   /**
+   * The chunks of each build, by bundle name; `exposed` is the one build of all exposed modules. A
+   * package that no row names was built alone, or has nothing to list and there is no `integrity`.
+   */
+  chunks?: Record<string, BundleChunks>;
+  /**
    * The bare name the built code imports each chunk by -> its file, lazy chunks included. Map them
    * in a scope for the URL of the remote that built them, also when another remote uses its
    * packages. Absent when chunk imports are relative (the default) or there are no chunks.
@@ -25,6 +30,24 @@ export interface FederationInfo {
    * name. Absent when `features.importGraph` is `false`.
    */
   importGraph?: string;
+}
+
+/** Lists of chunk files are sorted; an empty one is left out. */
+export interface BundleChunks {
+  /** Every package (`packageName`) built in this bundle. Absent in `exposed`. */
+  packages?: string[];
+  /**
+   * The chunk files that static imports reach from its packages with `preload`, directly or through
+   * other files: preload them with such a package, not with the others.
+   */
+  eager?: string[];
+  /**
+   * With `integrity`: the bundle's other scripts, such as lazy chunks and workers. A file that
+   * another bundle emits too is left out: its hash is always needed.
+   */
+  other?: string[];
+  /** Only in `exposed`: each module (`key`) -> the chunk files to preload with it. */
+  exposes?: Record<string, string[]>;
 }
 
 /** The specifiers a built script imports, as written; a list with none is left out. */
@@ -65,11 +88,6 @@ export type SharedInfo = {
   };
   /** Every import name it publishes -> its file. */
   entries: Record<string, string>;
-  /**
-   * Every chunk file static imports reach from any of its entries, directly or through other files,
-   * sorted: preload them with it. Absent when static imports reach none; it may have lazy ones.
-   */
-  eagerChunks?: string[];
 };
 
 /** @deprecated Renamed to `SharedInfo`. */
@@ -91,11 +109,6 @@ export interface ExposesInfo {
   /** The name a host loads it by, such as './cart'. */
   key: string;
   outFileName: string;
-  /**
-   * Every chunk file static imports reach from it, directly or through other files, sorted: preload
-   * them with it. Absent when static imports reach none; it may have lazy ones.
-   */
-  eagerChunks?: string[];
   /** The custom element tag it is meant for; for the host, a runtime does nothing with it. */
   element?: string;
   dev?: {

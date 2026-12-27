@@ -1,4 +1,5 @@
 import path from 'path';
+import { isDeepStrictEqual } from 'util';
 
 import type { ArtifactInfo, IntegrityMap } from '../../domain/core/federation-info.contract.js';
 import type { FileReaderPort, IoPort } from '../../domain/utils/io-port.contract.js';
@@ -12,7 +13,7 @@ import { readBundleOutputs, type BundleOutputs } from './read-bundle-outputs.js'
 import { computeIntegrityMapCore } from './compute-integrity.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { logger } from '../../utils/logger.js';
-import { normalize } from '../../utils/normalize.js';
+import { EXPOSED_BUNDLE, normalize } from '../../utils/normalize.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { type BuildContext } from '../../domain/core/federation-options.contract.js';
 import { AbortedError } from '../../utils/errors.js';
@@ -25,12 +26,7 @@ import type {
 import { SCRIPT_EXTENSION, type ChunkFilesConfig } from '../../domain/core/chunk.js';
 import { renameByContentCore } from './rename-by-content.js';
 import { adapterEntryPoints, packageFiles, type KeyedEntryPoint } from './build-adapter.js';
-import {
-  EXPOSED_BUNDLE,
-  islandNames,
-  planMappingBundles,
-  type MappingBundlePlan,
-} from './mapping-bundle-plan.js';
+import { islandNames, planMappingBundles, type MappingBundlePlan } from './mapping-bundle-plan.js';
 import { mappingImportResolverFor } from '../../config/mapping-imports.js';
 import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
 import { IMPORT_GRAPH_FILE } from '../output/write-import-graph.js';
@@ -224,7 +220,7 @@ export async function runExposedAndMappings(
   for (const file of modifiedFiles ?? []) known.set(paths.canonicalFile(file), paths.exists(file));
   // Reaches back to the last run that completed: an event may lag a run, and a run may stop before
   // it reads the file. By ctime, as a copy or a move can keep its mtime.
-  const since = (modifiedFiles?.length && cache.runStartedAt) || startedAt;
+  const since = (modifiedFiles && cache.runStartedAt) || startedAt;
   const isOld = (file: string) => {
     const stat = io.stat(file);
     return !!stat && (stat.ctimeMs ?? stat.mtimeMs) < since;
@@ -236,13 +232,21 @@ export async function runExposedAndMappings(
     bundleName: string,
     entryPoints: EntryPoint[],
     chunks: boolean,
-    kind: NFBundleKind
+    kind: NFBundleKind,
+    own: readonly string[] = []
   ): Promise<{ entries: Map<string, string>; record: BundleRecord; told?: string[] }> => {
     if (entryPoints.length === 0) {
       return { entries: new Map(), record: { inputs: [], canonicalInputs: [], files: [] } };
     }
-    // An empty modifiedFiles means unknown, so the bundle trusts no cache: never its pending list.
-    const told = modifiedFiles?.length ? cache.pendingFiles?.[bundleName] : modifiedFiles;
+    // A bundler may still hold answers core has no record of: those a build that failed asked for,
+    // and those to importers that left the bundle.
+    const { decisions = {}, left = [] } = cache.builtBundles?.[bundleName] ?? {};
+    const unsaved = Object.entries(cache.stagedDecisions?.[bundleName] ?? {})
+      .filter(([importer, answers]) => !isDeepStrictEqual(answers, decisions[importer] ?? {}))
+      .map(([importer]) => importer);
+    const forgotten = [...unsaved, ...left];
+    addFlippedFiles(cache, bundleName, forgotten, paths.canonicalFile);
+    const told = modifiedFiles && cache.pendingFiles?.[bundleName];
 
     let result: NFBundleResult;
     let outputs: BundleOutputs;
@@ -257,7 +261,7 @@ export async function runExposedAndMappings(
           kind,
           entryPoints: resolved,
           bareImports,
-          resolveMappingImport: resolver && recordingResolver(cache, resolver, bundleName),
+          resolveMappingImport: resolver && recordingResolver(cache, resolver, bundleName, own),
           outdir,
           chunks,
         });
@@ -305,16 +309,20 @@ export async function runExposedAndMappings(
   };
 
   for (const plan of mappingPlans.filter(plan => isSelected(plan.bundleName))) {
+    const { entryPoints } = plan;
+    const isOneCopy = plan.chunks || entryPoints.length === 1;
+    const isOnePackage = new Set(entryPoints.map(ep => ep.name)).size === 1;
     logger.info(`Bundling shared mappings with bundle type '${plan.bundleName}'`);
     const start = process.hrtime();
     const { entries, record, told } = await buildBundle(
       plan.bundleName,
-      plan.entryPoints,
+      entryPoints,
       plan.chunks,
-      'mapping'
+      'mapping',
+      isOneCopy && isOnePackage ? entryPoints.map(ep => ep.key) : []
     );
     commitBuiltBundle(cache, plan.bundleName, record, paths.canonicalFile, told);
-    const built = plan.entryPoints.map(ep => ({ ...ep, outName: entries.get(ep.outName)! }));
+    const built = entryPoints.map(ep => ({ ...ep, outName: entries.get(ep.outName)! }));
     cache.mappingEntryFiles = { ...cache.mappingEntryFiles, ...packageFiles(built) };
 
     logger.measure(start, `Bundling '${plan.bundleName}' shared mappings`);
@@ -338,7 +346,7 @@ export async function runExposedAndMappings(
   }
 
   cache.runStartedAt = startedAt;
-  logger.verbose(`Rebuilt ${selected.length} of ${islands.length} islands.`);
+  logger.verbose(`Rebuilt ${selected.length} of ${islands.length} bundles.`);
 
   // Over every kept file, not only this run's; after the renames so SRI matches the final bytes.
   const integrity: IntegrityMap | undefined = config.features.integrityHashes
@@ -357,13 +365,15 @@ export async function runExposedAndMappings(
 function recordingResolver(
   cache: FederationCache,
   resolver: ResettableMappingResolver,
-  bundleName: string
+  bundleName: string,
+  own: readonly string[]
 ): MappingImportResolver {
   return (importedFile, importerFile) => {
     const answer = resolver.decide(importedFile, importerFile);
     const asked = (((cache.stagedDecisions ??= {})[bundleName] ??= {})[importerFile] ??= {});
     if (answer !== undefined) asked[importedFile] = answer;
-    return answer ?? null;
+    // Its own name would make the bundle import itself.
+    return answer && !own.includes(answer) ? answer : null;
   };
 }
 

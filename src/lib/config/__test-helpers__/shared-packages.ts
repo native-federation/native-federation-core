@@ -5,11 +5,16 @@ import type {
   NormalizedSharedDependenciesConfig,
   NormalizedSharedPackage,
 } from '../../domain/config/dependency-config.contract.js';
+import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
+import { sharedVersions } from '../share-utils.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
 
 type PackageFields = Omit<NormalizedSharedPackage, 'entryPoints' | 'secondaries'>;
 
 export type FlatEntry = PackageFields & {
+  // What the package is pinned at, with `requiredVersion` as its range.
+  version?: string;
+
   packageName?: string;
   prune?: false;
   secondaries?: NormalizedSecondaries;
@@ -28,9 +33,17 @@ export function clustered(
 ): NormalizedSharedDependenciesConfig {
   const shared: NormalizedSharedDependenciesConfig = {};
   for (const [key, entry] of Object.entries(flat)) {
-    const { packageName = inferPackageFromSecondary(key), prune, secondaries, ...pkg } = entry;
+    const {
+      packageName = inferPackageFromSecondary(key),
+      prune,
+      secondaries,
+      version = '1.0.0',
+      requiredVersion,
+      ...pkg
+    } = entry;
     const record = (shared[packageName] ??= {
       ...(pkg as PackageFields),
+      requiredVersion: { version, declared: requiredVersion as string },
       secondaries: secondaries ?? DEFAULT_SECONDARIES,
       entryPoints: {},
     });
@@ -39,12 +52,17 @@ export function clustered(
   return shared;
 }
 
+// With `repo`, each package as its record would name it: the versions installed now.
 export function flattened(
-  shared: NormalizedSharedDependenciesConfig
+  shared: NormalizedSharedDependenciesConfig,
+  repo?: PackageJsonRepository
 ): Record<string, Omit<FlatEntry, 'packageName' | 'secondaries'>> {
   return Object.fromEntries(
-    Object.values(shared).flatMap(({ entryPoints, secondaries: _secondaries, ...pkg }) =>
-      Object.entries(entryPoints).map(([key, entry]) => [key, { ...pkg, ...entry }])
+    Object.entries(shared).flatMap(([name, { entryPoints, secondaries: _secondaries, ...pkg }]) =>
+      Object.entries(entryPoints).map(([key, entry]) => [
+        key,
+        { ...pkg, ...(repo && sharedVersions(name, pkg, repo)), ...entry },
+      ])
     )
   );
 }

@@ -1,6 +1,7 @@
 import type {
   NormalizedDependencyConfig,
   NormalizedSharedPackage,
+  Versions,
 } from '../../domain/config/dependency-config.contract.js';
 import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
@@ -15,17 +16,15 @@ export function packageEntryPoints(
   const { custom } = pkg;
   return Object.keys(pkg.entryPoints).flatMap(key =>
     custom
-      ? [{ packageName: key, entryPoint: custom.file, version: pkg.version, esm: custom.esm }]
+      ? [{ packageName: key, entryPoint: custom.file, version: '', esm: custom.esm }]
       : (getPackageInfo(key, pkg.packageJson, repo, platform) ?? [])
   );
 }
 
 export function packageRecord(
   name: string,
-  pkg: Pick<
-    NormalizedDependencyConfig,
-    'requiredVersion' | 'singleton' | 'strictVersion' | 'version' | 'shareScope' | 'pool'
-  > & { preload?: boolean },
+  pkg: Pick<NormalizedDependencyConfig, 'singleton' | 'strictVersion' | 'shareScope' | 'pool'> &
+    Versions & { preload?: boolean },
   entries: Record<string, string>
 ): SharedInfo {
   return {

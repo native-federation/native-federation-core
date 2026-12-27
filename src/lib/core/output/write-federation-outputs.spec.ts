@@ -12,14 +12,9 @@ const { writeImportMapCore } = await import('./write-import-map.js');
 const fedOptions = (): BuildContext =>
   ({ workspaceRoot: '/ws', outputPath: 'dist' }) as BuildContext;
 
-const record = (
-  packageName: string,
-  entries: Record<string, string>,
-  eagerChunks?: string[]
-): SharedInfo => ({
+const record = (packageName: string, entries: Record<string, string>): SharedInfo => ({
   packageName,
   entries,
-  ...(eagerChunks && { eagerChunks }),
   requiredVersion: '^1.0.0',
   singleton: false,
   strictVersion: false,
@@ -77,7 +72,8 @@ describe('writeFederationOutputs', () => {
   it('maps no chunk imported relatively', () => {
     writeFederationOutputs(
       info({
-        shared: [record('@angular/core', { '@angular/core': 'core.js' }, ['chunk-NUORN2G7.js'])],
+        shared: [record('@angular/core', { '@angular/core': 'core.js' })],
+        chunks: { core: { packages: ['@angular/core'], eager: ['chunk-NUORN2G7.js'] } },
       }),
       fedOptions()
     );
@@ -90,7 +86,7 @@ describe('writeFederationOutputs', () => {
   it('maps every bare chunk name of chunkImports, an .mjs file included', () => {
     writeFederationOutputs(
       info({
-        shared: [record('@angular/core', { '@angular/core': 'core.js' }, ['chunk-NUORN2G7.js'])],
+        shared: [record('@angular/core', { '@angular/core': 'core.js' })],
         chunkImports: { 'chunk-AB12': 'chunk-AB12.mjs', 'chunk-NUORN2G7': 'chunk-NUORN2G7.js' },
       }),
       fedOptions()

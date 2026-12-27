@@ -24,11 +24,18 @@ export function addSharedToCache(
 
 type SharedState = Pick<
   FederationCache,
-  'sharedEntryFiles' | 'integrity' | 'sharedFiles' | 'adapterData'
+  'sharedEntryFiles' | 'sharedVersions' | 'integrity' | 'sharedFiles' | 'adapterData'
 >;
 
-const pickShared = ({ sharedEntryFiles, integrity, sharedFiles, adapterData }: SharedState) => ({
+const pickShared = ({
   sharedEntryFiles,
+  sharedVersions,
+  integrity,
+  sharedFiles,
+  adapterData,
+}: SharedState) => ({
+  sharedEntryFiles,
+  sharedVersions,
   integrity,
   sharedFiles,
   adapterData,
@@ -36,6 +43,7 @@ const pickShared = ({ sharedEntryFiles, integrity, sharedFiles, adapterData }: S
 
 const emptyShared = (): SharedState => ({
   sharedEntryFiles: undefined,
+  sharedVersions: undefined,
   integrity: undefined,
   sharedFiles: undefined,
   adapterData: undefined,
@@ -65,7 +73,14 @@ export function startBundleRun(
   canonicalFile: (file: string) => string
 ): void {
   if (!modifiedFiles) {
-    Object.assign(cache, { builtBundles: {}, pendingFiles: {}, flippedOnly: {}, unfinished: [] });
+    // Its inputs and files hold until a bundle is rebuilt: fb.inputs and fb.outputFiles read them.
+    for (const built of Object.values(cache.builtBundles ?? {})) built.decisions = {};
+    Object.assign(cache, {
+      pendingFiles: {},
+      flippedOnly: {},
+      unfinished: [],
+      knownFiles: undefined,
+    });
   }
   const reported = new Set(modifiedFiles?.map(canonicalFile));
   for (const name of bundleNames) {
@@ -76,7 +91,8 @@ export function startBundleRun(
   }
 }
 
-// A flipped importer joins the pending files; one no run reported stays apart, as unedited.
+// An importer the bundler must ask about again joins the pending files; one no run reported stays
+// apart, as unedited.
 export function addFlippedFiles(
   cache: FederationCache,
   name: string,
@@ -121,13 +137,15 @@ export function commitBuiltBundle(
   const flipped = new Set(cache.flippedOnly?.[name]);
   const edited = new Set(told.map(canonicalFile).filter(file => !flipped.has(file)));
   const askedAbout = new Set(Object.keys(asked).map(canonicalFile));
-  const kept = Object.entries(cache.builtBundles?.[name]?.decisions ?? {}).filter(([importer]) => {
+  const previous = cache.builtBundles?.[name]?.decisions ?? {};
+  const kept = Object.entries(previous).filter(([importer]) => {
     const file = canonicalFile(importer);
     return !askedAbout.has(file) && !edited.has(file) && reads.has(file);
   });
   const answered = Object.entries(asked).filter(([, answers]) => Object.keys(answers).length > 0);
   const decisions = Object.fromEntries([...kept, ...answered]);
-  cache.builtBundles = { ...cache.builtBundles, [name]: { ...built, decisions } };
+  const left = Object.keys(previous).filter(importer => !reads.has(canonicalFile(importer)));
+  cache.builtBundles = { ...cache.builtBundles, [name]: { ...built, decisions, left } };
   cache.stagedDecisions = staged;
   const { [name]: _done, ...pending } = cache.pendingFiles ?? {};
   cache.pendingFiles = pending;
@@ -142,11 +160,14 @@ export function builtBundleFiles(cache: FederationCache): OutputFile[] {
   return uniqueByName(Object.values(cache.builtBundles ?? {}).flatMap(built => built.files));
 }
 
+// A chunk that several bundles emit is in each of them.
+export function filesByBundle(cache: FederationCache): Record<string, OutputFile[]> {
+  const built = Object.entries(cache.builtBundles ?? {}).map(([name, { files }]) => [name, files]);
+  return { ...cache.sharedFiles, ...Object.fromEntries(built) };
+}
+
 export function collectOutputFiles(cache: FederationCache): OutputFile[] {
-  return uniqueByName([
-    ...Object.values(cache.sharedFiles ?? {}).flat(),
-    ...builtBundleFiles(cache),
-  ]);
+  return uniqueByName(Object.values(filesByBundle(cache)).flat());
 }
 
 // Bundles write flat into one folder, so two that emit the same content-named chunk share one file.

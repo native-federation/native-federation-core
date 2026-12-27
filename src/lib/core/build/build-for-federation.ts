@@ -9,13 +9,16 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import { addSharedToCache, withStagedShared } from '../cache/federation-cache.js';
 import { finalizeFederationBuild } from './finalize-federation-build.js';
 import { planSharedBundles, type SharedBundlePlan } from './shared-bundle-plan.js';
+import { sharedVersions } from '../../config/share-utils.js';
+import { sharedPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { prepareCache } from '../cache/cache-persistence.js';
 
 export async function buildForFederation(
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,
   bareImports: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  fullReport = true
 ): Promise<FederationInfo> {
   // 1. Setup
   logger.info('Building federation artifacts');
@@ -31,7 +34,7 @@ export async function buildForFederation(
     signal
   );
 
-  // 2. Shared mappings and exposed modules
+  // 3. Shared mappings and exposed modules
   const start = process.hrtime();
 
   const artifactInfo = await bundleExposedAndMappings(
@@ -46,7 +49,7 @@ export async function buildForFederation(
   if (signal?.aborted)
     throw new AbortedError('[buildForFederation] After exposed-and-mappings bundle');
 
-  return finalizeFederationBuild(config, fedOptions, artifactInfo, { fullReport: true });
+  return finalizeFederationBuild(config, fedOptions, artifactInfo, { fullReport });
 }
 
 /**
@@ -60,6 +63,12 @@ export async function executeSharedBundlePlans(
   signal?: AbortSignal
 ): Promise<void> {
   await withStagedShared(fedOptions.federationCache, async staged => {
+    staged.sharedVersions = Object.fromEntries(
+      Object.entries(config.shared).map(([name, pkg]) => [
+        name,
+        sharedVersions(name, pkg, sharedPackageJsonRepository),
+      ])
+    );
     const start = process.hrtime();
     const evaluateModule = createFreshRequire();
     const results = await allOrFirstFailure(
