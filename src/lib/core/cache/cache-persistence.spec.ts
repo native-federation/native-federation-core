@@ -166,7 +166,7 @@ describe('getChecksumCore', () => {
   });
 
   // Records are made from the config at assembly, so a field only remoteEntry.json reads cannot
-  // make a cached bundle stale (S07-6).
+  // make a cached bundle stale.
   it.each([
     ['requiredVersion', { requiredVersion: '^2.0.0' }, { requiredVersion: '>=2.0.0' }],
     ['singleton', { singleton: true }, { singleton: false }],
@@ -296,7 +296,6 @@ describe('getChecksumCore', () => {
     );
   });
 
-  // The bug this guards: a cached record's version once stayed put while the install moved.
   it('changes when the installed version changes under one record version', () => {
     const base = { react: ext('18.0.0') };
     const at = (installed: string) =>
@@ -324,7 +323,7 @@ describe('getChecksumCore', () => {
   });
 
   // A custom entry's file replaces resolution, so a pinned version cannot tell two entry points
-  // apart: switching a locale from .js to .mjs at the same version used to replay the old bundle.
+  // apart: switching a locale from .js to .mjs at the same version would replay the old bundle.
   it("changes with a custom entry's file at an unchanged version", () => {
     const withEntry = (entryPoint: string) => ({
       react: { ...ext('18'), custom: { file: entryPoint, esm: true } },
@@ -361,7 +360,6 @@ describe('getChecksumCore', () => {
     const withKey = (key?: Parameters<typeof getChecksumCore>[9]) =>
       getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0', {}, {}, {}, key);
 
-    // Adapters that do not declare a key must keep hitting caches written before it existed.
     it('is byte-identical to the pre-adapter-key checksum when omitted', () => {
       expect(withKey()).toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0'));
     });
@@ -397,7 +395,7 @@ describe('getChecksumCore', () => {
   });
 
   // Adding an external changes what a shared bundle inlines, so a cached bundle that inlined it
-  // must miss (it used to be served stale).
+  // must miss.
   describe('externals', () => {
     const base = { react: ext('18') };
     const withExternals = (externals?: string[]) =>
@@ -503,8 +501,7 @@ describe('getChecksumCore', () => {
   });
 });
 
-// getChecksumCore must keep producing the key bundleShared stores, so the key can be computed up
-// front (a re-added public helper would wrap it).
+// The rows above call getChecksumCore directly; this ties them to the key bundleShared stores.
 describe('getChecksumCore parity with bundleShared', () => {
   // bundleShared reads the builder version from the nearest package.json above its own file.
   const BUILDER_PKG = path.join(
@@ -754,7 +751,7 @@ describe('cacheEntryCore', () => {
     expect(io.readText('/dist/a.js')).toBe('A');
   });
 
-  // A reaped cache used to degrade into a silently incomplete dist.
+  // Else a reaped cache would give a silently incomplete dist.
   it('copyFiles throws when a recorded file is missing from the cache', () => {
     const io = createMemoryIo().setFile('/cache/x/a.js', 'A');
     const entry = cacheEntryCore(io, '/cache', 'x');
@@ -786,8 +783,6 @@ describe('cacheEntryCore', () => {
     expect(io.isDirectory('/cache/x')).toBe(true);
   });
 
-  // Before per-bundle folders, two bundles listing one content-named chunk shared the file, and
-  // clearing one deleted the other's.
   it("clear leaves another bundle's chunk of the same name alone", () => {
     vi.spyOn(logger, 'debug').mockImplementation(() => undefined);
     const io = createMemoryIo()
@@ -858,9 +853,7 @@ describe('prepareCacheCore', () => {
     expect(stamp(io).version).toBe('4.9.0');
   });
 
-  // Layout 2 metadata carries per-bundle chunk lists and record bundle names, which no build reads;
-  // layout 4 metadata holds shared records instead of entry files; layout 6 bundles import their
-  // chunks as `@nf-internal/<stem>`, which no import map maps any more.
+  // Layout 2 is 4.x's.
   it.each([2, 4, 6])(
     'purges the cache when the layout changed under the same minor (%s)',
     layout => {

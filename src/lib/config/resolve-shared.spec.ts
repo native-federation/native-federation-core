@@ -151,7 +151,7 @@ describe('the shape of shared', () => {
     ).rejects.toThrow('Write shared: fromPackageJson(...).');
   });
 
-  // Checked before any lookup, so a next.2 recorded chain is named by its `ops`.
+  // Checked before any lookup.
   it.each([
     ['a next.2 recorded chain', { base: {}, ops: [], projectPaths: ['.'] }, 'ops'],
     ['a string', { rxjs: '^7.0.0' }, 'rxjs'],
@@ -435,7 +435,7 @@ describe('normalizing shared', () => {
     });
   });
 
-  // The config's platform is the build's; a package carries none (follow-ups/09).
+  // The config's platform is the build's; a package carries none.
   it('leaves the top-level platform on the config, not on a package', async () => {
     const result = await resolved({ platform: 'node', shared: { react: {} } });
 
@@ -487,7 +487,7 @@ describe('normalizing shared', () => {
       expect(result['react']).not.toHaveProperty('chunks');
     });
 
-    // The direction the old check reset in place, which a frozen object turns into a TypeError.
+    // Frozen, so a write into it throws a TypeError.
     it("does not write into the user's config", async () => {
       vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const react = Object.freeze({ chunks: true });
@@ -509,7 +509,7 @@ describe('normalizing shared', () => {
     });
   });
 
-  // W15: config is per package, like an npm package, not per entry point.
+  // Config is per package, like an npm package, not per entry point.
   describe('one config per package', () => {
     // A package's entry points are listed from its exports, each with the package's config.
     it('gives every listed entry point its package config, without a warning', async () => {

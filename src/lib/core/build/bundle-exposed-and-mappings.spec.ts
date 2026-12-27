@@ -207,8 +207,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     ]);
   });
 
-  // core#196: output names keep only [A-Za-z0-9_], and a disk may ignore case, so two entries once
-  // shared one file: a dev build served one for both, and a bundle holding both failed.
+  // core#196: output names keep only [A-Za-z0-9_], and a disk may ignore case, so two entries could
+  // share one file: a dev build would serve one for both, and a bundle holding both would fail.
   describe('entries whose names collide', () => {
     const pkg = { singleton: true, strictVersion: false, build: 'package' as const };
     // Each entry's file holds its own name, so a file written over another shows.
@@ -409,8 +409,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(adapter.calls.setup.map(c => c.name)).toEqual(['exposed']);
   });
 
-  // core#156: a bare outputPath reached the adapter as-is and was resolved against cwd, so
-  // exposed modules and mappings landed apart from remoteEntry.json.
+  // core#156: an adapter would resolve a bare outputPath against cwd, so exposed modules and
+  // mappings would land apart from remoteEntry.json.
   it('hands the adapter an outdir resolved against workspaceRoot', async () => {
     const config = makeConfig({
       exposes: { './Comp': { file: './src/comp.ts' } },
@@ -470,8 +470,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     }
   });
 
-  // A relative expose was handed over as-is, and the esbuild adapter resolved it against cwd,
-  // so a build run from outside the workspace could not find its exposed modules.
+  // An adapter may resolve a relative expose against cwd, so a build run from outside the
+  // workspace would not find its exposed modules.
   it('hands the adapter exposed entry points resolved against workspaceRoot', async () => {
     const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
     const adapter = createFakeBuildAdapter();
@@ -577,7 +577,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
   });
 
-  // path.join would have nested it: /ws/abs/src/comp.ts.
+  // path.join would nest it: /ws/abs/src/comp.ts.
   it('passes an absolute expose through unchanged', async () => {
     const file = path.resolve('/abs/src/comp.ts');
     const config = makeConfig({ exposes: { './Comp': { file } } });
@@ -609,8 +609,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       expect(outNames(adapter)).toEqual(['Comp.js', 'Other.js']);
     });
 
-    // Both published adapters emit `path.parse(outName).name`, so './a/Cmp' and './b/Cmp' wrote one
-    // file: the dev build failed, and a hashed build found no result for the second.
+    // An adapter may name a file `path.parse(outName).name`, so './a/Cmp' and './b/Cmp' would
+    // write one file.
     it('gives a second key with the same last segment its own name, in a hashed build', async () => {
       const config = makeConfig({
         exposes: {
@@ -1357,7 +1357,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       ]);
     });
 
-    // A name relative to outdir used to fail with a bare ENOENT in the chunk rewrite.
+    // A name relative to outdir would fail with a bare ENOENT in the chunk rewrite.
     it('rejects a relative fileName from the adapter', async () => {
       const io = createMemoryIo()
         .setFile('/ws/dist/Comp.js', "export * from './chunk-AAAAAAAA.js';\n")
@@ -1405,7 +1405,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
 
     // An adapter may skip re-emitting an unchanged chunk but still report it; core already renamed
-    // it by content, so the rewrite used to fail with a bare ENOENT.
+    // it by content, so the rewrite would fail with a bare ENOENT.
     it('rejects a rebuild that reports a chunk it did not write', async () => {
       const io = createMemoryIo();
       let builds = 0;
@@ -1639,8 +1639,8 @@ describe('mapping output without declared packages', () => {
   });
 });
 
-// sharing/06: without a .package() declaration every mapping is a package of its own, so mappings
-// that share an npm-style name never take each other's config or version.
+// Without a .package() declaration every mapping is a package of its own, so mappings that share an
+// npm-style name never take each other's config or version.
 describe('mapping output for undeclared mappings that differ', () => {
   afterEach(() => vi.restoreAllMocks());
 

@@ -11,9 +11,12 @@ export interface RequiredVersionConfig {
 }
 
 export interface DependencyConfig {
-  /** One instance across host and remotes. Default: `true`. */
+  /** `true`: remotes share one copy. `false`: this remote keeps its own. Default: `true`. */
   singleton?: boolean;
-  /** The runtime throws on a version mismatch instead of warning. Default: `true`. */
+  /**
+   * Keeps this remote's own copy when the shared one is outside `requiredVersion`; `false` takes the
+   * shared one anyway. Default: `true`.
+   */
   strictVersion?: boolean;
   /** The accepted range. Default: `'auto'`: the declared range, else `~` on the installed one. */
   requiredVersion?: string | RequiredVersionConfig;
@@ -27,7 +30,7 @@ export interface DependencyConfig {
   chunks?: boolean;
   /** Overrides the top-level `shareScope`. */
   shareScope?: string;
-  /** Fetched once the import map is in place, before anything imports it. Default: `false`. */
+  /** Asks the runtime to fetch it before anything imports it. Default: `false`. */
   preload?: boolean;
   /**
    * The package's own package.json, relative to the workspace root, such as a vendored copy's.

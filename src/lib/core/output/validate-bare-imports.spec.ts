@@ -70,7 +70,7 @@ function info(overrides: Partial<FederationInfo> = {}): FederationInfo {
   return { $version: 'v5', name: 'host', shared: [], exposes: [], ...overrides };
 }
 
-// The files the build reported writing; what is scanned no longer depends on remoteEntry.json.
+// The files the build reported writing: those are scanned, listed in remoteEntry.json or not.
 const browser = (...fileNames: string[]): OutputFile[] =>
   fileNames.map(fileName => ({ fileName, platform: 'browser' }));
 const node = (...fileNames: string[]): OutputFile[] =>
@@ -258,7 +258,7 @@ describe('findUnresolvedImportsCore', () => {
     ]);
   });
 
-  // A documented limitation (AGENTS.md, "Unresolvable bare imports"): only ESM imports are read.
+  // Only ESM imports are read (docs/architecture/published-imports.md, "Limits").
   // A bundler's require shim keeps a CommonJS require of a bare import as a call the lexer never
   // sees, so this pins it: reporting it has to be a deliberate change.
   it('does not report a CommonJS require of a bare import', () => {
@@ -859,7 +859,7 @@ describe('validateBareImports', () => {
     );
   });
 
-  // W11: the scan is the only way an edge goes unseen, so a file it cannot read is never passed.
+  // The scan is the only way an edge goes unseen, so a file it cannot read is never passed.
   it('fails a full build on a file it could not scan, with or without strictImports', () => {
     const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
     const { config, fedOptions, fedInfo, files } = setup(false);
@@ -890,7 +890,7 @@ describe('validateBareImports', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("Could not scan 'a.js'"));
   });
 
-  // W10 for W11: an unscanned file has no specifier, so it is never suppressed as unchanged.
+  // An unscanned file has no specifier, so it is never suppressed as unchanged.
   it('warns about a file it could not scan on every rebuild, and fails the next full build', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     vi.spyOn(logger, 'error').mockImplementation(() => undefined);

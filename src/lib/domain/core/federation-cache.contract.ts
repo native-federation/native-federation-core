@@ -90,16 +90,16 @@ export type FederationCache = {
   renamedAwayBefore?: string[];
   // The resolver's table key at the last selection.
   mappingTableKey?: string;
-  // Core-owned: set while a shared bundle run is in flight, and left set when it fails.
+  // Set while a shared bundle run is in flight, and left set when it fails.
   sharedRunIncomplete?: boolean;
-  // Core-owned: the resolver mapping and exposed bundles were set up with, reset every run.
+  // The resolver mapping and exposed bundles were set up with, reset every run.
   mappingResolver?: ResettableMappingResolver;
-  // Core-owned: the adapter's providers, made once per normalize and only when needed.
+  // The adapter's providers, made once per normalize and only when needed.
   navigator?: ModuleNavigator;
   analysis?: ModuleAnalysis;
   // Set by normalize, read by the bare-import check; outside every hash.
   unpublished?: Record<string, Unpublished>;
-  // Core-owned: what each published script imports, by absolute path, with the stamp it was read
+  // What each published script imports, by absolute path, with the stamp it was read
   // at. Replaced on every build.
   importScans?: Record<
     string,

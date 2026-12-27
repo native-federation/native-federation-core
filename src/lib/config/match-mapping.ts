@@ -9,7 +9,6 @@ import {
 
 const MODULE_EXTENSION_PATTERN = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
-/** Declaration files describe a module, they are not one. */
 const DECLARATION_PATTERN = /\.d\.(ts|mts|cts)$/;
 
 export function isModuleFile(filePath: string): boolean {
@@ -19,14 +18,10 @@ export function isModuleFile(filePath: string): boolean {
 interface CompiledMapping extends WildcardPattern {
   sharedPath: string;
   sharedImport: string;
-  /** `sharedPath + path.sep`, built once instead of on every comparison. */
   withSep: string;
 }
 
-/**
- * Parses each mapping once. The reachability walk checks every file and import against the same
- * mappings, so it compiles them before its loop instead of re-parsing them on every call.
- */
+// The walk checks every file and import against the same mappings, so it compiles them once.
 export function compileMappings(sharedMappings: PathToImport): CompiledMapping[] {
   return Object.entries(sharedMappings).map(([sharedPath, sharedImport]) => ({
     ...parseWildcard(sharedPath),
@@ -55,11 +50,8 @@ export function matchMapping(filePath: string, sharedMappings: PathToImport): st
   return matchCompiled(filePath, compileMappings(sharedMappings));
 }
 
-/**
- * The single rule that turns a file into the import specifier it is shared under. Both the
- * reachability walk and the `glob` expansion go through here, so an entry point cannot
- * end up advertised under a name the other side would not have produced.
- */
+// The one rule that turns a file into the specifier it is shared under, for the walk and the `glob`
+// expansion alike, so the two cannot name an entry point differently.
 export function matchCompiled(
   filePath: string,
   compiled: readonly CompiledMapping[]
@@ -80,9 +72,6 @@ export function matchCompiled(
   return null;
 }
 
-/**
- * Detect if it's a barrel file which is inferred by typescript
- */
 const INDEX_PATTERN = /[\\/]index\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
 function isIndexOf(filePath: string, dirWithSep: string): boolean {

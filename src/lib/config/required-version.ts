@@ -12,7 +12,7 @@ const RANGES: ReadonlySet<string> = new Set<Range>(['exact', '^', '~']);
 const RENAMED_RANGES: Record<string, Range> = { minor: '^', patch: '~' };
 const OPTION_FIELDS: ReadonlySet<string> = new Set(['version', 'range', 'floor', 'declared']);
 
-// see docs/architecture/shared-packages.md. `provided` is only called without an override, so a
+// see docs/architecture/shared-packages.md#versions. `provided` is only called without an override, so a
 // package.json without a version can still be pinned.
 export function resolveVersions(
   key: string,

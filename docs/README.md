@@ -1,8 +1,13 @@
 # Native Federation Core docs
 
-Each page describes how one part of core works today: the rules it keeps, why, the alternatives
-that were rejected, and the designs it replaced. A PR that changes a rule edits its page. A PR
-that replaces a design also appends to History and moves the old design to Rejected.
+Each page describes how one part of core works today: the rules it keeps, why, and the alternatives
+that were rejected.
+
+- A PR that changes a rule edits its page.
+- A PR that replaces a design adds the old one to Rejected, in one or two sentences with the reason,
+  if someone could propose it again.
+- If a stable release had the old design, History gets one clause: what it did → what the next
+  release does. Steps between prereleases, and how a PR went, stay in git.
 
 Writing a remote or an adapter, or changing what `remoteEntry.json` means: open
 [The contract](contract.md) first.

@@ -27,7 +27,7 @@ interface SharedScope {
   shared: NormalizedSharedDependenciesConfig;
 }
 
-// see docs/architecture/shared-packages.md
+// see docs/architecture/shared-packages.md#entry-points
 export function classify(
   specifier: string,
   { externals, shared }: SharedScope
@@ -155,7 +155,7 @@ function unresolvable(
   repo: PackageJsonRepository,
   platform: 'browser' | 'node'
 ): Unpublished['reason'] | null {
-  // Only a custom entry has none, and it is never classified a package (D54).
+  // Only a custom entry has none, and it is never classified a package.
   const packageJson = pkg.packageJson!;
   // Node refuses a subpath an `exports` map leaves out, whatever files the folder holds.
   const { exports } = repo.readJson(packageJson) as { exports?: ExportEntry };

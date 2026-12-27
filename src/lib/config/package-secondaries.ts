@@ -81,7 +81,7 @@ interface ListContext {
   platform: 'browser' | 'node';
 }
 
-// see docs/architecture/shared-packages.md
+// see docs/architecture/shared-packages.md#entry-points
 export function listSecondaries(
   name: string,
   packageJson: string,
@@ -164,7 +164,7 @@ function expand(
     .map(({ key: subpath }) => subpath);
 }
 
-// An exact path is checked the way Node resolves the import: one lookup, no listing.
+// An exact path takes one lookup, through the chain its bundle resolves with; nothing is listed.
 function resolves(
   name: string,
   subpath: string,
@@ -178,7 +178,7 @@ function resolves(
 
 const isScriptFile = (file: string | undefined): boolean => !!file && /\.(m|c)?js$/.test(file);
 
-// The 4.x reading of an explicit key: a string, else default, import, then require.
+// Tells a script from an asset whatever the platform: a string, else default, import, then require.
 function defaultEntry(entry: ExportEntry): string | undefined {
   if (typeof entry === 'string') return entry;
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;

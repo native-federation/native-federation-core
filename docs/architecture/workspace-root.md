@@ -11,8 +11,8 @@
 - Core reads nothing while a config evaluates: `fromPackageJson(from)`, `fromTsConfig(from)` and
   `versionFromPackageJson(file)` keep their file names, and normalize calls each builder's
   `get({ workspaceRoot })` when the build starts, with the root in its on-disk spelling. `get()`
-  resolves each file against that root (an absolute one stays as it is) and reads it then. Every
-  shared package is looked up from `workspaceRoot`.
+  resolves each file against that root (an absolute one stays as it is) and reads it then. From where
+  a package is looked up: see [Shared packages](shared-packages.md).
 - The context is passed, never global: two builds in one process each call `get()` with their own
   root. A config that awaits `get({ workspaceRoot })` itself reads the files while it evaluates;
   passed un-awaited, the Promise throws.
@@ -52,17 +52,9 @@ Enforced by: `src/lib/config/project-paths.spec.ts`, `src/lib/config/resolve-sha
 `src/lib/config/with-native-federation.spec.ts`, `src/lib/config/version-from-package-json.spec.ts`,
 `src/lib/core/normalize-options.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
 Issues: core#112, core#149, core#156, core#161, core#251
-History: two alias-file lookup orders, the working directory first; a relative `tsConfig` also
-tried against the working directory, a missing one warning and falling back; no `package.json`
-above either base throws → 5.0 one lookup order, nearest `workspaceRoot` first, no aliases
-without either; `tsConfig` against `workspaceRoot` only, a missing one fails the build (D20);
-a process-global config context (workspace root, `packageJson`) that `share()`, `shareAll()` and
-`inferProjectPath` read while a config evaluated, queued so parallel loads did not see each other's
-→ 5.0 normalize reads every `projectPath` when the build starts; the context, `inferProjectPath`
-and the `packageJson` run option are gone → 5.0 `fromPackageJson(from)` names `package.json`
-files relative to the workspace root, read in the `get({ workspaceRoot })` normalize calls → 5.0
-`fromTsConfig(from)` the same for the tsconfig whose `paths` it shares; 4.14 `version: 'auto'`
-read the `packageJson` option's file or the project's nearest one, and warned on a miss → 5.0
-`versionFromPackageJson(file)` reads the named file (default the root `package.json`) when the
-build starts, and a miss fails the build
+History: 4.x looked for the alias file from the working directory first, tried a relative `tsConfig`
+there too, and warned on a missing one → 5.0 starts at `workspaceRoot`, and a missing `tsConfig` fails
+the build. 4.x helpers read files while the config evaluated, through a global context → 5.0 normalize
+reads them when the build starts. 4.14 `version: 'auto'` read the project's nearest `package.json` and
+warned on a miss → 5.0 `versionFromPackageJson(file)` names the file, and a miss fails the build
 Related: [Shared mappings](shared-mappings.md)

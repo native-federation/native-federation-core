@@ -1,8 +1,5 @@
-/**
- * A trailing `.js`/`.ts`/... is a file import and resolves; any other dot in the last segment
- * (`helper.service`, `lib.v2`) does not. Kept identical to the Angular adapter's
- * `checkForInvalidImports` so the two cannot disagree about what is shareable.
- */
+// A trailing `.js`/`.ts`/... is a file import and resolves; any other dot in the last segment
+// (`helper.service`, `lib.v2`) does not.
 const IMPORTABLE_EXTENSIONS = new Set(['mjs', 'js', 'mts', 'ts', 'jsx', 'tsx', 'json']);
 
 /**

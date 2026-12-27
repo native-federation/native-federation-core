@@ -203,9 +203,8 @@ describe('rebuildForFederation — output files (core#177)', () => {
   });
 });
 
-// Issue #109: a rebuild that emitted flat entries while the remotes stayed dense let a secondary
-// entry point (e.g. @angular/core/rxjs-interop) resolve to a different provider than its primary,
-// loading Angular twice.
+// core#109: a rebuild must keep a secondary (e.g. @angular/core/rxjs-interop) in the record of its
+// package, or it may resolve to another provider than its primary and load Angular twice.
 describe('rebuildForFederation — shared records', () => {
   const angular = (): PackageFiles => ({
     '@angular/core': {

@@ -152,8 +152,7 @@ describe('the navigator reads the alias file', () => {
       expect(keys).toEqual(['@x', '@lone']);
     });
 
-    // TypeScript keeps a non-string target when parsing and reports TS5064 at compile time. Only
-    // the first target used to be read, so a bad later one never threw; it still must not.
+    // TypeScript keeps a non-string target when parsing and reports TS5064 at compile time.
     it('drops a non-string target instead of throwing', () => {
       const io = createMemoryIo().setFile(
         TSCONFIG,
@@ -164,8 +163,8 @@ describe('the navigator reads the alias file', () => {
       });
     });
 
-    // Joined instead of resolved, an absolute target doubled the root (`/ws/ws/src/*`), so the
-    // walk lost the edge and pruned a shared package reached only behind the alias.
+    // Joined instead of resolved, an absolute target would double the root (`/ws/ws/src/*`), so the
+    // walk would lose the edge and prune a shared package reached only behind the alias.
     it('keeps an absolute target as it is', () => {
       const io = writeTsConfig({ '@app/*': [path.join(ROOT, 'src/*')] });
       const navigator = createTypescriptNavigator(io, {

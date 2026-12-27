@@ -33,7 +33,7 @@ describe('readBundleOutputs', () => {
     });
   });
 
-  // core#193: by name, every bundler `chunk-<hash>` file was read as the exposed './chunk'.
+  // core#193: by name, a bundler's `chunk-<hash>` file would read as the exposed './chunk'.
   it('reads which file is an entry from its kind, never from its name', () => {
     const read = readBundleOutputs(
       result([entry('/d/chunk-AAAA1111.js', 'chunk.js'), chunk('/d/chunk.js')]),
@@ -82,7 +82,7 @@ describe('readBundleOutputs', () => {
     );
   });
 
-  // Renamed twice, the file was gone the second time: unlink failed with ENOENT.
+  // Renamed twice, the file would be gone the second time: unlink fails with ENOENT.
   it.each([
     ['as a chunk twice', '/d/chunk-AAAA1111.js', [chunk('/d/chunk-AAAA1111.js')]],
     ['as an entry and a chunk', '/d/main.js', []],
@@ -123,7 +123,7 @@ describe('readBundleOutputs', () => {
     );
   });
 
-  // Today such an output silently became a chunk.
+  // Else such an output would silently become a chunk.
   it('throws for an entry no EntryPoint.outName asks for', () => {
     expect(() =>
       readBundleOutputs(result([entry('/d/main.js', 'main.js'), entry('/d/lazy.js', 'lazy.js')]), [
@@ -163,7 +163,7 @@ describe('readBundleOutputs', () => {
     );
   });
 
-  // The reshape is invisible to the public-api snapshot.
+  // The public-api snapshot lists names only.
   it('types an entry output as requiring entry', () => {
     expectTypeOf<Extract<NFBundleOutput, { kind: 'entry' }>>().toEqualTypeOf<{
       fileName: string;

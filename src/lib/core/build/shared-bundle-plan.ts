@@ -12,8 +12,7 @@ export interface SharedBundlePlan {
   bareImports: string[];
 }
 
-/** Single source of truth for package → bundle(name) mapping, shared by the initial
- *  build and the watch rebuild so both target the same cache entries. */
+/** Which bundle each shared package is built in. */
 export function planSharedBundles(
   config: NormalizedFederationConfig,
   bareImports: string[]
@@ -57,7 +56,7 @@ export function bundleNameClash(bundleName: string, names: string[]): Error {
   );
 }
 
-// A bundle takes one chunks setting, so its packages must agree (D67). Unset is `true`, else one
+// A bundle takes one chunks setting, so its packages must agree. Unset is `true`, else one
 // package's `false` would silently split the private state of another.
 export function bundleChunks(
   bundleName: string,
@@ -83,7 +82,7 @@ export function assertOneScope(
   );
 }
 
-// A bundle is built once, so its packages agree on what it is built with (D67, D69).
+// A bundle is built once, so its packages agree on what it is built with.
 function assertAgree(bundleName: string, field: string, values: [string, unknown][]): void {
   if (new Set(values.map(([, value]) => value)).size > 1) {
     throw new Error(

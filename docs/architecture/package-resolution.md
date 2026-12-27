@@ -21,12 +21,12 @@ listed under [Differences from Node](#differences-from-node).
   `findDepPackageJson` walks up through the `node_modules` folders from that file's real folder to the
   package's own `package.json`. `fromPackageJson` writes it as `packageJson`, the field that also
   places a package elsewhere; a key without one is looked up from the workspace root. The shared
-  bundle, the version, the linked-dep checks and the cache key read that file; a package without one
-  throws in normalize (D54). The walk picks the install it reads as
+  bundle, the version, the linked-dep checks and the cache key read that file; a package that is not
+  installed throws in normalize. The walk picks the install it reads as
   [Which install the walk reads](#which-install-the-walk-reads)
   describes.
 - `version` comes from the package root's `package.json`. Without one, the package still resolves
-  and the walk opens it (D64); a shared package without one throws in normalize unless
+  and the walk opens it; a shared package without one throws in normalize unless
   `requiredVersion: { version }` overrides it. A secondary entry point gets the same version as
   its package.
 - The entry point is split into the package and a subpath: `rxjs` is `.`, `rxjs/operators` is
@@ -34,7 +34,7 @@ listed under [Differences from Node](#differences-from-node).
 
 ### Strategy chain
 
-`resolvePackageInfo` tries these in order (`STRATEGIES`), and the first that returns a file wins:
+`resolveInstalledPackageInfo` tries these in order (`STRATEGIES`), and the first that returns a file wins:
 
 1. The root `package.json` `exports`, as the rest of this page describes.
 2. On a browser entry, a string `browser` field of the subpath's own `package.json`
@@ -55,7 +55,8 @@ reads for the platform, `browser` before `module` before `main`. An object `brow
 replaces files inside the package, is not read.
 
 The result's `esm` flag is true under an `import`, `module` or es-year condition, for a `module`
-field or an `index.mjs`, and otherwise follows the package's `"type"`.
+field, an `index.mjs` or a subpath written with `.mjs`. It is false for a subpath written with `.js`
+or `.cjs`, and otherwise follows the package's `"type"`.
 
 ### Exports sugar
 
@@ -128,15 +129,15 @@ in `src/lib/utils/package/exports-resolver.ts`):
   ([Node: community conditions][node-community]). Only a browser entry reads the `browser`
   field.
 - A build has one platform: the config's top-level `platform`, `browser` when the config sets
-  none (`withNativeFederation` writes the default). A shared package, a pool or a custom entry
-  sets none of its own; setting one throws, naming the top-level field.
+  none (`withNativeFederation` writes the default). A shared package or a custom entry that sets one
+  throws, naming the top-level field.
 - Every shared bundle resolves its packages with the config's platform (`planSharedBundles`
   copies it into each plan, `bundleSharedCore` passes it to `setup`). So does the walk
   (`addTransientDeps` in `src/lib/config/discovery/walk.ts`), for a key of `shared`, a secondary
   entry point and a transitive dependency alike, and so do the secondaries listing and the
   published-package check.
-- Exposed and mapping bundles get no platform at `setup`, and their outputs are tagged `browser`
-  (follow-ups/17).
+- Exposed and mapping bundles get no platform at `setup`, and their outputs are tagged `browser`,
+  also when the config's platform is `node`.
 
 ### Which install the walk reads
 
@@ -159,7 +160,7 @@ through another package is kept. `findInstalledPackage` picks the install it rea
   `PACKAGE_RESOLVE` step 10; `packageResolve` in [`resolve.js`][node-package-resolve]). It is
   looked up from the workspace root only when the importer sees no install of it.
 - The first install the importer sees decides. When its `exports` block the entry point, or it has
-  no `version` or no entry file, the package is not scanned, and the workspace root's install is
+  no entry file, the package is not scanned, and the workspace root's install is
   not read in its place. Node also stops at the first `node_modules/<name>` it finds.
 - The importer's directory is the real path of the workspace file's folder, or of the folder that
   holds the package's `package.json`, with symlinks resolved. Under an isolated install a package's
@@ -240,32 +241,26 @@ Checked by hand against Node 24.16 `packageExportsResolve`, not by CI, with the 
 
 ## Rejected
 
-- Taking the first key that matches, in the order the package lists them: a broad pattern listed
-  before a narrower one, or `./*` before an exact key, points the entry point at another file than
-  the bundler picks for the app's own import.
+- Taking the first `exports` key that matches, in listed order: a broad pattern listed before a
+  narrower one, or `./*` before an exact key, points the entry point at another file than the
+  bundler picks for the app's own import.
 - Falling back to `module` or `main` for an entry point the package blocks: that file is one the
   package author kept private, and the app could not import it under that name either.
-- A platform per shared package or custom entry, the top-level one only a default: one remote
-  could mix browser and node bundles, which no runtime loads, and the per-package value only
-  served that mistake (follow-ups/09). A browser-only package in a node remote is skipped, or
-  built in a second build.
-- Taking any condition key without regard to the platform: a browser bundle could hold the `node`
-  build, and the scan would read imports the browser file does not have.
-- An ESM key wherever it is listed, then `default`, then the first key that is not `types` or the
-  other platform's (4.x): `default` listed before `import`, `browser` nested under `import` next to
-  a `default`, or a `browser` key after `react-native` picked another file than the bundler, and a
-  package with only `require` or a custom condition had that file shared.
+- A platform per shared package or custom entry (4.x): one remote could mix browser and node
+  bundles, which no runtime loads. A browser-only package in a node remote is skipped, or built in a
+  second build.
+- Preferring an ESM key, then `default`, wherever they are listed (4.x): the shared bundle holds
+  another file than the bundler picks, and a package with only `require` or a custom condition has
+  that file shared.
 - `development` or `production` in the set: one shared bundle serves both builds, and the set would
   follow a mode core does not know.
-- Looking up every package from the workspace root only: under an isolated install a dependency of
-  a dependency is not installed there, so its imports were never scanned, and a shared package
-  only it imports was pruned while the bundle still imported it.
-- Scanning the importer's own install of a shared package: that install never runs, because every
-  importer loads the one shared bundle. Its imports would keep what the
-  running copy does not import and prune what it does.
+- Scanning every package from the workspace root: under an isolated install a dependency of a
+  dependency is not installed there, so a shared package only it imports is pruned while the bundle
+  still imports it.
+- Scanning the importer's own install of a shared package: it never runs, because every importer
+  loads the one shared bundle.
 - Falling back to the workspace root's install when the importer's install blocks the entry point
-  or has no entry file: the importer's install is still the one it loads. The root's install is
-  other code, so scanning it in its place would keep imports the running code does not have.
+  or has no entry file: the importer's install is still the one it loads.
 
 ## Limits
 
@@ -287,6 +282,9 @@ Each line is a place where core deliberately does not do what Node does.
 - **Unlisted subpath.** A subpath the `exports` map has no key for, a `types`-only object, or a
   conditions object that resolves nothing falls back to `module`, `main` or a conventional file;
   Node throws `ERR_PACKAGE_PATH_NOT_EXPORTED` ([spec][node-algo] `PACKAGE_EXPORTS_RESOLVE` step 4).
+  The published-package check is stricter: a reached subpath the map has no key for, and normalize
+  did not list, is recorded as `unexported` and not published (see
+  [Shared packages](shared-packages.md#entry-points)).
   Steps 2 to 7 of the chain read packages without `exports` too, and blocking the fallback would
   drop entry points that builds share today. Only the cases under
   [Target selection](#target-selection) block: a `null` target or an invalid one, also under the
@@ -329,19 +327,12 @@ Each line is a place where core deliberately does not do what Node does.
 Enforced by: `src/lib/utils/package/exports-resolver.spec.ts`,
 `src/lib/utils/package/entry-point-resolver.spec.ts`, `src/lib/utils/package/package-info.spec.ts`,
 `src/lib/config/discovery/walk.spec.ts`, `src/lib/core/build/bundle-shared.spec.ts`,
-`src/lib/config/resolve-shared.spec.ts`, `src/lib/core/characterisation.spec.ts` (D25, D43)
+`src/lib/config/resolve-shared.spec.ts`, `src/lib/core/characterisation.spec.ts`
 Issues: core#263, core#264
-History: first matching key in listed order, no platform condition, `null` falling back to `main`
-→ core#264 Node's key order and target rules, a condition per platform; every package the scan
-follows looked up from the workspace root → core#265 looked up from its importer, a key of `shared`
-from the workspace root, while the shared bundle read the folder of `fedOptions.packageJson` (D43)
-→ 5.0 one `package.json` per shared package, recorded in normalize, read by both; an ESM condition first, then `default`, then the first other key, no
-`browser` field → 5.0 conditions in the package's order against a set per platform with the
-es-years, a string `browser` field on a browser entry → 5.0 a shared package looked up from the
-folder of the `package.json` declaring it → 5.0 from the workspace root, one that is not installed
-throws (D54) → 5.0 a platform per key, then per package, the top-level one a default → 5.0
-one platform per build, the config's; a per-package one throws (D73) → 5.0 a shared package from
-the folder declaring it again, an unshared one from each workspace file that imports it
+History: a condition picked by a fixed preference, ESM first → 5.0 the first key the package lists
+that is in the platform's set. No `browser` field → 5.0 a string one on a browser entry. The shared
+bundle read from the folder of the adapter option `packageJson`, the scan from the workspace root →
+5.0 one `package.json` per shared package, read by both
 Related: [Shared packages](shared-packages.md), [Published imports](published-imports.md)
 
 [node-exports]: https://nodejs.org/api/packages.html#package-entry-points

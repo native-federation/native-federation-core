@@ -460,8 +460,8 @@ describe('renameByContentCore', () => {
     expect(renamed.get('lazy-AAAAAAAA.mjs')).toMatch(/^chunk-[A-Z2-7]{8}\.mjs$/);
   });
 
-  // A reported chunk named like another chunk's content name: renaming them one by one wrote
-  // `a`'s bytes over `b`, then removed `b` and with it the file just written.
+  // A reported chunk named like another chunk's content name: renaming them one by one would write
+  // `a`'s bytes over `b`, then remove `b` and with it the file just written.
   it("keeps every chunk when one's bundler name is another's content name", () => {
     const probe = createMemoryIo().setFile('/p/chunk-ZZZZZZZZ.js', 'export const a = 1;\n');
     const contentNameOfA = renameByContentCore(
@@ -701,7 +701,7 @@ describe('renameByContentCore with entries', () => {
   });
 
   // Only import specifiers are references: a string or array that happens to name an entry is
-  // data, and stays as written (follow-ups/02).
+  // data, and stays as written.
   it('leaves a plain string naming an entry alone', () => {
     const io = createMemoryIo()
       .setFile(

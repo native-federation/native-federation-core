@@ -27,8 +27,8 @@ export function publishedMappings(
   return published;
 }
 
-// Legitimate often enough to warn rather than throw, but invisible otherwise: the build succeeds
-// and only surfaces as a runtime NG0201, far from the cause.
+// Legitimate often enough to warn rather than throw, but otherwise it shows only as a runtime error,
+// far from the cause.
 export function warnOnPublishedMappings(
   table: ImportToPath,
   published: ImportToPath,

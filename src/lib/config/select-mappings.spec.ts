@@ -80,8 +80,8 @@ describe('mappingEntryOf', () => {
 });
 
 describe('mappingTable', () => {
-  // An extensionless path never matched the file the analysis reports, so the mapping was pruned
-  // and inlined. A folder must stay a folder: everything under it belongs to the mapping.
+  // An extensionless path would never match the file the analysis reports, so the mapping would be
+  // pruned and inlined. A folder must stay a folder: everything under it belongs to the mapping.
   it('adds the extension to a path that names no file or folder, and leaves a folder alone', () => {
     const io = createMemoryIo()
       .setFile(path.join(ROOT, 'libs/noext/index.ts'), '')

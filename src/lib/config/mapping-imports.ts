@@ -37,7 +37,7 @@ interface MappingSession extends AnalysisSession {
 
 // `aliases` carries the mappings, so a barrel re-exporting a sibling through its published alias
 // resolves rather than leaving the surface short. Whether the barrels reach a file is core's own
-// walk over the navigator's edges, taken only when a decline asks (G3).
+// walk over the navigator's edges, taken only when a decline asks.
 function openSession(
   io: FileReaderPort,
   navigator: ModuleNavigator,
@@ -133,11 +133,8 @@ export function createMappingImportResolverCore(
 
   const real = createRealPaths(io);
 
-  /**
-   * The one decline a caller can act on: the entry point was readable and does not carry what the
-   * target publishes. Every other decline means "unknown" and stays silent. Widening the barrel
-   * makes the import rewritable rather than stopping it (#122).
-   */
+  // The one decline a library author can act on: the entry point was readable and does not carry
+  // what the target publishes. Every other decline means "unknown" and stays silent.
   const warnUnpublished = (
     session: MappingSession,
     mapping: { entryPoint: string; importName: string } | undefined,

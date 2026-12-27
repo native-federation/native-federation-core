@@ -129,7 +129,7 @@ function chain(
         verb: 'override',
         // A package placed with `packageJson` brings its own package.json, so it needs no declaration.
         names: keys.filter(key => overrides[key]!.packageJson === undefined),
-        // Moved to the end, where 4.x listed every override.
+        // Moved to the end: an override starts its package over.
         run: packages =>
           new Map([
             ...[...packages].filter(([key]) => !keys.includes(key)),
@@ -199,7 +199,7 @@ function withDeclaredInstall(
   return packageJson ? { ...cfg, packageJson } : cfg;
 }
 
-// `'auto'` reads no project package.json. Whether the version fits is settled where it is read.
+// Whether the installed version fits the declared range is settled where that version is read.
 function withDeclaredRange(
   cfg: DependencyConfig,
   source: DependencySource | undefined

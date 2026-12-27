@@ -48,9 +48,8 @@ import {
 } from './select-islands.js';
 import { isUnderDir } from '../../utils/path-patterns.js';
 
-// Shared mappings and exposed modules build separately so the bundler cannot factor one chunk out
-// of both: the exposed module would keep this build's copy while the import map may serve the
-// mapping from another remote, with a copy of its own.
+// Shared mappings and exposed modules build apart, so no chunk is factored out of both; see
+// docs/architecture/chunks.md.
 
 // What a run's start hands its bundling: the plans, one realpath cache for the run, and its time.
 export interface ExposedAndMappingRun {

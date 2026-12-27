@@ -9,8 +9,6 @@
 - **Dependency**: a name core resolves, builds and publishes. Either a shared package or a shared
   mapping. The bundler leaves it bare too, since the import map resolves it. Not package.json's
   `dependencies`: a mapping is a dependency too, and an installed package is one only when shared.
-  A shared package's config is a `DependencyConfig`, a custom entry's a `CustomDependencyConfig`,
-  a mapping package's a `MappingPackageConfig`.
   - **Shared package**: an installed package under `shared`, built in a shared bundle. See
     [Shared packages](architecture/shared-packages.md).
   - **Shared mapping**: a workspace library `sharedMappings` lists by specifier and path, often

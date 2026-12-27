@@ -4,9 +4,6 @@ export type SriAlgorithm = 'sha256' | 'sha384' | 'sha512';
 
 type HashDeps = FileReaderPort & HashPort;
 
-// Every hash here is a sha256 of the bytes it names; they differ only in the slot the result has
-// to fit. SRI is the exception: the browser dictates sha384 and the base64 digest verbatim.
-
 // Single-case, so two names differing only in case cannot exist: on a case-insensitive filesystem
 // those are one file, and the second chunk written would silently overwrite the first.
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -24,7 +21,7 @@ export function hashChunkContent(io: HashPort, text: string): string {
   return name;
 }
 
-/** An entry file is named after its final text; nothing constrains the slot, so it is dense. */
+/** Names an entry file after its final text. */
 export function hashEntryContent(io: HashPort, text: string): string {
   return dense(io, text);
 }

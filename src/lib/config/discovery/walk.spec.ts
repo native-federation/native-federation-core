@@ -57,7 +57,7 @@ const walkWith =
       publish
     );
 
-// sheriff's ProjectData, as the 4.x rows canned it.
+// The workspace scan a row cans: workspace-relative file -> what it imports.
 type ProjectData = Record<string, SheriffFile>;
 
 const navigatorOver = (io: FileReaderPort, root: string, projectData: ProjectData) =>
@@ -67,10 +67,9 @@ const navigatorOver = (io: FileReaderPort, root: string, projectData: ProjectDat
   );
 
 describe('walk', () => {
-  // Build deps backed by memory-io: `projectData` is the workspace scan, canned the way the 4.x
-  // rows canned sheriff's output, and `node_modules` holds package.json + entry files so the
-  // package scan runs fs-free. Every scanned file also exists under `root`, because entry points
-  // are resolved on disk before the walk starts.
+  // Build deps backed by memory-io: `projectData` is the canned workspace scan, and `node_modules`
+  // holds package.json + entry files so the package scan runs fs-free. Every scanned file also
+  // exists under `root`, because entry points are resolved on disk before the walk starts.
   function makeDeps(
     projectData: ProjectData,
     files: Record<string, string> = {},
@@ -771,8 +770,7 @@ describe('walk', () => {
       expect(scan(io)).toEqual(['a', 'b', 'c', 'd']);
     });
 
-    // D64: a package.json without a version (a private workspace library, a link) was not opened,
-    // so what it imports went unreported.
+    // D64: a private workspace library or a link may have no version; its imports still count.
     it('reports what a package without a version imports', () => {
       const io = createMemoryIo();
       io.setFile(
@@ -1210,7 +1208,7 @@ describe('walk', () => {
   });
 
   // D40: the import by specifier resolves through the key TypeScript picks; a relative import of
-  // the other key's file used to overwrite it, in either walk order.
+  // the other key's file must not overwrite it, in either walk order.
   describe.each(TWO_KEY_ORDERS)(
     'one specifier from two keys: %s',
     (_, { files, keys, specifier, resolves }) => {
@@ -1291,14 +1289,14 @@ describe('walk', () => {
     );
   });
 
-  // core#135: a mapping reachable only through another mapping's barrel was pruned, while the
-  // surviving barrel chunk still imported it, so the app failed to resolve the specifier.
+  // core#135: a mapping reachable only through another mapping's barrel must stay, as the surviving
+  // barrel chunk still imports it by its specifier.
   describe('mapping-to-mapping references', () => {
     const sharedMappings = { '@internal/*': '/ws/libs/internal/src/*' };
 
     // The issue's fixture: the host imports @internal/kit, whose barrel republishes
     // @internal/kit/sub through its own alias. Nothing in app code names the sub entry point.
-    // `kitRawImports` is sheriff's `rawImports` for the kit barrel: resolved file -> specifiers.
+    // `kitRawImports` is the `rawImports` of the kit barrel: resolved file -> specifiers.
     function kitFixture(kitRawImports: Record<string, string[]>, kitExternals: string[] = []) {
       return makeDeps({
         'src/main.ts': {
@@ -1349,7 +1347,7 @@ describe('walk', () => {
       });
     });
 
-    // sheriff lists every spelling a file was imported with; one by specifier is enough.
+    // A file may be imported in several spellings; one by specifier is enough.
     it('keeps a mapping imported both relatively and by specifier', () => {
       const used = run(
         kitFixture({ 'libs/internal/src/kit/sub/index.ts': ['./sub', '@internal/kit/sub'] })
@@ -1373,8 +1371,8 @@ describe('walk', () => {
     });
 
     // A deep import through the alias names a file, not an entry point: publishing it would make
-    // assertMappingNames fail the build. It is still reported, so removeUnusedDeps can warn once
-    // it knows which mappings are published.
+    // assertMappingNames fail the build. It is still reported, so warnOnPublishedMappings can warn
+    // once it is known which mappings are published.
     it('does not publish a non-barrel specifier a mapping imports, but reports it', () => {
       const used = run(
         kitFixture({
@@ -1394,7 +1392,6 @@ describe('walk', () => {
       expect(used.mappingImports).toEqual(new Map([['rxjs', 'libs/internal/src/kit/index.ts']]));
     });
 
-    // An asset edge, which sheriff dropped and a backfill read from the source (G4).
     it('reports an asset specifier a mapping imports', () => {
       const projectData: ProjectData = {
         'src/main.ts': {
@@ -1501,9 +1498,9 @@ describe('walk', () => {
     });
   });
 
-  // The reported failure mode: mapping keys spelled 'C:/ws/…' (from cwd) against imports built
-  // on 'c:/ws' (from Nx). Every affected library is pruned and silently missing from
-  // remoteEntry.json, so the walk reports what the pruned set alone cannot distinguish.
+  // Mapping paths spelled 'C:/ws/…' against imports built on 'c:/ws' (angular-adapter#117). Every
+  // affected library is pruned and silently missing from remoteEntry.json, so the walk reports what
+  // the pruned set alone cannot distinguish.
   describe('case-only mapping misses', () => {
     const caseOnly = /match a shared mapping only when case is ignored/;
 
@@ -1602,7 +1599,7 @@ describe('walk', () => {
     expect(used.reached).toContain('rxjs');
   });
 
-  // A cwd root resolved mappings against the wrong folder whenever the build ran from elsewhere.
+  // A cwd root would resolve mappings against the wrong folder when the build runs from elsewhere.
   it('roots the scan at workspaceRoot, not cwd', () => {
     const deps = makeDeps({} as ProjectData, { '/ws/src/comp.ts': '' });
     const imports = vi.fn(() => []);
@@ -1641,7 +1638,7 @@ describe('walk', () => {
   });
 
   // The walk needs an existing file; the bundler also accepts these spellings, so they are valid
-  // exposes (they crashed 4.x's analysis with an FsPath/EISDIR error).
+  // exposes.
   it.each([
     ['an extensionless expose', 'src/main', path.join('src', 'main.ts')],
     ['a folder expose', 'src/widget', path.join('src', 'widget', 'index.ts')],

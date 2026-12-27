@@ -341,7 +341,7 @@ function finishMappings(
   return { ...unresolved, sharedMappings };
 }
 
-// Core deletes `<cacheRoot>/<name>` when its version changes; at or above the workspace root that
+// Core may empty `<cacheRoot>/<name>`; at or above the workspace root that
 // folder can be a source folder. See docs/architecture/shared-cache.md.
 function resolveCacheRoot(
   io: FileReaderPort,
@@ -359,8 +359,8 @@ function resolveCacheRoot(
   return root;
 }
 
-// A config another core copy's withNativeFederation built (a 4.x install, another prerelease)
-// has another shape; reading it would fail somewhere far from the cause. Within 5.x the format
+// A config another core copy's withNativeFederation built, such as a 4.x install's, has another
+// shape; reading it would fail somewhere far from the cause. Within 5.x the format
 // stays: a field a later minor adds is optional on the declared config and defaulted in normalize.
 function assertDeclaredByThisCore(fullConfigPath: string, declared: { $version?: unknown }): void {
   if (declared.$version === DECLARED_CONFIG_VERSION) return;

@@ -67,13 +67,11 @@
   bypasses the types for, fails loudly: `federationBuilder.init` rejects an adapter that sets
   `externalsCacheKey` instead of `sharedCacheKey`.
 - A removed config helper a config calls (`shareAll()`, `share()`, `fromPackageJson().filter()`,
-  `mappingsFromWorkspace()`)
-  stays as a stub that throws, naming what replaces it and its anchor in the v5 migration guide. A
-  removed export that is not such a call (`inferProjectPath`, the constant `DEFAULT_SKIP_LIST`)
-  fails at link time instead; the release note names it. So do two calls that have no stub,
-  `setInferVersion()` and `findRootTsConfigJson()`.
+  `mappingsFromWorkspace()`) stays as a stub that throws, naming what replaces it and its anchor in
+  the v5 migration guide. Any other removed export (`DEFAULT_SKIP_LIST`, `setInferVersion()`,
+  `findRootTsConfigJson()`, `inferProjectPath()`) fails at link time; the release note names it.
 - A changed `./internal` signature fails only to compile; a JS caller's dropped argument is ignored,
-  so the release note names it too: `linkedSharedDirs(config)` no longer takes `fedOptions`.
+  so the release note names it too.
 - The freeze and the direction rule bind from 5.0.0; prereleases may still break them.
 
 ## Why
@@ -111,10 +109,9 @@
 Enforced by: `src/public-api.spec.ts`, `src/entry-points.spec.ts`,
 `src/lib/config/from-package-json.spec.ts`, `src/lib/core/federation-builder.spec.ts`
 Issues: core#157, core#163, core#226
-History: six entry points, `./internal/browser` for the runtime, the build steps and the normalized
-options on `.` → 5.0 five entry points: `.` is `federationBuilder` and `./domain`, the derived views
-and provider types on `./internal`, the config, adapter contract and records frozen for 5.x. At 5.0.0,
-`BuildNotificationOptions`, `MappingConfigInput` and `SharedMappingEntry` were removed, and
-`NormalizedFederationOptions` left `./domain`, without a 4.x tag; each has a plain replacement, and
-the release note names it
+History: 4.x had a sixth entry, `./internal/browser` → 5.0 `./domain` is the browser-safe one. 4.x
+exported the build steps from `./internal` → 5.0 only `federationBuilder` runs them. 4.x exported
+`BuildNotificationOptions`, `MappingConfigInput`, `SharedMappingEntry` and
+`NormalizedFederationOptions` from `./domain`, not marked deprecated → 5.0 has none of them there.
+`linkedSharedDirs` took `fedOptions` too → 5.0 takes only the config
 Related: [Build adapter](build-adapter.md), [TypeScript dependency](typescript-dependency.md)

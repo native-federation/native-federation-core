@@ -141,7 +141,7 @@ describe('linkedSharedDirsCore', () => {
   });
 
   // `npm link` installs two hops; realpath collapses both to the checkout, which carries
-  // no node_modules segment, so the feature survives the narrowed test.
+  // no node_modules segment.
   it('follows a two-hop npm-link chain to the dev checkout', () => {
     const io = createMemoryIo()
       .setSymlink('/ws/node_modules/my-lib', '/usr/lib/node_modules/my-lib')
@@ -151,7 +151,7 @@ describe('linkedSharedDirsCore', () => {
     expect(linkedSharedDirsCore(cfg, io)).toEqual(['/dev/mylib-checkout/dist']);
   });
 
-  // R17: a package placed with packageJson is no symlink, and still outside node_modules.
+  // A package placed with packageJson is no symlink, and still outside node_modules.
   it('lists a placed package that is no symlink, and gives it a content signal', () => {
     const io = createMemoryIo().setFile('/ws/vendor/lib/index.js', 'export {};');
     const cfg = sharing({
@@ -284,9 +284,8 @@ describe('linkedContentSignals', () => {
     expect(linkedContentSignals(sharing('@scope/lib'), io)['@scope/lib']).toBe('900');
   });
 
-  // The escape the walk actually has to guard: io.isDirectory follows links, so descending
-  // one leaves the package. Deliberately not named node_modules — the old name-based skip
-  // happened to cover that one path and nothing else.
+  // io.isDirectory follows links, so descending one leaves the package. Deliberately not named
+  // node_modules, so a skip by that name cannot pass this.
   it('does not descend a symlinked directory', () => {
     const io = createMemoryIo()
       .setSymlink('/ws/node_modules/@scope/lib', '/dev/lib')

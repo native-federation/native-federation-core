@@ -119,11 +119,11 @@ export type NFBundleOutput =
   | { fileName: string; kind: 'chunk' | 'asset' };
 
 export interface NFBundleResult {
-  /** Every file the build wrote, chunks, source maps and assets included. */
+  /** Every file the build wrote, once: chunks, source maps and assets included. */
   outputs: NFBundleOutput[];
   /**
-   * Absolute paths of every file whose change can change this bundle's output, the config files
-   * read included (the tsconfig `extends` chain too); may be empty.
+   * Absolute paths of every file whose change can change this bundle's output, those plugins read
+   * and config files included (the tsconfig `extends` chain too); may be empty.
    */
   inputs: string[];
 }

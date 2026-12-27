@@ -48,7 +48,7 @@ const isUnderTarget = (file: string, target: string) =>
   file === target || file.startsWith(target + '.') || file.startsWith(target + path.sep);
 
 // The imports the compiler adds to a file it emits: helpers under `importHelpers`, the JSX runtime
-// under the automatic transform. Every TypeScript file gets `tslib`, used or not (P3b2-11).
+// under the automatic transform. Every TypeScript file gets `tslib`, used or not.
 function injectedImports(options: ts.CompilerOptions) {
   const runtime =
     options.jsx === ts.JsxEmit.ReactJSX
@@ -157,10 +157,9 @@ function edgeOf(
   return undefined;
 }
 
-// Much faster than a parse, but the lexer reads ES module syntax only: null for a file that may call
-// `require` or holds a `/// <reference>`, is no plain JavaScript, or that the lexer rejects. Also for a
-// workspace file, linked into node_modules or not: it may hold JSX, which the lexer misreads without
-// rejecting it.
+// Much faster than a parse, but it reads ES module syntax only: null where it could miss an import.
+// Also for a workspace file, linked into node_modules or not: it may hold JSX, which the lexer
+// misreads without rejecting it.
 function tryLexSpecifiers(io: FileReaderPort, text: string, file: string): string[] | null {
   if (!/\.[mc]?js$/.test(file)) return null;
   if (/\brequire\s*[(/?]|\/\/\/\s*<reference\b/.test(text)) return null;
@@ -176,7 +175,8 @@ export function createTypescriptNavigator(
   io: FileReaderPort,
   ctx: ProviderOptions
 ): ModuleNavigator {
-  // No tsConfig: bare imports resolve by the alias file; emit facts stay the tsConfig's (C08-6).
+  // Without a tsConfig, bare imports resolve by the alias file, but it says nothing about what the
+  // compiler injects: see docs/architecture/workspace-root.md.
   const optionsFile = ctx.tsConfig ?? ctx.aliasSource;
   const resolution = optionsFile ? readCompilerOptions(io, optionsFile) : {};
   const compilerOptions = ctx.tsConfig ? resolution : {};

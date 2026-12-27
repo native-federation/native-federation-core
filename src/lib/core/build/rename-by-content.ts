@@ -25,15 +25,12 @@ interface Reference {
   file: string;
 }
 
-// The bundler names a chunk after the build graph it belongs to, so the same bytes can land under
-// two names and different bytes under one. Core therefore names every chunk after a hash of the
-// bytes that will be served, dependencies first, because renaming a file changes the text of
-// everything that imports it. `chunks` are named `<prefix><hash>`, and the entries in
-// `entryStems` `<stem>.<hash>`, in the same pass, so an entry importing another follows its rename;
-// `referrers` only get their references updated. Unless `relative`, a reference to a chunk is
-// written as the target's stem, before hashing, so a name is a hash of the served bytes. A
-// renamed file's old name is removed: in the shared cache, metadata does not track it, so clear()
-// could not reap it.
+// Names `chunks` `<prefix><hash>` and the entries in `entryStems` `<stem>.<hash>`, after the bytes
+// that will be served; `referrers` only get their references updated. Dependencies first, because
+// renaming a file changes the text of everything that imports it. A bundler names a chunk after its
+// build graph, so the same bytes can land under two names and different bytes under one. A renamed
+// file's old name is removed: the shared cache's metadata does not track it, so clear() could not
+// reap it. See docs/architecture/chunks.md.
 export function renameByContentCore(
   io: RenameDeps,
   dir: string,

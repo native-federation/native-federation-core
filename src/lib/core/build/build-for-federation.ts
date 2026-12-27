@@ -20,13 +20,11 @@ export async function buildForFederation(
   signal?: AbortSignal,
   fullReport = true
 ): Promise<FederationInfo> {
-  // 1. Setup
   logger.info('Building federation artifacts');
   logger.notice("Leave out what you don't want to share with each builder's .skip([...])");
   // Before any plan: the shared plans build in parallel.
   prepareCache(fedOptions.federationCache.cachePath);
 
-  // 2. Shared packages
   await executeSharedBundlePlans(
     planSharedBundles(config, bareImports),
     config,
@@ -34,7 +32,6 @@ export async function buildForFederation(
     signal
   );
 
-  // 3. Shared mappings and exposed modules
   const start = process.hrtime();
 
   const artifactInfo = await bundleExposedAndMappings(
@@ -52,10 +49,7 @@ export async function buildForFederation(
   return finalizeFederationBuild(config, fedOptions, artifactInfo, { fullReport });
 }
 
-/**
- * Bundles every shared plan in parallel and populates the federation cache. Shared by the initial
- * build and the watch rebuild.
- */
+/** Bundles every shared plan in parallel and populates the federation cache. */
 export async function executeSharedBundlePlans(
   plans: SharedBundlePlan[],
   config: NormalizedFederationConfig,

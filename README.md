@@ -50,11 +50,7 @@ export default withNativeFederation({
   exposes: {
     './component': './mfe1/component',
   },
-  shared: fromPackageJson('package.json', {
-    singleton: true,
-    strictVersion: true,
-    requiredVersion: 'auto',
-  }),
+  shared: fromPackageJson('package.json'),
 });
 ```
 
@@ -64,7 +60,7 @@ Then wrap your own build with `federationBuilder.init` and the builder it return
 import * as esbuild from 'esbuild';
 import { federationBuilder } from '@softarc/native-federation';
 import { typescriptAnalysis, typescriptNavigator } from '@softarc/native-federation/typescript';
-import { esBuildAdapter } from '@softarc/native-federation-esbuild';
+import { createEsBuildAdapter } from '@softarc/native-federation-esbuild';
 
 const fb = await federationBuilder.init({
   options: {
@@ -76,13 +72,13 @@ const fb = await federationBuilder.init({
     navigator: typescriptNavigator,
     analysis: typescriptAnalysis,
   },
-  adapter: esBuildAdapter,
+  adapter: createEsBuildAdapter({ plugins: [] }),
 });
 
 // Run your bundler, leaving shared, mapped and external names bare
 await esbuild.build({ /* ... */ external: fb.bareImports });
 
-// Bundle shared + exposed modules and write remoteEntry.json
+// Bundle shared packages and exposed modules, and write remoteEntry.json
 await fb.build();
 ```
 

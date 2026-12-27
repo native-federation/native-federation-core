@@ -1,8 +1,8 @@
 // The workspace-graph golden: what sheriff answered over SHERIFF_WORKSPACE, frozen as canonical JSON
-// with posix paths relative to the workspace root (recorded before contract/03 PR b2 removed
-// sheriff). The navigator is held to it as per-file edge sets: sheriff grouped resolved imports
-// before packages and dropped require(), asset imports and `/// <reference>` directives, so those
-// differences are named below and any other one fails. The walk is held to its file order.
+// with posix paths relative to the workspace root. Sheriff did the workspace scan in 4.x. The
+// navigator is held to it as per-file edge sets: sheriff grouped resolved imports before packages
+// and dropped require(), asset imports and `/// <reference>` directives, so those differences are
+// named below and any other one fails. The walk is held to its file order.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';

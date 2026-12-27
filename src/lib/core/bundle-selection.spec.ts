@@ -13,10 +13,10 @@ import type { GraphAdapterOptions } from './__test-helpers__/graph-build-adapter
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 
 // Which mapping and exposed bundles a watch rebuild builds, against what a fresh full build of the
-// same disk writes. Row ids follow the table in the contract/06 plan (§5.1); rows the graph adapter
-// models the same way share one case, named after both ids. Each save reaches core's watcher as one
-// event per written or deleted path, so an edit to a file no bundle read selects nothing, and a
-// created one selects its neighbourhood.
+// same disk writes. workspace-harness.ts cites rows by id; a row with two ids stands for two cases
+// the graph adapter models the same way. Each save reaches core's watcher as one event per written
+// or deleted path, so an edit to a file no bundle read selects nothing, and a created one selects
+// its neighbourhood.
 //
 // The oracle: after each save, the parsed remoteEntry.json and the bytes of every listed file equal
 // a fresh init and full build into another outdir and cache. Rows marked † change what init read,
@@ -105,8 +105,8 @@ const ROWS: Row[] = [
     steps: [step(['B'], { 'libs/a/t.ts': `export const z = 'own';\n` })],
   },
   {
-    // B's decision names b/index.ts and t.ts; it flips through x.ts and re.ts. An unread file such
-    // as the plan's other.ts is outside the analysis program, so it cannot flip anything.
+    // B's decision names b/index.ts and t.ts; it flips through x.ts and re.ts. A file no import
+    // reaches is outside the analysis program, so it cannot flip anything.
     id: '7',
     change: "x.ts, which A's barrel reaches, imports re.ts, which augments the t.ts B deep-imports",
     steps: [step(['A', 'B'], { 'libs/a/x.ts': `import './re';\n${FIXTURE['libs/a/x.ts']}` })],

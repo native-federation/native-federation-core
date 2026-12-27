@@ -49,10 +49,9 @@ const emptyShared = (): SharedState => ({
   adapterData: undefined,
 });
 
-// The bundles add to a staged copy, written back in one assignment only once all of them ran, so a
-// failed or aborted run leaves the last complete shared entry files in place. Until then the run is
-// marked incomplete: one that cleared a bundle's disk cache and then failed must not be skipped
-// next time.
+// The bundles add to a staged copy, written back only once all of them ran, so a failed or aborted
+// run leaves the last complete results in place. Until then the run is marked incomplete: one that
+// cleared a bundle's disk cache and then failed must not be skipped next time.
 export async function withStagedShared(
   cache: FederationCache,
   run: (staged: FederationCache) => Promise<void>

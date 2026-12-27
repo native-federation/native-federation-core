@@ -298,7 +298,7 @@ describe('findOptimalExport with a null target', () => {
     );
   });
 
-  // Node stops at `default: null` when no earlier condition matches; core used to try the next key.
+  // Node stops at `default: null` when no earlier condition matches.
   it('is not exported when nothing matches before default: null', () => {
     const target = { import: { node: './in.mjs' }, default: null };
     expect(findOptimalExport(target, info, 'browser')).toBe(NOT_EXPORTED);
@@ -319,7 +319,7 @@ describe('findOptimalExport with a null target', () => {
   });
 });
 
-// Node rejects these as ERR_INVALID_PACKAGE_TARGET; core used to throw a TypeError on them.
+// Node rejects these as ERR_INVALID_PACKAGE_TARGET.
 describe('findOptimalExport with a target that is not a string, array, null or object', () => {
   it('is not exported under the condition that wins', () => {
     const target = { import: true, default: './d.js' } as unknown as ExportEntry;

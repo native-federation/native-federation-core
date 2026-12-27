@@ -154,7 +154,6 @@ export async function bundleSharedCore(
         contentSignals[name]!
       );
 
-      // Re-emit named exports of CommonJS packages as static exports. ESM packages are left untouched.
       const { evaluateModule } = deps;
       // A `main` without its extension says nothing about the module format.
       const file = resolveModuleFile(deps.io, pi.entryPoint) ?? pi.entryPoint;
@@ -214,9 +213,8 @@ export async function bundleSharedCore(
   );
   const cachedFiles = bundleResult.outputs.map(output => path.basename(output.fileName));
   assertWrittenToOutdir(deps.io, cachedFiles, bundleCache.dir);
-  // Re-key entry files (version-based names) to a hash of their final content, so a changed
-  // bundle always gets a new name and never reuses a stale cached one. The stem is core's own
-  // `<encName>`, whatever file name the adapter chose.
+  // Production entries are renamed after their final content; the stem is core's own `<encName>`,
+  // whatever file name the adapter chose.
   const entryStems = new Map(
     fedOptions.dev
       ? []
@@ -342,8 +340,6 @@ function finalizeSharedOutputs(
   entryStems: Map<string, string>,
   chunkFiles: Required<ChunkFilesConfig>
 ): Map<string, string> {
-  // Chunks and production entries are published under their file name, so the name has to say
-  // what the bytes are.
   const renamed = new Map<string, string>();
   const renames = renameByContentCore(
     io,

@@ -427,7 +427,7 @@ function resolveUsedMappings(
   const specifiersInMappings = new Map<string, string>();
 
   for (const [fullFileName, edges] of workspace) {
-    // Asset edges too: a `.json` or `.css` subpath of a mapping is checked like a script one (G4).
+    // Asset edges too: a `.json` or `.css` subpath of a mapping is checked like a script one.
     const inMapping = isSharedCompiled(fullFileName, compiled);
     if (inMapping) {
       const fileName = path.relative(workspaceRoot, fullFileName);
@@ -461,10 +461,8 @@ function resolveUsedMappings(
   };
 }
 
-/**
- * Diagnosis only: never decides whether a mapping is used. Lower-casing the set once keeps it
- * cheap enough for every unmatched import, which is what makes a partial mismatch visible.
- */
+// Diagnosis only: never decides whether a mapping is used. The set is lower-cased once, since every
+// unmatched import is tested.
 function createCaseInsensitiveMatcher(sharedMappings: PathToImport): (filePath: string) => boolean {
   const lowerCased = compileMappings(
     Object.fromEntries(
@@ -478,12 +476,9 @@ function createCaseInsensitiveMatcher(sharedMappings: PathToImport): (filePath: 
   return filePath => matchCompiled(filePath.toLowerCase(), lowerCased) !== null;
 }
 
-/**
- * A case-only hit means one directory spelled two ways: the workspace root (see
- * utils/disk-case.ts), or a mis-cased tsconfig `paths` value that TypeScript resolves anyway on a
- * case-insensitive filesystem. `warnOnPublishedMappings` covers all-pruned; only this sees a
- * partial one.
- */
+// One directory spelled two ways: the workspace root (see utils/disk-case.ts), or a mis-cased `paths`
+// value on a case-insensitive disk. `warnOnPublishedMappings` reports pruning only when every
+// mapping is pruned.
 function warnOnCaseOnlyMisses(misses: ReadonlySet<string>): void {
   if (misses.size === 0) return;
 

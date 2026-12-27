@@ -117,7 +117,7 @@ describe('a package placed with packageJson', () => {
     expect(result['lib']).toMatchObject({ requiredVersion: '^2.0.0', packageJson: PLACED });
   });
 
-  // F14-3: the docs state the default; nothing warns.
+  // The docs state the default, so nothing warns.
   it('takes its own version floored to ~ when nothing declares it, without a warning', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 

@@ -127,7 +127,6 @@ describe('listSecondaries', () => {
     expect(list(angularCommon(), { include: ['*'] })).toEqual(['.', 'http', 'testing', 'upgrade']);
   });
 
-  // INTENDED_DIFFS.D52: before D52 a pattern listed the locales here without glob: true.
   it('D52: include: a pattern lists nothing, so a wildcard export stays unlisted without glob', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
@@ -224,7 +223,7 @@ describe('listSecondaries', () => {
     ).toEqual(['.', 'testing', 'upgrade']);
   });
 
-  // S06-R6: the exclude drops the include before its missing-file check.
+  // The exclude drops the include before its missing-file check.
   it('exclude: an excluded include path is not checked, so a missing one builds', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 

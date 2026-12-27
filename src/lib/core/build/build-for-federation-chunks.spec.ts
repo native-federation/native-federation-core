@@ -618,8 +618,8 @@ describe('buildForFederation — published chunk closures', () => {
     });
   });
 
-  // Layout 4 cached flat shared records instead of entry files, so a hit would publish nothing.
-  // Under the same minor such an entry must be purged, never read.
+  // An older layout may lack what a hit needs, here the entry files, so its entries must be
+  // purged, never read, also under the same minor.
   it('publishes the same remoteEntry.json after a cache layout purge', async () => {
     const cold = await build(makeFedOptions());
     const cache = path.join(workspaceRoot, '.cache');

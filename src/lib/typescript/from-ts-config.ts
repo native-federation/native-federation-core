@@ -106,7 +106,7 @@ function chain(source: Source, steps: readonly Step[]): TsConfigMappingsBuilder 
   return builder;
 }
 
-// Earlier configs of the moved entries are dropped: the package starts from the base (F14-5).
+// Earlier configs of the moved entries are dropped: the package starts from the base.
 function regrouped(packages: Packages, name: string, cfg: BaseConfig): Packages {
   const moved: Record<string, string> = {};
   const rest: Packages = new Map();

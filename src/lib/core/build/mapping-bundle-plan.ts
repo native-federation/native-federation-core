@@ -18,8 +18,7 @@ export function islandNames(plans: readonly MappingBundlePlan[]): string[] {
   return [...plans.map(plan => plan.bundleName), EXPOSED_BUNDLE];
 }
 
-/** Single source of truth for mapping package -> bundle(name), the counterpart of
- *  `planSharedBundles`. */
+/** Which bundle each mapping package is built in, the counterpart of `planSharedBundles`. */
 export function planMappingBundles(config: NormalizedFederationConfig): MappingBundlePlan[] {
   // Adapters key a bundle by its name alone, so a mapping may not take a shared bundle's either.
   const taken = new Map(

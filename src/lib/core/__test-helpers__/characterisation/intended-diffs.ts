@@ -1,9 +1,9 @@
-// Planned changes to what core shares and publishes, each named by an id and today's behaviour
-// (`was`). The PR that makes a change updates the rows it touches and cites the id; any other change
+// Changes to what core shares and publishes, each named by an id and the behaviour it replaced
+// (`was`). A PR that makes a change updates the rows it touches and cites the id; any other change
 // to a characterisation snapshot is a bug. A diff that moves many snapshots in one way (D12's bundle
 // names) keeps them as snapshots and lists them in `rows`. Prunes less is fine when cited, prunes
 // more never is, but for D33, D35, D39, D41, D50, D52 and D59.
-// Code sites are named by file and symbol, which survive line drift.
+// Code sites are those of the replaced behaviour, by file and symbol; many are gone.
 export interface IntendedDiff {
   was: string;
   rows?: readonly string[];
@@ -82,7 +82,7 @@ export const INTENDED_DIFFS = {
   D14: {
     was: 'mapping config: the first matching pattern wins, so of two `.patch` calls of one name the first applies (mapping-utils.ts resolveMappingConfig); the longest declared `.package` prefix is the package whatever the call order, and its config outranks every pattern (mapping-utils.ts declaredPackageOf)',
   },
-  // Dropped by S05-1: an exact string stays an exact range; only `requiredVersion: { version }` pins.
+  // Not changed: an exact string stays an exact range; only `requiredVersion: { version }` pins.
   D15: {
     was: "an exact `requiredVersion: '17.3.5'` is the required range as written; the record `version` is the installed one",
   },

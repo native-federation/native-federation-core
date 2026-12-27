@@ -111,8 +111,8 @@ export const nodeIo: IoPort = {
   },
 };
 
-// Stat-scan fallback: ng-packagr's atomic dist rewrites change the inode and
-// defeat native fs.watch. Emits changed/added/removed entries relative to `root`.
+// ng-packagr's atomic dist rewrites change the inode and defeat native fs.watch. Reports changed,
+// added and removed files relative to `root`.
 function pollWatch(
   root: string,
   recursive: boolean,
@@ -137,11 +137,9 @@ function pollWatch(
           if (recursive) walk(full);
         } else {
           try {
-            // mtime alone misses a rewrite within one kernel clock tick (a few ms on ext4), which
-            // an atomic replace or a quick second save hits: inode and size settle most of those.
-            // Without bigint a Windows ino can be 0 or lossy, which only falls back to size+mtime. On a
-            // mount whose inode numbers are not stable (CIFS noserverino) this reports unchanged
-            // files; the watcher's replay dedupe drops those.
+            // mtime alone misses a rewrite within one clock tick (a few ms on ext4); inode and size
+            // settle most of those. An inode number that is not stable (CIFS noserverino) reports
+            // unchanged files, which the watcher's replay dedupe drops.
             const { ino, size, mtimeMs } = fs.statSync(full);
             out.set(path.relative(root, full), `${ino}:${size}:${mtimeMs}`);
           } catch {

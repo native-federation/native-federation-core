@@ -54,10 +54,11 @@ export interface FederationConfig {
   version?: string | ConfigBuilder<string>;
   /** Exposed name -> file relative to the workspace root. */
   exposes?: Record<string, string | ExposeConfig>;
+  /** Installed packages to share, such as `fromPackageJson('package.json')`. Default: none. */
   shared?: SharedDependenciesConfig | ConfigBuilder<SharedDependenciesConfig>;
   /** The platform the shared packages resolve and build for. Default: `'browser'`. */
   platform?: 'browser' | 'node';
-  /** Workspace libraries shared as packages, such as `fromTsConfig('tsconfig.json')`. */
+  /** Workspace libraries to share, such as `fromTsConfig('tsconfig.json')`. Default: none. */
   sharedMappings?: SharedMappingsConfig | ConfigBuilder<SharedMappingsConfig>;
   /** How chunk files are named and imported. */
   chunkFiles?: ChunkFilesConfig;

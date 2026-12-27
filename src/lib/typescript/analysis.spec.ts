@@ -52,7 +52,6 @@ describe('createTypescriptAnalysis', () => {
   });
 });
 
-// Moved from mapping-imports.spec.ts (mappingExportNames), contract/03 PR b2.
 describe('a partial surface: the names a file exports', () => {
   it('collects value declarations carrying an export modifier', () => {
     const io = createMemoryIo().setFile(

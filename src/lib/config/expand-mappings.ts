@@ -17,11 +17,8 @@ export interface MappingExpansionContext {
   workspaceRoot: string;
 }
 
-/**
- * The glob walks the whole subtree below the mapping, so it reaches installed packages and any
- * nested workspace. Their files are modules with barrel-shaped specifiers, so nothing further
- * down the pipeline would reject `@org/ui/node_modules/lodash`.
- */
+// The glob walks the whole folder below the mapping, and nothing later would reject a name such as
+// `@org/ui/node_modules/lodash`.
 const IGNORED_DIRS = ['**/node_modules/**'];
 
 // The entry-point names a `*` entry's path matches on disk, named the way the walk names them.

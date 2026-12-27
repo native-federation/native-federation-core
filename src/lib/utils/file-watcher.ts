@@ -51,16 +51,14 @@ export function createNfWatcherCore(
   const trackedFiles = new Set<string>();
   const fileDirWatchers = new Map<string, DirWatch>();
 
-  // One key per directory, so the same dir spelled two ways does not open a second
-  // handle. Both maps are keyed with it, and so are the coverage checks below.
+  // One key per directory, so the same dir spelled two ways does not open a second handle.
   const dirKey = (p: string): string => {
     const posix = toPosix(p);
     return posix.length > 1 ? posix.replace(/\/+$/, '') : posix;
   };
 
-  // A polled watch survives the inode replacement a native one misses (the reason
-  // linkedDirs poll at all), so it can stand in for a native watch but never the
-  // other way round.
+  // A polled watch survives the inode replacement a native one misses, so it can stand in for a
+  // native watch but never the other way round.
   const coversDir = (dir: string, poll: boolean): boolean => {
     for (const [watched, watch] of watchers) {
       if ((watch.poll || !poll) && isUnderDir(dir, watched)) return true;
@@ -77,8 +75,7 @@ export function createNfWatcherCore(
     return false;
   };
 
-  // A wider watch supersedes the narrower ones it covers -- bounded by the same two
-  // rules: it must be at least as robust as what it replaces.
+  // A wider watch replaces the narrower ones it covers, by the same two rules.
   const supersede = (dir: string, poll: boolean) => {
     for (const [key, watch] of watchers) {
       if (key === dir || (watch.poll && !poll) || !isUnderDir(key, dir)) continue;
@@ -115,8 +112,8 @@ export function createNfWatcherCore(
     return at - current.mtimeMs >= replayGraceMs;
   };
 
-  // An event for a path in `known` is an edit (an atomic save renames onto a known path); any
-  // other existing path is a create. See docs/architecture/file-watcher.md.
+  // An event for a path in `known` is an edit, any other existing path a create. See
+  // docs/architecture/file-watcher.md.
   const known = new Set<string>();
   const children = new Map<string, Set<string>>();
   // Add-only until consumed or deleted; the version tells a path created again after a snapshot.
@@ -305,9 +302,7 @@ export function createNfWatcherCore(
       }
       watchers.clear();
       fileDirWatchers.clear();
-      // Everything below gates work in addPaths, so a re-add after close() has to
-      // redo it: reopen the watches, re-seed rather than trust a stale identity, and
-      // warn again on the first failure.
+      // So that paths added after close() are watched, seeded and warned about anew.
       trackedFiles.clear();
       lastSeen.clear();
       known.clear();
@@ -338,8 +333,7 @@ interface DirWatch {
 export function syncNfFileWatcher(
   watcher: NfFileWatcher,
   inputs: Iterable<string>,
-  // Realpath'd dirs of symlinked (npm-linked) shared packages — watched despite
-  // living under node_modules. See core's `linkedSharedDirs`.
+  // What `linkedSharedDirs` returns: polled, since a rebuild replaces such a package's whole folder.
   linkedDirs: readonly string[] = []
 ): void {
   const files = [...inputs].filter(isOutsideNodeModules);

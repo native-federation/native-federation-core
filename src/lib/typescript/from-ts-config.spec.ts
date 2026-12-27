@@ -206,7 +206,7 @@ describe('fromTsConfig', () => {
       }
     );
 
-    // F14-33 (b): one rule for every name a verb takes.
+    // One rule for every name a call takes.
     it('throws as a typo when it covers no paths key', async () => {
       await expect(read(workspace(UI), b => b.package('@org/data'))).rejects.toThrow(
         `fromTsConfig('tsconfig.json').package() names '@org/data', which no paths key in ` +
@@ -358,7 +358,7 @@ describe('fromTsConfig', () => {
       );
     });
 
-    // S06-2: a member key spelled with a `*` is a member too.
+    // A member key spelled with a `*` is a member too.
     it.each([['only'], ['skip'], ['patch']] as const)(
       'throws for a * member key in .%s()',
       async verb => {
@@ -402,7 +402,7 @@ describe('fromTsConfig', () => {
     });
   });
 
-  // F14-29 (a), a Limit: `.skip` removes a key, not what a remaining `*` entry yields.
+  // A Limit (mapping-packages.md): `.skip` removes a key, not what a remaining `*` entry yields.
   describe('a name a * entry still yields', () => {
     const CATCH_ALL = { '@org/ui': 'libs/ui/index.ts', '@org/*': 'libs/*' };
 

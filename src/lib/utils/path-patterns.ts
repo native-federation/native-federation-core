@@ -1,10 +1,6 @@
 export const toPosix = (p: string): string => p.replace(/\\/g, '/');
 
-/**
- * True when `file` is `dir` itself or lives under it. Both sides are normalized, so a
- * caller cannot splice in `path.sep` and get a predicate that is silently always-false
- * on Windows -- `linkedSharedDirs` and the file watcher both emit posix paths.
- */
+/** True when `file` is `dir` itself or lives under it; either separator will do. */
 export function isUnderDir(file: string, dir: string): boolean {
   const f = toPosix(file);
   const d = toPosix(dir).replace(/\/+$/, '');
@@ -69,8 +65,8 @@ export function substituteWildcard(template: string, captured: string): string {
 /**
  * A glob that is a superset of the pattern, for callers that re-check the match themselves
  * (`captureWildcard`, `matchMapping`). `**` only acts as a globstar on a segment of its own,
- * so a prefix stopping mid-segment (`libs/ui-`) has to be widened back to its directory --
- * `libs/ui-**` reads as `libs/ui-*` and silently matches nothing one level down.
+ * so a prefix stopping mid-segment (`libs/ui-`) is widened back to its directory: `libs/ui-**`
+ * would read as `libs/ui-*` and miss everything one level down.
  */
 export function toGlobPattern({ prefix, suffix }: WildcardPattern): string {
   return prefix.slice(0, prefix.lastIndexOf('/') + 1) + '**/*' + suffix;

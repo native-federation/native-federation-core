@@ -287,7 +287,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     expect(adapter.calls.setup[0]!.options).not.toHaveProperty('resolveMappingImport');
   });
 
-  // core#156: path.join nested an absolute outputPath under workspaceRoot (/ws/out/dist).
+  // core#156: path.join would nest an absolute outputPath under workspaceRoot (/ws/out/dist).
   it('copies to an absolute outputPath on both the fresh and the cached path', async () => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
     const sharedBundles: Record<string, FlatEntry> = {
@@ -391,7 +391,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
 
     // JSON.stringify returns undefined for a function rather than throwing, and JSON.parse(undefined)
-    // used to surface as '"undefined" is not valid JSON'.
+    // would surface as '"undefined" is not valid JSON'.
     it('says what was returned when the data stringifies to nothing', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
       const adapter = createFakeBuildAdapter({ io: mem });
@@ -1624,7 +1624,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       expect(await devName()).not.toBe(before);
     });
 
-    // The mirror of the above, in the shape that regressed: under pnpm's default linker
+    // The mirror of the above: under pnpm's default linker
     // node_modules/foo is a symlink too, but into the virtual store. Its bytes cannot move
     // under a fixed version, so touching it must not cost a rebuild.
     it('does not rebuild when a pnpm-installed dep is touched', async () => {
@@ -1854,7 +1854,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
 
     // A production entry is renamed after its bytes, so an entry that imports it, or a cycle of
-    // two, must follow the new name: the bundler wrote the old one (4.x left it dangling).
+    // two, must follow the new name: the bundler wrote the old one.
     it.each([
       ['a re-export', (b: string) => `export * from './${b}';\n`, false],
       ['a static import', (b: string) => `import './${b}';\n`, false],
@@ -1962,7 +1962,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
 
     // Core reads every file from the bundle's folder by base name, renames and copies it: a file
-    // never written, or written into a subfolder, used to end in a bare ENOENT.
+    // never written, or written into a subfolder, would end in a bare ENOENT.
     it.each([
       ['not written', (outdir: string) => path.join(outdir, 'chunk-AAAAAAAA.js'), false],
       [
@@ -2014,8 +2014,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       ).rejects.toThrow(/foo\.css', missing from outdir/);
     });
 
-    // An adapter that names entries itself: taken for a chunk, the entry was renamed by content and
-    // published as a chunk, while remoteEntry.json and the cache pointed at a file never written.
+    // An adapter that names entries itself: taken for a chunk, the entry would be renamed by
+    // content and published as one, while remoteEntry.json and the cache name a file never written.
     it('rejects a build that reports no entry for an outName', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
       const notice = vi.spyOn(logger, 'notice').mockImplementation(() => undefined);
@@ -2146,7 +2146,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       );
     };
 
-    // core#153: the map used to keep its version-based name while the entry was re-hashed.
+    // core#153: the map must not keep its version-based name when the entry is re-hashed.
     it('renames the map with the entry and points the comment at it', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
 
@@ -2180,8 +2180,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
       }
     });
 
-    // The comment is left out of the hash, so emitting a map does not change the entry's name,
-    // and entries built without maps keep the names they had before core#153.
+    // The comment is left out of the hash, so emitting a map does not change the entry's name.
     it('names the entry the same with or without a sourcemap', async () => {
       const mapped = await mappedBuild(createMemoryIo().setFile(ROOT_PKG, '{}'));
       const plain = await mappedBuild(createMemoryIo().setFile(ROOT_PKG, '{}'), {
