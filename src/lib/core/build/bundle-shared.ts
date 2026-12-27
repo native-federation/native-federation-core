@@ -227,7 +227,7 @@ export async function bundleSharedCore(
   const renamed = finalizeSharedOutputs(
     deps.io,
     bundleCache.dir,
-    entryPoints.map(ep => ep.outName),
+    cachedFiles,
     chunks,
     entryStems,
     config.chunkFiles
@@ -329,20 +329,13 @@ function packagesPublishedUnreached(packages: NormalizedSharedDependenciesConfig
 function finalizeSharedOutputs(
   io: IoPort,
   bundleDir: string,
-  entries: string[],
+  referrers: string[],
   chunks: string[],
   entryStems: Map<string, string>,
   chunkFiles: Required<ChunkFilesConfig>
 ): Map<string, string> {
   const renamed = new Map<string, string>();
-  const renames = renameByContentCore(
-    io,
-    bundleDir,
-    chunks,
-    entries.filter(file => !entryStems.has(file)),
-    chunkFiles,
-    entryStems
-  );
+  const renames = renameByContentCore(io, bundleDir, chunks, referrers, chunkFiles, entryStems);
   for (const [file, target] of renames) {
     renamed.set(file, target);
     renamed.set(`${file}.map`, `${target}.map`);

@@ -7,6 +7,7 @@ import type {
 import { chunkStem, SCRIPT_EXTENSION, type ChunkFilesConfig } from '../../domain/core/chunk.js';
 import { hashChunkContent, hashEntryContent } from '../../utils/hash.js';
 import { lexSpecifiers, type SpecifierSpan } from '../../utils/lex-imports.js';
+import { isScript } from '../../utils/script-file.js';
 import {
   applyEdits,
   parseSourceMap,
@@ -171,7 +172,8 @@ export function renameByContentCore(
     if (map !== undefined) io.writeText(path.join(dir, `${target}.map`), map);
   }
 
-  for (const file of referrers) {
+  // Assets are referrers too; a source map among them may have moved with its script.
+  for (const file of referrers.filter(file => isScript(file) && !renamed.has(file))) {
     const filePath = path.join(dir, file);
     const text = textOf(file);
     const edits = editsFor(referencesOf(file), renamedName);

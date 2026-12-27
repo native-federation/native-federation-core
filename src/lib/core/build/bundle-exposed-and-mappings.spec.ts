@@ -972,9 +972,9 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(comp).toMatch(/from 'chunk-[A-Z2-7]{8}';/);
   });
 
-  // A worker is loaded by URL, not imported: reported as an asset, it is neither renamed nor
-  // rewritten, and the entry's reference to it stays as written.
-  it('neither renames nor rewrites a script reported as an asset', async () => {
+  // A worker is loaded by URL, not imported: reported as an asset, it is not renamed, and the
+  // entry's reference to it stays as written.
+  it('keeps the name of a script reported as an asset, and updates its chunk imports', async () => {
     const io = createMemoryIo();
     const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
     const workerText = "import './chunk-AAAAAAAA.js';\n";
@@ -997,7 +997,9 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const result = await published({ adapter, io }, config, makeFedOptions(), []);
 
     expect(result.outputFiles.map(f => f.fileName)).toContain('chunk-WORKER01.js');
-    expect(io.readText('/ws/dist/chunk-WORKER01.js')).toBe(workerText);
+    const [chunk] = result.outputFiles.filter(f => f.chunk);
+    expect(io.readText('/ws/dist/chunk-WORKER01.js')).toBe(`import './${chunk!.fileName}';\n`);
+    expect(chunk!.fileName).not.toBe('chunk-AAAAAAAA.js');
     expect(io.readText('/ws/dist/Comp.js')).toContain("new URL('./chunk-WORKER01.js'");
   });
 

@@ -72,7 +72,7 @@
 - A chunk import stays relative (`./chunk-x.js`), as the bundler wrote it; a rename only points it
   at the new name.
 - `chunkFiles.relative: false` (default `true`) writes every import of a chunk as its new file stem
-  (`chunk-x`), in every entry and chunk of every bundle kind, before hashing. An import of an entry
+  (`chunk-x`), in every script of every bundle kind, before hashing. An import of an entry
   stays relative, and a bare import in the bundler's output is never read as a chunk.
 - `chunkImports` maps the bare name of every chunk, lazy ones included, to its file; it is left out
   when there are none. A stem that equals a published shared or mapping name or an external fails
