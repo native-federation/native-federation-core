@@ -17,8 +17,9 @@
 - One shape check runs before any package is looked up: `shared`, its `packages` and `custom`, and
   each `packages` value must be plain objects, and a Map, an array, a primitive or a class instance
   is named for its kind. A package map directly in `shared` and a builder nested in `packages`
-  throw. A Map as `shared` itself has a `get`, so it is taken for a builder and throws for what that
-  returns. A Promise (what a `get()` called in the config returns) throws in `withNativeFederation`.
+  throw. A Map as `shared` itself has a `get`, so it is taken for a builder; the error for its empty
+  answer names the Map. A Promise (what a `get()` called in the config returns) throws in
+  `withNativeFederation`.
 - The 4.x forms `fromPackageJson(cfg)` without a file, `shareAll()`, `share()`, `.filter()`, a
   top-level `skip`, `packageInfo`, `includeSecondaries` and a subpath key throw, naming their v5
   form and the migration guide.

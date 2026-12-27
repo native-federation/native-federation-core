@@ -102,7 +102,7 @@ export function resolveInstalledPackageInfo(
   platform: 'browser' | 'node'
 ): PackageInfo | NotExported | null {
   const mainPkgName = getPkgFolder(packageName);
-  if (!mainPkgName) throw new Error(`Could not resolve "${packageName}" in "${mainPkgJsonPath}`);
+  if (!mainPkgName) throw new Error(`Could not resolve "${packageName}" in "${mainPkgJsonPath}"`);
 
   const mainPkgPath = path.dirname(mainPkgJsonPath);
   const mainPkgJson = repo.readJson(mainPkgJsonPath);

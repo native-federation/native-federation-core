@@ -3,7 +3,7 @@ import type { ConfigBuilder } from '../domain/config/config-builders.contract.js
 import { toPosix } from '../utils/path-patterns.js';
 import { inferPackageFromSecondary, subpathOf } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
-import { isPlainObject } from './package-secondaries.js';
+import { isPlainObject, kindOf } from './package-secondaries.js';
 
 export const PACKAGE_DEFAULTS = {
   singleton: true,
@@ -98,7 +98,9 @@ export async function readBuilder<T>(
   if (typeof builder?.get !== 'function') return field as T | undefined;
   const value = await builder.get(context);
   if (value === undefined || value === null) {
-    throw new Error(`'${name}' has a get() that resolved to ${value}; '${name}' takes ${takes}.`);
+    throw new Error(
+      `'${name}' is ${kindOf(field)} whose get() resolved to ${value}; '${name}' takes ${takes}.`
+    );
   }
   return value;
 }

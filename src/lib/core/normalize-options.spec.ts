@@ -237,8 +237,8 @@ describe('normalizeFederationOptionsCore', () => {
     await expect(
       normalizeFederationOptionsCore({ io, loadConfig: loaderFor(config) }, baseOptions)
     ).rejects.toThrow(
-      "'version' has a get() that resolved to undefined; 'version' takes a string or " +
-        'versionFromPackageJson().'
+      "'version' is an instance of Object whose get() resolved to undefined; 'version' takes a " +
+        'string or versionFromPackageJson().'
     );
   });
 
@@ -594,8 +594,8 @@ describe('normalizeFederationOptionsCore', () => {
           makeConfig({ shared: new Map() as unknown as SharedDependenciesConfig })
         )
       ).rejects.toThrow(
-        "'shared' has a get() that resolved to undefined; 'shared' takes { packages, custom } or a " +
-          "builder such as fromPackageJson('package.json')."
+        "'shared' is an instance of Map whose get() resolved to undefined; 'shared' takes " +
+          "{ packages, custom } or a builder such as fromPackageJson('package.json')."
       );
     });
 
