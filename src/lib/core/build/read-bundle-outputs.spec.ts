@@ -44,7 +44,7 @@ describe('readBundleOutputs', () => {
     expect(read.chunks).toEqual(['/d/chunk.js']);
   });
 
-  // A worker nothing imports is reported as an asset, so core never rewrites or renames it.
+  // A worker nothing imports is reported as an asset, so core never renames it.
   it('keeps a script reported as an asset out of the chunks', () => {
     const read = readBundleOutputs(
       result([entry('/d/main.js', 'main.js'), asset('/d/worker-AAAA1111.js')]),

@@ -172,8 +172,8 @@ export function renameByContentCore(
     if (map !== undefined) io.writeText(path.join(dir, `${target}.map`), map);
   }
 
-  // Assets are referrers too, also a source map that moved with its script.
-  for (const file of referrers.filter(isScript)) {
+  // Assets are referrers too; a source map among them may have moved with its script.
+  for (const file of referrers.filter(file => isScript(file) && !renamed.has(file))) {
     const filePath = path.join(dir, file);
     const text = textOf(file);
     const edits = editsFor(referencesOf(file), renamedName);
