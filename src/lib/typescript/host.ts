@@ -2,21 +2,18 @@ import * as path from 'path';
 import ts from 'typescript';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 
-// The permissive superset of what a mapped lib can spell -- extensionless specifiers, directory
-// indexes, node16's `./x.js` naming `x.ts` -- and it needs no tsconfig.
+// The permissive superset of what a lib can spell: no extension, a folder, `./x.js` for `x.ts`.
 export const BASE_OPTIONS: ts.CompilerOptions = {
   allowJs: true,
   module: ts.ModuleKind.ESNext,
   moduleResolution: ts.ModuleResolutionKind.Bundler,
   target: ts.ScriptTarget.Latest,
-  // Without this a .tsx file resolves but is dropped from the program: file inclusion filters
-  // on the supported extensions, which only carry .tsx once `jsx` is set.
+  // Without `jsx` a .tsx file resolves but is dropped from the program.
   jsx: ts.JsxEmit.Preserve,
   noLib: true,
   skipLibCheck: true,
 };
 
-// The contract lets `readText` throw, and a provider method never does.
 export function readOrUndefined(io: FileReaderPort, file: string): string | undefined {
   try {
     return io.isFile(file) ? io.readText(file) : undefined;

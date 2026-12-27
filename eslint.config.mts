@@ -41,8 +41,7 @@ export default [
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {
-    // Only the ./typescript provider loads TypeScript; every other entry point must load without
-    // it (docs/architecture/typescript-dependency.md).
+    // Every other entry point must load without TypeScript: docs/architecture/typescript-dependency.md.
     files: ['src/**/*.ts'],
     ignores: ['src/lib/typescript/**', 'src/**/*.spec.ts', 'src/**/__test-helpers__/**'],
     rules: {
@@ -57,9 +56,6 @@ export default [
     },
   },
   {
-    // Layer boundary: core/config must reach the filesystem / crypto / glob
-    // through IoPort (the nodeIo adapter), never the Node built-ins directly.
-    // Specs may still use them to assert against real implementations.
     files: ['src/lib/core/**/*.ts', 'src/lib/config/**/*.ts'],
     ignores: ['src/lib/core/**/*.spec.ts', 'src/lib/config/**/*.spec.ts'],
     rules: {

@@ -8,7 +8,6 @@ export interface Digest {
 export interface StatInfo {
   mtimeMs: number;
   ctimeMs?: number;
-  /** Byte length; 0 for directories. */
   size: number;
   isSymbolicLink: boolean;
 }
@@ -17,11 +16,11 @@ export interface FileReaderPort {
   readText(path: string): string;
   readBytes(path: string): Uint8Array;
   exists(path: string): boolean;
-  /** False on ENOENT, never throws. */
+  /** False when the path is missing, never throws. */
   isFile(path: string): boolean;
-  /** False on ENOENT, never throws. */
+  /** False when the path is missing, never throws. */
   isDirectory(path: string): boolean;
-  /** Immediate child entry names (not full paths). Empty array on ENOENT, never throws. */
+  /** Names, not full paths; empty when the folder is missing. */
   readDir(path: string): string[];
   realpath(path: string): string;
   /** The path as disk spells it, including case on case-insensitive filesystems. */
@@ -39,7 +38,6 @@ export interface FileWriterPort {
 }
 
 export interface GlobPort {
-  /** In no particular order. */
   globFiles(pattern: string, opts: { cwd: string; ignore?: string[] }): string[];
 }
 

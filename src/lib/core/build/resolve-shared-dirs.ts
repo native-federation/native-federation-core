@@ -6,7 +6,6 @@ import { isOutsideNodeModules, isUnderDir, toPosix } from '../../utils/path-patt
 
 interface SharedDir {
   name: string;
-  /** realpath'd package directory (symlink resolved to its dev checkout). */
   realDir: string;
   // Outside every node_modules: a linked checkout or a package placed with `packageJson`.
   isLinkedCheckout: boolean;
@@ -27,7 +26,6 @@ function resolvePackages(
   return out;
 }
 
-/** Each shared package's real folder, so a symlinked one has a single identity everywhere. */
 export function resolveSharedPackageDirs(
   config: NormalizedFederationConfig,
   io: FileReaderPort = nodeIo
@@ -73,12 +71,9 @@ function maxMtime(io: FileReaderPort, dir: string): number {
   const walk = (d: string) => {
     for (const name of io.readDir(d)) {
       const full = path.join(d, name);
-      // stat is lstat-based, so this reports the link itself, not its target.
       const entry = io.stat(full);
       if (entry?.isSymbolicLink) {
-        // Never descend a linked dir: io.isDirectory follows links, so the walk would
-        // wander out of the package (pnpm's store, a workspace sibling) or back at an
-        // ancestor. A linked file still follows, so editing the real file moves the signal.
+        // isDirectory follows links, so walking a linked dir could leave the package or loop.
         if (!io.isDirectory(full)) bump(io.stat(io.realpath(full)));
         continue;
       }
@@ -90,11 +85,8 @@ function maxMtime(io: FileReaderPort, dir: string): number {
   return max;
 }
 
-/**
- * Per package outside every node_modules, the latest mtime in its folder, as its content signal;
- * every other package gets '', which leaves its version to tell a change. Also when the adapter does
- * not watch these packages: that only decides whether an edit is noticed live.
- */
+// '' for a package inside node_modules: its version tells a change. Also for packages the adapter does
+// not watch: that only decides whether an edit is noticed live.
 export function linkedContentSignals(
   shared: Record<string, { packageJson?: string }>,
   io: FileReaderPort = nodeIo
@@ -112,7 +104,6 @@ export function linkedContentSignals(
   );
 }
 
-/** Shared packages whose directory contains at least one modified file. */
 export function affectedSharedKeys(
   modifiedFiles: readonly string[],
   dirs: Map<string, string>,

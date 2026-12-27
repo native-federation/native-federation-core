@@ -33,7 +33,6 @@ export function inferPackageFromSecondary(secondary: string): string {
   return parts[0]!;
 }
 
-// '.' for the package itself, else the path under it without './'.
 export function subpathOf(specifier: string): string {
   const pkg = inferPackageFromSecondary(specifier);
   return specifier === pkg ? '.' : specifier.slice(pkg.length + 1);
@@ -54,9 +53,8 @@ export function nameHash(name: string): string {
 // Published in `chunks`, so a rename breaks runtimes.
 export const EXPOSED_BUNDLE = 'exposed';
 
-// The segment is for reading; the hash of the bundle's identity keeps every other bundle apart,
-// names that fold alike and the platforms included. JSON-encoded, so a pool label cannot spell
-// another identity; a segment never holds '-', so the suffix cannot be spelled by a longer name.
+// JSON-encoded, so a pool label cannot spell another identity; a segment never holds '-', so a
+// longer name cannot spell the suffix.
 const bundleNameOf = (segment: string, identity: readonly string[]): string =>
   `${bundleSegment(segment)}-${nameHash(JSON.stringify(identity))}`;
 

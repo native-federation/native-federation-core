@@ -192,7 +192,7 @@
 - A bundle that is rarely selected keeps every file changed since its last build in
   `pendingFiles`, so the list grows until it builds.
 - In a mapping's source folder watched natively (`sharedMappingDirs`), a file goes quiet after its
-  first replacing save. Pass the mapping files as inputs too, or poll.
+  first replacing save, unless the adapter passes it as an input too, as it does with `fb.inputs`.
 - Events the platform itself drops, for example under heavy churn, are not recovered.
 
 Enforced by: `src/lib/utils/file-watcher.spec.ts`, `src/lib/utils/io/node-io-adapter.spec.ts`,

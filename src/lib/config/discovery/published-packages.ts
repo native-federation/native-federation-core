@@ -15,10 +15,9 @@ import { matchesName, matchesWildcard } from '../../utils/path-patterns.js';
 import { logger } from '../../utils/logger.js';
 import { sharedPackage } from '../shared-entries.js';
 
-// The package half of what the walk reached: each bare specifier, with the first file or package
-// folder (workspace-relative) that imports it. An entry published unreached is not in `reached`.
 export interface Discovery {
   reached: ReadonlySet<string>;
+  // Bare specifier -> the first file or package folder that imports it, workspace-relative.
   importers: ReadonlyMap<string, string>;
 }
 
@@ -27,7 +26,6 @@ interface SharedScope {
   shared: NormalizedSharedDependenciesConfig;
 }
 
-// see docs/architecture/shared-packages.md#entry-points
 export function classify(
   specifier: string,
   { externals, shared }: SharedScope
@@ -45,8 +43,6 @@ const matchesAny = (subpath: string, patterns: readonly string[]) =>
 const isExcluded = (subpath: string, policy: NormalizedSecondaries) =>
   matchesAny(subpath, policy.exclude);
 
-// `exclude` always wins; an included entry is published unreached, and `prune: false` publishes
-// every listed entry of a package something reaches.
 export function isPublished(
   subpath: string,
   policy: NormalizedSecondaries,
@@ -57,7 +53,6 @@ export function isPublished(
   return !policy.prune && reached.package;
 }
 
-// Published whether or not anything reaches them, so the walk starts from them too.
 export function alwaysPublished(shared: NormalizedSharedDependenciesConfig): string[] {
   return Object.values(shared).flatMap(({ entryPoints, secondaries }) =>
     Object.entries(entryPoints)
@@ -81,9 +76,6 @@ export interface PublishedPackages {
 
 type EntryPoints = NormalizedSharedPackage['entryPoints'];
 
-// The listed entries the policy keeps, then each reached entry point of a shared package that
-// normalize did not list, after its package's listed ones. A reached package keeps its record
-// when none of its entry points is published, so it stays bare.
 export function publishedPackages(
   { reached, importers }: Discovery,
   shared: NormalizedSharedDependenciesConfig,
@@ -141,6 +133,7 @@ export function publishedPackages(
     shared: Object.fromEntries(
       Object.entries(shared).flatMap(([name, pkg]) => {
         const entryPoints = published.get(name);
+        // A reached package without a published entry point keeps its record, so it stays bare.
         if (!entryPoints && (pkg.custom || !reachedPackages.has(name))) return [];
         return [[name, { ...pkg, entryPoints: entryPoints ?? {} }]];
       })

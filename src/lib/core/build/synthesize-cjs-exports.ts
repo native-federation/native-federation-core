@@ -11,13 +11,12 @@ import {
   type CjsWrapPlan,
 } from '../../utils/package/cjs-named-exports.js';
 
-/** Loads a module by absolute path in Node at build time and returns its exports, or throws. */
 export type ModuleEvaluator = (absPath: string) => unknown;
 
 const SYNTHETIC_DIR = '.nf-cjs-entries';
 const warned = new Set<string>();
 
-/** Nearest package.json `type`, walking up from `fromDir` (Node's rule). */
+// Node's rule: the nearest package.json decides, also when it has no `type`.
 function nearestPackageType(io: IoPort, fromDir: string): 'module' | 'commonjs' | undefined {
   const repo = createPackageJsonRepository(io);
   let dir = fromDir;
@@ -37,13 +36,7 @@ function nearestPackageType(io: IoPort, fromDir: string): 'module' | 'commonjs' 
   }
 }
 
-/**
- * For a CommonJS shared package, `require()`s it, enumerates its runtime named
- * exports, and writes a synthetic ESM entry re-exporting them.
- *
- * Returns the synthetic entry path, or `null` to keep the original entry (not a CJS
- * candidate, no names to wrap, or a `require()` failure → default-only fallback).
- */
+// `null` keeps the original entry: not CommonJS, no names to wrap, or its `require()` failed.
 export function synthesizeCjsNamedExportsEntry(
   io: IoPort,
   evaluateModule: ModuleEvaluator,

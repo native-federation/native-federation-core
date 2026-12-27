@@ -24,9 +24,7 @@ type Packages = SharedMappingsConfig['packages'];
 const MAPPING_DEFAULTS = { singleton: true, strictVersion: true } as const;
 
 interface MappingMatch<P> {
-  // The entry key that matched, `*` kept.
   key: string;
-  // The entry's path with the match substituted for its `*`.
   path: string;
   packageKey: string;
   // The owning key, but for a `*` key, whose every match is a package of its own.
@@ -36,8 +34,6 @@ interface MappingMatch<P> {
 
 export type MappingLookup<P> = (specifier: string) => MappingMatch<P> | undefined;
 
-// TypeScript's `paths` rule over the entries of every package, as one `paths` map split into
-// packages; see docs/architecture/mapping-packages.md.
 export function mappingEntryOf<P extends { entries: Record<string, string> }>(
   packages: Record<string, P>
 ): MappingLookup<P> {
@@ -65,7 +61,6 @@ export function mappingEntryOf<P extends { entries: Record<string, string> }>(
   };
 }
 
-// Entry key -> its absolute path, in package order; the walk and the listing read mappings from it.
 export function mappingTable(
   io: FileReaderPort,
   packages: Packages,
@@ -88,8 +83,6 @@ function resolveTarget(io: FileReaderPort, libPath: string): string {
   return resolveModuleFile(io, libPath) ?? libPath;
 }
 
-// The module an entry path names, as the walk and the listing both read it: a file, the file
-// without its extension or a folder's index; a declaration names none.
 export function moduleFileOf(
   io: FileReaderPort,
   workspaceRoot: string,
@@ -124,7 +117,6 @@ export function groupMappingPackages(
   return grouped;
 }
 
-// TypeScript treats one file as one module, so a remote importing both would evaluate it twice.
 export function assertOneSpecifierPerFile(mappings: ImportToPath, workspaceRoot: string): void {
   const byFile = new Map<string, string[]>();
   for (const [specifier, file] of Object.entries(mappings)) {

@@ -111,8 +111,7 @@ export const nodeIo: IoPort = {
   },
 };
 
-// ng-packagr's atomic dist rewrites change the inode and defeat native fs.watch. Reports changed,
-// added and removed files relative to `root`.
+// ng-packagr's atomic dist rewrites change the inode and defeat native fs.watch.
 function pollWatch(
   root: string,
   recursive: boolean,
@@ -129,8 +128,7 @@ function pollWatch(
         return;
       }
       for (const entry of entries) {
-        // `npm link` points at the package root, so without this the snapshot walks the
-        // linked lib's own deps — enough to outrun the interval and starve the loop.
+        // `npm link` points at the package root; walking the lib's deps can outrun the interval.
         if (entry.name === 'node_modules') continue;
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {

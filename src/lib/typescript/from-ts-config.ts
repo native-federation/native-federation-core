@@ -21,7 +21,6 @@ import {
 type BaseConfig = Omit<MappingPackageConfig, 'entries'>;
 type Packages = Map<string, MappingPackageConfig>;
 
-// A call as `.get` replays it; `names` are the ones the checks read.
 interface Step {
   verb: 'only' | 'skip' | 'patch' | 'package';
   names: readonly string[];
@@ -53,7 +52,6 @@ export function fromTsConfigCore(
   return chain({ io, from, base: definedFields(base) }, []);
 }
 
-// Every call returns a new builder, so two chains from one base never see each other's calls.
 function chain(source: Source, steps: readonly Step[]): TsConfigMappingsBuilder {
   const add = (step: Step) => chain(source, [...steps, step]);
   const builder: TsConfigMappingsBuilder & { filter(): never } = {
@@ -106,7 +104,6 @@ function chain(source: Source, steps: readonly Step[]): TsConfigMappingsBuilder 
   return builder;
 }
 
-// Earlier configs of the moved entries are dropped: the package starts from the base.
 function regrouped(packages: Packages, name: string, cfg: BaseConfig): Packages {
   const moved: Record<string, string> = {};
   const rest: Packages = new Map();
@@ -154,8 +151,6 @@ async function read(
   return packages;
 }
 
-// A name is a package key: one inside a package, or that a `*` entry yields, names part of a unit
-// that is published whole.
 function assertOutsidePackages(step: Step, packages: Packages, from: string): void {
   for (const name of step.names) {
     if (covered(step, name, packages)) continue;
@@ -175,14 +170,12 @@ function assertOutsidePackages(step: Step, packages: Packages, from: string): vo
   }
 }
 
-// `.package` takes the entries at or under its name, every other verb the package keys.
 const covered = (step: Pick<Step, 'verb'>, name: string, packages: Packages): boolean =>
   step.verb === 'package'
     ? [...packages.values()].some(pkg => Object.keys(pkg.entries).some(e => matchesAny(e, [name])))
     : [...packages.keys()].some(key => matchesAny(key, [name]));
 
-// A member's package, else the package of a `*` entry that yields the name. A name with a `*` is
-// never a specifier, so no `*` entry yields it.
+// A name with a `*` is never a specifier, so no `*` entry yields it.
 function ownerOf(name: string, packages: Packages): string | undefined {
   const entries = [...packages].flatMap(([key, pkg]) =>
     Object.keys(pkg.entries).map(entry => ({ key, entry }))

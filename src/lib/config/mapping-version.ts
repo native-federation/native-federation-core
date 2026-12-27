@@ -13,7 +13,6 @@ import { toPosix } from '../utils/path-patterns.js';
 
 export type VersionedMappingPackage = Omit<NormalizedMappingPackage, keyof Versions> & Versions;
 
-// At init to refuse a config early, and for every remoteEntry.json: a record names the version now.
 export function versionMappingPackages(
   io: FileReaderPort,
   packages: NormalizedSharedMappingsConfig,

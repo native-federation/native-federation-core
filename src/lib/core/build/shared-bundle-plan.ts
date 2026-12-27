@@ -7,12 +7,10 @@ export interface SharedBundlePlan {
   bundleName: string;
   platform: 'browser' | 'node';
   chunks: boolean;
-  // One package, or the several of a pool.
   packages: NormalizedSharedDependenciesConfig;
   bareImports: string[];
 }
 
-/** Which bundle each shared package is built in. */
 export function planSharedBundles(
   config: NormalizedFederationConfig,
   bareImports: string[]
@@ -33,9 +31,8 @@ export function planSharedBundles(
     const first = packages[names[0]!]!;
     const chunks = bundleChunks(bundleName, packages);
     if (first.build === 'pool') assertOneScope(bundleName, packages);
-    // A package's own names are what its bundle builds; an external, a mapping or another key under
-    // its name stays bare. Two packages in one bundle, or a bundle without chunks, keeps every name
-    // bare, so no entry point inlines a sibling.
+    // Two packages in one bundle, or a bundle without chunks, keeps every name bare, so no entry
+    // point inlines a sibling.
     const own =
       names.length === 1 && chunks
         ? new Set([names[0]!, ...Object.keys(first.entryPoints)])
@@ -56,8 +53,7 @@ export function bundleNameClash(bundleName: string, names: string[]): Error {
   );
 }
 
-// A bundle takes one chunks setting, so its packages must agree. Unset is `true`, else one
-// package's `false` would silently split the private state of another.
+// Unset is `true`, else one package's `false` would silently split the private state of another.
 export function bundleChunks(
   bundleName: string,
   packages: Record<string, { chunks?: boolean }>
@@ -70,7 +66,6 @@ export function bundleChunks(
   return settings[0]![1];
 }
 
-// A pool is one build, so one share scope; an empty scope is the default one.
 export function assertOneScope(
   bundleName: string,
   packages: Record<string, { shareScope?: string }>
@@ -82,7 +77,6 @@ export function assertOneScope(
   );
 }
 
-// A bundle is built once, so its packages agree on what it is built with.
 function assertAgree(bundleName: string, field: string, values: [string, unknown][]): void {
   if (new Set(values.map(([, value]) => value)).size > 1) {
     throw new Error(

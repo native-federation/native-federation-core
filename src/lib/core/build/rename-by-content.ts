@@ -18,19 +18,16 @@ import {
 
 type RenameDeps = FileReaderPort & FileWriterPort & HashPort;
 
-// A relative specifier (`./x.js`) naming one of the files being renamed.
 interface Reference {
   start: number;
   end: number;
   file: string;
 }
 
-// Names `chunks` `<prefix><hash>` and the entries in `entryStems` `<stem>.<hash>`, after the bytes
-// that will be served; `referrers` only get their references updated. Dependencies first, because
-// renaming a file changes the text of everything that imports it. A bundler names a chunk after its
-// build graph, so the same bytes can land under two names and different bytes under one. A renamed
-// file's old name is removed: the shared cache's metadata does not track it, so clear() could not
-// reap it. See docs/architecture/chunks.md.
+// A bundler names a chunk after its build graph, so the same bytes can land under two names and
+// different bytes under one. Dependencies first, because renaming a file changes the text of
+// everything that imports it. A renamed file's old name is removed: the shared cache's metadata does
+// not track it, so clear() could not reap it. See docs/architecture/chunks.md.
 export function renameByContentCore(
   io: RenameDeps,
   dir: string,
@@ -55,7 +52,6 @@ export function renameByContentCore(
     return text;
   };
 
-  // Only import specifiers are references: a plain string naming a file is left alone.
   const lexReferences = (file: string): Reference[] => {
     let specifiers: SpecifierSpan[];
     try {
@@ -90,7 +86,6 @@ export function renameByContentCore(
       return text === undefined ? [] : [{ start: reference.start, end: reference.end, text }];
     });
 
-  // How a reference to `file` is written once it is called `name`.
   const specifierOf = (file: string, name: string): string =>
     !relative && chunkSet.has(file) ? chunkStem(name) : `./${name}`;
 
@@ -117,10 +112,8 @@ export function renameByContentCore(
     renamed.set(file, target);
   };
 
-  // A cycle is hashed as one unit: inside it the bundler's names are replaced by the position of
-  // the referenced member, so the names it chose leave no trace in any member's name. The position
-  // keeps the reference's form, bare or relative, and an entry's stem or the chunk prefix, so the
-  // hash still covers the served bytes.
+  // A cycle is hashed as one unit, with positions for the bundler's names, so those leave no trace.
+  // A position keeps the reference's form and stem or prefix, so the hash covers the served bytes.
   const settleCycle = (members: string[]): void => {
     const cycle = new Set(members);
     const canonical = (file: string, position: (file: string) => string): string =>
@@ -151,9 +144,9 @@ export function renameByContentCore(
     }
   }
 
-  // Written only once every name is final: inside a cycle a member is hashed before its partner
-  // is renamed, so its text is settled here rather than at hashing time. Every source goes before
-  // any target is written, as a bundler's name can be another chunk's content name.
+  // Written once every name is final: a cycle's member is hashed before its partner is renamed.
+  // Every source goes before any target is written, as a bundler's name can be another chunk's
+  // content name.
   const outputs = files.map(file => {
     const target = renamed.get(file)!;
     const source = path.join(dir, file);
@@ -233,7 +226,6 @@ function compare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-// A map names the file it maps in `file`; a renamed file's map has to say the new name.
 function mapOfFile(mapPath: string, mapText: string, file: string): string {
   const map = parseSourceMap<{ file?: unknown }>(mapPath, mapText);
   if (typeof map.file !== 'string') return mapText;

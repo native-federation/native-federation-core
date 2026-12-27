@@ -21,7 +21,6 @@ interface CompiledMapping extends WildcardPattern {
   withSep: string;
 }
 
-// The walk checks every file and import against the same mappings, so it compiles them once.
 export function compileMappings(sharedMappings: PathToImport): CompiledMapping[] {
   return Object.entries(sharedMappings).map(([sharedPath, sharedImport]) => ({
     ...parseWildcard(sharedPath),
@@ -50,8 +49,7 @@ export function matchMapping(filePath: string, sharedMappings: PathToImport): st
   return matchCompiled(filePath, compileMappings(sharedMappings));
 }
 
-// The one rule that turns a file into the specifier it is shared under, for the walk and the `glob`
-// expansion alike, so the two cannot name an entry point differently.
+// The walk and the `glob` expansion both name files by this, so the two cannot differ.
 export function matchCompiled(
   filePath: string,
   compiled: readonly CompiledMapping[]

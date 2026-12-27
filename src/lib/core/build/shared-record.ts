@@ -7,7 +7,6 @@ import type { SharedInfo } from '../../domain/core/federation-info.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { getPackageInfo, type PackageInfo } from '../../utils/package/package-info.js';
 
-// A custom entry bundles its own file; an installed package resolves each entry point.
 export function packageEntryPoints(
   pkg: NormalizedSharedPackage,
   repo: PackageJsonRepository,

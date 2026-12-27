@@ -21,7 +21,6 @@ export function withNativeFederation(config: FederationConfig): DeclaredFederati
   }
   checkConfig(config);
 
-  // Kept as written: normalize calls a builder's get() when the build starts.
   const { version, shared, sharedMappings } = config;
 
   const normalized: DeclaredFederationConfig = {

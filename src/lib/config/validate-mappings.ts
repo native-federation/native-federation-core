@@ -1,12 +1,7 @@
-// A trailing `.js`/`.ts`/... is a file import and resolves; any other dot in the last segment
-// (`helper.service`, `lib.v2`) does not.
 const IMPORTABLE_EXTENSIONS = new Set(['mjs', 'js', 'mts', 'ts', 'jsx', 'tsx', 'json']);
 
-/**
- * A mapped path is advertised under its import specifier and kept bare, so the specifier
- * has to be one a browser import map can resolve. Only barrel-shaped specifiers are: a dot in
- * the last segment breaks resolution, see https://github.com/vitejs/vite/issues/21036.
- */
+// An import map must resolve the name, and a dot in its last segment breaks that:
+// https://github.com/vitejs/vite/issues/21036.
 export function isNonBarrelImport(importName: string): boolean {
   if (!importName.includes('.')) return false;
 
@@ -33,8 +28,7 @@ const NAME_RULES: ReadonlyArray<(name: string) => string | undefined> = [
       : undefined,
 ];
 
-// Runs on the final mapping set, which is exactly what remoteEntry.json advertises, so a name
-// nobody asked to publish never fails here.
+// Takes only the published names, so one nobody asked to publish never fails here.
 export function assertMappingNames(specifiers: readonly string[]): void {
   const offences = specifiers.flatMap(name => {
     const broken = NAME_RULES.flatMap(rule => rule(name) ?? []);

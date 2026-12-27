@@ -49,7 +49,6 @@ export async function buildForFederation(
   return finalizeFederationBuild(config, fedOptions, artifactInfo, { fullReport });
 }
 
-/** Bundles every shared plan in parallel and populates the federation cache. */
 export async function executeSharedBundlePlans(
   plans: SharedBundlePlan[],
   config: NormalizedFederationConfig,

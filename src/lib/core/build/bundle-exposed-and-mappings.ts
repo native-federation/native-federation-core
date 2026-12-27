@@ -48,10 +48,6 @@ import {
 } from './select-islands.js';
 import { isUnderDir } from '../../utils/path-patterns.js';
 
-// Shared mappings and exposed modules build apart, so no chunk is factored out of both; see
-// docs/architecture/chunks.md.
-
-// What a run's start hands its bundling: the plans, one realpath cache for the run, and its time.
 export interface ExposedAndMappingRun {
   plans: MappingBundlePlan[];
   paths: CanonicalPaths;
@@ -77,8 +73,7 @@ export function startExposedAndMappingRun(
   cache.renamedAwayBefore = cache.renamedAway ?? [];
   cache.renamedAway = [];
   const known = (cache.knownFiles ??= new Map());
-  // Checked on disk, as a delete may be reported by its folder, or not yet. With a realpath cache of
-  // its own: a link missing now may be back before a bundle reads through it.
+  // Its own realpath cache: a link missing now may be back before a bundle reads through it.
   const { canonicalFile } = canonicalPaths(io);
   for (const file of collectInputs(cache)) {
     if (!io.exists(file)) known.set(canonicalFile(file), false);
@@ -86,8 +81,7 @@ export function startExposedAndMappingRun(
   return { plans, paths, startedAt: Date.now() };
 }
 
-// A watcher over the workspace reports core's own writes back; they are never a source. Exactly
-// those files, not the outdir: a source may live under it.
+// Exactly the files core wrote, not the outdir: a source may live under it.
 function withoutOwnFiles(
   { canonicalFile, canonicalDir }: CanonicalPaths,
   fedOptions: BuildContext,
@@ -143,7 +137,6 @@ export async function bundleExposedAndMappingsCore(
   return runExposedAndMappings(deps, config, fedOptions, run, bareImports, modifiedFiles, signal);
 }
 
-// After startExposedAndMappingRun, with what it returned.
 export async function runExposedAndMappings(
   deps: Deps,
   config: NormalizedFederationConfig,
@@ -186,8 +179,7 @@ export async function runExposedAndMappings(
     ),
   }));
 
-  // A rebuild calls build without setup, so a context keeps the resolver it was set up with; each
-  // run starts its session anew. See docs/architecture/mapping-imports.md.
+  // Kept across runs: a rebuild calls build without setup, so a context still holds this resolver.
   const cache = fedOptions.federationCache;
   cache.mappingResolver ??= mappingImportResolverFor(config.sharedMappings, io, cache);
   const resolver = cache.mappingResolver;
@@ -217,16 +209,15 @@ export async function runExposedAndMappings(
   cache.mappingTableKey = tableKey;
   const known = cache.knownFiles!;
   for (const file of modifiedFiles ?? []) known.set(paths.canonicalFile(file), paths.exists(file));
-  // Reaches back to the last run that completed: an event may lag a run, and a run may stop before
-  // it reads the file. By ctime, as a copy or a move can keep its mtime.
+  // Since the last run that completed: an event may lag a run, and a run may stop before it reads
+  // the file. By ctime, as a copy or a move can keep its mtime.
   const since = (modifiedFiles && cache.runStartedAt) || startedAt;
   const isOld = (file: string) => {
     const stat = io.stat(file);
     return !!stat && (stat.ctimeMs ?? stat.mtimeMs) < since;
   };
 
-  // Returns each entry's final file name, renamed before the next bundle builds, so the two never
-  // hold the bundler's names at once.
+  // Renames before the next bundle builds, so two never hold the bundler's names at once.
   const buildBundle = async (
     bundleName: string,
     entryPoints: EntryPoint[],
@@ -237,8 +228,7 @@ export async function runExposedAndMappings(
     if (entryPoints.length === 0) {
       return { entries: new Map(), record: { inputs: [], canonicalInputs: [], files: [] } };
     }
-    // A bundler may still hold answers core has no record of: those a build that failed asked for,
-    // and those to importers that left the bundle.
+    // The bundler may hold answers core has no record of; see docs/architecture/file-watcher.md.
     const { decisions = {}, left = [] } = cache.builtBundles?.[bundleName] ?? {};
     const unsaved = Object.entries(cache.stagedDecisions?.[bundleName] ?? {})
       .filter(([importer, answers]) => !isDeepStrictEqual(answers, decisions[importer] ?? {}))
@@ -331,7 +321,6 @@ export async function runExposedAndMappings(
   if (isSelected(EXPOSED_BUNDLE)) {
     if (exposes.length > 0) logger.info('Bundling exposed modules');
     const exposedStart = process.hrtime();
-    // see docs/architecture/chunks.md
     const { entries, record, told } = await buildBundle(EXPOSED_BUNDLE, exposes, true, 'exposed');
     exposedResult = exposes.map(item => ({
       key: item.key,
@@ -347,7 +336,7 @@ export async function runExposedAndMappings(
   cache.runStartedAt = startedAt;
   logger.verbose(`Rebuilt ${selected.length} of ${islands.length} bundles.`);
 
-  // Over every kept file, not only this run's; after the renames so SRI matches the final bytes.
+  // Over every kept file, not only this run's.
   const integrity: IntegrityMap | undefined = config.features.integrityHashes
     ? computeIntegrityMapCore(
         io,
@@ -359,8 +348,7 @@ export async function runExposedAndMappings(
   return { exposes: exposedResult, integrity };
 }
 
-// Records every importer the bundle in flight asks about, with its answers to imports that cross
-// into another mapping.
+// Records every importer the bundle asks about, also one that gets no answer.
 function recordingResolver(
   cache: FederationCache,
   resolver: ResettableMappingResolver,
@@ -376,8 +364,7 @@ function recordingResolver(
   };
 }
 
-// Node resolution reads the nearest package.json for `imports`, `exports` and `type`, which a
-// re-asked decision starts below; core adds it so adapters need not. Only inside the workspace.
+// Node resolution reads the nearest package.json for `imports`, `exports` and `type`.
 function withNearestPackageJsons(io: IoPort, inputs: string[], workspaceRoot: string): string[] {
   const nearest = new Map<string, string | null>();
   const nearestTo = (dir: string): string | null => {
@@ -398,8 +385,6 @@ function withNearestPackageJsons(io: IoPort, inputs: string[], workspaceRoot: st
 // Only how often the warning repeats, so it may sit beside the cache (AGENTS.md, "Build state").
 const warnedNoInputs = new WeakMap<FederationCache, Set<string>>();
 
-// A watcher fed from fb.inputs would miss every save in the bundle. See
-// docs/architecture/file-watcher.md.
 function warnNoInputs(cache: FederationCache, bundleName: string): void {
   const warned = warnedNoInputs.get(cache) ?? new Set<string>();
   warnedNoInputs.set(cache, warned);
@@ -411,8 +396,7 @@ function warnNoInputs(cache: FederationCache, bundleName: string): void {
   );
 }
 
-// Every mapping and exposed entry lands in one outdir, and a disk may ignore case, so a stem taken
-// in any case gets the first free `_N`; no stem that is free changes.
+// One outdir holds every entry, and a disk may ignore case. A stem that is free never changes.
 function flatOutNames(stems: string[]): string[] {
   const taken = new Set(stems.map(stem => stem.toLowerCase()));
   const emitted = new Set<string>();
@@ -474,7 +458,6 @@ function finalizeBundleOutputs(
   };
 }
 
-// A renamed file's source map moves with it to `<target>.map`.
 function renamedPath(file: string, renamed: Map<string, string>): string {
   const name = path.basename(file);
   const isSourceMap = name.endsWith('.map');

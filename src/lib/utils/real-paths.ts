@@ -1,8 +1,7 @@
 import * as path from 'path';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 
-// Through its symlinks, as far as the path exists: a deleted path keeps its missing tail, below its
-// nearest existing ancestor's real path.
+// A deleted path keeps its missing tail, below its nearest existing ancestor's real path.
 function realPathCore(io: FileReaderPort, p: string): string {
   let existing = path.resolve(p);
   const missing: string[] = [];
@@ -15,8 +14,7 @@ function realPathCore(io: FileReaderPort, p: string): string {
 
 export interface RealPaths {
   dir(dir: string): string;
-  // The file's folder through its symlinks, the file name as given: a bundler may report a path
-  // through a symlinked folder, and the file itself is not resolved.
+  // Only the folder is resolved: the file name stays as given, also when the file is a symlink.
   file(file: string): string;
   clear(): void;
 }

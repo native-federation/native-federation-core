@@ -12,17 +12,15 @@ import type { ModuleAnalysis, ModuleNavigator } from './providers.contract.js';
 // would go stale.
 export type ResettableMappingResolver = MappingImportResolver & {
   reset(): void;
-  // The resolver's answer, or undefined for an import that crosses into no other mapping; quiet
-  // when core re-asks, so only a bundler's own calls warn.
+  // Undefined for an import that crosses into no other mapping; quiet when core re-asks, so only a
+  // bundler's own calls warn.
   decide(importedFile: string, importerFile: string, quiet?: boolean): string | null | undefined;
-  // Changes when a mapping's specifier or resolved entry file does.
   tableKey(): string;
 };
 
-// Why the walk reached an entry point of a shared package that is not published, and the first
-// file or package folder that imports it.
 export interface Unpublished {
   reason: 'excluded' | 'unexported' | 'unresolved';
+  // The first file, or package folder, that imports it.
   importer: string;
 }
 
@@ -38,11 +36,9 @@ export interface BuiltBundle {
   decisions: Decisions;
   // Importers with decisions before this build that it no longer reads; its next build is told.
   left?: string[];
-  // The exposed bundle's records.
   exposes?: ExposesInfo[];
 }
 
-// What a build produces, before core records its decisions.
 export type BundleRecord = Omit<BuiltBundle, 'decisions' | 'left'>;
 
 // Importer -> imported file -> the resolver's answer to an import that crossed into another
@@ -52,18 +48,15 @@ export type Decisions = Record<string, Record<string, string | null>>;
 // Package name -> specifier -> the entry file a bundle wrote for it.
 export type PackageFiles = Record<string, Record<string, string>>;
 
-// Core's build state across the runs of one init; core creates it in normalize.
 export type FederationCache = {
-  // Each shared package's entry files; records are made from the config at assembly.
   sharedEntryFiles?: PackageFiles;
   // What each package provided and accepts when the shared bundles last ran.
   sharedVersions?: Record<string, Versions>;
-  // Each mapping package's entry files, merged per mapping bundle.
   mappingEntryFiles?: PackageFiles;
   integrity?: IntegrityMap;
   // Keyed by bundle name, so re-running a bundle replaces its files instead of adding them again.
   sharedFiles?: Record<string, OutputFile[]>;
-  // What the adapter's cacheData returned per shared bundle, from the build or its cache entry.
+  // What the adapter's cacheData returned, by shared bundle.
   adapterData?: Record<string, unknown>;
   // Keyed by mapping or exposed bundle name; a full build starts it without decisions.
   builtBundles?: Record<string, BuiltBundle>;
@@ -88,19 +81,15 @@ export type FederationCache = {
   // it: a watcher reports their deletes on a later run, up to a run late, and they are core's own.
   renamedAway?: string[];
   renamedAwayBefore?: string[];
-  // The resolver's table key at the last selection.
   mappingTableKey?: string;
   // Set while a shared bundle run is in flight, and left set when it fails.
   sharedRunIncomplete?: boolean;
-  // The resolver mapping and exposed bundles were set up with, reset every run.
   mappingResolver?: ResettableMappingResolver;
-  // The adapter's providers, made once per normalize and only when needed.
   navigator?: ModuleNavigator;
   analysis?: ModuleAnalysis;
   // Set by normalize, read by the bare-import check; outside every hash.
   unpublished?: Record<string, Unpublished>;
-  // What each published script imports, by absolute path, with the stamp it was read
-  // at. Replaced on every build.
+  // By absolute path, with the stamp the file was read at.
   importScans?: Record<
     string,
     { mtimeMs: number; ctimeMs?: number; size: number; imports: FileImports }

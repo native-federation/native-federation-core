@@ -1,5 +1,4 @@
-// TypeScript's `paths` precedence between two keys that match one specifier: an exact key, else
-// the longest prefix before '*', else the key listed first. See docs/architecture/shared-mappings.md.
+// TypeScript's `paths` precedence; see docs/architecture/shared-mappings.md.
 export function keyPrecedence(
   keyOrder: readonly string[]
 ): (key: string, other: string) => boolean {

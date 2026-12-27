@@ -6,7 +6,6 @@ import { keptShared } from './shared-entries.js';
 
 type Declarations = Pick<UnresolvedFederationConfig, 'shared' | 'sharedMappings'>;
 
-// Externals win over a declaration (see docs/architecture/externals.md).
 function keeper(externals: readonly string[]) {
   const warned = new Set<string>();
   return (name: string, field: string, leaveOut: () => string): boolean => {
@@ -23,8 +22,6 @@ function keeper(externals: readonly string[]) {
   };
 }
 
-// The declared `shared.packages`, before any package is looked up: a package the host provides
-// need not be installed.
 export function dropExternalPackages<C>(
   externals: readonly string[],
   packages: Record<string, C>
@@ -41,14 +38,11 @@ export function dropExternalPackages<C>(
   );
 }
 
-// The normalized config, after the packages an external covers whole are gone. Applied again
-// after wildcard mappings expand, so the returned function warns once per declaration across
-// calls; a package key and a custom key of one name are two declarations.
+// Applied again after wildcard mappings expand, so the returned function warns once across calls.
 export function dropExternalDeclarations(
   externals: readonly string[]
 ): <T extends Declarations>(config: T) => T {
   const isKept = keeper(externals);
-  // `.skip()` never removes a custom key, which is added after the calls.
   const leaveOutShared = (name: string, key: string, custom: boolean) => () =>
     custom
       ? 'remove it from .custom(), or from shared.custom in a hand-written map'

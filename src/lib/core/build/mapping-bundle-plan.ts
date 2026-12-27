@@ -9,16 +9,13 @@ import { assertOneScope, bundleChunks, bundleNameClash } from './shared-bundle-p
 export interface MappingBundlePlan {
   bundleName: string;
   chunks: boolean;
-  // One package, the several of a pool, or every one with `build: 'all'`.
   packages: NormalizedSharedMappingsConfig;
 }
 
-// Every mapping and exposed bundle a run may build, mappings first.
 export function islandNames(plans: readonly MappingBundlePlan[]): string[] {
   return [...plans.map(plan => plan.bundleName), EXPOSED_BUNDLE];
 }
 
-/** Which bundle each mapping package is built in, the counterpart of `planSharedBundles`. */
 export function planMappingBundles(config: NormalizedFederationConfig): MappingBundlePlan[] {
   // Adapters key a bundle by its name alone, so a mapping may not take a shared bundle's either.
   const taken = new Map(

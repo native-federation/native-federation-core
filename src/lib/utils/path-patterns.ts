@@ -44,10 +44,6 @@ export function matchesName(specifier: string, pattern: string): boolean {
   );
 }
 
-/**
- * End-anchored capture of the substring matched by `*` (which may span path
- * separators). Returns `null` when `value` does not fit the pattern.
- */
 export function captureWildcard(value: string, pattern: WildcardPattern): string | null {
   const { prefix, suffix, hasWildcard } = pattern;
   if (!hasWildcard) return value === prefix ? '' : null;
@@ -62,22 +58,13 @@ export function substituteWildcard(template: string, captured: string): string {
   return template.replace('*', captured);
 }
 
-/**
- * A glob that is a superset of the pattern, for callers that re-check the match themselves
- * (`captureWildcard`, `matchMapping`). `**` only acts as a globstar on a segment of its own,
- * so a prefix stopping mid-segment (`libs/ui-`) is widened back to its directory: `libs/ui-**`
- * would read as `libs/ui-*` and miss everything one level down.
- */
+// Matches more than the pattern, so callers re-check. `**` is a globstar only as a segment of its
+// own: `libs/ui-**` would miss everything one level down, so the prefix is cut to its directory.
 export function toGlobPattern({ prefix, suffix }: WildcardPattern): string {
   return prefix.slice(0, prefix.lastIndexOf('/') + 1) + '**/*' + suffix;
 }
 
-/**
- * A dev checkout rather than an installed package. A symlink alone cannot tell them apart:
- * pnpm's default linker points every dep at `…/node_modules/.pnpm/<pkg>@<ver>/node_modules/
- * <pkg>`, while `npm link` resolves to the checkout. Matched anywhere in the path, since a
- * monorepo's store can sit above the workspace root, and by segment so a checkout under
- * `node_modules_backup` still counts.
- */
+// A dev checkout rather than an installed package; a symlink cannot tell, since pnpm links installs
+// too. By segment, so a checkout under `node_modules_backup` counts.
 export const isOutsideNodeModules = (dir: string): boolean =>
   !toPosix(dir).split('/').includes('node_modules');

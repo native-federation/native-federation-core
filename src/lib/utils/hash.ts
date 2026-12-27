@@ -10,8 +10,7 @@ const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 const CHUNK_HASH_LENGTH = 8;
 
-// 8 chars of base32 is a 40-bit truncation, ~5e-7 collisions across 1000 chunks. A reference that
-// changes length is carried into the source maps by shiftSourceMap.
+// 8 chars of base32 is a 40-bit truncation, ~5e-7 collisions across 1000 chunks.
 export function hashChunkContent(io: HashPort, text: string): string {
   const digest = Buffer.from(io.hash('sha256', text).base64(), 'base64');
   let name = '';
@@ -21,12 +20,10 @@ export function hashChunkContent(io: HashPort, text: string): string {
   return name;
 }
 
-/** Names an entry file after its final text. */
 export function hashEntryContent(io: HashPort, text: string): string {
   return dense(io, text);
 }
 
-/** Names a shared entry file from its version, entry point, cache key and content signal. */
 export function hashBuildMetadata(io: HashPort, metadata: string): string {
   return dense(io, metadata);
 }

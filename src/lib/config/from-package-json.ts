@@ -24,7 +24,7 @@ import {
   workspaceRootOf,
 } from './select-packages.js';
 
-// They load before the import map, so sharing one breaks the page; an `.override` may still add one.
+// They load before the import map, so sharing one breaks the page.
 const RUNTIME_PACKAGES = [
   'es-module-shims',
   '@softarc/native-federation-orchestrator',
@@ -36,7 +36,6 @@ type BaseConfig = Omit<DependencyConfig, 'packageJson'>;
 type CustomEntries = Record<string, CustomDependencyConfig>;
 type Packages = Map<string, DependencyConfig>;
 
-// A call as `.get` replays it; `names` are the ones the checks after the replay read.
 interface Step {
   verb: 'only' | 'skip' | 'patch' | 'override';
   names: readonly string[];
@@ -129,7 +128,6 @@ function chain(
         verb: 'override',
         // A package placed with `packageJson` brings its own package.json, so it needs no declaration.
         names: keys.filter(key => overrides[key]!.packageJson === undefined),
-        // Moved to the end: an override starts its package over.
         run: packages =>
           new Map([
             ...[...packages].filter(([key]) => !keys.includes(key)),
@@ -199,7 +197,6 @@ function withDeclaredInstall(
   return packageJson ? { ...cfg, packageJson } : cfg;
 }
 
-// Whether the installed version fits the declared range is settled where that version is read.
 function withDeclaredRange(
   cfg: DependencyConfig,
   source: DependencySource | undefined

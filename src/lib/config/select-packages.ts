@@ -5,7 +5,6 @@ import { inferPackageFromSecondary, subpathOf } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
 import { isPlainObject } from './package-secondaries.js';
 
-// Every input form starts here: the builder's base cfg, an `.override` and a hand-written key.
 export const PACKAGE_DEFAULTS = {
   singleton: true,
   strictVersion: true,
@@ -13,7 +12,6 @@ export const PACKAGE_DEFAULTS = {
   build: 'package',
 } satisfies DependencyConfig;
 
-// A field set to `undefined` is unset, so it keeps the default or what an earlier call set.
 export const definedFields = <T extends object>(cfg: T): Partial<T> =>
   Object.fromEntries(Object.entries(cfg).filter(([, value]) => value !== undefined)) as Partial<T>;
 
@@ -22,7 +20,6 @@ export const withPackageDefaults = (cfg: DependencyConfig): DependencyConfig => 
   ...definedFields(cfg),
 });
 
-// A call and a key name whole packages; their entry points are each package's secondaries.
 export function assertWholePackages(
   names: readonly string[],
   where: string,
@@ -46,7 +43,6 @@ export function assertSkipNames(names: readonly unknown[]): void {
   );
 }
 
-// Only `secondaries` merges deeply: `prune` and `glob` replace, `include` and `exclude` union.
 export function patched<T extends Pick<DependencyConfig, 'secondaries'>>(
   entry: T,
   cfg: Partial<T>
@@ -73,12 +69,10 @@ export function patched<T extends Pick<DependencyConfig, 'secondaries'>>(
 
 export const isBareScope = (name: string) => name.startsWith('@') && !name.includes('/');
 
-// The names `.package()` takes.
 export const isPackageName = (name: string) =>
   !name.includes('*') && !name.split('/').includes('') && !isBareScope(name);
 
-// Names are keys: a name covers the key equal to it and the keys under it at a `/`; a `*` in it is
-// literal text.
+// Names are keys, not patterns: a `*` in one is literal text.
 export const matchesAny = (key: string, names: readonly string[]) =>
   names.some(name => key === name || key.startsWith(name + '/'));
 
@@ -93,8 +87,7 @@ export function workspaceRootOf(
   );
 }
 
-// What normalize reads: a builder's get() result, else the field as written. Anything with a `get`
-// function is taken for a builder, a Map too; the shape check sees the rest.
+// Anything with a `get` function is taken for a builder, a Map too.
 export async function readBuilder<T>(
   field: T | ConfigBuilder<T> | undefined,
   context: { workspaceRoot: string },

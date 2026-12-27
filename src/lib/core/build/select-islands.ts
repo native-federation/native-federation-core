@@ -20,16 +20,13 @@ export interface CanonicalPaths {
 export interface SelectionPaths extends CanonicalPaths {
   // The islands with an entry point in a folder that holds the file.
   islandsContaining(file: string): ReadonlySet<string>;
-  // Created since the last run, as core's watcher saw it. Without a watcher, a file no island read
-  // or one the cache's knownFiles has as false counts as created.
+  // Created since the last run, as core's watcher saw it.
   isNew?(file: string): boolean;
   exists(file: string): boolean;
 }
 
-// Which islands a rebuild builds, each against its own pending files, and the importers whose
-// recorded answer changed, by island; see docs/architecture/file-watcher.md. A full build (no
-// modifiedFiles) builds all and re-asks nothing; a missing record or a changed mapping table builds
-// all.
+// `flipped`: the importers whose recorded answer changed, by island. See
+// docs/architecture/file-watcher.md.
 export function selectIslands(
   cache: FederationCache,
   resolver: ResettableMappingResolver | undefined,
@@ -62,10 +59,7 @@ export function selectIslands(
   return { selection: selected, tableKey, flipped };
 }
 
-// The islands a changed file reaches, by its kind: a deleted path reaches every island with an input
-// at or under it; an edited file, the islands that read it; a created one, those too and its
-// neighbourhood, the islands with an input or a decision target in its folder or an entry point
-// above it.
+// See "Edited, created or deleted" in docs/architecture/file-watcher.md.
 function reachOf(
   islands: readonly string[],
   built: Readonly<Record<string, BuiltBundle>>,
@@ -75,7 +69,6 @@ function reachOf(
   const records = islands.map(island => {
     const { canonicalInputs, decisions } = built[island]!;
     let targets: string[] | undefined;
-    // Only a created file needs them.
     const targetsOf = () =>
       (targets ??= Object.values(decisions).flatMap(answers =>
         Object.keys(answers).map(paths.canonicalFile)
@@ -116,8 +109,7 @@ function reachOf(
   };
 }
 
-// Re-asks every recorded decision in this run's session, before any island builds: the importers
-// whose answer changed, by island. Quiet: only a bundler's own calls warn.
+// Asks quietly: only a bundler's own calls warn.
 export function reaskDecisions(
   built: Readonly<Record<string, BuiltBundle>>,
   resolver: ResettableMappingResolver,
@@ -135,7 +127,6 @@ export function reaskDecisions(
   return flipped;
 }
 
-// A path at or under dir in sorted paths: dir itself, or the run of paths that start `dir/`.
 function hasPathUnder(sorted: readonly string[], dir: string): boolean {
   const prefix = `${dir.replace(/\/+$/, '')}/`;
   return (

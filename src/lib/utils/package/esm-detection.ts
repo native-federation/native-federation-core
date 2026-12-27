@@ -2,7 +2,6 @@ import { hasEsmSyntax } from '../lex-imports.js';
 
 export type ModuleFormat = 'esm' | 'cjs' | 'unknown';
 
-/** Node's format rule keyed on extension alone; `.js` stays ambiguous. */
 export const classifyByExtension = (entryPoint: string): ModuleFormat => {
   if (entryPoint.endsWith('.mjs')) return 'esm';
   if (entryPoint.endsWith('.cjs')) return 'cjs';
@@ -15,7 +14,6 @@ export const isCjsCandidate = (input: {
   entryPoint: string;
   /** Nearest package.json `type` for an ambiguous `.js`. */
   packageType?: 'module' | 'commonjs';
-  /** Lazy source for fallback content sniff; only read for an ambiguous `.js`. */
   readSource?: () => string;
 }): boolean => {
   if (input.esm === true) return false;

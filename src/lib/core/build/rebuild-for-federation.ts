@@ -43,10 +43,7 @@ export async function rebuildForFederation(
   return finalizeFederationBuild(config, fedOptions, artifactInfo, { fullReport: false });
 }
 
-/**
- * Re-bundles the shared packages whose folder holds a modified file, such as an npm-linked one;
- * unchanged bundles hit their cache.
- */
+// Runs every plan, not only the affected ones: unchanged bundles hit their cache.
 export async function rebuildAffectedShared(
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,

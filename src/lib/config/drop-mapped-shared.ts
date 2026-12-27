@@ -5,8 +5,6 @@ import { keptShared } from './shared-entries.js';
 import { logger } from '../utils/logger.js';
 import { subpathOf } from '../utils/normalize.js';
 
-// A library is a mapping or a shared package, never both, and a published mapping takes it (see
-// docs/architecture/shared-mappings.md).
 export function dropMappedShared(
   shared: NormalizedSharedDependenciesConfig,
   published: readonly string[],
