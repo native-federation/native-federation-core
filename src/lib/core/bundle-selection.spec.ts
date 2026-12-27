@@ -771,6 +771,29 @@ describe('bundle selection: what each bundle is told changed', () => {
     expect(modifiedFiles).toEqual({ B: ['libs/b/index.ts'] });
   });
 
+  // An empty modifiedFiles names no file, so only the next run can still pass on that one changed.
+  it.each([
+    ['fails before it builds C, with a caching bundler', CACHING, false],
+    ['is aborted early', {}, true],
+  ])('a run with an empty modifiedFiles that %s still reaches C', async (_, bundler, aborts) => {
+    const ws = await createWorkspace(bundler);
+    if (!aborts) ws.failNext('A');
+    await expect(
+      ws.save({
+        files: { 'libs/c/index.ts': `export const c = 'new';\n` },
+        modified: [],
+        signal: aborts ? AbortSignal.abort() : undefined,
+      })
+    ).rejects.toThrow(aborts ? /Aborted/ : /A failed/);
+
+    const retry = await ws.save({ files: { 'docs/guide.md': '# later\n' } });
+    await ws.expectMatchesFullBuild();
+    const idle = await ws.save({ files: { 'docs/guide.md': '# last\n' } });
+
+    expect(retry.rebuilt.sort()).toEqual(ALL);
+    expect(idle.rebuilt).toEqual([]);
+  });
+
   it('a file that left a bundle is told to its next build only', async () => {
     const ws = await createWorkspace();
     const save = (text: string) => ws.save({ files: { 'libs/b/index.ts': text } });

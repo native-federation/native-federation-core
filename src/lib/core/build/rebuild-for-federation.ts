@@ -20,6 +20,9 @@ export async function rebuildForFederation(
   modifiedFiles: string[],
   { signal, isNew }: { signal?: AbortSignal; isNew?: SelectionPaths['isNew'] } = {}
 ): Promise<FederationInfo> {
+  const cache = fedOptions.federationCache;
+  // An empty list means unknown, which no later list can name: build all until a run succeeds.
+  cache.unknownChange ||= modifiedFiles.length === 0;
   const run = startExposedAndMappingRun(config, fedOptions, modifiedFiles);
   await rebuildAffectedShared(config, fedOptions, bareImports, modifiedFiles, signal);
 
@@ -32,9 +35,10 @@ export async function rebuildForFederation(
     fedOptions,
     run,
     bareImports,
-    modifiedFiles,
+    cache.unknownChange ? [] : modifiedFiles,
     signal
   );
+  cache.unknownChange = false;
   logger.measure(start, 'To rebuild the bundles a change reaches.');
 
   if (signal?.aborted)

@@ -60,9 +60,10 @@
   removed in the last two runs (the bundler's names of the files it renamed; a watcher may report
   the delete a run late), in that one spelling.
   Never the whole output folder: a source may live under it.
-- Every island rebuilds on an empty `modifiedFiles`, and each is told `[]`, or when the mapping
-  table (each specifier and the entry file it resolves to) differs from the one the last
-  selection saw.
+- Every island rebuilds on an empty `modifiedFiles`, and each is told `[]`. When that run fails or
+  is aborted, so does the next one, whatever it is told, until a run has built them all.
+- Every island also rebuilds when the mapping table (each specifier and the entry file it resolves
+  to) differs from the one the last selection saw.
 - A skipped island keeps its record (`inputs`, files, decisions, and the exposed bundle's
   records), its files on disk and its entry files. Its next build gets every file changed since
   its last successful build.

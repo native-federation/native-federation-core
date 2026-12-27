@@ -73,6 +73,8 @@ export type FederationCache = {
   flippedOnly?: Record<string, string[]>;
   // Bundles a rebuild set out to build that have not built successfully since.
   unfinished?: string[];
+  // Set by a rebuild that was not told what changed, until one completes.
+  unknownChange?: boolean;
   // Every importer each bundle's build in flight asked the resolver about, with its answers; kept
   // when it fails, until that bundle's next build.
   stagedDecisions?: Record<string, Decisions>;
