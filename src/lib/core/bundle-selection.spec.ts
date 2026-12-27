@@ -298,13 +298,13 @@ const ROWS: Row[] = [
     // Every bundle but A keeps internal.ts pending; told of it, a caching bundler would keep B's
     // old text.
     id: '31',
-    change: "edit A's internal file, then B's file with an empty modifiedFiles",
+    change: "edit A's internal file, then B's file without modifiedFiles",
     steps: [
       step(['A'], { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` }),
       step(
         'all',
         { 'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = 1;\n` },
-        { modified: [] }
+        { modified: 'unknown' }
       ),
     ],
   },
@@ -771,6 +771,53 @@ describe('bundle selection: what each bundle is told changed', () => {
     expect(modifiedFiles).toEqual({ B: ['libs/b/index.ts'] });
   });
 
+  it('an empty modifiedFiles means nothing changed, so nothing is built', async () => {
+    const ws = await createWorkspace();
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [] });
+
+    expect(rebuilt).toEqual([]);
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('an empty modifiedFiles still builds what a failed run left, told of its files', async () => {
+    const ws = await createWorkspace();
+    ws.failNext('B');
+    await expect(
+      ws.save({
+        files: { 'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}export const n = 1;\n` },
+      })
+    ).rejects.toThrow('B failed');
+
+    const { modifiedFiles } = await ws.save({ files: {}, modified: [] });
+
+    expect(modifiedFiles).toEqual({ B: ['libs/b/index.ts'] });
+    await ws.expectMatchesFullBuild();
+  });
+
+  // No later list can name what an unknown change was.
+  it.each([
+    ['fails before it builds C', false],
+    ['is aborted early', true],
+  ])('a build without modifiedFiles that %s is repeated in full', async (_, aborts) => {
+    const ws = await createWorkspace(CACHING);
+    if (!aborts) ws.failNext('A');
+    await expect(
+      ws.save({
+        files: { 'libs/c/index.ts': `export const c = 'new';\n` },
+        modified: 'unknown',
+        signal: aborts ? AbortSignal.abort() : undefined,
+      })
+    ).rejects.toThrow(aborts ? /After shared bundles/ : /A failed/);
+
+    const retry = await ws.save({ files: { 'docs/guide.md': '# later\n' } });
+    await ws.expectMatchesFullBuild();
+    const idle = await ws.save({ files: { 'docs/guide.md': '# last\n' } });
+
+    expect(retry.rebuilt.sort()).toEqual(ALL);
+    expect(idle.rebuilt).toEqual([]);
+  });
+
   it('a file that left a bundle is told to its next build only', async () => {
     const ws = await createWorkspace();
     const save = (text: string) => ws.save({ files: { 'libs/b/index.ts': text } });
@@ -819,7 +866,7 @@ describe('bundle selection: what the watcher counts as created', () => {
 
     ws.change({ [spec]: `export const ys = 1;\n` });
     await ws.reinit();
-    const full = await ws.save({ files: {}, modified: [] });
+    const full = await ws.save({ files: {}, modified: 'unknown' });
     const next = await ws.save({ files: {}, modified: [spec] });
 
     expect(full.rebuilt.sort()).toEqual(ALL);
@@ -827,22 +874,22 @@ describe('bundle selection: what the watcher counts as created', () => {
     await ws.expectMatchesFullBuild();
   });
 
-  it('a rebuild with an empty modifiedFiles consumes the creates before it', async () => {
+  it('a build without modifiedFiles consumes the creates before it', async () => {
     const ws = await createWorkspace();
 
     ws.change({ [spec]: `export const ys = 1;\n` });
-    const all = await ws.save({ files: {}, modified: [] });
+    const all = await ws.save({ files: {}, modified: 'unknown' });
     const next = await ws.save({ files: {}, modified: [spec] });
 
     expect(all.rebuilt.sort()).toEqual(ALL);
     expect(next.rebuilt).toEqual([]);
   });
 
-  it('a rebuild with an empty modifiedFiles after a clear() consumes the creates before it', async () => {
+  it('a build without modifiedFiles after a clear() consumes the creates before it', async () => {
     const ws = await createWorkspace();
 
     ws.change({ [spec]: `export const ys = 1;\n` });
-    const all = await ws.save({ files: {}, modified: [], clear: true });
+    const all = await ws.save({ files: {}, modified: 'unknown', clear: true });
     const next = await ws.save({ files: {}, modified: [spec] });
 
     expect(all.rebuilt.sort()).toEqual(ALL);

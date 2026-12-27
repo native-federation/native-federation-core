@@ -31,8 +31,8 @@ export interface NFBuildAdapter {
       /**
        * Every file changed since this bundle's last successful build. Authoritative: hand it to the
        * bundler, whose own change detection may see nothing. It can name an unedited file, or one
-       * the bundle no longer reads: drop what is cached for it, resolved imports included. Empty
-       * means unknown: trust no cache.
+       * the bundle no longer reads: drop what is cached for it, resolved imports included. Left
+       * out on a full build, after `setup`: empty any cache the adapter keeps across it.
        */
       modifiedFiles?: string[];
       signal?: AbortSignal;

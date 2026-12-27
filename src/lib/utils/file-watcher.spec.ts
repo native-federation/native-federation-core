@@ -755,7 +755,7 @@ describe('createNfWatcherCore: created or edited', () => {
     }
   });
 
-  // A run told nothing in particular (an empty modifiedFiles) took its snapshot after c.ts was
+  // A run given no modifiedFiles took its snapshot after c.ts was
   // delivered and while d.ts waited out the debounce: d.ts reaches the next run as created.
   it('consumes, when given no modifiedFiles, only the creates delivered by the snapshot', () => {
     vi.useFakeTimers();

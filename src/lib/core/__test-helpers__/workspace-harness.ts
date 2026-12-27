@@ -176,8 +176,8 @@ async function freshBuilder(): Promise<typeof federationBuilder> {
 export interface Save {
   // Paths relative to the workspace root; `null` deletes, a folder path included.
   files: Record<string, string | null>;
-  // What modifiedFiles names, when not every key of `files`.
-  modified?: string[];
+  // What modifiedFiles names, when not every key of `files`; 'unknown' leaves it out.
+  modified?: string[] | 'unknown';
   // Build without core's watcher, so every file no bundle read counts as created.
   watcher?: false;
   // Clear the watcher's dirty set before building, as a loop that reads get() and clear()s first.
@@ -320,7 +320,7 @@ export async function createWorkspace(
       if (clear) watcher.clear();
       build.mockClear();
       await fb.build({
-        modifiedFiles: modified.map(abs),
+        ...(modified !== 'unknown' && { modifiedFiles: modified.map(abs) }),
         signal,
         ...(useWatcher !== false && { watcher }),
       });
@@ -350,7 +350,7 @@ export async function createWorkspace(
     },
     async expectMatchesRebuildAll({ stale = [] } = {}) {
       const before = published(fb, 'dist');
-      await fb.build({ modifiedFiles: [] });
+      await fb.build();
       expectSame(before, published(fb, 'dist'), stale);
     },
   };

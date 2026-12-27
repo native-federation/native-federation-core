@@ -82,7 +82,7 @@ describe('fb.build', () => {
     const fb = await init();
     await fb.build();
     expect(fb.federationInfo.name).toBe('mfe1');
-    await fb.build();
+    await fb.build({ modifiedFiles: [] });
 
     expect(fb.federationInfo).toBe(rebuilt);
   });

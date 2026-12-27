@@ -47,8 +47,11 @@
   since that bundle's last successful build, those a failed run saw included. It can also name a
   file nobody edited, even one the bundle does not read now: the answers of `resolveMappingImport`
   for its imports may have changed. Drop what the bundler cached for every file in the list, resolved
-  imports included, whether or not this build reads it. An empty list means
-  unknown: the bundler trusts no cache, and core, handed one, rebuilds every island.
+  imports included, whether or not this build reads it.
+- `fb.build({ modifiedFiles: [] })` means nothing changed: core builds only what an earlier run left.
+  An adapter that does not know what changed leaves `modifiedFiles` out: core then builds in full,
+  again until a build succeeds, and calls each bundle's `setup` and `build` without the list. A
+  cache the adapter keeps across `setup` must be emptied then.
 - Pass core's watcher with the files it reported, `fb.build({ modifiedFiles, watcher })`: it tells
   an edit from a create ([File watcher](file-watcher.md)).
 - Seed or check: every bundle an adapter builds with core's `bareImports` is either a starting file

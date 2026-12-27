@@ -65,11 +65,8 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     const setup = setups.get(name);
     if (!setup) throw new Error(`build('${name}') without setup`);
     const inputs = new Set<string>();
-    // An empty or missing modifiedFiles says nothing of what changed: no cache is trusted.
-    const told = opts?.modifiedFiles ?? [];
-    const trusted = told.length > 0;
     // Whether the build reads the file or not: core tells of a change once.
-    for (const file of told) {
+    for (const file of opts?.modifiedFiles ?? []) {
       sources.delete(`${name}\0${file}`);
       if (options.cachesResolutions === 'always') continue;
       for (const key of answers.keys()) {
@@ -79,7 +76,7 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     const read = (file: string) => {
       inputs.add(file);
       const key = `${name}\0${file}`;
-      if (!options.cachesSources || !trusted || !sources.has(key)) {
+      if (!options.cachesSources || !sources.has(key)) {
         sources.set(key, io.readText(file));
       }
       return sources.get(key)!;
@@ -91,9 +88,7 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     const chunks = new Set<string>();
     const ask = (target: string, importer: string): string | null => {
       const key = `${name}\0${importer}\0${target}`;
-      const cached =
-        options.cachesResolutions === 'always' || (options.cachesResolutions && trusted);
-      if (cached && answers.has(key)) return answers.get(key)!;
+      if (options.cachesResolutions && answers.has(key)) return answers.get(key)!;
       const answer = setup.resolveMappingImport?.(target, importer) ?? null;
       answers.set(key, answer);
       return answer;
@@ -164,6 +159,10 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     async setup(name, opts) {
       io.mkdirp(opts.outdir);
       setups.set(name, opts);
+      // It replaces the context, so what that one cached goes.
+      for (const cache of [answers, sources]) {
+        for (const key of cache.keys()) if (key.startsWith(`${name}\0`)) cache.delete(key);
+      }
     },
     build,
     async dispose(name) {

@@ -288,7 +288,7 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
         else nodeIo.remove(abs(file));
         fire(file);
       }
-      await fb.build({ modifiedFiles: report ? changed.map(abs) : [], watcher });
+      await fb.build({ modifiedFiles: report ? changed.map(abs) : undefined, watcher });
     },
     run: () =>
       JSON.parse(

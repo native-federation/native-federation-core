@@ -84,7 +84,7 @@ const select = (
 
 describe('selectIslands', () => {
   it.each([
-    ['an empty modifiedFiles', [], undefined, {}, 'all'],
+    ['an empty modifiedFiles', [], undefined, {}, []],
     ['a direct hit', ['/ws/libs/a/x.ts'], { known: ['/ws/libs/a/x.ts'] }, {}, ['a']],
     [
       'a file two islands read',
