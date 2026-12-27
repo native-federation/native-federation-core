@@ -8,7 +8,7 @@
   whole package name to its config; no call history, no functions. `fromPackageJson(from, base?)`
   is a builder around that object: `withNativeFederation` keeps it and reads nothing; normalize
   calls `get({ workspaceRoot })` when the build starts, and only then does it read its files,
-  replay its calls and return the object, with each declared range semver reads written into
+  replay its calls and return the object, with each declared range written into
   `requiredVersion`.
   A builder, what its `get()` returns and the same object written by hand take one path through
   normalize. A Promise as `shared` (what a `get()` called in the config returns) throws first in
@@ -204,10 +204,10 @@
   override (D63). A `package.json` without a version throws, naming the override, which builds such
   a package. The declared range is never a version.
 - `requiredVersion` is one of:
-  - `'auto'`, the default: the declared range when semver reads it (`get()` writes it in), else `~`
-    on the version, floored. A protocol value (`catalog:`, `workspace:`, `npm:`, `file:`) and a
-    key nothing declares take the `~`, and so does a package outside every `node_modules`, linked or
-    placed, whose version the declared range does not admit.
+  - `'auto'`, the default: the declared range when the version fits it, else `~` on the version,
+    floored. So a protocol value (`catalog:`, `workspace:`, `npm:`, `file:`), a version outside the
+    declared range and a key nothing declares take the `~`. `get()` writes `'auto'` as
+    `{ declared }`, and normalize, which reads the version, settles it.
   - A semver range, kept as written (trimmed). An exact string (`'17.3.5'`) is an exact range,
     not an override.
   - `{ version, range, floor }`: a range derived from the version. `range` is `'exact'`, `'^'` or
@@ -216,7 +216,7 @@
     `~17.3.5` and `^17.3.5`. A prerelease keeps its tag (`~18.0.0-rc.1`). `version` unset, `''`
     or `'auto'` is the installed version; anything but an exact version throws. `{ range }`
     derives from the installed version, never the declared range (D60).
-- Every range, written, declared or derived, must admit the record's `version` under plain
+- Every range, written or derived, must admit the record's `version` under plain
   `semver.satisfies`, as the runtime checks it, or the build fails, naming the key, the version
   and the range (D16). A range derived from an override always does.
 - A string semver cannot read (`'workspace:*'`, `'latest'`, `''`) throws, naming the key (D62), and
@@ -236,10 +236,11 @@
   declared mapping package publishes one version for all its libraries instead (see
   [Mapping packages](mapping-packages.md)).
 - A record whose range its own version fails is broken at runtime, so the build fails first.
-- A linked package was not installed to fit the declared range, and a library built in watch mode
-  may carry a version no release range admits (`0.0.0-watch+<time>`). A range on its own version lets
-  the app start and run that copy; under the declared one the runtime could pick a released copy, and
-  the edits would not show.
+- The declared range is what was asked for, not what was built against: a linked library built in
+  watch mode carries a version no release range admits (`0.0.0-watch+<time>`), and an override in the
+  package manager installs outside it. A range on its own version lets the app start, and with
+  `strictVersion` keeps the runtime from handing it a copy of another release line. Only a range the
+  config sets is a promise the version must keep.
 - A derived range names the release line the build was made against, not the patch it happened
   to install, so remotes that installed different patches still share.
 - Publishing every entry point of every dependency makes `remoteEntry.json` and the shared
@@ -419,9 +420,8 @@ the version, with a warning; a pinned version for a vendored copy was rejected i
 the main entry's at assembly; a custom entry published its version as written (D16, D23, D60,
 D61, D62, D63, D65) → 5.0 `requiredVersion` is the one input, its `{ version }` overrides the
 record's version, every range must admit it, and a package has one version for all its entry
-points. A linked package outside the declared range failed the build → 5.0 `~` on its own
-version. Scope: the top-level `shareScope` was applied only to records, so a package inheriting it
-and one setting it named two pool bundles (D68) → 5.0 normalize fills each package's scope.
+points. A version outside the declared range failed the build → 5.0 `~` on that version.
+Scope: the top-level `shareScope` was applied only to records, so a package inheriting it and one setting it named two pool bundles (D68) → 5.0 normalize fills each package's scope.
 Platform: a key, then a package or custom entry, set its own, the top-level one a default → 5.0
 one platform per build, a per-package one throws (D73). Chunks: a top-level `chunks` set the
 exposed bundle and every package that set none → 5.0 per package, default `true`, the top-level

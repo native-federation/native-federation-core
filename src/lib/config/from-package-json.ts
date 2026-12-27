@@ -1,5 +1,4 @@
 import * as path from 'path';
-import semver from 'semver';
 import type { PackageJsonDependenciesBuilder } from '../domain/config/config-builders.contract.js';
 import type {
   CustomDependencyConfig,
@@ -11,7 +10,7 @@ import type { PackageJsonRepository } from '../domain/utils/package-json.contrac
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { quotedList } from '../utils/format-list.js';
-import { isOutsideNodeModules, isUnderDir } from '../utils/path-patterns.js';
+import { isUnderDir } from '../utils/path-patterns.js';
 import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
 import { readDependencySources, type DependencySource } from './dependency-sources.js';
@@ -173,10 +172,7 @@ function read(
     [...packages].map(([key, entry]) => {
       const source = sources.get(key);
       const folder = source && folders.get(source.packageJson);
-      const cfg = withDeclaredInstall(key, entry, folder, repo);
-      const file = cfg.packageJson && path.resolve(workspaceRoot, cfg.packageJson);
-      const misfit = source && file && isMisfitCheckout(source.range, file, io, repo);
-      return [key, misfit ? cfg : withDeclaredRange(cfg, source)];
+      return [key, withDeclaredInstall(key, withDeclaredRange(entry, source), folder, repo)];
     })
   );
 }
@@ -203,33 +199,13 @@ function withDeclaredInstall(
   return packageJson ? { ...cfg, packageJson } : cfg;
 }
 
-// What `'auto'` stands for when semver reads the declared value; `'auto'` reads no project
-// package.json. A protocol value (`workspace:*`) and '' stay 'auto': the installed version's `~`.
+// `'auto'` reads no project package.json. Whether the version fits is settled where it is read.
 function withDeclaredRange(
   cfg: DependencyConfig,
   source: DependencySource | undefined
 ): DependencyConfig {
-  const declared = source?.range.trim();
-  if (cfg.requiredVersion !== 'auto' || !declared || !semver.validRange(declared)) return cfg;
-  return { ...cfg, requiredVersion: declared };
-}
-
-// A checkout outside node_modules was not installed to fit the declared range, and a library's watch
-// build stamps a version no release range admits. It stays 'auto': the `~` on its own version.
-function isMisfitCheckout(
-  range: string,
-  packageJson: string,
-  io: FileReaderPort,
-  repo: PackageJsonRepository
-): boolean {
-  try {
-    return (
-      isOutsideNodeModules(io.realpath(path.dirname(packageJson))) &&
-      !semver.satisfies(repo.readJson(packageJson)['version'] as string, range)
-    );
-  } catch {
-    return false; // normalize names a file it cannot read, unless an external covers the package
-  }
+  if (cfg.requiredVersion !== 'auto' || !source) return cfg;
+  return { ...cfg, requiredVersion: { declared: source.range.trim() } };
 }
 
 interface DeclaredDependencies {

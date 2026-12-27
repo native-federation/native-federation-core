@@ -476,8 +476,8 @@ describe('a requiredVersion set twice', () => {
   });
 });
 
-// It was not installed to fit the declared range, and a library's watch build stamps its version.
-describe('a declared range a checkout outside node_modules does not fit', () => {
+// A library's watch build stamps a version no release range admits.
+describe('a declared range the version does not fit', () => {
   const CHECKOUT = path.resolve('/dev/mylib');
   const linked = (declared: string, version: string) =>
     workspace({ mylib: declared }, { mylib: null })
@@ -532,19 +532,29 @@ describe('a declared range a checkout outside node_modules does not fit', () => 
     ).rejects.toThrow("'mylib' requires '^1.0.0', which its version 2.1.3 does not satisfy.");
   });
 
-  // pnpm links every package, into its store under node_modules.
-  it('still throws for an installed package', async () => {
-    const store = path.join(WS, 'node_modules/.pnpm/mylib@2.1.3/node_modules/mylib');
-    const io = workspace({ mylib: '^1.0.0' }, { mylib: null })
-      .setFile(
-        path.join(store, 'package.json'),
-        JSON.stringify({ name: 'mylib', version: '2.1.3' })
-      )
-      .setSymlink(path.join(WS, 'node_modules/mylib'), store);
-
-    await expect(resolve(io, h => h.fromPackageJson('package.json', AUTO))).rejects.toThrow(
-      "'mylib' requires '^1.0.0', which its version 2.1.3 does not satisfy."
+  // npm installs the `latest` prerelease under '*', and an override installs outside the range.
+  it.each([
+    ['*', '2.0.0-rc.1', '~2.0.0-rc.1'],
+    ['^1.0.0', '2.1.3', '~2.1.0'],
+  ])('%s over an installed %s publishes %s', async (declared, version, requiredVersion) => {
+    const result = await resolve(workspace({ mylib: declared }, { mylib: { version } }), h =>
+      h.fromPackageJson('package.json', AUTO)
     );
+
+    expect(result['mylib']).toMatchObject({ version, requiredVersion });
+  });
+
+  it('derives it for a package only the workspace root has', async () => {
+    const io = linked('^1.0.0', '0.0.0-watch+1').setFile(
+      path.resolve('/other/package.json'),
+      JSON.stringify({ dependencies: { mylib: '^1.0.0' } })
+    );
+
+    const result = await resolve(io, h =>
+      h.fromPackageJson(path.resolve('/other/package.json'), AUTO)
+    );
+
+    expect(result['mylib']!.requiredVersion).toBe('~0.0.0-watch');
   });
 });
 

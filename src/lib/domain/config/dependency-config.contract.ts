@@ -6,6 +6,8 @@ export interface RequiredVersionConfig {
   range?: 'exact' | '^' | '~';
   /** Zeroes the parts the range lets float (`^17.0.0`). Default: `true`. */
   floor?: boolean;
+  /** Taken instead when the version fits it; `fromPackageJson` writes it for `'auto'`. */
+  declared?: string;
 }
 
 export interface DependencyConfig {
