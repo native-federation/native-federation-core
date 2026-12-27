@@ -35,6 +35,7 @@ function assemble(
   const federationCache = {
     ...createFederationCache('/cache'),
     sharedEntryFiles: files.shared,
+    sharedVersions: { rxjs: { version: '7.8.1', requiredVersion: '^7.0.0' } },
     mappingEntryFiles: files.mappings,
   };
   const fedOptions = { federationCache, dev } as unknown as BuildContext;

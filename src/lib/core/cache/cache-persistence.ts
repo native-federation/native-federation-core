@@ -12,6 +12,7 @@ import type {
 } from '../../domain/utils/io-port.contract.js';
 import { DEFAULT_CHUNK_FILES, type ChunkFilesConfig } from '../../domain/core/chunk.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
+import { pinOf } from '../../config/required-version.js';
 import { logger } from '../../utils/logger.js';
 
 export const getDefaultCachePath = (workspaceRoot: string) =>
@@ -86,17 +87,17 @@ export const getChecksumCore = (
 ): string => {
   const rel = (file: string) => toWorkspaceRelative(workspaceRoot, file);
   // One JSON tuple per package, so a name or value cannot forge a delimiter. The publish-only
-  // fields stay out: records are made from the config, never from the cache. `version` stays, the
-  // one byte proxy of a custom entry; see docs/architecture/shared-cache.md.
+  // fields stay out: records are made from the config, never from the cache. A pinned
+  // version stays, the one byte proxy of a custom entry; see docs/architecture/shared-cache.md.
   const depsState = Object.keys(packages)
     .sort()
     .map(name => {
-      const { entryPoints, version, custom, packageJson } = packages[name]!;
+      const { entryPoints, requiredVersion, custom, packageJson } = packages[name]!;
       return `:${JSON.stringify([
         name,
         Object.keys(entryPoints).sort(),
         resolvedVersions[name],
-        version,
+        pinOf(name, requiredVersion),
         custom ? [rel(custom.file), custom.esm] : null,
         packageJson ? rel(packageJson) : null,
         contentSignals[name],

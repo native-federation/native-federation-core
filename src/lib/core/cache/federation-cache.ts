@@ -24,11 +24,18 @@ export function addSharedToCache(
 
 type SharedState = Pick<
   FederationCache,
-  'sharedEntryFiles' | 'integrity' | 'sharedFiles' | 'adapterData'
+  'sharedEntryFiles' | 'sharedVersions' | 'integrity' | 'sharedFiles' | 'adapterData'
 >;
 
-const pickShared = ({ sharedEntryFiles, integrity, sharedFiles, adapterData }: SharedState) => ({
+const pickShared = ({
   sharedEntryFiles,
+  sharedVersions,
+  integrity,
+  sharedFiles,
+  adapterData,
+}: SharedState) => ({
+  sharedEntryFiles,
+  sharedVersions,
   integrity,
   sharedFiles,
   adapterData,
@@ -36,6 +43,7 @@ const pickShared = ({ sharedEntryFiles, integrity, sharedFiles, adapterData }: S
 
 const emptyShared = (): SharedState => ({
   sharedEntryFiles: undefined,
+  sharedVersions: undefined,
   integrity: undefined,
   sharedFiles: undefined,
   adapterData: undefined,

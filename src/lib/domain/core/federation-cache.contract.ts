@@ -4,6 +4,7 @@ import type {
   IntegrityMap,
   OutputFile,
 } from './federation-info.contract.js';
+import type { Versions } from '../config/dependency-config.contract.js';
 import type { MappingImportResolver } from './build-adapter.contract.js';
 import type { ModuleAnalysis, ModuleNavigator } from './providers.contract.js';
 
@@ -55,6 +56,8 @@ export type PackageFiles = Record<string, Record<string, string>>;
 export type FederationCache = {
   // Each shared package's entry files; records are made from the config at assembly.
   sharedEntryFiles?: PackageFiles;
+  // What each package provided and accepts when the shared bundles last ran.
+  sharedVersions?: Record<string, Versions>;
   // Each mapping package's entry files, merged per mapping bundle.
   mappingEntryFiles?: PackageFiles;
   integrity?: IntegrityMap;

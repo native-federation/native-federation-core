@@ -1,8 +1,8 @@
+import * as path from 'path';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { readMappingVersion, versionMappingPackages } from './mapping-version.js';
 import { mappingPackages } from './__test-helpers__/mapping-packages.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import { logger } from '../utils/logger.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 
@@ -58,13 +58,15 @@ describe('readMappingVersion', () => {
     expect(readMappingVersion(io, '/ws/libs/shared/src/index.ts', '/ws')).toBe('1.2.3');
   });
 
-  it('warns and returns "" when a present package.json is malformed', () => {
-    const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  // Reading on would take the version of the workspace.
+  it('throws when a present package.json is malformed', () => {
     const io = createMemoryIo()
+      .setFile('/ws/package.json', JSON.stringify({ version: '9.9.9' }))
       .setFile('/ws/libs/shared/package.json', '{ not json')
       .setFile('/ws/libs/shared/src/index.ts', '');
-    expect(readMappingVersion(io, '/ws/libs/shared/src/index.ts', '/ws')).toBe('');
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to parse'));
+    expect(() => readMappingVersion(io, '/ws/libs/shared/src/index.ts', '/ws')).toThrow(
+      `Could not read ${path.resolve('/ws/libs/shared/package.json')}: `
+    );
   });
 });
 

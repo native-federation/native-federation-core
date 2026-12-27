@@ -1,14 +1,12 @@
 import semver from 'semver';
-import type { RequiredVersionConfig } from '../domain/config/dependency-config.contract.js';
+import type {
+  RequiredVersionConfig,
+  Versions,
+} from '../domain/config/dependency-config.contract.js';
 import { removedInV5 } from './migration-guide.js';
 import { isPlainObject } from './package-secondaries.js';
 
 type Range = NonNullable<RequiredVersionConfig['range']>;
-
-interface Versions {
-  version: string;
-  requiredVersion: string;
-}
 
 const RANGES: ReadonlySet<string> = new Set<Range>(['exact', '^', '~']);
 const RENAMED_RANGES: Record<string, Range> = { minor: '^', patch: '~' };

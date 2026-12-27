@@ -3,9 +3,9 @@ import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
 import type {
   MappingPackageConfig,
+  NormalizedSharedMappingsConfig,
   SharedMappingsConfig,
 } from '../domain/config/federation-config.contract.js';
-import type { UnversionedMappingPackage } from './mapping-version.js';
 import { keyPrecedence } from './mapping-utils.js';
 import { definedFields } from './select-packages.js';
 import { resolveModuleFile } from '../utils/module-file.js';
@@ -107,8 +107,8 @@ export function groupMappingPackages(
   mappings: ImportToPath,
   lookup: MappingLookup<MappingPackageConfig>,
   shareScope?: string
-): Record<string, UnversionedMappingPackage> {
-  const grouped: Record<string, UnversionedMappingPackage> = {};
+): NormalizedSharedMappingsConfig {
+  const grouped: NormalizedSharedMappingsConfig = {};
   for (const [specifier, file] of Object.entries(mappings)) {
     const { packageName, package: pkg } = lookup(specifier)!;
     const { entries: _entries, secondaries: _secondaries, shareScope: own, ...cfg } = pkg;
