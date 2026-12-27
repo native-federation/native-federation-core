@@ -1,6 +1,7 @@
 import type {
   FederationInfo,
   FileImports,
+  GraphFile,
   ImportGraph,
   OutputFile,
 } from '../../domain/core/federation-info.contract.js';
@@ -30,7 +31,7 @@ export function importGraph(
   const files = Object.entries(imports)
     // An asset, such as a worker, is reached by no import, and its name can show a source file's.
     .filter(([file]) => listed.has(file))
-    .map(([file, fileImports]) => [
+    .map(([file, fileImports]): [string, GraphFile] => [
       file,
       {
         // Can show a source file's name.
