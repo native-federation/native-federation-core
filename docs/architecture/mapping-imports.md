@@ -89,17 +89,23 @@ Recorded so they are not proposed again:
 - A relative `import()` reaches no resolve hook that asks, so it is always inlined, on a full
   build as on a rebuild.
 - Some bundles can still read `undefined`, with a green build:
-  - a bundle with `chunks: false` and several entry points, when a file it pulls in imports back
-    into it;
+  - a bundle with `chunks: false` and several entry points, when one of them, or a file it pulls
+    in, imports back into it;
   - a bundle of several packages, `build: 'all'` or a pool, when a file they pull in imports one of
     them by a relative path: it still gets the name (see
     [Mapping packages](mapping-packages.md#limits));
   - bundles that import each other, directly, in a ring, or through a file of no library that both
     pull in and that imports from both;
-  - a bundle of one package with several entry points, when a file two of them use relies on
-    something an entry point sets up at load: that file is a chunk, which runs before the entry
-    point. `chunks: false` on the package avoids it where the other entry point's import of the file
-    is rewritten to the first one's name and no file imports back (above).
+  - a bundle of one package with several entry points, in nested folders too, when a file two of
+    them use relies on something an entry point sets up at load: that file is a chunk, which runs
+    before the entry point. The same goes for one entry point, when a file it loads with `import()`
+    uses such a file. `chunks: false` on the package avoids it, unless a file imports back (above),
+    and gives each entry point its own copy of the code they share.
+- A bundle of one package can hold a second copy of a file, when a file it pulls in imports:
+  - a file of a nested library that is a package of its own, which this one publishes more of than
+    the nested one does: core warns there, and re-exporting the rest from the nested library avoids
+    it;
+  - its own file through a linked folder, with a bundler that keeps symlinks.
 - An adapter that hands one bundle's resolver to another records the decision on the wrong
   bundle, which is then not rebuilt when it flips.
 - Cost: one analysis session over the mappings per build run (with `./typescript`, a TypeScript

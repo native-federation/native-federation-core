@@ -71,6 +71,9 @@
   `inputs`, and of importers it was told were edited (in its `modifiedFiles` because a run
   reported them, not only because a decision flipped) that asked nothing; a full build replaces
   them all. Importers are matched in the one spelling.
+- An importer whose decisions were dropped because it left the `inputs` joins the `modifiedFiles` of
+  the bundle's next build, and so does one that got other answers in a failed or aborted build than
+  core has on record. Neither selects a bundle.
 - A replayed event is dropped only when the file is provably unchanged. Every ambiguous case is
   delivered.
 - A watch that fails to open is reported, not swallowed.
@@ -88,6 +91,9 @@
   hook for a file it did not rebuild, told of it or not, so an importer's decisions are replaced
   only when the build asked about it, and the flip names the importer in `modifiedFiles` so the
   bundler asks again. The re-ask is quiet: only a bundler's own call warns.
+- A bundler that caches resolutions may still hold an answer core has no record of, so core could not
+  tell it when that answer changes. Naming the importer makes the bundler ask again when it next
+  reads the file.
 - An island selects against its own pending files, so a run that stopped before selecting, or
   skipped the island, still reaches it at its next run.
 - The table key is stored as soon as a run selects: an island a failed run built answered from that
@@ -151,6 +157,8 @@
 - One list of the files no selection had looked at yet beside each island's pending files: the
   pending files already hold them.
 - The exposed bundle always rebuilding: it is an island like the others.
+- Keeping the decisions of an importer that left its bundle: they are re-asked on every save, and
+  selection needs exceptions so that a file no bundle reads does not rebuild one.
 
 ## Limits
 
@@ -161,6 +169,8 @@
 - A bundler that caches resolutions and skips its hook for a file in `modifiedFiles` keeps an old
   rewrite. When only a flip put the file there, the flip recurs on every save, so it is visible;
   when a run reported the file edited, its decisions are dropped and the rewrite stays stale.
+- A bundler that caches resolutions per import rather than per file can keep an old one: when a build
+  asks about one import of a file, core replaces its answers to all of them.
 - A file a bundle read but did not list in `inputs` leaves its output stale; so does an unlisted
   tsconfig.
 - Files read only at setup or `init` (`.browserslistrc`, the federation config, a folder key's
@@ -201,6 +211,6 @@ History: the adapter fed its bundler cache → 5.0 the watcher follows `fb.input
 symlinked packages outside `node_modules` → 5.0 every package outside it, placed ones included.
 Affected shared keys: per entry point → 5.0 per package. Every save rebuilt every mapping bundle
 → 5.0 the islands a change reaches. Decisions kept for every importer a build did not ask about →
-5.0 dropped too for an edited one that asked nothing. Without a watcher, a file an island read was
+5.0 dropped too for an edited one that asked nothing, and the bundler told of one that left. Without a watcher, a file an island read was
 always an edit → 5.0 a create when core marked it
 Related: [Shared cache](shared-cache.md) (linked packages), [Shared mappings](shared-mappings.md)

@@ -509,22 +509,45 @@ describe('real bundler: a bundle of one library and its own names', () => {
     entries: { '@org/a': 'libs/a/index.ts', '@org/a/sub': 'libs/a/sub/index.ts' },
   };
 
-  it.skipIf(!canRun)('when a file of no library imports it back', async () => {
-    const ws = await buildApp(
-      `
+  it.skipIf(!canRun).each([true, false])(
+    'when a file of no library imports it back, with chunks: %s',
+    async chunks => {
+      const ws = await buildApp(
+        `
         import { w, x } from '@org/a';
         export const run = () => [w.name, w.x === x];`,
-      {
-        'libs/a/index.ts': `
+        {
+          'libs/a/index.ts': `
           export { w } from '../../shared/w';
           export { x } from './x';`,
-        'libs/a/x.ts': x,
-        'shared/w.ts': w('../libs/a/x'),
+          'libs/a/x.ts': x,
+          'shared/w.ts': w('../libs/a/x'),
+        },
+        { '@org/a': { ...a, build: 'package', chunks } }
+      );
+
+      expect(ws.run()).toEqual(['wx', true]);
+    }
+  );
+
+  it.skipIf(!canRun)('when a file imports its second entry point back', async () => {
+    const ws = await buildApp(
+      `
+        import { a } from '@org/a';
+        import { w, x } from '@org/a/sub';
+        export const run = () => [a, w.name, w.x === x];`,
+      {
+        'libs/a/index.ts': `export const a = 'a';`,
+        'libs/a/sub/index.ts': `
+          export { w } from '../../../shared/w';
+          export { x } from './x';`,
+        'libs/a/sub/x.ts': x,
+        'shared/w.ts': w('../libs/a/sub/x'),
       },
-      { '@org/a': a }
+      { '@org/a': twoEntries }
     );
 
-    expect(ws.run()).toEqual(['wx', true]);
+    expect(ws.run()).toEqual(['a', 'wx', true]);
   });
 
   it.skipIf(!canRun)('when an unpublished file of another library imports it back', async () => {

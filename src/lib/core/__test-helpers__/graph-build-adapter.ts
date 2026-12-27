@@ -24,10 +24,10 @@ export interface GraphAdapterOptions {
   io: IoPort;
   // A file every build reads, as a tsconfig; listed or not in `inputs`.
   readsConfig?: { file: string; listed: boolean };
-  // Skips the resolver for an importer that is not in `modifiedFiles`, reusing the last answer;
-  // 'always' skips it for one in `modifiedFiles` too.
+  // Reuses the last answer for an importer until a build is told of it in `modifiedFiles`; 'always'
+  // reuses it then too.
   cachesResolutions?: boolean | 'always';
-  // Keeps the text a bundle last read of a file that is not in its `modifiedFiles`.
+  // Keeps the text a bundle last read of a file until a build is told of it in `modifiedFiles`.
   cachesSources?: boolean;
 }
 
@@ -66,12 +66,20 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     if (!setup) throw new Error(`build('${name}') without setup`);
     const inputs = new Set<string>();
     // An empty or missing modifiedFiles says nothing of what changed: no cache is trusted.
-    const unchanged = (file: string) =>
-      !!opts?.modifiedFiles?.length && !opts.modifiedFiles.includes(file);
+    const told = opts?.modifiedFiles ?? [];
+    const trusted = told.length > 0;
+    // Whether the build reads the file or not: core tells of a change once.
+    for (const file of told) {
+      sources.delete(`${name}\0${file}`);
+      if (options.cachesResolutions === 'always') continue;
+      for (const key of answers.keys()) {
+        if (key.startsWith(`${name}\0${file}\0`)) answers.delete(key);
+      }
+    }
     const read = (file: string) => {
       inputs.add(file);
       const key = `${name}\0${file}`;
-      if (!options.cachesSources || !unchanged(file) || !sources.has(key)) {
+      if (!options.cachesSources || !trusted || !sources.has(key)) {
         sources.set(key, io.readText(file));
       }
       return sources.get(key)!;
@@ -84,8 +92,7 @@ export function createGraphBuildAdapter(options: GraphAdapterOptions): NFBuildAd
     const ask = (target: string, importer: string): string | null => {
       const key = `${name}\0${importer}\0${target}`;
       const cached =
-        options.cachesResolutions === 'always' ||
-        (options.cachesResolutions && unchanged(importer));
+        options.cachesResolutions === 'always' || (options.cachesResolutions && trusted);
       if (cached && answers.has(key)) return answers.get(key)!;
       const answer = setup.resolveMappingImport?.(target, importer) ?? null;
       answers.set(key, answer);

@@ -213,12 +213,14 @@ describe('startBundleRun and commitBuiltBundle', () => {
     expect(cache.builtBundles!['a']!.decisions).toEqual({ 'c.ts': { 'z.ts': null } });
   });
 
-  it('drops the decisions of an importer the bundle no longer reads', () => {
+  it('drops the decisions of an importer the bundle no longer reads, and names it once', () => {
     const cache = createFederationCache('/cache');
     commitAsked(cache, ['b.ts', 'c.ts'], { 'c.ts': { 'z.ts': null } });
     commitAsked(cache, ['b.ts'], {});
+    expect(cache.builtBundles!['a']).toMatchObject({ decisions: {}, left: ['c.ts'] });
 
-    expect(cache.builtBundles!['a']!.decisions).toEqual({});
+    commitAsked(cache, ['b.ts'], {});
+    expect(cache.builtBundles!['a']!.left).toEqual([]);
   });
 
   // The selection's spelling: symlinks resolved, case folded; here only the fold.

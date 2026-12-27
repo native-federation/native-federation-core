@@ -44,7 +44,10 @@
   imports of every file of that bundle in `modifiedFiles`: a later save rebuilds by those
   answers.
 - A rebuild passes each mapping and exposed bundle's `build` its `modifiedFiles`: every file changed
-  since that bundle's last successful build, those a failed run saw included. An empty list means
+  since that bundle's last successful build, those a failed run saw included. It can also name a
+  file nobody edited, even one the bundle does not read now: the answers of `resolveMappingImport`
+  for its imports may have changed. Drop what the bundler cached for every file in the list, resolved
+  imports included, whether or not this build reads it. An empty list means
   unknown: the bundler trusts no cache, and core, handed one, rebuilds every island.
 - Pass core's watcher with the files it reported, `fb.build({ modifiedFiles, watcher })`: it tells
   an edit from a create ([File watcher](file-watcher.md)).
