@@ -182,6 +182,25 @@ describe('listSecondaries', () => {
     );
   });
 
+  it('include: throws for a file the exports leave out', () => {
+    const io = lib({ exports: { '.': './index.js' } }, ['internal/x.js']);
+
+    expect(() => list(io, { include: ['internal/x'] })).toThrow(
+      "secondaries.include of 'lib' names 'internal/x'"
+    );
+  });
+
+  it('include: takes any file of a package without exports, as Node does', () => {
+    const io = lib({ main: 'index.js' }, ['internal/x.js', 'sub/index.js']);
+
+    expect(list(io, { include: ['internal/x', 'internal/x.js', 'sub'] })).toEqual([
+      '.',
+      'internal/x',
+      'internal/x.js',
+      'sub',
+    ]);
+  });
+
   it('include: a pattern that matches nothing warns', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 

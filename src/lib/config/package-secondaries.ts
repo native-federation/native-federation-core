@@ -7,7 +7,7 @@ import type {
   SecondariesConfig,
   SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
-import { findOptimalExport, NOT_EXPORTED } from '../utils/package/exports-resolver.js';
+import { findOptimalExport, leavesOut, NOT_EXPORTED } from '../utils/package/exports-resolver.js';
 import { resolveInstalledPackageInfo } from '../utils/package/entry-point-resolver.js';
 import { resolvePackageJsonExportsWildcardCore } from '../utils/package/resolve-wildcard-keys.js';
 import { matchesWildcard, toPosix } from '../utils/path-patterns.js';
@@ -171,6 +171,8 @@ function resolves(
   packageJson: string,
   { io, repo, platform }: ListContext
 ): boolean {
+  const { exports } = repo.readJson(packageJson) as { exports?: ExportEntry };
+  if (leavesOut(exports, subpath)) return false;
   const specifier = subpath === '.' ? name : `${name}/${subpath}`;
   const info = resolveInstalledPackageInfo(repo, specifier, packageJson, platform);
   return !!info && info !== NOT_EXPORTED && io.exists(info.entryPoint);
