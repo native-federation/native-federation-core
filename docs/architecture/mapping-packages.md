@@ -150,11 +150,26 @@
   one build share its instance. `'all'` is no way to share state: the runtime may still take one of
   the mappings from another remote, with a copy of its own.
 - In such a bundle the files the libraries share can run before the libraries themselves. A shared
-  file that imports a library, or relies on something a library sets up at load, can then read
-  `undefined`. Keep that library out with `build: 'package'`; keeping another one out does not help.
-  `build: 'package'` does not help either when the library's own bundle and the remaining one import
-  each other, or with `chunks: false` and several entry points (see
-  [Mapping imports](mapping-imports.md#limits)).
+  file that imports a library by a relative path, or relies on something a library sets up at load,
+  can then use it too early. The build is green, but the page reads `undefined` or throws, for
+  example `Class extends value undefined is not a constructor or null` or
+  `Cannot access 'x' before initialization`. It can depend on which library loads first.
+  - When a file of no library imports one of them: keep the library it imports out with
+    `build: 'package'`. Keeping only another one out may not help. With `chunks: false` and several
+    entry points neither does (see [Mapping imports](mapping-imports.md#limits)).
+  - When libraries need each other, and one imports a file of another by a relative path:
+    `build: 'package'` does not help, as their bundles then wait for each other. This also happens
+    with a bundle per package, the default. Make them one package, named after one of its entries;
+    every import name stays:
+
+    ```js
+    packages: {
+      '@org/a': { entries: { '@org/a': 'libs/a/index.ts', '@org/b': 'libs/b/index.ts' } },
+    }
+    ```
+
+    They then share one version and one config, and every remote must group them the same way.
+    A file that needs something a library sets up at load must still import that setup itself.
 - A save in one mapping rebuilds the whole bundle it is in, so `'all'` can slow down saves for an
   adapter that does not compile per bundle. `build: 'package'` keeps a heavy library out.
 - `.package` refuses a one-segment name; a hand-written object may use one (`'@org'`).
