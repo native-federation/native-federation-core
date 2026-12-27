@@ -14,7 +14,7 @@ import { matchesName } from '../utils/path-patterns.js';
 import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
 import { federationBuilder, type FederationBuilder } from './federation-builder.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
-import type { FederationInfo } from '../domain/core/federation-info.contract.js';
+import type { FederationInfo, GraphFile } from '../domain/core/federation-info.contract.js';
 
 // Builds a workspace on disk with esbuild through core: a rebuild must publish what a fresh full
 // build of the same files does, and the output must run through core's import map.
@@ -190,7 +190,7 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
       packages: { '@org/a': library('a'), '@org/b': library('b'), '@org/c': library('c') },
     },
     chunkFiles: { relative },
-    features: { integrityHashes: true, importGraph: true },
+    features: { integrityHashes: true },
   });
   const files = { ...PACKAGES, ...sources(state) };
   for (const [file, text] of Object.entries(files)) write(file, text);
@@ -217,8 +217,9 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
   };
 
   // Every written script is in the graph, and every import in it leads somewhere known.
-  const expectWholeGraph = (remoteEntry: string, written: string[]) => {
-    const { graph = {}, shared, chunkImports = {} }: FederationInfo = JSON.parse(remoteEntry);
+  const expectWholeGraph = (files: Record<string, string>, written: string[]) => {
+    const { shared, chunkImports = {} }: FederationInfo = JSON.parse(files['remoteEntry.json']!);
+    const graph: Record<string, GraphFile> = JSON.parse(files['nf-graph.json']!);
     const names = [...shared.flatMap(s => Object.keys(s.entries)), ...(config.externals ?? [])];
     const known = (specifier: string) => {
       if (specifier.startsWith('./')) return specifier.slice(2) in graph;
@@ -237,11 +238,11 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
   const published = (fb: FederationBuilder, out: string) => {
     const written = fb.outputFiles.map(file => file.fileName);
     const files = Object.fromEntries(
-      ['remoteEntry.json', 'importmap.json', ...written]
+      ['remoteEntry.json', 'importmap.json', 'nf-graph.json', ...written]
         .sort()
         .map(file => [file, read(`${out}/${file}`)])
     );
-    expectWholeGraph(files['remoteEntry.json']!, written);
+    expectWholeGraph(files, written);
     return { inputs: [...fb.inputs].sort(), files };
   };
 

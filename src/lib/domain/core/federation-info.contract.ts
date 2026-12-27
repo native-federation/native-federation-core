@@ -21,10 +21,10 @@ export interface FederationInfo {
   /** Development only: the server-sent events address, relative to this file's folder. */
   buildNotificationsEndpoint?: string;
   /**
-   * Who imports what, by built file name, for devtools; `features.importGraph` adds it. A file that
-   * is missing could not be read. Its shape may change in a minor.
+   * The file beside this one that says who imports what, for devtools: `GraphFile` by built file
+   * name. Absent when `features.importGraph` is `false`.
    */
-  graph?: Record<string, GraphFile>;
+  importGraph?: string;
 }
 
 /** The specifiers a built script imports, as written; a list with none is left out. */
@@ -33,15 +33,13 @@ export interface FileImports {
   dynamic?: string[];
 }
 
-/** A file of `graph`. */
+/** One built script in the `importGraph` file. Its shape may change in a minor. */
 export interface GraphFile extends FileImports {
   /** To group by: the build that wrote the file, one of them if several did. */
   bundle: string;
-  /** Set when the adapter reported the file as `kind: 'chunk'`. */
-  chunk?: true;
   /**
-   * On a lazy chunk of a mapping or exposed bundle: its file name as the adapter reported it, which
-   * can show a source file's name.
+   * Development only, on a lazy chunk of a mapping or exposed bundle: its file name as the adapter
+   * reported it, which can show a source file's name.
    */
   name?: string;
 }

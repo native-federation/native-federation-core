@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { typescriptAnalysis, typescriptNavigator } from '../../../typescript.js';
 import { withNativeFederation } from '../../config/with-native-federation.js';
 import type { FederationConfig } from '../../domain/config/federation-config.contract.js';
-import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
+import type { FederationInfo, GraphFile } from '../../domain/core/federation-info.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 import { createEsbuildAdapter } from '../__test-helpers__/esbuild-adapter.js';
@@ -47,7 +47,6 @@ const CONFIG: FederationConfig = {
     packages: { p1: { build: 'pool', pool: 'p' }, p2: { build: 'pool', pool: 'p' }, lib: {} },
   },
   sharedMappings: { packages: { '@org/data': { entries: { '@org/data': 'libs/data.ts' } } } },
-  features: { importGraph: true },
 };
 
 // A split file in a shared package.
@@ -73,10 +72,15 @@ function createWorkspace(overrides: Record<string, string> = {}) {
     nodeIo.writeText(path.join(root, file), text);
   };
   for (const [file, text] of Object.entries({ ...FILES, ...overrides })) write(file, text);
-  const readInfo = (): FederationInfo =>
-    JSON.parse(nodeIo.readText(path.join(root, 'dist/remoteEntry.json')));
+  const graphFile = path.join(root, 'dist/nf-graph.json');
+  const readOutput = () => ({
+    info: JSON.parse(nodeIo.readText(path.join(root, 'dist/remoteEntry.json'))) as FederationInfo,
+    // Empty without the file; `graphFile` tells the two apart.
+    graph: (nodeIo.exists(graphFile) ? JSON.parse(nodeIo.readText(graphFile)) : {}) as Graph,
+  });
 
   return {
+    graphFile,
     async build(config: Partial<FederationConfig> = {}, { cacheRoot = '.cache', dev = true } = {}) {
       // A name of its own: Node caches a config module by its URL.
       const federationConfig = `federation.config.${builds++}.mjs`;
@@ -102,7 +106,7 @@ function createWorkspace(overrides: Record<string, string> = {}) {
       await fb.build();
       const results = await Promise.all(bundled.mock.results.map(result => result.value));
       return {
-        info: readInfo(),
+        ...readOutput(),
         outputFiles: fb.outputFiles,
         kinds: setup.mock.calls.map(([, { kind }]) => kind),
         // The chunks by the names the adapter gave them.
@@ -115,7 +119,7 @@ function createWorkspace(overrides: Record<string, string> = {}) {
           write(file, text);
           bundled.mockClear();
           await fb.build({ modifiedFiles: [path.join(root, file)] });
-          return { info: readInfo(), bundles: bundled.mock.calls.map(([name]) => name) };
+          return { ...readOutput(), bundles: bundled.mock.calls.map(([name]) => name) };
         },
       };
     },
@@ -124,6 +128,12 @@ function createWorkspace(overrides: Record<string, string> = {}) {
 
 let builds = 0;
 
+type Graph = Record<string, GraphFile>;
+interface Output {
+  info: FederationInfo;
+  graph: Graph;
+}
+
 const entryFile = ({ shared }: FederationInfo, name: string) =>
   shared.find(s => s.entries[name])!.entries[name]!;
 
@@ -131,25 +141,20 @@ const exposedFile = ({ exposes }: FederationInfo, key: string) =>
   exposes.find(e => e.key === key)!.outFileName;
 
 // The file behind the first `import()` of `./One`, written relatively or as a bare stem.
-const lazyFile = (info: FederationInfo) => {
-  const specifier = info.graph![exposedFile(info, './One')]!.dynamic![0]!;
+const lazyFile = ({ info, graph }: Output) => {
+  const specifier = graph[exposedFile(info, './One')]!.dynamic![0]!;
   return info.chunkImports?.[specifier] ?? specifier.slice(2);
 };
 
-const namedFiles = ({ graph }: FederationInfo) =>
-  Object.keys(graph!).filter(file => graph![file]!.name);
+const namedFiles = ({ graph }: Output) => Object.keys(graph).filter(file => graph[file]!.name);
 
-// The marked files, and every file that is no published entry: here the two are the same.
-const chunkFilesOf = ({ graph, shared, exposes }: FederationInfo) => {
+// Every file that is no published entry.
+const chunkFilesOf = ({ info: { shared, exposes }, graph }: Output) => {
   const entries = new Set([
     ...shared.flatMap(s => Object.values(s.entries)),
     ...exposes.map(e => e.outFileName),
   ]);
-  const files = Object.keys(graph!);
-  return {
-    marked: files.filter(file => graph![file]!.chunk).sort(),
-    others: files.filter(file => !entries.has(file)).sort(),
-  };
+  return Object.keys(graph).filter(file => !entries.has(file));
 };
 
 describe('features.importGraph', () => {
@@ -158,135 +163,144 @@ describe('features.importGraph', () => {
     vi.spyOn(logger, 'notice').mockImplementation(() => {});
   });
 
+  it('names the file in remoteEntry.json, and writes it first, as compact JSON', async () => {
+    const writes = vi.spyOn(nodeIo, 'writeText');
+    const { build, graphFile } = createWorkspace();
+    const { info, graph } = await build();
+    const written = writes.mock.calls.map(([file]) => path.basename(file));
+
+    expect(info.importGraph).toBe('nf-graph.json');
+    expect(nodeIo.readText(graphFile)).toBe(JSON.stringify(graph));
+    expect(written).toContain('nf-graph.json');
+    expect(written.indexOf('nf-graph.json')).toBeLessThan(written.indexOf('remoteEntry.json'));
+  });
+
+  it.each([true, false])(
+    'writes neither the file nor the field when off, and deletes an old file, dev %s',
+    async dev => {
+      const { build, graphFile } = createWorkspace();
+      await build();
+      expect(nodeIo.exists(graphFile)).toBe(true);
+
+      const { info } = await build({ features: { importGraph: false } }, { dev });
+      expect(info).not.toHaveProperty('importGraph');
+      expect(nodeIo.exists(graphFile)).toBe(false);
+    }
+  );
+
   it('names the bundle of each file, one for a pool', async () => {
-    const { info } = await createWorkspace().build();
-    const of = (name: string) => info.graph![entryFile(info, name)]!.bundle;
+    const { info, graph } = await createWorkspace().build();
+    const of = (name: string) => graph[entryFile(info, name)]!.bundle;
 
     expect(of('p1')).toBe(of('p2'));
     expect(of('lib')).not.toBe(of('p1'));
-    expect(info.graph![exposedFile(info, './One')]!.bundle).toBe('mapping-or-exposed');
+    expect(graph[exposedFile(info, './One')]!.bundle).toBe('mapping-or-exposed');
   });
 
   it('publishes what each file imports, a lazy import as dynamic', async () => {
-    const { info } = await createWorkspace().build();
-    const one = info.graph![exposedFile(info, './One')]!;
+    const { info, graph } = await createWorkspace().build();
+    const one = graph[exposedFile(info, './One')]!;
 
-    expect(info.graph![entryFile(info, 'p2')]!.static).toEqual(['p1']);
+    expect(graph[entryFile(info, 'p2')]!.static).toEqual(['p1']);
     expect(one.static).toEqual(expect.arrayContaining(['lib', 'p2', '@org/data']));
     const [lazy] = one.dynamic!;
-    expect(info.graph![lazy!.slice(2)]).toEqual({
+    expect(graph[lazy!.slice(2)]).toEqual({
       bundle: 'mapping-or-exposed',
-      chunk: true,
       name: expect.stringMatching(/^lazy-/),
       static: ['p1'],
     });
   });
 
   it('names a lazy chunk as the adapter reported it, hash included', async () => {
-    const { info, reported } = await createWorkspace().build();
-    const { name } = info.graph![lazyFile(info)]!;
+    const output = await createWorkspace().build();
+    const { name } = output.graph[lazyFile(output)]!;
 
     expect(name).toMatch(/^lazy-[A-Z0-9]+\.js$/);
-    expect(reported).toContain(name);
-    expect(namedFiles(info)).toEqual([lazyFile(info)]);
+    expect(output.reported).toContain(name);
+    expect(namedFiles(output)).toEqual([lazyFile(output)]);
+  });
+
+  it('names no chunk in a production build', async () => {
+    const output = await createWorkspace().build({}, { dev: false });
+
+    expect(output.graph[lazyFile(output)]).toEqual({
+      bundle: 'mapping-or-exposed',
+      static: ['p1'],
+    });
+    expect(namedFiles(output)).toEqual([]);
   });
 
   it('names no chunk that is only imported statically, and no entry', async () => {
-    const { info } = await createWorkspace(COMMON_CHUNK).build();
+    const output = await createWorkspace(COMMON_CHUNK).build();
 
-    expect(chunkFilesOf(info).marked).toHaveLength(2);
-    expect(namedFiles(info)).toEqual([lazyFile(info)]);
+    expect(chunkFilesOf(output)).toHaveLength(2);
+    expect(namedFiles(output)).toEqual([lazyFile(output)]);
   });
 
-  it('marks a split file of a shared bundle, also from the cache, and names none', async () => {
+  it('lists a split file of a shared bundle, also from the cache, without a name', async () => {
     const { build } = createWorkspace(SPLIT_LIB);
     const cold = await build();
     const cached = await build();
     expect(cold.kinds).toContain('shared');
     expect(cached.kinds).not.toContain('shared');
 
-    for (const { info } of [cold, cached]) {
-      const [split] = info.graph![entryFile(info, 'lib')]!.dynamic!;
-      expect(info.graph![split!.slice(2)]).toEqual({
-        bundle: info.graph![entryFile(info, 'lib')]!.bundle,
-        chunk: true,
-      });
+    for (const { info, graph } of [cold, cached]) {
+      const { bundle, dynamic } = graph[entryFile(info, 'lib')]!;
+      expect(graph[dynamic![0]!.slice(2)]).toEqual({ bundle });
     }
   });
 
-  it('keeps the name of a lazy chunk when a rebuild skips its bundle', async () => {
-    const { info, rebuild } = await createWorkspace().build();
-    const rebuilt = await rebuild('libs/data.ts', `export const data = 'changed';`);
-
-    expect(rebuilt.bundles).toContain(info.graph![entryFile(info, '@org/data')]!.bundle);
-    expect(rebuilt.bundles).not.toContain('mapping-or-exposed');
-    expect(rebuilt.info.graph![lazyFile(rebuilt.info)]).toEqual(info.graph![lazyFile(info)]);
-    expect(rebuilt.info.graph![lazyFile(rebuilt.info)]!.name).toMatch(/^lazy-/);
-  });
-
-  it('marks chunks, and no entry', async () => {
-    const { info } = await createWorkspace().build();
-    const { marked, others } = chunkFilesOf(info);
-
-    expect(marked).toHaveLength(1);
-    expect(marked).toEqual(others);
-    expect(info.graph![entryFile(info, 'p1')]).not.toHaveProperty('chunk');
-  });
-
-  it('marks no exposed module for being named like a chunk', async () => {
-    // A production build names the module `chunk.<hash>.js`, which this prefix makes a chunk's name.
-    const { info } = await createWorkspace().build(
-      { chunkFiles: { prefix: 'chunk.' } },
-      { dev: false }
+  it('updates the file on a rebuild, and keeps the name of a chunk it did not build', async () => {
+    const first = await createWorkspace().build();
+    const rebuilt = await first.rebuild(
+      'libs/data.ts',
+      `import { lib } from 'lib'; export const data = lib;`
     );
-    const file = exposedFile(info, './chunk');
+    const data = entryFile(rebuilt.info, '@org/data');
 
-    expect(file).toMatch(/^chunk\.[\w-]+\.js$/);
-    expect(chunkFilesOf(info).marked).toEqual([expect.stringMatching(/^chunk\./)]);
-    expect(info.graph![file]).toEqual({ bundle: 'mapping-or-exposed' });
+    expect(first.graph[data]).not.toHaveProperty('static');
+    expect(rebuilt.graph[data]!.static).toEqual(['lib']);
+    expect(rebuilt.bundles).not.toContain('mapping-or-exposed');
+    expect(rebuilt.graph[lazyFile(rebuilt)]).toEqual(first.graph[lazyFile(first)]);
+    expect(rebuilt.graph[lazyFile(rebuilt)]!.name).toMatch(/^lazy-/);
   });
 
   it.each([
     { chunkFiles: { prefix: 'part-' }, named: /^part-/, bare: false },
     { chunkFiles: { prefix: '' }, named: /^(?!chunk-)/, bare: false },
     { chunkFiles: { relative: false }, named: /^chunk-/, bare: true },
-  ])('marks and names the same files with $chunkFiles', async ({ chunkFiles, named, bare }) => {
-    const { info } = await createWorkspace().build({ chunkFiles });
-    const { marked, others } = chunkFilesOf(info);
+  ])('names the same chunk with $chunkFiles', async ({ chunkFiles, named, bare }) => {
+    const output = await createWorkspace().build({ chunkFiles });
+    const chunks = chunkFilesOf(output);
 
-    expect(marked).toEqual([expect.stringMatching(named)]);
-    expect(marked).toEqual(others);
-    expect(Object.values(info.chunkImports ?? {})).toEqual(bare ? marked : []);
-    expect(info.graph![marked[0]!]!.name).toMatch(/^lazy-/);
+    expect(chunks).toEqual([expect.stringMatching(named)]);
+    expect(Object.values(output.info.chunkImports ?? {})).toEqual(bare ? chunks : []);
+    expect(output.graph[chunks[0]!]!.name).toMatch(/^lazy-/);
   });
 
-  it('publishes the graph of a cold build from a cache filled without it', async () => {
+  it('writes the graph of a cold build from a cache filled without it', async () => {
     const { build } = createWorkspace();
-    await build({ features: {} });
+    await build({ features: { importGraph: false } });
     const cached = await build();
     expect(cached.kinds).not.toContain('shared');
 
     const cold = await build({}, { cacheRoot: '.empty-cache' });
     expect(cold.kinds).toContain('shared');
+    expect(cached.graph).toEqual(cold.graph);
     expect(cached.info).toEqual(cold.info);
   });
 
-  it.each([{}, { importGraph: true }])(
-    'keeps the output files free of the reported names with features %j',
-    async features => {
-      const { outputFiles } = await createWorkspace().build({ features });
+  it.each([true, false])(
+    'keeps the output files free of the graph and the reported names, importGraph %s',
+    async importGraph => {
+      const { outputFiles } = await createWorkspace().build({ features: { importGraph } });
       const keys = new Set(outputFiles.flatMap(file => Object.keys(file)));
 
       expect(outputFiles.some(file => file.chunk)).toBe(true);
+      expect(outputFiles.map(file => file.fileName)).not.toContain('nf-graph.json');
       expect([...keys].sort()).toEqual(['chunk', 'fileName', 'platform']);
     }
   );
-
-  it('publishes no graph by default', async () => {
-    const { info } = await createWorkspace().build({ features: {} });
-    expect('graph' in info).toBe(false);
-    expect(JSON.stringify(info)).not.toMatch(/builtAs|lazy-/);
-  });
 });
 
 describe('importGraph', () => {
@@ -299,26 +313,23 @@ describe('importGraph', () => {
     decisions: {},
   });
 
-  // An adapter reports a web worker as an asset.
-  it('marks no script the adapter did not report as a chunk', () => {
-    const cache = { cachePath: '.cache', builtBundles: { app: built('worker.js') } };
-    expect(importGraph(cache, { 'worker.js': {} })).toEqual({ 'worker.js': { bundle: 'app' } });
-  });
-
   it('gives a file that two bundles wrote one key, naming one of them', () => {
-    const cache = {
+    const federationCache = {
       cachePath: '.cache',
       sharedFiles: { a: files('x.js') },
       builtBundles: { b: built('x.js') },
     };
-    const graph = importGraph(cache, { 'x.js': {} });
+    const graph = importGraph({ federationCache, dev: true }, { 'x.js': {} });
 
     expect(Object.keys(graph)).toEqual(['x.js']);
     expect(['a', 'b']).toContain(graph['x.js']!.bundle);
   });
 
   it('leaves out a file whose imports are unknown', () => {
-    const cache = { cachePath: '.cache', sharedFiles: { a: files('a.js', 'a.js.map', 'gone.js') } };
-    expect(Object.keys(importGraph(cache, { 'a.js': {} }))).toEqual(['a.js']);
+    const sharedFiles = { a: files('a.js', 'a.js.map', 'gone.js') };
+    const federationCache = { cachePath: '.cache', sharedFiles };
+    expect(Object.keys(importGraph({ federationCache, dev: true }, { 'a.js': {} }))).toEqual([
+      'a.js',
+    ]);
   });
 });

@@ -33,6 +33,7 @@ import {
 } from './mapping-bundle-plan.js';
 import { mappingImportResolverFor } from '../../config/mapping-imports.js';
 import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
+import { IMPORT_GRAPH_FILE } from '../output/write-import-graph.js';
 import {
   addFlippedFiles,
   builtBundleFiles,
@@ -106,6 +107,7 @@ function withoutOwnFiles(
       ...(cache.renamedAwayBefore ?? []),
       'remoteEntry.json',
       'importmap.json',
+      IMPORT_GRAPH_FILE,
     ].map(name => canonicalFile(path.resolve(outdir, name)))
   );
   const cacheDir = canonicalDir(cache.cachePath);

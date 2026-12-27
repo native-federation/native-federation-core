@@ -8,6 +8,12 @@ import { importGraph } from '../output/import-graph.js';
 import { validateBareImports } from '../output/validate-bare-imports.js';
 import { validateOutputFiles } from '../output/validate-output-files.js';
 import { writeFederationOutputs } from '../output/write-federation-outputs.js';
+import {
+  IMPORT_GRAPH_FILE,
+  removeImportGraphCore,
+  writeImportGraphCore,
+} from '../output/write-import-graph.js';
+import { nodeIo } from '../../utils/io/node-io-adapter.js';
 
 export function finalizeFederationBuild(
   config: NormalizedFederationConfig,
@@ -21,8 +27,12 @@ export function finalizeFederationBuild(
   assertNoChunkNameCollision(config, published);
   validateOutputFiles(fedOptions, outputFiles);
   const imports = validateBareImports(config, fedOptions, published, outputFiles, { fullReport });
+  // Before remoteEntry.json, which names it.
   if (config.features.importGraph) {
-    published.graph = importGraph(fedOptions.federationCache, imports);
+    published.importGraph = IMPORT_GRAPH_FILE;
+    writeImportGraphCore(nodeIo, importGraph(fedOptions, imports), fedOptions);
+  } else {
+    removeImportGraphCore(nodeIo, fedOptions);
   }
   writeFederationOutputs(published, fedOptions);
   return published;

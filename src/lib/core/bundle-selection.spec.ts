@@ -520,6 +520,7 @@ describe('bundle selection: what each bundle is told changed', () => {
       modified: [
         'dist/remoteEntry.json',
         'dist/importmap.json',
+        'dist/nf-graph.json',
         'dist/_org_a.js',
         // The same files, spelled as selection spells them.
         'DIST/_org_b.js',
