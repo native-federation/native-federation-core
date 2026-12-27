@@ -2,7 +2,6 @@ import type { NFAdapterOptions } from '../domain/core/federation-options.contrac
 
 type ProviderKey = keyof Pick<NFAdapterOptions, 'navigator' | 'analysis'>;
 
-// Core branches only on whether a provider is there, never on which one it is.
 export function requireProvider<K extends ProviderKey>(
   options: NFAdapterOptions,
   key: K,

@@ -17,14 +17,9 @@ export interface MappingExpansionContext {
   workspaceRoot: string;
 }
 
-/**
- * The glob walks the whole subtree below the mapping, so it reaches installed packages and any
- * nested workspace. Their files are modules with barrel-shaped specifiers, so nothing further
- * down the pipeline would reject `@org/ui/node_modules/lodash`.
- */
+// Nothing later would reject a name such as `@org/ui/node_modules/lodash`.
 const IGNORED_DIRS = ['**/node_modules/**'];
 
-// The entry-point names a `*` entry's path matches on disk, named the way the walk names them.
 export function expandWildcardMapping(
   mappedPath: string,
   mappedImport: string,
@@ -58,7 +53,6 @@ export function expandWildcardMapping(
 
 type Packages = SharedMappingsConfig['packages'];
 
-// What each package lists; see docs/architecture/mapping-packages.md.
 export function listedMappings(
   packages: Packages,
   lookup: MappingLookup<MappingPackageConfig>,

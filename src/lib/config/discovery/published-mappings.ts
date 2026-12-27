@@ -6,8 +6,6 @@ import { isPublished } from './published-packages.js';
 import { logger } from '../../utils/logger.js';
 import { matchesName } from '../../utils/path-patterns.js';
 
-// The rule of a shared package over full names. A package is the lookup's, so each match of a `*`
-// packages key is reached only by itself and `prune: false` widens nothing there.
 export function publishedMappings(
   reached: ImportToPath,
   listed: ImportToPath,
@@ -27,8 +25,7 @@ export function publishedMappings(
   return published;
 }
 
-// Legitimate often enough to warn rather than throw, but invisible otherwise: the build succeeds
-// and only surfaces as a runtime NG0201, far from the cause.
+// Legitimate often enough to warn rather than throw.
 export function warnOnPublishedMappings(
   table: ImportToPath,
   published: ImportToPath,
@@ -46,15 +43,12 @@ export function warnOnPublishedMappings(
   }
 }
 
-// An external covers its subpaths (matchesName), so the import stays bare, but the import map
-// only has a key for the mapping itself, so the import fails at runtime.
 function warnOnUnresolvableSubpaths(
   specifiers: ReadonlyMap<string, string>,
   published: ReadonlySet<string>,
   externals: readonly string[]
 ): void {
   for (const [specifier, importer] of specifiers) {
-    // Something else provides an external at runtime, so the import map needs no key for it.
     if (published.has(specifier) || externals.some(e => matchesName(specifier, e))) continue;
 
     for (let i = specifier.lastIndexOf('/'); i > 0; i = specifier.lastIndexOf('/', i - 1)) {

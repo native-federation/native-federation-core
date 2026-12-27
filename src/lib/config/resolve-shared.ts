@@ -50,7 +50,6 @@ export const readShared = (
     "{ packages, custom } or a builder such as fromPackageJson('package.json')"
   );
 
-// `shared` as the builder's get() resolved it.
 type SharedFields = Pick<DeclaredFederationConfig, 'platform' | 'shareScope'> & {
   shared?: SharedDependenciesConfig;
 };
@@ -138,7 +137,6 @@ export const kindOf = (value: unknown): string =>
         ? `an instance of ${(value as object).constructor?.name ?? 'a class'}`
         : `a ${typeof value}`;
 
-// A builder is a plain object with a `get` function; anything else not plain is named for its kind.
 function assertMap(value: unknown, field: string, maps: string): void {
   if (value === undefined) return;
   if (isPlainObject(value) && typeof value['get'] === 'function') {
@@ -171,7 +169,6 @@ function assertSharedShape(shared: SharedDependenciesConfig): void {
 
   assertMap(shared.packages, 'shared.packages', 'a package name to its config');
   assertMap(shared.custom, 'shared.custom', 'a name to { entryPoint, version }');
-  // Over every key, before externals drop any and before any lookup.
   const packages = shared.packages ?? {};
   for (const [key, cfg] of Object.entries(packages)) {
     if (!isPlainObject(cfg)) throw new Error(`shared.packages '${key}' must be a plain object.`);
@@ -182,7 +179,6 @@ function assertSharedShape(shared: SharedDependenciesConfig): void {
   checkSharedPackages(packages);
 }
 
-// A key no `packageJson` places is looked up from the workspace root.
 function readPackages(
   { io, repo }: ResolveSharedDeps,
   packages: PackagesConfig,
@@ -284,7 +280,6 @@ function normalizeShared(
   return shared;
 }
 
-// The runtime forms one pool per share scope. Normalize writes no empty scope.
 export function warnSplitPools(
   shared: NormalizedSharedDependenciesConfig,
   mappings: NormalizedSharedMappingsConfig

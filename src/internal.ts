@@ -7,7 +7,6 @@ export type {
   NormalizedFederationConfig,
 } from './lib/domain/config/federation-config.contract.js';
 
-// What an adapter passes as `navigator` and `analysis`.
 export type {
   AliasMap,
   AnalysisSession,
@@ -34,8 +33,6 @@ export type {
 export { syncNfFileWatcher, createNfWatcher } from './lib/utils/file-watcher.js';
 export type { WatchPort, WatchHandle } from './lib/domain/utils/io-port.contract.js';
 export { linkedSharedDirs, sharedMappingDirs } from './lib/core/build/resolve-shared-dirs.js';
-// Correlates watcher paths with linkedSharedDirs output; both are posix, so consumers
-// must not hand-roll the prefix check with path.sep.
+// Matches watcher paths against linkedSharedDirs; both are posix, never `path.sep`.
 export { isUnderDir, isUnderAnyDir } from './lib/utils/path-patterns.js';
-// For an adapter whose bundler does not read `bareImports` the way core does.
 export { matchesName } from './lib/utils/path-patterns.js';

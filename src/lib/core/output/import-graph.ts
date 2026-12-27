@@ -5,7 +5,6 @@ import { filesByBundle } from '../cache/federation-cache.js';
 
 export const IMPORT_GRAPH_FILE = 'nf-graph.json';
 
-// `imports` is what each built script imports, by file name.
 export function importGraph(
   { federationCache: cache, dev }: Pick<BuildContext, 'federationCache' | 'dev'>,
   imports: Record<string, FileImports>

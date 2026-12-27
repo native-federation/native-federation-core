@@ -11,7 +11,6 @@ export interface PartialPackageJson {
   browser?: string | Record<string, string | false>;
 }
 
-// Reads `package.json` files and finds a package's install.
 export interface PackageJsonRepository {
   /** Nearest `node_modules/<pkg>/package.json` walking up from `projectRoot`. */
   findDepPackageJson(packageName: string, projectRoot: string): string | null;

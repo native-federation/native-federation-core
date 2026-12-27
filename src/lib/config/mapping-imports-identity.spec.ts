@@ -1,7 +1,6 @@
 // Deep imports whose names match the barrel's but whose bindings differ: the resolver must leave
 // them alone. Each row is a case where the barrel exports a different value under the same name,
-// one that a binding id built from declaration file and name alone would merge (the g04-3 review,
-// findings 1 to 3). They pass against compiler symbol identity and must keep passing against ids.
+// one that a binding id built from declaration file and name alone would merge.
 // Each row has a twin below in which the barrel does export the deep file's binding: a resolver
 // that declines because it cannot read the shape at all fails the twin, so a null above means
 // "different binding", not "gave up".

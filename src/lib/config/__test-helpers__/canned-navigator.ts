@@ -3,14 +3,13 @@ import type { ImportEdge, ModuleNavigator } from '../../domain/core/providers.co
 
 export type EdgeTable = ReadonlyMap<string, readonly ImportEdge[]>;
 
-// A navigator answering imports() from a table, the way the 4.x specs canned sheriff's output, and
-// asking `base` for any other file.
+// A navigator answering imports() from a table, and asking `base` for any other file.
 export function cannedNavigator(base: ModuleNavigator, table: EdgeTable): ModuleNavigator {
   return { ...base, imports: (file, scope) => table.get(file) ?? base.imports(file, scope) };
 }
 
-// Reads only package files under node_modules, as the package scan always did; a workspace file the
-// canned scan does not list has no imports.
+// Reads only package files under node_modules; a workspace file the canned scan does not list has
+// no imports.
 export function packagesOnly(navigator: ModuleNavigator): ModuleNavigator {
   return {
     ...navigator,
@@ -19,7 +18,7 @@ export function packagesOnly(navigator: ModuleNavigator): ModuleNavigator {
   };
 }
 
-// One file of sheriff's ProjectData, as the specs canned it: workspace-relative paths.
+// One file of a canned scan, in the format of sheriff's ProjectData: workspace-relative paths.
 export interface SheriffFile {
   imports?: string[];
   externalLibraries?: string[];

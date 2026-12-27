@@ -41,8 +41,6 @@ export function getPackageInfo(
   return null;
 }
 
-// Per package, from its package.json (see
-// docs/architecture/package-resolution.md#reading-the-package); '' on a custom entry.
 export function installedVersions(
   shared: Record<string, { packageJson?: string }>,
   repo: PackageJsonRepository = sharedPackageJsonRepository

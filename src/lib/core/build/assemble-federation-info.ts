@@ -16,11 +16,6 @@ import {
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 
-/**
- * Derives the `remoteEntry.json` payload from the config and the entry files in the federation
- * cache: one record per package with a built entry, in config order. Shared by the initial build
- * and the watch rebuild.
- */
 export function assembleFederationInfo(
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,
@@ -49,7 +44,6 @@ export function assembleFederationInfo(
     Object.entries(config.shared).map(([name, pkg]) => [name, { ...pkg, ...versions[name]! }])
   );
   const mappings = versionMappingPackages(io, config.sharedMappings, fedOptions.workspaceRoot);
-  // The first built entry's source; normalized twice, as Windows dev builds always were.
   const devOf = fedOptions.dev
     ? (pkg: VersionedMappingPackage, entries: Record<string, string>) => ({
         dev: { entryPoint: normalize(path.normalize(pkg.entryPoints[Object.keys(entries)[0]!]!)) },

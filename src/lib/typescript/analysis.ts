@@ -8,16 +8,11 @@ import type {
 } from '../domain/core/providers.contract.js';
 import { BASE_OPTIONS, compilerHost, type ParseFile, parseFresh } from './host.js';
 
-/** Value exports only, keyed by the name an importer spells, resolved past re-export chains. */
 type Surface = Map<string, BindingId>;
 
-/**
- * `complete` false leaves the surface a lower bound: disqualifying for a target, whose names must
- * all be accounted for, not for an entry point, which only has to cover them. `ambiguous` holds
- * names two stars carry from different bindings, which ES exports as neither.
- */
 interface StarExportAudit {
   complete: boolean;
+  // Names two stars carry from different bindings, which ES exports as neither.
   ambiguous: Map<string, Set<ts.Symbol>>;
 }
 
@@ -45,7 +40,6 @@ function auditStarExports(
     if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) continue;
     if (!statement.moduleSpecifier) continue;
 
-    // A clause names all it exports, so only a bare `export *` needs the module.
     if (statement.exportClause) continue;
 
     const module = checker.getSymbolAtLocation(statement.moduleSpecifier);
@@ -77,8 +71,7 @@ function auditStarExports(
   return audit;
 }
 
-// The flag sits on the specifier or on the clause one or two levels above it, and erases the
-// whole chain -- so the binding at the end of the chain cannot be asked whether it survived.
+// The flag sits on the specifier or the clause one or two levels up, and erases the whole chain.
 const isTypeOnlyAlias = (s: ts.Symbol): boolean =>
   !!s.declarations?.some(d =>
     [d, d.parent, d.parent?.parent].some(
@@ -86,8 +79,7 @@ const isTypeOnlyAlias = (s: ts.Symbol): boolean =>
     )
   );
 
-// TypeScript resolves every unresolved import to one shared unknown symbol, which would make any
-// two of them the same binding, so the importing alias stands in as the binding instead.
+// All unresolved imports share one unknown symbol, so the importing alias stands in as the binding.
 const resolvesNowhere = (checker: ts.TypeChecker, alias: ts.Symbol): boolean =>
   checker.isUnknownSymbol(
     checker.getImmediateAliasedSymbol(alias) ?? checker.getAliasedSymbol(alias)
@@ -111,8 +103,7 @@ function bindingOf(checker: ts.TypeChecker, s: ts.Symbol): ts.Symbol | null {
   return current;
 }
 
-// Readable, not unique: a class static and a top-level binding, two instantiations of one generic
-// member, or `declare module 'foo'` and `namespace foo` share a declaring file and name.
+// Readable, not unique: a class static and a top-level binding can share a file and name.
 function readableId(binding: ts.Symbol): string {
   const declaration = binding.valueDeclaration ?? binding.declarations?.[0];
   if (!declaration) return `?#${binding.name}`;
@@ -123,7 +114,6 @@ function readableId(binding: ts.Symbol): string {
   return `${declaration.getSourceFile().fileName}#${names.join('.')}`;
 }
 
-// A repeat is numbered, so equal ids mean the same symbol within one session.
 function bindingIds(): (binding: ts.Symbol) => BindingId {
   const ids = new Map<ts.Symbol, BindingId>();
   const issued = new Set<BindingId>();
@@ -163,8 +153,7 @@ function surfaceOf(
     // Only where the clash actually won: an explicit export of the same name shadows it.
     if (audit.ambiguous.get(exported.name)?.has(exported)) continue;
     const binding = bindingOf(checker, exported);
-    // Types are erased, so a rewrite carrying one would resolve to undefined at runtime.
-    // An unresolved import cannot tell a type from a value, so it counts as one.
+    // An unresolved import cannot tell a type from a value, so it counts as a value.
     const isValue =
       binding &&
       (binding.flags & ts.SymbolFlags.Value ||
@@ -197,15 +186,11 @@ const extensionOf = (file: string): ts.Extension =>
 const isReusable = (source: ts.SourceFile): boolean =>
   (source as { ambientModuleNames?: readonly string[] }).ambientModuleNames?.length === 0;
 
-// The files of the provider's last program, shared by every session; see
-// docs/architecture/mapping-imports.md.
 interface ParsedFiles {
   last: ReadonlyMap<string, ts.SourceFile>;
 }
 
-// The program resolves only through `resolve`, so navigation and analysis cannot disagree: a
-// package it is not given stays unresolved, and an `export *` from it declines. One program per
-// session, built on the first question.
+// Resolves only through `resolve`, so navigation and analysis cannot disagree.
 function createTypescriptSession(
   io: FileReaderPort,
   roots: readonly string[],
@@ -213,8 +198,7 @@ function createTypescriptSession(
   parsed: ParsedFiles,
   parse: ParseFile
 ): AnalysisSession {
-  // Options are fixed and every file resolves through `resolve`, so path plus text identifies a
-  // parsed file, and TypeScript does not bind a bound one again.
+  // Options are fixed and every file resolves through `resolve`, so path plus text is enough.
   const reuse: ParseFile = (file, text) => {
     const old = parsed.last.get(file);
     return old?.text === text ? old : parse(file, text);
@@ -233,7 +217,6 @@ function createTypescriptSession(
   };
   let program: ts.Program | undefined;
   const surfaces = new Map<string, Surface | null>();
-  // One issuer per program: an id and its ~n suffix mean nothing outside the program it came from.
   const idOf = bindingIds();
 
   const buildProgram = (): ts.Program => {

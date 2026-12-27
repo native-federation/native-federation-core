@@ -94,12 +94,11 @@ export async function normalizeFederationOptionsCore(
   const { declared: loaded, cacheFolder } = await loadDeclaredConfig(deps, paths);
   const declared = await fromBuilders(loaded, { workspaceRoot: paths.workspaceRoot });
   const providerOptions = createProviderOptions(deps.io, paths, declared);
-  // A new list leaves the user's array untouched; the Set stops a second normalize adding twice.
+  // A new list leaves the user's array untouched.
   const externals = [...new Set([...declared.externals, ...(adapter?.externals ?? [])])];
   const shared = resolveSharedConfig(deps, declared, paths.workspaceRoot, externals);
   const selected = selectMappings(deps.io, declared, shared, paths.workspaceRoot);
   const normalized = normalizeRunOptions(options, paths, selected);
-  // A new cache per call, so the first build after an init is a full one.
   const federationCache = createFederationCache(
     path.join(resolveCacheRoot(deps.io, paths.workspaceRoot, options.cacheRoot), cacheFolder)
   );
@@ -171,7 +170,6 @@ async function loadDeclaredConfig(
   return { declared, cacheFolder };
 }
 
-// The declared config with the value each builder's get() resolves to.
 type ReadFederationConfig = Omit<
   DeclaredFederationConfig,
   'version' | 'shared' | 'sharedMappings'
@@ -181,8 +179,7 @@ type ReadFederationConfig = Omit<
   sharedMappings?: SharedMappingsConfig;
 };
 
-// A new object: the loaded config is the config module's cached default export, and get() reads
-// the files as they are now.
+// A new object: the loaded config is the config module's cached default export.
 async function fromBuilders(
   declared: DeclaredFederationConfig,
   context: { workspaceRoot: string }
@@ -220,7 +217,6 @@ function selectMappings(
   workspaceRoot: string
 ): UnresolvedFederationConfig {
   const mappingPackages = mappingPackagesOf(declared.sharedMappings);
-  // A new object: the loaded config is the config module's cached default export.
   const { $version: _format, shared: _declared, sharedMappings: _mappings, ...fields } = declared;
   return {
     ...fields,
@@ -256,8 +252,7 @@ async function pruneToReached(
   resolveEntryPoints(deps.io, workspaceRoot, options.entryPoints ?? []);
   const lookup = mappingEntryOf(selected.mappingPackages);
   const withoutExternals = dropExternalDeclarations(externals);
-  // Every set of mapping names drops what externals cover before anything reads it: the table,
-  // the listing and each round's reached names.
+  // Every set of mapping names drops what externals cover before anything reads it.
   const config = withoutExternals(selected);
   if (Object.keys(config.shared).length === 0 && Object.keys(config.sharedMappings).length === 0) {
     logger.debug('Nothing is shared, skipping the walk.');
@@ -305,7 +300,6 @@ async function pruneToReached(
   };
 }
 
-// The mapping import resolver needs it, beside the navigator the walk opened.
 async function attachAnalysis(
   options: NFAdapterOptions,
   providerOptions: ProviderOptions,
@@ -341,8 +335,6 @@ function finishMappings(
   return { ...unresolved, sharedMappings };
 }
 
-// Core deletes `<cacheRoot>/<name>` when its version changes; at or above the workspace root that
-// folder can be a source folder. See docs/architecture/shared-cache.md.
 function resolveCacheRoot(
   io: FileReaderPort,
   workspaceRoot: string,
@@ -359,9 +351,6 @@ function resolveCacheRoot(
   return root;
 }
 
-// A config another core copy's withNativeFederation built (a 4.x install, another prerelease)
-// has another shape; reading it would fail somewhere far from the cause. Within 5.x the format
-// stays: a field a later minor adds is optional on the declared config and defaulted in normalize.
 function assertDeclaredByThisCore(fullConfigPath: string, declared: { $version?: unknown }): void {
   if (declared.$version === DECLARED_CONFIG_VERSION) return;
   const found =

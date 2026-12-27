@@ -16,7 +16,6 @@ export function toOutputFiles(
   );
 }
 
-// Core reads each file as `<outdir>/<base name>`: one in a subfolder is as missing as one not written.
 export function assertWrittenToOutdir(io: FileReaderPort, files: string[], outdir: string): void {
   const missing = files.filter(file => !io.exists(path.join(outdir, path.basename(file))));
   if (missing.length > 0) {

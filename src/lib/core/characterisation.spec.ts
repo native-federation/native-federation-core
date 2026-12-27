@@ -113,8 +113,8 @@ const intended = (id: IntendedDiffId, title: string, test: () => Promise<void>) 
     await test();
   });
 
-// D48 moved only these rows' bareImports: a package that publishes only subpaths is listed by its
-// name too, so its main entry stays bare.
+// D48: a package that publishes only subpaths is listed by its name too, so its main entry stays
+// bare.
 const namedPackageRow = (id: string, title: string, bareImports: string[], row: () => Row) =>
   intended('D48', `${id}, ${title}`, async () => {
     const outcome = built(await characterise(row()));
@@ -188,8 +188,8 @@ describe('characterisation: testing rows R1-R10', () => {
     scan: mainImports('a'),
   }));
 
-  // 4.x and the earlier prereleases did not open `x`, whose package.json has no version (a
-  // private workspace library), so `b`, which only `x` imports, was pruned.
+  // 4.x did not open `x`, whose package.json has no version (a private workspace library), so `b`,
+  // which only `x` imports, was pruned.
   intended(
     'D64',
     'a package without a version is walked, so what it imports is shared',
@@ -596,7 +596,7 @@ describe('characterisation: config forms', () => {
     });
   });
 
-  // F14-14 applied `{ range }` to the declared '~7.5.0', giving '^7.5.0'.
+  // 4.x applied `{ range }` to the declared '~7.5.0', giving '^7.5.0'.
   intended(
     'D60',
     'a fromPackageJson { range } applies to the installed version, floored',
@@ -1048,7 +1048,7 @@ describe('characterisation: config forms', () => {
     expect(mappings['@org/ui']).toMatchObject({ preload: true });
   });
 
-  // 4.x kept the later key; until now both were published with a warning. One file is one module.
+  // 4.x kept the later key. One file is one module.
   intended('D37', 'two keys on one file throw, naming both', async () => {
     expect(
       await characterise({
@@ -1492,7 +1492,6 @@ describe('characterisation: config forms', () => {
       })
     );
 
-    // The names as D74 renamed them.
     expect(projection.shared['@foo/bar']!.bundle).toBe('foo_bar-fbd62c8b');
     expect(projection.shared['foo-bar']!.bundle).toBe('foo_bar-ad1bb3c5');
     expect(projection.bundles['foo_bar-ad1bb3c5']!.chunks).toBe(false);
@@ -1659,8 +1658,8 @@ describe('characterisation: config forms', () => {
     });
   });
 
-  // A subpath key throws (D24), so entries of one package can no longer set different metadata;
-  // a reached secondary takes its package's config.
+  // A subpath key throws (D24), so entries of one package cannot set different metadata; a reached
+  // secondary takes its package's config.
   intended('D28', 'entries of one package publish one record with the package config', async () => {
     const outcome = await characterise({
       files: {
@@ -1698,7 +1697,7 @@ describe('characterisation: config forms', () => {
     scan: mainImports(...imports),
   });
 
-  // 4.x had no exclude; before D48 'lib' was inlined into main.js and into lib/http's bundle.
+  // Else 'lib' would be inlined into main.js and into lib/http's bundle.
   intended('D48', "exclude: ['.'] with the main entry reached keeps it bare", async () => {
     const outcome = await characterise(
       excludingMain({ '.': './index.js', './http': './http.js' }, 'lib', 'lib/http')
@@ -1710,7 +1709,6 @@ describe('characterisation: config forms', () => {
     expect(outcome.unpublished).toEqual({ lib: { reason: 'excluded', importer: 'src/main.ts' } });
   });
 
-  // Before D48 the package left shared with its policy: nothing recorded, nothing bare.
   intended(
     'D48',
     'a reached package exclude leaves without an entry point stays bare',
@@ -1748,7 +1746,7 @@ describe('characterisation: config forms', () => {
     expect(outcome.projection.warnings).toEqual([]);
   });
 
-  // 4.x and the earlier prereleases published 'v1.4.2' as written, with the range '~1.4.0'.
+  // 4.x published 'v1.4.2' as written, with the range '~1.4.0'.
   intended('D65', 'a custom entry publishes its version as semver normalizes it', async () => {
     const projection = projected(
       await characterise({
@@ -2099,7 +2097,7 @@ describe('characterisation: mapping publishing', () => {
   const keysOf = (outcome: Outcome) => Object.keys(projected(outcome).mappings).sort();
   const packagesOf = (outcome: Outcome) => Object.fromEntries(built(outcome).mappingPackageOf);
 
-  // Seeds: what an entry published unreached imports. 4.x and the interim never walked it.
+  // Seeds: what an entry published unreached imports. 4.x never walked it.
   intended(
     'D49',
     'an included mapping nothing reaches is walked, so a package only it imports is shared',
@@ -2248,7 +2246,7 @@ describe('characterisation: mapping publishing', () => {
     });
   });
 
-  // 4.x and the interim warned and pruned it: a * entry was kept only with glob.
+  // 4.x warned and pruned it: a * entry was kept only with resolveGlob.
   intended('D35', 'a literal include on a * key publishes that match unreached', async () => {
     const outcome = await characterise(
       publishing(
@@ -2265,7 +2263,7 @@ describe('characterisation: mapping publishing', () => {
     expect(projected(outcome).warnings).toEqual([]);
   });
 
-  // S06-R1: a * include filters what is listed or reached, and lists nothing. The interim warned.
+  // A * include filters what is listed or reached, and lists nothing.
   intended('D35', 'a * include without glob keeps the reached matches, silently', async () => {
     const outcome = await characterise(
       publishing(
@@ -2283,9 +2281,8 @@ describe('characterisation: mapping publishing', () => {
     expect(projected(outcome).warnings).toEqual([]);
   });
 
-  // D40's old fixture: '@org/*' lists '@org/ui/src/button', which '@org/ui/*' owns and maps to
-  // libs/ui/src/src/button. TypeScript never resolves it there; the interim kept the glob's file,
-  // which then had two names.
+  // '@org/*' lists '@org/ui/src/button', which '@org/ui/*' owns and maps to libs/ui/src/src/button.
+  // TypeScript never resolves it there; keeping the glob's file would give it two names.
   intended(
     'D35',
     'a glob match whose owning entry names no file is dropped, silently',
@@ -2390,7 +2387,7 @@ describe('characterisation: mapping publishing', () => {
       expect(keysOf(outcome)).toEqual(['@org/ui', '@org/ui/button']);
     });
 
-    // Review A1: exclude runs before roots are taken, so an excluded match is never a seed.
+    // exclude runs before roots are taken, so an excluded match is never a seed.
     it('a group with prune: false neither publishes nor walks an excluded match', async () => {
       const outcome = await characterise(
         publishing(
@@ -2513,7 +2510,6 @@ describe('characterisation: mapping publishing', () => {
     expect(keysOf(outcome)).toEqual([]);
   });
 
-  // S06-R6
   it('an include an exclude matches is not resolved', async () => {
     const outcome = await characterise(
       publishing({ '@org/ui/*': 'libs/ui/*/index.ts' }, ['libs/ui/a/index.ts'], h =>
@@ -2526,7 +2522,7 @@ describe('characterisation: mapping publishing', () => {
     expect(keysOf(outcome)).toEqual([]);
   });
 
-  // C2: a base include is copied onto every package; the recipe is .patch([pkg]).
+  // A base include is copied onto every package; the recipe is .patch([pkg]).
   intended('D35', 'a base literal include throws in a package that cannot yield it', async () => {
     const outcome = await characterise(
       publishing(
@@ -2592,7 +2588,7 @@ describe('characterisation: mapping publishing', () => {
     });
   });
 
-  // The D59 message's own way out.
+  // The way out the message above names.
   intended(
     'D59',
     "a * key whose path has no * builds once .skip(['@org/*']) leaves it out",
@@ -2611,7 +2607,7 @@ describe('characterisation: mapping publishing', () => {
   );
 });
 
-// A library both a mapping and a shared package (SM5): the mapping takes it.
+// A library both a mapping and a shared package: the mapping takes it.
 describe('characterisation: mapping overlap', () => {
   // Each lib in `libs` is a workspace library under `paths` and also installed, declared
   // `workspace:*`. src/main.ts imports `imports` and `b`; the installed `b` imports each lib, and a
@@ -2682,7 +2678,7 @@ describe('characterisation: mapping overlap', () => {
     `'${name}' is both a shared mapping and a shared package, so it is built from source as a ` +
     `mapping. Remove it from shared (${leaveOut}) to silence this.`;
 
-  // Every form that names a shared package names the lib. 4.x published both.
+  // Every form that names a shared package names the lib.
   const forms: [string, (h: ConfigHelpers) => FederationConfig['shared'], string?][] = [
     ['an implicit dependency', h => h.fromPackageJson('package.json', AUTO)],
     ['.only', h => h.fromPackageJson('package.json', AUTO).only(['@org/sdk', 'b'])],
@@ -2844,7 +2840,7 @@ describe('characterisation: mapping overlap', () => {
   });
 
   // The canned scan resolves the unmapped bare specifier to the install; a real navigator follows
-  // the tsconfig alias to source (the S06-3 Limit in shared-mappings.md).
+  // the tsconfig alias to source (shared-mappings.md, Limits).
   it('a lib the mappings skip stays shared, silently', async () => {
     const outcome = await characterise(
       overlapping(
@@ -2941,7 +2937,7 @@ describe('characterisation: mapping overlap', () => {
     expect(projected(outcome).warnings).toEqual([taken('@org/sdk')]);
   });
 
-  // review §4.13: one config through selection, secondaries, versions and the overlap.
+  // One config through selection, secondaries, versions and the overlap.
   describe('end to end', () => {
     const paths = {
       '@org/ui/*': 'libs/ui/*/index.ts',
@@ -3018,8 +3014,8 @@ describe('characterisation: mapping overlap', () => {
     });
   });
 
-  // PR 3 review L4: a name the walk reaches by path goes through externals before it reaches its
-  // package, so a group reached only through an external match publishes nothing.
+  // A name the walk reaches by path goes through externals before it reaches its package, so a
+  // group reached only through an external match publishes nothing.
   it('a reached match an external covers does not reach its prune: false group', async () => {
     const outcome = await characterise(
       overlapping(
@@ -3041,7 +3037,7 @@ describe('characterisation: mapping overlap', () => {
   });
 });
 
-// What the fromPackageJson() calls select, one id per rule a2 changes.
+// What the fromPackageJson() calls select.
 describe('characterisation: selection calls', () => {
   const three = (
     shared: (h: ConfigHelpers) => FederationConfig['shared'],
@@ -3237,7 +3233,7 @@ describe('characterisation: selection calls', () => {
     });
   });
 
-  // A RegExp entry threw under D13 before; the field itself throws now, whatever it holds.
+  // The field itself throws, whatever it holds.
   it.each([[[/^a$/]], [['a']], [[]]])('D46: a top-level skip %o throws', async skip => {
     expect(INTENDED_DIFFS.D46).toBeDefined();
     const outcome = await three(h => h.fromPackageJson('package.json', AUTO), {
@@ -3266,7 +3262,7 @@ describe('characterisation: selection calls', () => {
   });
 });
 
-// A custom entry is a file with no package around it (sharing/04 a2).
+// A custom entry is a file with no package around it.
 describe('characterisation: custom entries', () => {
   // The canned scan answers for vendor/my-lib/index.js too: it imports `a`.
   const scanning = (...packages: string[]) => ({
@@ -3380,13 +3376,12 @@ describe('characterisation: custom entries', () => {
     }
   });
 
-  // D73: the row set platform: 'node' too, which now throws; the snapshot moved with it.
   snapshotRow('CU5', 'a custom entry with chunks: false, preload: true', () =>
     customRow({ chunks: false, preload: true }, ['my-lib'])
   );
 });
 
-// Code splitting is set per package; the exposed bundle always splits (follow-ups/09).
+// Code splitting is set per package; the exposed bundle always splits.
 describe('characterisation: chunks', () => {
   const files = { ...app({ a: '^1.0.0' }), ...installed('a', '1.0.0') };
 
@@ -3428,7 +3423,7 @@ describe('characterisation: chunks', () => {
   });
 });
 
-// One platform per build: the top-level one (follow-ups/09).
+// One platform per build: the top-level one.
 describe('characterisation: platform', () => {
   const NODE = { platform: 'node' } as unknown as DependencyConfig;
   const REMOVED =
@@ -3492,7 +3487,7 @@ describe('characterisation: platform', () => {
   });
 });
 
-// A package placed with packageJson lives outside node_modules (sharing/04 a2).
+// A package placed with packageJson lives outside node_modules.
 describe('characterisation: placed packages', () => {
   const placed = (lib: Record<string, unknown>, ...imports: string[]): Row => ({
     files: {
@@ -3643,8 +3638,7 @@ describe('characterisation: entry points scanned', () => {
       })
     );
 
-    // Each was pruned before; `react` is kept through the runtime's own imports; `unused` is
-    // still pruned.
+    // 4.x pruned each; `react` is kept through the runtime's own imports.
     expect(Object.keys(projection.shared).sort()).toEqual([
       'cjs',
       'react',
@@ -3716,7 +3710,7 @@ describe('characterisation: entry points scanned', () => {
     }
   );
 
-  // The rows below publish what 4.x published: sheriff answered each the same over these files.
+  // The rows below publish what 4.x published over these files.
   const readsTo = async (files: Files, options?: Row['options']) =>
     Object.keys(
       projected(
@@ -3774,7 +3768,7 @@ describe('characterisation: entry points scanned', () => {
   });
 
   // `${configDir}` expands to an absolute target (TypeScript 5.5+). Joined to the paths base
-  // instead of resolved, it lost the edge, so `pkg` was pruned and inlined without a warning.
+  // instead of resolved, it would lose the edge, so `pkg` would be pruned and inlined silently.
   it.skipIf(/^5\.[0-4]$/.test(ts.versionMajorMinor))(
     'follows a bare import through an alias with an absolute target',
     async () => {
@@ -3814,7 +3808,7 @@ describe('characterisation: entry points scanned', () => {
     expect(shared).toEqual(['pkg']);
   });
 
-  // Red on 6f0bd5c with or without a tsConfig: the package's `utils` resolved to src/utils.
+  // The app's baseUrl must not resolve the package's `utils` to src/utils.
   it("keeps what an installed package imports by a name the app's baseUrl also holds", async () => {
     const shared = await readsTo({
       ...app(
@@ -4237,7 +4231,6 @@ describe('characterisation: exports resolution', () => {
     files: Record<string, string>,
     platform: 'browser' | 'node' = 'browser'
   ) => {
-    // A D73 rewrite: 4.x and next.2 set the platform on the package, now the config sets it.
     const { shared } = projected(
       await characterise({
         files: {

@@ -27,11 +27,9 @@ export function keptBareImportsCore(
   return [...found].sort();
 }
 
-// A package's name -> the package.json that declares what its entries import.
 export type DependencyRoots = Record<string, { packageJson?: string }>;
 
-// A custom entry names a file and no package, so the nearest package.json above it that declares
-// dependencies stands in; a stub such as `{"type":"module"}` declares none.
+// A custom entry has no package, so the nearest package.json that declares dependencies stands in.
 export function dependencyRootsCore(
   packages: NormalizedSharedDependenciesConfig,
   repo: PackageJsonRepository
@@ -74,17 +72,14 @@ const contentHash = (io: FileReaderPort & HashPort, file: string): string => {
 };
 
 export interface Dependencies {
-  // One `<package> > <dependency>` per install, sorted.
   installed: string[];
-  // Every package name on the walk, installed or not.
   names: Set<string>;
   // A package.json that does not parse: what it declares is missing from both.
   unreadable?: string;
 }
 
-// The dependencies the entries can inline, as installed now. Copies of one version are numbered in
-// the order of the walk, breadth first and by name, so the numbers follow from the tree alone. The
-// walk stops at a name in `stopAt`, the ones kept bare: the bundle holds nothing of it.
+// Copies of one version are numbered in walk order, not told apart by path: a moved workspace or a
+// reinstall of the same tree still hits.
 export function dependenciesCore(
   io: FileReaderPort & HashPort,
   roots: DependencyRoots,
@@ -138,9 +133,7 @@ export function dependenciesCore(
   return { installed: installed.sort(), names, unreadable };
 }
 
-// Core cannot see what the bundler inlined, so another version of a dependency it can inline is a
-// miss, and so is a name newly in `bareImports` that the entries can reach. `dependencies`
-// walks up to the names it gets.
+// Core cannot see what the bundler inlined, so a dependency it can have inlined counts.
 export function staleCacheReason(
   metadata: CacheMetadata,
   bareImports: readonly string[],

@@ -6,7 +6,7 @@ import { isScript } from '../../utils/script-file.js';
 
 type IntegrityDeps = FileReaderPort & HashPort;
 
-// Keyed by basename. Must run after any rewrite, so the hashes match the bytes on disk.
+// Must run after any rewrite, so the hashes match the bytes on disk.
 export function computeIntegrityMapCore(
   io: IntegrityDeps,
   files: string[],

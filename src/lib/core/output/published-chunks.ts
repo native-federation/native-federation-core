@@ -18,14 +18,12 @@ const chunksOf = (files: readonly OutputFile[]): string[] =>
     .map(file => file.fileName)
     .sort();
 
-// The bare name the built code imports each chunk by with `chunkFiles.relative: false`.
 export const chunkImportsOf = (files: readonly OutputFile[]): Record<string, string> =>
   Object.fromEntries(chunksOf(files).map(file => [chunkStem(file), file]));
 
 const entryFiles = (packages: readonly SharedInfo[]) =>
   packages.flatMap(({ entries }) => Object.values(entries));
 
-// `imports` is what each built script imports, by file name.
 export function chunksByBundle(
   config: Pick<NormalizedFederationConfig, 'shared' | 'sharedMappings' | 'platform'>,
   bundles: BundleFiles,

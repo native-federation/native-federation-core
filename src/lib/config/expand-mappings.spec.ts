@@ -249,7 +249,6 @@ describe('listedMappings', () => {
     );
   });
 
-  // S06-R6
   it('does not check an include an exclude matches', () => {
     const { listed } = list(
       own({ '@org/ui': 'libs/ui/index.ts' }, { include: ['@org/nope'], exclude: ['@org/nope'] }),
@@ -259,7 +258,7 @@ describe('listedMappings', () => {
     expect(listed()).toEqual({ '@org/ui': abs('libs/ui/index.ts') });
   });
 
-  // S06-R1: a * include filters what is listed or reached.
+  // A * include filters what is listed or reached.
   it('lists nothing for a * include', () => {
     const { listed, globFiles } = list(
       own({ '@org/ui/*': 'libs/ui/*/index.ts' }, { include: ['@org/ui/*'] }),

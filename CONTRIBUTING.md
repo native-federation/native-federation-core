@@ -15,13 +15,13 @@ For the smoothest experience, we find that contributions focusing on functionali
 3. Build the library: `pnpm build`
 4. Create a branch: `git checkout -b my-feature`
 5. Make your changes
-6. Lint your code: `pnpm lint`
+6. Check your code: `pnpm lint`, `pnpm typecheck` and `pnpm test`
 7. Push your branch and open a PR
 
 ## Pull Request Guidelines
 
-- `// todo:` Include tests for any new features
-- Update documentation if needed
+- Include tests for a new feature or a fix
+- Update documentation if needed ([docs/README.md](docs/README.md) says how)
 - Follow our coding style (eslint)
 - Keep PRs focused - one feature or bug fix per PR
 

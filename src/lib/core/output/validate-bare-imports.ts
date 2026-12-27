@@ -27,7 +27,6 @@ interface UnresolvedImport {
 
 export interface BareImportScan {
   unresolved: UnresolvedImport[];
-  // A relative import that names no published file: the browser would 404 on it.
   dangling: { importer: string; specifier: string }[];
   unparsable: { fileName: string; error: string }[];
   scans: ImportScans;
@@ -136,8 +135,7 @@ function toFindings({ unresolved, dangling, unparsable }: BareImportScan): Findi
   ];
 }
 
-// The import map only has exact keys, so a subpath of a shared package resolves only when it is
-// declared itself — whatever the bundler was told to keep bare.
+// The import map has only exact keys, so a subpath of a shared package must be declared itself.
 export function findUnresolvedImportsCore(
   io: FileReaderPort,
   outputDir: string,
@@ -266,7 +264,6 @@ function explain(
   return "Share it, or add it to 'externals'.";
 }
 
-// The walk reached it and recorded why it is not published; without a record, nothing reached it.
 function unpublishedReason(
   specifier: string,
   root: string,

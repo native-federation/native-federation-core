@@ -175,7 +175,7 @@ describe('normalizeFederationOptionsCore', () => {
     ).rejects.toThrow(/No federation config at/);
   });
 
-  // contract/08: a config another core copy's withNativeFederation built has another shape.
+  // A config another core copy's withNativeFederation built may have another shape.
   it.each([
     ['no format version', undefined],
     ["format 'v5-next.1'", 'v5-next.1'],
@@ -243,8 +243,6 @@ describe('normalizeFederationOptionsCore', () => {
   });
 
   describe('project-scoped cachePath', () => {
-    // buildForFederation used to append the name on every call, so one cache object serving two
-    // builds ended up at '/cache/app/app'. Scoping here happens once per normalize instead.
     it('scopes the cache root to the project', async () => {
       const io = createMemoryIo().setFile(CONFIG_PATH, '');
 
@@ -1096,7 +1094,7 @@ describe('normalizeFederationOptionsCore', () => {
       });
     });
 
-    // F14-28: the object needs no tsconfig; the walk resolves its specifiers from it.
+    // The object needs no tsconfig; the walk resolves its specifiers from it.
     it('builds a hand-written object with no tsconfig and no alias file', async () => {
       const io = createMemoryIo()
         .setFile(CONFIG_PATH, '')
@@ -1117,7 +1115,7 @@ describe('normalizeFederationOptionsCore', () => {
       expect(entryPoints(result.config)).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
     });
 
-    // F14-30 (a): `.patch` takes the * key; the name a match publishes under would throw there.
+    // `.patch` takes the * key; the name a match publishes under would throw there.
     it('names the * key a versionless match of it is published from', async () => {
       const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), {
         '@org/ui/*': 'libs/ui/*/index.ts',
@@ -1143,7 +1141,7 @@ describe('normalizeFederationOptionsCore', () => {
       );
     });
 
-    // F14-31 (d): one file is one module; two specifiers on it would evaluate it twice.
+    // One file is one module; two specifiers on it would evaluate it twice.
     describe('two specifiers on one file', () => {
       const TWO_ON_ONE = {
         '@org/ui': 'libs/ui/src/index.ts',
@@ -1319,10 +1317,9 @@ describe('normalizeFederationOptionsCore', () => {
     });
   });
 
-  // angular-adapter#117: Nx reports workspaceRoot with the invoking shell's drive-letter
-  // case, while the sharedMappings keys descend from cwd(). Every mapping then compares
-  // unequal, gets classified unused, and the build silently ships without its workspace
-  // libraries. federationBuilder.init goes through this funnel.
+  // Nx reports workspaceRoot with the invoking shell's drive-letter case (angular-adapter#117).
+  // Spelled that way, every mapping compares unequal to the files on disk, counts as unused, and
+  // the build silently ships without its workspace libraries.
   // Absolute on every platform: a relative workspaceRoot is resolved against cwd first.
   const MIS_CASED = path.resolve('/drive/ws');
   const ON_DISK = path.resolve('/DRIVE/ws');
@@ -1460,7 +1457,7 @@ describe('shared mappings from fromTsConfig', () => {
     );
   }
 
-  // C08-4: what the build compiles with, so it goes ahead of any root tsconfig.
+  // What the build compiles with, so it goes ahead of any root tsconfig.
   it('reads the tsConfig against the workspace root and passes it on absolute', async () => {
     const tsConfig = path.join('/ws', 'apps/shell/tsconfig.app.json');
     const io = withAliases(createMemoryIo(), { '@org/root': 'libs/root/index.ts' }).setFile(
@@ -1505,7 +1502,7 @@ describe('shared mappings from fromTsConfig', () => {
     expect(entryPoints(result)).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
   });
 
-  // A6: 4.x shared every alias.
+  // 4.x shared every alias.
   it('shares no mapping without sharedMappings, and says so once', async () => {
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const io = withAliases(createMemoryIo(), { '@org/ui': 'libs/ui/index.ts' });
@@ -1958,7 +1955,7 @@ describe('providers', () => {
     ).rejects.toThrow('Publishing a shared mapping needs NFAdapterOptions.analysis');
   });
 
-  // SM3: absent shares none; an array is the 4.x form.
+  // Absent shares none; an array is the 4.x form.
   it('throws for sharedMappings: [], naming fromTsConfig', async () => {
     const io = withAliases(createMemoryIo(), UI);
     await expect(
@@ -1968,7 +1965,7 @@ describe('providers', () => {
     );
   });
 
-  // C08-6: the alias file is not the tsconfig the build compiles with.
+  // The alias file is not the tsconfig the build compiles with.
   it('calls the navigator once, with the alias file and no tsConfig when none is passed', async () => {
     const io = withAliases(createMemoryIo(), UI);
     const providers = typescriptFactories(io);

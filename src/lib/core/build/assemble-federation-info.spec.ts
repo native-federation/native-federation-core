@@ -86,7 +86,7 @@ describe('assembleFederationInfo', () => {
     expect(bar).not.toHaveProperty('preload');
   });
 
-  // T5: the config order, whatever order the bundles finished in.
+  // The config order, whatever order the bundles finished in.
   it('lists records in config order, shared packages before mappings', () => {
     const config = makeConfig({
       shared: clustered({ tslib: pkg(), rxjs: pkg(), '@angular/common': pkg() }),

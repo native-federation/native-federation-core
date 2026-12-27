@@ -1,20 +1,15 @@
-// Goldens of the discovery seams v5 moves behind ModuleNavigator and ModuleAnalysis: what each seam
-// answers over a curated set of fixture trees, as canonical JSON with posix paths relative to the
-// fixture root. The ./typescript providers are checked against these files, read as input; a change
-// to one is edited by hand and reviewed like the public-api snapshot.
+// Goldens of ModuleNavigator and ModuleAnalysis: what each answers over a curated set of fixture
+// trees, as canonical JSON with posix paths relative to the fixture root. The ./typescript
+// providers are checked against these files, read as input; a change to one is edited by hand and
+// reviewed like the public-api snapshot.
 //
 // A binding id is opaque: equal means the same binding, and only within one session. The golden
 // shows ids as per-fixture ordinals (b1, b2, ...) numbered in file, surface and name order, so it
 // records which names share a binding and not how a TypeScript version spells the id.
 //
-// Fixtures are copies of existing spec rows (named after them), kept here so those specs stay
-// untouched:
-// - aliases: the "resolves paths the way TypeScript does" rows of mapped-paths.spec.ts.
-// - package edges: the trees of get-external-imports.spec.ts (discovery/walk-imports.spec.ts since
-//   contract/03 PR b2).
-// - analysis: the mappingExportNames rows of mapping-imports.spec.ts (src/lib/typescript/
-//   analysis.spec.ts since contract/03 PR b2), plus the cases where a string binding id could merge
-//   or split what compiler symbol identity keeps apart.
+// Many fixtures are copies of rows in tsconfig.spec.ts, walk-imports.spec.ts and analysis.spec.ts,
+// named after them. The analysis ones add the cases where a string binding id could merge or split
+// what compiler symbol identity keeps apart.
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -117,8 +112,7 @@ describe('alias golden', () => {
       ),
       tsConfig: TSCONFIG,
     },
-    // Not a mapped-paths.spec.ts row: every target is recorded, not only the first one. Nothing
-    // in 4.x reads past [0] (getRawMappedPathsCore); this pins the full map for the v5 navigator.
+    // Every target is recorded, not only the first one.
     'keeps every target of a pattern': {
       io: writeTsConfig({ '@a': ['a/first.ts', 'a/second.ts'], '@w/*': ['libs/*/src'] }),
       tsConfig: TSCONFIG,
@@ -128,8 +122,6 @@ describe('alias golden', () => {
       io: writeTsConfig({ '@x': ['', 'x/index.ts'], '@lone': [''] }),
       tsConfig: TSCONFIG,
     },
-    // Recorded before contract/03 PR b2 moved the reader out of core: mapped-paths.spec.ts rows
-    // the golden lacked.
     'reads no aliases from a tsconfig without paths': {
       io: createMemoryIo().setFile(TSCONFIG, JSON.stringify({ compilerOptions: {} })),
       tsConfig: TSCONFIG,
@@ -424,7 +416,7 @@ describe('analysis golden', () => {
       roots: ['missing.ts'],
     },
 
-    // Not mapping-imports.spec.ts rows from here on.
+    // Not copies of other rows from here on.
     'a renamed re-export renamed back carries the original binding': {
       files: {
         'index.ts': `export * from './mid'; export { Renamed as Badge } from './mid';`,

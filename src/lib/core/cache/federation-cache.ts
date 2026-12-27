@@ -49,10 +49,8 @@ const emptyShared = (): SharedState => ({
   adapterData: undefined,
 });
 
-// The bundles add to a staged copy, written back in one assignment only once all of them ran, so a
-// failed or aborted run leaves the last complete shared entry files in place. Until then the run is
-// marked incomplete: one that cleared a bundle's disk cache and then failed must not be skipped
-// next time.
+// A failed run leaves the last complete results in place, but must not be skipped next time: it may
+// have cleared a bundle's disk cache.
 export async function withStagedShared(
   cache: FederationCache,
   run: (staged: FederationCache) => Promise<void>
@@ -64,8 +62,7 @@ export async function withStagedShared(
   cache.sharedRunIncomplete = false;
 }
 
-// Before the first build of a run: every bundle gets this run's files on top of those it has not
-// built since, so a bundle the run skips or a failed run never reached still hears of them.
+// Call before a run's first build: a bundle it skips or never reaches still hears of the files.
 export function startBundleRun(
   cache: FederationCache,
   bundleNames: string[],
@@ -91,8 +88,7 @@ export function startBundleRun(
   }
 }
 
-// An importer the bundler must ask about again joins the pending files; one no run reported stays
-// apart, as unedited.
+// An importer no run reported stays apart in flippedOnly: it was not edited.
 export function addFlippedFiles(
   cache: FederationCache,
   name: string,
@@ -121,10 +117,9 @@ export function markUnfinished(cache: FederationCache, names: Iterable<string>):
   cache.unfinished = union(cache.unfinished ?? [], [...names]);
 }
 
-// An importer the build asked the resolver about takes this build's answers. A bundler may skip the
-// resolver for any other, so its old ones stay while the bundle still reads it, unless the build
-// was told it was edited: then it asks nothing because it imports nothing that crosses. `told` is
-// the build's modifiedFiles. See docs/architecture/file-watcher.md.
+// `told` is the build's modifiedFiles. A bundler may skip the resolver for a file it did not
+// rebuild, so an unedited importer it asked nothing about keeps its decisions. See
+// docs/architecture/file-watcher.md.
 export function commitBuiltBundle(
   cache: FederationCache,
   name: string,
@@ -154,13 +149,11 @@ export function commitBuiltBundle(
   cache.unfinished = cache.unfinished?.filter(bundle => bundle !== name);
 }
 
-// A rebuild's chunks need not keep their names: a bundle's record holds only its latest files, and
-// stale ones stay on disk unlisted.
+// Only the latest files: a rebuild can rename its chunks, and stale ones stay on disk unlisted.
 export function builtBundleFiles(cache: FederationCache): OutputFile[] {
   return uniqueByName(Object.values(cache.builtBundles ?? {}).flatMap(built => built.files));
 }
 
-// A chunk that several bundles emit is in each of them.
 export function filesByBundle(cache: FederationCache): Record<string, OutputFile[]> {
   const built = Object.entries(cache.builtBundles ?? {}).map(([name, { files }]) => [name, files]);
   return { ...cache.sharedFiles, ...Object.fromEntries(built) };

@@ -92,7 +92,7 @@ describe('createMappingImportResolverCore', () => {
     expect(resolve.tableKey()).not.toBe(key);
   });
 
-  // A provider may cache for the lifetime of one scope (R3), so each resolver generation gets its
+  // A provider may cache for the lifetime of one scope, so each resolver generation gets its
   // own: shared within a run, new after reset(). The session's alias-bearing scope is not counted.
   it('resolves through one scope per run and a new one after reset()', () => {
     const io = lib(`export * from './ui.module'; export * from './badge.component';`);
@@ -177,8 +177,8 @@ describe('createMappingImportResolverCore', () => {
     expect(resolve(f('libs/ui/src/b'), APP)).toBeNull();
   });
 
-  // `b` is itself ambiguous on `Config`, and merging its clash up used to replace the one
-  // found between `a` and `c` rather than join it, leaving the winning symbol unaccounted for.
+  // `b` is itself ambiguous on `Config`: its clash must join the one found between `a` and `c`,
+  // not replace it.
   it('declines a name three stars disagree on through a nested ambiguity', () => {
     const io = createMemoryIo()
       .setFile(
@@ -286,8 +286,7 @@ describe('createMappingImportResolverCore', () => {
   });
 
   // A cycle is not an unknown: ES resolves it, so `a` genuinely publishes both A and B, and
-  // the barrel republishes both. The previous walk declined here only because it could not
-  // enumerate a file it was already inside.
+  // the barrel republishes both.
   it('rewrites through a re-export cycle, which resolves to one surface', () => {
     const io = createMemoryIo()
       .setFile(f('libs/ui/src/index.ts'), `export * from './a'; export * from './b';`)
@@ -572,8 +571,8 @@ describe('createMappingImportResolverCore — path spelling', () => {
   });
 
   // A bundler with preserveSymlinks (or an npm-linked workspace package) reports the path
-  // through the link. The adapters used to realpath it themselves, one of them not at all, so a
-  // relative import through the link inlined a second copy of the mapped lib.
+  // through the link. Taken as is, a relative import through it would inline a second copy of the
+  // mapped lib.
   it('follows a symlink into a mapped lib', () => {
     const io = lib().setSymlink(f('node_modules/@myorg/ui'), f('libs/ui'));
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
@@ -755,9 +754,8 @@ describe('createMappingImportResolverCore — node16/nodenext specifiers', () =>
   });
 });
 
-// Regressions for the hole the hand-rolled walk had: it treated any readable file as an ES
-// module and never checked for parse errors, so a target whose exports it could not actually
-// read reported as complete -- the one direction that rewrites onto a name nobody publishes.
+// A target whose exports cannot actually be read (no ES module, parse errors) must not report as
+// complete -- the one direction that rewrites onto a name nobody publishes.
 describe('createMappingImportResolverCore — targets whose exports cannot be read', () => {
   const MAPPINGS = { [f('libs/ui/src/index.ts')]: '@myorg/ui' };
   const APP = f('apps/host/src/app.component.ts');
@@ -1144,7 +1142,7 @@ describe('createMappingImportResolverCore — imports the program cannot resolve
   });
 
   // x.ts publishes @app/one's `a`, the barrel @app/one's `b` under the name `a`: a rewrite would
-  // hand the importer `b`. Unresolved, both used to end at the same symbol and compare equal.
+  // hand the importer `b`. Unresolved, both end at one compiler symbol and must not compare equal.
   it('declines when the barrel publishes a different unresolved import under the same name', () => {
     const io = createMemoryIo()
       .setFile(

@@ -3,7 +3,6 @@ import { logger } from '../utils/logger.js';
 interface RebuildResult {
   success: boolean;
   cancelled?: boolean;
-  /** What the rebuild threw. */
   error?: unknown;
 }
 

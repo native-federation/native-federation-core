@@ -7,7 +7,6 @@ describe('isNonBarrelImport', () => {
     expect(['@org/ui', '@org/ui/button', 'lodash-es'].filter(isNonBarrelImport)).toEqual([]);
   });
 
-  // The cases the Angular adapter's checkForInvalidImports rejects; kept in lockstep with it.
   it('rejects a dot in the last segment', () => {
     expect(
       ['@org/ui/button.component', 'lodash.merge', '@scope/lib.v2'].filter(isNonBarrelImport)
@@ -28,7 +27,7 @@ describe('isNonBarrelImport', () => {
     expect(isNonBarrelImport('@org/ui/button.component?raw')).toBe(true);
   });
 
-  // A '#'-prefixed name is a whole name; cutting at index 0 left nothing to judge.
+  // A '#'-prefixed name is a whole name; cutting at index 0 would leave nothing to judge.
   it('judges a name that starts with #', () => {
     expect(isNonBarrelImport('#app/helper.service')).toBe(true);
     expect(isNonBarrelImport('#app/utils')).toBe(false);

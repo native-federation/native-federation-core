@@ -14,7 +14,6 @@ import { createPackageJsonRepository } from '../utils/io/package-json-repository
 import { lexSpecifiers } from '../utils/lex-imports.js';
 import { findOptimalExport, resolveExportsEntry } from '../utils/package/exports-resolver.js';
 
-// Loaded, not compiled: a query (`?raw`) is the bundler's, so it is dropped before the test.
 const ASSET =
   /\.(css|scss|sass|less|styl|json|html|txt|md|svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|wasm|mp3|mp4|webm|wav)$/i;
 
@@ -23,7 +22,6 @@ const DECLARATION = /\.d\.([mc]?)ts$/;
 const isNonRelative = (specifier: string) =>
   !specifier.startsWith('.') && !path.isAbsolute(specifier);
 
-// The targets a specifier substitutes into, one per target of every alias it matches.
 function aliasTargets(specifier: string, aliases: AliasMap): string[] {
   return Object.entries(aliases).flatMap(([key, targets]) => {
     const star = key.indexOf('*');
@@ -47,8 +45,7 @@ const isInstalled = (file: string) => file.split(path.sep).includes('node_module
 const isUnderTarget = (file: string, target: string) =>
   file === target || file.startsWith(target + '.') || file.startsWith(target + path.sep);
 
-// The imports the compiler adds to a file it emits: helpers under `importHelpers`, the JSX runtime
-// under the automatic transform. Every TypeScript file gets `tslib`, used or not (P3b2-11).
+// What the compiler adds to a file it emits; every TypeScript file gets `tslib`, used or not.
 function injectedImports(options: ts.CompilerOptions) {
   const runtime =
     options.jsx === ts.JsxEmit.ReactJSX
@@ -71,7 +68,6 @@ function jsxImportSource(text: string): string | undefined {
   return undefined;
 }
 
-// Whether a `types` condition of an `exports` entry names the file.
 function typesNamed(entry: unknown, file: string, dir: string, underTypes = false): boolean {
   if (typeof entry === 'string') return underTypes && path.join(dir, entry) === file;
   if (!entry || typeof entry !== 'object') return false;
@@ -93,15 +89,12 @@ const isTypeScript = (file: string) => /\.[mc]?tsx?$/.test(file) && !DECLARATION
 const isJsx = (node: ts.Node) =>
   ts.isJsxElement(node) || ts.isJsxSelfClosingElement(node) || ts.isJsxFragment(node);
 
-// Every named binding is `type`, and none is a default or namespace import.
 function namedTypesOnly(
   elements: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[] | undefined
 ): boolean {
   return !!elements && elements.length > 0 && elements.every(e => e.isTypeOnly);
 }
 
-// Under `verbatimModuleSyntax`, or `importsNotUsedAsValues` `preserve` or `error` before
-// TypeScript 5.5 (later versions ignore it), an import is dropped only when written `import type`.
 function edgeOf(
   node: ts.Node,
   verbatim: boolean
@@ -157,10 +150,8 @@ function edgeOf(
   return undefined;
 }
 
-// Much faster than a parse, but the lexer reads ES module syntax only: null for a file that may call
-// `require` or holds a `/// <reference>`, is no plain JavaScript, or that the lexer rejects. Also for a
-// workspace file, linked into node_modules or not: it may hold JSX, which the lexer misreads without
-// rejecting it.
+// Faster than a parse, but null where it could miss an import: it reads ES module syntax only, and
+// misreads, without rejecting it, the JSX a workspace file (linked ones too) may hold.
 function tryLexSpecifiers(io: FileReaderPort, text: string, file: string): string[] | null {
   if (!/\.[mc]?js$/.test(file)) return null;
   if (/\brequire\s*[(/?]|\/\/\/\s*<reference\b/.test(text)) return null;
@@ -176,7 +167,7 @@ export function createTypescriptNavigator(
   io: FileReaderPort,
   ctx: ProviderOptions
 ): ModuleNavigator {
-  // No tsConfig: bare imports resolve by the alias file; emit facts stay the tsConfig's (C08-6).
+  // The alias file does not say what the compiler injects: see docs/architecture/workspace-root.md.
   const optionsFile = ctx.tsConfig ?? ctx.aliasSource;
   const resolution = optionsFile ? readCompilerOptions(io, optionsFile) : {};
   const compilerOptions = ctx.tsConfig ? resolution : {};
@@ -184,13 +175,13 @@ export function createTypescriptNavigator(
     ? readAliases(io, ctx.aliasSource, ctx.aliasSource === optionsFile ? resolution : undefined)
     : {};
   const injected = injectedImports(compilerOptions);
+  // TypeScript 5.5 and later ignore `importsNotUsedAsValues`.
   const verbatim =
     !!compilerOptions.verbatimModuleSyntax ||
     (/^5\.[0-4]$/.test(ts.versionMajorMinor) &&
       (compilerOptions.importsNotUsedAsValues ?? ts.ImportsNotUsedAsValues.Remove) !==
         ts.ImportsNotUsedAsValues.Remove);
-  // A bare specifier resolves as the compile resolves it (`baseUrl`, package.json `imports`), with
-  // the scope's aliases for `paths`; BASE_OPTIONS keeps every file kind loadable.
+  // As the compile resolves a bare specifier, but with every file kind loadable.
   const bareOptions: ts.CompilerOptions = {
     ...BASE_OPTIONS,
     ...resolution,
@@ -221,8 +212,7 @@ export function createTypescriptNavigator(
   };
   const platform = ctx.platform ?? 'browser';
 
-  // The script a package.json pairs with a declaration file, as a bundler resolves the subpath
-  // whose types name it: `exports` when present, else `module`, else `main`.
+  // The script of the entry point whose types name this declaration, as a bundler resolves it.
   const packageScript = (declaration: string): string | undefined => {
     const pkgJsonPath = nearestPackageJson(io, path.dirname(declaration));
     if (!pkgJsonPath) return undefined;
@@ -260,7 +250,6 @@ export function createTypescriptNavigator(
     return script && !DECLARATION.test(script) && io.isFile(script) ? script : undefined;
   };
 
-  // A declaration file names a script it describes; the edge names the script, which is what runs.
   const scriptFor = (file: string): string => {
     const match = DECLARATION.exec(file);
     if (!match) return file;
@@ -279,9 +268,8 @@ export function createTypescriptNavigator(
     const resolved = lookUp(specifier, fromFile, options, scope);
     if (!resolved) return null;
     const file = path.normalize(resolved.resolvedFileName);
-    // An installed package is a package, unless an alias names that very folder. A package
-    // importing its own name resolves without the external flag, while TypeScript 5.0 sets it on
-    // a package.json `imports` (`#x`) target, which is always the importer's own file.
+    // A package importing its own name resolves without the external flag, while TypeScript 5.0
+    // sets it on a package.json `imports` (`#x`) target, which is always the importer's own file.
     const external = resolved.isExternalLibraryImport && !specifier.startsWith('#');
     if (
       (external || isInstalled(file)) &&
@@ -295,10 +283,10 @@ export function createTypescriptNavigator(
   const imports = (file: string, scope: ResolveScope): readonly ImportEdge[] => {
     const text = readOrUndefined(io, file);
     if (text === undefined) return [];
-    // A declaration file only ever describes; nothing it imports runs.
     const declaration = DECLARATION.test(file);
     const edges: ImportEdge[] = [];
     const add = (specifier: string, typeOnly: boolean) => {
+      // A query (`?raw`) is the bundler's.
       const asset = ASSET.test(specifier.replace(/\?.*$/, ''));
       edges.push({
         specifier,

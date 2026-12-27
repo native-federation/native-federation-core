@@ -62,7 +62,7 @@ describe('createPackageJsonRepository', () => {
       expect(verbose).toHaveBeenCalled();
     });
 
-    // core#247: a relative walk used to oscillate between '.' and './' forever.
+    // core#247: a relative walk must not oscillate between '.' and './' forever.
     it.each(['packages/action-tracker/core', './packages/a', 'packages\\a', '', '../x'])(
       'returns null for a missing dependency from relative %j',
       start => {

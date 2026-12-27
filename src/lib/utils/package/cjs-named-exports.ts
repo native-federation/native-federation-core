@@ -1,6 +1,5 @@
 import { types } from 'util';
 
-/** A key is re-exportable only if it is a syntactically valid identifier name. */
 export const isIdentifierName = (name: string): boolean => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
 
 export interface CjsWrapPlan {
@@ -29,12 +28,7 @@ export const planCjsWrap = (mod: unknown): CjsWrapPlan => {
   return { wrap: esModule || keys.length > 0, keys, esModule, hasDefault: 'default' in mod };
 };
 
-/**
- * Synthetic ESM entry re-exporting the CommonJS default plus each discovered name, and
- * `__esModule` when `esModule` is set.
- * The `export { local as key }` clause lets reserved-word keys (`class`, `default`)
- * pass without escaping.
- */
+// The `export { local as key }` clause lets reserved-word keys (`class`) pass without escaping.
 export const buildSyntheticCjsEntry = (
   importPath: string,
   { keys, esModule, hasDefault }: Omit<CjsWrapPlan, 'wrap'>
@@ -62,7 +56,6 @@ export const buildSyntheticCjsEntry = (
   return lines.join('\n') + '\n';
 };
 
-/** True when a `require()` failure just means the file was ESM after all. */
 export const isEsmInteropError = (err: unknown): boolean => {
   const code = (err as { code?: string } | null)?.code;
   if (code === 'ERR_REQUIRE_ESM' || code === 'ERR_REQUIRE_ASYNC_MODULE') return true;

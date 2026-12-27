@@ -25,7 +25,6 @@ export const readMappings = (
     "{ packages } or a builder such as fromTsConfig('tsconfig.json')"
   );
 
-// One path for the helper's output and a hand-written object; nothing here reads a tsconfig.
 export function mappingPackagesOf(sharedMappings: SharedMappingsConfig | undefined): Packages {
   if (sharedMappings !== undefined && sharedMappings !== null) assertMappingsShape(sharedMappings);
   const packages = sharedMappings?.packages ?? {};
@@ -78,7 +77,6 @@ function assertMappingsShape(sharedMappings: SharedMappingsConfig): void {
   }
 }
 
-// Field -> why a mapping does not take it.
 const REFUSED: Record<string, string> = {
   platform: 'a mapping is built for the browser',
   entryPoint: 'its files are its entries',

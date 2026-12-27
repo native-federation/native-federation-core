@@ -6,19 +6,14 @@ import { logger } from './logger.js';
 import { isOutsideNodeModules, isUnderDir, toPosix } from './path-patterns.js';
 import { type FileStamp, sameStamp, stampOf } from './file-stamp.js';
 
-// What fb.build reads from core's own watcher: which modified files are new. Kept off the public
-// NfFileWatcher type so only core takes and consumes snapshots.
+// Kept off the public NfFileWatcher type, so only core takes and consumes snapshots.
 interface CreatedFiles {
-  // Created since the last successful run, or never seen by the watcher, as of the snapshot.
   isNew(file: string): boolean;
-  // Forgets the snapshot's creates named in `told`, and after a run that built all, every one not
-  // at or under a path still in the debounce window at the snapshot; never a path created again
-  // since.
+  // After a successful run only; `told` is its modifiedFiles. See docs/architecture/file-watcher.md
   consume(told: readonly string[], builtAll: boolean): void;
 }
 
 interface CreatedFilesSource {
-  // The first snapshot lists the watched folders.
   snapshotCreated(): CreatedFiles;
 }
 
@@ -45,22 +40,17 @@ export function createNfWatcherCore(
   const watchers = new Map<string, DirWatch>();
   const dirtyPaths = new Set<string>();
   const lastSeen = new Map<string, FileStamp>();
-  // Files are watched through their containing directory, never individually;
-  // trackedFiles narrows the directory's events back down to them. See
-  // docs/architecture/file-watcher.md.
+  // Files are watched through their directory: a save that replaces a file ends a watch on it.
   const trackedFiles = new Set<string>();
   const fileDirWatchers = new Map<string, DirWatch>();
 
-  // One key per directory, so the same dir spelled two ways does not open a second
-  // handle. Both maps are keyed with it, and so are the coverage checks below.
   const dirKey = (p: string): string => {
     const posix = toPosix(p);
     return posix.length > 1 ? posix.replace(/\/+$/, '') : posix;
   };
 
-  // A polled watch survives the inode replacement a native one misses (the reason
-  // linkedDirs poll at all), so it can stand in for a native watch but never the
-  // other way round.
+  // A polled watch survives the inode replacement a native one misses, so it can stand in for a
+  // native watch but never the other way round.
   const coversDir = (dir: string, poll: boolean): boolean => {
     for (const [watched, watch] of watchers) {
       if ((watch.poll || !poll) && isUnderDir(dir, watched)) return true;
@@ -68,8 +58,7 @@ export function createNfWatcherCore(
     return false;
   };
 
-  // Recursive fs.watch loses a file after a rename-replace save, so only a polled watch
-  // may stand in for a tracked file's directory watch (docs/architecture/file-watcher.md).
+  // Not coversDir: a recursive native watch loses a file after a rename-replace save.
   const coveredByPolled = (file: string): boolean => {
     for (const [dir, watch] of watchers) {
       if (watch.poll && isUnderDir(file, dir)) return true;
@@ -77,8 +66,6 @@ export function createNfWatcherCore(
     return false;
   };
 
-  // A wider watch supersedes the narrower ones it covers -- bounded by the same two
-  // rules: it must be at least as robust as what it replaces.
   const supersede = (dir: string, poll: boolean) => {
     for (const [key, watch] of watchers) {
       if (key === dir || (watch.poll && !poll) || !isUnderDir(key, dir)) continue;
@@ -93,17 +80,16 @@ export function createNfWatcherCore(
     }
   };
 
-  // io.stat is lstat-based, so a symlink reports its own mtime and length, not the
-  // target's. Follow it, as maxMtime does in resolve-shared-dirs.ts. The inode stays out of the
-  // stamp: where it is unstable, this dedupe is what absorbs the poll's noise.
+  // io.stat is an lstat, so follow a symlink to its target. The inode stays out of the stamp: where
+  // it is unstable, this dedupe is what absorbs the poll's noise.
   const identityOf = (path: string): FileStamp | null => {
     let stat = io.stat(path);
     if (stat?.isSymbolicLink) stat = io.stat(io.realpath(path));
     return stat ? stampOf(stat) : null;
   };
 
-  // Identity first, clock only for what identity cannot settle; a negative age
-  // delivers. Why 2000 is the default: replayGraceMs in file-watcher.contract.ts.
+  // An unchanged stamp can hide a second write in one mtime tick, so a young file is delivered, as
+  // is one dated in the future.
   const isReplay = (path: string, current: FileStamp | null, at: number): boolean => {
     if (!current) {
       lastSeen.delete(path); // deleted or renamed away — a rebuild must see it
@@ -115,11 +101,10 @@ export function createNfWatcherCore(
     return at - current.mtimeMs >= replayGraceMs;
   };
 
-  // An event for a path in `known` is an edit (an atomic save renames onto a known path); any
-  // other existing path is a create. See docs/architecture/file-watcher.md.
+  // An event for a path in `known` is an edit, any other existing path a create.
   const known = new Set<string>();
   const children = new Map<string, Set<string>>();
-  // Add-only until consumed or deleted; the version tells a path created again after a snapshot.
+  // The version tells a path created again after a snapshot.
   const created = new Map<string, number>();
   let createVersion = 0;
   // Folders wait to be listed until the first snapshot, so a watcher no build reads lists nothing.
@@ -165,8 +150,7 @@ export function createNfWatcherCore(
     remember(path);
   };
 
-  // Warn once, then fall back to debug: descriptor exhaustion fails every
-  // subsequent directory too.
+  // Descriptor exhaustion fails every later directory too, so only the first failure warns.
   let watchFailures = 0;
   const watchFailed = (path: string) => {
     if (++watchFailures > 1) return logger.debug(`Could not watch path '${path}'.`);
@@ -177,8 +161,7 @@ export function createNfWatcherCore(
   };
 
   // A write emits several events per watch, and a tracked file under a recursive watch has two
-  // watches; Node dispatches them all in one event-loop turn. Within a turn, a report that finds
-  // the file as the last delivered one left it adds nothing.
+  // watches; Node dispatches them all in one event-loop turn.
   const deliveredThisTurn = new Map<string, FileStamp | null>();
   const deliver = (path: string, at: number) => {
     if (dedupeReplays) {
@@ -189,15 +172,12 @@ export function createNfWatcherCore(
       if (!deliveredThisTurn.size) setImmediate(() => deliveredThisTurn.clear()).unref?.();
       deliveredThisTurn.set(path, identity);
     }
-    // Record before notifying: a listener may read get() synchronously and must
-    // see itself.
+    // Recorded before notifying: a listener may read get() synchronously.
     dirtyPaths.add(path);
     if (onChange) onChange(path);
   };
 
-  // Coalesce bursts (ng-packagr emits several writes per rebuild) into one flush.
-  // Each path keeps the time its first event arrived, so debounceMs is not
-  // subtracted from the replay grace window.
+  // Each path keeps the time its first event arrived, so debounceMs does not eat the replay grace.
   const pending = new Map<string, number>();
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
   const flush = () => {
@@ -305,9 +285,7 @@ export function createNfWatcherCore(
       }
       watchers.clear();
       fileDirWatchers.clear();
-      // Everything below gates work in addPaths, so a re-add after close() has to
-      // redo it: reopen the watches, re-seed rather than trust a stale identity, and
-      // warn again on the first failure.
+      // So that paths added after close() are watched, seeded and warned about anew.
       trackedFiles.clear();
       lastSeen.clear();
       known.clear();
@@ -330,7 +308,6 @@ function atOrUnder(path: string, paths: ReadonlySet<string>): boolean {
 
 interface DirWatch {
   handle: WatchHandle;
-  /** Polled rather than natively watched, so it also survives inode replacement. */
   poll: boolean;
 }
 
@@ -338,8 +315,7 @@ interface DirWatch {
 export function syncNfFileWatcher(
   watcher: NfFileWatcher,
   inputs: Iterable<string>,
-  // Realpath'd dirs of symlinked (npm-linked) shared packages — watched despite
-  // living under node_modules. See core's `linkedSharedDirs`.
+  // What `linkedSharedDirs` returns: polled, since a rebuild replaces such a package's whole folder.
   linkedDirs: readonly string[] = []
 ): void {
   const files = [...inputs].filter(isOutsideNodeModules);

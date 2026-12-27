@@ -5,10 +5,8 @@ import { resolveVersions } from './required-version.js';
 import semver from 'semver';
 import type { PlacedPackages } from './placed-packages.js';
 
-// Each package's own package.json, resolved once and read by every later step.
 export type PackageJsonOf = (name: string) => string | null;
 
-// A placed package at its own package.json, every other one where the workspace root sees it.
 export function packageJsonResolver(
   workspaceRoot: string,
   placed: PlacedPackages,
@@ -22,7 +20,6 @@ export function packageJsonResolver(
   };
 }
 
-// What a package provides and accepts as installed now; the config holds only what it asked for.
 export function sharedVersions(
   key: string,
   {

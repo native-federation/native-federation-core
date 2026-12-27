@@ -90,9 +90,8 @@ describe('warnOnPublishedMappings', () => {
     return warn;
   };
 
-  // angular-adapter#117 asked for exactly this signal: nine mappings, all pruned, nothing
-  // failing. The spelling mismatch that is often the cause is reported from the walk, which can
-  // name it — see walk.spec.ts.
+  // angular-adapter#117: every mapping pruned and nothing failing. The spelling mismatch that is
+  // often the cause is reported from the walk, which can name it — see walk.spec.ts.
   describe('all-mappings-pruned warning', () => {
     const allPruned =
       "No shared mapping is reachable from the entry points, so remoteEntry.json will ship without this workspace's libraries. To publish one anyway, list it in its package's secondaries.include.";

@@ -165,7 +165,7 @@ describe('withNativeFederation', () => {
     );
   });
 
-  // D19: every mapping package has a version, so the flag that could turn it off is gone.
+  // D19: every mapping package has a version.
   it.each([true, false])('throws for features.mappingVersion: %s', mappingVersion => {
     expect(() =>
       declare({
@@ -178,7 +178,7 @@ describe('withNativeFederation', () => {
     );
   });
 
-  // The walk always decides what is published, so the switch that skipped it is gone.
+  // The walk always decides what is published.
   it.each([true, false])('throws for features.ignoreUnusedDeps: %s', ignoreUnusedDeps => {
     expect(() =>
       declare({

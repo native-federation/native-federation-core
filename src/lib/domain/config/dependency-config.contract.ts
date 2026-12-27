@@ -1,4 +1,3 @@
-// see docs/architecture/shared-packages.md
 export interface RequiredVersionConfig {
   /** Overrides the installed version: the range derives from it and the record publishes it. */
   version?: string;
@@ -11,9 +10,12 @@ export interface RequiredVersionConfig {
 }
 
 export interface DependencyConfig {
-  /** One instance across host and remotes. Default: `true`. */
+  /** `true`: remotes share one copy. `false`: this remote keeps its own. Default: `true`. */
   singleton?: boolean;
-  /** The runtime throws on a version mismatch instead of warning. Default: `true`. */
+  /**
+   * Keeps this remote's own copy when the shared one is outside `requiredVersion`; `false` takes the
+   * shared one anyway. Default: `true`.
+   */
   strictVersion?: boolean;
   /** The accepted range. Default: `'auto'`: the declared range, else `~` on the installed one. */
   requiredVersion?: string | RequiredVersionConfig;
@@ -27,7 +29,7 @@ export interface DependencyConfig {
   chunks?: boolean;
   /** Overrides the top-level `shareScope`. */
   shareScope?: string;
-  /** Fetched once the import map is in place, before anything imports it. Default: `false`. */
+  /** Asks the runtime to fetch it before anything imports it. Default: `false`. */
   preload?: boolean;
   /**
    * The package's own package.json, relative to the workspace root, such as a vendored copy's.
@@ -70,30 +72,25 @@ export interface CustomDependencyConfig extends Omit<
   prune?: boolean;
 }
 
-// What a record publishes: the version provided and the range accepted.
 export interface Versions {
   version: string;
   requiredVersion: string;
 }
 
-// A shared key's config.
 export type SharedEntryConfig = DependencyConfig & { prune?: false };
 
-// A shared package's secondaries as normalize resolved them: paths relative to the package,
-// without './', '.' for the main entry.
+// Paths relative to the package, without './'; '.' is the main entry.
 export interface NormalizedSecondaries {
   prune: boolean;
   include: string[];
   exclude: string[];
 }
 
-// A shared package's config, once for all its entry points.
 export interface NormalizedDependencyConfig {
   singleton: boolean;
   strictVersion: boolean;
   // As the config asks for it, a custom entry by its version; the cache holds what a run settled.
   requiredVersion: string | RequiredVersionConfig;
-  // The package's, else the top-level one.
   shareScope?: string;
   pool?: string;
   preload?: true;
@@ -109,14 +106,13 @@ interface NormalizedEntryPoint {
 }
 
 export interface NormalizedSharedPackage extends NormalizedDependencyConfig {
-  // The package's own package.json, absolute; absent on a custom entry.
+  // Absolute; absent on a custom entry.
   packageJson?: string;
   // Set only on a custom entry: the absolute file it bundles, instead of resolving its key.
   custom?: { file: string; esm: boolean };
-  // Read by the prune; a custom entry has the default.
   secondaries: NormalizedSecondaries;
-  // Specifier -> what differs per entry point, in the order normalize produced them. Empty when
-  // `exclude` leaves out every entry point, or when the prune publishes none of a reached package.
+  // By specifier. Empty when `exclude` leaves out every entry point, or when the prune publishes none
+  // of a reached package.
   entryPoints: Record<string, NormalizedEntryPoint>;
 }
 
@@ -128,6 +124,5 @@ export interface SharedDependenciesConfig {
   custom?: Record<string, CustomDependencyConfig>;
 }
 
-// Package name -> package, in the order of each package's first entry point. A custom entry is a
-// package of its own, named by its key.
+// By package name; a custom entry is a package of its own, named by its key.
 export type NormalizedSharedDependenciesConfig = Record<string, NormalizedSharedPackage>;
