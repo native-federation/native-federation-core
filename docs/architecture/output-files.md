@@ -9,7 +9,7 @@
   one output directory.
 - That list is the single source for integrity hashes, import validation and adapter
   post-processing. Adapters read it as `fb.outputFiles`, not from a glob or from `remoteEntry.json`.
-  The list itself is never published; `nf-graph.json` below does name the scripts in it.
+  The list itself is never published; `nf-graph.json` below does name its entries and chunks.
 - An unreported or missing output file fails the build: an entry point no reported output names, and
   a reported file, assets included, that is not directly in the output directory. Core checks after
   each bundle, and again before it writes `remoteEntry.json`, so a later bundle that deletes an
@@ -28,8 +28,8 @@
 
 Every build writes who imports what to `nf-graph.json` beside `remoteEntry.json`, which names it:
 `"importGraph": "nf-graph.json"`. It is meant for devtools, and nothing loads it on a normal page
-view: one flat map from the file name of a built script to `{ bundle, name?, static?, dynamic? }`.
-Its shape may change in a minor (see [Public API](public-api.md)).
+view. Its content is `{ files: { <file name>: { name?, static?, dynamic? } } }`, one row per
+published entry and chunk; a minor may add fields (see [Public API](public-api.md)).
 
 - `features.importGraph: false` writes neither the file nor the field, and deletes a file an
   earlier build left in the output folder. To turn it off for production only, decide it in the
@@ -37,26 +37,21 @@ Its shape may change in a minor (see [Public API](public-api.md)).
   where the production build runs. When one build goes from staging to production, leave the file
   out of the deploy instead.
 - Give the file the same access rules as your scripts, and the same cache rules as
-  `remoteEntry.json`: its name never changes. It lists every script core knows of, also one that no
-  other script names, and such a file's name can be its source file's name.
+  `remoteEntry.json`: its name never changes.
 - The field says that the build wrote the file, not that it was deployed: a reader takes a missing
   one as "imports unknown".
 - It is not in `fb.outputFiles`, which lists what bundles reported. An adapter that copies
   `remoteEntry.json` elsewhere copies this file beside it.
-- Every script the bare-import check ([Published imports](published-imports.md)) could read is a
-  key. One with neither `static` nor `dynamic` imports nothing; what a script missing from the map
-  imports is unknown.
+- A row with neither `static` nor `dynamic` imports nothing. What a file without a row imports is
+  unknown: core could not read it, or it is an asset, such as a web worker.
 - `static` and `dynamic` (an `import()`) list the specifiers as written, each once per list. They
   are not resolved to files, since the page's import map may serve a package from another remote.
-- `bundle` is the bundle that wrote the file, to group by; one of them if several wrote it. It is
-  the bundle's row name in `chunks` of `remoteEntry.json`, where most bundles have no row.
 - `name` is only in a development build, on a chunk of a mapping or exposed bundle that some file
   imports with `import()`: the file name the adapter reported, hash included. It can show a source
   file's name.
-- To tell what a file is, look it up in the `entries` of `shared` and the `outFileName` of
-  `exposes`. One in neither is a chunk when another file of the remote imports it, else another
-  asset, such as a web worker. Never judge by its name or by a leading `./`: the chunk prefix is
-  configurable, and `./x.js` can be a published entry point too.
+- A row that is in neither the `entries` of `shared` nor the `outFileName` of `exposes` is a chunk.
+  Never judge by its name or by a leading `./`: the chunk prefix is configurable, and `./x.js` can
+  be a published entry point too.
 - To read what an entry loads, start at its file and follow its relative specifiers and the bare
   names `chunkImports` maps, file by file; `./x.js` is the key `x.js`. Every other name is
   whatever the page's import map says, which may be a file in another remote's graph.
@@ -75,11 +70,10 @@ Its shape may change in a minor (see [Public API](public-api.md)).
   a reader needs no fixed name and makes no request for a remote without a graph.
 - The graph is read from the built files, since they are what the browser follows: the source also
   names imports the bundler dropped, and misses the chunks.
-- `bundle` is stated because two packages built together need not share a chunk, and `name` because a
-  chunk named after its content does not say which lazy part of the app it is. `name` stays out of a
-  production build because it shows the source name of every lazy page, which the published scripts
-  do not. A shared bundle's chunks get no `name`: it would have to be kept in the shared cache, for
-  code the app does not own.
+- `name` is stated because a chunk named after its content does not say which lazy part of the app it
+  is. It stays out of a production build because it shows the source name of every lazy page, which
+  the published scripts do not. A shared bundle's chunks get no `name`: it would have to be kept in
+  the shared cache, for code the app does not own.
 
 ## Rejected
 
