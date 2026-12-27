@@ -222,11 +222,14 @@ function isMisfitCheckout(
   io: FileReaderPort,
   repo: PackageJsonRepository
 ): boolean {
-  return (
-    io.isFile(packageJson) &&
-    isOutsideNodeModules(io.realpath(path.dirname(packageJson))) &&
-    !semver.satisfies(repo.readJson(packageJson)['version'] as string, range)
-  );
+  try {
+    return (
+      isOutsideNodeModules(io.realpath(path.dirname(packageJson))) &&
+      !semver.satisfies(repo.readJson(packageJson)['version'] as string, range)
+    );
+  } catch {
+    return false; // normalize names a file it cannot read, unless an external covers the package
+  }
 }
 
 interface DeclaredDependencies {

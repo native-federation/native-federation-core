@@ -515,6 +515,15 @@ describe('a declared range a checkout outside node_modules does not fit', () => 
     expect(result['mylib']!.requiredVersion).toBe('~0.0.0-watch');
   });
 
+  // A watch build may be rewriting it.
+  it('names a package.json it cannot read', async () => {
+    const io = linked('^1.0.0', '1.0.0').setFile(path.join(CHECKOUT, 'package.json'), '');
+
+    await expect(resolve(io, h => h.fromPackageJson('package.json', AUTO))).rejects.toThrow(
+      `Could not read ${path.join(WS, 'node_modules/mylib/package.json')}: `
+    );
+  });
+
   it('still throws for a range the config sets', async () => {
     await expect(
       resolve(linked('^1.0.0', '2.1.3'), h =>
