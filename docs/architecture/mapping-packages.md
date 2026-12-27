@@ -152,6 +152,9 @@
 - In such a bundle the files the libraries share can run before the libraries themselves. A shared
   file that imports a library, or relies on something a library sets up at load, can then read
   `undefined`. Keep that library out with `build: 'package'`; keeping another one out does not help.
+  `build: 'package'` does not help either when the bundle left and the library's new one import each
+  other, or with `chunks: false` and several entry points (see
+  [Mapping imports](mapping-imports.md#limits)).
 - A save in one mapping rebuilds the whole bundle it is in, so `'all'` can slow down saves for an
   adapter that does not compile per bundle. `build: 'package'` keeps a heavy library out.
 - `.package` refuses a one-segment name; a hand-written object may use one (`'@org'`).
