@@ -100,6 +100,10 @@ export function resolveExportsEntry(exports: ExportEntry, relSecondaryPath: stri
   );
 }
 
+// Node refuses a subpath an `exports` map leaves out, whatever files the folder holds.
+export const leavesOut = (exports: ExportEntry, subpath: string): boolean =>
+  !!exports && resolveExportsEntry(exports, `./${subpath}`) === undefined;
+
 function hasSubpathKeys(exports: object): boolean {
   return Object.keys(exports).some(key => key.startsWith('.'));
 }

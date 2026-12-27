@@ -9,7 +9,7 @@ import type {
 } from '../../domain/utils/package-json.contract.js';
 import type { Unpublished } from '../../domain/core/federation-cache.contract.js';
 import { resolveInstalledPackageInfo } from '../../utils/package/entry-point-resolver.js';
-import { NOT_EXPORTED, resolveExportsEntry } from '../../utils/package/exports-resolver.js';
+import { leavesOut, NOT_EXPORTED } from '../../utils/package/exports-resolver.js';
 import { inferPackageFromSecondary, subpathOf } from '../../utils/normalize.js';
 import { matchesName, matchesWildcard } from '../../utils/path-patterns.js';
 import { logger } from '../../utils/logger.js';
@@ -150,11 +150,8 @@ function unresolvable(
 ): Unpublished['reason'] | null {
   // Only a custom entry has none, and it is never classified a package.
   const packageJson = pkg.packageJson!;
-  // Node refuses a subpath an `exports` map leaves out, whatever files the folder holds.
   const { exports } = repo.readJson(packageJson) as { exports?: ExportEntry };
-  if (exports && resolveExportsEntry(exports, `./${subpathOf(specifier)}`) === undefined) {
-    return 'unexported';
-  }
+  if (leavesOut(exports, subpathOf(specifier))) return 'unexported';
   const info = resolveInstalledPackageInfo(repo, specifier, packageJson, platform);
   if (info === NOT_EXPORTED) return 'unexported';
   return info ? null : 'unresolved';
