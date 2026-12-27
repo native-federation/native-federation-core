@@ -145,7 +145,7 @@ describe('getChecksumCore', () => {
     );
   });
 
-  // importGraph only adds to remoteEntry.json what the published files already show.
+  // importGraph only writes down what the published files already show.
   it('leaves the checksum unchanged when importGraph toggles', () => {
     const at = (flags: FeatureFlags) =>
       getChecksumCore(io, '/ws', { react: ext('18') }, DEFAULT_CHUNK_FILES, '0', '1.0.0', flags);

@@ -11,7 +11,7 @@ import { expectChunks } from './__test-helpers__/expect-chunks.js';
 import { federationBuilder } from './federation-builder.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
-import type { FederationInfo } from '../domain/core/federation-info.contract.js';
+import type { FederationInfo, GraphFile } from '../domain/core/federation-info.contract.js';
 
 // Builds with esbuild through core and checks `chunks` against the imports of the built files.
 
@@ -172,10 +172,15 @@ const withWorker = (adapter: NFBuildAdapter): NFBuildAdapter => {
   };
 };
 
+interface Output {
+  info: FederationInfo;
+  graph: Record<string, GraphFile>;
+}
+
 async function build(
   { files, exposes, packages }: Fixture,
   { relative = true, integrityHashes = true, platform = 'browser' as 'browser' | 'node' } = {}
-): Promise<FederationInfo[]> {
+): Promise<Output[]> {
   const root = fs.mkdtempSync(path.join(nodeIo.realpath(os.tmpdir()), 'nf-chunks-'));
   onTestFinished(() => nodeIo.removeDir(root));
   for (const level of ['info', 'notice', 'measure', 'warn', 'error', 'debug', 'verbose'] as const) {
@@ -187,7 +192,7 @@ async function build(
     shared: { packages },
     platform,
     chunkFiles: { relative },
-    features: { integrityHashes, importGraph: true },
+    features: { integrityHashes },
   });
   const workspace = {
     'package.json': JSON.stringify({ name: 'workspace', version: '1.0.0', type: 'module' }),
@@ -199,7 +204,7 @@ async function build(
     nodeIo.writeText(path.join(root, file), text);
   }
   // The second build takes the shared bundles from the cache.
-  const infos: FederationInfo[] = [];
+  const outputs: Output[] = [];
   for (const outputPath of ['cold', 'warm']) {
     const adapter = createEsbuildAdapter({ root, minify: true });
     const setup = vi.spyOn(adapter, 'setup');
@@ -218,9 +223,11 @@ async function build(
     onTestFinished(() => fb.close());
     await fb.build();
     expect(setup.mock.calls.some(([, { kind }]) => kind === 'shared')).toBe(outputPath === 'cold');
-    infos.push(JSON.parse(nodeIo.readText(path.join(root, outputPath, 'remoteEntry.json'))));
+    const readJson = (file: string) =>
+      JSON.parse(nodeIo.readText(path.join(root, outputPath, file)));
+    outputs.push({ info: readJson('remoteEntry.json'), graph: readJson('nf-graph.json') });
   }
-  return infos;
+  return outputs;
 }
 
 // The rows with the length of each list, and the exposed modules that have one.
@@ -244,19 +251,19 @@ describe.each(Object.entries(FIXTURES))('chunks: %s', (_, fixture) => {
     ['with bare chunk imports', { relative: false }],
     ['for node', { platform: 'node' as const }],
   ])('says which hashes go together %s', async (_, options) => {
-    const [info, warm] = await build(fixture, options);
+    const [cold, warm] = await build(fixture, options);
 
-    expect(counted(info!)).toEqual({ rows, exposed });
-    expect(info!.chunks!['exposed'] ?? {}).not.toHaveProperty('other');
-    expectChunks(info!);
-    expect(warm).toEqual(info);
+    expect(counted(cold!.info)).toEqual({ rows, exposed });
+    expect(cold!.info.chunks!['exposed'] ?? {}).not.toHaveProperty('other');
+    expectChunks(cold!.info, cold!.graph);
+    expect(warm).toEqual(cold);
   });
 
   it('publishes only what to preload without integrityHashes', async () => {
-    const [info, warm] = await build(fixture, { integrityHashes: false });
+    const [cold, warm] = await build(fixture, { integrityHashes: false });
 
     const eagerRows = rows.flatMap(({ packages, eager }) => (eager ? [{ packages, eager }] : []));
-    expect(counted(info!)).toEqual({ rows: eagerRows, exposed });
-    expect(warm).toEqual(info);
+    expect(counted(cold!.info)).toEqual({ rows: eagerRows, exposed });
+    expect(warm).toEqual(cold);
   });
 });

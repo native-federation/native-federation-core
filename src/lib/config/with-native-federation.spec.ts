@@ -198,7 +198,7 @@ describe('withNativeFederation', () => {
     expect(result.features).toEqual({
       integrityHashes: true,
       strictImports: true,
-      importGraph: false,
+      importGraph: true,
     });
   });
 
@@ -209,6 +209,13 @@ describe('withNativeFederation', () => {
     const result = declare({ features: { strictImports } });
 
     expect(result.features.strictImports).toBe(expected);
+  });
+
+  it.each([
+    [undefined, true],
+    [false, false],
+  ])('reads importGraph %s as %s', (importGraph, expected) => {
+    expect(declare({ features: { importGraph } }).features.importGraph).toBe(expected);
   });
 
   // The keys never reach the normalized features, nor the cache checksum.

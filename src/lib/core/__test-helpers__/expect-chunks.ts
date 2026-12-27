@@ -1,17 +1,17 @@
 import { expect } from 'vitest';
-import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
+import type { FederationInfo, GraphFile } from '../../domain/core/federation-info.contract.js';
 import { allImports } from '../../utils/bare-specifier.js';
 
-// `chunks` against `graph` by the rules of docs/contract.md. Core makes both from one import scan, so
-// this does not check the scan.
-export function expectChunks({
-  graph,
-  integrity,
-  shared,
-  exposes,
-  chunkImports,
-  chunks,
-}: FederationInfo) {
+// `chunks` against nf-graph.json by the rules of docs/contract.md. Core makes both from one import
+// scan, so this does not check the scan.
+export function expectChunks(
+  { integrity, shared, exposes, chunkImports, chunks }: FederationInfo,
+  graph: Record<string, GraphFile>
+) {
+  const published = new Set([
+    ...shared.flatMap(s => Object.values(s.entries)),
+    ...exposes.map(e => e.outFileName),
+  ]);
   const filesIn = (specifiers: string[] = []) =>
     specifiers.flatMap(s => (s.startsWith('./') ? [s.slice(2)] : (chunkImports?.[s] ?? [])));
   const reach = (roots: string[], next: (file: string) => string[]) => {
@@ -20,7 +20,7 @@ export function expectChunks({
     return reached;
   };
   const eagerOf = (entries: string[]) =>
-    [...reach(entries, file => filesIn(graph![file]!.static))].filter(f => graph![f]!.chunk).sort();
+    [...reach(entries, file => filesIn(graph[file]!.static))].filter(f => !published.has(f)).sort();
   const entriesOf = (names: string[]) =>
     shared.filter(s => names.includes(s.packageName)).flatMap(s => Object.values(s.entries));
 
@@ -31,7 +31,8 @@ export function expectChunks({
   const named = Object.values(rows).flatMap(({ packages = [] }) => packages);
   const alone = shared.map(s => s.packageName).filter(name => !named.includes(name));
   expect(new Set(named).size).toBe(named.length);
-  for (const { packages = [], eager = [] } of Object.values(rows)) {
+  for (const [bundle, { packages = [], eager = [], other = [] }] of Object.entries(rows)) {
+    expect(other.filter(file => graph[file]?.bundle !== bundle)).toEqual([]);
     const marked = packages.filter(name => shared.find(s => s.packageName === name)!.preload);
     expect(eager, packages.join()).toEqual(eagerOf(entriesOf(marked)));
   }
@@ -53,7 +54,7 @@ export function expectChunks({
     const entries = entriesOf(left.flatMap(g => g.packages)).filter(file => !roots.includes(file));
     const out = new Set([...entries, ...left.flatMap(g => g.other)]);
     expect([...out].filter(file => !integrity![file])).toEqual([]);
-    const needed = reach(roots, file => filesIn(allImports(graph![file]!)));
+    const needed = reach(roots, file => filesIn(allImports(graph[file]!)));
     expect([...needed].filter(file => out.has(file))).toEqual([]);
   }
 }

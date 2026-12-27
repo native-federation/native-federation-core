@@ -57,9 +57,9 @@
 - Every path is compared in one spelling: its folder's real path through the nearest existing
   ancestor, case-folded.
 - Core's own files are never pending: anything under its cache folder (`<cacheRoot>/<name>`), and
-  exactly the files it wrote (every listed output file, `remoteEntry.json`, `importmap.json`) or
-  removed in the last two runs (the bundler's names of the files it renamed; a watcher may report
-  the delete a run late), in that one spelling.
+  exactly the files it wrote (every listed output file, `remoteEntry.json`, `importmap.json`,
+  `nf-graph.json`) or removed in the last two runs (the bundler's names of the files it renamed; a
+  watcher may report the delete a run late), in that one spelling.
   Never the whole output folder: a source may live under it.
 - A build without `modifiedFiles` is a full build, and so is the next one until one succeeds. An
   empty `modifiedFiles` means nothing changed: it builds only what an earlier run left, or what an
