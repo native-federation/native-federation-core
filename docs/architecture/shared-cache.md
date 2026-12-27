@@ -37,11 +37,11 @@
   entry path in a dev name. So one workspace at two roots shares a key and gets the same file
   names.
   Every feature flag joins the key but two: `strictImports`, which only decides whether a finished
-  build throws, and `importGraph`, which only adds to `remoteEntry.json` and is worked out again on
-  every build, a cache hit included. `chunkFiles` fields that differ from the defaults (a custom
-  prefix, `relative: false`) join it by name, since a cached bundle holds its chunks under their
-  final names and its chunk imports as written; the defaults add nothing, so existing keys stay
-  valid.
+  build throws, and `importGraph`, which only decides whether `nf-graph.json` is written; every
+  build works it out again, a cache hit included. `chunkFiles` fields that differ from the
+  defaults (a custom prefix, `relative: false`) join it by name, since a cached bundle holds its
+  chunks under their final names and its chunk imports as written; the defaults add nothing, so
+  existing keys stay valid.
 - In a dev build, a shared entry file's name hashes its version, its entry point, its content
   signal and the bundle's cache key, so a hit and a fresh build agree, and a change the key does
   not read never renames it. A rebuild under an unchanged key, such as a stale `bareImports`, an

@@ -12,7 +12,7 @@
   every output it reported, assets included, and again before `remoteEntry.json` is written.
 - That list is the single source for integrity hashes, import validation and adapter
   post-processing. It is exposed as `fb.outputFiles`, on the builder `federationBuilder.init`
-  returns. The list itself is never published; the debug `graph` below does name the scripts in it.
+  returns. The list itself is never published; `nf-graph.json` below does name the scripts in it.
 - Before `remoteEntry.json` is written, core checks that every reported file is still on disk, so
   a later bundle that deletes an earlier one's files is caught before anything is published.
 - Adapters post-process from `outputFiles`, not from a glob or from `remoteEntry.json`.
@@ -27,26 +27,39 @@
 - A bundle returns the entry file of each specifier it built, per package. `remoteEntry.json`
   takes one record per package from the config, shared packages then mappings in config order,
   for each package with a built entry; a file the config does not list is never published.
-- `features.importGraph` (default `false`) adds `graph` to `remoteEntry.json`: one flat map from the
-  file name of a built script to `{ bundle, chunk?, name?, static?, dynamic? }`. It is a debug
-  option, meant for devtools: it makes the file larger and shows how the app is built, and its shape
-  is not frozen, so it may change in a minor (see [Public API](public-api.md)).
+- Every build writes `nf-graph.json` beside `remoteEntry.json`, which names it:
+  `"importGraph": "nf-graph.json"`. It is meant for devtools, and nothing loads it on a normal page
+  view: one flat map, as compact JSON, from the file name of a built script to
+  `{ bundle, name?, static?, dynamic? }`. Its shape is not frozen, so it may change in a minor (see
+  [Public API](public-api.md)).
+  - `features.importGraph: false` writes neither the file nor the field, and deletes a file an
+    earlier build left in the output folder. To turn it off for production only, decide it in the
+    config: `features: { importGraph: process.env.STAGE !== 'production' }`. When one build goes from
+    staging to production, leave the file out of the deploy instead.
+  - Give the file the same access rules as your scripts: it lists every script, lazy ones included,
+    and what each imports. The scripts show the same to who can read them.
+  - It is written before `remoteEntry.json`, so the field never names a file still to come. The field
+    says that the build wrote the file, not that it was deployed: a reader takes a missing one as
+    "imports unknown".
+  - It is not in `fb.outputFiles`, which lists what bundles reported. An adapter that copies
+    `remoteEntry.json` elsewhere copies this file beside it. A watcher's event for it rebuilds
+    nothing (see [File watcher](file-watcher.md)).
   - Every script the bare-import check ([Published imports](published-imports.md)) could read is a
     key. One with neither `static` nor `dynamic` imports nothing; what a script missing from the map
     imports is unknown.
   - `static` and `dynamic` (an `import()`) list the specifiers as written, each once per list. They
     are not resolved to files, since the page's import map may serve a package from another remote.
   - `bundle` is the bundle that wrote the file, to group by; one of them if several wrote it.
-  - `chunk: true` marks a file the adapter reported as a chunk (see [Chunks](chunks.md)).
-  - `name` is only on a chunk of a mapping or exposed bundle that some file imports with `import()`:
-    the file name the adapter reported, hash included. It can show a source file's name.
+  - `name` is only in a development build, on a chunk of a mapping or exposed bundle that some file
+    imports with `import()`: the file name the adapter reported, hash included. It can show a source
+    file's name.
   - To tell what a file is, look it up in the `entries` of `shared` and the `outFileName` of
-    `exposes`, then check `chunk`. A script in neither list and without `chunk` is another asset,
-    such as a web worker. Never judge by its name or by a leading `./`: the chunk prefix is
-    configurable, and `./x.js` can be a published entry point too.
+    `exposes`. One in neither list is a chunk when another file of the remote imports it, else
+    another asset, such as a web worker. Never judge by its name or by a leading `./`: the chunk
+    prefix is configurable, and `./x.js` can be a published entry point too.
   - To read what an entry loads, start at its file and follow its relative specifiers and the bare
     names `chunkImports` maps, file by file; `./x.js` is the key `x.js`. Every other name is
-    whatever the page's import map says, which may be a file in another remote's `graph`.
+    whatever the page's import map says, which may be a file in another remote's graph.
 
 ## Why
 
@@ -59,7 +72,13 @@
 - No Native Federation package reads `importmap.json`; the runtime builds its own map from
   `remoteEntry.json`. Hosts that load an exposed bundle directly do read it, so a specifier missing
   there fails only for them.
-- `graph` is read from the built files, since they are what the browser follows. `bundle` is stated
+- The graph is a file of its own, so a page nobody inspects downloads only its name. It is on by
+  default because the remotes on a development or staging server are production builds, made by teams
+  that would otherwise each have to turn it on. The field holds a file name, so a reader needs no
+  fixed name and makes no request for a remote without a graph.
+- `name` stays out of a production build because it is the one field that shows something the
+  published scripts do not.
+- The graph is read from the built files, since they are what the browser follows. `bundle` is stated
   because two packages built together need not share a chunk, and `name` because a chunk named after
   its content does not say which lazy part of the app it is. A shared bundle's chunks get no `name`:
   the reported name would have to be kept in the shared cache, for code the app does not own.
@@ -72,15 +91,20 @@
   (core#181): an adapter that reported files it never wrote went unnoticed.
 - Deriving from shared chunks which packages are built together: chunks are named by content, so
   two bundles can hold a chunk of one name, and a pool without common code has none.
-- Taking every edge of `graph` from source: it names imports the bundler dropped, and misses the
+- The graph in `remoteEntry.json`: every page view downloads it, and a build that goes from staging to
+  production cannot leave it out.
+- The graph in development builds only: deployed remotes are production builds, so it would be missing
+  where it is needed.
+- Marking chunks with `chunk: true`: `shared`, `exposes` and the imports already tell.
+- Taking every edge of the graph from source: it names imports the bundler dropped, and misses the
   chunks.
 
 ## Limits
 
 - A file an adapter does not report is neither hashed nor checked.
-- `graph` has no edge for an `import()` of a computed specifier, `loadRemoteModule(...)` or
+- The graph has no edge for an `import()` of a computed specifier, `loadRemoteModule(...)` or
   `new Worker(...)`. An edge says a file loads something, not that a given entry uses it.
-- A static `import` between two exposed modules is no edge from one file to the other in `graph`:
+- A static `import` between two exposed modules is no edge from one file to the other in the graph:
   both import a chunk that holds the shared code. An `import()` is an edge.
 
 Enforced by: `src/lib/core/output/validate-output-files.spec.ts`,
@@ -89,6 +113,7 @@ Enforced by: `src/lib/core/output/validate-output-files.spec.ts`,
 Issues: core#177, core#178, core#181, core#204, core#248
 History: 4.x a reported file that `remoteEntry.json` does not name only warns when missing → 5.0
 every reported file missing from the output folder fails the build → 5.0 `importmap.json` maps only
-bare specifiers, a relative chunk import gets no row, and `integrity` covers every hashed file
+bare specifiers, a relative chunk import gets no row, and `integrity` covers every hashed file → 5.0
+the import graph moves from an opt-in field of `remoteEntry.json` to `nf-graph.json`, on by default
 Related: [Build adapter](build-adapter.md), [Published imports](published-imports.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md)
