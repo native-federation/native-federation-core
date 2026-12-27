@@ -188,7 +188,8 @@
 - Which install of a package the import scan reads: see
   [Package resolution](package-resolution.md#which-install-the-walk-reads).
 - `preload: true` on a shared package is published on its record as `preload`. It is not part of
-  the shared cache key, so toggling it hits a cached bundle and changes only the record. It asks
+  the shared cache key, so toggling it hits a cached bundle and changes only the record and the
+  bundle's row in `chunks`. It asks
   the runtime to fetch the package, with the `eager` chunks of its bundle, once the import map
   is in place, before anything imports it. Other packages built in the same bundle are not fetched
   with it; `eager` also holds the chunks of those that set `preload` too. A host that preloads a

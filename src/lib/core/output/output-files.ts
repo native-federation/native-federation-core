@@ -10,10 +10,10 @@ export function toOutputFiles(
   chunks: readonly string[] = []
 ): OutputFile[] {
   const chunkSet = new Set(chunks.map(chunk => path.basename(chunk)));
-  return files.map(file => {
-    const fileName = path.basename(file);
-    return chunkSet.has(fileName) ? { fileName, platform, chunk: true } : { fileName, platform };
-  });
+  // Two chunks with the same content are one file, reported twice.
+  return [...new Set(files.map(file => path.basename(file)))].map(fileName =>
+    chunkSet.has(fileName) ? { fileName, platform, chunk: true } : { fileName, platform }
+  );
 }
 
 // Core reads each file as `<outdir>/<base name>`: one in a subfolder is as missing as one not written.

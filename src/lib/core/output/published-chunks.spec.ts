@@ -7,13 +7,9 @@ import type {
   OutputFile,
 } from '../../domain/core/federation-info.contract.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
-import {
-  assertNoChunkNameCollision,
-  chunkImportsOf,
-  eagerChunksOf,
-  readStaticImports,
-  withPublishedChunksCore,
-} from './published-chunks.js';
+import { sharedBundleOf } from '../../utils/normalize.js';
+import { assertNoChunkNameCollision, chunkImportsOf, chunksByBundle } from './published-chunks.js';
+import { findUnresolvedImportsCore } from './validate-bare-imports.js';
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 
 const OUT = path.resolve('/ws/dist');
@@ -26,18 +22,82 @@ const browser = (...fileNames: string[]): OutputFile[] =>
       : { fileName, platform: 'browser' }
   );
 
-// A plain object stands in for the lexed files: what each imports statically.
-const importing = (edges: Record<string, string[]>) => (fileName: string) => edges[fileName] ?? [];
+const POOL = { build: 'pool', pool: 'ui' };
+const PACKAGE = { build: 'package' };
+const config = {
+  platform: 'browser',
+  shared: { p: POOL, q: POOL, solo: PACKAGE, constructor: PACKAGE },
+  sharedMappings: {},
+  externals: [],
+} as unknown as NormalizedFederationConfig;
+const bundleOf = (name: string) => sharedBundleOf(name, config.shared[name]!, config.platform);
 
-// In these tables every file but the roots is a chunk.
-const chunksBut = (edges: Record<string, string[]>, roots: string[]) =>
-  new Set(
-    Object.entries(edges)
-      .flat(2)
-      .filter(file => !roots.includes(file))
-  );
+const exposed = (key: string, outFileName: string): ExposesInfo => ({ key, outFileName });
+const shared = (
+  packageName: string,
+  entries: Record<string, string>,
+  extra: Partial<SharedInfo> = {}
+): SharedInfo => ({
+  singleton: true,
+  strictVersion: true,
+  requiredVersion: '^1.0.0',
+  version: '1.0.0',
+  packageName,
+  entries,
+  ...extra,
+});
+const infoOf = (info: Partial<FederationInfo>): FederationInfo => ({
+  $version: 'v5',
+  name: 'mfe',
+  exposes: [],
+  shared: [],
+  ...info,
+});
 
-describe('eagerChunksOf', () => {
+// Reads the files as a build does, so a case is the code the browser gets.
+function run(
+  files: Record<string, string>,
+  fields: Partial<FederationInfo>,
+  bare = false,
+  // One bundle of exposed modules by default.
+  bundles: Record<string, OutputFile[]> = { exposed: browser(...Object.keys(files)) }
+) {
+  const io = createMemoryIo();
+  for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
+  const outputs = Object.values(bundles).flat();
+  const info = infoOf({ ...fields, ...(bare && { chunkImports: chunkImportsOf(outputs) }) });
+  const { graph } = findUnresolvedImportsCore(io, OUT, outputs, config, info);
+  return chunksByBundle(config, bundles, info, graph);
+}
+
+describe('the chunks static imports reach', () => {
+  // In these tables every file but the entries is a chunk.
+  const eagerOf = (
+    edges: Record<string, string[]>,
+    entries: string[],
+    isChunk = (file: string) => !entries.includes(file)
+  ) => {
+    const files = [...new Set(Object.entries(edges).flat(2).concat(entries))];
+    const record = shared('solo', Object.fromEntries(entries.map(e => [`solo/${e}`, e])), {
+      preload: true,
+    });
+    const chunks = chunksByBundle(
+      config,
+      {
+        [bundleOf('solo')]: files.map(fileName => ({
+          fileName,
+          platform: 'browser',
+          ...(isChunk(fileName) && { chunk: true }),
+        })),
+      },
+      infoOf({ shared: [record] }),
+      Object.fromEntries(
+        Object.entries(edges).map(([file, to]) => [file, { static: to.map(dep => `./${dep}`) }])
+      )
+    );
+    return chunks[bundleOf('solo')]?.eager ?? [];
+  };
+
   it.each([
     ['no imports', {}, ['entry.js'], []],
     ['a chain', { 'entry.js': ['a.js'], 'a.js': ['b.js'] }, ['entry.js'], ['a.js', 'b.js']],
@@ -73,17 +133,20 @@ describe('eagerChunksOf', () => {
       ['a.js', 'z.js'],
     ],
     ['an .mjs chunk', { 'entry.mjs': ['chunk-AB12.mjs'] }, ['entry.mjs'], ['chunk-AB12.mjs']],
-  ])('%s', (_name, edges: Record<string, string[]>, roots, expected) => {
-    expect(eagerChunksOf(roots, importing(edges), chunksBut(edges, roots))).toEqual(expected);
+  ])('%s', (_name, edges: Record<string, string[]>, entries, expected) => {
+    expect(eagerOf(edges, entries)).toEqual(expected);
+  });
+
+  it('reads a path with dots', () => {
+    const edges = { 'entry.js': ['x/../a.js'], 'a.js': [] };
+    expect(eagerOf(edges, ['entry.js'])).toEqual(['a.js']);
   });
 
   // Rollup-family bundlers import one entry from another: the walk goes through it, but the entry
   // is published by its own owner, never as a chunk.
   it("walks through another owner's entry without listing it", () => {
     const edges = { 'a.js': ['b.js'], 'b.js': ['chunk-B.js'] };
-    expect(eagerChunksOf(['a.js'], importing(edges), new Set(['chunk-B.js']))).toEqual([
-      'chunk-B.js',
-    ]);
+    expect(eagerOf(edges, ['a.js'], file => file === 'chunk-B.js')).toEqual(['chunk-B.js']);
   });
 });
 
@@ -98,120 +161,97 @@ describe('chunkImportsOf', () => {
   });
 });
 
-describe('readStaticImports', () => {
-  const importsOf = (files: Record<string, string>, listed = Object.keys(files), bare = false) => {
-    const io = createMemoryIo();
-    for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
-    const outputs = browser(...listed);
-    return readStaticImports(io, OUT, outputs, bare ? chunkImportsOf(outputs) : {});
+describe('the imports of a built file', () => {
+  // What the exposed module `entry` preloads.
+  const eagerIn = (files: Record<string, string>, listed = Object.keys(files), bare = false) => {
+    const entry = listed.find(file => file.startsWith('entry'))!;
+    const bundles = { exposed: browser(...listed) };
+    const { exposed: row } = run(files, { exposes: [exposed('./E', entry)] }, bare, bundles);
+    return row?.exposes!['./E'] ?? [];
   };
-  const bareImportsOf = (files: Record<string, string>) =>
-    importsOf(files, Object.keys(files), true);
+  const bareEagerIn = (files: Record<string, string>) => eagerIn(files, Object.keys(files), true);
 
   it('follows a bare chunk import back to its file under chunkFiles.relative: false', () => {
-    const of = bareImportsOf({ 'entry.js': `import 'chunk-AB12';`, 'chunk-AB12.js': '' });
-    expect(of('entry.js')).toEqual(['chunk-AB12.js']);
+    expect(bareEagerIn({ 'entry.js': `import 'chunk-AB12';`, 'chunk-AB12.js': '' })).toEqual([
+      'chunk-AB12.js',
+    ]);
   });
 
   // An npm package may be named like a file: `chart.js` next to the output of an expose './chart'.
   it('stops at a bare import spelled like a file of this build', () => {
-    const of = importsOf({ 'entry.js': `import 'chart.js';`, 'chart.js': '' });
-    expect(of('entry.js')).toEqual([]);
+    const files = {
+      'entry.js': `import 'chart.js'; import 'chunk-C.js';`,
+      'chart.js': `import './chunk-C.js';`,
+      'chunk-C.js': '',
+    };
+    expect(eagerIn(files)).toEqual([]);
+    expect(bareEagerIn(files)).toEqual([]);
   });
 
   it('follows a relative chunk import', () => {
-    const of = importsOf({
-      'entry.js': `import { a } from './chunk-AB12.js';`,
-      'chunk-AB12.js': 'export const a = 1;',
-    });
-    expect(of('entry.js')).toEqual(['chunk-AB12.js']);
+    expect(
+      eagerIn({
+        'entry.js': `import { a } from './chunk-AB12.js';`,
+        'chunk-AB12.js': 'export const a = 1;',
+      })
+    ).toEqual(['chunk-AB12.js']);
   });
 
   // The bare stem drops any script extension, so the reverse lookup must find an .mjs chunk too.
   it('follows imports to .mjs chunks', () => {
-    const of = bareImportsOf({
-      'entry.mjs': `import 'chunk-AB12'; import './chunk-CD34.mjs';`,
-      'chunk-AB12.mjs': '',
-      'chunk-CD34.mjs': '',
-    });
-    expect(of('entry.mjs')).toEqual(['chunk-AB12.mjs', 'chunk-CD34.mjs']);
+    expect(
+      bareEagerIn({
+        'entry.mjs': `import 'chunk-AB12'; import './chunk-CD34.mjs';`,
+        'chunk-AB12.mjs': '',
+        'chunk-CD34.mjs': '',
+      })
+    ).toEqual(['chunk-AB12.mjs', 'chunk-CD34.mjs']);
   });
 
   it('leaves out dynamic imports, relative, bare and computed, and import.meta', () => {
-    const of = bareImportsOf({
-      'entry.js':
-        `import './chunk-A.js'; const u = import.meta.url; ` +
-        `const r = n => [import('./chunk-B.js'), import('chunk-C'), import(n)];`,
-      'chunk-A.js': '',
-      'chunk-B.js': '',
-      'chunk-C.js': '',
-    });
-    expect(of('entry.js')).toEqual(['chunk-A.js']);
+    expect(
+      bareEagerIn({
+        'entry.js':
+          `import './chunk-A.js'; const u = import.meta.url; ` +
+          `const r = n => [import('./chunk-B.js'), import('chunk-C'), import(n)];`,
+        'chunk-A.js': '',
+        'chunk-B.js': '',
+        'chunk-C.js': '',
+      })
+    ).toEqual(['chunk-A.js']);
   });
 
   // The import map resolves bare specifiers, possibly to another build's file.
   it('stops at bare specifiers', () => {
-    const of = bareImportsOf({ 'entry.js': `import '@angular/core'; import 'toString';` });
-    expect(of('entry.js')).toEqual([]);
+    expect(bareEagerIn({ 'entry.js': `import '@angular/core'; import 'toString';` })).toEqual([]);
   });
 
   it('ignores relative imports of files this build did not write', () => {
-    const of = importsOf({ 'entry.js': `import './elsewhere.js'; import './styles.css';` });
-    expect(of('entry.js')).toEqual([]);
+    expect(eagerIn({ 'entry.js': `import './elsewhere.js'; import './styles.css';` })).toEqual([]);
   });
 
   it('ignores a file on disk that the output list does not name', () => {
-    const of = importsOf({ 'entry.js': `import './stray.js';`, 'stray.js': '' }, ['entry.js']);
-    expect(of('entry.js')).toEqual([]);
+    const files = {
+      'entry.js': `import './chunk-stray.js';`,
+      'chunk-stray.js': `import './chunk-A.js';`,
+      'chunk-A.js': '',
+    };
+    expect(eagerIn(files, ['entry.js', 'chunk-A.js'])).toEqual([]);
   });
 
-  // validateBareImports reports an unparsable file; here it only ends the walk.
+  // The import check reports an unparsable file; here it only ends the walk, on a rebuild.
   it('treats an unparsable file as having no imports', () => {
-    const of = importsOf({ 'entry.js': 'import {' });
-    expect(of('entry.js')).toEqual([]);
+    expect(eagerIn({ 'entry.js': `import './chunk-A.js'; import {`, 'chunk-A.js': '' })).toEqual(
+      []
+    );
   });
 
   it('treats a missing file as having no imports', () => {
-    const of = importsOf({}, ['entry.js']);
-    expect(of('entry.js')).toEqual([]);
+    expect(eagerIn({}, ['entry.js', 'chunk-A.js'])).toEqual([]);
   });
 });
 
-describe('withPublishedChunksCore', () => {
-  const exposed = (key: string, outFileName: string): ExposesInfo => ({ key, outFileName });
-  const shared = (
-    packageName: string,
-    entries: Record<string, string>,
-    extra: Partial<SharedInfo> = {}
-  ): SharedInfo => ({
-    singleton: true,
-    strictVersion: true,
-    requiredVersion: '^1.0.0',
-    version: '1.0.0',
-    packageName,
-    entries,
-    ...extra,
-  });
-
-  function run(
-    files: Record<string, string>,
-    info: Partial<FederationInfo>,
-    bare = false,
-    // One bundle of exposed modules by default.
-    bundles: Record<string, OutputFile[]> = { exposed: browser(...Object.keys(files)) }
-  ) {
-    const io = createMemoryIo();
-    for (const [name, code] of Object.entries(files)) io.setFile(path.join(OUT, name), code);
-    const federationInfo: FederationInfo = {
-      $version: 'v5',
-      name: 'mfe',
-      exposes: [],
-      shared: [],
-      ...info,
-    };
-    return withPublishedChunksCore(io, OUT, bundles, federationInfo, !bare);
-  }
-
+describe('chunksByBundle', () => {
   it('lists the static chunk closure of each exposed module', () => {
     const result = run(
       {
@@ -223,7 +263,7 @@ describe('withPublishedChunksCore', () => {
       { exposes: [exposed('./Home', 'home.js'), exposed('./Cart', 'cart.js')] }
     );
 
-    expect(result.chunks).toEqual({
+    expect(result).toEqual({
       exposed: {
         exposes: { './Home': ['chunk-A.js', 'chunk-B.js'], './Cart': ['chunk-B.js'] },
       },
@@ -245,34 +285,39 @@ describe('withPublishedChunksCore', () => {
       },
       {
         exposes: [exposed('./Home', 'home.js'), exposed('./Cart', 'cart.js')],
-        shared: [shared('foo', { foo: 'foo.js' })],
+        shared: [shared('solo', { foo: 'foo.js' })],
       },
-      true
+      true,
+      {
+        [bundleOf('solo')]: browser('foo.js', 'chunk-F.js'),
+        exposed: browser('home.js', 'cart.js', 'worker.js', 'chunk-C.js', 'chunk-W.js'),
+      }
     );
 
-    expect(result.chunks?.['exposed']?.exposes).not.toHaveProperty('./Home');
+    expect(result['exposed']?.exposes).toEqual({ './Cart': ['chunk-C.js'] });
   });
 
   // Whoever writes an import map by hand needs a row for each, a lazy one too.
   it('names every chunk of the remote once under chunkFiles.relative: false', () => {
+    const files = {
+      'home.js': `import 'chunk-A'; const r = () => import('chunk-B');`,
+      'cart.js': `import 'chunk-A';`,
+      'chunk-A.js': '',
+      'chunk-B.js': `import 'chunk-D';`,
+      'chunk-D.js': '',
+    };
     const result = run(
-      {
-        'home.js': `import 'chunk-A'; const r = () => import('chunk-B');`,
-        'cart.js': `import 'chunk-A';`,
-        'chunk-A.js': '',
-        'chunk-B.js': `import 'chunk-D';`,
-        'chunk-D.js': '',
-      },
+      files,
       { exposes: [exposed('./Home', 'home.js'), exposed('./Cart', 'cart.js')] },
       true
     );
 
-    expect(result.chunkImports).toEqual({
+    expect(chunkImportsOf(browser(...Object.keys(files)))).toEqual({
       'chunk-A': 'chunk-A.js',
       'chunk-B': 'chunk-B.js',
       'chunk-D': 'chunk-D.js',
     });
-    expect(result.chunks!['exposed']!.exposes).toEqual({
+    expect(result['exposed']!.exposes).toEqual({
       './Home': ['chunk-A.js'],
       './Cart': ['chunk-A.js'],
     });
@@ -284,20 +329,7 @@ describe('withPublishedChunksCore', () => {
       { 'home.js': `import 'chunk-A';`, 'chunk-A.js': '' },
       { exposes: [exposed('./Home', 'home.js')] }
     );
-    expect(result).not.toHaveProperty('chunks');
-  });
-
-  it.each([
-    [
-      'chunk imports are relative',
-      { 'home.js': `import './chunk-A.js';`, 'chunk-A.js': '' },
-      false,
-    ],
-    ['the remote has no chunk', { 'home.js': '' }, true],
-  ])('omits chunkImports when %s', (_, files: Record<string, string>, bare) => {
-    expect(run(files, { exposes: [exposed('./Home', 'home.js')] }, bare)).not.toHaveProperty(
-      'chunkImports'
-    );
+    expect(result).toEqual({});
   });
 
   // A lazy route's chunk, and what that imports, is only needed once the route loads; one static
@@ -313,7 +345,7 @@ describe('withPublishedChunksCore', () => {
       { exposes: [exposed('./Home', 'home.js')] }
     );
 
-    expect(result.chunks).toEqual({ exposed: { exposes: { './Home': ['chunk-A.js'] } } });
+    expect(result).toEqual({ exposed: { exposes: { './Home': ['chunk-A.js'] } } });
   });
 
   it.each([
@@ -324,7 +356,7 @@ describe('withPublishedChunksCore', () => {
       { 'home.js': code, 'chunk-R.js': '' },
       { exposes: [exposed('./Home', 'home.js')] }
     );
-    expect(result).not.toHaveProperty('chunks');
+    expect(result).toEqual({});
   });
 
   const pool = {
@@ -340,18 +372,23 @@ describe('withPublishedChunksCore', () => {
     'chunk-Q.js': '',
     'chunk-H.js': '',
   };
+  const ui = bundleOf('p');
   const poolBundles = {
-    pool: browser(
+    [ui]: browser(
       ...['p.js', 'p-sub.js', 'q.js', 'worker.js', 'worker.js.map'],
       ...['chunk-P.js', 'chunk-S.js', 'chunk-L.js', 'chunk-Q.js']
     ),
-    solo: browser('solo.js'),
+    [bundleOf('solo')]: browser('solo.js'),
     styles: browser('style.css'),
     exposed: browser('home.js', 'chunk-H.js'),
   };
   // Core hashes every script and nothing else.
   const integrity = Object.fromEntries(Object.keys(pool).map(file => [file, 'sha384-x']));
-  const runPool = (preload: string[], extra = {}, bundles: typeof poolBundles = poolBundles) =>
+  const runPool = (
+    preload: string[],
+    extra = {},
+    bundles: Record<string, OutputFile[]> = poolBundles
+  ) =>
     run(
       pool,
       {
@@ -365,20 +402,20 @@ describe('withPublishedChunksCore', () => {
       },
       false,
       bundles
-    ).chunks;
+    );
 
   // All entries of the package count, and a bare import of another package ends the walk.
   it('lists what the packages with preload need, in one list for the bundle', () => {
-    expect(runPool([])).toBeUndefined();
+    expect(runPool([])).toEqual({});
     expect(runPool(['p', 'solo'])).toEqual({
-      pool: { packages: ['p', 'q'], eager: ['chunk-P.js', 'chunk-S.js'] },
+      [ui]: { packages: ['p', 'q'], eager: ['chunk-P.js', 'chunk-S.js'] },
     });
-    expect(runPool(['p', 'q'])!['pool']!.eager).toEqual(['chunk-P.js', 'chunk-Q.js', 'chunk-S.js']);
+    expect(runPool(['p', 'q'])[ui]!.eager).toEqual(['chunk-P.js', 'chunk-Q.js', 'chunk-S.js']);
   });
 
   it('lists the other scripts of a bundle with integrity, and nothing for a lone package', () => {
     expect(runPool(['p'], { integrity })).toEqual({
-      pool: {
+      [ui]: {
         packages: ['p', 'q'],
         eager: ['chunk-P.js', 'chunk-S.js'],
         other: ['chunk-L.js', 'chunk-Q.js', 'worker.js'],
@@ -387,33 +424,39 @@ describe('withPublishedChunksCore', () => {
   });
 
   // Its hash would go with the first bundle that is not in use.
-  it.each(['solo', 'exposed'] as const)('leaves a script %s has too out of `other`', bundle => {
-    const twice = { ...poolBundles, [bundle]: [...poolBundles[bundle], ...browser('chunk-Q.js')] };
+  it.each(['solo', 'exposed'])('leaves a script %s has too out of `other`', name => {
+    const bundle = name === 'exposed' ? name : bundleOf(name);
+    const twice = { ...poolBundles, [bundle]: [...poolBundles[bundle]!, ...browser('chunk-Q.js')] };
     const chunks = runPool([], { integrity }, twice);
     expect(chunks).toEqual({
-      pool: {
+      [ui]: {
         packages: ['p', 'q'],
         other: ['chunk-L.js', 'chunk-P.js', 'chunk-S.js', 'worker.js'],
       },
     });
   });
 
-  // Two chunks of one bundle that get the same content also get one name.
-  it('lists a chunk that its bundle reports twice once', () => {
-    const twice = { ...poolBundles, pool: [...poolBundles.pool, ...browser('chunk-L.js')] };
-    expect(runPool(['p'], { integrity }, twice)).toEqual(runPool(['p'], { integrity }));
-  });
-
   // Without a row each would count as built alone.
   it('names the packages of a pool without chunks with integrity', () => {
-    const plain = { ...poolBundles, pool: browser('p.js', 'p-sub.js', 'q.js') };
-    expect(runPool([], { integrity }, plain)).toEqual({ pool: { packages: ['p', 'q'] } });
+    const plain = { ...poolBundles, [ui]: browser('p.js', 'p-sub.js', 'q.js') };
+    expect(runPool([], { integrity }, plain)).toEqual({ [ui]: { packages: ['p', 'q'] } });
+  });
+
+  it('finds the bundle of a package named like an Object member', () => {
+    expect(
+      run(
+        { 'c.js': `import './chunk-C.js';`, 'chunk-C.js': '' },
+        { shared: [shared('constructor', { constructor: 'c.js' }, { preload: true })] },
+        false,
+        { [bundleOf('constructor')]: browser('c.js', 'chunk-C.js') }
+      )
+    ).toEqual({ [bundleOf('constructor')]: { packages: ['constructor'], eager: ['chunk-C.js'] } });
   });
 
   // The caller keeps the records it passes; writing into them would leak chunks it never asked
   // for.
   it('does not mutate its input', () => {
-    const record = shared('@angular/core', { '@angular/core': 'core.js' }, { preload: true });
+    const record = shared('solo', { solo: 'core.js' }, { preload: true });
     const expose = exposed('./Home', 'home.js');
     run(
       {
@@ -421,11 +464,14 @@ describe('withPublishedChunksCore', () => {
         'home.js': `import './chunk-C.js';`,
         'chunk-C.js': '',
       },
-      { shared: [record], exposes: [expose] }
+      { shared: [record], exposes: [expose] },
+      false,
+      {
+        [bundleOf('solo')]: browser('core.js', 'chunk-C.js'),
+        exposed: browser('home.js', 'chunk-C.js'),
+      }
     );
-    expect(record).toEqual(
-      shared('@angular/core', { '@angular/core': 'core.js' }, { preload: true })
-    );
+    expect(record).toEqual(shared('solo', { solo: 'core.js' }, { preload: true }));
     expect(expose).toEqual(exposed('./Home', 'home.js'));
   });
 });

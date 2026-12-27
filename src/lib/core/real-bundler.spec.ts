@@ -410,13 +410,13 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
 describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] }>([
   {
     grouping: "'all' with one 'package'",
-    libraries: { a: { build: 'all' }, c: { build: 'package' } },
+    libraries: { a: { build: 'all', preload: true }, c: { build: 'package' } },
     bundles: [['_org_a.js', '_org_b.js'], ['_org_c.js']],
   },
   {
     grouping: "a pool beside 'all'",
     libraries: {
-      a: { build: 'pool', pool: 'p' },
+      a: { build: 'pool', pool: 'p', preload: true },
       b: { build: 'all' },
       c: { build: 'pool', pool: 'p' },
     },
@@ -437,6 +437,8 @@ describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] 
         const { chunks }: FederationInfo = JSON.parse(ws.published().files['remoteEntry.json']!);
         const row = Object.values(chunks!).find(({ packages = [] }) => packages.length === 2)!;
         expect(row.packages!.map(name => `${name.replace(/\W/g, '_')}.js`)).toEqual(bundles[0]);
+        // libs/common.ts is one chunk, which both libraries of the bundle load.
+        expect(row.eager!.length).toBeGreaterThan(0);
         expect(row.other!.length).toBeGreaterThan(0);
         await rebuildRandomSaves(ws, seed);
       },

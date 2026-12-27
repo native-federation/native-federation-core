@@ -54,7 +54,7 @@ folder of `remoteEntry.json`, without `./` or `../`. Read them from here, never 
 | `chunkImports`                   | Bare chunk name to file, for this remote only.                                                                                                        |
 | `integrity`                      | File name to hash.                                                                                                                                    |
 | `chunks`                         | What was built together, see below.                                                                                                                   |
-| `preload`                        | A hint to load faster. Ignoring it is safe.                                                                                                           |
+| `preload`                        | `true`, on a `shared` record: a hint to load the package early. Ignoring it is safe.                                                                  |
 | `version` (top level)            | The version of your app, for information. `$version` is the format of this file.                                                                      |
 | `element` (on an exposed module) | The custom element tag this module is meant for. Information for the host; the runtime does nothing with it.                                          |
 | `buildNotificationsEndpoint`     | Development only. A server-sent events address, relative to this folder. A message `{"type":"federation-rebuild-complete"}` tells the page to reload. |
@@ -71,17 +71,27 @@ refuses a `$version` it doesn't know.
 }
 ```
 
-One row per build; `exposed` is the build of all exposed modules. A row without `eager` or `other`
-has nothing to list there, and `other` is only written with `integrity`.
+At most one row per build, under a name you choose. `exposed` is the build of all exposed modules.
 
-- **To load faster:** preload `exposes[key]` with an exposed module, and `eager` with those of
-  `packages` that set `preload`. Ignoring both is safe. A host that preloads another package itself
-  gets no chunk hints for it.
-- **To leave out hashes:** keeping every hash is always right. If the page takes none of a row's
-  `packages` from this remote, it may leave out the hashes of their `entries` and of the row's
-  `other`. Every other hash stays, `eager` included, since another build may use the same file. So
-  does that of an entry an exposed module or a package in use also names: equal files can share a
-  name. A package in no row counts as a row of its own, and a name missing from `shared` counts as
+- `packages`: every package that build made. With `integrity`, a build of several packages always has
+  a row.
+- `eager`: the chunks to preload with those of `packages` that have `preload`, also the chunks those
+  chunks import.
+- `exposes`: the same for each exposed module, by `key`.
+- `other`: only with `integrity`, the build's remaining scripts, not in `entries` or `eager`, such as
+  lazy chunks and workers. A file that two builds write is in no `other`.
+
+**To load faster**, preload what `exposes` and `eager` list for what the page takes from this remote.
+Ignoring both is safe. A host that preloads a package without `preload` gets no chunk hints for it.
+
+**To leave out hashes**: keeping every hash is always right. If the page takes none of a row's
+`packages` from this remote, the row is not in use, and you may leave out the hashes of its `other`
+and of the `entries` of its packages. Keep every other hash, and always that of a file that an exposed
+module, any `eager` or `exposes` list, or the `entries` of a row in use names: two builds can write
+one file.
+
+- A package in no row counts as a row of its own.
+- A row without `packages`, or whose `packages` hold a name that is not in `shared`, always counts as
   in use.
 
 ## What a runtime does

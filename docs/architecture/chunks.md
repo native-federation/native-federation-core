@@ -57,7 +57,8 @@
 - A chunk is never a `shared` record: `chunks` at the root of `remoteEntry.json` lists them by
   bundle, and with `relative: false` `chunkImports` names all of them. Records are made from the
   config and the entry files, one per package. Both fields come from the output files, on every
-  build and rebuild, so a cached bundle publishes the same as a fresh one.
+  build and rebuild, so a cached bundle publishes the same as a fresh one. `chunks` follows the
+  imports the bare-import check read, so it is made after that check.
 - A chunk import stays what the bundler wrote, relative (`./chunk-x.js`), in every entry and chunk
   of every bundle kind; a rename only points it at the new name.
 - `chunkFiles.relative: false` (default `true`) makes every chunk import bare: the rename writes
@@ -90,7 +91,9 @@
 - `chunks` has a row per shared or mapping bundle, by bundle name, and one named `exposed` for all
   exposed modules. No package or pool gets that name, since theirs end in a hash. Lists hold base
   file names, sorted, and an empty one is left out, as is a row with nothing to say:
-  - `packages`: every package the bundle built, in `shared` order.
+  - `packages`: every package the bundle built, in `shared` order. The config says which, not the
+    file names: two bundles can write one entry file, when names that fold alike (`to-kens`,
+    `to_kens`) have entries of the same content.
   - `eager`: the chunks that static imports reach from any entry of its packages with `preload`.
   - `exposes`, only in `exposed`: the same per exposed module, by `key`.
   - `other`, only with `features.integrityHashes`: the bundle's remaining scripts, such as lazy
@@ -279,7 +282,9 @@
 - With `chunks: false`, a package bundle keeps its own entry points bare, so they import each
   other by name and a singleton exists once. Code the entry points share through private
   relative imports is still copied into each (core#246, the limit below).
-- Every build lexes every published script, cached shared bundles included.
+- The first build of a builder lexes every published script, cached shared bundles included; a
+  later one reuses what it read of a file that did not change (see
+  [Published imports](published-imports.md)).
 - Without code splitting, each entry point of a bundle inlines its own copy of the private files
   it shares with the other entry points (a relative import cannot be made external), so module
   state in those files exists once per entry point. `pool` alone does not help: it couples which

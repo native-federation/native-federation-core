@@ -2,7 +2,8 @@ import { expect } from 'vitest';
 import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
 import { allImports } from '../../utils/bare-specifier.js';
 
-// `chunks` against the graph, which core reads from the files on its own.
+// `chunks` against `graph` by the rules of docs/contract.md. Core makes both from one import scan, so
+// this does not check the scan.
 export function expectChunks({
   graph,
   integrity,
@@ -47,9 +48,11 @@ export function expectChunks({
   ];
   for (const used of [undefined, ...groups]) {
     const left = groups.filter(group => group !== used);
-    const out = new Set(left.flatMap(g => [...entriesOf(g.packages), ...g.other]));
-    expect([...out].filter(file => !integrity![file])).toEqual([]);
     const roots = [...exposes.map(e => e.outFileName), ...entriesOf(used?.packages ?? [])];
+    // Two builds can write one entry file; it stays for the one in use.
+    const entries = entriesOf(left.flatMap(g => g.packages)).filter(file => !roots.includes(file));
+    const out = new Set([...entries, ...left.flatMap(g => g.other)]);
+    expect([...out].filter(file => !integrity![file])).toEqual([]);
     const needed = reach(roots, file => filesIn(allImports(graph![file]!)));
     expect([...needed].filter(file => out.has(file))).toEqual([]);
   }

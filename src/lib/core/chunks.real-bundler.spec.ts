@@ -9,6 +9,7 @@ import { logger } from '../utils/logger.js';
 import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
 import { expectChunks } from './__test-helpers__/expect-chunks.js';
 import { federationBuilder } from './federation-builder.js';
+import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import type { FederationInfo } from '../domain/core/federation-info.contract.js';
 
@@ -51,7 +52,26 @@ const uses = (name: string) => `import '${name}'; import '${name}/sub';`;
 
 const ui = { build: 'pool', pool: 'ui' } as const;
 
-const FIXTURES = {
+// Its main entry is the same file as that of another package whose name folds alike.
+const twin = (name: string) => ({
+  ...library(name),
+  [`node_modules/${name}/index.js`]: `export const same = 1;`,
+  [`node_modules/${name}/sub.js`]: `
+    export const sub = '${name}';
+    export const lazy = () => import('./lazy.js');`,
+});
+
+interface Fixture {
+  files: Record<string, string>;
+  exposes: Record<string, string>;
+  packages: Record<string, DependencyConfig>;
+  // How many files each list of a row has.
+  rows: { packages: string[]; eager?: number; other?: number }[];
+  // The exposed modules with chunks to preload.
+  exposed?: string[];
+}
+
+const FIXTURES: Record<string, Fixture> = {
   'a pool with one preload, and two packages with one chunk': {
     files: {
       ...copied,
@@ -96,6 +116,41 @@ const FIXTURES = {
       { packages: ['a'], other: 1 },
       { packages: ['works'], other: 3 },
     ],
+    exposed: ['./One', './Two'],
+  },
+  'one entry file of a package alone and of one in a pool': {
+    files: {
+      ...twin('to-kens'),
+      ...twin('to_kens'),
+      ...library('z'),
+      'one.ts': ['to-kens', 'to_kens', 'z'].map(uses).join('\n'),
+    },
+    exposes: { './One': './one.ts' },
+    packages: { 'to-kens': {}, to_kens: ui, z: ui },
+    rows: [
+      { packages: ['to-kens'], other: 1 },
+      { packages: ['to_kens', 'z'], other: 3 },
+    ],
+  },
+  'one entry file of two pools': {
+    files: {
+      ...twin('to-kens'),
+      ...twin('to_kens'),
+      ...library('y'),
+      ...library('z'),
+      'one.ts': ['to-kens', 'to_kens', 'y', 'z'].map(uses).join('\n'),
+    },
+    exposes: { './One': './one.ts' },
+    packages: {
+      'to-kens': { build: 'pool', pool: 'a' },
+      y: { build: 'pool', pool: 'a' },
+      to_kens: ui,
+      z: ui,
+    },
+    rows: [
+      { packages: ['to-kens', 'y'], other: 3 },
+      { packages: ['to_kens', 'z'], other: 3 },
+    ],
   },
 };
 
@@ -118,7 +173,7 @@ const withWorker = (adapter: NFBuildAdapter): NFBuildAdapter => {
 };
 
 async function build(
-  { files, exposes, packages }: (typeof FIXTURES)[keyof typeof FIXTURES],
+  { files, exposes, packages }: Fixture,
   { relative = true, integrityHashes = true, platform = 'browser' as 'browser' | 'node' } = {}
 ): Promise<FederationInfo[]> {
   const root = fs.mkdtempSync(path.join(nodeIo.realpath(os.tmpdir()), 'nf-chunks-'));
@@ -133,7 +188,7 @@ async function build(
     platform,
     chunkFiles: { relative },
     features: { integrityHashes, importGraph: true },
-  } as Parameters<typeof withNativeFederation>[0]);
+  });
   const workspace = {
     'package.json': JSON.stringify({ name: 'workspace', version: '1.0.0', type: 'module' }),
     'federation.config.mjs': `export default ${JSON.stringify(config)};`,
@@ -168,7 +223,22 @@ async function build(
   return infos;
 }
 
+// The rows with the length of each list, and the exposed modules that have one.
+const counted = ({ chunks = {} }: FederationInfo) => {
+  const { exposed, ...rows } = chunks;
+  return {
+    rows: Object.values(rows).map(({ packages, eager, other }) => ({
+      packages,
+      ...(eager && { eager: eager.length }),
+      ...(other && { other: other.length }),
+    })),
+    exposed: exposed && Object.keys(exposed.exposes!),
+  };
+};
+
 describe.each(Object.entries(FIXTURES))('chunks: %s', (_, fixture) => {
+  const { rows, exposed } = fixture;
+
   it.each([
     ['by default', {}],
     ['with bare chunk imports', { relative: false }],
@@ -176,30 +246,17 @@ describe.each(Object.entries(FIXTURES))('chunks: %s', (_, fixture) => {
   ])('says which hashes go together %s', async (_, options) => {
     const [info, warm] = await build(fixture, options);
 
+    expect(counted(info!)).toEqual({ rows, exposed });
+    expect(info!.chunks!['exposed'] ?? {}).not.toHaveProperty('other');
     expectChunks(info!);
     expect(warm).toEqual(info);
-    const { exposed, ...rows } = info!.chunks!;
-    expect(exposed?.other).toBeUndefined();
-    expect(
-      Object.values(rows).map(({ packages, eager, other }) => ({
-        packages,
-        ...(eager && { eager: eager.length }),
-        ...(other && { other: other.length }),
-      }))
-    ).toEqual(fixture.rows);
   });
 
   it('publishes only what to preload without integrityHashes', async () => {
-    const [cold, warm] = await build(fixture, { integrityHashes: false });
-    expect(warm).toEqual(cold);
+    const [info, warm] = await build(fixture, { integrityHashes: false });
 
-    const { chunks = {}, ...info } = cold!;
-    const marked = info.shared.filter(s => s.preload).map(s => s.packageName);
-    for (const [name, row] of Object.entries(chunks)) {
-      expect(row).not.toHaveProperty('other');
-      if (name === 'exposed') expect(Object.keys(row.exposes!)).toEqual(['./One', './Two']);
-      else
-        expect(row.packages!.filter(packageName => marked.includes(packageName))).toHaveLength(1);
-    }
+    const eagerRows = rows.flatMap(({ packages, eager }) => (eager ? [{ packages, eager }] : []));
+    expect(counted(info!)).toEqual({ rows: eagerRows, exposed });
+    expect(warm).toEqual(info);
   });
 });
