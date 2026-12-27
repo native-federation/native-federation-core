@@ -11,7 +11,7 @@ import { expectChunks } from './__test-helpers__/expect-chunks.js';
 import { federationBuilder } from './federation-builder.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
-import type { FederationInfo, GraphFile } from '../domain/core/federation-info.contract.js';
+import type { FederationInfo, ImportGraph } from '../domain/core/federation-info.contract.js';
 
 // Builds with esbuild through core and checks `chunks` against the imports of the built files.
 
@@ -174,7 +174,7 @@ const withWorker = (adapter: NFBuildAdapter): NFBuildAdapter => {
 
 interface Output {
   info: FederationInfo;
-  graph: Record<string, GraphFile>;
+  graph: ImportGraph['files'];
 }
 
 async function build(
@@ -225,7 +225,7 @@ async function build(
     expect(setup.mock.calls.some(([, { kind }]) => kind === 'shared')).toBe(outputPath === 'cold');
     const readJson = (file: string) =>
       JSON.parse(nodeIo.readText(path.join(root, outputPath, file)));
-    outputs.push({ info: readJson('remoteEntry.json'), graph: readJson('nf-graph.json') });
+    outputs.push({ info: readJson('remoteEntry.json'), graph: readJson('nf-graph.json').files });
   }
   return outputs;
 }

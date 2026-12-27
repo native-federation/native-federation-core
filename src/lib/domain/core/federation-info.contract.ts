@@ -26,8 +26,8 @@ export interface FederationInfo {
   /** Development only: the server-sent events address, relative to this file's folder. */
   buildNotificationsEndpoint?: string;
   /**
-   * The file beside this one that says who imports what, for devtools: `GraphFile` by built file
-   * name. Absent when `features.importGraph` is `false`.
+   * The file beside this one that says who imports what, for devtools; its content is an
+   * `ImportGraph`. Absent when `features.importGraph` is `false`.
    */
   importGraph?: string;
 }
@@ -56,10 +56,14 @@ export interface FileImports {
   dynamic?: string[];
 }
 
-/** One built script in the `importGraph` file. Its shape may change in a minor. */
+/** The content of the `importGraph` file. A minor may add fields; ignore one you don't know. */
+export interface ImportGraph {
+  /** The entries and chunks of this remote, by file name; what a missing one imports is unknown. */
+  files: Record<string, GraphFile>;
+}
+
+/** One built script in the `importGraph` file. */
 export interface GraphFile extends FileImports {
-  /** To group by: the build that wrote the file, one of them if several did. */
-  bundle: string;
   /**
    * Development only, on a lazy chunk of a mapping or exposed bundle: its file name as the adapter
    * reported it, which can show a source file's name.
