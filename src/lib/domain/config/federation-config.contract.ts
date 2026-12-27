@@ -36,15 +36,10 @@ export interface SharedMappingsConfig {
 // but `entryPoints`.
 export type NormalizedMappingPackage = Omit<
   MappingPackageConfig,
-  'entries' | 'secondaries' | 'singleton' | 'strictVersion' | 'version' | 'requiredVersion'
+  'entries' | 'secondaries' | 'singleton' | 'strictVersion'
 > & {
   singleton: boolean;
   strictVersion: boolean;
-  // The explicit one, else the first package.json version from the source entry up to the root.
-  version: string;
-  requiredVersion: string;
-  // What the config sets for both, to settle them again.
-  asked?: Pick<MappingPackageConfig, 'version' | 'requiredVersion'>;
   // Specifier -> its file, or the folder a path names.
   entryPoints: Record<string, string>;
 };

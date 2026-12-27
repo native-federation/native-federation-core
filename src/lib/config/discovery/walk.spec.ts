@@ -424,7 +424,6 @@ describe('walk', () => {
           singleton: true,
           strictVersion: true,
           requiredVersion: '^1.0.0',
-          version: '1.0.0',
           build: 'package',
           packageJson: '/ws/vendor/node_modules/vendor-ui/package.json',
           secondaries: { prune: true, include: [], exclude: ['.'] },

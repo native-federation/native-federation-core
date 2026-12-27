@@ -70,14 +70,14 @@ export interface CustomDependencyConfig extends Omit<
   prune?: boolean;
 }
 
-// A shared key's config with its versions resolved.
-export type SharedEntryConfig = Omit<DependencyConfig, 'requiredVersion'> & {
-  requiredVersion: string;
+// What a record publishes: the version provided and the range accepted.
+export interface Versions {
   version: string;
-  // Absent on a custom entry, which has its own version.
-  asked?: string | RequiredVersionConfig;
-  prune?: false;
-};
+  requiredVersion: string;
+}
+
+// A shared key's config.
+export type SharedEntryConfig = DependencyConfig & { prune?: false };
 
 // A shared package's secondaries as normalize resolved them: paths relative to the package,
 // without './', '.' for the main entry.
@@ -91,9 +91,8 @@ export interface NormalizedSecondaries {
 export interface NormalizedDependencyConfig {
   singleton: boolean;
   strictVersion: boolean;
-  requiredVersion: string;
-  // The override, else the installed version; a custom entry's own.
-  version: string;
+  // As the config asks for it, a custom entry by its version; the cache holds what a run settled.
+  requiredVersion: string | RequiredVersionConfig;
   // The package's, else the top-level one.
   shareScope?: string;
   pool?: string;
@@ -110,8 +109,6 @@ interface NormalizedEntryPoint {
 }
 
 export interface NormalizedSharedPackage extends NormalizedDependencyConfig {
-  // The config's requiredVersion, to settle the versions again; absent on a custom entry.
-  asked?: string | RequiredVersionConfig;
   // The package's own package.json, absolute; absent on a custom entry.
   packageJson?: string;
   // Set only on a custom entry: the absolute file it bundles, instead of resolving its key.

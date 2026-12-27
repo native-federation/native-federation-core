@@ -1,3 +1,5 @@
+import { sharedVersions } from '../config/share-utils.js';
+import { versionMappingPackages } from '../config/mapping-version.js';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -456,8 +458,12 @@ describe('normalizeFederationOptionsCore', () => {
         )
       ).config.shared;
     };
-    const withoutAsked = (shared: NormalizedSharedDependenciesConfig) =>
-      Object.values(shared).map(({ asked: _asked, ...pkg }) => pkg);
+    // As their records name them.
+    const versioned = (io: MemoryIo, shared: NormalizedSharedDependenciesConfig) =>
+      Object.entries(shared).map(([name, pkg]) => ({
+        ...pkg,
+        ...sharedVersions(name, pkg, createPackageJsonRepository(io)),
+      }));
 
     // core#251: read against cwd, it would read another folder's dependencies.
     it('reads a relative file against the workspace root', async () => {
@@ -477,7 +483,7 @@ describe('normalizeFederationOptionsCore', () => {
       );
 
       expect(shared['rxjs']).toMatchObject({
-        requiredVersion: '^7.0.0',
+        requiredVersion: { declared: '^7.0.0' },
         packageJson: path.join(WS, 'node_modules/rxjs/package.json'),
       });
     });
@@ -504,7 +510,7 @@ describe('normalizeFederationOptionsCore', () => {
           makeConfig({ shared: fromPackageJson(path.join(other, 'package.json'), AUTO) })
         );
 
-        expect(shared['rxjs']).toMatchObject({
+        expect(versioned(io, shared)[0]).toMatchObject({
           requiredVersion: '^7.5.0',
           version,
           packageJson: path.join(at, 'node_modules/rxjs/package.json'),
@@ -534,8 +540,8 @@ describe('normalizeFederationOptionsCore', () => {
       ]);
 
       expect([a['rxjs']?.requiredVersion, b['rxjs']?.requiredVersion]).toEqual([
-        '^1.0.0',
-        '^2.0.0',
+        { declared: '^1.0.0' },
+        { declared: '^2.0.0' },
       ]);
     });
 
@@ -665,7 +671,7 @@ describe('normalizeFederationOptionsCore', () => {
 
         expect(fromGet).toEqual(fromBuilder);
         // Only the builder knows what package.json declares; what it gives is the same.
-        expect(withoutAsked(fromLiteral!)).toEqual(withoutAsked(fromBuilder!));
+        expect(versioned(memory, fromLiteral!)).toEqual(versioned(memory, fromBuilder!));
       });
     });
   });
@@ -943,9 +949,6 @@ describe('normalizeFederationOptionsCore', () => {
       expect(config.sharedMappings).toEqual({
         '@org/lib': {
           ...pkg,
-          asked: {},
-          version: '1.0.0',
-          requiredVersion: '~1.0.0',
           entryPoints: {
             '@org/lib': file('libs/lib/index.ts'),
             '@org/lib/testing': file('libs/lib/testing/index.ts'),
@@ -953,9 +956,6 @@ describe('normalizeFederationOptionsCore', () => {
         },
         '@org/ui': {
           ...patch,
-          asked: {},
-          version: '1.0.0',
-          requiredVersion: '~1.0.0',
           entryPoints: { '@org/ui': file('libs/ui/index.ts') },
         },
       });
@@ -1285,7 +1285,7 @@ describe('normalizeFederationOptionsCore', () => {
     ).rejects.toThrow("- '@org/a:utils' has a ':', which can make a URL read it as a scheme.");
   });
 
-  // D19: versions are resolved here, once per normalize, not when the record is written.
+  // Checked here, and resolved again for every record.
   describe('mapping versions', () => {
     const normalizeUi = (io: MemoryIo) => {
       importing(io.setFile(path.join('/ws', 'libs/ui/index.ts'), ''), ['@org/ui']);
@@ -1303,7 +1303,9 @@ describe('normalizeFederationOptionsCore', () => {
 
       const { config } = await normalizeUi(io);
 
-      expect(config.sharedMappings['@org/ui']?.version).toBe('2.1.0');
+      expect(versionMappingPackages(io, config.sharedMappings, '/ws')['@org/ui']?.version).toBe(
+        '2.1.0'
+      );
     });
 
     it('throws for a package with no version up to the root, naming the fix', async () => {

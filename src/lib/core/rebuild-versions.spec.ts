@@ -8,7 +8,7 @@ import { withNativeFederation } from '../config/with-native-federation.js';
 import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
 import { federationBuilder } from './federation-builder.js';
 
-// Follow-up 50: a record names the version its code has, also when that changes during a session.
+// A record names the version its code has, also when that changes during a session.
 // Real files and esbuild: what is compared is the published record with the code in its file.
 async function session(packages: Record<string, DependencyConfig>, mapping = {}) {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'nf-versions-'));
@@ -58,6 +58,7 @@ async function session(packages: Record<string, DependencyConfig>, mapping = {})
     },
     adapter: createEsbuildAdapter({ root, minify: false }),
   });
+  onTestFinished(() => builder.close());
   await builder.build();
 
   const published = (name: string) => {
@@ -131,15 +132,56 @@ describe('a version that changes during a session', () => {
     expect(published('dep')).toEqual(['1.2.0', '~1.2.0', 'code of 1.2.0']);
   });
 
+  it('reads again after a failed read, also when the repair was not reported', async () => {
+    const { builder, release, write, published } = await session({ lib: {}, dep: LINKED });
+
+    const broken = write('linked/package.json', '');
+    await expect(builder.build({ modifiedFiles: [broken] })).rejects.toThrow('Could not read');
+    release('linked', 'dep', '1.2.0');
+    await builder.build({ modifiedFiles: [] });
+
+    expect(published('dep')).toEqual(['1.2.0', '~1.2.0', 'code of 1.2.0']);
+  });
+
+  it('fails on an upgrade outside a range the config sets, as init does', async () => {
+    const { builder, release } = await session({ lib: { requiredVersion: '^1.0.0' }, dep: LINKED });
+    release('node_modules/lib', 'lib', '2.0.0');
+
+    const build = builder.build({ modifiedFiles: release('linked', 'dep', '1.0.1') });
+
+    await expect(build).rejects.toThrow("'lib' requires '^1.0.0'");
+  });
+
+  it('derives the range again as the config asks', async () => {
+    const { builder, release, published } = await session({
+      lib: {},
+      dep: { ...LINKED, requiredVersion: { range: '^', floor: false } },
+    });
+
+    await builder.build({ modifiedFiles: release('linked', 'dep', '2.1.3') });
+
+    expect(published('dep')).toEqual(['2.1.3', '^2.1.3', 'code of 2.1.3']);
+  });
+
   // Not the version of the workspace, whose package.json is the next one up.
   it('fails on a mapping whose package.json is half written, and recovers', async () => {
     const { builder, release, write, published } = await session({ lib: {}, dep: LINKED });
 
     const broken = write('mapped/package.json', '');
-    await expect(builder.build({ modifiedFiles: [broken] })).rejects.toThrow('Could not read');
+    await expect(builder.build({ modifiedFiles: [broken] })).rejects.toThrow('mapped/package.json');
     await builder.build({ modifiedFiles: release('mapped', '@org/m', '1.2.0') });
 
     expect(published('@org/m')).toEqual(['1.2.0', '~1.2.0', 'code of 1.2.0']);
+  });
+
+  it('fails on a mapping that no longer has a version, as init does', async () => {
+    const { builder, write } = await session({ lib: {}, dep: LINKED });
+    const root = write('package.json', JSON.stringify({ name: 'w', type: 'module' }));
+    const own = write('mapped/package.json', JSON.stringify({ name: '@org/m', type: 'module' }));
+
+    const build = builder.build({ modifiedFiles: [root, own] });
+
+    await expect(build).rejects.toThrow('These shared mapping packages have no version');
   });
 
   it.each([

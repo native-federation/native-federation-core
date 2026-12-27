@@ -112,7 +112,7 @@ describe('rebuildForFederation — affected shared re-bundling', () => {
     );
 
     expect(executeSharedBundlePlans).toHaveBeenCalledOnce();
-    expect(info.shared).toEqual([{ packageName: 'a', entries: { a: 'a.fresh.js' } }]);
+    expect(info.shared).toMatchObject([{ packageName: 'a', entries: { a: 'a.fresh.js' } }]);
   });
 
   it('reuses the cached shared entry files when no modified file hits a shared package', async () => {
@@ -127,7 +127,7 @@ describe('rebuildForFederation — affected shared re-bundling', () => {
     );
 
     expect(executeSharedBundlePlans).not.toHaveBeenCalled();
-    expect(info.shared).toEqual([{ packageName: 'a', entries: { a: 'a.cached.js' } }]);
+    expect(info.shared).toMatchObject([{ packageName: 'a', entries: { a: 'a.cached.js' } }]);
   });
 
   it('skips detection entirely when no files changed', async () => {

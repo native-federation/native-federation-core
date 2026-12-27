@@ -65,7 +65,8 @@ const resolve = async (
       { ...declared, shared: await readShared(declared.shared, { workspaceRoot: WS }) },
       WS,
       []
-    )
+    ),
+    createPackageJsonRepository(io)
   );
 };
 
@@ -595,7 +596,7 @@ describe('a declared value that is not a semver range', () => {
       );
 
       expect(requiredVersion).toBe('~17.3.0');
-      expect(semver.satisfies('17.3.5', requiredVersion)).toBe(true);
+      expect(semver.satisfies('17.3.5', requiredVersion as string)).toBe(true);
     }
   );
 
@@ -607,7 +608,7 @@ describe('a declared value that is not a semver range', () => {
     );
 
     expect(requiredVersion).toBe('~18.0.0-rc.1');
-    expect(semver.satisfies('18.0.0-rc.1', requiredVersion)).toBe(true);
+    expect(semver.satisfies('18.0.0-rc.1', requiredVersion as string)).toBe(true);
   });
 
   it('publishes ~ on the installed version, floored, through an .override', async () => {

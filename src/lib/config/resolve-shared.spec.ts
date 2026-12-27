@@ -41,7 +41,7 @@ const resolveShared = async (
 };
 
 const resolveAt = async (io: MemoryIo, { shared, ...config }: Config) =>
-  flattened(await resolveShared(io, shared, config));
+  flattened(await resolveShared(io, shared, config), createPackageJsonRepository(io));
 
 // A config with a 4.x-style map, put where v5 reads it; the root package.json declares each key's
 // package. Each is installed, with the `exports` subpaths `installed` lists, each a script; null
@@ -426,7 +426,6 @@ describe('normalizing shared', () => {
     const result = await resolved({ shared: { react: {} } });
 
     expect(result['react']).toEqual({
-      asked: 'auto',
       requiredVersion: '~1.0.0',
       singleton: true,
       strictVersion: true,
@@ -858,19 +857,16 @@ describe('secondaries', () => {
     expect(shared).toEqual({
       lib: {
         ...AUTO,
-        asked: { declared: '^1.0.0' },
-        requiredVersion: '^1.0.0',
+        requiredVersion: { declared: '^1.0.0' },
         build: 'package',
-        version: '1.0.0',
         packageJson,
         secondaries: { prune: true, include: [], exclude: [] },
         entryPoints: { lib: {}, 'lib/a': {} },
       },
       'config/env': {
         ...AUTO,
-        requiredVersion: '~1.0.0',
+        requiredVersion: { version: '1.0.0' },
         build: 'package',
-        version: '1.0.0',
         custom: { file: path.join(WS, 'vendor/env.js'), esm: false },
         secondaries: { prune: true, include: [], exclude: [] },
         entryPoints: { 'config/env': {} },

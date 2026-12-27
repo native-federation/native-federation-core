@@ -331,16 +331,14 @@ function finishMappings(
   assertMappingNames(Object.keys(config.sharedMappings));
   assertOneSpecifierPerFile(config.sharedMappings, workspaceRoot);
 
-  const packages = groupMappingPackages(config.sharedMappings, lookup, config.shareScope);
-  return {
-    ...unresolved,
-    sharedMappings: versionMappingPackages(
-      io,
-      packages,
-      workspaceRoot,
-      name => lookup(Object.keys(packages[name]!.entryPoints)[0]!)!.packageKey
-    ),
-  };
+  const sharedMappings = groupMappingPackages(config.sharedMappings, lookup, config.shareScope);
+  versionMappingPackages(
+    io,
+    sharedMappings,
+    workspaceRoot,
+    name => lookup(Object.keys(sharedMappings[name]!.entryPoints)[0]!)!.packageKey
+  );
+  return { ...unresolved, sharedMappings };
 }
 
 // Core deletes `<cacheRoot>/<name>` when its version changes; at or above the workspace root that

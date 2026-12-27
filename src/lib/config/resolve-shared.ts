@@ -13,7 +13,7 @@ import type {
 } from '../domain/config/federation-config.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import { quotedList as listed } from '../utils/format-list.js';
-import { packageJsonResolver, sharePackages } from './share-utils.js';
+import { packageJsonResolver, sharedVersions } from './share-utils.js';
 import {
   assertWholePackages,
   PACKAGE_DEFAULTS,
@@ -202,7 +202,10 @@ function readPackages(
         `that declares it. Install it, or set packageJson on it to say where it is.`
     );
   };
-  return { record: sharePackages(selected, installed, repo), packageJsonOf: installed };
+  // To refuse a config early; a record takes them from the run that bundled it.
+  for (const [key, cfg] of selected)
+    sharedVersions(key, { ...cfg, packageJson: installed(key) }, repo);
+  return { record: Object.fromEntries(selected), packageJsonOf: installed };
 }
 
 const REMOVED_FIELDS: Record<string, Parameters<typeof removedInV5>> = {
@@ -264,11 +267,9 @@ function normalizeShared(
     const entry = cfg.prune === false ? { prune: false as const } : {};
     const scope = cfg.shareScope || shareScope;
     shared[toPosix(name)] = {
-      requiredVersion: cfg.requiredVersion,
+      requiredVersion: cfg.requiredVersion ?? PACKAGE_DEFAULTS.requiredVersion,
       singleton: cfg.singleton ?? PACKAGE_DEFAULTS.singleton,
       strictVersion: cfg.strictVersion ?? PACKAGE_DEFAULTS.strictVersion,
-      version: cfg.version,
-      ...(cfg.asked && { asked: cfg.asked }),
       ...(cfg.chunks !== undefined && { chunks: cfg.chunks }),
       ...(custom && { custom }),
       build,

@@ -4,66 +4,37 @@ import type {
   NormalizedMappingPackage,
   NormalizedSharedMappingsConfig,
 } from '../domain/config/federation-config.contract.js';
-import type { RequiredVersionConfig } from '../domain/config/dependency-config.contract.js';
+import type { Versions } from '../domain/config/dependency-config.contract.js';
 import { packageSources } from './package-config.js';
-import { exactVersion, pinOf, resolveVersions, type Versions } from './required-version.js';
+import { exactVersion, pinOf, resolveVersions } from './required-version.js';
 import { readInstalled } from './share-utils.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { toPosix } from '../utils/path-patterns.js';
 
-export type UnversionedMappingPackage = Omit<
-  NormalizedMappingPackage,
-  'version' | 'requiredVersion'
-> & {
-  version?: string;
-  requiredVersion?: string | RequiredVersionConfig;
-};
+export type VersionedMappingPackage = Omit<NormalizedMappingPackage, keyof Versions> & Versions;
 
-// Once per normalize, so every entry of a package publishes one version and a record only reads it.
+// At init to refuse a config early, and for every remoteEntry.json: a record names the version now.
 export function versionMappingPackages(
   io: FileReaderPort,
-  packages: Record<string, UnversionedMappingPackage>,
+  packages: NormalizedSharedMappingsConfig,
   workspaceRoot: string,
   // The name a `.patch` takes, which for a match of a `*` key is that key.
-  patchName: (name: string) => string
-): NormalizedSharedMappingsConfig {
-  const versioned: NormalizedSharedMappingsConfig = {};
+  patchName: (name: string) => string = name => name
+): Record<string, VersionedMappingPackage> {
+  const versioned: Record<string, VersionedMappingPackage> = {};
   const versionless: Array<[name: string, folder: string]> = [];
-  for (const [name, { requiredVersion, version, ...pkg }] of Object.entries(packages)) {
-    const asked = { requiredVersion, version };
-    const versions = versionsNow(io, name, { ...pkg, asked }, workspaceRoot);
-    if (versions) versioned[name] = { ...pkg, asked, ...versions };
-    else versionless.push([name, relativeFolder(sourceFile(name, pkg), workspaceRoot)]);
+  for (const [name, pkg] of Object.entries(packages)) {
+    const { requiredVersion = 'auto', version } = pkg;
+    const file = sourceFile(name, pkg);
+    // A written version is checked even when an override wins over it.
+    const written = version === undefined ? undefined : exactMappingVersion(name, version);
+    const provided =
+      pinOf(name, requiredVersion) ?? written ?? libraryVersion(name, io, file, workspaceRoot);
+    if (!provided) versionless.push([name, relativeFolder(file, workspaceRoot)]);
+    else versioned[name] = { ...pkg, ...resolveVersions(name, requiredVersion, () => provided) };
   }
   if (versionless.length > 0) throw versionlessError(versionless, patchName(versionless[0]![0]));
   return versioned;
-}
-
-// Before the mapping bundles run. One that lost its version keeps the last until a restart names it.
-export function rereadMappingVersions(
-  io: FileReaderPort,
-  mappings: NormalizedSharedMappingsConfig,
-  workspaceRoot: string
-): void {
-  for (const [name, pkg] of Object.entries(mappings)) {
-    if (pkg.asked) Object.assign(pkg, versionsNow(io, name, pkg, workspaceRoot));
-  }
-}
-
-function versionsNow(
-  io: FileReaderPort,
-  name: string,
-  { asked = {}, ...pkg }: Pick<NormalizedMappingPackage, 'asked' | 'entryPoints'>,
-  workspaceRoot: string
-): Versions | undefined {
-  const { requiredVersion = 'auto', version } = asked;
-  // A written version is checked even when an override wins over it.
-  const written = version === undefined ? undefined : exactMappingVersion(name, version);
-  const provided =
-    pinOf(name, requiredVersion) ??
-    written ??
-    libraryVersion(name, io, sourceFile(name, pkg), workspaceRoot);
-  return provided ? resolveVersions(name, requiredVersion, () => provided) : undefined;
 }
 
 const exactMappingVersion = (name: string, value: unknown): string =>
@@ -84,7 +55,7 @@ function libraryVersion(
   return read && exactMappingVersion(name, read);
 }
 
-function sourceFile(name: string, pkg: Pick<UnversionedMappingPackage, 'entryPoints'>): string {
+function sourceFile(name: string, pkg: Pick<NormalizedMappingPackage, 'entryPoints'>): string {
   return pkg.entryPoints[packageSources(Object.keys(pkg.entryPoints), () => name).get(name)!]!;
 }
 
