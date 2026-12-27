@@ -442,7 +442,9 @@ function finalizeBundleOutputs(
     outdir,
     chunks.map(chunk => path.basename(chunk)),
     // Only a chunk's rename reaches an entry that keeps its name.
-    hashEntries || chunks.length === 0 ? [] : entryFiles.map(entry => path.basename(entry)),
+    [...(hashEntries || chunks.length === 0 ? [] : entryFiles), ...assets].map(file =>
+      path.basename(file)
+    ),
     chunkFiles,
     entryStems
   );

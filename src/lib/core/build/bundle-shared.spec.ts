@@ -1770,8 +1770,8 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
     });
 
     // A worker is loaded by URL, not imported: the adapter reports it as an asset, and core never
-    // renames or rewrites an asset, a script included.
-    it('neither renames nor rewrites a script reported as an asset', async () => {
+    // renames an asset.
+    it('keeps the name of a script reported as an asset, and updates its chunk imports', async () => {
       const mem = createMemoryIo().setFile(ROOT_PKG, '{}');
       const workerText = "import './chunk-AAAAAAAA.js';\n";
       const adapter: FakeBuildAdapter = createFakeBuildAdapter({
@@ -1800,7 +1800,9 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
       const written = result.outputFiles.map(f => f.fileName);
       expect(written).toContain('chunk-WORKER01.js');
-      expect(mem.readText('/ws/dist/chunk-WORKER01.js')).toBe(workerText);
+      const [chunk] = result.outputFiles.filter(f => f.chunk);
+      expect(mem.readText('/ws/dist/chunk-WORKER01.js')).toBe(`import './${chunk!.fileName}';\n`);
+      expect(chunk!.fileName).not.toBe('chunk-AAAAAAAA.js');
       const entry = mem.readText(path.join('/ws/dist', files(result)[0]!));
       expect(entry).toContain("new URL('./chunk-WORKER01.js'");
     });

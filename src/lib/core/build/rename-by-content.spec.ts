@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { renameByContentCore } from './rename-by-content.js';
-import { DEFAULT_CHUNK_FILES } from '../../domain/core/chunk.js';
+import { chunkStem, DEFAULT_CHUNK_FILES } from '../../domain/core/chunk.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { decode, encode, type SourceMapSegment } from '@jridgewell/sourcemap-codec';
 
@@ -254,6 +254,38 @@ describe('renameByContentCore', () => {
     const updated = io.readText('/out/entry.js');
     expect(updated).not.toBe(code);
     expect(misplacedSegments(updated, io.readText('/out/entry.js.map'))).toEqual([]);
+  });
+
+  it.each([
+    ['relative', RELATIVE],
+    ['bare', BARE],
+  ])('updates a script that keeps its name, and no other file (%s)', (kind, naming) => {
+    const code = `import('./576.js');import('./main.js');go(log);\n`;
+    const css = `@import './576.js';`;
+    const io = createMemoryIo()
+      .setFile('/out/576.js', 'export const a = 1;\n')
+      .setFile('/out/main.js', 'export const m = 1;\n')
+      .setFile('/out/worker.js', code)
+      .setFile('/out/worker.js.map', mapOf(code, ['import', 'go', 'log']))
+      .setFile('/out/page.css', css);
+
+    const renamed = renameByContentCore(
+      io,
+      '/out',
+      ['576.js'],
+      ['worker.js', 'worker.js.map', 'page.css'],
+      naming,
+      new Map([['main.js', 'main']])
+    );
+
+    const chunk = renamed.get('576.js')!;
+    const chunkImport = kind === 'bare' ? chunkStem(chunk) : `./${chunk}`;
+    const updated = io.readText('/out/worker.js');
+    expect(updated).toBe(
+      `import('${chunkImport}');import('./${renamed.get('main.js')}');go(log);\n`
+    );
+    expect(misplacedSegments(updated, io.readText('/out/worker.js.map'))).toEqual([]);
+    expect(io.readText('/out/page.css')).toBe(css);
   });
 
   // esbuild pretty-prints its maps; re-serializing one that nothing moved would still rewrite it.

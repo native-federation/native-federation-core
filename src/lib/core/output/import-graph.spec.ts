@@ -12,6 +12,7 @@ import type {
   OutputFile,
 } from '../../domain/core/federation-info.contract.js';
 import { chunkStem } from '../../domain/core/chunk.js';
+import { allImports, readImports } from '../../utils/bare-specifier.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 import { createEsbuildAdapter } from '../__test-helpers__/esbuild-adapter.js';
@@ -71,11 +72,27 @@ const COMMON_CHUNK = {
   'app/plain.ts': `export { common as plain } from './common';`,
 };
 
-// A page only unused code imports, which shares no chunk (a renamed one would fail the build).
+// In the app and in a shared package: a page only unused code imports, which shares a chunk with
+// live code. The one of the app also imports an exposed module.
 const DEAD_PAGE = {
-  'app/secret-page.ts': `export const secret = 'secret';`,
+  'app/common.ts': `export const common = { of: 'app' };`,
+  'app/secret-page.ts': `
+    import { common } from './common';
+    export const secret = [common, () => import('./plain')];`,
   'app/pages.ts': `export const live = 'live'; export const open = () => import('./secret-page');`,
-  'app/plain.ts': `export { live as plain } from './pages';`,
+  'app/plain.ts': `
+    import { common } from './common';
+    import { live } from './pages';
+    export const plain = [common, live];`,
+  'node_modules/lib/common.js': `export const common = { of: 'lib' };`,
+  'node_modules/lib/secret-lib.js': `export { common as secret } from './common.js';`,
+  'node_modules/lib/pages.js': `
+    export const live = 'live';
+    export const open = () => import('./secret-lib.js');`,
+  'node_modules/lib/index.js': `
+    import { common } from './common.js';
+    import { live } from './pages.js';
+    export const lib = [common, live];`,
 };
 
 function createWorkspace(overrides: Record<string, string> = {}) {
@@ -301,10 +318,36 @@ describe('features.importGraph', () => {
 
   it.each([true, false])('leaves out a page only unused code imports, dev %s', async dev => {
     const { build, graphFile } = createWorkspace(DEAD_PAGE);
-    const { outputFiles } = await build({}, { dev, assets: /^secret-page/ });
+    const { outputFiles } = await build({}, { dev, assets: /^secret-/ });
 
     expect(outputFiles.some(file => file.fileName.startsWith('secret-page'))).toBe(true);
-    expect(nodeIo.readText(graphFile)).not.toContain('secret-page');
+    expect(nodeIo.readText(graphFile)).not.toContain('secret-');
+  });
+
+  it.each([
+    { dev: true, relative: true },
+    { dev: true, relative: false },
+    { dev: false, relative: true },
+    { dev: false, relative: false },
+  ])('updates the imports of such a page, %o', async ({ dev, relative }) => {
+    const { build, graphFile } = createWorkspace(DEAD_PAGE);
+    const chunkFiles = { relative };
+    const { info, outputFiles } = await build({ chunkFiles }, { dev, assets: /^secret-/ });
+    const written = outputFiles.map(file => file.fileName);
+    const importsOf = (file: string) =>
+      allImports(readImports(nodeIo, path.join(path.dirname(graphFile), file), file)).map(
+        specifier => info.chunkImports?.[specifier] ?? specifier.slice(2)
+      );
+
+    const pages = written.filter(file => /^secret-.*\.js$/.test(file)).sort();
+    expect(pages).toEqual([
+      expect.stringMatching(/^secret-lib-/),
+      expect.stringMatching(/^secret-page-/),
+    ]);
+    const [lib, page] = pages.map(importsOf);
+    expect(lib).toEqual([expect.stringMatching(/^chunk-/)]);
+    expect(page).toHaveLength(2);
+    expect(written).toEqual(expect.arrayContaining([...lib!, ...page!]));
   });
 
   it('writes the graph of a cold build from a cache filled without it', async () => {

@@ -227,7 +227,7 @@ export async function bundleSharedCore(
   const renamed = finalizeSharedOutputs(
     deps.io,
     bundleCache.dir,
-    entryPoints.map(ep => ep.outName),
+    [...entryPoints.map(ep => ep.outName), ...outputs.assets.map(asset => path.basename(asset))],
     chunks,
     entryStems,
     config.chunkFiles
@@ -329,7 +329,7 @@ function packagesPublishedUnreached(packages: NormalizedSharedDependenciesConfig
 function finalizeSharedOutputs(
   io: IoPort,
   bundleDir: string,
-  entries: string[],
+  referrers: string[],
   chunks: string[],
   entryStems: Map<string, string>,
   chunkFiles: Required<ChunkFilesConfig>
@@ -339,7 +339,7 @@ function finalizeSharedOutputs(
     io,
     bundleDir,
     chunks,
-    entries.filter(file => !entryStems.has(file)),
+    referrers.filter(file => !entryStems.has(file)),
     chunkFiles,
     entryStems
   );
