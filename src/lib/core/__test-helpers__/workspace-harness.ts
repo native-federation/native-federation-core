@@ -198,7 +198,7 @@ export interface Workspace {
   // The next build of that bundle throws.
   failNext(label: string): void;
   // Runs the action right before the next build of that bundle, after the ones before it built.
-  beforeNext(label: string, action: () => void): void;
+  beforeNext(label: string, action: () => void | Promise<void>): void;
   // Writes the files and reports them to the watcher, without a build.
   change(files: Save['files']): void;
   // Inits the builder again, so the next save is a full build; the watcher stays.
@@ -292,11 +292,11 @@ export async function createWorkspace(
     }
   };
 
-  const beforeNext = (label: string, action: () => void) => {
+  const beforeNext = (label: string, action: () => void | Promise<void>) => {
     build.mockImplementation(async (name, opts) => {
       if (labels.get(name) === label) {
         build.mockImplementation(realBuild);
-        action();
+        await action();
       }
       return realBuild(name, opts);
     });

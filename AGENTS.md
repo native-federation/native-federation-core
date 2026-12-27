@@ -180,7 +180,7 @@ export default withNativeFederation({
   chunkFiles: { prefix: 'chunk-', relative: true },
 
   features: {
-    strictImports: true, // Default: a full build fails on a bare import remoteEntry.json does not declare; rebuilds warn
+    strictImports: true, // Default: a build fails on a bare import remoteEntry.json does not declare; after the first success it warns
     importGraph: false, // Default; true adds who imports what to remoteEntry.json, for debugging
   },
 });
@@ -266,8 +266,8 @@ export default withNativeFederation({
   `shared` or `sharedMappings` is not built or published, and core warns. A chunk import is
   relative by default; with `chunkFiles.relative: false` a chunk stem equal to an external fails
   the build, and a wildcard never covers a chunk.
-- **`features.strictImports`**: on by default; a full build fails on a bare import
-  `remoteEntry.json` does not declare. Rebuilds always warn.
+- **`features.strictImports`**: on by default; a builder's first build, or each until one
+  succeeds, fails on a bare import `remoteEntry.json` does not declare. Later builds only warn.
 - **`features.importGraph`**: off by default; adds `graph` to `remoteEntry.json`, per built script
   what it imports, the bundle that wrote it and whether it is a chunk. A debug option, meant for
   devtools: it shows how the app is built, `graph` can show a source file's name, and its shape
@@ -299,7 +299,8 @@ builder:
 
 ```ts
 const fb = await federationBuilder.init({ options, adapter }); // options: NFAdapterOptions
-await fb.build(); // full build; later calls rebuild what changed
+await fb.build(); // a full build, also when called again
+await fb.build({ modifiedFiles }); // rebuilds what changed
 ```
 
 Its `navigator` and `analysis` are `typescriptNavigator` and `typescriptAnalysis` from

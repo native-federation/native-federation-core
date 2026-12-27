@@ -295,8 +295,7 @@ const ROWS: Row[] = [
     ],
   },
   {
-    // Every bundle but A keeps internal.ts pending; told of it, a caching bundler would keep B's
-    // old text.
+    // Nothing names B's file, so only a full build finds the edit.
     id: '31',
     change: "edit A's internal file, then B's file without modifiedFiles",
     steps: [
@@ -1041,6 +1040,40 @@ describe.each([
     await expect(ws.save({ files: edit, watcher, signal })).rejects.toThrow(/Aborted|C failed/);
     ws.beforeNext('C', () => {});
     await ws.save({ files: editC('once'), watcher });
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [q], watcher });
+
+    expect(rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
+    await ws.expectMatchesFullBuild();
+  });
+
+  it('created, then read by a run told nothing changed', async () => {
+    const ws = await createWorkspace();
+    ws.failNext('C');
+    await expect(ws.save({ files: editC('once'), watcher })).rejects.toThrow('C failed');
+    ws.change(created);
+    // Nothing can set a ctime, so the next run must start visibly later.
+    await sleep(5);
+    const during = await ws.save({ files: {}, modified: [], watcher });
+
+    const { rebuilt } = await ws.save({ files: {}, modified: [q], watcher });
+
+    expect(during.rebuilt).toEqual(['C']);
+    expect(rebuilt).toEqual(expect.arrayContaining(['A', 'C']));
+    await ws.expectMatchesFullBuild();
+  });
+
+  // The failed run is told of the file, but no bundle's record names it.
+  it('created before a failed run, deleted, and restored during a full build', async () => {
+    const ws = await createWorkspace();
+    ws.failNext('A');
+    await expect(ws.save({ files: created, watcher })).rejects.toThrow('A failed');
+    ws.beforeNext('C', async () => {
+      // A file system's clock may lag, so the restore must come visibly later than the run's start.
+      await sleep(20);
+      ws.change(created);
+    });
+    await ws.save({ files: { [q]: null }, modified: 'unknown', watcher });
 
     const { rebuilt } = await ws.save({ files: {}, modified: [q], watcher });
 

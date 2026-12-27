@@ -71,7 +71,10 @@ export interface FederationConfig {
   features?: {
     /** Writes integrity hashes into remoteEntry.json. Default: `false`. */
     integrityHashes?: boolean;
-    /** A full build fails on a bare import remoteEntry.json does not declare. Default: `true`. */
+    /**
+     * Fails the build on a bare import remoteEntry.json does not declare; after a builder's first
+     * success it only warns. Default: `true`.
+     */
     strictImports?: boolean;
     /**
      * Adds what each built file imports to remoteEntry.json, for devtools. It shows how the app is

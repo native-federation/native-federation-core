@@ -78,7 +78,7 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
   );
   const context: BuildContext = { ...options, federationCache, adapter: params.adapter };
   const bareImports = getBareImports(config);
-  let fedInfo: FederationInfo;
+  let fedInfo!: FederationInfo;
   let built = false;
 
   return {
@@ -92,7 +92,7 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
         });
       } else {
         built = false;
-        fedInfo = await buildForFederation(config, context, bareImports, opts.signal);
+        fedInfo = await buildForFederation(config, context, bareImports, opts.signal, !fedInfo);
         built = true;
       }
       created?.consume(opts.modifiedFiles ?? [], !modifiedFiles);

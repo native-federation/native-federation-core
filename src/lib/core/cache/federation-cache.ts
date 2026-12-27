@@ -65,7 +65,14 @@ export function startBundleRun(
   canonicalFile: (file: string) => string
 ): void {
   if (!modifiedFiles) {
-    Object.assign(cache, { builtBundles: {}, pendingFiles: {}, flippedOnly: {}, unfinished: [] });
+    // Its inputs and files hold until a bundle is rebuilt: fb.inputs and fb.outputFiles read them.
+    for (const built of Object.values(cache.builtBundles ?? {})) built.decisions = {};
+    Object.assign(cache, {
+      pendingFiles: {},
+      flippedOnly: {},
+      unfinished: [],
+      knownFiles: undefined,
+    });
   }
   const reported = new Set(modifiedFiles?.map(canonicalFile));
   for (const name of bundleNames) {

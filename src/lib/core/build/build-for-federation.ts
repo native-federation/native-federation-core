@@ -15,7 +15,8 @@ export async function buildForFederation(
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,
   bareImports: string[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  fullReport = true
 ): Promise<FederationInfo> {
   // 1. Setup
   logger.info('Building federation artifacts');
@@ -46,7 +47,7 @@ export async function buildForFederation(
   if (signal?.aborted)
     throw new AbortedError('[buildForFederation] After exposed-and-mappings bundle');
 
-  return finalizeFederationBuild(config, fedOptions, artifactInfo, { fullReport: true });
+  return finalizeFederationBuild(config, fedOptions, artifactInfo, { fullReport });
 }
 
 /**

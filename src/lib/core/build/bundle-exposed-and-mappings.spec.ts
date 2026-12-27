@@ -1456,6 +1456,26 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     expect(adapter.calls.build.at(-1)!.modifiedFiles).toEqual(['/ws/src/x.ts']);
   });
 
+  it('a later full build sets up again and leaves modifiedFiles out, an empty list does not', async () => {
+    const adapter = createFakeBuildAdapter({
+      results: [{ fileName: '/ws/dist/Comp.js' }],
+      inputs: () => ['/ws/src/x.ts'],
+    });
+    const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
+    const fedOptions = makeFedOptions();
+    const build = (modifiedFiles?: string[]) =>
+      bundleExposedAndMappingsCore(onDisk(adapter), config, fedOptions, [], modifiedFiles);
+
+    await build();
+    fedOptions.federationCache.unfinished = ['mapping-or-exposed'];
+    await build([]);
+    expect(adapter.calls.setup).toHaveLength(1);
+    await build();
+
+    expect(adapter.calls.setup).toHaveLength(2);
+    expect(adapter.calls.build.map(call => call.modifiedFiles)).toEqual([undefined, [], undefined]);
+  });
+
   // One resolver per cache, which normalize creates on every init, and one session per run.
   describe('the mapping resolver', () => {
     const mapped = () =>
