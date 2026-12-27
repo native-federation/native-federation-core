@@ -751,6 +751,26 @@ describe('bundle selection: what each bundle is told changed', () => {
     }
   );
 
+  // The adapter asks about every relative import in the bundle; B's other files are unchanged.
+  it('a failed build adds no file whose answers core still has', async () => {
+    const ws = await createWorkspace();
+    const b = `${FIXTURE['libs/b/index.ts']}export * from './models';\n`;
+    await ws.save({
+      files: {
+        'libs/b/index.ts': b,
+        'libs/b/models.ts': `export * from './more';\n`,
+        'libs/b/more.ts': `export const more = 1;\n`,
+      },
+    });
+
+    await expect(
+      ws.save({ files: { 'libs/b/index.ts': `${b}import './typo';\n` } })
+    ).rejects.toThrow(/Cannot resolve/);
+    const { modifiedFiles } = await ws.save({ files: { 'libs/b/index.ts': b } });
+
+    expect(modifiedFiles).toEqual({ B: ['libs/b/index.ts'] });
+  });
+
   it('a file that left a bundle is told to its next build only', async () => {
     const ws = await createWorkspace();
     const save = (text: string) => ws.save({ files: { 'libs/b/index.ts': text } });

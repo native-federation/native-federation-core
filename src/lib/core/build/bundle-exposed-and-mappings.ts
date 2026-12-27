@@ -1,4 +1,5 @@
 import path from 'path';
+import { isDeepStrictEqual } from 'util';
 
 import type { ArtifactInfo, IntegrityMap } from '../../domain/core/federation-info.contract.js';
 import type { FileReaderPort, IoPort } from '../../domain/utils/io-port.contract.js';
@@ -242,10 +243,11 @@ export async function runExposedAndMappings(
     }
     // A bundler may still hold answers core has no record of: those a build that failed asked for,
     // and those to importers that left the bundle.
-    const forgotten = [
-      ...Object.keys(cache.stagedDecisions?.[bundleName] ?? {}),
-      ...(cache.builtBundles?.[bundleName]?.left ?? []),
-    ];
+    const { decisions = {}, left = [] } = cache.builtBundles?.[bundleName] ?? {};
+    const unsaved = Object.entries(cache.stagedDecisions?.[bundleName] ?? {})
+      .filter(([importer, answers]) => !isDeepStrictEqual(answers, decisions[importer] ?? {}))
+      .map(([importer]) => importer);
+    const forgotten = [...unsaved, ...left];
     addFlippedFiles(cache, bundleName, forgotten, paths.canonicalFile);
     // An empty modifiedFiles means unknown, so the bundle trusts no cache: never its pending list.
     const told = modifiedFiles?.length ? cache.pendingFiles?.[bundleName] : modifiedFiles;

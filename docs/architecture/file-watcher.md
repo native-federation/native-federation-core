@@ -72,8 +72,8 @@
   reported them, not only because a decision flipped) that asked nothing; a full build replaces
   them all. Importers are matched in the one spelling.
 - An importer whose decisions were dropped because it left the `inputs` joins the `modifiedFiles` of
-  the bundle's next build, and so does every importer a failed or aborted build asked about. Neither
-  selects a bundle.
+  the bundle's next build, and so does one that got other answers in a failed or aborted build than
+  core has on record. Neither selects a bundle.
 - A replayed event is dropped only when the file is provably unchanged. Every ambiguous case is
   delivered.
 - A watch that fails to open is reported, not swallowed.
