@@ -11,7 +11,7 @@ export interface ConfigBuilder<T> {
   get(context: {
     workspaceRoot: string;
     /** The `paths` of this tsconfig (absolute), every target absolute; the adapter's navigator reads them. */
-    readAliases?(tsConfig: string): Promise<Readonly<Record<string, readonly string[]>>>;
+    readAliases?: (tsConfig: string) => Promise<Readonly<Record<string, readonly string[]>>>;
   }): Promise<T>;
 }
 
