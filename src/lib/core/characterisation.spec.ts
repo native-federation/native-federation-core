@@ -3830,7 +3830,7 @@ describe('characterisation: externals', () => {
       mappings: [],
     });
     expect(warnings).toContain(
-      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. To silence this, leave it out of sharedMappings: skip its paths key, or exclude it in its package's secondaries."
+      "'@org/auth' is declared in sharedMappings but matches the external '@org/*'; externals win, so it is not built or published. To silence this, leave it out of sharedMappings: skip its paths key or entry, or exclude it in its package's secondaries."
     );
   });
 });

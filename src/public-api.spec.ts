@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { isBuiltin } from 'module';
+import { globSync } from 'tinyglobby';
 import ts from 'typescript';
 import { lexImports } from './lib/utils/lex-imports.js';
 import { matchesName } from './lib/utils/path-patterns.js';
@@ -132,13 +133,22 @@ describe('public API', () => {
     expect(nonRelativeImportsReachedFrom(entryFile('./domain'))).toEqual([]);
   });
 
-  // A devDependency, such as a bundler, resolves here but not for users.
-  it.each(Object.keys(ENTRIES) as Entry[])('%s reaches only Node and dependencies', entry => {
+  // A devDependency, such as a bundler or a compiler, resolves here but not for users. Type imports
+  // count: the emitted declarations repeat them.
+  it('the shipped source imports only Node and dependencies', () => {
     const { dependencies } = JSON.parse(fs.readFileSync(path.join(SRC, '../package.json'), 'utf8'));
-    const other = nonRelativeImportsReachedFrom(entryFile(entry)).filter(found => {
-      const name = found.split(' -> ')[1] ?? '';
-      return !isBuiltin(name) && !Object.keys(dependencies).some(dep => matchesName(name, dep));
-    });
+    const allowed = (name: string) =>
+      name.startsWith('.') ||
+      isBuiltin(name) ||
+      Object.keys(dependencies).some(dep => matchesName(name, dep));
+    const files = globSync(['**/*.ts', '!**/*.spec.ts', '!**/__test-helpers__/**'], { cwd: SRC });
+    const other = files.flatMap(file =>
+      ts
+        .preProcessFile(fs.readFileSync(path.join(SRC, file), 'utf8'), true, true)
+        .importedFiles.filter(({ fileName }) => !allowed(fileName))
+        .map(({ fileName }) => `${file} -> ${fileName}`)
+    );
+    expect(files).not.toEqual([]);
     expect(other).toEqual([]);
   });
 

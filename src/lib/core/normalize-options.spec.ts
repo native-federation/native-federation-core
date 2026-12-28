@@ -1652,7 +1652,7 @@ describe('adapter externals', () => {
 
     expect(Object.keys(entryPoints(result))).toEqual(['@org/ui/card']);
     expect(warn).toHaveBeenCalledWith(
-      "'@org/ui/button' is declared in sharedMappings but matches the external '@org/ui/button'; externals win, so it is not built or published. To silence this, leave it out of sharedMappings: skip its paths key, or exclude it in its package's secondaries."
+      "'@org/ui/button' is declared in sharedMappings but matches the external '@org/ui/button'; externals win, so it is not built or published. To silence this, leave it out of sharedMappings: skip its paths key or entry, or exclude it in its package's secondaries."
     );
   });
 

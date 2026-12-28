@@ -32,7 +32,8 @@ export interface AnalyzerOptions {
 
 /**
  * A member throws when it cannot answer, which fails the build; `null`, `[]` and an empty map are
- * answers. Every path a member returns is absolute, in the platform's separator.
+ * answers. Every path a member returns is absolute, in the platform's separator. One found through a
+ * relative import or an alias keeps its symlinks: core compares it with the paths of the mappings.
  */
 export interface ModuleAnalyzer {
   /**
