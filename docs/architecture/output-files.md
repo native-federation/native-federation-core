@@ -26,10 +26,17 @@
 
 ### `nf-graph.json`
 
-Every build writes who imports what to `nf-graph.json` beside `remoteEntry.json`, which names it:
-`"importGraph": "nf-graph.json"`. It is meant for devtools, and nothing loads it on a normal page
-view. Its content is `{ files: { <file name>: { name?, static?, dynamic? } } }`, one row per
-published entry and chunk; a minor may add fields (see [Public API](public-api.md)).
+Every build writes who imports what, and what was built together, to `nf-graph.json` beside
+`remoteEntry.json`, which names it: `"importGraph": "nf-graph.json"`. It is meant for devtools, and
+nothing loads it on a normal page view. A minor may add fields (see [Public API](public-api.md)).
+Its content is one row per published entry and chunk, and one per bundle:
+
+```json
+{
+  "files": { "p.js": { "static": ["./chunk-A.js"] }, "q.js": {}, "chunk-A.js": {} },
+  "bundles": { "ui-3f2a9c01": { "build": "pool", "files": ["p.js", "q.js", "chunk-A.js"] } }
+}
+```
 
 - `features.importGraph: false` writes neither the file nor the field, and deletes a file an
   earlier build left in the output folder. To turn it off for production only, decide it in the
@@ -55,6 +62,11 @@ published entry and chunk; a minor may add fields (see [Public API](public-api.m
 - To read what an entry loads, start at its file and follow its relative specifiers and the bare
   names `chunkImports` maps, file by file; `./x.js` is the key `x.js`. Every other name is
   whatever the page's import map says, which may be a file in another remote's graph.
+- `bundles` has a row for every bundle with a file in `files`, a lone entry included, under the name
+  its row in `chunks` of `remoteEntry.json` has, if it has one. A file that two bundles emit is in both.
+- `build` is the `build` option its packages or mappings were bundled by: `package`, `pool` or
+  `all`, also when the pool or `all` holds one package. The build of all exposed modules, which has
+  no such option, is `exposed`. A minor may add kinds.
 
 ## Why
 
@@ -74,6 +86,8 @@ published entry and chunk; a minor may add fields (see [Public API](public-api.m
   is. It stays out of a production build because it shows the source name of every lazy page, which
   the published scripts do not. A shared bundle's chunks get no `name`: it would have to be kept in
   the shared cache, for code the app does not own.
+- `bundles` is stated because the imports do not show it: two packages can be built together
+  without sharing a chunk, and `chunks` in `remoteEntry.json` lists only what a runtime needs.
 
 ## Rejected
 
@@ -84,6 +98,7 @@ published entry and chunk; a minor may add fields (see [Public API](public-api.m
 - The graph in `remoteEntry.json`: every page view would download it, and a build that goes from
   staging to production could not leave it out.
 - The graph in development builds only: it would be missing on deployed remotes, where it is needed.
+- A `bundle` field on each file of the graph: two bundles can write the same file.
 
 ## Limits
 

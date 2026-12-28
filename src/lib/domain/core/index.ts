@@ -5,6 +5,7 @@ export type {
   FederationInfo,
   ExposesInfo,
   FileImports,
+  GraphBundle,
   GraphFile,
   ImportGraph,
   IntegrityMap,

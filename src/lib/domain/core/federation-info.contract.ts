@@ -57,6 +57,19 @@ export interface FileImports {
 export interface ImportGraph {
   /** The entries and chunks of this remote, by file name; what a missing one imports is unknown. */
   files: Record<string, GraphFile>;
+  /** What was built together, by bundle name. */
+  bundles: Record<string, GraphBundle>;
+}
+
+/** One run of the bundler in the `importGraph` file. */
+export interface GraphBundle {
+  /**
+   * Why its files were built together: the `build` its packages or mappings have in the config, or
+   * `exposed` for the one build of all exposed modules. A minor may add kinds.
+   */
+  build: 'package' | 'pool' | 'all' | 'exposed';
+  /** Keys of `files`. Two bundles can write the same file. */
+  files: string[];
 }
 
 /** One built script in the `importGraph` file. */

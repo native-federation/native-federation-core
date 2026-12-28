@@ -57,7 +57,7 @@ folder of `remoteEntry.json`, without `./` or `../`. Read them from here, never 
 | `preload`                        | `true`, on a `shared` record: a hint to load the package early. Ignoring it is safe.                                                                  |
 | `version` (top level)            | The version of your app, for information. `$version` is the format of this file.                                                                      |
 | `element` (on an exposed module) | The custom element tag this module is meant for. Information for the host; the runtime does nothing with it.                                          |
-| `importGraph`                    | A file in this folder that says who imports what, such as `nf-graph.json`. For devtools: loading an app never needs it, and it may be missing.        |
+| `importGraph`                    | A file in this folder, such as `nf-graph.json`: who imports what, and what was built together. Only for devtools, and it may be missing.              |
 | `buildNotificationsEndpoint`     | Development only. A server-sent events address, relative to this folder. A message `{"type":"federation-rebuild-complete"}` tells the page to reload. |
 
 The fields from `shareScope` down are optional. A runtime ignores a field it doesn't know, and

@@ -35,7 +35,7 @@ export function finalizeFederationBuild(
   const graphFile = path.join(resolveOutputPath(fedOptions), IMPORT_GRAPH_FILE);
   if (config.features.importGraph) {
     published.importGraph = IMPORT_GRAPH_FILE;
-    const graph = importGraph(fedOptions, published, outputFiles, imports);
+    const graph = importGraph(config, fedOptions, published, outputFiles, imports);
     nodeIo.writeText(graphFile, JSON.stringify(graph));
   } else if (nodeIo.exists(graphFile)) {
     // Left by an earlier build, it would be deployed with this one.
