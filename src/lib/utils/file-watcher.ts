@@ -1,10 +1,11 @@
-import { dirname, join } from 'path';
+import { dirname, join, normalize, relative } from 'path';
 import type { WatchHandle, WatchPort, FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { NfFileWatcher, NfFileWatcherOptions } from '../domain/utils/file-watcher.contract.js';
 import { nodeIo } from './io/node-io-adapter.js';
 import { logger } from './logger.js';
 import { isOutsideNodeModules, isUnderDir, toPosix } from './path-patterns.js';
-import { type FileStamp, sameStamp, stampOf } from './file-stamp.js';
+import { type FileStamp, sameStamp, stampOf, statTarget } from './file-stamp.js';
+import { followFolders } from './follow-folders.js';
 
 // Kept off the public NfFileWatcher type, so only core takes and consumes snapshots.
 interface CreatedFiles {
@@ -32,7 +33,6 @@ export function createNfWatcherCore(
   now: () => number = Date.now
 ): NfFileWatcher & CreatedFilesSource {
   const { onChange } = options;
-  const watch: WatchPort['watch'] = options.watch ?? ((p, o, cb) => io.watch(p, o, cb));
   const pollIntervalMs = options.pollIntervalMs ?? 300;
   const debounceMs = options.debounceMs ?? 0;
   const dedupeReplays = options.dedupeReplays ?? true;
@@ -44,8 +44,9 @@ export function createNfWatcherCore(
   const trackedFiles = new Set<string>();
   const fileDirWatchers = new Map<string, DirWatch>();
 
-  const dirKey = (p: string): string => {
-    const posix = toPosix(p);
+  // One spelling per path, the one an event's path has.
+  const keyOf = (p: string): string => {
+    const posix = toPosix(normalize(p));
     return posix.length > 1 ? posix.replace(/\/+$/, '') : posix;
   };
 
@@ -80,11 +81,9 @@ export function createNfWatcherCore(
     }
   };
 
-  // io.stat is an lstat, so follow a symlink to its target. The inode stays out of the stamp: where
-  // it is unstable, this dedupe is what absorbs the poll's noise.
+  // The inode stays out of the stamp: where it is unstable, this dedupe absorbs the poll's noise.
   const identityOf = (path: string): FileStamp | null => {
-    let stat = io.stat(path);
-    if (stat?.isSymbolicLink) stat = io.stat(io.realpath(path));
+    const stat = statTarget(io, path);
     return stat ? stampOf(stat) : null;
   };
 
@@ -126,28 +125,44 @@ export function createNfWatcherCore(
     children.delete(path);
   };
 
-  // Symlinks are not followed, so a link cycle cannot recurse; node_modules is never an input.
+  // Symlinks are not followed, so a link cycle cannot recurse.
+  const isRealDir = (path: string) => io.isDirectory(path) && !io.stat(path)?.isSymbolicLink;
+
+  // node_modules is never an input.
   const listDir = (dir: string, asCreated: boolean) => {
     remember(dir);
     for (const name of io.readDir(dir)) {
       const entry = toPosix(join(dir, name));
-      if (known.has(entry)) continue;
-      if (!io.stat(entry)?.isSymbolicLink && io.isDirectory(entry)) {
+      if (isRealDir(entry)) {
         if (name !== 'node_modules') listDir(entry, asCreated);
         continue;
       }
+      if (known.has(entry)) continue;
       remember(entry);
       if (asCreated) created.set(entry, ++createVersion);
     }
   };
 
   const classify = (path: string) => {
-    if (!isOutsideNodeModules(path)) return;
     if (!io.exists(path)) return forget(path);
+    if (!isOutsideNodeModules(path)) return;
     if (known.has(path)) return;
     created.set(path, ++createVersion);
-    if (io.isDirectory(path) && !io.stat(path)?.isSymbolicLink) return listDir(path, true);
+    if (isRealDir(path)) return listDir(path, true);
     remember(path);
+  };
+
+  // After a folder was replaced or removed: what is in it, and the listed files it lacks.
+  const missedIn = (dir: string, recursive: boolean): string[] => {
+    const key = keyOf(dir);
+    if (!recursive) {
+      const listed = [...(children.get(key) ?? [])].map(path => relative(key, path));
+      return [...io.readDir(key), ...listed];
+    }
+    listDir(key, true);
+    return [...known]
+      .filter(path => isUnderDir(path, key) && !isRealDir(path))
+      .map(path => relative(key, path));
   };
 
   // Descriptor exhaustion fails every later directory too, so only the first failure warns.
@@ -155,10 +170,16 @@ export function createNfWatcherCore(
   const watchFailed = (path: string) => {
     if (++watchFailures > 1) return logger.debug(`Could not watch path '${path}'.`);
     logger.warn(
-      `Could not watch '${path}'. Changes there will not trigger a rebuild; ` +
+      `Could not watch '${path}'. Changes there may not trigger a rebuild; ` +
         `run with verbose logging to see any further watch failures.`
     );
   };
+
+  const watch = followFolders(io, options.watch ?? ((p, o, cb) => io.watch(p, o, cb)), {
+    intervalMs: pollIntervalMs,
+    missedIn,
+    onFailed: watchFailed,
+  });
 
   // A write emits several events per watch, and a tracked file under a recursive watch has two
   // watches; Node dispatches them all in one event-loop turn.
@@ -200,29 +221,27 @@ export function createNfWatcherCore(
       const poll = shouldPoll ? { intervalMs: pollIntervalMs } : undefined;
       for (const p of list) {
         if (io.isDirectory(p)) {
-          const dir = dirKey(p);
+          const dir = keyOf(p);
           if (watchers.has(dir) || coversDir(dir, shouldPoll)) continue;
           if (unlisted) unlisted.push(dir);
           else listDir(dir, false);
-          try {
-            watchers.set(dir, {
-              handle: watch(p, { recursive: true, poll }, filename => {
-                if (!filename) return;
-                const changed = toPosix(join(p, filename));
-                classify(changed);
-                notify(changed);
-              }),
-              poll: shouldPoll,
-            });
-          } catch {
-            watchFailed(p);
+          const handle = watch(p, { recursive: true, poll }, filename => {
+            if (!filename) return;
+            const changed = toPosix(join(p, filename));
+            classify(changed);
+            notify(changed);
+          });
+          if (handle.failed) {
+            // Not kept: the watches it would supersede still work.
+            handle.close();
             continue;
           }
+          watchers.set(dir, { handle, poll: shouldPoll });
           supersede(dir, shouldPoll);
           continue;
         }
 
-        const key = toPosix(p);
+        const key = keyOf(p);
         if (trackedFiles.has(key)) continue;
         trackedFiles.add(key);
         if (io.exists(key)) remember(key);
@@ -233,22 +252,18 @@ export function createNfWatcherCore(
         }
 
         if (coveredByPolled(key)) continue;
-        const dir = dirKey(dirname(p));
+        const dir = toPosix(dirname(key));
         if (fileDirWatchers.has(dir)) continue;
-        try {
-          fileDirWatchers.set(dir, {
-            handle: watch(dir, { recursive: false, poll }, filename => {
-              if (!filename) return;
-              const changed = toPosix(join(dir, filename));
-              if (!trackedFiles.has(changed)) return;
-              classify(changed);
-              notify(changed);
-            }),
-            poll: shouldPoll,
-          });
-        } catch {
-          watchFailed(dir);
-        }
+        fileDirWatchers.set(dir, {
+          handle: watch(dir, { recursive: false, poll }, filename => {
+            if (!filename) return;
+            const changed = toPosix(join(dir, filename));
+            if (!trackedFiles.has(changed)) return;
+            classify(changed);
+            notify(changed);
+          }),
+          poll: shouldPoll,
+        });
       }
     },
 

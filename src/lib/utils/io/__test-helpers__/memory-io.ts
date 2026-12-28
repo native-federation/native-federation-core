@@ -40,6 +40,8 @@ export function createMemoryIo({ caseInsensitive = false } = {}): MemoryIo {
   const symlinks = new Map<string, string>();
   const mtimes = new Map<string, number>();
   const ctimes = new Map<string, number>();
+  const inodes = new Map<string, number>();
+  let lastInode = 0;
   const diskCase = new Map<string, string>();
 
   const encode = (data: string | Uint8Array): Uint8Array =>
@@ -167,7 +169,9 @@ export function createMemoryIo({ caseInsensitive = false } = {}): MemoryIo {
       const key = path.posix.join(deref(path.posix.dirname(raw)), path.posix.basename(raw));
       const isSymbolicLink = symlinks.has(key);
       if (!isSymbolicLink && !files.has(key) && !dirs.has(key)) return null;
+      if (!inodes.has(key)) inodes.set(key, ++lastInode);
       return {
+        ino: inodes.get(key),
         mtimeMs: mtimes.get(key) ?? 0,
         ctimeMs: ctimes.get(key) ?? 0,
         size: files.get(key)?.byteLength ?? 0,
@@ -201,6 +205,7 @@ export function createMemoryIo({ caseInsensitive = false } = {}): MemoryIo {
       const inside = (entry: string) => entry === key || entry.startsWith(key + '/');
       for (const entry of [...files.keys()]) if (inside(entry)) files.delete(entry);
       for (const entry of [...dirs]) if (inside(entry)) dirs.delete(entry);
+      for (const entry of [...inodes.keys()]) if (inside(entry)) inodes.delete(entry);
     },
     globFiles(pattern, opts) {
       const cwd = toKey(opts.cwd);

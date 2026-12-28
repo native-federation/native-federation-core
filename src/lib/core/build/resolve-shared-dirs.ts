@@ -53,7 +53,7 @@ export function linkedSharedDirsCore(
  * The folder of each published mapping's entry file. Watch it beside `fb.inputs`: it covers files
  * added to a library after the last build, but not what the library imports from elsewhere. An
  * entry high up, such as `src/index.ts`, takes in that whole folder. Watch these natively, not
- * polled: they are source trees.
+ * polled: they are source trees, and core's watcher follows a built one that is replaced.
  */
 export function sharedMappingDirs(config: NormalizedFederationConfig): string[] {
   const dirs = Object.values(config.sharedMappings)
