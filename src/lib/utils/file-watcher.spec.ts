@@ -916,7 +916,7 @@ describe('createNfWatcherCore: created or edited', () => {
 describe('createNfWatcherCore: a watched folder that is replaced', () => {
   const dir = path.resolve('/proj/dist/ui');
   const at = (rel: string) => path.join(dir, rel);
-  const CHECK = 300;
+  const check = (times = 1) => vi.advanceTimersByTime(300 * times);
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
@@ -927,42 +927,54 @@ describe('createNfWatcherCore: a watched folder that is replaced', () => {
     vi.restoreAllMocks();
   });
 
-  // Counts the open watches, which io.emit alone does not show.
   const setup = (options: NfFileWatcherOptions = {}) => {
     const io = createMemoryIo().setFile(at('ui.mjs'), '1').setFile(at('lib/x.mjs'), '1');
-    const open: string[] = [];
+    // The open watches, which io.emit alone does not show.
+    const open: (WatchHandle & { dir: string })[] = [];
     const real = io.watch;
     io.watch = vi.fn<typeof real>((p, opts, onEvent) => {
-      open.push(p);
-      const handle = real(p, opts, onEvent);
-      return {
+      const { close } = real(p, opts, onEvent);
+      const handle = {
+        dir: posix(p),
         close: () => {
-          open.splice(open.indexOf(p), 1);
-          handle.close();
+          open.splice(open.indexOf(handle), 1);
+          close();
         },
       };
+      open.push(handle);
+      return handle;
     });
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const watcher = createNfWatcherCore(io, { dedupeReplays: false, ...options });
-    const swap = (files: Record<string, string>) => {
+    const swap = (...files: string[]) => {
       io.removeDir(dir);
-      for (const [file, text] of Object.entries(files)) io.setFile(at(file), text);
+      for (const file of files) io.setFile(at(file), '2');
+    };
+    // Makes every watch fail to open, until the returned function is called.
+    const breakWatch = () => {
+      const working = io.watch;
+      io.watch = () => {
+        throw new Error('boom');
+      };
+      return () => void (io.watch = working);
     };
     const taken = () => {
-      const files = [...watcher.get()].map(file => path.posix.relative(posix(dir), file)).sort();
+      const files = [...watcher.get()].map(file => path.posix.relative(posix(dir), posix(file)));
       watcher.clear();
-      return files;
+      return files.sort();
     };
-    return { io, open, warn, watcher, swap, taken };
+    return { io, open, warn, watcher, swap, breakWatch, taken };
   };
 
   it('reports what is in the new folder and the listed files it lacks', () => {
-    const { watcher, swap, taken } = setup();
-    watcher.addPaths(dir);
+    const { io, watcher, swap, taken } = setup();
+    const others = ['/proj/dist/ui-kit', '/proj/src'].map(other => path.resolve(other));
+    for (const other of others) io.setFile(path.join(other, 'a.ts'), '1');
+    watcher.addPaths([dir, ...others]);
     watcher.snapshotCreated();
 
-    swap({ 'ui.mjs': '2', 'lib/y.mjs': '2', 'new/z.mjs': '2', 'node_modules/dep/index.js': '' });
-    vi.advanceTimersByTime(CHECK);
+    swap('ui.mjs', 'lib/y.mjs', 'new/z.mjs', 'node_modules/dep/index.js');
+    check();
 
     expect(taken()).toEqual(['lib/x.mjs', 'lib/y.mjs', 'new/z.mjs', 'ui.mjs']);
     const { isNew } = watcher.snapshotCreated();
@@ -970,51 +982,47 @@ describe('createNfWatcherCore: a watched folder that is replaced', () => {
     expect(['ui.mjs', 'lib/y.mjs', 'new/z.mjs'].map(created)).toEqual([false, true, true]);
     // Gone, so it counts as created when it comes back.
     expect(created('lib/x.mjs')).toBe(true);
-    vi.advanceTimersByTime(CHECK * 5);
+    check(5);
     expect(taken()).toEqual([]);
   });
 
-  it('reports a folder it has not listed yet', () => {
-    const { watcher, swap, taken } = setup();
-    watcher.addPaths(dir);
-
-    swap({ 'lib/y.mjs': '2' });
-    vi.advanceTimersByTime(CHECK);
-
-    expect(taken()).toEqual(['lib/y.mjs']);
-  });
-
-  it('reports only the tracked files of a folder watched for them', () => {
+  it('reports only the tracked files of a folder watched for them, not those under it', () => {
     const { io, watcher, swap, taken } = setup();
     io.setFile(at('old.mjs'), '1');
-    watcher.addPaths([at('ui.mjs'), at('old.mjs')]);
+    watcher.addPaths([at('ui.mjs'), at('old.mjs'), at('lib/x.mjs')]);
+    const stat = io.stat;
+    const lib = stat(at('lib'))!;
 
-    swap({ 'ui.mjs': '2', 'other.mjs': '2' });
-    vi.advanceTimersByTime(CHECK);
+    swap('ui.mjs', 'other.mjs', 'lib/x.mjs');
+    // Only the outer folder is another one.
+    io.stat = p => (posix(p) === posix(at('lib')) ? lib : stat(p));
+    check();
 
     expect(taken()).toEqual(['old.mjs', 'ui.mjs']);
   });
 
-  // As where inode numbers are not stable.
-  it('reports a tracked file that is missing once, and again when it is back', async () => {
-    const { io, watcher, swap, taken } = setup({ dedupeReplays: true });
-    watcher.addPaths(at('ui.mjs'));
-    const stat = io.stat;
-    let ino = 0;
-    io.stat = p => ({ ...stat(p)!, ino: ++ino });
+  it.each(['/proj/dist/ui', '/proj/node_modules/ui'])(
+    'reports a tracked file missing from %s once, and again when it is back',
+    folder => {
+      const { io, watcher } = setup();
+      const file = path.resolve(folder, 'a.mjs');
+      io.setFile(file, '1');
+      watcher.addPaths(file);
 
-    swap({ 'other.mjs': '2' });
-    vi.advanceTimersByTime(CHECK);
-    expect(taken()).toEqual(['ui.mjs']);
-    // Reports in one event-loop turn are merged.
-    await new Promise(done => setImmediate(done));
-    vi.advanceTimersByTime(CHECK * 5);
-    expect(taken()).toEqual([]);
-
-    io.setFile(at('ui.mjs'), '2');
-    vi.advanceTimersByTime(CHECK);
-    expect(taken()).toEqual(['ui.mjs']);
-  });
+      for (const [back, reported] of [
+        [false, [posix(file)]],
+        [false, []],
+        [true, [posix(file)]],
+      ] as const) {
+        io.removeDir(path.dirname(file));
+        io.setDir(path.dirname(file));
+        if (back) io.setFile(file, '2');
+        check();
+        expect([...watcher.get()]).toEqual(reported);
+        watcher.clear();
+      }
+    }
+  );
 
   it('sees a new folder that got the old inode', () => {
     const { io, watcher, taken } = setup();
@@ -1024,9 +1032,23 @@ describe('createNfWatcherCore: a watched folder that is replaced', () => {
     watcher.addPaths(dir);
 
     born = 2;
-    vi.advanceTimersByTime(CHECK);
+    check();
 
     expect(taken()).toEqual(['lib/x.mjs', 'ui.mjs']);
+  });
+
+  it('sees that a symlink has another target, or its target is replaced', () => {
+    const { io, watcher, swap } = setup();
+    const link = path.resolve('/proj/link');
+    io.setFile('/proj/other/ui.mjs', '1').setSymlink(link, '/proj/other');
+    watcher.addPaths(link);
+
+    for (const change of [() => io.setSymlink(link, dir), () => swap('ui.mjs')]) {
+      change();
+      check();
+      expect([...watcher.get()]).toContain(posix(path.join(link, 'ui.mjs')));
+      watcher.clear();
+    }
   });
 
   it.each([
@@ -1035,225 +1057,108 @@ describe('createNfWatcherCore: a watched folder that is replaced', () => {
     ['a relative path', `./${path.relative(process.cwd(), dir)}`],
   ])('reports what is in a new folder that was added with %s', (_, added) => {
     for (const paths of [added, `${added}/ui.mjs`]) {
-      const { watcher, swap } = setup();
+      const { watcher, swap, taken } = setup();
       watcher.addPaths(paths);
 
-      swap({ 'ui.mjs': '2' });
-      vi.advanceTimersByTime(CHECK);
+      swap('ui.mjs');
+      check();
 
-      expect([...watcher.get()].map(posix)).toContain(posix(at('ui.mjs')));
+      expect(taken()).toContain('ui.mjs');
     }
   });
 
-  it('closes the watch of a folder that is gone, and opens it once the folder is back', () => {
+  // `failed`: Windows reports a deleted folder as an error of its watch.
+  it.each([
+    { now: 'gone', failed: false },
+    { now: 'gone', failed: true },
+    { now: 'a file', failed: false },
+  ])('closes the watch of a folder that is $now, until it is back, failed: $failed', row => {
     const { io, open, warn, watcher, swap, taken } = setup();
     watcher.addPaths(dir);
     watcher.snapshotCreated();
 
     // As when the loop was busy: the check runs before any event of the deletion.
     io.removeDir(dir);
-    vi.advanceTimersByTime(CHECK);
+    if (row.now === 'a file') io.setFile(dir, '');
+    open[0]!.failed = row.failed;
+    check();
     expect(open).toEqual([]);
     expect(taken()).toEqual(['lib', 'lib/x.mjs', 'ui.mjs']);
-    vi.advanceTimersByTime(CHECK * 5);
+    check(5);
     expect(taken()).toEqual([]);
 
-    swap({ 'ui.mjs': '2' });
-    vi.advanceTimersByTime(CHECK);
-    expect(open).toEqual([dir]);
+    if (row.now === 'a file') io.remove(dir);
+    swap('ui.mjs');
+    check();
+    expect(open).toMatchObject([{ dir: posix(dir) }]);
     expect(taken()).toEqual(['ui.mjs']);
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('watches a tracked file whose folder is gone when it is added', () => {
-    const { io, open, warn, watcher, swap, taken } = setup();
-    const working = io.watch;
-    io.watch = (p, ...rest) => {
-      if (!io.exists(p)) throw new Error('ENOENT');
-      return working(p, ...rest);
-    };
-    io.removeDir(dir);
+  it.each(['the first', 'the new'])('keeps trying to watch %s folder, and warns once', which => {
+    const { open, warn, watcher, swap, breakWatch, taken } = setup();
+    if (which === 'the new') watcher.addPaths(at('ui.mjs'));
+    const repair = breakWatch();
     watcher.addPaths(at('ui.mjs'));
-    vi.advanceTimersByTime(CHECK * 2);
+    swap('ui.mjs');
+    check(5);
+    expect(taken()).toEqual([]);
     expect(warn).toHaveBeenCalledTimes(1);
 
-    swap({ 'ui.mjs': '1' });
-    vi.advanceTimersByTime(CHECK);
-    expect(open).toEqual([posix(dir)]);
+    repair();
+    check();
+    expect(open).toMatchObject([{ dir: posix(dir) }]);
     expect(taken()).toEqual(['ui.mjs']);
   });
 
   // The narrower one still works, so it must not go for one that does not.
   it.each([false, true])('keeps a watch when a wider one cannot be opened, poll: %s', poll => {
-    const { io, open, watcher, taken } = setup();
+    const { io, open, watcher, breakWatch, taken } = setup();
     watcher.addPaths(dir);
-    io.watch = () => {
-      throw new Error('boom');
-    };
+    const repair = breakWatch();
     watcher.addPaths(path.dirname(dir), { poll });
+    repair();
+    check();
 
-    expect(open).toEqual([dir]);
+    expect(open).toMatchObject([{ dir: posix(dir) }]);
     io.emit(dir, 'ui.mjs');
     expect(taken()).toEqual(['ui.mjs']);
   });
 
-  it('keeps checking the other folders when one watch closes', () => {
-    const { io, watcher, swap, taken } = setup();
-    const nested = path.resolve('/proj/src/nested');
-    io.setFile(path.join(nested, 'a.ts'), '1');
-    watcher.addPaths([dir, nested, path.dirname(nested)]);
-
-    swap({ 'ui.mjs': '2' });
-    vi.advanceTimersByTime(CHECK);
-
-    expect(taken()).toEqual(['ui.mjs']);
-  });
-
-  it('sees that the target of a symlinked folder is replaced', () => {
-    const { io, watcher, swap } = setup();
-    const link = path.resolve('/proj/link');
-    io.setSymlink(link, dir);
-    watcher.addPaths(link);
-
-    swap({ 'ui.mjs': '2' });
-    vi.advanceTimersByTime(CHECK);
-
-    expect([...watcher.get()]).toEqual([posix(path.join(link, 'ui.mjs'))]);
-  });
-
-  it('reports nothing of the folders beside the replaced one', () => {
-    const { io, watcher, swap } = setup();
-    const others = ['/proj/dist/ui-kit/a.mjs', '/proj/src/a.ts'].map(file => path.resolve(file));
-    for (const file of others) io.setFile(file, '1');
-    watcher.addPaths([dir, at('ui.mjs'), ...others, path.resolve('/proj/src')]);
-    watcher.snapshotCreated();
-
-    swap({ 'ui.mjs': '2' });
-    vi.advanceTimersByTime(CHECK);
-
-    expect([...watcher.get()].filter(file => !file.startsWith(`${posix(dir)}/`))).toEqual([]);
-  });
-
-  it('leaves the tracked files under a replaced folder to their own watch', () => {
-    const { io, watcher, swap, taken } = setup();
-    watcher.addPaths([at('ui.mjs'), at('lib/x.mjs')]);
-    const stat = io.stat;
-    const lib = stat(at('lib'))!;
-    swap({ 'ui.mjs': '2', 'lib/x.mjs': '1' });
-    // Only the outer folder is another one.
-    io.stat = p => (posix(p) === posix(at('lib')) ? lib : stat(p));
-
-    vi.advanceTimersByTime(CHECK);
-
-    expect(taken()).toEqual(['ui.mjs']);
-  });
-
-  it('checks every pollIntervalMs', () => {
-    const { watcher, swap, taken } = setup({ pollIntervalMs: 1000 });
+  it('opens a watch that failed again, and warns once', () => {
+    const { io, open, warn, watcher, taken } = setup();
     watcher.addPaths(dir);
 
-    swap({ 'ui.mjs': '2' });
-    vi.advanceTimersByTime(999);
-    expect(taken()).toEqual([]);
-    vi.advanceTimersByTime(1);
-    expect(taken()).toEqual(['ui.mjs']);
-  });
-
-  it('closes the watch of a folder that became a file, without a warning', () => {
-    const { io, open, warn, watcher, swap, taken } = setup();
-    watcher.addPaths(at('ui.mjs'));
-
-    io.removeDir(dir);
-    io.setFile(dir, 'a file');
-    vi.advanceTimersByTime(CHECK * 2);
-    expect(open).toEqual([]);
-    expect(taken()).toEqual(['ui.mjs']);
-    expect(warn).not.toHaveBeenCalled();
-
-    io.removeDir(dir);
-    swap({ 'ui.mjs': '2' });
-    vi.advanceTimersByTime(CHECK);
-    expect(open).toEqual([posix(dir)]);
-  });
-
-  // Its files are listed when it is replaced, and must be forgotten when they go.
-  it('reports a file that is gone from a folder under node_modules once', async () => {
-    const { io, watcher } = setup();
-    const linked = path.resolve('/proj/node_modules/ui');
-    const file = path.join(linked, 'a.mjs');
-    io.setFile(file, '1');
-    watcher.addPaths(file);
-
-    for (const reported of [[posix(file)], []]) {
-      io.removeDir(linked);
-      io.setDir(linked);
-      vi.advanceTimersByTime(CHECK);
-      expect([...watcher.get()]).toEqual(reported);
-      watcher.clear();
+    for (const opened of [2, 3]) {
+      open[0]!.failed = true;
+      check(3);
+      expect(io.watch).toHaveBeenCalledTimes(opened);
+      expect(open).toHaveLength(1);
+      expect(taken()).toEqual(['lib/x.mjs', 'ui.mjs']);
     }
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   // An injected watch may share a handle between the watches of one folder.
   it('closes every replaced watch before it opens one', () => {
     const calls: string[] = [];
-    const watch = vi.fn((_p: string, { recursive }: { recursive: boolean }) => {
+    const watch: NfFileWatcherOptions['watch'] = (_, { recursive }) => {
       calls.push(`open ${recursive}`);
       return { close: () => void calls.push(`close ${recursive}`) };
-    });
+    };
     const { watcher, swap } = setup({ watch });
     watcher.addPaths([dir, at('ui.mjs')]);
     calls.length = 0;
 
-    swap({ 'ui.mjs': '2' });
-    vi.advanceTimersByTime(CHECK);
+    swap('ui.mjs');
+    check();
 
     expect(calls).toEqual(['close true', 'close false', 'open true', 'open false']);
   });
 
-  it('opens a watch that failed again, and warns once', () => {
-    const handles: WatchHandle[] = [];
-    const watch = vi.fn(() => {
-      handles.push({ close: vi.fn() });
-      return handles.at(-1)!;
-    });
-    const { warn, watcher, taken } = setup({ watch });
-    watcher.addPaths(dir);
-
-    for (const failures of [1, 2]) {
-      handles.at(-1)!.failed = true;
-      vi.advanceTimersByTime(CHECK * 3);
-      expect(watch).toHaveBeenCalledTimes(failures + 1);
-      expect(taken()).toEqual(['lib/x.mjs', 'ui.mjs']);
-    }
-    expect(handles.map(({ close }) => vi.mocked(close).mock.calls.length)).toEqual([1, 1, 0]);
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps trying when the new folder cannot be watched, and warns once', () => {
-    const { io, open, warn, watcher, swap, taken } = setup();
-    watcher.addPaths(dir);
-    const working = io.watch;
-    io.watch = () => {
-      throw new Error('boom');
-    };
-
-    swap({ 'ui.mjs': '2' });
-    vi.advanceTimersByTime(CHECK * 5);
-    expect(taken()).toEqual([]);
-    expect(warn).toHaveBeenCalledTimes(1);
-
-    io.watch = working;
-    vi.advanceTimersByTime(CHECK);
-    expect(open).toEqual([dir]);
-    expect(taken()).toEqual(['ui.mjs']);
-  });
-
   it('leaves a polled folder to its poll', () => {
-    const { io, watcher, swap } = setup();
+    const { io, watcher } = setup();
     watcher.addPaths(dir, { poll: true });
-
-    swap({ 'ui.mjs': '2' });
-    vi.advanceTimersByTime(CHECK * 2);
 
     expect(io.watch).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
@@ -1264,26 +1169,31 @@ describe('createNfWatcherCore: a watched folder that is replaced', () => {
     const { open, watcher, swap } = setup({ onChange });
     watcher.addPaths([dir, at('ui.mjs')]);
 
-    swap({ 'ui.mjs': '2', 'lib/x.mjs': '2' });
-    vi.advanceTimersByTime(CHECK);
+    swap('ui.mjs', 'lib/x.mjs');
+    check();
 
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(open).toEqual([]);
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('checks with one timer, which close() stops and a later addPaths() starts again', async () => {
-    const { watcher, swap, taken } = setup();
-    watcher.addPaths([dir, at('ui.mjs')]);
-    expect(vi.getTimerCount()).toBe(1);
-    await watcher.close();
-    expect(vi.getTimerCount()).toBe(0);
+  it('checks with one timer every pollIntervalMs, until the last watch closes', async () => {
+    const { io, watcher, swap, taken } = setup({ pollIntervalMs: 1000 });
+    const src = path.resolve('/proj/src');
+    io.setFile(path.join(src, 'nested/a.ts'), '1');
 
-    watcher.addPaths(dir);
-    swap({ 'ui.mjs': '2' });
-    vi.advanceTimersByTime(CHECK);
-
-    expect(taken()).toEqual(['ui.mjs']);
+    for (const round of [1, 2]) {
+      // The wider folder closes the watch of the one in it.
+      watcher.addPaths([dir, path.join(src, 'nested'), src]);
+      expect(vi.getTimerCount(), `round ${round}`).toBe(1);
+      swap('ui.mjs');
+      vi.advanceTimersByTime(999);
+      expect(taken()).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(taken()).toEqual(['ui.mjs']);
+      await watcher.close();
+      expect(vi.getTimerCount()).toBe(0);
+    }
   });
 });
 

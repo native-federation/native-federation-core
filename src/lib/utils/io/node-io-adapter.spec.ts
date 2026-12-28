@@ -88,6 +88,11 @@ describe('nodeIo', () => {
     it('returns null on ENOENT', () => {
       expect(nodeIo.stat(path.join(root, 'nope'))).toBeNull();
     });
+
+    it('tells which folder is at a path', () => {
+      const { ino, birthtimeMs } = fs.statSync(root);
+      expect(nodeIo.stat(root)).toMatchObject({ ino, birthtimeMs });
+    });
   });
 
   describe('removeDir', () => {

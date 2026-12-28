@@ -496,20 +496,27 @@ async function buildApp(
     nodeIo.mkdirp(path.dirname(path.join(root, file)));
     nodeIo.writeText(path.join(root, file), text);
   }
-  const fb = await federationBuilder.init({
-    options: {
-      workspaceRoot: root,
-      outputPath: 'dist',
-      federationConfig: 'federation.config.mjs',
-      ...standInOptions(nodeIo),
-      cacheRoot: '.cache',
-      dev: true,
-    },
-    adapter: createEsbuildAdapter({ root, minify: false }),
-  });
-  onTestFinished(() => fb.close());
-  await fb.build();
+  const init = async (outputPath: string) => {
+    const fb = await federationBuilder.init({
+      options: {
+        workspaceRoot: root,
+        outputPath,
+        federationConfig: 'federation.config.mjs',
+        ...standInOptions(nodeIo),
+        cacheRoot: '.cache',
+        dev: true,
+      },
+      adapter: createEsbuildAdapter({ root, minify: false }),
+    });
+    onTestFinished(() => fb.close());
+    await fb.build();
+    return fb;
+  };
+  const fb = await init('dist');
   return {
+    root,
+    fb,
+    init,
     async save(file: string, text: string) {
       nodeIo.writeText(path.join(root, file), text);
       await fb.build({ modifiedFiles: [path.join(root, file)] });
@@ -532,58 +539,20 @@ describe.skipIf(process.version === 'v22.0.0')(
   'real bundler: a watched folder that is replaced',
   { timeout: 30_000 },
   () => {
-    const LIB = 'dist/ui';
+    const LIB = 'built/ui';
 
     async function watchLibrary(entry: string, before: Record<string, string>) {
-      const root = fs.mkdtempSync(path.join(nodeIo.realpath(os.tmpdir()), 'nf-real-bundler-'));
-      onTestFinished(() => nodeIo.removeDir(root));
-      for (const level of ['info', 'notice', 'measure', 'warn', 'error', 'debug'] as const) {
-        vi.spyOn(logger, level).mockImplementation(() => {});
-      }
-      const abs = (file: string) => path.join(root, file);
-      const write = (files: Record<string, string>, dir = LIB) => {
-        for (const [file, text] of Object.entries(files)) {
-          nodeIo.mkdirp(path.dirname(abs(`${dir}/${file}`)));
-          nodeIo.writeText(abs(`${dir}/${file}`), text);
-        }
-      };
-      const config = withNativeFederation({
-        name: 'app',
-        exposes: { './App': './app.ts' },
-        sharedMappings: { packages: { '@org/ui': { entries: { '@org/ui': `${LIB}/${entry}` } } } },
+      const inLib = (files: Record<string, string>, dir = LIB) =>
+        Object.fromEntries(Object.entries(files).map(([file, text]) => [`${dir}/${file}`, text]));
+      const { root, fb, init } = await buildApp(`export { ui } from '@org/ui';`, inLib(before), {
+        '@org/ui': { entries: { '@org/ui': `${LIB}/${entry}` } },
       });
-      write(
-        {
-          'package.json': PACKAGES['package.json'],
-          'federation.config.mjs': `export default ${JSON.stringify(config)};`,
-          'app.ts': `export { ui } from '@org/ui';`,
-        },
-        '.'
-      );
-      write(before);
-      const init = async (outputPath: string) => {
-        const fb = await federationBuilder.init({
-          options: {
-            workspaceRoot: root,
-            outputPath,
-            federationConfig: 'federation.config.mjs',
-            ...standInOptions(nodeIo),
-            cacheRoot: '.cache',
-            dev: true,
-          },
-          adapter: createEsbuildAdapter({ root, minify: false }),
-        });
-        onTestFinished(() => fb.close());
-        return fb;
-      };
+      const abs = (file: string) => path.join(root, file);
       const published = (fb: FederationBuilder, out: string) =>
-        Object.fromEntries(
-          ['remoteEntry.json', ...fb.outputFiles.map(file => file.fileName)]
-            .sort()
-            .map(file => [file, nodeIo.readText(abs(`${out}/${file}`))])
-        );
+        ['remoteEntry.json', ...fb.outputFiles.map(file => file.fileName)]
+          .sort()
+          .map(file => [file, nodeIo.readText(abs(`${out}/${file}`))]);
 
-      const fb = await init('www');
       const watcher = createNfWatcher({ pollIntervalMs: 100 });
       onTestFinished(() => watcher.close());
       watcher.addPaths(sharedMappingDirs(fb.config));
@@ -591,8 +560,13 @@ describe.skipIf(process.version === 'v22.0.0')(
       syncNfFileWatcher(watcher, fb.inputs);
 
       return {
-        write,
-        remove: (dir = LIB) => nodeIo.removeDir(abs(dir)),
+        write(files: Record<string, string>, dir?: string) {
+          for (const [file, text] of Object.entries(inLib(files, dir))) {
+            nodeIo.mkdirp(path.dirname(abs(file)));
+            nodeIo.writeText(abs(file), text);
+          }
+        },
+        remove: () => nodeIo.removeDir(abs(LIB)),
         move: (from: string, to: string) => fs.renameSync(abs(from), abs(to)),
         reported: (file: string) =>
           vi.waitFor(() => expect([...watcher.get()]).toContain(toPosix(abs(`${LIB}/${file}`))), {
@@ -607,11 +581,8 @@ describe.skipIf(process.version === 'v22.0.0')(
           meanwhile();
           syncNfFileWatcher(watcher, fb.inputs);
         },
-        async expectFresh() {
-          const fresh = await init('fresh');
-          await fresh.build();
-          expect(published(fb, 'www')).toEqual(published(fresh, 'fresh'));
-        },
+        expectFresh: async () =>
+          expect(published(fb, 'dist')).toEqual(published(await init('fresh'), 'fresh')),
       };
     }
 
