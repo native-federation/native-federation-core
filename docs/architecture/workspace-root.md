@@ -24,8 +24,8 @@
 - The output does not depend on the directory the build starts in: all of it lands in one
   directory, so `remoteEntry.json` always sits next to the files it names.
 - Core knows no tsconfig but the one `fromTsConfig(from)` names, and never looks for one. The
-  tsconfig the build compiles with is an option of the adapter's provider
-  (`typescriptProvider({ tsConfig })`), which gets the `workspaceRoot` to resolve it against.
+  tsconfig the build compiles with is an option of the adapter's analyzer
+  (`typescriptAnalyzer({ tsConfig })`), which gets the `workspaceRoot` to resolve it against.
 - Aliases are read while the options are normalized, after the federation config has evaluated;
   evaluating the config reads no tsconfig.
 
@@ -42,7 +42,7 @@ Enforced by: `src/lib/config/resolve-shared.spec.ts`, `src/lib/config/from-ts-co
 `src/lib/core/normalize-options.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
 Issues: core#112, core#149, core#156, core#161, core#251
 History: 4.x searched for a tsconfig with `paths` from the working directory, tried a relative
-`tsConfig` there too, and warned on a missing one → 5.0 the provider reads the one the adapter
+`tsConfig` there too, and warned on a missing one → 5.0 the analyzer reads the one the adapter
 gives it. 4.x helpers read files while the config evaluated, through a global context → 5.0 normalize
 reads them when the build starts. 4.14 `version: 'auto'` read the project's nearest `package.json` and
 warned on a miss → 5.0 `versionFromPackageJson(file)` names the file, and a miss fails the build

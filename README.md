@@ -32,7 +32,7 @@ This package is the low-level builder. Most apps use it through an adapter:
 ## Install
 
 ```bash
-npm i @softarc/native-federation @softarc/native-federation-typescript @softarc/native-federation-esbuild esbuild
+npm i @softarc/native-federation @softarc/native-federation-typescript-analyzer @softarc/native-federation-esbuild esbuild
 ```
 
 The usage below builds with esbuild. Core does not install a bundler, so install the one your build
@@ -59,7 +59,7 @@ Then wrap your own build with `federationBuilder.init` and the builder it return
 ```js
 import * as esbuild from 'esbuild';
 import { federationBuilder } from '@softarc/native-federation';
-import { typescriptProvider } from '@softarc/native-federation-typescript';
+import { typescriptAnalyzer } from '@softarc/native-federation-typescript-analyzer';
 import { createEsBuildAdapter } from '@softarc/native-federation-esbuild';
 
 const fb = await federationBuilder.init({
@@ -68,7 +68,7 @@ const fb = await federationBuilder.init({
     outputPath: 'dist/mfe1',
     federationConfig: 'mfe1/federation.config.js',
     // Reads tsconfig paths, imports and exports with TypeScript
-    provider: typescriptProvider({ tsConfig: 'tsconfig.json' }),
+    analyzer: typescriptAnalyzer({ tsConfig: 'tsconfig.json' }),
   },
   adapter: createEsBuildAdapter({ plugins: [] }),
 });

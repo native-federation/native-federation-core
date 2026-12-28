@@ -12,9 +12,9 @@ The [Glossary](docs/glossary.md) defines the terms (external, dependency, the wa
 - One package, `@softarc/native-federation`, published from the repository root (`files: ["dist"]`),
   managed with pnpm. TypeScript, ES modules only. Runs on Node 22 and newer (`engines.node`).
 - Core imports no bundler and holds no framework-specific code; that belongs in an adapter. It does
-  not depend on `typescript` either: a provider reads tsconfigs, imports and exports. The one there is,
-  `@softarc/native-federation-typescript`, has
-  [a repository of its own](https://github.com/native-federation/typescript-provider).
+  not depend on `typescript` either: an analyzer reads tsconfigs, imports and exports. The one there
+  is, `@softarc/native-federation-typescript-analyzer`, has
+  [a repository of its own](https://github.com/native-federation/typescript-analyzer).
 
 ### Commands
 
@@ -49,7 +49,7 @@ What is frozen for 5.x and how names are chosen: [Public API](docs/architecture/
 - `src/lib/config/discovery/` - The walk, and what it publishes
 - `src/lib/utils/package/` - Resolves a shared entry point to the file it bundles
 - `src/lib/domain/` - The public types, in `*.contract.ts`; `core/build-adapter.contract.ts` is the
-  adapter contract and `core/providers.contract.ts` the provider contract
+  adapter contract and `core/analyzer.contract.ts` the analyzer contract
 
 ## Architecture
 
@@ -169,8 +169,8 @@ await fb.build({ modifiedFiles, watcher }); // rebuilds what changed
 await fb.close(); // releases what init opened, also after a one-off build
 ```
 
-Its option `provider` is `typescriptProvider({ tsConfig })` from
-`@softarc/native-federation-typescript`, with the tsconfig the build compiles with.
+Its option `analyzer` is `typescriptAnalyzer({ tsConfig })` from
+`@softarc/native-federation-typescript-analyzer`, with the tsconfig the build compiles with.
 Watch mode can run on core's own watcher, `createNfWatcher`, fed from `fb.inputs` through
 `syncNfFileWatcher`
 ([File watcher](docs/architecture/file-watcher.md)).
@@ -184,10 +184,10 @@ Watch mode can run on core's own watcher, `createNfWatcher`, fed from `fb.inputs
   A change to its snapshot cites an id from `INTENDED_DIFFS`
   (`src/lib/core/__test-helpers__/characterisation/intended-diffs.ts`), or it is a bug. A row an
   intended diff covers is an assertion named after that id (`D2: …`).
-- Specs in `src/lib/core` and `src/lib/config` run on the small provider in
-  `src/lib/config/__test-helpers__/stand-in-providers.ts`. What only a compiler knows (`extends`,
-  `baseUrl`, injected imports, declaration files) is a spec in the provider's repository, whose CI
-  also runs core's specs with that file replaced by the real provider: keep its path and exports.
+- Specs in `src/lib/core` and `src/lib/config` run on the small analyzer in
+  `src/lib/config/__test-helpers__/stand-in-analyzer.ts`. What only a compiler knows (`extends`,
+  `baseUrl`, injected imports, declaration files) is a spec in the analyzer's repository, whose CI
+  also runs core's specs with that file replaced by the real analyzer: keep its path and exports.
 - `src/lib/core/real-bundler.spec.ts` builds with esbuild and compares random saves with fresh builds;
   `REAL_BUNDLER_SEEDS=1,2,3` and `REAL_BUNDLER_STEPS=200` make it longer or replay a failure.
 - CI checks the emitted types on TypeScript 5.0, see `verify.yml`; it needs a build first.

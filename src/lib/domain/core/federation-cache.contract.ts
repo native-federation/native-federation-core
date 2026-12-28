@@ -6,7 +6,7 @@ import type {
 } from './federation-info.contract.js';
 import type { Versions } from '../config/dependency-config.contract.js';
 import type { MappingImportResolver } from './build-adapter.contract.js';
-import type { ModuleAnalysis, ModuleNavigator } from './providers.contract.js';
+import type { ModuleAnalyzer } from './analyzer.contract.js';
 
 // Core resets it at the start of every run: a bundler context outlives the run, so its session
 // would go stale.
@@ -85,7 +85,7 @@ export type FederationCache = {
   // Set while a shared bundle run is in flight, and left set when it fails.
   sharedRunIncomplete?: boolean;
   mappingResolver?: ResettableMappingResolver;
-  provider?: ModuleNavigator & ModuleAnalysis;
+  analyzer?: ModuleAnalyzer;
   // Set by normalize, read by the bare-import check; outside every hash.
   unpublished?: Record<string, Unpublished>;
   // By absolute path, with the stamp the file was read at.

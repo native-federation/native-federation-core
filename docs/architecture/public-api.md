@@ -13,8 +13,8 @@
   written in workspaces that pin an older one than core builds with.
 - `./domain` loads no Node built-in or package at runtime, so the runtime can import it.
 - Frozen for 5.x: the `remoteEntry.json` records and every export of `.`, `./config` and `./domain`,
-  except the derived views `fb.config` and `fb.options` hand out and the shape of a
-  provider. That covers what the user writes in `federation.config.mjs` (`FederationConfig` and
+  except the derived views `fb.config` and `fb.options` hand out and the shape of an
+  analyzer. That covers what the user writes in `federation.config.mjs` (`FederationConfig` and
   every named type its fields take), the adapter contract (`federationBuilder`, what `init` takes
   and returns, every other type that reaches an adapter through them) and the records.
   `importmap.json` is not frozen: it is a standard import map, not a core contract. Nor is the
@@ -23,12 +23,12 @@
 - Core's derived views are not frozen: the declared config, the normalized config and the
   normalized options. `fb.config` and `fb.options` hand out the last two, and `./internal` exports
   only the two adapters use, `NormalizedFederationConfig` and `DeclaredFederationConfig`.
-- The provider contract is not frozen: what a `provider` takes, implements and returns. Its types are
-  on `./internal`. Passing on what the factory of a provider package returns stays stable.
-- When the promise of a provider member changes, the member gets a new name. Core and a provider of
+- The analyzer contract is not frozen: what an `analyzer` takes, implements and returns. Its types are
+  on `./internal`. Passing on what the factory of an analyzer package returns stays stable.
+- When the promise of an analyzer member changes, the member gets a new name. Core and an analyzer of
   another version then fail on the missing member, instead of misreading each other's answers.
 - A stable signature reaches an unfrozen type only at `fb.config`, `fb.options`, `build`'s
-  `watcher` (`NfFileWatcher`), `withNativeFederation`'s result, and the `provider` of
+  `watcher` (`NfFileWatcher`), `withNativeFederation`'s result, and the `analyzer` of
   `NFAdapterOptions`. Code that reads into one pins core to a minor version (`~`). Adding such a
   place is a review decision.
 - A declared config from an older 5.x core still normalizes: its `$version` stays for all of 5.x,
@@ -84,8 +84,8 @@
 - A new required field breaks everything that writes the type, while a new field core hands out
   breaks only code that builds the object itself. A new union value breaks every reader that
   switches on it.
-- The provider contract has one implementation, `@softarc/native-federation-typescript`. A second
-  one, such as an oxc-based one for TypeScript 7, may need it to change.
+- The analyzer contract has one implementation, `@softarc/native-federation-typescript-analyzer`. A
+  second one, such as an oxc-based one for TypeScript 7, may need it to change.
 - A record is read across versions: the orchestrator reads remotes built by every 5.x core. An
   adapter that reads a new field raises its own core floor; a record's reader cannot raise the
   floor of the remotes it loads.

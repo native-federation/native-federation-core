@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { fromTsConfig, fromTsConfigCore, mappingsFromWorkspace } from './from-ts-config.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import { standInOptions } from './__test-helpers__/stand-in-providers.js';
+import { standInOptions } from './__test-helpers__/stand-in-analyzer.js';
 import { contextFor } from './__test-helpers__/config-helpers.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
@@ -13,7 +13,7 @@ import type { SharedMappingsConfig } from '../domain/config/federation-config.co
 
 const WS = path.resolve('/ws');
 const TSCONFIG = path.join(WS, 'tsconfig.json');
-const context = (io: MemoryIo) => contextFor(WS, standInOptions(io).provider);
+const context = (io: MemoryIo) => contextFor(WS, standInOptions(io).analyzer);
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -516,8 +516,8 @@ describe('fromTsConfig', () => {
         JSON.stringify({ compilerOptions: { paths: { '@org/ui': ['libs/ui/index.ts'] } } })
       );
 
-      const { provider } = standInOptions(nodeIo);
-      const result = await fromTsConfig('tsconfig.json').get(contextFor(root, provider));
+      const { analyzer } = standInOptions(nodeIo);
+      const result = await fromTsConfig('tsconfig.json').get(contextFor(root, analyzer));
 
       expect(result).toStrictEqual({
         packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui/index.ts' } } },

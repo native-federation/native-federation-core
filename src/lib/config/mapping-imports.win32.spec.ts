@@ -1,7 +1,7 @@
 import type * as nodePath from 'path';
 import { expect, it, vi } from 'vitest';
 
-// A provider answers with backslashes on Windows, so the entry points must be compared in that
+// An analyzer answers with backslashes on Windows, so the entry points must be compared in that
 // spelling.
 vi.mock('path', async () => {
   const actual = await vi.importActual<typeof nodePath>('path');
@@ -9,7 +9,7 @@ vi.mock('path', async () => {
 });
 
 const { createMappingImportResolverCore } = await import('./mapping-imports.js');
-const { standInProvider } = await import('./__test-helpers__/stand-in-providers.js');
+const { standInAnalyzer } = await import('./__test-helpers__/stand-in-analyzer.js');
 const { mappingPackages } = await import('./__test-helpers__/mapping-packages.js');
 const { createMemoryIo } = await import('../utils/io/__test-helpers__/memory-io.js');
 
@@ -29,7 +29,7 @@ it.each([
     { '@org/ui': `${UI}\\index.ts` },
     { '@org/ui': { version: '1.0.0' } }
   );
-  const resolve = createMappingImportResolverCore(mappings, io, standInProvider(io));
+  const resolve = createMappingImportResolverCore(mappings, io, standInAnalyzer(io));
 
   expect(resolve(`${UI}\\${imported}`, 'C:\\ws\\app\\main.ts')).toBe('@org/ui');
 });

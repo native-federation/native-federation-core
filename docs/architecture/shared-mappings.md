@@ -17,15 +17,15 @@
   It can be written by hand and needs no tsconfig. Leaving it out shares no mapping, with one info
   line; an array, the 4.x form, throws naming `fromTsConfig`.
 - `fromTsConfig('tsconfig.json', base)` writes it from a tsconfig's `paths`, read by the adapter's
-  provider, so `extends` and `baseUrl` mean what they mean to the compiler. It reads in the `get`
+  analyzer, so `extends` and `baseUrl` mean what they mean to the compiler. It reads in the `get`
   that normalize calls, through the `readAliases` of its context, so evaluating a config reads no
-  file. It reads the file it names, whatever tsconfig the build compiles with; without a `provider` in
+  file. It reads the file it names, whatever tsconfig the build compiles with; without an `analyzer` in
   `NFAdapterOptions` it throws. A `get` that wraps `fromTsConfig(...)` hands the whole context on,
   `readAliases` included, which the type of `get` leaves out.
 - The walk resolves a mapped specifier from the object: the lookup's entry path, resolved the way a
-  module import is (a file, a file without its extension, or a folder's index file). The provider
+  module import is (a file, a file without its extension, or a folder's index file). The analyzer
   resolves everything else: relative imports, installed packages and unshared aliases. A
-  specifier its package excludes, or whose path names nothing, is the provider's too: it is not
+  specifier its package excludes, or whose path names nothing, is the analyzer's too: it is not
   published, and is bundled into its importer from the file the bundler's tsconfig gives. One under
   the name of a published mapping stays bare instead, since that name covers its subpaths, and
   `strictImports` fails the build on it.

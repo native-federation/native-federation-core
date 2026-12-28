@@ -1,20 +1,20 @@
 import * as path from 'path';
-import type { ImportEdge, ModuleNavigator } from '../../domain/core/providers.contract.js';
+import type { ImportEdge, ModuleAnalyzer } from '../../domain/core/analyzer.contract.js';
 
 export type EdgeTable = ReadonlyMap<string, readonly ImportEdge[]>;
 
-// A navigator answering imports() from a table, and asking `base` for any other file.
-export function cannedNavigator<T extends ModuleNavigator>(base: T, table: EdgeTable): T {
+// An analyzer answering imports() from a table, and asking `base` for any other file.
+export function cannedAnalyzer<T extends ModuleAnalyzer>(base: T, table: EdgeTable): T {
   return { ...base, imports: (file, scope) => table.get(file) ?? base.imports(file, scope) };
 }
 
 // Reads only package files under node_modules; a workspace file the canned scan does not list has
 // no imports.
-export function packagesOnly<T extends ModuleNavigator>(navigator: T): T {
+export function packagesOnly<T extends ModuleAnalyzer>(analyzer: T): T {
   return {
-    ...navigator,
+    ...analyzer,
     imports: (file, scope) =>
-      file.split(path.sep).includes('node_modules') ? navigator.imports(file, scope) : [],
+      file.split(path.sep).includes('node_modules') ? analyzer.imports(file, scope) : [],
   };
 }
 

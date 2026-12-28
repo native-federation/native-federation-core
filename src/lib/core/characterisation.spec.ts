@@ -2347,7 +2347,7 @@ describe('characterisation: mapping publishing', () => {
       expect(Object.keys(projected(outcome).shared)).toEqual([]);
     });
 
-    // Excluded, the import is the navigator's: the walk's guard counts no name for its file, so
+    // Excluded, the import is the analyzer's: the walk's guard counts no name for its file, so
     // the group is not reached.
     it('a group with prune: false reached only through an excluded match publishes nothing', async () => {
       const outcome = await characterise(
@@ -2775,7 +2775,7 @@ describe('characterisation: mapping overlap', () => {
     expect(projected(outcome).warnings).toEqual([]);
   });
 
-  // The canned scan resolves the unmapped bare specifier to the install; a real navigator follows
+  // The canned scan resolves the unmapped bare specifier to the install; a real analyzer follows
   // the tsconfig alias to source (shared-mappings.md, Limits).
   it('a lib the mappings skip stays shared, silently', async () => {
     const outcome = await characterise(
@@ -2792,7 +2792,7 @@ describe('characterisation: mapping overlap', () => {
     expect(projected(outcome).warnings).toEqual([]);
   });
 
-  // The walk leaves an excluded name to the navigator; the canned scan has it resolve the bare
+  // The walk leaves an excluded name to the analyzer; the canned scan has it resolve the bare
   // specifier to the install.
   it.each([
     ['reached', {}],
@@ -2893,7 +2893,7 @@ describe('characterisation: mapping overlap', () => {
         libs: ['@org/auth'],
         imports: ['@org/ui/button', '@org/auth', '@org/data/core'],
         files,
-        // The navigator resolves the excluded name through the bundler's tsconfig.
+        // The analyzer resolves the excluded name through the bundler's tsconfig.
         scan: { 'src/main.ts': { files: { 'libs/ui/legacy/index.ts': '@org/ui/legacy' } } },
         extra,
       });

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import { packagesOf, walkImports, type WalkedImports } from './walk-imports.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
-import type { ImportEdge, ModuleNavigator } from '../../domain/core/providers.contract.js';
+import type { ImportEdge, ModuleAnalyzer } from '../../domain/core/analyzer.contract.js';
 
 const ROOT = path.resolve('/proj');
 const f = (rel: string) => path.join(ROOT, rel);
@@ -14,16 +14,14 @@ describe('walkImports', () => {
     kind,
   });
 
-  // A navigator answering from a table; every listed file exists.
+  // An analyzer answering from a table; every listed file exists.
   function walk(table: Record<string, ImportEdge[]>, roots: string[]) {
     const io = createMemoryIo();
     for (const file of Object.keys(table)) io.setFile(f(file), '');
-    const navigator: ModuleNavigator = {
-      aliases: () => ({}),
-      resolve: () => null,
+    const analyzer: Pick<ModuleAnalyzer, 'imports'> = {
       imports: file => table[path.relative(ROOT, file).split(path.sep).join('/')] ?? [],
     };
-    return walkImports(io, navigator, roots.map(f), { aliases: {} });
+    return walkImports(io, analyzer, roots.map(f), { aliases: {} });
   }
 
   const order = (walked: WalkedImports) =>
@@ -40,9 +38,7 @@ describe('walkImports', () => {
     const io = createMemoryIo();
     for (const file of Object.keys(table)) io.setFile(f(file), '');
     const read: string[] = [];
-    const navigator: ModuleNavigator = {
-      aliases: () => ({}),
-      resolve: () => null,
+    const analyzer: Pick<ModuleAnalyzer, 'imports'> = {
       imports: file => {
         const name = path.relative(ROOT, file).split(path.sep).join('/');
         read.push(name);
@@ -51,10 +47,10 @@ describe('walkImports', () => {
     };
     const walked = new Map<string, readonly ImportEdge[]>();
 
-    walkImports(io, navigator, [f('main.ts')], { aliases: {} }, walked);
+    walkImports(io, analyzer, [f('main.ts')], { aliases: {} }, walked);
     const extended = walkImports(
       io,
-      navigator,
+      analyzer,
       [f('main.ts'), f('seed.ts')],
       { aliases: {} },
       walked

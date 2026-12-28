@@ -11,7 +11,7 @@ import {
 } from './__test-helpers__/workspace-harness.js';
 import type { GraphAdapterOptions } from './__test-helpers__/graph-build-adapter.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
-import { standInProvider } from '../config/__test-helpers__/stand-in-providers.js';
+import { standInAnalyzer } from '../config/__test-helpers__/stand-in-analyzer.js';
 
 // Which mapping and exposed bundles a watch rebuild builds, against what a fresh full build of the
 // same disk writes. workspace-harness.ts cites rows by id; a row with two ids stands for two cases
@@ -794,15 +794,15 @@ describe('bundle selection: what each bundle is told changed', () => {
   describe.each([
     ['selects', 'y.ts', {}, []],
     ['bundles', 'other.ts', { 'libs/b/index.ts': B_OTHER }, ['B']],
-  ])('a provider that throws while a run %s', (_, unreadable, files, attempted) => {
+  ])('an analyzer that throws while a run %s', (_, unreadable, files, attempted) => {
     it.each([
       ['', undefined],
       [', with a caching bundler', CACHING],
     ])('fails that run, and the next one makes up for it%s', async (_, bundler) => {
       let failing = false;
-      const standIn = standInProvider(nodeIo);
+      const standIn = standInAnalyzer(nodeIo);
       const ws = await createWorkspace(bundler, {
-        provider: async () => ({
+        analyzer: async () => ({
           ...standIn,
           session: (...args) => {
             const session = standIn.session(...args);

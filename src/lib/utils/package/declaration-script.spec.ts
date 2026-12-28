@@ -6,14 +6,13 @@ import { createMemoryIo, type MemoryIo } from '../io/__test-helpers__/memory-io.
 import type {
   AnalysisSession,
   ImportEdge,
-  ModuleAnalysis,
-  ModuleNavigator,
-} from '../../domain/core/providers.contract.js';
+  ModuleAnalyzer,
+} from '../../domain/core/analyzer.contract.js';
 
 const f = (p: string) => path.join(path.resolve('/ws'), p);
 const SCOPE = { aliases: {} };
 
-// A navigator that answers every specifier with the file of that name.
+// An analyzer that answers every specifier with the file of that name.
 const following = (io: MemoryIo, platform: 'browser' | 'node' = 'browser') =>
   followingDeclarations(
     { io, repo: createPackageJsonRepository(io) },
@@ -61,16 +60,16 @@ describe('followingDeclarations', () => {
 
   it('follows the file of every edge, and keeps the rest of the edge and the aliases', () => {
     const io = createMemoryIo().setFile(f('lib.d.ts'), '').setFile(f('lib.js'), '');
-    const navigator = following(io);
-    expect(navigator.imports(f('a.ts'), SCOPE)).toEqual<ImportEdge[]>([
+    const analyzer = following(io);
+    expect(analyzer.imports(f('a.ts'), SCOPE)).toEqual<ImportEdge[]>([
       { specifier: 'lib.d.ts', file: f('lib.js'), kind: 'value' },
       { specifier: 'pkg', file: null, kind: 'type' },
     ]);
-    expect(navigator.aliases(f('tsconfig.json'))).toEqual({ '@a': [f('a.ts')] });
+    expect(analyzer.aliases(f('tsconfig.json'))).toEqual({ '@a': [f('a.ts')] });
   });
 
-  it('takes a provider that is a class instance, and passes every member on', () => {
-    class ClassProvider implements ModuleNavigator, ModuleAnalysis {
+  it('takes an analyzer that is a class instance, and passes every member on', () => {
+    class ClassAnalyzer implements ModuleAnalyzer {
       private readonly names = new Map([['X', 'x']]);
       aliases() {
         return { '@a': [f('a.ts')] };
@@ -87,11 +86,11 @@ describe('followingDeclarations', () => {
     }
     const io = createMemoryIo().setFile(f('lib.d.ts'), '').setFile(f('lib.js'), '');
     const deps = { io, repo: createPackageJsonRepository(io) };
-    const provider = followingDeclarations(deps, new ClassProvider(), 'browser');
-    expect(provider.aliases(f('tsconfig.json'))).toEqual({ '@a': [f('a.ts')] });
-    expect(provider.resolve('lib.d.ts', f('a.ts'), SCOPE)).toBe(f('lib.js'));
-    expect(provider.imports(f('a.ts'), SCOPE)[0]?.file).toBe(f('lib.js'));
-    const session = provider.session([], () => null);
+    const analyzer = followingDeclarations(deps, new ClassAnalyzer(), 'browser');
+    expect(analyzer.aliases(f('tsconfig.json'))).toEqual({ '@a': [f('a.ts')] });
+    expect(analyzer.resolve('lib.d.ts', f('a.ts'), SCOPE)).toBe(f('lib.js'));
+    expect(analyzer.imports(f('a.ts'), SCOPE)[0]?.file).toBe(f('lib.js'));
+    const session = analyzer.session([], () => null);
     expect(session.exports(f('a.ts'), { complete: true })?.get('X')).toBe('x');
   });
 

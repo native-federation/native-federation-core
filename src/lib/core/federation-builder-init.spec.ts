@@ -9,7 +9,7 @@ import type { DeclaredFederationConfig } from '../domain/config/federation-confi
 import type { OutputFile } from '../domain/core/federation-info.contract.js';
 import type { NFAdapterOptions } from '../domain/core/federation-options.contract.js';
 import { createFakeBuildAdapter } from './build/__test-helpers__/fake-build-adapter.js';
-import { standInOptions } from '../config/__test-helpers__/stand-in-providers.js';
+import { standInOptions } from '../config/__test-helpers__/stand-in-analyzer.js';
 
 // The documented entry, unmocked: init -> build -> build({ modifiedFiles }), with only the bundler
 // faked. federation-builder.spec.ts mocks normalize and both builds, and the chunks spec skips init,

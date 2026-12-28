@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { standInOptions } from '../../config/__test-helpers__/stand-in-providers.js';
+import { standInOptions } from '../../config/__test-helpers__/stand-in-analyzer.js';
 import { withNativeFederation } from '../../config/with-native-federation.js';
 import type { FederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { NFBundleOutput } from '../../domain/core/build-adapter.contract.js';

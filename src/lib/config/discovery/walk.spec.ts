@@ -6,14 +6,14 @@ import { createPackageJsonRepository } from '../../utils/io/package-json-reposit
 import { logger } from '../../utils/logger.js';
 import * as path from 'path';
 import {
-  cannedNavigator,
+  cannedAnalyzer,
   packagesOnly,
   sheriffTable,
   type SheriffFile,
-} from '../__test-helpers__/canned-navigator.js';
-import { standInProvider } from '../__test-helpers__/stand-in-providers.js';
+} from '../__test-helpers__/canned-analyzer.js';
+import { standInAnalyzer } from '../__test-helpers__/stand-in-analyzer.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import type { ImportEdge } from '../../domain/core/providers.contract.js';
+import type { ImportEdge } from '../../domain/core/analyzer.contract.js';
 import { TWO_KEY_ORDERS } from '../__test-helpers__/two-keys.js';
 import { mappingEntryOf, mappingTable } from '../select-mappings.js';
 import type { MappingPackageConfig } from '../../domain/config/federation-config.contract.js';
@@ -61,8 +61,8 @@ const walkWith =
 // The workspace scan a row cans: workspace-relative file -> what it imports.
 type ProjectData = Record<string, SheriffFile>;
 
-const navigatorOver = (io: FileReaderPort, root: string, projectData: ProjectData) =>
-  cannedNavigator(packagesOnly(standInProvider(io)), sheriffTable(root, projectData));
+const analyzerOver = (io: FileReaderPort, root: string, projectData: ProjectData) =>
+  cannedAnalyzer(packagesOnly(standInAnalyzer(io)), sheriffTable(root, projectData));
 
 describe('walk', () => {
   // Build deps backed by memory-io: `projectData` is the canned workspace scan, and `node_modules`
@@ -85,7 +85,7 @@ describe('walk', () => {
     return {
       io,
       repo: createPackageJsonRepository(io),
-      navigator: navigatorOver(io, root, projectData),
+      analyzer: analyzerOver(io, root, projectData),
     };
   }
 
@@ -212,7 +212,7 @@ describe('walk', () => {
         ])
       )
     );
-    const imports = vi.spyOn(deps.navigator, 'imports');
+    const imports = vi.spyOn(deps.analyzer, 'imports');
     const table = {
       '@org/ui': '/ws/libs/ui/index.ts',
       '@org/x': '/ws/libs/x/index.ts',
@@ -741,7 +741,7 @@ describe('walk', () => {
       const deps: WalkDeps = {
         io,
         repo: createPackageJsonRepository(io),
-        navigator: navigatorOver(io, '/ws', projectData),
+        analyzer: analyzerOver(io, '/ws', projectData),
       };
       const used = walkWith(
         deps,
@@ -892,7 +892,7 @@ describe('walk', () => {
       const deps: WalkDeps = {
         io,
         repo: createPackageJsonRepository(io),
-        navigator: navigatorOver(io, '/ws', projectData),
+        analyzer: analyzerOver(io, '/ws', projectData),
       };
       return [...walkWith(deps, '/ws', files, [])(mappingsOf({})).reached].sort();
     }
@@ -920,7 +920,7 @@ describe('walk', () => {
         const deps: WalkDeps = {
           io,
           repo: createPackageJsonRepository(io),
-          navigator: navigatorOver(io, '/ws', projectData),
+          analyzer: analyzerOver(io, '/ws', projectData),
         };
         const packageJson = u.packageJson ?? deps.repo.findDepPackageJson('u', '/ws/apps/x')!;
         const version = u.version ?? deps.repo.readJson(packageJson)['version'];
@@ -1167,7 +1167,7 @@ describe('walk', () => {
     expect(used.mappings).toEqual({ '@legacy/ui': '/ws/libs/ui/index.ts' });
   });
 
-  // The import names '@org/ui', whose file is missing, so the navigator's file is what is used.
+  // The import names '@org/ui', whose file is missing, so the analyzer's file is what is used.
   it('does not mark a key by name when its path names nothing and the import resolved elsewhere', () => {
     const deps = mainImporting({ 'libs/legacy/index.ts': ['@org/ui'] });
     const used = walkWith(
@@ -1184,9 +1184,9 @@ describe('walk', () => {
     expect(used.mappings).toEqual({ '@legacy/ui': '/ws/libs/legacy/index.ts' });
   });
 
-  // The object wins over the navigator: both edges named '@org/ui' resolve to its file, so the
-  // file the navigator gave the first is not reached.
-  it('resolves every import of a mapped name from the object, whatever the navigator says', () => {
+  // The object wins over the analyzer: both edges named '@org/ui' resolve to its file, so the
+  // file the analyzer gave the first is not reached.
+  it('resolves every import of a mapped name from the object, whatever the analyzer says', () => {
     const deps = mainImporting({
       'libs/legacy/index.ts': ['@org/ui'],
       'libs/ui/index.ts': ['@org/ui'],
@@ -1401,7 +1401,7 @@ describe('walk', () => {
         '/ws/libs/internal/src/kit/index.ts':
           "import config from '@internal/kit/sub/config.json';\nexport { config };\n",
       });
-      deps.navigator = cannedNavigator(standInProvider(deps.io), sheriffTable('/ws', projectData));
+      deps.analyzer = cannedAnalyzer(standInAnalyzer(deps.io), sheriffTable('/ws', projectData));
 
       expect(run(deps).mappingImports).toEqual(
         new Map([['@internal/kit/sub/config.json', 'libs/internal/src/kit/index.ts']])
@@ -1417,8 +1417,8 @@ describe('walk', () => {
 
     it('D39: does not report a type-only subpath import a mapping makes', () => {
       const deps = kitFixture({});
-      deps.navigator = cannedNavigator(
-        deps.navigator,
+      deps.analyzer = cannedAnalyzer(
+        deps.analyzer,
         new Map([
           [
             path.join('/ws', 'libs/internal/src/kit/index.ts'),
@@ -1437,8 +1437,8 @@ describe('walk', () => {
 
     it('D39: does not keep a mapping reached only by a type edge', () => {
       const deps = kitFixture({});
-      deps.navigator = cannedNavigator(
-        deps.navigator,
+      deps.analyzer = cannedAnalyzer(
+        deps.analyzer,
         new Map([
           [
             path.join('/ws', 'src/main.ts'),
@@ -1598,7 +1598,7 @@ describe('walk', () => {
   it('roots the scan at workspaceRoot, not cwd', () => {
     const deps = makeDeps({} as ProjectData, { '/ws/src/comp.ts': '' });
     const imports = vi.fn(() => []);
-    deps.navigator = { ...deps.navigator, imports };
+    deps.analyzer = { ...deps.analyzer, imports };
 
     walkWith(
       deps,
@@ -1617,7 +1617,7 @@ describe('walk', () => {
   it('walks from an absolute entry point as given', () => {
     const deps = makeDeps({} as ProjectData, { '/ws/src/comp.ts': '' });
     const imports = vi.fn(() => []);
-    deps.navigator = { ...deps.navigator, imports };
+    deps.analyzer = { ...deps.analyzer, imports };
 
     walkWith(
       deps,
@@ -1643,7 +1643,7 @@ describe('walk', () => {
       '/ws/src/widget/index.ts': '',
     });
     const imports = vi.fn(() => []);
-    deps.navigator = { ...deps.navigator, imports };
+    deps.analyzer = { ...deps.analyzer, imports };
 
     walkWith(
       deps,
@@ -1725,7 +1725,7 @@ describe('walk', () => {
     const ROOT = path.resolve('/ws');
     const at = (rel: string) => path.join(ROOT, rel);
 
-    // src/main.ts imports each specifier, which the canned navigator resolves to `file`; the files
+    // src/main.ts imports each specifier, which the canned analyzer resolves to `file`; the files
     // listed import `rxjs`, so reaching one shows in `external`.
     const walk = (
       edges: Record<string, string[]>,
@@ -1757,7 +1757,7 @@ describe('walk', () => {
       '@org/ui': { entries: { '@org/ui': target }, ...extra },
     });
 
-    it("takes the object's path over the one the navigator resolves", () => {
+    it("takes the object's path over the one the analyzer resolves", () => {
       const used = walk({ 'libs/legacy/index.ts': ['@org/ui'] }, ui('libs/ui/index.ts'), {
         onDisk: ['libs/ui/index.ts'],
         importingRxjs: ['libs/ui/index.ts'],
@@ -1776,7 +1776,7 @@ describe('walk', () => {
     });
 
     // TypeScript falls back past a missing target; the import is then no mapping (a Limit).
-    it('leaves a specifier whose path names nothing to the navigator, unshared', () => {
+    it('leaves a specifier whose path names nothing to the analyzer, unshared', () => {
       const used = walk({ 'libs/ui/index.ts': ['@org/ui'] }, ui('libs/missing.ts'), {
         importingRxjs: ['libs/ui/index.ts'],
       });
@@ -1786,7 +1786,7 @@ describe('walk', () => {
     });
 
     // So it is bundled into its importer from the file the bundler's tsconfig gives.
-    it('leaves a specifier its package excludes to the navigator', () => {
+    it('leaves a specifier its package excludes to the analyzer', () => {
       const packages = {
         '@org/*': {
           entries: { '@org/*': 'libs/*/index.ts' },
@@ -1825,8 +1825,8 @@ describe('walk', () => {
       expect(used.mappings).toEqual({ '@org/ui': at('libs/ui/index.ts') });
     });
 
-    // Unlike TypeScript, a module file lookup does not read `.js` as `.ts`: the navigator answers.
-    it('leaves a path spelled .js over a .ts file to the navigator', () => {
+    // Unlike TypeScript, a module file lookup does not read `.js` as `.ts`: the analyzer answers.
+    it('leaves a path spelled .js over a .ts file to the analyzer', () => {
       const used = walk({ 'libs/other/index.ts': ['@org/ui'] }, ui('libs/ui/index.js'), {
         onDisk: ['libs/ui/index.ts'],
       });
@@ -1834,8 +1834,8 @@ describe('walk', () => {
       expect(used.mappings).toEqual({});
     });
 
-    // A declaration is no module: the navigator maps it to its script, which the walk must read.
-    it('leaves a path naming a .d.ts to the navigator', () => {
+    // A declaration is no module: the analyzer maps it to its script, which the walk must read.
+    it('leaves a path naming a .d.ts to the analyzer', () => {
       const used = walk({ 'dist/ui/index.js': ['@org/ui'] }, ui('dist/ui/index.d.ts'), {
         onDisk: ['dist/ui/index.d.ts'],
         importingRxjs: ['dist/ui/index.js'],
@@ -1845,7 +1845,7 @@ describe('walk', () => {
     });
 
     // A relative import never resolves through the object, even beside a catch-all key.
-    it('leaves a relative specifier to the navigator', () => {
+    it('leaves a relative specifier to the analyzer', () => {
       const used = walk(
         { 'src/shared/x.ts': ['../shared/x'] },
         { '*': { entries: { '*': 'libs/*' } } },

@@ -15,12 +15,9 @@ import { versionMappingPackages } from '../../../config/mapping-version.js';
 import { planMappingBundles } from '../../build/mapping-bundle-plan.js';
 import { packageEntryPoints, packageRecord } from '../../build/shared-record.js';
 import { createMemoryIo } from '../../../utils/io/__test-helpers__/memory-io.js';
-import { standInOptions } from '../../../config/__test-helpers__/stand-in-providers.js';
-import {
-  cannedNavigator,
-  packagesOnly,
-} from '../../../config/__test-helpers__/canned-navigator.js';
-import type { ImportEdge } from '../../../domain/core/providers.contract.js';
+import { standInOptions } from '../../../config/__test-helpers__/stand-in-analyzer.js';
+import { cannedAnalyzer, packagesOnly } from '../../../config/__test-helpers__/canned-analyzer.js';
+import type { ImportEdge } from '../../../domain/core/analyzer.contract.js';
 import { createPackageJsonRepository } from '../../../utils/io/package-json-repository.js';
 import { logger } from '../../../utils/logger.js';
 import type { FederationConfig } from '../../../domain/config/federation-config.contract.js';
@@ -32,7 +29,7 @@ import { helpersFor, type ConfigHelpers } from '../../../config/__test-helpers__
 
 export type Files = Record<string, string>;
 
-// What the navigator reports for one workspace file: the bare packages it imports, and the
+// What the analyzer reports for one workspace file: the bare packages it imports, and the
 // workspace files it imports by specifier (file -> specifier).
 export interface ScannedFile {
   packages?: string[];
@@ -48,7 +45,7 @@ export interface Row {
   // Entry file -> the files the walk reaches from it. Paths are workspace-relative.
   scan?: Record<string, Record<string, ScannedFile>>;
   options?: Partial<NFAdapterOptions>;
-  // The navigator reads the workspace files instead of `scan`.
+  // The analyzer reads the workspace files instead of `scan`.
   read?: boolean;
 }
 
@@ -118,7 +115,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
     }
   }
   const tsConfig = 'tsconfig.json' in row.files ? 'tsconfig.json' : undefined;
-  const { provider: open } = standInOptions(io, tsConfig);
+  const { analyzer: open } = standInOptions(io, tsConfig);
 
   let normalized;
   try {
@@ -133,9 +130,9 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
         outputPath: 'dist',
         federationConfig: 'federation.config.js',
         cacheRoot: path.join(root, '.cache'),
-        provider: async ctx => {
-          const provider = await open(ctx);
-          return row.read ? provider : cannedNavigator(packagesOnly(provider), scanned);
+        analyzer: async ctx => {
+          const analyzer = await open(ctx);
+          return row.read ? analyzer : cannedAnalyzer(packagesOnly(analyzer), scanned);
         },
         ...row.options,
       }
