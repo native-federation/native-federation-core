@@ -1825,13 +1825,12 @@ describe('walk', () => {
       expect(used.mappings).toEqual({ '@org/ui': at('libs/ui/index.ts') });
     });
 
-    // Unlike TypeScript, a module file lookup does not read `.js` as `.ts`: the analyzer answers.
-    it('leaves a path spelled .js over a .ts file to the analyzer', () => {
+    it('resolves a path spelled .js to the .ts file it compiles from', () => {
       const used = walk({ 'libs/other/index.ts': ['@org/ui'] }, ui('libs/ui/index.js'), {
         onDisk: ['libs/ui/index.ts'],
       });
 
-      expect(used.mappings).toEqual({});
+      expect(used.mappings).toEqual({ '@org/ui': at('libs/ui/index.ts') });
     });
 
     // A declaration is no module: the analyzer maps it to its script, which the walk must read.

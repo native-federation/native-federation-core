@@ -5,7 +5,8 @@
 ## Rules
 
 - A mapping is a monorepo library shared by specifier. Libraries from `node_modules` go through
-  `shared`, not through mappings.
+  `shared`, not through mappings: a path whose real file, seen from the workspace
+  root, lies in `node_modules` publishes nothing. A workspace library linked there is a mapping.
 - A library is a mapping or a shared package, never both: a mapping is source that still needs
   building, `shared` holds what is built. A published mapping takes its name from `shared`, however
   `shared` declared it, and core warns once, naming the change that silences it. A shared package
@@ -22,9 +23,14 @@
   file. It reads the file it names, whatever tsconfig the build compiles with; without an `analyzer` in
   `NFAdapterOptions` it throws. A `get` that wraps `fromTsConfig(...)` hands the whole context on,
   `readAliases` included, which the type of `get` leaves out.
-- The walk resolves a mapped specifier from the object: the lookup's entry path, resolved the way a
-  module import is (a file, a file without its extension, or a folder's index file). The analyzer
-  resolves everything else: relative imports, installed packages and unshared aliases. A
+- Core finds the file of an entry path itself (`moduleFileOf`), for the walk, a `glob` and an `include`
+  alike: a file, a file without its extension, or a folder; else a path to a missing `.js` finds its
+  `.ts` or `.tsx`. In a folder that is the first ES module its `package.json` names for the browser, in
+  `exports['.']`, `browser` (a string), `module`, `main`, and else the index file, source first.
+- A file `package.json` names is an ES module by its extension, a `.js` by its `import` and `export`,
+  whatever `type` says. CommonJS, no script and a missing file are passed over.
+- The walk resolves a mapped specifier from the object, and the analyzer resolves everything else:
+  relative imports, installed packages and unshared aliases. A
   specifier its package excludes, or whose path names nothing, is the analyzer's too: it is not
   published, and is bundled into its importer from the file the bundler's tsconfig gives. One under
   the name of a published mapping stays bare instead, since that name covers its subpaths, and
@@ -61,6 +67,11 @@
   still succeeds but a library is bundled into the app as well as shared, and runs twice at
   runtime. Resolving mapped specifiers from the object makes the walk and the bundles read one
   source.
+- A built library (`./dist/ui`) often has no index file, only a `package.json`. Bundlers read that
+  first too, so an import of the folder by its path mostly reaches the same file.
+- Core gives a CommonJS shared package named exports, but not a mapping: published, it would build and
+  then fail in the browser. So a dual library is shared from its ES module, and a CommonJS-only one
+  stays in the app.
 
 ## Rejected
 
@@ -73,9 +84,15 @@
   unshared tsconfig key win over an object entry.
 - Taking the name from `shared` before the walk, for every literal entry key: a key nothing
   imports is pruned, so neither copy would be published.
-- Keeping aliases into `node_modules` out of the mappings, or stopping the walk at shared names,
-  so an overlap resolves to the built copy: more rules for a config mistake that one warning
-  names.
+- Stopping the walk at shared names, so an overlap resolves to the built copy: more rules for a
+  config mistake that one warning names.
+- Asking the analyzer for the file: it answers where the types are. With `types` at the source and
+  `main` at the build, a relative import of the folder gave a second copy.
+- Trusting `type: "module"` or a condition for the format: a nested `{ "type": "commonjs" }` folder
+  makes it wrong, and the import fails in the browser.
+- Leaving a CommonJS index file unshared: a library used through its default import works when shared.
+- The resolver of shared packages: it stops at the first field, CommonJS included, so a UMD `browser`
+  would hide an ES `module`.
 - Advising a mapping `.skip()` in that warning: the walk follows an unshared alias to source anyway.
 
 ## Limits
@@ -83,12 +100,26 @@
 - A library can be evaluated twice when a hand-written path differs from the bundler's tsconfig
   target, or when an unshared alias names a mapping's file
   ([Mapping imports](mapping-imports.md#limits)).
-- A path spelled `.js` over a `.ts` file names nothing to core, which does not read `.js` as
-  `.ts` the way TypeScript does; write the path as the file is named.
+- A CommonJS index file, or a path to a CommonJS file, is published without its named exports: the
+  build is green and the import fails in the browser. Point the path at an ES module, or `.skip` the key.
+- A library with only CommonJS in its `package.json` and no index file is bundled into each importer.
+  So is one whose ES module has no `import` or `export`.
+- An `index.ts` beside a built file that `package.json` names: the built file is published, so an edit
+  shows after the library is built, and a relative import of `index.ts` itself is a second copy.
+- `exports` comes first, as for a shared package, but bundlers read `browser`, `module` and `main` for a
+  folder imported by its path. Where they name another file, such an import is a second copy.
+- The version is looked for from the published file upwards. A `package.json` that names a file outside
+  its library (`../../dist/libs/ui/index.js`) does not give its own version; set the mapping's `version`.
+- An object `browser` field is not read. A library that uses it to replace a file only Node can load may
+  fail the build; `.skip` it.
+- With a `*` key on a folder (`'@org/*': ['libs/*']`), a library whose `package.json` names
+  `src/index.ts` has two names, `@org/ui` and `@org/ui/src`. The build fails when both are published;
+  exclude `'@org/*/src'`.
+- A library that is first built after watch mode started stays unshared until a restart.
 - Of several tsconfig targets, `fromTsConfig` writes the first; TypeScript falls back to the next
   when the first does not resolve. Put the target to publish first.
-- An alias of an installed or built package is walked as source; under `fromTsConfig(...)` it
-  becomes a mapping and takes the name from `shared`. Remove the alias to share the built copy.
+- An alias of a built workspace library is walked as source; under `fromTsConfig(...)` it becomes a
+  mapping and takes the name from `shared`. Remove the alias to share the installed copy.
 - A published mapping takes the whole shared package, so a subpath no mapping names
   (`@org/sdk/internal` beside a `'@org/sdk'` key) is published by nothing. Map it too, for example
   with a `'@org/sdk/*'` paths key, and when only an installed package imports it, include it:
@@ -105,10 +136,13 @@ Enforced by: `src/lib/config/from-ts-config.spec.ts`,
 `src/lib/config/expand-mappings.spec.ts`, `src/lib/config/match-mapping.spec.ts`,
 `src/lib/config/discovery/published-mappings.spec.ts`,
 `src/lib/config/discovery/walk-imports.spec.ts`, `src/lib/config/drop-mapped-shared.spec.ts`,
-`src/lib/core/characterisation.spec.ts`
+`src/lib/core/characterisation.spec.ts`, `src/lib/utils/module-file.spec.ts`,
+`src/lib/core/linked-mappings.real-bundler.spec.ts`
 Issues: core#102, core#135, core#149, core#163, core#347
 History (4.x → 5.0): of two keys on one target the later one won → the build fails. Of two keys
-that give one specifier the later one won → the file TypeScript resolves. A mapping an external
+that give one specifier the later one won → the file TypeScript resolves. A folder without an index
+file was bundled into each importer → the ES module its `package.json` names is published. An alias of
+an installed package was a mapping → it is none. A mapping an external
 also matches was published → externals win. Only a `shared` key equal to a published mapping's name
 was dropped → its entry points and package are too. What only an unreached, kept mapping imported
 was inlined → every published entry seeds the walk.

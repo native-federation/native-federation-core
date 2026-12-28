@@ -5,6 +5,7 @@ import {
   groupMappingPackages,
   mappingEntryOf,
   mappingTable,
+  moduleFileOf,
 } from './select-mappings.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
@@ -102,6 +103,109 @@ describe('mappingTable', () => {
     const io = createMemoryIo();
     const file = path.resolve('/elsewhere/lib.ts');
     expect(mappingTable(io, { lib: { entries: { lib: file } } }, ROOT)).toEqual({ lib: file });
+  });
+});
+
+describe('moduleFileOf', () => {
+  const ESM = 'export {};';
+  const CJS = 'exports.a = 1;';
+
+  // `files` are relative to dist/ui, the path the mapping names.
+  function fileOf(fields: object | string, files: Record<string, string>): string | null {
+    const io = createMemoryIo();
+    const all = {
+      'package.json': typeof fields === 'string' ? fields : JSON.stringify(fields),
+      ...files,
+    };
+    for (const [file, text] of Object.entries(all)) {
+      io.setFile(path.join(ROOT, 'dist/ui', file), text);
+    }
+    return moduleFileOf(io, ROOT, 'dist/ui');
+  }
+  const inFolder = (file: string) => path.join(ROOT, 'dist/ui', file);
+
+  const DUAL = { 'umd.js': CJS, 'ui.cjs': CJS, 'ui.js': ESM, 'node.js': ESM, 'web.js': ESM };
+  it.each<[string, object, string]>([
+    ['exports', { exports: { '.': { import: './web.js' } }, module: 'ui.js' }, 'web.js'],
+    ['exports for the browser', { exports: { node: './node.js', browser: './web.js' } }, 'web.js'],
+    ['browser before module', { browser: 'web.js', module: 'ui.js' }, 'web.js'],
+    ['module before main', { module: 'ui.js', main: 'node.js' }, 'ui.js'],
+    ['the ES half of a dual library', { module: 'ui.js', main: 'ui.cjs' }, 'ui.js'],
+    ['module when browser is a UMD file', { browser: 'umd.js', module: 'ui.js' }, 'ui.js'],
+    ['module when browser is a map', { browser: { fs: false }, module: 'ui.js' }, 'ui.js'],
+    ['main when module is not built', { module: 'gone.js', main: 'ui.js' }, 'ui.js'],
+  ])('takes the first ES module a package.json names: %s', (_, fields, expected) => {
+    expect(fileOf(fields, DUAL)).toBe(inFolder(expected));
+  });
+
+  it.each<[string, object]>([
+    ['names nothing', {}],
+    ['names a file that is not built', { main: 'gone.js' }],
+    ['names only CommonJS', { main: 'ui.cjs' }],
+    ['names no script', { main: 'ui.scss' }],
+  ])('takes the index file, the source first, when the package.json %s', (_, fields) => {
+    const files = { 'index.ts': '', 'index.js': ESM, 'ui.cjs': CJS, 'ui.scss': '' };
+    expect(fileOf(fields, files)).toBe(inFolder('index.ts'));
+  });
+
+  // Shared, it would lose its named exports. The syntax decides, since `type` can be wrong here.
+  it.each<[string, object, Record<string, string>]>([
+    ['one', { main: 'ui.js' }, { 'ui.js': CJS }],
+    [
+      'one in a commonjs folder of a module package',
+      { type: 'module', main: 'cjs/ui.js' },
+      { 'cjs/package.json': '{ "type": "commonjs" }', 'cjs/ui.js': CJS },
+    ],
+  ])('finds no file for a CommonJS-only library: %s', (_, fields, files) => {
+    expect(fileOf(fields, files)).toBeNull();
+  });
+
+  // As built Angular libraries lay out their secondary entry points.
+  it('takes a file in a folder beside it', () => {
+    const files = { '../fesm2022/ui-button.mjs': ESM };
+    const fields = { module: '../fesm2022/ui-button.mjs' };
+    expect(fileOf(fields, files)).toBe(path.join(ROOT, 'dist/fesm2022/ui-button.mjs'));
+  });
+
+  it('takes a file beside the folder before what is in it', () => {
+    const files = { '../ui.ts': '', 'ui.js': ESM };
+    expect(fileOf({ main: 'ui.js' }, files)).toBe(path.join(ROOT, 'dist/ui.ts'));
+  });
+
+  it('names the package.json it cannot read', () => {
+    expect(() => fileOf('{', {})).toThrow(`Could not read ${inFolder('package.json')}`);
+  });
+
+  describe('through node_modules', () => {
+    const LINK = 'node_modules/@org/ui';
+    // The package lies in `real`, seen from `root` as node_modules/@org/ui.
+    const linked = (real: string, root = ROOT) => {
+      const io = createMemoryIo()
+        .setFile(path.resolve(real, 'package.json'), '{ "main": "src/ui.ts" }')
+        .setFile(path.resolve(real, 'src/ui.ts'), '');
+      if (path.resolve(real) !== path.join(root, LINK)) io.setSymlink(path.join(root, LINK), real);
+      return (entry: string) => moduleFileOf(io, root, entry);
+    };
+
+    it('finds a workspace library that is linked there', () => {
+      expect(linked('/ws/libs/ui')(LINK)).toBe(path.join(ROOT, LINK, 'src/ui.ts'));
+    });
+
+    it.each([
+      ['in the workspace', `/ws/${LINK}`],
+      ['in a store', `/ws/node_modules/.pnpm/ui@1.0.0/${LINK}`],
+    ])('finds no installed package, %s', (_, real) => {
+      const fileAt = linked(real);
+      expect(fileAt(LINK)).toBeNull();
+      expect(fileAt(`${LINK}/src/ui.ts`)).toBeNull();
+    });
+
+    it('finds a library of a workspace that lies in node_modules itself', () => {
+      const root = path.resolve('/home/node_modules/app');
+      expect(linked('/home/node_modules/app/libs/ui', root)('libs/ui')).toBe(
+        path.join(root, 'libs/ui/src/ui.ts')
+      );
+    });
   });
 });
 

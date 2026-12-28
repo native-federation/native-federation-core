@@ -35,6 +35,16 @@ const WORKSPACES: Record<string, Workspace> = {
     mappings: { '@org/ui': 'libs/ui/index.ts', '@org/shared': 'libs/shared/index.ts' },
     linked: 'libs/shared',
   },
+  'a built library whose package.json names its ES module': {
+    files: {
+      'libs/ui/package.json': JSON.stringify({ main: 'cjs/ui.js', module: 'ui.js' }),
+      'libs/ui/cjs/ui.js': `exports.impl = require('../impl.js').impl;`,
+      'libs/ui/ui.js': `export * from './impl.js';`,
+      'libs/ui/impl.js': `export const impl = 'text of impl';`,
+    },
+    mappings: { '@org/ui': 'libs/ui' },
+    linked: 'libs/ui',
+  },
 };
 
 const APP = `

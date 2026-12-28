@@ -1491,9 +1491,7 @@ describe('shared mappings from fromTsConfig', () => {
       expect(await published(files)).toEqual({ '@org/ui': path.join('/ws/dist/ui/index.ts') });
     });
 
-    // Known bug: `moduleFileOf` reads no package.json where the analyzer does, so nothing is
-    // published and each importer gets a copy. The fix turns `it.fails` into `it`.
-    it.fails.each([
+    it.each([
       [{ main: 'src/public.ts' }, 'src/public.ts'],
       [{ types: 'index.d.ts', module: 'esm/ui.mjs' }, 'esm/ui.mjs'],
     ])('publishes the entry of a package.json with %j', async (fields, entry) => {
