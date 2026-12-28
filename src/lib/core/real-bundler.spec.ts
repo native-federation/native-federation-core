@@ -224,10 +224,10 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
     return { fb, setups: () => setup.mock.calls.map(([, options]) => options) };
   };
 
-  // Every written script is in the graph, and every import in it leads somewhere known.
+  // Every written script is in the graph and in a bundle, and every import in it leads somewhere known.
   const expectWholeGraph = (files: Record<string, string>, written: string[]) => {
     const info: FederationInfo = JSON.parse(files['remoteEntry.json']!);
-    const { files: graph }: ImportGraph = JSON.parse(files['nf-graph.json']!);
+    const { files: graph, bundles }: ImportGraph = JSON.parse(files['nf-graph.json']!);
     const { shared, chunkImports = {} } = info;
     const names = [...shared.flatMap(s => Object.keys(s.entries)), ...(config.externals ?? [])];
     const known = (specifier: string) => {
@@ -237,6 +237,8 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
     };
 
     expect(Object.keys(graph).sort()).toEqual(written.filter(f => f.endsWith('.js')).sort());
+    const bundled = Object.values(bundles).flatMap(bundle => bundle.files);
+    expect([...new Set(bundled)].sort()).toEqual(Object.keys(graph).sort());
     expect(
       Object.values(graph)
         .flatMap(allImports)

@@ -4,7 +4,10 @@ import * as path from 'path';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { standInOptions } from '../../config/__test-helpers__/stand-in-analyzer.js';
 import { withNativeFederation } from '../../config/with-native-federation.js';
-import type { FederationConfig } from '../../domain/config/federation-config.contract.js';
+import type {
+  FederationConfig,
+  NormalizedFederationConfig,
+} from '../../domain/config/federation-config.contract.js';
 import type { NFBundleOutput } from '../../domain/core/build-adapter.contract.js';
 import type {
   FederationInfo,
@@ -14,6 +17,7 @@ import type {
 import { chunkStem } from '../../domain/core/chunk.js';
 import { allImports, readImports } from '../../utils/bare-specifier.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
+import { EXPOSED_BUNDLE, mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
 import { logger } from '../../utils/logger.js';
 import { createEsbuildAdapter } from '../__test-helpers__/esbuild-adapter.js';
 import { collectOutputFiles } from '../cache/federation-cache.js';
@@ -104,10 +108,14 @@ function createWorkspace(overrides: Record<string, string> = {}) {
   };
   for (const [file, text] of Object.entries({ ...FILES, ...overrides })) write(file, text);
   const graphFile = path.join(root, 'dist/nf-graph.json');
-  const readOutput = () => ({
+  const readOutput = (): Output => ({
     info: JSON.parse(nodeIo.readText(path.join(root, 'dist/remoteEntry.json'))) as FederationInfo,
     // Empty without the file; `graphFile` tells the two apart.
-    graph: (nodeIo.exists(graphFile) ? JSON.parse(nodeIo.readText(graphFile)).files : {}) as Graph,
+    ...(nodeIo.exists(graphFile)
+      ? (({ files, bundles }: ImportGraph) => ({ graph: files, bundles }))(
+          JSON.parse(nodeIo.readText(graphFile))
+        )
+      : { graph: {}, bundles: {} }),
   });
 
   return {
@@ -165,7 +173,7 @@ function createWorkspace(overrides: Record<string, string> = {}) {
           write(file, text);
           bundled.mockClear();
           await fb.build({ modifiedFiles: [path.join(root, file)] });
-          return { ...readOutput(), bundles: bundled.mock.calls.map(([name]) => name) };
+          return { ...readOutput(), built: bundled.mock.calls.map(([name]) => name) };
         },
       };
     },
@@ -178,6 +186,7 @@ type Graph = ImportGraph['files'];
 interface Output {
   info: FederationInfo;
   graph: Graph;
+  bundles: ImportGraph['bundles'];
 }
 
 const entryFile = ({ shared }: FederationInfo, name: string) =>
@@ -191,6 +200,19 @@ const lazyFile = ({ info, graph }: Output) => {
   const specifier = graph[exposedFile(info, './One')]!.dynamic![0]!;
   return info.chunkImports?.[specifier] ?? specifier.slice(2);
 };
+
+// Every bundle's files sorted: their order says nothing.
+const sorted = (bundles: ImportGraph['bundles']) =>
+  Object.fromEntries(
+    Object.entries(bundles).map(([name, { files, ...rest }]) => [
+      name,
+      { ...rest, files: [...files].sort() },
+    ])
+  );
+
+const POOL = sharedBundleOf('p1', { build: 'pool', pool: 'p' }, 'browser');
+const LIB = sharedBundleOf('lib', { build: 'package' }, 'browser');
+const DATA = mappingBundleOf('@org/data');
 
 const namedFiles = ({ graph }: Output) => Object.keys(graph).filter(file => graph[file]!.name);
 
@@ -212,11 +234,11 @@ describe('features.importGraph', () => {
   it('names the file in remoteEntry.json, and writes it first, as compact JSON', async () => {
     const writes = vi.spyOn(nodeIo, 'writeText');
     const { build, graphFile } = createWorkspace();
-    const { info, graph } = await build();
+    const { info, graph, bundles } = await build();
     const written = writes.mock.calls.map(([file]) => path.basename(file));
 
     expect(info.importGraph).toBe('nf-graph.json');
-    expect(nodeIo.readText(graphFile)).toBe(JSON.stringify({ files: graph }));
+    expect(nodeIo.readText(graphFile)).toBe(JSON.stringify({ files: graph, bundles }));
     expect(written).toContain('nf-graph.json');
     expect(written.indexOf('nf-graph.json')).toBeLessThan(written.indexOf('remoteEntry.json'));
   });
@@ -293,7 +315,7 @@ describe('features.importGraph', () => {
 
     expect(first.graph[data]).not.toHaveProperty('static');
     expect(rebuilt.graph[data]!.static).toEqual(['lib']);
-    expect(rebuilt.bundles).not.toContain('exposed');
+    expect(rebuilt.built).not.toContain('exposed');
     expect(rebuilt.graph[lazyFile(rebuilt)]).toEqual(first.graph[lazyFile(first)]);
     expect(rebuilt.graph[lazyFile(rebuilt)]!.name).toMatch(/^lazy-/);
   });
@@ -348,6 +370,103 @@ describe('features.importGraph', () => {
     expect(written).toEqual(expect.arrayContaining([...lib!, ...page!]));
   });
 
+  it.each([true, false])(
+    'lists the files of each bundle and how it was built, dev %s',
+    async dev => {
+      const { build } = createWorkspace(SPLIT_LIB);
+      const cold = await build({}, { dev });
+      const cached = await build({}, { dev });
+      expect(cached.kinds).not.toContain('shared');
+
+      for (const output of [cold, cached]) {
+        const { info, graph, bundles } = output;
+        const lib = entryFile(info, 'lib');
+        expect(sorted(bundles)).toEqual({
+          [POOL]: { build: 'pool', files: [entryFile(info, 'p1'), entryFile(info, 'p2')].sort() },
+          [LIB]: { build: 'package', files: [lib, graph[lib]!.dynamic![0]!.slice(2)].sort() },
+          [DATA]: { build: 'package', files: [entryFile(info, '@org/data')] },
+          [EXPOSED_BUNDLE]: {
+            build: 'exposed',
+            files: [...info.exposes.map(e => e.outFileName), lazyFile(output)].sort(),
+          },
+        });
+      }
+    }
+  );
+
+  it("says 'pool' and 'all' of mappings, and lists no exposed bundle without modules", async () => {
+    const { build } = createWorkspace({
+      'libs/a.ts': `export const a = 'a';`,
+      'libs/b.ts': `export const b = 'b';`,
+    });
+    const { info, bundles } = await build({
+      exposes: {},
+      shared: { packages: {} },
+      sharedMappings: {
+        packages: {
+          '@org/data': {
+            build: 'all',
+            entries: { '@org/data': 'libs/data.ts' },
+            secondaries: { include: ['@org/data'] },
+          },
+          // Joins the bundle of 'all', since it sets no `build`.
+          '@org/a': { entries: { '@org/a': 'libs/a.ts' }, secondaries: { include: ['@org/a'] } },
+          '@org/b': {
+            build: 'pool',
+            pool: 'ui',
+            entries: { '@org/b': 'libs/b.ts' },
+            secondaries: { include: ['@org/b'] },
+          },
+        },
+      },
+    });
+
+    expect(sorted(bundles)).toEqual({
+      [mappingBundleOf('', { build: 'all' })]: {
+        build: 'all',
+        files: [entryFile(info, '@org/a'), entryFile(info, '@org/data')].sort(),
+      },
+      [mappingBundleOf('', { build: 'pool', pool: 'ui' })]: {
+        build: 'pool',
+        files: [entryFile(info, '@org/b')],
+      },
+    });
+  });
+
+  it('replaces the files of a rebuilt bundle, and keeps those of the others', async () => {
+    const { build } = createWorkspace();
+    const first = await build();
+    const lazyData = `export const more = () => import('./more');`;
+    const added = await first.rebuild('libs/more.ts', `export const more = 'more';`);
+    expect(added.bundles).toEqual(first.bundles);
+
+    const rebuilt = await first.rebuild('libs/data.ts', `${lazyData} export const data = 'data';`);
+    const fresh = await build();
+    const data = entryFile(rebuilt.info, '@org/data');
+
+    expect(rebuilt.built).toEqual([DATA]);
+    expect(rebuilt.bundles).toEqual({
+      ...first.bundles,
+      [DATA]: { build: 'package', files: [data, rebuilt.graph[data]!.dynamic![0]!.slice(2)] },
+    });
+    expect(rebuilt.bundles).toEqual(fresh.bundles);
+    expect((await first.rebuild('libs/data.ts', FILES['libs/data.ts']!)).bundles).toEqual(
+      first.bundles
+    );
+  });
+
+  it('lists a chunk that two bundles emit in both', async () => {
+    const { graph, bundles } = await createWorkspace({
+      'common/same.ts': `export const same = 'same';`,
+      'libs/data.ts': `export const data = () => import('../common/same');`,
+      'app/plain.ts': `export const plain = () => import('../common/same');`,
+    }).build();
+    const both = bundles[DATA]!.files.filter(file => bundles[EXPOSED_BUNDLE]!.files.includes(file));
+
+    expect(both).toHaveLength(1);
+    expect(graph).toHaveProperty([both[0]!]);
+  });
+
   it('writes the graph of a cold build from a cache filled without it', async () => {
     const { build } = createWorkspace();
     await build({ features: { importGraph: false } });
@@ -357,6 +476,7 @@ describe('features.importGraph', () => {
     const cold = await build({}, { cacheRoot: '.empty-cache' });
     expect(cold.kinds).toContain('shared');
     expect(cached.graph).toEqual(cold.graph);
+    expect(cached.bundles).toEqual(cold.bundles);
     expect(cached.info).toEqual(cold.info);
   });
 
@@ -375,6 +495,18 @@ describe('features.importGraph', () => {
 
 describe('importGraph', () => {
   const PUBLISHED = { shared: [], exposes: [{ key: './Cart', outFileName: 'Cart.js' }] };
+  // The config fields the graph reads.
+  const CONFIG = {
+    platform: 'browser',
+    shared: { lib: { build: 'package' } },
+    sharedMappings: { '@org/data': {} },
+  } as unknown as Pick<NormalizedFederationConfig, 'platform' | 'shared' | 'sharedMappings'>;
+  const built = (files: OutputFile[]) => ({
+    files,
+    inputs: [],
+    canonicalInputs: [],
+    decisions: {},
+  });
   const output = (fileName: string, chunk?: true): OutputFile => ({
     fileName,
     platform: 'browser',
@@ -382,35 +514,47 @@ describe('importGraph', () => {
   });
 
   it('lists entries and chunks, not a worker or a script it could not read', () => {
-    const federationCache = { cachePath: '.cache' };
     const outputFiles = [
       output('Cart.js'),
       output('chunk-A.js', true),
       output('worker.js'),
       output('gone.js', true),
     ];
+    const federationCache = {
+      cachePath: '.cache',
+      builtBundles: { [EXPOSED_BUNDLE]: built(outputFiles), [DATA]: built([output('gone.js')]) },
+    };
     const imports = {
       'Cart.js': { static: ['./chunk-A.js'] },
       'chunk-A.js': {},
       'worker.js': {},
     };
 
-    expect(importGraph({ federationCache, dev: true }, PUBLISHED, outputFiles, imports)).toEqual({
+    expect(
+      importGraph(CONFIG, { federationCache, dev: true }, PUBLISHED, outputFiles, imports)
+    ).toEqual({
       files: { 'Cart.js': { static: ['./chunk-A.js'] }, 'chunk-A.js': {} },
+      bundles: { exposed: { build: 'exposed', files: ['Cart.js', 'chunk-A.js'] } },
     });
   });
 
-  it('gives a file that two bundles wrote one row', () => {
+  it('gives a file that two bundles wrote one row, in both bundles', () => {
     const files = [output('x.js', true)];
     const federationCache = {
       cachePath: '.cache',
-      sharedFiles: { a: files },
-      builtBundles: { b: { files, inputs: [], canonicalInputs: [], decisions: {} } },
+      sharedFiles: { [LIB]: files },
+      builtBundles: { [DATA]: built(files) },
     };
     const outputFiles = collectOutputFiles(federationCache);
 
     expect(
-      importGraph({ federationCache, dev: true }, PUBLISHED, outputFiles, { 'x.js': {} })
-    ).toEqual({ files: { 'x.js': {} } });
+      importGraph(CONFIG, { federationCache, dev: true }, PUBLISHED, outputFiles, { 'x.js': {} })
+    ).toEqual({
+      files: { 'x.js': {} },
+      bundles: {
+        [LIB]: { build: 'package', files: ['x.js'] },
+        [DATA]: { build: 'package', files: ['x.js'] },
+      },
+    });
   });
 });
