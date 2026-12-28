@@ -240,7 +240,7 @@ function explain(
   if (mapping) {
     return (
       `Import the shared mapping '${mapping}' itself, not a subpath, or give the subpath an ` +
-      'entry of its own and publish it.'
+      'entry of its own and publish it. Import a stylesheet or JSON file by its path.'
     );
   }
 
@@ -284,7 +284,7 @@ function unpublishedReason(
     default:
       return (
         `'${root}' is shared, but the import scan did not reach this entry point. Add ` +
-        `'${subpath}' to secondaries.include of '${root}'.`
+        `'${subpath}' to secondaries.include of '${root}'. Import a stylesheet by its path.`
       );
   }
 }

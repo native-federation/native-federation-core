@@ -116,6 +116,8 @@
   such as `@org/ui` and `@org/ui/src`. The build fails when both are published: by an import of each, by
   one of the file's path, or by `glob`, which lists files only. Import `@org/ui`, or exclude the other.
 - Only modules are shared, so beside a shared `@org/ui` an import of `@org/ui/style.css` fails the build.
+  Import a stylesheet or JSON file by its path: it is bundled into each importer. Core loads no stylesheet
+  in the page itself.
 - A library that is first built after watch mode started stays unshared until a restart.
 - Of several tsconfig targets, `fromTsConfig` writes the first; TypeScript falls back to the next
   when the first does not resolve. Put the target to publish first.

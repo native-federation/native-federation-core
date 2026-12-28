@@ -132,7 +132,7 @@ describe('findUnresolvedImportsCore', () => {
       importers: ['_angular_platform_browser_animations_async.js'],
     });
     expect(result[0]!.reason).toContain(
-      "Add 'browser' to secondaries.include of '@angular/animations'"
+      "Add 'browser' to secondaries.include of '@angular/animations'. Import a stylesheet by its path."
     );
   });
 
@@ -474,6 +474,7 @@ describe('findUnresolvedImportsCore', () => {
     );
 
     expect(unresolved!.reason).toContain("Import the shared mapping '@my-org/ui' itself");
+    expect(unresolved!.reason).toContain('Import a stylesheet or JSON file by its path.');
   });
 
   it('lists every importer once and scans only JavaScript', () => {
