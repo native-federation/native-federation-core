@@ -18,6 +18,7 @@ import {
   intended,
 } from './__test-helpers__/characterisation/fixtures.js';
 import { projected, type Files, type Row } from './__test-helpers__/characterisation/harness.js';
+import type { FederationInfo } from '../domain/core/federation-info.contract.js';
 import { createWorkspace, FIXTURE } from './__test-helpers__/workspace-harness.js';
 
 afterEach(() => vi.restoreAllMocks());
@@ -296,6 +297,26 @@ describe('what a save rebuilds', () => {
       await ws.expectMatchesFullBuild();
     }
   );
+});
+
+// A's compiled barrel no longer exports `s`, so B must hold star.ts itself.
+it('inlines a file the barrel only reaches through `export type *`', async () => {
+  const ws = await createWorkspace({}, { provider: typescriptProvider });
+  const bundleOf = (name: string) => {
+    const read = (file: string) => fs.readFileSync(path.join(ws.root, 'dist', file), 'utf-8');
+    const { shared }: FederationInfo = JSON.parse(read('remoteEntry.json'));
+    return read(shared.find(({ packageName }) => packageName === name)!.entries[name]!);
+  };
+  expect(bundleOf('@org/b')).not.toContain('star.ts');
+
+  const typeStar = FIXTURE['libs/a/index.ts']!.replace(
+    `export * from './star'`,
+    `export type * from './star'`
+  );
+  await ws.save({ files: { 'libs/a/index.ts': typeStar } });
+
+  expect(bundleOf('@org/b')).toContain('star.ts');
+  await ws.expectMatchesFullBuild();
 });
 
 it('reads a real tsconfig through extends', async () => {

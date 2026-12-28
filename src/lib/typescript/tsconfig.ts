@@ -4,8 +4,9 @@ import type { AliasMap } from '../domain/core/providers.contract.js';
 import type { FileReader } from './file-reader.js';
 import { readOrUndefined } from './host.js';
 
-// 5012 and 5083 "Cannot read file" (relative `extends`), 6053 "File not found" (package `extends`).
-const EXTENDS_DIAGNOSTICS = new Set([5012, 5083, 6053]);
+// 1xxx is a syntax error, 5012 and 5083 "Cannot read file" (relative `extends`), 6053 "File not found"
+// (package `extends`). The file itself is parsed before, so each is about one it extends.
+const breaksExtends = ({ code }: ts.Diagnostic) => code < 2000 || [5012, 5083, 6053].includes(code);
 
 export function readCompilerOptions(io: FileReader, tsConfigPath: string): ts.CompilerOptions {
   // TypeScript cannot report a parse error for a path with backslashes.
@@ -34,9 +35,13 @@ export function readCompilerOptions(io: FileReader, tsConfigPath: string): ts.Co
   );
 
   // Other diagnostics are the compile's; a broken `extends` silently drops the inherited options.
-  const extendsErrors = errors.filter(e => EXTENDS_DIAGNOSTICS.has(e.code));
+  const extendsErrors = errors.filter(breaksExtends);
   if (extendsErrors.length) {
-    const messages = extendsErrors.map(e => ts.flattenDiagnosticMessageText(e.messageText, '\n'));
+    const messages = extendsErrors.map(
+      e =>
+        (e.file ? `${path.normalize(e.file.fileName)}: ` : '') +
+        ts.flattenDiagnosticMessageText(e.messageText, '\n')
+    );
     throw new Error(
       `Could not resolve the extends chain of ${tsConfigPath}: ${messages.join('; ')}`
     );

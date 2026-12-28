@@ -89,8 +89,7 @@ export function createMappingImportResolverCore(
         if (!resolvedKey) return [];
         // A mis-cased key resolves anyway on a case-insensitive fs, then fails every prefix
         // test against the spelling the bundler reports.
-        // Posix, as `toDiskCase` returns backslashes on Windows and the target below has none.
-        const entryPoint = toPosix(toDiskCaseCore(io, io.realpath(resolvedKey)));
+        const entryPoint = path.normalize(toDiskCaseCore(io, io.realpath(resolvedKey)));
         const dir = path.dirname(entryPoint);
         return [{ dir, dirPosix: toPosix(dir).replace(/\/+$/, ''), entryPoint, importName }];
       })

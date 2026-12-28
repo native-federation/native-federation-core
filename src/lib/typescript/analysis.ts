@@ -37,7 +37,7 @@ function auditStarExports(
 
   const fromStars = new Map<string, ts.Symbol>();
   for (const statement of source.statements) {
-    if (!ts.isExportDeclaration(statement) || statement.isTypeOnly) continue;
+    if (!ts.isExportDeclaration(statement)) continue;
     if (!statement.moduleSpecifier) continue;
 
     if (statement.exportClause) continue;

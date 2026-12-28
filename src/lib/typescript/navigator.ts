@@ -157,10 +157,12 @@ export function createTypescriptNavigator(io: FileReader, ctx: ProviderOptions):
     (/^5\.[0-4]$/.test(ts.versionMajorMinor) &&
       (compilerOptions.importsNotUsedAsValues ?? ts.ImportsNotUsedAsValues.Remove) !==
         ts.ImportsNotUsedAsValues.Remove);
-  // As the compile resolves a bare specifier, but with every file kind loadable.
+  // As the compile resolves a bare specifier, but with every file kind loadable and the conditions
+  // of a bundler, which takes the ES module where `nodenext` may take the `require` one.
   const bareOptions: ts.CompilerOptions = {
     ...BASE_OPTIONS,
     ...compilerOptions,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
     allowJs: true,
     jsx: ts.JsxEmit.Preserve,
     noLib: true,
@@ -237,13 +239,16 @@ export function createTypescriptNavigator(io: FileReader, ctx: ProviderOptions):
     for (const ref of source.typeReferenceDirectives) add(ref.fileName, true);
 
     let hasJsx = false;
-    const visit = (node: ts.Node): void => {
+    // Not recursive: generated code nests deeper than the call stack.
+    const pending: ts.Node[] = [source];
+    for (let node = pending.pop(); node; node = pending.pop()) {
       hasJsx ||= isJsx(node);
       const edge = edgeOf(node, verbatim);
       if (edge) add(edge.specifier, edge.typeOnly);
-      ts.forEachChild(node, visit);
-    };
-    ts.forEachChild(source, visit);
+      const children: ts.Node[] = [];
+      ts.forEachChild(node, child => void children.push(child));
+      for (let child = children.pop(); child; child = children.pop()) pending.push(child);
+    }
 
     if (injected.helpers && isTypeScript(file)) add(injected.helpers, false);
     if (injected.jsx && hasJsx) {
