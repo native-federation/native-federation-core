@@ -570,6 +570,44 @@ describe('createMappingImportResolverCore — path spelling', () => {
     expect(resolve(f('libs/ui/src/badge.component'), APP)).toBe('@myorg/ui');
   });
 
+  // The barrel reaches impl.ts only through its sibling's alias, which the config spells through the
+  // link: taken as is, that would be a second impl.ts beside the one the app imports.
+  it.each([
+    ['the workspace', f('linked'), ROOT],
+    ['one library', f('linked/libs/ui'), f('libs/ui')],
+  ])('follows a barrel through the alias of a sibling when %s is linked', (_, link, target) => {
+    const io = createMemoryIo()
+      .setFile(f('libs/ui/index.ts'), `export * from '@myorg/ui/card';`)
+      .setFile(f('libs/ui/card/index.ts'), `export * from '../impl';`)
+      .setFile(f('libs/ui/impl.ts'), `export const impl = 1;`)
+      .setSymlink(link, target);
+    const resolve = createMappingImportResolverCore(
+      {
+        [f('linked/libs/ui/index.ts')]: '@myorg/ui',
+        [f('linked/libs/ui/card/index.ts')]: '@myorg/ui/card',
+      },
+      io
+    );
+    expect(resolve(f('libs/ui/impl'), APP)).toBe('@myorg/ui');
+    expect(resolve(f('linked/libs/ui/impl'), APP)).toBe('@myorg/ui');
+  });
+
+  it('follows a linked library reached by its alias and by a relative path as one', () => {
+    const io = createMemoryIo()
+      .setFile(
+        f('libs/ui/index.ts'),
+        `export { X } from '@myorg/shared';\nexport * from './widget';`
+      )
+      .setFile(f('libs/ui/widget.ts'), `export { X } from '../shared';\nexport const W = 1;`)
+      .setFile(f('elsewhere/shared/index.ts'), `export const X = 1;`)
+      .setSymlink(f('libs/shared'), f('elsewhere/shared'));
+    const resolve = createMappingImportResolverCore(
+      { [f('libs/ui/index.ts')]: '@myorg/ui', [f('libs/shared/index.ts')]: '@myorg/shared' },
+      io
+    );
+    expect(resolve(f('libs/ui/widget'), APP)).toBe('@myorg/ui');
+  });
+
   // The importer's own location decides whether it is inside the lib (a self-import).
   it('treats an importer reached through a symlink as inside the lib', () => {
     const io = lib().setSymlink(f('node_modules/@myorg/ui'), f('libs/ui'));
