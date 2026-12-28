@@ -2,6 +2,7 @@ import * as path from 'path';
 import type { ModuleAnalyzer } from '../../domain/core/analyzer.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
+import { resolveModuleFile } from '../module-file.js';
 import { findOptimalExport } from './exports-resolver.js';
 
 type Platform = 'browser' | 'node';
@@ -78,7 +79,7 @@ function packageScript(
     if (typeof found === 'object') script = found.entryPoint;
   } else if (subpath === '.') {
     const field = [pkg.module, pkg.main].find(value => typeof value === 'string' && value);
-    if (field) script = path.join(dir, field);
+    script = resolveModuleFile(io, path.join(dir, field ?? 'index.js')) ?? undefined;
   }
   return script && !DECLARATION.test(script) && io.isFile(script) ? script : undefined;
 }

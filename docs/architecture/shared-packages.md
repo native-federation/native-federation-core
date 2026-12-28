@@ -178,7 +178,8 @@
   not sure, it says value.
 - An import the analyzer resolves to a `.d.ts` is followed into the script it describes: the one
   beside it, else the one its nearest package.json resolves for the entry point whose types name it
-  (`exports` with the config's `platform`, else `module`, else `main`). Core does this for every
+  (`exports` with the config's `platform`, else `module`, else `main`, else `index.js`; the last three
+  also as a folder or without an extension). Core does this for every
   analyzer (`src/lib/utils/package/declaration-script.ts`). So a tsconfig `paths`
   alias into a built library (`dist/lib` with `index.d.ts` and `fesm2022/*.mjs`) marks what the
   library's script imports.

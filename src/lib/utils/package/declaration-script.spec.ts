@@ -51,6 +51,19 @@ describe('followingDeclarations', () => {
     expect(scriptOf(io, declaration)).toBe(f(script));
   });
 
+  it.each([
+    ['./lib/index.js', 'lib/index.js'],
+    ['./lib/index', 'lib/index.js'],
+    ['./lib', 'lib/index.js'],
+    [undefined, 'index.js'],
+  ])('follows a package.json with `main` %s to %s', (main, script) => {
+    const io = createMemoryIo()
+      .setFile(f('p/package.json'), JSON.stringify({ types: './types/index.d.ts', main }))
+      .setFile(f('p/types/index.d.ts'), '')
+      .setFile(f(`p/${script}`), '');
+    expect(scriptOf(io, 'p/types/index.d.ts')).toBe(f(`p/${script}`));
+  });
+
   it('leaves a script, a declaration without one, and a package as they are', () => {
     const io = createMemoryIo().setFile(f('a.ts'), '').setFile(f('only-types.d.ts'), '');
     expect(scriptOf(io, 'a.ts')).toBe(f('a.ts'));
