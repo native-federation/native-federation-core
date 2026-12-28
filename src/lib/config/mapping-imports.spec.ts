@@ -250,6 +250,15 @@ describe('createMappingImportResolverCore', () => {
     expect(resolve(f('libs/ui/src/re'), APP)).toBeNull();
   });
 
+  it('declines when a name the target re-exports may come from a package behind a star', () => {
+    const io = createMemoryIo()
+      .setFile(f('libs/ui/src/index.ts'), `export { own } from './x';`)
+      .setFile(f('libs/ui/src/x.ts'), `export { X } from './mid'; export const own = 1;`)
+      .setFile(f('libs/ui/src/mid.ts'), `export * from 'pkg';`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
+  });
+
   it('declines when the barrel omits a destructured export of the target', () => {
     const io = createMemoryIo()
       .setFile(f('libs/ui/src/index.ts'), `export { A } from './pair';`)

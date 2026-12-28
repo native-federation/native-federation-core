@@ -2,6 +2,7 @@
 // ES modules in TypeScript syntax and the literal `paths` of one tsconfig, no more: what a compiler
 // adds (`extends`, `baseUrl`, injected imports, declaration files) a spec cans, or the provider's own
 // specs cover.
+// Not read either: `import x = require()`, `import('x').T` and `/// <reference>`.
 import * as path from 'path';
 import ts from 'typescript';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
@@ -171,8 +172,9 @@ function surfaceOf(
   // null is a type, which has no value export.
   const bindingIn = (literal: ts.Expression, name: string): string | null => {
     const target = resolve(textOf(literal), file);
-    if (!target) return `${file}?${textOf(literal)}#${name}`;
-    return surfaceOf(parse, resolve, target, [...above, file]).names.get(name) ?? null;
+    const surface = target ? surfaceOf(parse, resolve, target, [...above, file]) : undefined;
+    const undecided = surface?.complete ? null : `${file}?${textOf(literal)}#${name}`;
+    return surface?.names.get(name) ?? undecided;
   };
   const locals = new Map<string, string | null>();
   for (const statement of source.statements) {
