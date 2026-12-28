@@ -88,4 +88,8 @@ describe('isCjsCandidate', () => {
     expect(isCjsCandidate({ entryPoint: '/n/pkg/index.mjs' })).toBe(false);
     expect(isCjsCandidate({ entryPoint: '/n/pkg/index.cjs' })).toBe(true);
   });
+
+  it('includes a .cjs whatever the metadata says', () => {
+    expect(isCjsCandidate({ esm: true, entryPoint: '/n/pkg/index.cjs' })).toBe(true);
+  });
 });
