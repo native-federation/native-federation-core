@@ -11,7 +11,7 @@ import {
   sheriffTable,
   type SheriffFile,
 } from '../__test-helpers__/canned-navigator.js';
-import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
+import { standInInstances } from '../__test-helpers__/stand-in-providers.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { ImportEdge } from '../../domain/core/providers.contract.js';
 import { TWO_KEY_ORDERS } from '../__test-helpers__/two-keys.js';
@@ -61,10 +61,7 @@ const walkWith =
 type ProjectData = Record<string, SheriffFile>;
 
 const navigatorOver = (io: FileReaderPort, root: string, projectData: ProjectData) =>
-  cannedNavigator(
-    packagesOnly(typescriptInstances(io, root).navigator),
-    sheriffTable(root, projectData)
-  );
+  cannedNavigator(packagesOnly(standInInstances(io).navigator), sheriffTable(root, projectData));
 
 describe('walk', () => {
   // Build deps backed by memory-io: `projectData` is the canned workspace scan, and `node_modules`
@@ -1404,7 +1401,7 @@ describe('walk', () => {
           "import config from '@internal/kit/sub/config.json';\nexport { config };\n",
       });
       deps.navigator = cannedNavigator(
-        typescriptInstances(deps.io, '/ws').navigator,
+        standInInstances(deps.io).navigator,
         sheriffTable('/ws', projectData)
       );
 

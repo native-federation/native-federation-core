@@ -184,6 +184,11 @@ Its options `navigator` and `analysis` are `typescriptNavigator` and `typescript
   A change to its snapshot cites an id from `INTENDED_DIFFS`
   (`src/lib/core/__test-helpers__/characterisation/intended-diffs.ts`), or it is a bug. A row an
   intended diff covers is an assertion named after that id (`D2: …`).
+- Specs in `src/lib/core` and `src/lib/config` run on the small navigator and analysis in
+  `src/lib/config/__test-helpers__/stand-in-providers.ts`. What only a compiler knows (`extends`,
+  `baseUrl`, injected imports, declaration files) is a spec of the provider, beside it in
+  `src/lib/typescript`. Core end to end on the real provider: `typescript-provider.spec.ts` and
+  `real-bundler.spec.ts` in `src/lib/core`.
 - `src/lib/core/real-bundler.spec.ts` builds with esbuild and compares random saves with fresh builds;
   `REAL_BUNDLER_SEEDS=1,2,3` and `REAL_BUNDLER_STEPS=200` make it longer or replay a failure.
 - CI runs the typecheck and the suite a second time on the TypeScript floor (see

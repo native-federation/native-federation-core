@@ -9,7 +9,7 @@ import type { DeclaredFederationConfig } from '../domain/config/federation-confi
 import type { OutputFile } from '../domain/core/federation-info.contract.js';
 import type { NFAdapterOptions } from '../domain/core/federation-options.contract.js';
 import { createFakeBuildAdapter } from './build/__test-helpers__/fake-build-adapter.js';
-import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
+import { standInFactories } from '../config/__test-helpers__/stand-in-providers.js';
 
 // The documented entry, unmocked: init -> build -> build({ modifiedFiles }), with only the bundler
 // faked. federation-builder.spec.ts mocks normalize and both builds, and the chunks spec skips init,
@@ -63,8 +63,7 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     workspaceRoot,
     outputPath: 'dist',
     federationConfig: 'federation.config.mjs',
-    navigator: typescriptNavigator,
-    analysis: typescriptAnalysis,
+    ...standInFactories(nodeIo),
     cacheRoot: '.cache',
     ...overrides,
   });
@@ -475,8 +474,7 @@ describe('federationBuilder: the mapping resolver across runs', () => {
         workspaceRoot,
         outputPath: 'dist',
         federationConfig: 'federation.config.mjs',
-        navigator: typescriptNavigator,
-        analysis: typescriptAnalysis,
+        ...standInFactories(nodeIo),
         tsConfig: 'tsconfig.json',
       },
       adapter,

@@ -92,7 +92,7 @@ export default [
   },
   {
     files: ['src/lib/core/**/*.ts', 'src/lib/config/**/*.ts'],
-    ignores: ['src/lib/core/**/*.spec.ts', 'src/lib/config/**/*.spec.ts'],
+    ignores: ['src/**/*.spec.ts', 'src/**/__test-helpers__/**'],
     rules: {
       'no-restricted-imports': [
         'error',

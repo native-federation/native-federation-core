@@ -8,13 +8,13 @@ import {
   normalizeFederationOptions,
   normalizeFederationOptionsCore as normalizeCore,
 } from './normalize-options.js';
-import { typescriptFactories } from '../typescript/__test-helpers__/typescript-providers.js';
-import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
+import { standInFactories } from '../config/__test-helpers__/stand-in-providers.js';
 import { getBareImports } from './build/get-bare-imports.js';
 import { findUnresolvedImportsCore } from './output/validate-bare-imports.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { versionFromPackageJsonCore } from '../config/version-from-package-json.js';
+import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import type {
   DeclaredFederationConfig,
@@ -55,9 +55,9 @@ vi.mock('process', async importOriginal => {
   return { ...actual, cwd: () => stubbedCwd.path ?? actual.cwd() };
 });
 
-// Every row reads through the ./typescript providers over its own io, unless it passes its own.
+// Every row reads through the stand-in providers over its own io, unless it passes its own.
 const normalizeFederationOptionsCore: typeof normalizeCore = (deps, options, adapter) =>
-  normalizeCore(deps, { ...typescriptFactories(deps.io), ...options }, adapter);
+  normalizeCore(deps, { ...standInFactories(deps.io), ...options }, adapter);
 
 const CONFIG_PATH = path.join('/ws', 'federation.config.js');
 
@@ -99,7 +99,7 @@ function scanning(io: MemoryIo, edges: Record<string, string | null> = {}) {
       : []
   );
   const navigator = vi.fn(async (ctx: ProviderOptions): Promise<ModuleNavigator> => ({
-    ...(await typescriptFactories(io).navigator(ctx)),
+    ...(await standInFactories(io).navigator(ctx)),
     imports,
   }));
   return { navigator, imports };
@@ -1595,7 +1595,7 @@ describe('alias lookup', () => {
         workspaceRoot: path.join(ROOT, 'ws'),
         tsConfig,
         cacheRoot,
-        navigator: async ctx => (opened = await typescriptFactories(io).navigator(ctx)),
+        navigator: async ctx => (opened = await standInFactories(io).navigator(ctx)),
       }
     );
     return Object.keys(opened!.aliases());
@@ -1692,7 +1692,7 @@ describe('adapter externals', () => {
       [path.join('/ws/node_modules/dev-client/index.js')]: 'only-dev',
     };
     const navigator = async (ctx: ProviderOptions): Promise<ModuleNavigator> => ({
-      ...(await typescriptFactories(io).navigator(ctx)),
+      ...(await standInFactories(io).navigator(ctx)),
       imports: file => {
         const specifier = edges[file];
         return specifier ? [{ specifier, file: null, kind: 'value' as const }] : [];
@@ -1827,8 +1827,7 @@ describe('adapter externals', () => {
       ...baseOptions,
       workspaceRoot,
       federationConfig: 'federation.config.mjs',
-      navigator: typescriptNavigator,
-      analysis: typescriptAnalysis,
+      ...standInFactories(nodeIo),
     };
   }
 
@@ -1930,7 +1929,7 @@ describe('providers', () => {
 
   it('needs the navigator to walk when only a mapping is shared, and names the field', async () => {
     const io = withAliases(createMemoryIo(), UI);
-    const { analysis } = typescriptFactories(io);
+    const { analysis } = standInFactories(io);
     const sharedMappings = { packages: { '@org/ui': { entries: UI } } };
     const run = () => normalizeWith(io, { sharedMappings }, { analysis });
     await expect(run()).rejects.toThrow(
@@ -1960,7 +1959,7 @@ describe('providers', () => {
 
   it('needs the analysis to publish a shared mapping', async () => {
     const io = withAliases(createMemoryIo(), UI);
-    const { navigator } = typescriptFactories(io);
+    const { navigator } = standInFactories(io);
     await expect(
       normalizeWith(io, { sharedMappings: allPaths(io) }, { navigator })
     ).rejects.toThrow('Publishing a shared mapping needs NFAdapterOptions.analysis');
@@ -1979,7 +1978,7 @@ describe('providers', () => {
   // The alias file is not the tsconfig the build compiles with.
   it('calls the navigator per fromTsConfig() file and for the walk, without a tsConfig', async () => {
     const io = withAliases(createMemoryIo(), UI);
-    const providers = typescriptFactories(io);
+    const providers = standInFactories(io);
     const navigator = vi.fn(providers.navigator);
     await normalizeWith(io, { sharedMappings: allPaths(io) }, { ...providers, navigator });
     const aliasFile = {
@@ -1992,7 +1991,7 @@ describe('providers', () => {
 
   it('hands a passed tsConfig over as the alias file and the tsconfig the build compiles with', async () => {
     const io = withAliases(createMemoryIo(), UI);
-    const providers = typescriptFactories(io);
+    const providers = standInFactories(io);
     const navigator = vi.fn(providers.navigator);
     await normalizeWith(
       io,
@@ -2021,7 +2020,7 @@ describe('providers', () => {
       const { federationCache } = await normalizeWith(
         io,
         { platform, sharedMappings },
-        typescriptFactories(io)
+        standInFactories(io)
       );
       const navigator = federationCache.navigator!;
       return navigator.resolve('@org/lib', ENTRY, { aliases: navigator.aliases() });
@@ -2033,7 +2032,7 @@ describe('providers', () => {
 
   it('keeps the factories out of the options and leaves the instances on the cache', async () => {
     const io = withAliases(createMemoryIo(), UI);
-    const providers = typescriptFactories(io);
+    const providers = standInFactories(io);
     const { options, federationCache } = await normalizeWith(
       io,
       { sharedMappings: allPaths(io) },

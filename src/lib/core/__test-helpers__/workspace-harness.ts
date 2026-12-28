@@ -5,7 +5,7 @@ import { expect, onTestFinished, vi } from 'vitest';
 import { DECLARED_CONFIG_VERSION } from '../../config/with-native-federation.js';
 import type { NFAdapterOptions } from '../../domain/core/federation-options.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import { typescriptAnalysis, typescriptNavigator } from '../../../typescript.js';
+import { standInFactories } from '../../config/__test-helpers__/stand-in-providers.js';
 import { createGraphBuildAdapter, type GraphAdapterOptions } from './graph-build-adapter.js';
 import type { FederationBuilder, federationBuilder } from '../federation-builder.js';
 import { createNfWatcherCore } from '../../utils/file-watcher.js';
@@ -209,7 +209,10 @@ export interface Workspace {
 
 export async function createWorkspace(
   adapterOptions: Omit<GraphAdapterOptions, 'io'> = {},
-  { dev = true }: { dev?: boolean } = {}
+  {
+    dev = true,
+    providers = standInFactories(nodeIo),
+  }: { dev?: boolean; providers?: Pick<NFAdapterOptions, 'navigator' | 'analysis'> } = {}
 ): Promise<Workspace> {
   const root = path.join(
     nodeIo.realpath(os.tmpdir()),
@@ -237,8 +240,7 @@ export async function createWorkspace(
     workspaceRoot: root,
     outputPath,
     federationConfig: 'federation.config.mjs',
-    navigator: typescriptNavigator,
-    analysis: typescriptAnalysis,
+    ...providers,
     cacheRoot,
     dev,
   });

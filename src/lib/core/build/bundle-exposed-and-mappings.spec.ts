@@ -28,7 +28,7 @@ import type {
   NFBundleOptions,
   SharedCacheKey,
 } from '../../domain/core/build-adapter.contract.js';
-import { typescriptInstances } from '../../typescript/__test-helpers__/typescript-providers.js';
+import { standInInstances } from '../../config/__test-helpers__/stand-in-providers.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 
 const m = (name: string) => mappingBundleOf(name);
@@ -142,7 +142,7 @@ function makeFedOptions(overrides: Partial<AdapterlessContext> = {}): Adapterles
     federationConfig: 'federation.config.js',
     tsConfig: 'tsconfig.json',
     dev: true,
-    federationCache: { cachePath: '/cache', ...typescriptInstances(nodeIo) },
+    federationCache: { cachePath: '/cache', ...standInInstances(nodeIo) },
     entryPoints: [],
     ...overrides,
   };

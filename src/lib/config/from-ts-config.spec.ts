@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { fromTsConfig, fromTsConfigCore, mappingsFromWorkspace } from './from-ts-config.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import { typescriptFactories } from '../typescript/__test-helpers__/typescript-providers.js';
+import { standInFactories } from './__test-helpers__/stand-in-providers.js';
 import { contextFor } from './__test-helpers__/config-helpers.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
@@ -13,7 +13,7 @@ import type { SharedMappingsConfig } from '../domain/config/federation-config.co
 
 const WS = path.resolve('/ws');
 const TSCONFIG = path.join(WS, 'tsconfig.json');
-const context = (io: MemoryIo) => contextFor(WS, typescriptFactories(io).navigator);
+const context = (io: MemoryIo) => contextFor(WS, standInFactories(io).navigator);
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -78,17 +78,6 @@ describe('fromTsConfig', () => {
       const io = workspace({ '@empty': [], '@a': 'a.ts' });
 
       expect(await keysOf(read(io))).toEqual({ '@a': ['@a'] });
-    });
-
-    it('follows extends', async () => {
-      const io = createMemoryIo()
-        .setFile(
-          path.join(WS, 'tsconfig.base.json'),
-          JSON.stringify({ compilerOptions: { paths: { '@org/ui': ['libs/ui/index.ts'] } } })
-        )
-        .setFile(TSCONFIG, JSON.stringify({ extends: './tsconfig.base.json' }));
-
-      expect(await keysOf(read(io))).toEqual({ '@org/ui': ['@org/ui'] });
     });
 
     it('warns once for a file with no paths, and shares nothing', async () => {
@@ -519,25 +508,20 @@ describe('fromTsConfig', () => {
   });
 
   // The exported helper reads the real disk; every other row reads the memory io.
-  it('reads a real tsconfig through extends', async () => {
+  it('reads a real tsconfig', async () => {
     const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nf-from-ts-config-')));
     try {
       fs.writeFileSync(
-        path.join(root, 'tsconfig.base.json'),
+        path.join(root, 'tsconfig.json'),
         JSON.stringify({ compilerOptions: { paths: { '@org/ui': ['libs/ui/index.ts'] } } })
       );
-      fs.writeFileSync(
-        path.join(root, 'tsconfig.json'),
-        JSON.stringify({ extends: './tsconfig.base.json' })
-      );
 
-      const { navigator } = typescriptFactories(nodeIo);
+      const { navigator } = standInFactories(nodeIo);
       const result = await fromTsConfig('tsconfig.json').get(contextFor(root, navigator));
 
       expect(result).toStrictEqual({
         packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui/index.ts' } } },
       });
-      expect(nodeIo.isFile(path.join(root, 'tsconfig.json'))).toBe(true);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

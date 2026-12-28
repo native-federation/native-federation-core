@@ -217,6 +217,14 @@ describe('createTypescriptNavigator: imports', () => {
     expect(edgesOf(createMemoryIo(), 'missing.ts')).toEqual([]);
   });
 
+  it('answers nothing for a file that vanishes between the check and the read', () => {
+    const io = createMemoryIo().setFile(f('gone.ts'), `import './b';`);
+    io.readText = () => {
+      throw new Error('ENOENT: vanished');
+    };
+    expect(edgesOf(io, 'gone.ts')).toEqual([]);
+  });
+
   it('gives every edge the file resolve() answers', () => {
     const io = createMemoryIo()
       .setFile(f('a.ts'), `import './b'; import '@org/ui'; import 'pkg'; import './gone';`)
@@ -396,6 +404,21 @@ describe('createTypescriptNavigator: resolve', () => {
     );
     const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
     expect(navigator.resolve('#lib', f('src/main.ts'), NONE)).toBe(f('src/lib/x.ts'));
+  });
+
+  it.each([
+    ['./lib.js', 'lib.ts', []],
+    ['./lib.mjs', 'lib.mts', []],
+    ['./lib.cjs', 'lib.cts', []],
+    ['./lib.jsx', 'lib.tsx', []],
+    ['./lib.js', 'lib.ts', ['lib.js']],
+    ['./lib.js', 'lib.js', []],
+  ])('resolves %s to %s, with %j beside it', (specifier, file, beside) => {
+    const io = createMemoryIo();
+    for (const name of [file, ...beside]) io.setFile(f(name), '');
+    expect(createTypescriptNavigator(io, context()).resolve(specifier, f('a.ts'), NONE)).toBe(
+      f(file)
+    );
   });
 
   // Core follows it to the script, for every provider alike.

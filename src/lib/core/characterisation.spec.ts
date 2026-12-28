@@ -9,13 +9,8 @@
 //   instead (D12).
 // - Rows keep their inputs as written today; a PR that changes a config form rewrites the inputs of
 //   the rows using it, and leaves their expectations alone unless it cites a diff id.
-import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
-import ts from 'typescript';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  characterise as characteriseAt,
   projected,
   type Built,
   type Files,
@@ -23,9 +18,14 @@ import {
   type Row,
 } from './__test-helpers__/characterisation/harness.js';
 import {
-  INTENDED_DIFFS,
-  type IntendedDiffId,
-} from './__test-helpers__/characterisation/intended-diffs.js';
+  app,
+  AUTO,
+  characterise,
+  exposing,
+  installed,
+  intended,
+} from './__test-helpers__/characterisation/fixtures.js';
+import { INTENDED_DIFFS } from './__test-helpers__/characterisation/intended-diffs.js';
 import type { ConfigHelpers } from '../config/__test-helpers__/config-helpers.js';
 import { fromPackageJson } from '../config/from-package-json.js';
 import { fromTsConfig } from '../config/from-ts-config.js';
@@ -33,64 +33,7 @@ import { mappingBundleOf, inferPackageFromSecondary, sharedBundleOf } from '../u
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 
-const workspaces: string[] = [];
 afterEach(() => vi.restoreAllMocks());
-afterAll(() => {
-  for (const root of workspaces) fs.rmSync(root, { recursive: true, force: true });
-});
-
-// Each row gets a folder of its own, so no lookup cache can carry one row's packages into another.
-// It stays empty: the files live in the harness's memory io.
-function characterise(row: Row) {
-  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'nf-characterisation-')));
-  workspaces.push(root);
-  return characteriseAt(row, root);
-}
-
-const AUTO = { singleton: true, strictVersion: true, requiredVersion: 'auto' } as const;
-
-// The app: one exposed entry, src/main.ts, and the dependencies it declares.
-function app(dependencies: Record<string, string>, extra: Files = {}): Files {
-  return {
-    'package.json': JSON.stringify({ name: 'shell', version: '1.0.0', dependencies }),
-    'tsconfig.json': JSON.stringify({ compilerOptions: {} }),
-    'federation.config.js': '',
-    'src/main.ts': '',
-    ...extra,
-  };
-}
-
-// An installed package: an ESM `exports` package with one entry unless `manifest` says otherwise.
-// `files` are relative to the package folder; index.js defaults to an empty module.
-function installed(
-  name: string,
-  version: string,
-  manifest: Record<string, unknown> = {},
-  files: Record<string, string> = {},
-  at = `node_modules/${name}`
-): Files {
-  const json = { name, version, type: 'module', exports: { '.': './index.js' }, ...manifest };
-  return Object.fromEntries([
-    [`${at}/package.json`, JSON.stringify(json)],
-    ...Object.entries({ 'index.js': 'export {};', ...files }).map(([file, content]) => [
-      `${at}/${file}`,
-      content,
-    ]),
-  ]);
-}
-
-// Lazy, so a row that throws while the config evaluates reports it as its outcome.
-const exposing =
-  (
-    shared: (h: ConfigHelpers) => FederationConfig['shared'],
-    extra: Partial<FederationConfig> | ((h: ConfigHelpers) => Partial<FederationConfig>) = {}
-  ) =>
-  (h: ConfigHelpers): FederationConfig => ({
-    name: 'shell',
-    exposes: { './Main': './src/main.ts' },
-    shared: shared(h),
-    ...(typeof extra === 'function' ? extra(h) : extra),
-  });
 
 // src/main.ts imports these packages and nothing else.
 const mainImports = (...packages: string[]) => ({
@@ -106,12 +49,6 @@ const built = (outcome: Outcome): Built => {
   if ('throws' in outcome) throw new Error(`Expected a build, got: ${outcome.throws}`);
   return outcome;
 };
-
-const intended = (id: IntendedDiffId, title: string, test: () => Promise<void>) =>
-  it(`${id}: ${title}`, async () => {
-    expect(INTENDED_DIFFS[id]).toBeDefined();
-    await test();
-  });
 
 // D48: a package that publishes only subpaths is listed by its name too, so its main entry stays
 // bare.
@@ -3607,75 +3544,6 @@ describe('characterisation: entry points scanned', () => {
     expect(Object.keys(projection.shared)).toEqual(['a', 'b']);
   });
 
-  intended('D32', 'require() and the imports the compiler injects mark packages used', async () => {
-    const projection = projected(
-      await characterise({
-        files: {
-          ...app(
-            { cjs: '^1.0.0', react: '^19.0.0', tslib: '^2.0.0', unused: '^1.0.0' },
-            {
-              'tsconfig.json': JSON.stringify({
-                compilerOptions: { jsx: 'react-jsx', importHelpers: true },
-              }),
-              'src/main.tsx': "const c = require('cjs');\nexport const App = () => <p>{c}</p>;",
-            }
-          ),
-          ...installed('cjs', '1.0.0'),
-          ...installed(
-            'react',
-            '19.0.0',
-            { exports: { '.': './index.js', './jsx-runtime': './jsx-runtime.js' } },
-            // As the real one does, through ./cjs/react-jsx-runtime.*.js.
-            { 'jsx-runtime.js': "require('react');" }
-          ),
-          ...installed('tslib', '2.0.0'),
-          ...installed('unused', '1.0.0'),
-        },
-        config: exposing(h => h.fromPackageJson('package.json', AUTO), {
-          exposes: { './Main': './src/main.tsx' },
-        }),
-        read: true,
-      })
-    );
-
-    // 4.x pruned each; `react` is kept through the runtime's own imports.
-    expect(Object.keys(projection.shared).sort()).toEqual([
-      'cjs',
-      'react',
-      'react/jsx-runtime',
-      'tslib',
-    ]);
-  });
-
-  intended(
-    'D39',
-    '/// <reference> directives and the type imports behind them mark nothing',
-    async () => {
-      const projection = projected(
-        await characterise({
-          files: {
-            ...app(
-              { tx: '^1.0.0', py: '^1.0.0', unused: '^1.0.0' },
-              {
-                'src/main.ts':
-                  '/// <reference types="tx" />\n/// <reference path="./types.d.ts" />\nexport const a = 1;',
-                'src/types.d.ts': "import type { P } from 'py';\nexport declare const p: P;",
-              }
-            ),
-            ...installed('tx', '1.0.0'),
-            ...installed('py', '1.0.0'),
-            ...installed('unused', '1.0.0'),
-          },
-          config: exposing(h => h.fromPackageJson('package.json', AUTO)),
-          read: true,
-        })
-      );
-
-      // As on 4.x, which read neither directive.
-      expect(Object.keys(projection.shared)).toEqual([]);
-    }
-  );
-
   intended(
     'D32',
     'an entry resolves through the alias file, not its nearest tsconfig',
@@ -3722,132 +3590,6 @@ describe('characterisation: entry points scanned', () => {
         })
       ).shared
     );
-
-  it('keeps an installed package an alias pattern matches but no alias target holds', async () => {
-    const shared = await readsTo({
-      ...app(
-        { '@org/ds': '^1.0.0', unused: '^1.0.0' },
-        {
-          'tsconfig.json': JSON.stringify({ compilerOptions: { paths: { '@org/*': ['libs/*'] } } }),
-          'src/main.ts': "import '@org/ds';\nimport '@org/ui';",
-          'libs/ui/index.ts': '',
-        }
-      ),
-      ...installed('@org/ds', '1.0.0'),
-    });
-    expect(shared).toEqual(['@org/ds']);
-  });
-
-  it('keeps an installed package under a catch-all alias', async () => {
-    const shared = await readsTo({
-      ...app(
-        { rxjs: '^7.0.0', unused: '^1.0.0' },
-        {
-          'tsconfig.json': JSON.stringify({ compilerOptions: { paths: { '*': ['src/*'] } } }),
-          'src/main.ts': "import 'rxjs';",
-        }
-      ),
-      ...installed('rxjs', '7.0.0'),
-    });
-    expect(shared).toEqual(['rxjs']);
-  });
-
-  it('follows a bare import the baseUrl resolves', async () => {
-    const shared = await readsTo({
-      ...app(
-        { pkg: '^1.0.0', unused: '^1.0.0' },
-        {
-          'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.' } }),
-          'src/main.ts': "import 'src/app/x';",
-          'src/app/x.ts': "import 'pkg';",
-        }
-      ),
-      ...installed('pkg', '1.0.0'),
-    });
-    expect(shared).toEqual(['pkg']);
-  });
-
-  // `${configDir}` expands to an absolute target (TypeScript 5.5+). Joined to the paths base
-  // instead of resolved, it would lose the edge, so `pkg` would be pruned and inlined silently.
-  it.skipIf(/^5\.[0-4]$/.test(ts.versionMajorMinor))(
-    'follows a bare import through an alias with an absolute target',
-    async () => {
-      const shared = await readsTo({
-        ...app(
-          { pkg: '^1.0.0', unused: '^1.0.0' },
-          {
-            'tsconfig.json': JSON.stringify({
-              compilerOptions: { paths: { '@app/*': ['${configDir}/src/app/*'] } },
-            }),
-            'src/main.ts': "import '@app/x';",
-            'src/app/x.ts': "import 'pkg';",
-          }
-        ),
-        ...installed('pkg', '1.0.0'),
-      });
-      expect(shared).toEqual(['pkg']);
-    }
-  );
-
-  // The row above passes a tsConfig; an adapter that passes none resolves through the alias file.
-  it('follows a bare import the baseUrl of the alias file resolves, without a tsConfig', async () => {
-    const shared = await readsTo(
-      {
-        ...app(
-          { pkg: '^1.0.0', unused: '^1.0.0' },
-          {
-            'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: 'src' } }),
-            'src/main.ts': "import 'app/feature';",
-            'src/app/feature.ts': "import 'pkg';",
-          }
-        ),
-        ...installed('pkg', '1.0.0'),
-      },
-      { tsConfig: undefined }
-    );
-    expect(shared).toEqual(['pkg']);
-  });
-
-  // The app's baseUrl must not resolve the package's `utils` to src/utils.
-  it("keeps what an installed package imports by a name the app's baseUrl also holds", async () => {
-    const shared = await readsTo({
-      ...app(
-        { pkg: '^1.0.0', utils: '^1.0.0', 'app-only-dep': '^1.0.0', unused: '^1.0.0' },
-        {
-          'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: 'src' } }),
-          'src/main.ts': "import 'pkg';",
-          'src/utils/index.ts': "import 'app-only-dep';",
-        }
-      ),
-      ...installed('pkg', '1.0.0', {}, { 'index.js': "import 'utils';" }),
-      ...installed('utils', '1.0.0'),
-      ...installed('app-only-dep', '1.0.0'),
-    });
-    expect(shared).toEqual(['pkg', 'utils']);
-  });
-
-  it('follows a package.json imports specifier', async () => {
-    const shared = await readsTo({
-      ...app(
-        { pkg: '^1.0.0', unused: '^1.0.0' },
-        {
-          'package.json': JSON.stringify({
-            name: 'shell',
-            version: '1.0.0',
-            dependencies: { pkg: '^1.0.0', unused: '^1.0.0' },
-            imports: { '#lib': './src/lib/x.ts' },
-          }),
-          'tsconfig.json': JSON.stringify({
-            compilerOptions: { module: 'esnext', moduleResolution: 'bundler' },
-          }),
-          'src/main.ts': "import '#lib';",
-          'src/lib/x.ts': "import 'pkg';",
-        }
-      ),
-      ...installed('pkg', '1.0.0'),
-    });
-    expect(shared).toEqual(['pkg']);
-  });
 
   intended('D39', 'a package reached only by import type is pruned', async () => {
     const shared = await readsTo({
@@ -3901,65 +3643,7 @@ describe('characterisation: entry points scanned', () => {
     expect(Object.keys(mappings)).toEqual(['@org/ui']);
   });
 
-  // The ng-packagr layout: `index.d.ts` has no script beside it, so the walk follows the script its
-  // package.json exports. 4.x read the declaration file only, which kept `typed` and pruned
-  // `runtime-only`; without this, D39 would prune both.
-  intended('D39', 'a paths alias into a built library follows the script it exports', async () => {
-    const shared = await readsTo({
-      ...app(
-        { typed: '^1.0.0', 'runtime-only': '^1.0.0', unused: '^1.0.0' },
-        {
-          'tsconfig.json': JSON.stringify({
-            compilerOptions: { paths: { '@org/lib': ['dist/lib'] } },
-          }),
-          'src/main.ts': "import { x } from '@org/lib';\nexport const y = x;",
-          'dist/lib/package.json': JSON.stringify({
-            name: '@org/lib',
-            version: '1.0.0',
-            typings: './index.d.ts',
-            module: './fesm2022/org-lib.mjs',
-            exports: {
-              './package.json': { default: './package.json' },
-              '.': { types: './index.d.ts', default: './fesm2022/org-lib.mjs' },
-            },
-          }),
-          'dist/lib/index.d.ts': "import type { T } from 'typed';\nexport declare const x: T;",
-          'dist/lib/fesm2022/org-lib.mjs':
-            "import 'runtime-only';\nimport { t } from 'typed';\nexport const x = t;",
-        }
-      ),
-      ...installed('typed', '1.0.0'),
-      ...installed('runtime-only', '1.0.0'),
-    });
-    expect(shared.sort()).toEqual(['runtime-only', 'typed']);
-  });
-
-  // Each of these imports runs, so none may be pruned as a type edge (D39).
-  it('keeps a package imported with a type and a value binding', async () => {
-    const shared = await readsTo({
-      ...app(
-        { mixed: '^1.0.0', unused: '^1.0.0' },
-        { 'src/main.ts': "import { type C, D } from 'mixed';\nexport const d: C = D;" }
-      ),
-      ...installed('mixed', '1.0.0'),
-    });
-    expect(shared).toEqual(['mixed']);
-  });
-
-  it('keeps a package imported with type bindings only under verbatimModuleSyntax', async () => {
-    const shared = await readsTo({
-      ...app(
-        { verbatim: '^1.0.0', unused: '^1.0.0' },
-        {
-          'tsconfig.json': JSON.stringify({ compilerOptions: { verbatimModuleSyntax: true } }),
-          'src/main.ts': "import { type B } from 'verbatim';\nexport type A = B;",
-        }
-      ),
-      ...installed('verbatim', '1.0.0'),
-    });
-    expect(shared).toEqual(['verbatim']);
-  });
-
+  // The value import runs, so the type import beside it may not prune the package (D39).
   it('keeps a package one file imports as a type and another as a value', async () => {
     const shared = await readsTo({
       ...app(
