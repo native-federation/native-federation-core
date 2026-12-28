@@ -82,12 +82,13 @@ const sources = (s: State): Record<string, string> => ({
   'app/one.ts': `
     import { increment } from 'esm-lib';
     import { cjs } from 'cjs-lib/';
+    import { cjsMain } from 'cjs-main-lib';
     import { inlined } from 'inline-lib/';
     import onlyDefault from 'default-lib';
     import { value } from '@org/a';
     import { b } from '@org/b';
     import { app } from './shared';
-    export const run = () => [app, cjs, inlined, onlyDefault, increment(), b.value === value, ...b.texts];`,
+    export const run = () => [app, cjs, cjsMain, inlined, onlyDefault, increment(), b.value === value, ...b.texts];`,
   'app/two.ts': `
     import { count } from 'esm-lib/extra';
     import { loadLazy } from '@org/a';
@@ -101,7 +102,7 @@ const returned = (s: State) => {
   const b = [hidden, `util${s.util}`, common];
   const lazy = [`value${s.value} ${common}`, `lazy${s.lazy}`, `back to lazy${s.lazy}`];
   return [
-    [app, 'cjs', 'inlined', 'only default', 1, true, ...b],
+    [app, 'cjs', 'cjs main', 'inlined', 'only default', 1, true, ...b],
     [app, 1, ...lazy, `c${s.c}`, common, hidden, ...b],
   ];
 };
@@ -125,6 +126,14 @@ const PACKAGES = {
   'node_modules/cjs-lib/package.json': JSON.stringify({ name: 'cjs-lib', version: '1.0.0' }),
   'node_modules/cjs-lib/index.js': `exports.cjs = require('./text.js');`,
   'node_modules/cjs-lib/text.js': `module.exports = 'cjs';`,
+  // The extension wins over `type`.
+  'node_modules/cjs-main-lib/package.json': JSON.stringify({
+    name: 'cjs-main-lib',
+    version: '1.0.0',
+    type: 'module',
+    main: 'index.cjs',
+  }),
+  'node_modules/cjs-main-lib/index.cjs': `exports.cjsMain = 'cjs main';`,
   // Not shared, so it is bundled.
   'node_modules/inline-lib/package.json': JSON.stringify({ name: 'inline-lib', version: '1.0.0' }),
   'node_modules/inline-lib/index.js': `exports.inlined = 'inlined';`,
@@ -194,7 +203,14 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
   const config = withNativeFederation({
     name: 'app',
     exposes: { './One': './app/one.ts', './Two': './app/two.ts' },
-    shared: { packages: { 'esm-lib': { preload: true }, 'cjs-lib': {}, 'default-lib': {} } },
+    shared: {
+      packages: {
+        'esm-lib': { preload: true },
+        'cjs-lib': {},
+        'cjs-main-lib': {},
+        'default-lib': {},
+      },
+    },
     sharedMappings: {
       packages: { '@org/a': library('a'), '@org/b': library('b'), '@org/c': library('c') },
     },
@@ -367,6 +383,7 @@ describe.each<Mode & { mode: string; seeds: number[] }>([
       '@org/b',
       '@org/c',
       'cjs-lib',
+      'cjs-main-lib',
       'default-lib',
       'esm-lib',
       'esm-lib/extra',

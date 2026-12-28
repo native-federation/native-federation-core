@@ -56,7 +56,8 @@ replaces files inside the package, is not read.
 
 The result's `esm` flag is true under an `import`, `module` or es-year condition, for a `module`
 field, an `index.mjs` or a subpath written with `.mjs`. It is false for a subpath written with `.js`
-or `.cjs`, and otherwise follows the package's `"type"`.
+or `.cjs`, and otherwise follows the package's `"type"`. A file that ends in `.cjs` is
+CommonJS whatever the flag says.
 
 ### Exports sugar
 

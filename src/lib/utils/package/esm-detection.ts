@@ -16,11 +16,9 @@ export const isCjsCandidate = (input: {
   packageType?: 'module' | 'commonjs';
   readSource?: () => string;
 }): boolean => {
-  if (input.esm === true) return false;
-
   const fmt = classifyByExtension(input.entryPoint);
-  if (fmt === 'esm') return false;
   if (fmt === 'cjs') return true;
+  if (fmt === 'esm' || input.esm === true) return false;
 
   if (input.packageType === 'module') return false;
   if (input.readSource) {
