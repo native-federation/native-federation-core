@@ -1,11 +1,16 @@
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
+import type { AliasMap } from '../domain/core/providers.contract.js';
 import { toPosix } from '../utils/path-patterns.js';
 import { inferPackageFromSecondary, subpathOf } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
 import { isPlainObject, kindOf } from './package-secondaries.js';
 
-export type BuilderContext = Parameters<ConfigBuilder<unknown>['get']>[0];
+// Core passes more than the public type of `get` promises.
+export interface BuilderContext {
+  workspaceRoot: string;
+  readAliases?: (tsConfig: string) => Promise<AliasMap>;
+}
 
 export const PACKAGE_DEFAULTS = {
   singleton: true,

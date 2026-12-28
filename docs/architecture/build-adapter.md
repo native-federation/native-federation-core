@@ -32,10 +32,14 @@ page holds how core works with it.
   `options` hold what was normalized and `bareImports` the names the bundler leaves bare (each
   bundle's `NFBundleOptions.bareImports` adjusts it; see the [glossary](../glossary.md)). Each
   builder builds and closes through the adapter its `init` took.
-- `navigator` and `analysis` are the factories `./typescript` exports. Core calls them only when the
-  build needs them, and throws naming the field when one is missing. Per normalize it calls the
-  navigator for each read of a `fromTsConfig(...)`, to get that file's `paths`, and once for the walk
-  when something is shared or mapped; the analysis at most once, when a mapping is published.
+- `provider` is the factory `./typescript` exports. Core calls it at most once per normalize, when a
+  `fromTsConfig(...)` is read or something is shared or mapped, and throws naming the field when it is
+  missing. What it resolves to serves the whole builder: `fromTsConfig`, the walk, and the analysis
+  and walk of every rebuild.
+- A provider member throws when it cannot answer; `null`, `[]` and an empty map are answers. The
+  throw fails the build with that error, also from `resolveMappingImport` inside a bundler hook: let
+  it through. The next rebuild builds what the failed one left.
+- `close()` releases everything `init` opened, so an adapter calls it after a one-off build too.
 - `sharedCacheKey` is required: the adapter states what, besides core's own inputs, changes the
   bytes of a shared bundle (see [Shared cache](shared-cache.md)). `init` checks it at runtime too,
   since a JS adapter bypasses the types, and throws when it is missing or still has its 4.x name

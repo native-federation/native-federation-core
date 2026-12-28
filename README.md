@@ -59,7 +59,7 @@ Then wrap your own build with `federationBuilder.init` and the builder it return
 ```js
 import * as esbuild from 'esbuild';
 import { federationBuilder } from '@softarc/native-federation';
-import { typescriptAnalysis, typescriptNavigator } from '@softarc/native-federation/typescript';
+import { typescriptProvider } from '@softarc/native-federation/typescript';
 import { createEsBuildAdapter } from '@softarc/native-federation-esbuild';
 
 const fb = await federationBuilder.init({
@@ -69,8 +69,7 @@ const fb = await federationBuilder.init({
     tsConfig: 'tsconfig.json',
     federationConfig: 'mfe1/federation.config.js',
     // Read tsconfig paths, imports and exports with TypeScript
-    navigator: typescriptNavigator,
-    analysis: typescriptAnalysis,
+    provider: typescriptProvider,
   },
   adapter: createEsBuildAdapter({ plugins: [] }),
 });
@@ -80,6 +79,9 @@ await esbuild.build({ /* ... */ external: fb.bareImports });
 
 // Bundle shared packages and exposed modules, and write remoteEntry.json
 await fb.build();
+
+// Release everything init opened
+await fb.close();
 ```
 
 The resulting `remoteEntry.json` is loaded at runtime by the [orchestrator](https://native-federation.com/docs/v4/orchestrator/).

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import { cwd } from 'process';
-import { findAliasFileCore, resolveTsConfigCore } from './project-paths.js';
-import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-
-const ROOT = cwd();
+import { resolveTsConfigCore } from './project-paths.js';
+import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 
 // core#149: shared mappings come from the tsconfig the build compiles with.
 describe('resolveTsConfigCore', () => {
@@ -36,71 +34,11 @@ describe('resolveTsConfigCore', () => {
 
   // A tsconfig that resolves only against cwd is not read either.
   it('throws naming the resolved path when the file does not exist', () => {
-    const io = createMemoryIo().setFile(path.join(ROOT, 'tsconfig.app.json'), '{}');
+    const io = createMemoryIo().setFile(path.join(cwd(), 'tsconfig.app.json'), '{}');
 
     expect(() => resolveTsConfigCore(io, WS, 'tsconfig.app.json')).toThrow(
       `The tsconfig 'tsconfig.app.json' resolves to ${path.join(WS, 'tsconfig.app.json')}, ` +
         'which does not exist.'
     );
-  });
-});
-
-// cwd is the real one here, ROOT; WS stands for a workspace root elsewhere.
-describe('findAliasFileCore', () => {
-  const WS = path.resolve('/elsewhere/ws');
-  const at =
-    (folder: string, ...files: string[]) =>
-    (io: MemoryIo) =>
-      files.reduce((acc, file) => acc.setFile(path.join(folder, file), '{}'), io);
-  const io = (...layouts: ((io: MemoryIo) => MemoryIo)[]) =>
-    layouts.reduce((acc, layout) => layout(acc), createMemoryIo());
-
-  it('prefers tsconfig.base.json next to the package.json', () => {
-    const files = io(at(WS, 'package.json', 'tsconfig.base.json', 'tsconfig.json'));
-    expect(findAliasFileCore(files, WS)).toBe(path.join(WS, 'tsconfig.base.json'));
-  });
-
-  it('falls back to tsconfig.json when no base config exists', () => {
-    const files = io(at(WS, 'package.json', 'tsconfig.json'));
-    expect(findAliasFileCore(files, WS)).toBe(path.join(WS, 'tsconfig.json'));
-  });
-
-  it('reads the workspace root before cwd, folder first', () => {
-    const files = io(
-      at(WS, 'package.json', 'tsconfig.json'),
-      at(ROOT, 'package.json', 'tsconfig.base.json')
-    );
-    expect(findAliasFileCore(files, WS)).toBe(path.join(WS, 'tsconfig.json'));
-  });
-
-  it('walks up from the workspace root to the nearest package.json', () => {
-    const files = io(at(WS, 'package.json', 'tsconfig.json'));
-    expect(findAliasFileCore(files, path.join(WS, 'apps/shell'))).toBe(
-      path.join(WS, 'tsconfig.json')
-    );
-  });
-
-  // An unrelated package.json above the workspace root (a home dir) has no tsconfig next to it.
-  it('reads cwd when the workspace root has none', () => {
-    const files = io(at(WS, 'package.json'), at(ROOT, 'package.json', 'tsconfig.json'));
-    expect(findAliasFileCore(files, WS)).toBe(path.join(ROOT, 'tsconfig.json'));
-  });
-
-  // A remote without TypeScript has no aliases to share, and must still build.
-  it('answers none without a tsconfig next to either package.json', () => {
-    expect(findAliasFileCore(io(at(WS, 'package.json'), at(ROOT, 'package.json')), WS)).toBeNull();
-  });
-
-  it('answers none without a package.json above either folder', () => {
-    expect(findAliasFileCore(io(at(WS, 'tsconfig.json')), WS)).toBeNull();
-  });
-
-  // The mirror image: cwd() is the mis-cased side. Aliased paths descend from the returned path, so
-  // it has to agree with the workspace root.
-  it('returns the on-disk spelling when cwd() is mis-cased', () => {
-    const disk = path.join(path.dirname(ROOT), path.basename(ROOT).toUpperCase());
-    const files = io(at(disk, 'package.json', 'tsconfig.base.json')).setDiskCase(ROOT, disk);
-
-    expect(findAliasFileCore(files, WS)).toBe(path.join(disk, 'tsconfig.base.json'));
   });
 });

@@ -4,7 +4,7 @@ import * as nodeModule from 'module';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it, onTestFailed, onTestFinished, vi } from 'vitest';
-import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
+import { typescriptProvider } from '../../typescript.js';
 import { withNativeFederation } from '../config/with-native-federation.js';
 import { allImports } from '../utils/bare-specifier.js';
 import { createNfWatcherCore } from '../utils/file-watcher.js';
@@ -215,8 +215,7 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
         workspaceRoot: root,
         outputPath,
         federationConfig: 'federation.config.mjs',
-        navigator: typescriptNavigator,
-        analysis: typescriptAnalysis,
+        provider: typescriptProvider,
         cacheRoot,
         dev,
       },
@@ -479,8 +478,7 @@ async function buildApp(
       workspaceRoot: root,
       outputPath: 'dist',
       federationConfig: 'federation.config.mjs',
-      navigator: typescriptNavigator,
-      analysis: typescriptAnalysis,
+      provider: typescriptProvider,
       cacheRoot: '.cache',
       dev: true,
     },

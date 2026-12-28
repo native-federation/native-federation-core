@@ -3,8 +3,7 @@
 //      transitive lookup run;
 //   2. planSharedBundles / planMappingBundles on the normalized config;
 //   3. the entry-point and record helpers bundleShared and assembly use.
-// `root` is an empty real folder, since the alias file lookup also reads cwd; the files live only
-// in the memory io.
+// `root` is an empty real folder; the files live only in the memory io.
 import * as path from 'path';
 import { vi } from 'vitest';
 import { normalizeFederationOptionsCore } from '../../normalize-options.js';
@@ -16,7 +15,7 @@ import { versionMappingPackages } from '../../../config/mapping-version.js';
 import { planMappingBundles } from '../../build/mapping-bundle-plan.js';
 import { packageEntryPoints, packageRecord } from '../../build/shared-record.js';
 import { createMemoryIo } from '../../../utils/io/__test-helpers__/memory-io.js';
-import { standInFactories } from '../../../config/__test-helpers__/stand-in-providers.js';
+import { standInOptions } from '../../../config/__test-helpers__/stand-in-providers.js';
 import {
   cannedNavigator,
   packagesOnly,
@@ -52,7 +51,7 @@ export interface Row {
   // The navigator reads the workspace files instead of `scan`.
   read?: boolean;
   // Default: the stand-ins.
-  providers?: typeof standInFactories;
+  providers?: typeof standInOptions;
 }
 
 interface RecordProjection {
@@ -120,11 +119,8 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
       ]);
     }
   }
-  const providers = (row.providers ?? standInFactories)(io);
+  const { provider: open } = (row.providers ?? standInOptions)(io);
 
-  // The tsconfig lookup also tries cwd; a workspace stands on its own only from its own folder.
-  const cwd = process.cwd();
-  process.chdir(root);
   let normalized;
   try {
     normalized = await normalizeFederationOptionsCore(
@@ -139,18 +135,15 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
         federationConfig: 'federation.config.js',
         tsConfig: 'tsconfig.json',
         cacheRoot: path.join(root, '.cache'),
-        navigator: async ctx => {
-          const navigator = await providers.navigator(ctx);
-          return row.read ? navigator : cannedNavigator(packagesOnly(navigator), scanned);
+        provider: async ctx => {
+          const provider = await open(ctx);
+          return row.read ? provider : cannedNavigator(packagesOnly(provider), scanned);
         },
-        analysis: providers.analysis,
         ...row.options,
       }
     );
   } catch (e) {
     return { throws: scrub((e as Error).message), warnings };
-  } finally {
-    process.chdir(cwd);
   }
   const { config, federationCache } = normalized;
 

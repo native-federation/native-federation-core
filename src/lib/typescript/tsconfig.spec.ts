@@ -1,21 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
 import ts from 'typescript';
-import { createTypescriptNavigator } from './navigator.js';
+import { readAliases } from './tsconfig.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 
 const ROOT = path.resolve('/ws');
 const TSCONFIG = path.join(ROOT, 'tsconfig.json');
 
-// Read through the navigator; `paths` holds each key's first target, as fromTsConfig seeds it.
+// `paths` holds each key's first target, as fromTsConfig seeds it.
 function readMappings(io: FileReaderPort, tsConfig: string) {
-  const navigator = createTypescriptNavigator(io, {
-    workspaceRoot: ROOT,
-    aliasSource: tsConfig,
-    tsConfig: null,
-  });
-  const aliases = navigator.aliases();
+  const aliases = readAliases(io, tsConfig);
   const paths = Object.fromEntries(
     Object.entries(aliases).flatMap(([key, targets]) => (targets[0] ? [[key, targets[0]]] : []))
   );
@@ -28,7 +23,7 @@ const writeTsConfig = (paths: Record<string, string[]> | undefined) =>
     JSON.stringify(paths ? { compilerOptions: { paths } } : { compilerOptions: {} })
   );
 
-describe('the navigator reads the alias file', () => {
+describe('readAliases', () => {
   it('returns an empty map when there are no compilerOptions.paths', () => {
     expect(readMappings(writeTsConfig(undefined), TSCONFIG).paths).toEqual({});
   });
@@ -128,6 +123,21 @@ describe('the navigator reads the alias file', () => {
       );
     });
 
+    it('throws when an extended tsconfig cannot be read', () => {
+      const base = path.join(ROOT, 'tsconfig.base.json');
+      const io = createMemoryIo()
+        .setFile(base, '{}')
+        .setFile(TSCONFIG, JSON.stringify({ extends: './tsconfig.base.json' }));
+      const { readText } = io;
+      io.readText = file => {
+        if (path.normalize(file) !== base) return readText(file);
+        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+      };
+      expect(() => readMappings(io, TSCONFIG)).toThrow(
+        /Could not resolve the extends chain of .*tsconfig\.base\.json.*EACCES/
+      );
+    });
+
     it('throws when an extended package is not installed', () => {
       const io = createMemoryIo()
         .setFile(path.join(ROOT, 'package.json'), '{}')
@@ -167,12 +177,7 @@ describe('the navigator reads the alias file', () => {
     // walk would lose the edge and prune a shared package reached only behind the alias.
     it('keeps an absolute target as it is', () => {
       const io = writeTsConfig({ '@app/*': [path.join(ROOT, 'src/*')] });
-      const navigator = createTypescriptNavigator(io, {
-        workspaceRoot: ROOT,
-        aliasSource: TSCONFIG,
-        tsConfig: null,
-      });
-      expect(navigator.aliases()).toEqual({ '@app/*': [path.join(ROOT, 'src/*')] });
+      expect(readAliases(io, TSCONFIG)).toEqual({ '@app/*': [path.join(ROOT, 'src/*')] });
     });
 
     // TypeScript 5.5 expands `${configDir}` to an absolute path while parsing; older versions
@@ -189,12 +194,7 @@ describe('the navigator reads the alias file', () => {
             path.join(ROOT, 'apps/shell/tsconfig.json'),
             JSON.stringify({ extends: '../../tsconfig.base.json' })
           );
-        const navigator = createTypescriptNavigator(io, {
-          workspaceRoot: ROOT,
-          aliasSource: path.join(ROOT, 'apps/shell/tsconfig.json'),
-          tsConfig: null,
-        });
-        expect(navigator.aliases()).toEqual({
+        expect(readAliases(io, path.join(ROOT, 'apps/shell/tsconfig.json'))).toEqual({
           '@app/*': [path.join(ROOT, 'apps/shell/src/*')],
         });
       }

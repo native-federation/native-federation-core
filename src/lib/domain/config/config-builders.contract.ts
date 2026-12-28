@@ -8,11 +8,7 @@ import type { MappingPackageConfig, SharedMappingsConfig } from './federation-co
 /** A config field takes this builder or the value its `get()` resolves to. */
 export interface ConfigBuilder<T> {
   /** Core calls it when the build starts; never call it in the config. */
-  get(context: {
-    workspaceRoot: string;
-    /** The `paths` of this tsconfig (absolute), every target absolute; the adapter's navigator reads them. */
-    readAliases?: (tsConfig: string) => Promise<Readonly<Record<string, readonly string[]>>>;
-  }): Promise<T>;
+  get(context: { workspaceRoot: string }): Promise<T>;
 }
 
 /**

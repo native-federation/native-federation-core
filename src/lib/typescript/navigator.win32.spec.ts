@@ -18,7 +18,6 @@ describe('createTypescriptNavigator on Windows paths', () => {
       .setFile('C:\\ws\\dist\\a.ts', '');
     const navigator = createTypescriptNavigator(io, {
       workspaceRoot: 'C:\\ws',
-      aliasSource: null,
       tsConfig: null,
     });
     expect(navigator.resolve('./lib', 'C:\\ws\\dist\\a.ts', { aliases: {} })).toBe(
@@ -27,15 +26,14 @@ describe('createTypescriptNavigator on Windows paths', () => {
   });
 
   it('names a tsconfig that does not parse', () => {
-    const aliasSource = 'C:\\ws\\tsconfig.json';
-    const io = createMemoryIo().setFile(aliasSource, '{ "compilerOptions": ');
+    const tsConfig = 'C:\\ws\\tsconfig.json';
+    const io = createMemoryIo().setFile(tsConfig, '{ "compilerOptions": ');
 
     expect(() =>
       createTypescriptNavigator(io, {
         workspaceRoot: 'C:\\ws',
-        aliasSource,
         tsConfig: null,
-      }).aliases()
-    ).toThrow(`Could not parse ${aliasSource}`);
+      }).aliases(tsConfig)
+    ).toThrow(`Could not parse ${tsConfig}`);
   });
 });

@@ -18,7 +18,7 @@ it.each([
   ['./config', './config.js', 'withNativeFederation'],
   ['./domain', './domain.js', 'BuildNotificationType'],
   ['./internal', './internal.js', 'matchesName'],
-  ['./typescript', './typescript.js', 'typescriptNavigator'],
+  ['./typescript', './typescript.js', 'typescriptProvider'],
 ])('loads %s without TypeScript', async (_, file, name) => {
   await expect(import(file)).resolves.toHaveProperty(name);
   expect(loaded.typescript).toBe(false);
@@ -28,7 +28,8 @@ it('reads fromTsConfig() without TypeScript', async () => {
   const { fromTsConfig } = await import('./config.js');
   const builder = fromTsConfig('tsconfig.json', { singleton: true }).package('@org/ui');
   const readAliases = async () => ({ '@org/ui': [path.resolve('libs/ui/index.ts')] });
-  await expect(builder.get({ workspaceRoot: process.cwd(), readAliases })).resolves.toEqual({
+  const context = { workspaceRoot: process.cwd(), readAliases };
+  await expect(builder.get(context)).resolves.toEqual({
     packages: { '@org/ui': { singleton: true, entries: { '@org/ui': 'libs/ui/index.ts' } } },
   });
   expect(loaded.typescript).toBe(false);
@@ -36,9 +37,7 @@ it('reads fromTsConfig() without TypeScript', async () => {
 
 // Guards the mock itself: loading TypeScript trips it here, as it would in the rows above.
 it('loads TypeScript once an adapter calls a ./typescript factory', async () => {
-  const { typescriptNavigator } = await import('./typescript.js');
-  await expect(
-    typescriptNavigator({ workspaceRoot: '/', aliasSource: null, tsConfig: null })
-  ).rejects.toThrow();
+  const { typescriptProvider } = await import('./typescript.js');
+  await expect(typescriptProvider({ workspaceRoot: '/', tsConfig: null })).rejects.toThrow();
   expect(loaded.typescript).toBe(true);
 });

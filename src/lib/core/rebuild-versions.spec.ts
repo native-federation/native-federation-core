@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it, onTestFinished } from 'vitest';
-import { standInFactories } from '../config/__test-helpers__/stand-in-providers.js';
+import { standInOptions } from '../config/__test-helpers__/stand-in-providers.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 import { withNativeFederation } from '../config/with-native-federation.js';
@@ -52,7 +52,7 @@ async function session(packages: Record<string, DependencyConfig>, mapping = {})
       workspaceRoot: root,
       outputPath: 'dist',
       federationConfig: 'federation.config.mjs',
-      ...standInFactories(nodeIo),
+      ...standInOptions(nodeIo),
       cacheRoot: '.cache',
       dev: true,
     },

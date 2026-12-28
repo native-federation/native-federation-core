@@ -20,7 +20,6 @@ function carries(files: Record<string, string>, deep: string): boolean {
   for (const [file, text] of Object.entries(files)) io.setFile(f(file), text);
   const navigator = createTypescriptNavigator(io, {
     workspaceRoot: LIB,
-    aliasSource: null,
     tsConfig: null,
   });
   const scope = { aliases: {} };

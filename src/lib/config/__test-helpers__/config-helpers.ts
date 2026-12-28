@@ -15,11 +15,10 @@ import { fromTsConfigCore } from '../from-ts-config.js';
 // The context normalize gives a builder's get().
 export const contextFor = (
   workspaceRoot: string,
-  navigator: NonNullable<NFAdapterOptions['navigator']>
+  open: NonNullable<NFAdapterOptions['provider']>
 ): BuilderContext => ({
   workspaceRoot,
-  readAliases: async aliasSource =>
-    (await navigator({ workspaceRoot, aliasSource, tsConfig: null })).aliases(),
+  readAliases: async tsConfig => (await open({ workspaceRoot, tsConfig: null })).aliases(tsConfig),
 });
 
 export interface ConfigHelpers {

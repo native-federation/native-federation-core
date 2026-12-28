@@ -11,6 +11,7 @@ import {
 } from './__test-helpers__/workspace-harness.js';
 import type { GraphAdapterOptions } from './__test-helpers__/graph-build-adapter.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
+import { standInProvider } from '../config/__test-helpers__/stand-in-providers.js';
 
 // Which mapping and exposed bundles a watch rebuild builds, against what a fresh full build of the
 // same disk writes. workspace-harness.ts cites rows by id; a row with two ids stands for two cases
@@ -527,6 +528,7 @@ const ROWS: Row[] = [
 
 // A bundler that keeps what it read and resolved of every file it is not told changed.
 const CACHING = { cachesSources: true, cachesResolutions: true } as const;
+const B_OTHER = `import { other } from '../a/other';\n${FIXTURE['libs/b/index.ts']}`;
 
 describe.each([
   ['rows against a full build', {}],
@@ -786,6 +788,45 @@ describe('bundle selection: what each bundle is told changed', () => {
 
     expect(modifiedFiles).toEqual({ B: ['libs/b/index.ts'] });
     await ws.expectMatchesFullBuild();
+  });
+
+  // C's recorded answer names y.ts, so selecting asks about it; only B's build asks about other.ts.
+  describe.each([
+    ['selects', 'y.ts', {}, []],
+    ['bundles', 'other.ts', { 'libs/b/index.ts': B_OTHER }, ['B']],
+  ])('a provider that throws while a run %s', (_, unreadable, files, attempted) => {
+    it.each([
+      ['', undefined],
+      [', with a caching bundler', CACHING],
+    ])('fails that run, and the next one makes up for it%s', async (_, bundler) => {
+      let failing = false;
+      const standIn = standInProvider(nodeIo);
+      const ws = await createWorkspace(bundler, {
+        provider: async () => ({
+          ...standIn,
+          session: (...args) => {
+            const session = standIn.session(...args);
+            return {
+              exports: (file, options) => {
+                if (failing && path.basename(file) === unreadable)
+                  throw new Error(`Could not read ${unreadable}`);
+                return session.exports(file, options);
+              },
+            };
+          },
+        }),
+      });
+      const edited = { 'libs/a/y.ts': `export const y = 'y, edited';\n` };
+
+      failing = true;
+      const failed = ws.save({ files: { ...files, ...edited } });
+      await expect(failed).rejects.toThrow(`Could not read ${unreadable}`);
+      expect(ws.attempted()).toEqual(attempted);
+
+      failing = false;
+      await ws.save({ files: { 'docs/guide.md': '# later\n' } });
+      await ws.expectMatchesFullBuild();
+    });
   });
 
   // No later list can name what an unknown change was.

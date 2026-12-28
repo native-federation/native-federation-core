@@ -1,5 +1,4 @@
 import * as path from 'path';
-import { cwd } from 'process';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 
@@ -18,24 +17,4 @@ export function resolveTsConfigCore(
     );
   }
   return toDiskCaseCore(io, file);
-}
-
-export function findAliasFileCore(io: FileReaderPort, workspaceRoot: string): string | null {
-  for (const base of new Set([workspaceRoot, toDiskCaseCore(io, cwd())])) {
-    const dir = nearestPackageJsonDir(io, base);
-    const found =
-      dir &&
-      ['tsconfig.base.json', 'tsconfig.json']
-        .map(file => path.join(dir, file))
-        .find(file => io.isFile(file));
-    if (found) return found;
-  }
-  return null;
-}
-
-function nearestPackageJsonDir(io: FileReaderPort, folder: string): string | undefined {
-  for (let dir = folder; ; dir = path.dirname(dir)) {
-    if (io.exists(path.join(dir, 'package.json'))) return dir;
-    if (path.dirname(dir) === dir) return undefined;
-  }
 }

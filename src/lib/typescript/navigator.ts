@@ -149,13 +149,7 @@ function tryLexSpecifiers(io: FileReader, text: string, file: string): string[] 
 }
 
 export function createTypescriptNavigator(io: FileReader, ctx: ProviderOptions): ModuleNavigator {
-  // The alias file does not say what the compiler injects: see docs/architecture/workspace-root.md.
-  const optionsFile = ctx.tsConfig ?? ctx.aliasSource;
-  const resolution = optionsFile ? readCompilerOptions(io, optionsFile) : {};
-  const compilerOptions = ctx.tsConfig ? resolution : {};
-  const aliases = ctx.aliasSource
-    ? readAliases(io, ctx.aliasSource, ctx.aliasSource === optionsFile ? resolution : undefined)
-    : {};
+  const compilerOptions = ctx.tsConfig ? readCompilerOptions(io, ctx.tsConfig) : {};
   const injected = injectedImports(compilerOptions);
   // TypeScript 5.5 and later ignore `importsNotUsedAsValues`.
   const verbatim =
@@ -166,7 +160,7 @@ export function createTypescriptNavigator(io: FileReader, ctx: ProviderOptions):
   // As the compile resolves a bare specifier, but with every file kind loadable.
   const bareOptions: ts.CompilerOptions = {
     ...BASE_OPTIONS,
-    ...resolution,
+    ...compilerOptions,
     allowJs: true,
     jsx: ts.JsxEmit.Preserve,
     noLib: true,
@@ -259,5 +253,5 @@ export function createTypescriptNavigator(io: FileReader, ctx: ProviderOptions):
     return edges;
   };
 
-  return { aliases: () => aliases, resolve, imports };
+  return { aliases: tsConfig => readAliases(io, tsConfig), resolve, imports };
 }
