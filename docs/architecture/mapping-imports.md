@@ -34,6 +34,8 @@
 - Whether the barrels reach a file, which tells an unpublished file from an unreadable one, is
   core's own walk over the provider's value imports, not the analysis's: a barrel's
   `export type … from './x'` does not reach `x`.
+- A name an entry point only reaches through `export type * from` is not one of its exports: the
+  compiled file has no such line.
 - When it cannot prove that, it declines, and the file stays inlined: duplication, never
   breakage. A decline is not an error; the resolver reports when the entry point does not carry
   the file, so the library author can export it.
@@ -104,6 +106,8 @@
   TypeScript 5.0-5.2 it may also decline, or follow an import as the disk now resolves it, but never
   answers with a binding its program lacks.
 - A "does not re-export" warning prints once per run, whichever bundle met the import first.
+- A mapped file with a chain of about a thousand calls overflows TypeScript itself, `tsc` included,
+  and fails the build.
 - The analysis cannot tell a package's type from a value: `export { SomeType } from '<package>'` in
   a file whose entry point leaves `SomeType` out declines, with a "does not re-export" warning.
   `export type` avoids both.
@@ -115,7 +119,8 @@
 - An unshared tsconfig alias to a mapping's file reaches it under another name, which can evaluate
   it twice.
 
-Enforced by: `src/lib/config/mapping-imports.spec.ts`, `src/lib/typescript/analysis.spec.ts`,
+Enforced by: `src/lib/config/mapping-imports.spec.ts`,
+`src/lib/config/mapping-imports.win32.spec.ts`, `src/lib/typescript/analysis.spec.ts`,
 `src/lib/typescript/analysis-identity.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/bundle-selection.spec.ts`,

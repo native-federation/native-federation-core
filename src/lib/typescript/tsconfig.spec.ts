@@ -138,6 +138,17 @@ describe('readAliases', () => {
       );
     });
 
+    // TypeScript drops the whole file, and with it the inherited paths.
+    it('throws on a syntax error in an extended tsconfig, naming that file', () => {
+      const io = createMemoryIo()
+        .setFile(TSCONFIG, JSON.stringify({ extends: './configs/app.json' }))
+        .setFile(path.join(ROOT, 'configs/app.json'), JSON.stringify({ extends: './base.json' }))
+        .setFile(path.join(ROOT, 'configs/base.json'), `{ "compilerOptions": { "paths": { }`);
+      expect(() => readMappings(io, TSCONFIG)).toThrow(
+        /Could not resolve the extends chain of .*tsconfig\.json: .*base\.json: '}' expected/
+      );
+    });
+
     it('throws when an extended package is not installed', () => {
       const io = createMemoryIo()
         .setFile(path.join(ROOT, 'package.json'), '{}')
@@ -206,6 +217,14 @@ describe('readAliases', () => {
         TSCONFIG,
         JSON.stringify({ compilerOptions: { notAnOption: true, paths: { '@a': ['a/index.ts'] } } })
       );
+      expect(Object.keys(readMappings(io, TSCONFIG).paths)).toEqual(['@a']);
+    });
+
+    it('does not throw on option diagnostics of an extended tsconfig', () => {
+      const compilerOptions = { notAnOption: true, target: 5, paths: { '@a': ['a/index.ts'] } };
+      const io = createMemoryIo()
+        .setFile(path.join(ROOT, 'base.json'), JSON.stringify({ compilerOptions }))
+        .setFile(TSCONFIG, JSON.stringify({ extends: './base.json' }));
       expect(Object.keys(readMappings(io, TSCONFIG).paths)).toEqual(['@a']);
     });
   });

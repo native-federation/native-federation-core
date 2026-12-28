@@ -88,6 +88,24 @@ describe('a partial surface: the names a file exports', () => {
     expect(exportNames(io, f('a.ts'))).toEqual(['Kept']);
   });
 
+  it('leaves out what only `export type *` reaches, which the compiled file does not export', () => {
+    const io = createMemoryIo()
+      .setFile(
+        f('index.ts'),
+        `export type * from './types';
+         export * from './mid';
+         export * from './both';
+         export { Explicit } from './types';`
+      )
+      .setFile(f('mid.ts'), `export type * from './types'; export const mid = 1;`)
+      .setFile(f('both.ts'), `export { Starred } from './types'; export class Clash {}`)
+      .setFile(
+        f('types.ts'),
+        `export class Gone {} export class Explicit {} export class Starred {} export class Clash {}`
+      );
+    expect(exportNames(io, f('index.ts'))).toEqual(['Clash', 'Explicit', 'Starred', 'mid']);
+  });
+
   it('follows `export * from` transitively', () => {
     const io = createMemoryIo()
       .setFile(f('index.ts'), `export * from './mod';`)

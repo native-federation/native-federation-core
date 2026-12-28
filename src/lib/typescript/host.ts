@@ -27,8 +27,17 @@ export function readOrUndefined(io: FileReader, file: string): string | undefine
 
 export type ParseFile = (file: string, text: string) => ts.SourceFile;
 
-export const parseFresh: ParseFile = (file, text) =>
-  ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+const isTypeStar = (statement: ts.Statement) =>
+  ts.isExportDeclaration(statement) && statement.isTypeOnly && !statement.exportClause;
+
+/** Without `export type *`: the compiled file has none, and the checker counts its names as values. */
+export const parseFresh: ParseFile = (file, text) => {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const statements = source.statements.filter(statement => !isTypeStar(statement));
+  return statements.length === source.statements.length
+    ? source
+    : Object.assign(source, { statements: ts.factory.createNodeArray(statements) });
+};
 
 export function compilerHost(io: FileReader, parse: ParseFile = parseFresh): ts.CompilerHost {
   const caseSensitive = ts.sys?.useCaseSensitiveFileNames ?? true;

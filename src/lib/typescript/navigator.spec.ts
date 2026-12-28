@@ -205,6 +205,23 @@ describe('createTypescriptNavigator: imports', () => {
     expect(kinds(edgesOf(io, 'a.d.ts'))).toEqual(['type pkg', 'type ./b', 'asset ./theme.css']);
   });
 
+  // Generated code nests one level per item, deeper than the call stack.
+  it.each([
+    ['a string concatenation', Array(20_000).fill(`'x'`).join(' + ')],
+    ['a call chain', `z${'.a()'.repeat(20_000)}`],
+  ])('keeps source order around %s', (_, deep) => {
+    const io = createMemoryIo().setFile(
+      f('a.ts'),
+      `import 'one'; f(() => import('two'), [require('three')]); export const d = ${deep}; import 'four';`
+    );
+    expect(kinds(edgesOf(io, 'a.ts'))).toEqual([
+      'value one',
+      'value two',
+      'value three',
+      'value four',
+    ]);
+  });
+
   it('answers nothing for a missing file', () => {
     expect(edgesOf(createMemoryIo(), 'missing.ts')).toEqual([]);
   });
@@ -401,6 +418,24 @@ describe('createTypescriptNavigator: resolve', () => {
     );
     const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
     expect(navigator.resolve('#lib', f('src/main.ts'), NONE)).toBe(f('src/lib/x.ts'));
+  });
+
+  // The bundler takes the ES module, whatever the compiler emits.
+  it.each(['nodenext', 'node16', 'bundler'])('follows the import condition under %s', name => {
+    const io = withCompilerOptions(createMemoryIo(), {
+      module: name === 'bundler' ? 'esnext' : name,
+      moduleResolution: name,
+    })
+      .setFile(
+        f('package.json'),
+        JSON.stringify({
+          imports: { '#x': { require: './src/x.cts', import: './src/x.mts' } },
+        })
+      )
+      .setFile(f('src/x.cts'), '')
+      .setFile(f('src/x.mts'), '');
+    const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
+    expect(navigator.resolve('#x', f('src/main.ts'), NONE)).toBe(f('src/x.mts'));
   });
 
   it.each([
