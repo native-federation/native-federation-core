@@ -241,16 +241,6 @@ describe('package-edge golden', () => {
       io: createMemoryIo(),
       entry: 'missing.ts',
     },
-    // A built package ships declarations beside its scripts; the edge names the script.
-    'follows a script, not the declaration file beside it': {
-      io: createMemoryIo()
-        .setFile(f('entry.js'), `export * from './lib.js'; import './util';`)
-        .setFile(f('lib.js'), `import 'lib-dep';`)
-        .setFile(f('lib.d.ts'), `export declare const x: number;`)
-        .setFile(f('util.js'), `import 'util-dep';`)
-        .setFile(f('util.d.ts'), `export {};`),
-      entry: 'entry.js',
-    },
   };
 
   // Every file reachable from the entry -> its edges, in the order the file declares them. The

@@ -178,9 +178,10 @@
   is `import { type B }` under `verbatimModuleSyntax`, or under `importsNotUsedAsValues`
   `preserve` or `error` on TypeScript 5.0–5.4. In an installed `.js`, `.mjs` or `.cjs` file a
   type import (Flow) may count as a value import.
-- An import that resolves to a `.d.ts` is followed into the script it describes: the one beside
-  it, else the one its nearest package.json resolves for the entry point whose types name it
-  (`exports` with the config's `platform`, else `module`, else `main`). So a tsconfig `paths`
+- An import the navigator resolves to a `.d.ts` is followed into the script it describes: the one
+  beside it, else the one its nearest package.json resolves for the entry point whose types name it
+  (`exports` with the config's `platform`, else `module`, else `main`). Core does this for every
+  navigator (`src/lib/utils/package/declaration-script.ts`). So a tsconfig `paths`
   alias into a built library (`dist/lib` with `index.d.ts` and `fesm2022/*.mjs`) marks what the
   library's script imports.
 - The walk stops at an external, so a package only an external imports is not marked used. A shared
@@ -322,7 +323,7 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`, `src/lib/config/ch
 `src/lib/config/custom-dependencies.spec.ts`, `src/lib/config/placed-packages.spec.ts`,
 `src/lib/core/rebuild-versions.spec.ts`,
 `src/lib/config/discovery/walk.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
-`src/lib/typescript/navigator.spec.ts`,
+`src/lib/typescript/navigator.spec.ts`, `src/lib/utils/package/declaration-script.spec.ts`,
 `src/lib/core/output/validate-bare-imports.spec.ts`,
 `src/lib/config/required-version.spec.ts`, `src/lib/core/cache/cache-persistence.spec.ts`,
 `src/lib/core/characterisation.spec.ts`

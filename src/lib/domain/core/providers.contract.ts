@@ -33,8 +33,6 @@ export interface ProviderOptions {
    * injected imports).
    */
   tsConfig: string | null;
-  /** The config's `platform`: the conditions a package.json `exports` is read with, default `'browser'`. */
-  platform?: 'browser' | 'node';
 }
 
 // Members are properties, not methods, so implementers' parameters are checked strictly.
@@ -45,7 +43,7 @@ export interface ModuleNavigator {
   /**
    * `null` for a package (bare, and resolves into an installed package or not at all) or an
    * unresolved specifier. A package linked into `node_modules` counts as installed, unless an alias
-   * names it.
+   * names it. The answer may be a `.d.ts`; core follows it to the script it describes.
    * `fromFile` need not exist.
    */
   resolve: (specifier: string, fromFile: string, scope: ResolveScope) => string | null;
@@ -53,8 +51,6 @@ export interface ModuleNavigator {
    * Every specifier of the compiled file, in source order: `import()`, `require()`,
    * `import x = require()`, `/// <reference>` and assets included, and the imports the compiler
    * injects (`jsx-runtime`, `tslib`).
-   * An edge never names a `.d.ts` when a script sits beside it or its package.json exports one
-   * for it.
    */
   imports: (file: string, scope: ResolveScope) => readonly ImportEdge[];
 }

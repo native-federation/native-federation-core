@@ -10,9 +10,7 @@ import type {
 } from '../domain/core/providers.contract.js';
 import { BASE_OPTIONS, compilerHost, readOrUndefined } from './host.js';
 import { readAliases, readCompilerOptions } from './tsconfig.js';
-import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { lexSpecifiers } from '../utils/lex-imports.js';
-import { findOptimalExport, resolveExportsEntry } from '../utils/package/exports-resolver.js';
 
 const ASSET =
   /\.(css|scss|sass|less|styl|json|html|txt|md|svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|wasm|mp3|mp4|webm|wav)$/i;
@@ -66,22 +64,6 @@ function jsxImportSource(text: string): string | undefined {
     if (match) return match[1];
   }
   return undefined;
-}
-
-function typesNamed(entry: unknown, file: string, dir: string, underTypes = false): boolean {
-  if (typeof entry === 'string') return underTypes && path.join(dir, entry) === file;
-  if (!entry || typeof entry !== 'object') return false;
-  return Object.entries(entry).some(([key, value]) =>
-    typesNamed(value, file, dir, underTypes || key === 'types')
-  );
-}
-
-function nearestPackageJson(io: FileReaderPort, dir: string): string | undefined {
-  for (let current = dir; ; current = path.dirname(current)) {
-    const candidate = path.join(current, 'package.json');
-    if (io.isFile(candidate)) return candidate;
-    if (path.dirname(current) === current) return undefined;
-  }
 }
 
 const isTypeScript = (file: string) => /\.[mc]?tsx?$/.test(file) && !DECLARATION.test(file);
@@ -210,57 +192,10 @@ export function createTypescriptNavigator(
     }
     return ts.resolveModuleName(specifier, fromFile, options, host, cache).resolvedModule;
   };
-  const platform = ctx.platform ?? 'browser';
-
-  // The script of the entry point whose types name this declaration, as a bundler resolves it.
-  const packageScript = (declaration: string): string | undefined => {
-    const pkgJsonPath = nearestPackageJson(io, path.dirname(declaration));
-    if (!pkgJsonPath) return undefined;
-    let pkg;
-    try {
-      pkg = createPackageJsonRepository(io).readJson(pkgJsonPath);
-    } catch {
-      return undefined;
-    }
-    const dir = path.dirname(pkgJsonPath);
-    const types = pkg?.types ?? pkg?.typings;
-    const exports = pkg?.exports;
-    const subpaths =
-      exports && typeof exports === 'object' && Object.keys(exports).some(k => k.startsWith('.'))
-        ? exports
-        : { '.': exports };
-    const subpath =
-      typeof types === 'string' && path.join(dir, types) === declaration
-        ? '.'
-        : Object.keys(subpaths).find(
-            key => !key.includes('*') && typesNamed(subpaths[key], declaration, dir)
-          );
-    if (!subpath) return undefined;
-
-    let script: string | undefined;
-    if (exports !== undefined) {
-      const entry = resolveExportsEntry(exports, subpath);
-      const info = { entryPoint: dir, packageName: '', version: '', esm: true };
-      const found = entry === undefined ? undefined : findOptimalExport(entry, info, platform);
-      if (typeof found === 'object') script = found.entryPoint;
-    } else if (subpath === '.') {
-      const field = [pkg.module, pkg.main].find(value => typeof value === 'string' && value);
-      if (field) script = path.join(dir, field);
-    }
-    return script && !DECLARATION.test(script) && io.isFile(script) ? script : undefined;
-  };
-
-  const scriptFor = (file: string): string => {
-    const match = DECLARATION.exec(file);
-    if (!match) return file;
-    const script = file.slice(0, match.index) + `.${match[1]}js`;
-    return io.isFile(script) ? script : (packageScript(file) ?? file);
-  };
-
   const resolve = (specifier: string, fromFile: string, scope: ResolveScope): string | null => {
     if (!isNonRelative(specifier)) {
       const resolved = lookUp(specifier, fromFile, BASE_OPTIONS, scope);
-      return resolved ? path.normalize(scriptFor(path.normalize(resolved.resolvedFileName))) : null;
+      return resolved ? path.normalize(resolved.resolvedFileName) : null;
     }
     // No app tsconfig compiles an installed file, so its bare imports resolve as a package's.
     const base = isInstalled(fromFile) ? BASE_OPTIONS : bareOptions;
@@ -277,7 +212,7 @@ export function createTypescriptNavigator(
     ) {
       return null;
     }
-    return path.normalize(scriptFor(file));
+    return file;
   };
 
   const imports = (file: string, scope: ResolveScope): readonly ImportEdge[] => {
