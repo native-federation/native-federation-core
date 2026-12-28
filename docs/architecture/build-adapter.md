@@ -63,6 +63,10 @@ page holds how core works with it.
 - A full build sets every mapping and exposed bundle up again and calls every `build` without a list.
   It runs the shared bundles too, through their [cache](shared-cache.md); a shared bundle's `build`
   never gets a list.
+- On a rebuild, core calls `build` only for a bundle that needs it: one that a change may reach, one
+  that an earlier run did not finish, or a shared one that is not in the cache. An adapter that tells a
+  page to reload can go by that call, and remembers it until the page was told: a run can fail after a
+  bundle was built.
 - A rebuild calls `build` without `setup`, except when an exposed module's file moved. A mapped entry
   that moves needs a restart.
 - A rebuild's list can name a file nobody edited, even one the bundle does not read now: the answers
