@@ -7,6 +7,9 @@ const TYPESCRIPT_ONLY_IN_PROVIDER = {
   message: 'Only src/lib/typescript imports typescript; reach it through a provider.',
 };
 
+const PROVIDER_IMPORTS_TYPES_ONLY =
+  'The TypeScript provider imports only types, from domain/core/providers.contract.js.';
+
 export default [
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -51,6 +54,38 @@ export default [
         {
           selector: "ImportExpression[source.value='typescript']",
           message: TYPESCRIPT_ONLY_IN_PROVIDER.message,
+        },
+      ],
+    },
+  },
+  {
+    // Any navigator can take its place, so it knows core only by the contract.
+    files: ['src/typescript.ts', 'src/lib/typescript/**/*.ts'],
+    ignores: ['src/**/*.spec.ts', 'src/**/__test-helpers__/**'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex:
+                '^(\\.\\.|\\./lib)/(?!typescript/|domain/core/providers\\.contract\\.js$)|^\\./(index|config|domain|internal)\\.js$',
+              message: PROVIDER_IMPORTS_TYPES_ONLY,
+            },
+            {
+              regex: 'providers\\.contract\\.js$',
+              allowTypeImports: true,
+              message: PROVIDER_IMPORTS_TYPES_ONLY,
+            },
+          ],
+        },
+      ],
+      // Replaces the options of the block above for src/typescript.ts, and still refuses `import('typescript')`.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ImportExpression:not([source.value=/^\\..lib.typescript./])',
+          message: PROVIDER_IMPORTS_TYPES_ONLY,
         },
       ],
     },

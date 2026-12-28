@@ -8,6 +8,9 @@
 - Only `src/lib/typescript` imports it: the providers behind the opt-in `./typescript` entry point,
   once their factories are called. Every entry point loads without it. `fromTsConfig` from `./config`
   reads a tsconfig through the adapter's navigator ([Shared mappings](shared-mappings.md)).
+- `src/lib/typescript` and `src/typescript.ts` import only types from the rest of core, and only
+  those of the provider contract; specs and `__test-helpers__` are exempt. They read the disk with a
+  reader of their own.
 - 5.0 is the lowest version that has the module resolution core relies on. TypeScript 7 ships
   without the JS API.
 - CI runs the typecheck and the suite a second time with the lowest version of the range
@@ -22,8 +25,8 @@
 - Adapters pass the navigator and analysis providers; the `./typescript` ones read tsconfig files,
   list imports and read exports with TypeScript's API, the way the compiler does. Only an installed
   plain JavaScript file is read with `es-module-lexer`, which is much faster than a parse, unless the
-  lexer could miss an import in it. Core itself asks only the provider contracts, so another provider
-  can replace TypeScript without a change to core.
+  lexer could miss an import in it. Core itself asks only the provider contracts, and the providers
+  know core only by them, so another provider can replace TypeScript without a change to core.
 - Workspaces that install core already have their own TypeScript, often pinned by their
   framework. Core must not decide which compiler a workspace uses, and it must not fail an install
   because the workspace's version differs from core's.

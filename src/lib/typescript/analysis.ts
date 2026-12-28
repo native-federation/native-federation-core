@@ -1,11 +1,11 @@
 import ts from 'typescript';
-import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type {
   AnalysisSession,
   BindingId,
   ModuleAnalysis,
   Resolve,
 } from '../domain/core/providers.contract.js';
+import type { FileReader } from './file-reader.js';
 import { BASE_OPTIONS, compilerHost, type ParseFile, parseFresh } from './host.js';
 
 type Surface = Map<string, BindingId>;
@@ -192,7 +192,7 @@ interface ParsedFiles {
 
 // Resolves only through `resolve`, so navigation and analysis cannot disagree.
 function createTypescriptSession(
-  io: FileReaderPort,
+  io: FileReader,
   roots: readonly string[],
   resolve: Resolve,
   parsed: ParsedFiles,
@@ -245,7 +245,7 @@ function createTypescriptSession(
 }
 
 export function createTypescriptAnalysis(
-  io: FileReaderPort,
+  io: FileReader,
   parse: ParseFile = parseFresh
 ): ModuleAnalysis {
   const parsed: ParsedFiles = { last: new Map() };

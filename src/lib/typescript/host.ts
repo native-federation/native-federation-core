@@ -1,6 +1,6 @@
 import * as path from 'path';
 import ts from 'typescript';
-import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+import type { FileReader } from './file-reader.js';
 
 // The permissive superset of what a lib can spell: no extension, a folder, `./x.js` for `x.ts`.
 export const BASE_OPTIONS: ts.CompilerOptions = {
@@ -14,7 +14,7 @@ export const BASE_OPTIONS: ts.CompilerOptions = {
   skipLibCheck: true,
 };
 
-export function readOrUndefined(io: FileReaderPort, file: string): string | undefined {
+export function readOrUndefined(io: FileReader, file: string): string | undefined {
   try {
     return io.isFile(file) ? io.readText(file) : undefined;
   } catch {
@@ -27,7 +27,7 @@ export type ParseFile = (file: string, text: string) => ts.SourceFile;
 export const parseFresh: ParseFile = (file, text) =>
   ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
 
-export function compilerHost(io: FileReaderPort, parse: ParseFile = parseFresh): ts.CompilerHost {
+export function compilerHost(io: FileReader, parse: ParseFile = parseFresh): ts.CompilerHost {
   const caseSensitive = ts.sys?.useCaseSensitiveFileNames ?? true;
   const readFile = (file: string) => readOrUndefined(io, file);
 

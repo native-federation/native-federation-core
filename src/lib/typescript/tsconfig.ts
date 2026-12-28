@@ -1,16 +1,15 @@
 import * as path from 'path';
 import ts from 'typescript';
-import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type { AliasMap } from '../domain/core/providers.contract.js';
-import { toPosix } from '../utils/path-patterns.js';
+import type { FileReader } from './file-reader.js';
 import { readOrUndefined } from './host.js';
 
 // 5083 "Cannot read file" (relative `extends`), 6053 "File not found" (package `extends`).
 const EXTENDS_DIAGNOSTICS = new Set([5083, 6053]);
 
-export function readCompilerOptions(io: FileReaderPort, tsConfigPath: string): ts.CompilerOptions {
+export function readCompilerOptions(io: FileReader, tsConfigPath: string): ts.CompilerOptions {
   // TypeScript cannot report a parse error for a path with backslashes.
-  const { config, error } = ts.readConfigFile(toPosix(tsConfigPath), () =>
+  const { config, error } = ts.readConfigFile(tsConfigPath.replace(/\\/g, '/'), () =>
     readOrUndefined(io, tsConfigPath)
   );
   if (error) {
@@ -46,7 +45,7 @@ export function readCompilerOptions(io: FileReaderPort, tsConfigPath: string): t
 }
 
 export function readAliases(
-  io: FileReaderPort,
+  io: FileReader,
   tsConfigPath: string,
   options = readCompilerOptions(io, tsConfigPath)
 ): AliasMap {
