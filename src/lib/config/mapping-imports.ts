@@ -70,7 +70,6 @@ export function createMappingImportResolverCore(
   analyzer: ModuleAnalyzer
 ): ResettableMappingResolver {
   const entries = Object.values(sharedMappings).flatMap(pkg => Object.entries(pkg.entryPoints));
-  const aliases = Object.fromEntries(entries.map(([specifier, file]) => [specifier, [file]]));
   // Normalize lets no two specifiers share a file.
   const candidates: PathToImport = Object.fromEntries(
     entries.map(([specifier, file]) => [file, specifier])
@@ -107,6 +106,8 @@ export function createMappingImportResolverCore(
       return { dir, tail, tailPrefix: tail + '/', entryPoint, importName };
     });
 
+    // Real paths, like the roots: one file spelled two ways would be two bindings.
+    const aliases = Object.fromEntries(mappings.map(m => [m.importName, [m.entryPoint]]));
     const session = openSession(
       io,
       analyzer,

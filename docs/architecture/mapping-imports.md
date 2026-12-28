@@ -26,6 +26,9 @@
   entry point as the same binding, as the analyzer resolves it. Same name is not enough.
   An import the analysis cannot resolve (a tsconfig path outside `sharedMappings`, or a missing
   file) counts as its own binding, so two files importing one name from one such path do not match.
+- The analysis reads the libraries at their real paths, the entry points and the aliases between them
+  alike. A file reached both through a symlink and directly would otherwise count as two, and every
+  rewrite that needs it would decline.
 - The analysis resolves only through core's resolve, which resolves no package: a file with
   `export * from '<package>'` cannot list its exports, so a rewrite that needs them declines.
   `export { X } from`, `export { default } from` and `export * as ns from` name what they export,
@@ -113,7 +116,7 @@ Enforced by: `src/lib/config/mapping-imports.spec.ts`,
 `src/lib/config/mapping-imports.win32.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/bundle-selection.spec.ts`,
-`src/lib/core/real-bundler.spec.ts`
+`src/lib/core/real-bundler.spec.ts`, `src/lib/core/linked-mappings.real-bundler.spec.ts`
 Issues: core#122, core#133, core#134, core#227, core#299, core#334
 History (4.x → 5.0): adapters built the resolver themselves → core passes it to `setup` and owns its
 lifetime. The analysis read an installed package's declarations → it resolves no package, so an
