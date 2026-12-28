@@ -3,7 +3,7 @@ import * as path from 'path';
 import { followingDeclarations } from './declaration-script.js';
 import { createPackageJsonRepository } from '../io/package-json-repository.js';
 import { createMemoryIo, type MemoryIo } from '../io/__test-helpers__/memory-io.js';
-import type { ImportEdge } from '../../domain/core/providers.contract.js';
+import type { ImportEdge, ModuleNavigator } from '../../domain/core/providers.contract.js';
 
 const f = (p: string) => path.join(path.resolve('/ws'), p);
 const SCOPE = { aliases: {} };
@@ -61,6 +61,26 @@ describe('followingDeclarations', () => {
       { specifier: 'pkg', file: null, kind: 'type' },
     ]);
     expect(navigator.aliases()).toEqual({ '@a': [f('a.ts')] });
+  });
+
+  it('takes a navigator that is a class instance', () => {
+    class ClassNavigator implements ModuleNavigator {
+      aliases() {
+        return { '@a': [f('a.ts')] };
+      }
+      resolve(specifier: string) {
+        return f(specifier);
+      }
+      imports(): ImportEdge[] {
+        return [{ specifier: 'lib.d.ts', file: this.resolve('lib.d.ts'), kind: 'value' }];
+      }
+    }
+    const io = createMemoryIo().setFile(f('lib.d.ts'), '').setFile(f('lib.js'), '');
+    const deps = { io, repo: createPackageJsonRepository(io) };
+    const navigator = followingDeclarations(deps, new ClassNavigator(), 'browser');
+    expect(navigator.aliases()).toEqual({ '@a': [f('a.ts')] });
+    expect(navigator.resolve('lib.d.ts', f('a.ts'), SCOPE)).toBe(f('lib.js'));
+    expect(navigator.imports(f('a.ts'), SCOPE)[0]?.file).toBe(f('lib.js'));
   });
 
   it('names the script the package.json exports for a declaration file without one beside it', () => {

@@ -15,7 +15,7 @@ import { lexSpecifiers } from '../utils/lex-imports.js';
 const ASSET =
   /\.(css|scss|sass|less|styl|json|html|txt|md|svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|wasm|mp3|mp4|webm|wav)$/i;
 
-const DECLARATION = /\.d\.([mc]?)ts$/;
+const DECLARATION = /\.d\.[mc]?ts$/;
 
 const isNonRelative = (specifier: string) =>
   !specifier.startsWith('.') && !path.isAbsolute(specifier);
