@@ -1,6 +1,6 @@
 import * as path from 'path';
+import { parse } from 'es-module-lexer/minimal';
 import ts from 'typescript';
-import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import type {
   AliasMap,
   ImportEdge,
@@ -8,14 +8,14 @@ import type {
   ProviderOptions,
   ResolveScope,
 } from '../domain/core/providers.contract.js';
+import type { FileReader } from './file-reader.js';
 import { BASE_OPTIONS, compilerHost, readOrUndefined } from './host.js';
 import { readAliases, readCompilerOptions } from './tsconfig.js';
-import { lexSpecifiers } from '../utils/lex-imports.js';
 
 const ASSET =
   /\.(css|scss|sass|less|styl|json|html|txt|md|svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|wasm|mp3|mp4|webm|wav)$/i;
 
-const DECLARATION = /\.d\.([mc]?)ts$/;
+const DECLARATION = /\.d\.[mc]?ts$/;
 
 const isNonRelative = (specifier: string) =>
   !specifier.startsWith('.') && !path.isAbsolute(specifier);
@@ -134,21 +134,21 @@ function edgeOf(
 
 // Faster than a parse, but null where it could miss an import: it reads ES module syntax only, and
 // misreads, without rejecting it, the JSX a workspace file (linked ones too) may hold.
-function tryLexSpecifiers(io: FileReaderPort, text: string, file: string): string[] | null {
+function tryLexSpecifiers(io: FileReader, text: string, file: string): string[] | null {
   if (!/\.[mc]?js$/.test(file)) return null;
   if (/\brequire\s*[(/?]|\/\/\/\s*<reference\b/.test(text)) return null;
   if (!isInstalled(io.realpath(file))) return null;
   try {
-    return lexSpecifiers(text, file).map(({ specifier }) => specifier);
+    // The lexer misses the statement directly after a byte order mark, and lists by its own order.
+    return [...parse(text.replace(/^\uFEFF/, ' '), file)[0]]
+      .sort((a, b) => a.s - b.s)
+      .flatMap(({ n }) => (n === undefined ? [] : [n]));
   } catch {
     return null;
   }
 }
 
-export function createTypescriptNavigator(
-  io: FileReaderPort,
-  ctx: ProviderOptions
-): ModuleNavigator {
+export function createTypescriptNavigator(io: FileReader, ctx: ProviderOptions): ModuleNavigator {
   // The alias file does not say what the compiler injects: see docs/architecture/workspace-root.md.
   const optionsFile = ctx.tsConfig ?? ctx.aliasSource;
   const resolution = optionsFile ? readCompilerOptions(io, optionsFile) : {};

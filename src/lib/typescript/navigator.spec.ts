@@ -247,6 +247,7 @@ describe('createTypescriptNavigator: imports of an installed JavaScript file', (
       ['dep'],
     ],
     ['with a computed argument', `import('dep' + name);`, []],
+    ['after a byte order mark', `\uFEFFimport 'dep';`, ['dep']],
     ['in source order', `import{a as b}from'dep-b';export{c}from'dep';`, ['dep-b', 'dep']],
     ['next to a require() call', `import 'dep'; require('cjs-dep');`, ['dep', 'cjs-dep']],
     ['next to a split require() call', `require /**/ ('cjs-dep');`, ['cjs-dep']],
