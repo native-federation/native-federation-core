@@ -211,6 +211,14 @@ describe('a partial surface: the names a file exports', () => {
   it('returns nothing for a file that cannot be read', () => {
     expect(exportNames(createMemoryIo(), f('missing.ts'))).toEqual([]);
   });
+
+  it('gives null for a file that vanishes between the check and the read', () => {
+    const io = createMemoryIo().setFile(f('gone.ts'), `export class Gone {}`);
+    io.readText = () => {
+      throw new Error('ENOENT: vanished');
+    };
+    expect(sessionOf(io, ['gone.ts']).exports(f('gone.ts'), { complete: false })).toBeNull();
+  });
 });
 
 // One provider instance serves every session the resolver opens, across reset() and across the

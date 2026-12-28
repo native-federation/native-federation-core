@@ -217,6 +217,14 @@ describe('createTypescriptNavigator: imports', () => {
     expect(edgesOf(createMemoryIo(), 'missing.ts')).toEqual([]);
   });
 
+  it('answers nothing for a file that vanishes between the check and the read', () => {
+    const io = createMemoryIo().setFile(f('gone.ts'), `import './b';`);
+    io.readText = () => {
+      throw new Error('ENOENT: vanished');
+    };
+    expect(edgesOf(io, 'gone.ts')).toEqual([]);
+  });
+
   it('gives every edge the file resolve() answers', () => {
     const io = createMemoryIo()
       .setFile(f('a.ts'), `import './b'; import '@org/ui'; import 'pkg'; import './gone';`)

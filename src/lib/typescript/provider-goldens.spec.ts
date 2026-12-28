@@ -7,8 +7,9 @@
 // shows ids as per-fixture ordinals (b1, b2, ...) numbered in file, surface and name order, so it
 // records which names share a binding and not how a TypeScript version spells the id.
 //
-// Many fixtures are copies of rows in tsconfig.spec.ts and analysis.spec.ts, named after them. The analysis ones add the cases where a string binding id could merge or split
-// what compiler symbol identity keeps apart.
+// Many fixtures are copies of rows in tsconfig.spec.ts and analysis.spec.ts, named after them. The
+// analysis ones add the cases where a string binding id could merge or split what compiler symbol
+// identity keeps apart.
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
