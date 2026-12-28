@@ -1473,6 +1473,35 @@ describe('shared mappings from fromTsConfig', () => {
     expect(entryPoints(result)).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
   });
 
+  describe('a paths entry that names a folder', () => {
+    // From `files` in dist/ui, imported as @org/ui.
+    async function published(files: Record<string, string>) {
+      const io = withAliases(createMemoryIo(), { '@org/ui': 'dist/ui' });
+      for (const [file, text] of Object.entries(files)) {
+        io.setFile(path.join('/ws/dist/ui', file), text);
+      }
+      importing(io, ['@org/ui']);
+      const { config } = await normalizeDeclared(io, { sharedMappings: allPaths(io) });
+      return entryPoints(config);
+    }
+    const manifest = (fields: object) => JSON.stringify({ version: '1.0.0', ...fields });
+
+    it('publishes its index file', async () => {
+      const files = { 'package.json': manifest({}), 'index.ts': '' };
+      expect(await published(files)).toEqual({ '@org/ui': path.join('/ws/dist/ui/index.ts') });
+    });
+
+    // Known bug: `moduleFileOf` reads no package.json where the analyzer does, so nothing is
+    // published and each importer gets a copy. The fix turns `it.fails` into `it`.
+    it.fails.each([
+      [{ main: 'src/public.ts' }, 'src/public.ts'],
+      [{ types: 'index.d.ts', module: 'esm/ui.mjs' }, 'esm/ui.mjs'],
+    ])('publishes the entry of a package.json with %j', async (fields, entry) => {
+      const files = { 'package.json': manifest(fields), 'index.d.ts': '', [entry]: '' };
+      expect(await published(files)).toEqual({ '@org/ui': path.join('/ws/dist/ui', entry) });
+    });
+  });
+
   // 4.x shared every alias.
   it('shares no mapping without sharedMappings, and says so once', async () => {
     const info = vi.spyOn(logger, 'info').mockImplementation(() => undefined);
