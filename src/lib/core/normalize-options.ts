@@ -40,6 +40,7 @@ import { toDiskCaseCore } from '../utils/disk-case.js';
 import { assertValidChunkFiles } from './chunk-files.js';
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
+import { followingDeclarations } from '../utils/package/declaration-script.js';
 import { requireProvider } from '../utils/require-provider.js';
 import type { AliasMap, ProviderOptions } from '../domain/core/providers.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
@@ -96,7 +97,7 @@ export async function normalizeFederationOptionsCore(
     workspaceRoot: paths.workspaceRoot,
     readAliases: tsConfig => readAliases(options, paths.workspaceRoot, tsConfig),
   });
-  const providerOptions = createProviderOptions(deps.io, paths, declared);
+  const providerOptions = createProviderOptions(deps.io, paths);
   // A new list leaves the user's array untouched.
   const externals = [...new Set([...declared.externals, ...(adapter?.externals ?? [])])];
   const shared = resolveSharedConfig(deps, declared, paths.workspaceRoot, externals);
@@ -213,14 +214,12 @@ async function readAliases(
 
 function createProviderOptions(
   io: FileReaderPort,
-  { workspaceRoot, tsConfig }: RunPaths,
-  declared: ReadFederationConfig
+  { workspaceRoot, tsConfig }: RunPaths
 ): ProviderOptions {
   return {
     workspaceRoot,
     aliasSource: tsConfig ?? findAliasFileCore(io, workspaceRoot),
     tsConfig,
-    platform: declared.platform,
   };
 }
 
@@ -281,11 +280,8 @@ async function pruneToReached(
   }).sharedMappings;
 
   // Opened only here, so a build that shares nothing passes none.
-  const navigator = await requireProvider(
-    options,
-    'navigator',
-    'Walking imports to find what is published'
-  )(providerOptions);
+  const open = requireProvider(options, 'navigator', 'Walking imports to find what is published');
+  const navigator = followingDeclarations(deps, await open(providerOptions), config.platform);
   federationCache.navigator = navigator;
   const publish = (reached: ImportToPath) =>
     publishedMappings(

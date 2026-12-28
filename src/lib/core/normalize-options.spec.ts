@@ -1987,7 +1987,7 @@ describe('providers', () => {
       aliasSource: path.join('/ws', 'tsconfig.json'),
       tsConfig: null,
     };
-    expect(navigator.mock.calls).toEqual([[aliasFile], [{ ...aliasFile, platform: 'browser' }]]);
+    expect(navigator.mock.calls).toEqual([[aliasFile], [aliasFile]]);
   });
 
   it('hands a passed tsConfig over as the alias file and the tsconfig the build compiles with', async () => {
@@ -2004,20 +2004,31 @@ describe('providers', () => {
       workspaceRoot: '/ws',
       aliasSource: tsConfig,
       tsConfig,
-      platform: 'browser',
     });
   });
 
-  it("hands the config's platform over", async () => {
-    const io = withAliases(createMemoryIo(), UI);
-    const providers = typescriptFactories(io);
-    const navigator = vi.fn(providers.navigator);
-    await normalizeWith(
-      io,
-      { platform: 'node', sharedMappings: allPaths(io) },
-      { ...providers, navigator }
-    );
-    expect(navigator).toHaveBeenCalledWith(expect.objectContaining({ platform: 'node' }));
+  // The rebuilds read the navigator from the cache.
+  it("leaves a navigator on the cache that follows a declaration by the config's platform", async () => {
+    const lib = path.join('/ws', 'dist/lib');
+    const exports = { '.': { types: './index.d.ts', node: './node.js', default: './web.js' } };
+    const io = withAliases(createMemoryIo(), { ...UI, '@org/lib': 'dist/lib/index.d.ts' })
+      .setFile(path.join(lib, 'package.json'), JSON.stringify({ exports }))
+      .setFile(path.join(lib, 'index.d.ts'), '')
+      .setFile(path.join(lib, 'node.js'), '')
+      .setFile(path.join(lib, 'web.js'), '');
+    const sharedMappings = { packages: { '@org/ui': { entries: UI } } };
+    const scriptOn = async (platform: 'browser' | 'node') => {
+      const { federationCache } = await normalizeWith(
+        io,
+        { platform, sharedMappings },
+        typescriptFactories(io)
+      );
+      const navigator = federationCache.navigator!;
+      return navigator.resolve('@org/lib', ENTRY, { aliases: navigator.aliases() });
+    };
+
+    expect(await scriptOn('browser')).toBe(path.join(lib, 'web.js'));
+    expect(await scriptOn('node')).toBe(path.join(lib, 'node.js'));
   });
 
   it('keeps the factories out of the options and leaves the instances on the cache', async () => {

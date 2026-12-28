@@ -134,8 +134,9 @@ in `src/lib/utils/package/exports-resolver.ts`):
 - Every shared bundle resolves its packages with the config's platform (`planSharedBundles`
   copies it into each plan, `bundleSharedCore` passes it to `setup`). So does the walk
   (`addTransientDeps` in `src/lib/config/discovery/walk.ts`), for a key of `shared`, a secondary
-  entry point and a transitive dependency alike, and so do the secondaries listing and the
-  published-package check.
+  entry point and a transitive dependency alike, and so do the secondaries listing, the
+  published-package check and the script a declaration file stands for
+  ([Shared packages](shared-packages.md)).
 - Exposed and mapping bundles get no platform at `setup`, and their outputs are tagged `browser`,
   also when the config's platform is `node`.
 
