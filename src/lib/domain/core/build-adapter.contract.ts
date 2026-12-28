@@ -24,7 +24,9 @@ export interface NFBuildAdapter {
    * was built from. Every listed file is on disk with this build's bytes when the promise
    * resolves: core renames and deletes them next. A rebuild of a mapping or exposed bundle calls
    * build without setup, unless an exposed module's file moved; a full build, also a later one,
-   * calls setup first.
+   * calls setup first. Core calls build only for a bundle that needs it: one that a change may
+   * reach, one that an earlier run did not finish, or a shared one that is not in the cache. A run
+   * without a call made no new bundle.
    */
   build(
     name: string,
