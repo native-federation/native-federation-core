@@ -44,8 +44,10 @@ export interface ModuleAnalyzer {
   aliases: (tsConfig?: string) => AliasMap;
   /**
    * `null` for a package (bare, and resolves into an installed package or not at all) or an
-   * unresolved specifier. A package linked into `node_modules` counts as installed, unless an alias
-   * names it. The answer may be a `.d.ts`; core follows it to the script it describes.
+   * unresolved specifier. A package linked into `node_modules` counts as installed. An alias to a
+   * package's own files or its `@types` still means that package; one that gives an installed file
+   * another name (`react` to `preact/compat`) answers the file.
+   * The answer may be a `.d.ts`; core follows it to the script it describes.
    * `fromFile` need not exist, and a specifier may name the file in full (`./file.ts`).
    */
   resolve: (specifier: string, fromFile: string, scope: ResolveScope) => string | null;

@@ -16,6 +16,10 @@ describe('resolveModuleFile', () => {
     ["a folder's index", ['/ws/a/index.ts'], '/ws/a', '/ws/a/index.ts'],
     ['the file before the folder', ['/ws/a.ts', '/ws/a/index.ts'], '/ws/a', '/ws/a.ts'],
     ['the source in the workspace', ['/ws/a.js', '/ws/a.ts'], '/ws/a', '/ws/a.ts'],
+    ['the .ts file of a missing .js', ['/ws/a.ts'], '/ws/a.js', '/ws/a.ts'],
+    ['the .tsx file of a missing .js', ['/ws/a.tsx'], '/ws/a.js', '/ws/a.tsx'],
+    ['the .mts file of a missing .mjs', ['/ws/a.mts'], '/ws/a.mjs', '/ws/a.mts'],
+    ['a .js file before its source', ['/ws/a.js', '/ws/a.ts'], '/ws/a.js', '/ws/a.js'],
     // As bundlers do: the source an installed package ships beside its script is not what runs.
     [
       'the script in node_modules',

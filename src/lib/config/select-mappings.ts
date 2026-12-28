@@ -8,10 +8,15 @@ import type {
 } from '../domain/config/federation-config.contract.js';
 import { keyPrecedence } from './mapping-utils.js';
 import { definedFields } from './select-packages.js';
+import { readInstalled } from './share-utils.js';
+import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { resolveModuleFile } from '../utils/module-file.js';
+import { isCjsCandidate } from '../utils/package/esm-detection.js';
+import { findOptimalExport, resolveExportsEntry } from '../utils/package/exports-resolver.js';
 import { isModuleFile } from './match-mapping.js';
 import {
   captureWildcard,
+  isOutsideNodeModules,
   matchesName,
   matchesWildcard,
   parseWildcard,
@@ -88,8 +93,32 @@ export function moduleFileOf(
   workspaceRoot: string,
   entryPath: string
 ): string | null {
-  const file = resolveModuleFile(io, path.resolve(workspaceRoot, entryPath));
-  return file && isModuleFile(file) ? file : null;
+  const target = path.resolve(workspaceRoot, entryPath);
+  const found = resolveModuleFile(io, target);
+  // Source wins over the built file a package.json names, and `ui.js` over a folder `ui/` beside it.
+  const own = found && (/\.[mc]?tsx?$/.test(found) || path.dirname(found) !== target);
+  const file = own ? found : (namedModule(io, target) ?? found);
+  if (!file || !isModuleFile(file)) return null;
+  // By real path, since a workspace library may be linked into node_modules, and from the root,
+  // which may lie below one itself.
+  const fromRoot = path.relative(io.realpath(workspaceRoot), io.realpath(file));
+  return isOutsideNodeModules(fromRoot) ? file : null;
+}
+
+// Not the resolver of shared packages: that may answer CommonJS, which has no named exports here.
+function namedModule(io: FileReaderPort, folder: string): string | null {
+  const packageJson = path.join(folder, 'package.json');
+  if (!io.isFile(packageJson)) return null;
+  const pkg = readInstalled(createPackageJsonRepository(io), packageJson);
+  const info = { entryPoint: '', packageName: '', version: '', esm: false };
+  const exported = findOptimalExport(resolveExportsEntry(pkg.exports, '.'), info, 'browser');
+  const entry = typeof exported === 'object' && exported.entryPoint;
+  for (const name of [entry, pkg.browser, pkg.module, pkg.main]) {
+    const file = typeof name === 'string' && resolveModuleFile(io, path.join(folder, name));
+    if (!file || !isModuleFile(file)) continue;
+    if (!isCjsCandidate({ entryPoint: file, readSource: () => io.readText(file) })) return file;
+  }
+  return null;
 }
 
 export const isExcluded = (specifier: string, pkg: MappingPackageConfig): boolean =>

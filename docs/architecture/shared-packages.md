@@ -300,9 +300,9 @@
 - `prune: false` on a package with an entry point only Node can load (a `server` or `testing`
   entry that imports a Node built-in or an uninstalled optional peer) fails in the bundler. Leave
   that entry point out with `secondaries.exclude`.
-- A tsconfig `paths` alias that points a package name into `node_modules` reads as a workspace
-  file when the install is hoisted, so the package is not marked used; with a linked install
-  (pnpm) the resolved file lies outside the alias target and the package is marked used.
+- A tsconfig `paths` alias that gives an installed package another name (`@/kit` to
+  `node_modules/kit`) does not mark that package used: its code is bundled into the importer. Import
+  it by its own name. An alias to a package's own files or its `@types` does mark it.
 - A hand-written key is looked up from the workspace root: one installed only in
   an app's `node_modules` needs `packageJson`.
 - An override comes with a derived range only: a pinned version with an arbitrary range has no

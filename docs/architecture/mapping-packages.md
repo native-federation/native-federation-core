@@ -11,9 +11,10 @@
 - A package publishes by the rule of a shared package: a reached entry is published, `exclude`
   always wins, an `include` is published unreached, and `prune: false` publishes every listed entry
   once one is reached. It lists its literal entry keys and, with `glob: true`, the matches of its
-  `*` entries on disk. Each is read as the module its path names: a file, the file without its
-  extension, or a folder's index. An entry that names no module, a missing path or a declaration,
-  is left out; a `glob` over a `*` entry that lists no entry point throws.
+  `*` entries on disk. Each is read as the module its path names
+  ([Shared mappings](shared-mappings.md)). An entry that names none, such as a missing path, a
+  declaration or an installed package, is left out; a `glob` over a `*` entry that lists no entry
+  point throws. A `glob` lists files, so it does not find a folder by its `package.json`.
 - An exact `include` must resolve through an entry of its own package to a module, or the build
   fails, unless an `exclude` matches it. An `include` with a `*` lists nothing; it only matches what
   is listed or reached.

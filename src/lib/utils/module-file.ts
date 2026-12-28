@@ -26,5 +26,7 @@ export function resolveModuleFile(io: FileReaderPort, p: string): string | null 
     }
   }
 
-  return null;
+  // A path spelled as the script a source file compiles to.
+  const sources = [abs.replace(/\.([mc]?)js$/, '.$1ts'), abs.replace(/\.js$/, '.tsx')];
+  return sources.find(source => io.isFile(source)) ?? null;
 }
