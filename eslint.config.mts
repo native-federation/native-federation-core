@@ -68,7 +68,8 @@ export default [
         {
           patterns: [
             {
-              regex: '^(\\.\\.|\\./lib)/(?!typescript/|domain/core/providers\\.contract\\.js$)',
+              regex:
+                '^(\\.\\.|\\./lib)/(?!typescript/|domain/core/providers\\.contract\\.js$)|^\\./(index|config|domain|internal)\\.js$',
               message: PROVIDER_IMPORTS_TYPES_ONLY,
             },
             {
@@ -77,6 +78,14 @@ export default [
               message: PROVIDER_IMPORTS_TYPES_ONLY,
             },
           ],
+        },
+      ],
+      // Replaces the options of the block above for src/typescript.ts, and still refuses `import('typescript')`.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'ImportExpression:not([source.value=/^\\..lib.typescript./])',
+          message: PROVIDER_IMPORTS_TYPES_ONLY,
         },
       ],
     },
