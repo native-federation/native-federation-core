@@ -42,9 +42,11 @@ function openSession(
   aliases: AliasMap
 ): MappingSession {
   const scope = { aliases };
-  const session = analyzer.session(roots, (specifier, fromFile) =>
-    analyzer.resolve(specifier, fromFile, scope)
-  );
+  // Real paths, like the roots: a file also reached through a symlink would be two bindings.
+  const session = analyzer.session(roots, (specifier, fromFile) => {
+    const file = analyzer.resolve(specifier, fromFile, scope);
+    return file && path.normalize(io.realpath(file));
+  });
   let reached: ReadonlySet<string> | undefined;
   return {
     exports: (file, options) => session.exports(file, options),
@@ -106,7 +108,6 @@ export function createMappingImportResolverCore(
       return { dir, tail, tailPrefix: tail + '/', entryPoint, importName };
     });
 
-    // Real paths, like the roots: one file spelled two ways would be two bindings.
     const aliases = Object.fromEntries(mappings.map(m => [m.importName, [m.entryPoint]]));
     const session = openSession(
       io,

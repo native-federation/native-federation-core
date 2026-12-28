@@ -9,57 +9,87 @@ import { logger } from '../utils/logger.js';
 import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
 import { federationBuilder } from './federation-builder.js';
 
-// The app imports impl.ts by its path, as a compiler emits it; the library publishes that file
-// through the alias of its own nested library.
-const FILES = {
-  'package.json': JSON.stringify({ name: 'workspace', version: '1.0.0' }),
-  'libs/ui/index.ts': `export * from '@org/ui/card';`,
-  'libs/ui/card/index.ts': `export * from '../impl';`,
-  'libs/ui/impl.ts': `export const impl = 'text of impl';`,
-  'app/one.ts': `
-    import * as ui from '@org/ui';
-    import { impl } from '../libs/ui/impl';
-    export const one = [ui, impl];`,
+interface Workspace {
+  files: Record<string, string>;
+  mappings: Record<string, string>;
+  linked: string;
+}
+
+// The app imports a library's file by its path, as a compiler emits it.
+const WORKSPACES: Record<string, Workspace> = {
+  "a barrel through a sibling's alias": {
+    files: {
+      'libs/ui/index.ts': `export * from '@org/ui/card';`,
+      'libs/ui/card/index.ts': `export * from '../impl';`,
+      'libs/ui/impl.ts': `export const impl = 'text of impl';`,
+    },
+    mappings: { '@org/ui': 'libs/ui/index.ts', '@org/ui/card': 'libs/ui/card/index.ts' },
+    linked: 'libs/ui',
+  },
+  'a library reached by its alias and by a relative path': {
+    files: {
+      'libs/shared/index.ts': `export const X = 'shared';`,
+      'libs/ui/index.ts': `export { X } from '@org/shared';\nexport * from './impl';`,
+      'libs/ui/impl.ts': `export { X } from '../shared';\nexport const impl = 'text of impl';`,
+    },
+    mappings: { '@org/ui': 'libs/ui/index.ts', '@org/shared': 'libs/shared/index.ts' },
+    linked: 'libs/shared',
+  },
 };
 
-const CONFIG = withNativeFederation({
-  name: 'app',
-  exposes: { './One': './app/one.ts' },
-  sharedMappings: {
-    packages: {
-      '@org/ui': { entries: { '@org/ui': 'libs/ui/index.ts' } },
-      '@org/ui/card': { entries: { '@org/ui/card': 'libs/ui/card/index.ts' } },
+const APP = `
+  import * as ui from '@org/ui';
+  import { impl } from '../libs/ui/impl';
+  export const one = [ui, impl];`;
+
+const configOf = (mappings: Record<string, string>) =>
+  withNativeFederation({
+    name: 'app',
+    exposes: { './One': './app/one.ts' },
+    sharedMappings: {
+      packages: Object.fromEntries(
+        Object.entries(mappings).map(([name, file]) => [name, { entries: { [name]: file } }])
+      ),
     },
-  },
-});
+  });
 
 // Each moves a folder away, leaves a link and returns the workspace root.
-const LAYOUTS: Record<string, (ws: string, elsewhere: string) => string> = {
+const LAYOUTS: Record<string, (ws: string, elsewhere: string, library: string) => string> = {
   'without a link': ws => ws,
   'in a linked workspace': (ws, elsewhere) => {
     fs.symlinkSync(ws, elsewhere, 'junction');
     return elsewhere;
   },
-  'with one linked library': (ws, elsewhere) => {
-    fs.renameSync(path.join(ws, 'libs/ui'), elsewhere);
-    fs.symlinkSync(elsewhere, path.join(ws, 'libs/ui'), 'junction');
+  'with one linked library': (ws, elsewhere, library) => {
+    fs.renameSync(path.join(ws, library), elsewhere);
+    fs.symlinkSync(elsewhere, path.join(ws, library), 'junction');
     return ws;
   },
 };
 
-it.each(Object.keys(LAYOUTS))('bundles a mapped file once %s', async layout => {
+const CASES = Object.keys(WORKSPACES).flatMap(name =>
+  Object.keys(LAYOUTS).map(layout => [name, layout] as const)
+);
+
+it.each(CASES)('bundles a mapped file once: %s, %s', async (name, layout) => {
+  const { files, mappings, linked } = WORKSPACES[name]!;
   for (const level of ['info', 'notice'] as const) {
     vi.spyOn(logger, level).mockImplementation(() => undefined);
   }
   const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
   const base = fs.mkdtempSync(path.join(nodeIo.realpath(os.tmpdir()), 'nf-linked-'));
   onTestFinished(() => nodeIo.removeDir(base));
-  const files = { ...FILES, 'federation.config.mjs': `export default ${JSON.stringify(CONFIG)};` };
-  for (const [file, text] of Object.entries(files)) {
+  const all = {
+    'package.json': JSON.stringify({ name: 'workspace', version: '1.0.0' }),
+    'federation.config.mjs': `export default ${JSON.stringify(configOf(mappings))};`,
+    'app/one.ts': APP,
+    ...files,
+  };
+  for (const [file, text] of Object.entries(all)) {
     nodeIo.mkdirp(path.dirname(path.join(base, 'ws', file)));
     nodeIo.writeText(path.join(base, 'ws', file), text);
   }
-  const root = LAYOUTS[layout]!(path.join(base, 'ws'), path.join(base, 'elsewhere'));
+  const root = LAYOUTS[layout]!(path.join(base, 'ws'), path.join(base, 'elsewhere'), linked);
 
   const fb = await federationBuilder.init({
     options: {

@@ -26,8 +26,8 @@
   entry point as the same binding, as the analyzer resolves it. Same name is not enough.
   An import the analysis cannot resolve (a tsconfig path outside `sharedMappings`, or a missing
   file) counts as its own binding, so two files importing one name from one such path do not match.
-- The analysis reads the libraries at their real paths, the entry points and the aliases between them
-  alike. A file reached both through a symlink and directly would otherwise count as two, and every
+- The analysis reads the libraries at their real paths: the entry points, and every file an import or
+  re-export between them resolves to. A file reached both through a symlink and directly would otherwise count as two, and every
   rewrite that needs it would decline.
 - The analysis resolves only through core's resolve, which resolves no package: a file with
   `export * from '<package>'` cannot list its exports, so a rewrite that needs them declines.
