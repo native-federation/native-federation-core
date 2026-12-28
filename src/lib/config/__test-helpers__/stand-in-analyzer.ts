@@ -20,7 +20,6 @@ import {
   substituteWildcard,
   type WildcardPattern,
 } from '../../utils/path-patterns.js';
-import { resolveModuleFile } from '../../utils/module-file.js';
 
 // Also what normalize leaves on the FederationCache, for a spec that builds the cache itself.
 export const standInAnalyzer = (io: FileReaderPort, tsConfig?: string): ModuleAnalyzer => ({
@@ -67,17 +66,33 @@ function parsingOnce(io: FileReaderPort): Parse {
   };
 }
 
+// As a compiler looks a path up, not with core's `resolveModuleFile`, or core's specs could not see
+// where the two differ. A folder's package.json comes before its index file.
+function moduleAt(io: FileReaderPort, target: string): string | null {
+  const manifest = path.join(target, 'package.json');
+  const { types, typings, main } = io.isFile(manifest) ? JSON.parse(io.readText(manifest)) : {};
+  const entry = typings ?? types ?? main;
+  return (
+    scriptAt(io, target) ??
+    (entry ? scriptAt(io, path.join(target, entry)) : null) ??
+    scriptAt(io, path.join(target, 'index'))
+  );
+}
+
+function scriptAt(io: FileReaderPort, target: string): string | null {
+  // `./x.js` names x.ts first, `./x.jsx` x.tsx.
+  const source = target.replace(/\.([cm]?)js(x?)$/, '.$1ts$2');
+  const files = [source, target, ...['ts', 'tsx', 'd.ts', 'js', 'jsx'].map(e => `${target}.${e}`)];
+  return files.find(file => io.isFile(file)) ?? null;
+}
+
 // An exact key beats every wildcard, then the longest prefix wins.
 const rank = ({ prefix, hasWildcard }: WildcardPattern) =>
   hasWildcard ? prefix.length : Number.POSITIVE_INFINITY;
 
 function createNavigator(io: FileReaderPort, tsConfig?: string): Omit<ModuleAnalyzer, 'session'> {
   const parse = parsing(io);
-  // `./x.js` names x.ts first, `./x.jsx` x.tsx.
-  const fileAt = (target: string) => {
-    const source = target.replace(/\.([cm]?)js(x?)$/, '.$1ts$2');
-    return io.isFile(source) ? source : resolveModuleFile(io, target);
-  };
+  const fileAt = (target: string) => moduleAt(io, target);
 
   const find: ModuleAnalyzer['resolve'] = (specifier, fromFile, scope) => {
     if (specifier.startsWith('.')) return fileAt(path.resolve(path.dirname(fromFile), specifier));
