@@ -5,6 +5,8 @@ import { inferPackageFromSecondary, subpathOf } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
 import { isPlainObject, kindOf } from './package-secondaries.js';
 
+export type BuilderContext = Parameters<ConfigBuilder<unknown>['get']>[0];
+
 export const PACKAGE_DEFAULTS = {
   singleton: true,
   strictVersion: true,
@@ -90,7 +92,7 @@ export function workspaceRootOf(
 // Anything with a `get` function is taken for a builder, a Map too.
 export async function readBuilder<T>(
   field: T | ConfigBuilder<T> | undefined,
-  context: { workspaceRoot: string },
+  context: BuilderContext,
   name: string,
   takes: string
 ): Promise<T | undefined> {

@@ -23,7 +23,7 @@
 - One lookup over the entries of every package gives a specifier its entry, by TypeScript's `paths`
   precedence ([Shared mappings](shared-mappings.md)). The entry's package owns the specifier.
 - `fromTsConfig(from, base)` writes the object from the tsconfig's `paths` when normalize calls
-  its `get({ workspaceRoot })`: one package per key, its first target, `base` on each. Its calls
+  its `get`: one package per key, its first target, `base` on each. Its calls
   take package keys, as `fromPackageJson`'s do: a name covers the key equal to it and the keys
   under it at a `/`, and a `*` in a name is literal text. `.only`, `.skip` and `.patch` keep,
   remove or configure keys; `.patch` merges `secondaries` deeply.
@@ -163,7 +163,7 @@
 - A `package.json` on that walk that does not parse fails the build, also when a save is only half
   written; the next good save recovers. Reading on would publish the workspace's version.
 
-Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
+Enforced by: `src/lib/config/from-ts-config.spec.ts`,
 `src/lib/config/resolve-mappings.spec.ts`, `src/lib/config/check-config.spec.ts`,
 `src/lib/config/select-mappings.spec.ts`,
 `src/lib/config/mapping-version.spec.ts`, `src/lib/core/normalize-options.spec.ts`,

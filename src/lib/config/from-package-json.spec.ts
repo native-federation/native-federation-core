@@ -167,9 +167,12 @@ describe('fromPackageJson(from, base)', () => {
     expect(shared.custom).toEqual({ env: { ...env, version: '2.0.0' }, flags: env });
   });
 
-  it('get() takes the workspace root and resolves to the config object', () => {
+  it('get() takes the context core passes and resolves to the config object', () => {
     expectTypeOf<ConfigBuilder<SharedDependenciesConfig>['get']>().toEqualTypeOf<
-      (context: { workspaceRoot: string }) => Promise<SharedDependenciesConfig>
+      (context: {
+        workspaceRoot: string;
+        readAliases?(tsConfig: string): Promise<Readonly<Record<string, readonly string[]>>>;
+      }) => Promise<SharedDependenciesConfig>
     >();
     expectTypeOf(
       fromPackageJson('package.json').get

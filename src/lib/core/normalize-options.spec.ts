@@ -608,7 +608,7 @@ describe('normalizeFederationOptionsCore', () => {
 
       await normalizedShared(io, makeConfig({ shared: { get } }), misCased);
 
-      expect(get.mock.calls).toEqual([[{ workspaceRoot: WS }]]);
+      expect(get.mock.calls).toEqual([[{ workspaceRoot: WS, readAliases: expect.any(Function) }]]);
     });
 
     // One path through normalize: a builder, what its get() returns, and the same object written
@@ -1023,7 +1023,7 @@ describe('normalizeFederationOptionsCore', () => {
 
         const fromBuilder = await normalized(io => chain(allPaths(io)));
         const fromGet = await normalized(io => ({
-          get: () => chain(allPaths(io)).get({ workspaceRoot: '/ws' }),
+          get: context => chain(allPaths(io)).get(context),
         }));
         const fromLiteral = await normalized(() => literal);
 
@@ -1090,7 +1090,10 @@ describe('normalizeFederationOptionsCore', () => {
         await normalizeMappings({}, () => ({ get }));
 
         expect(get).toHaveBeenCalledOnce();
-        expect(get).toHaveBeenCalledWith({ workspaceRoot: '/ws' });
+        expect(get).toHaveBeenCalledWith({
+          workspaceRoot: '/ws',
+          readAliases: expect.any(Function),
+        });
       });
     });
 
@@ -1928,13 +1931,21 @@ describe('providers', () => {
   it('needs the navigator to walk when only a mapping is shared, and names the field', async () => {
     const io = withAliases(createMemoryIo(), UI);
     const { analysis } = typescriptFactories(io);
-    const run = () => normalizeWith(io, { sharedMappings: allPaths(io) }, { analysis });
+    const sharedMappings = { packages: { '@org/ui': { entries: UI } } };
+    const run = () => normalizeWith(io, { sharedMappings }, { analysis });
     await expect(run()).rejects.toThrow(
       'Walking imports to find what is published needs NFAdapterOptions.navigator, and the adapter ' +
         'passed none.'
     );
     await expect(run()).rejects.toThrow(
       'pass `navigator: typescriptNavigator` from @softarc/native-federation/typescript.'
+    );
+  });
+
+  it('needs the navigator to read fromTsConfig(), and names the field', async () => {
+    const io = withAliases(createMemoryIo(), UI);
+    await expect(normalizeWith(io, { sharedMappings: allPaths(io) })).rejects.toThrow(
+      'Reading tsconfig paths needs NFAdapterOptions.navigator, and the adapter passed none.'
     );
   });
 
@@ -1966,18 +1977,17 @@ describe('providers', () => {
   });
 
   // The alias file is not the tsconfig the build compiles with.
-  it('calls the navigator once, with the alias file and no tsConfig when none is passed', async () => {
+  it('calls the navigator per fromTsConfig() file and for the walk, without a tsConfig', async () => {
     const io = withAliases(createMemoryIo(), UI);
     const providers = typescriptFactories(io);
     const navigator = vi.fn(providers.navigator);
     await normalizeWith(io, { sharedMappings: allPaths(io) }, { ...providers, navigator });
-    expect(navigator).toHaveBeenCalledTimes(1);
-    expect(navigator).toHaveBeenCalledWith({
+    const aliasFile = {
       workspaceRoot: '/ws',
       aliasSource: path.join('/ws', 'tsconfig.json'),
       tsConfig: null,
-      platform: 'browser',
-    });
+    };
+    expect(navigator.mock.calls).toEqual([[aliasFile], [{ ...aliasFile, platform: 'browser' }]]);
   });
 
   it('hands a passed tsConfig over as the alias file and the tsconfig the build compiles with', async () => {

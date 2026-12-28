@@ -10,12 +10,13 @@
   `sharedMappings`, and the walk.
 - Core reads nothing while a config evaluates: `fromPackageJson(from)`, `fromTsConfig(from)` and
   `versionFromPackageJson(file)` keep their file names, and normalize calls each builder's
-  `get({ workspaceRoot })` when the build starts, with the root in its on-disk spelling. `get()`
+  `get` when the build starts, with the root in its on-disk spelling. `get()`
   resolves each file against that root (an absolute one stays as it is) and reads it then. From where
   a package is looked up: see [Shared packages](shared-packages.md).
 - The context is passed, never global: two builds in one process each call `get()` with their own
-  root. A config that awaits `get({ workspaceRoot })` itself reads the files while it evaluates;
-  passed un-awaited, the Promise throws.
+  root. A config that awaits `fromPackageJson(...).get({ workspaceRoot })` itself reads the files
+  while it evaluates; passed un-awaited, the Promise throws. `fromTsConfig(...).get()` throws there:
+  it needs the `readAliases` only core's context has.
 - Any other config-time helper that must read a file anchors to the config file
   (`import.meta.dirname`, or Node resolution from `import.meta.url`), never to the working
   directory or hidden state.

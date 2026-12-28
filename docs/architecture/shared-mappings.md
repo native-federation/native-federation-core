@@ -16,9 +16,11 @@
   with one `*`) -> path relative to the workspace root ([Mapping packages](mapping-packages.md)).
   It can be written by hand and needs no tsconfig. Leaving it out shares no mapping, with one info
   line; an array, the 4.x form, throws naming `fromTsConfig`.
-- `fromTsConfig('tsconfig.json', base)` writes it from a tsconfig's `paths`, read with
-  TypeScript's own API, so `extends` and `baseUrl` mean what they mean to the compiler. It reads
-  in the `get({ workspaceRoot })` that normalize calls, so evaluating a config reads no file.
+- `fromTsConfig('tsconfig.json', base)` writes it from a tsconfig's `paths`, read by the adapter's
+  navigator, so `extends` and `baseUrl` mean what they mean to the compiler. It reads in the `get`
+  that normalize calls, through the `readAliases` of its context, so evaluating a config reads no
+  file. Normalize opens a navigator for each such file, apart from the walk's; without one in
+  `NFAdapterOptions` it throws. A `get` that wraps `fromTsConfig(...)` hands the whole context on.
 - The walk resolves a mapped specifier from the object: the lookup's entry path, resolved the way a
   module import is (a file, a file without its extension, or a folder's index file). The navigator
   resolves everything else: relative imports, installed packages and unshared aliases. A
@@ -95,7 +97,7 @@
   mapping takes whenever anything reaches it (`include`, `prune: false`, or an installed package
   that imports it): what only that copy imports can be shared.
 
-Enforced by: `src/lib/typescript/from-ts-config.spec.ts`,
+Enforced by: `src/lib/config/from-ts-config.spec.ts`,
 `src/lib/config/resolve-mappings.spec.ts`, `src/lib/config/select-mappings.spec.ts`,
 `src/lib/config/project-paths.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/config/validate-mappings.spec.ts`, `src/lib/config/discovery/walk.spec.ts`,

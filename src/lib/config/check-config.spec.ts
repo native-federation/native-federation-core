@@ -4,7 +4,8 @@ import { withNativeFederation } from './with-native-federation.js';
 import { mappingPackagesOf, readMappings } from './resolve-mappings.js';
 import { readShared, resolveSharedConfig } from './resolve-shared.js';
 import { MIGRATION_GUIDE } from './migration-guide.js';
-import { helpersFor, type ConfigHelpers } from './__test-helpers__/config-helpers.js';
+import { contextFor, helpersFor, type ConfigHelpers } from './__test-helpers__/config-helpers.js';
+import { typescriptFactories } from '../typescript/__test-helpers__/typescript-providers.js';
 import { logger } from '../utils/logger.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
@@ -77,7 +78,9 @@ const readSharedOf = async (shared: (h: ConfigHelpers) => FederationConfig['shar
 const readMappingsOf = async (
   mappings: (h: ConfigHelpers) => FederationConfig['sharedMappings']
 ) => {
-  const read = await readMappings(mappings(helpersFor(workspace())), { workspaceRoot: WS });
+  const io = workspace();
+  const { navigator } = typescriptFactories(io);
+  const read = await readMappings(mappings(helpersFor(io)), contextFor(WS, navigator));
   return mappingPackagesOf(read);
 };
 
