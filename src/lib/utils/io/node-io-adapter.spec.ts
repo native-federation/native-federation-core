@@ -4,6 +4,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { nodeIo } from './node-io-adapter.js';
 
+vi.mock('fs', async original => {
+  const actual = await original<typeof fs>();
+  return { ...actual, watch: vi.fn(actual.watch) };
+});
+
 describe('nodeIo', () => {
   let root: string;
 
@@ -158,6 +163,19 @@ describe('nodeIo', () => {
       expect(glob('libs/ui-**')).toEqual([]);
       expect(glob('libs/ui-**/index.ts')).toEqual(['libs/ui-button/index.ts']);
     });
+  });
+
+  // An error nobody listens to ends the process, so the run itself fails without the listener.
+  it('marks a watch that ended with an error', async () => {
+    const watch = vi.mocked(fs.watch);
+    const handle = nodeIo.watch(root, { recursive: false }, () => {});
+    const watcher = watch.mock.results.at(-1)!.value as fs.FSWatcher;
+    expect(handle.failed).toBeFalsy();
+
+    watcher.emit('error', new Error('EPERM'));
+    handle.close();
+
+    expect(handle.failed).toBe(true);
   });
 
   describe('watch (poll)', () => {

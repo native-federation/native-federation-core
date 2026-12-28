@@ -10,6 +10,8 @@ export interface StatInfo {
   ctimeMs?: number;
   size: number;
   isSymbolicLink: boolean;
+  ino?: number;
+  birthtimeMs?: number;
 }
 
 export interface FileReaderPort {
@@ -47,6 +49,8 @@ export interface HashPort {
 
 export interface WatchHandle {
   close(): void;
+  /** Set when the watch failed, also after it opened: it is then closed and opened again. */
+  failed?: boolean;
 }
 
 interface WatchOptions {

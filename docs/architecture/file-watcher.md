@@ -23,7 +23,16 @@
   any hint about the ones it leaves unwatched, since only it knows the name of its own option.
 - A replayed event is dropped only when the file is provably unchanged. Every ambiguous case is
   delivered.
-- A watch that fails to open is reported, not swallowed.
+- A native watch ends with its folder, so core opens it again when the folder is replaced (an injected
+  `watch` included). Every `pollIntervalMs` it compares the folder at each path (inode and birth
+  time, through a symlink) with the one it opened. It closes every watch whose folder was replaced,
+  then opens them all, then reports every file in the new folder and every listed one that is gone.
+  For a folder watched only for tracked files, it reports just those.
+- The watch of a folder that is gone closes at the next check, which reports its listed files once,
+  and opens once the folder is back. The watcher keeps the process alive until `close()`.
+- A watch that fails is reported, not swallowed: the first failure warns. A native one that fails
+  after it opened, or cannot be opened, is tried at every check; only a folder passed to `addPaths`
+  that cannot be opened then waits for the next `addPaths`.
 
 ### What a rebuild builds
 
@@ -129,6 +138,12 @@
 - A recursive watch does not cover the files under it. Node holds a watch per entry in recursive
   mode, so a save that replaces a file silences that file for good while new files keep arriving
   (measured on Node 24, Linux). A watch on the file's own folder keeps reporting it.
+- A replaced folder reports every file, not the folder or the tracked files only: a run may have read
+  one while it was still being written, and an adapter reads again only what is reported. The files
+  that are gone are reported too, or one that comes back would count as an edit.
+- All replaced watches close before one opens, since an injected watch may share a handle between
+  them. A gone folder's watch closes because Windows can report the deletion without end. The check
+  reports the deletion itself: in a busy event loop it runs before Node's own events of it.
 - That overlap makes two watches report one save, and one write emits several events, all in one
   event-loop turn. A report in the same turn that finds the file as the last delivered one left it is
   dropped, so a save reaches `onChange` once, also with `debounceMs: 0`. Turning `dedupeReplays` off
@@ -141,6 +156,10 @@
   (angular-adapter#94). The adapter that built the bundle knows what it read.
 - Running an injected watcher and core's own side by side: it adds API and catches nothing core's
   own watcher misses.
+- Polling the folders of built libraries: it misses a source folder that is replaced, and core would
+  have to be told which folders are built. Polling everything costs far more CPU while idle.
+- Only warning that a folder was replaced: it needs the same check.
+- Waiting until a replaced folder is quiet before reporting it: `debounceMs` does that.
 - Rebuilding the importers of an edited library: an internal edit would rebuild every library that
   imports it, while a plain import never couples two islands.
 - Recording each decision's read set, to re-ask fewer: the session builds one program over every
@@ -193,9 +212,26 @@
   `pendingFiles`, so the list grows until it builds.
 - In a mapping's source folder watched natively (`sharedMappingDirs`), a file goes quiet after its
   first replacing save, unless the adapter passes it as an input too, as it does with `fb.inputs`.
+- An injected `watch` that shares state between watches can stay quiet on a replaced folder after core
+  opens it again. Seen when the folder also lies under one watched recursively and was replaced
+  without a pause.
+- Only a watched folder is compared, not those under it: after a nested folder is replaced, Node can
+  miss a new file in it. A tracked file is not missed.
+- On a drive without stable inodes every check takes the folders for replaced. `dedupeReplays` drops
+  unchanged files, except those saved within `replayGraceMs`: these are reported at every check.
+- Without birth times, a folder replaced between two checks that gets the old inode is missed. Where
+  Node gives the ctime as birth time, adding a file to a folder reports all its files again.
+- A recursively watched folder that is moved away and back within one interval goes quiet.
+- One library build can cause two rebuilds: Node reports the deletion, the check the new folder. A
+  `debounceMs` above `pollIntervalMs` joins them.
+- A watch that opens and fails each time is opened, and its folder listed, at every check: about 12%
+  of a core for 5,000 files. It warns once.
+- An error that Node throws inside its own recursive watch still ends the process: on 22.0.0 when a
+  file is deleted, on some 24 and 26 releases when a folder becomes a file or cannot be read.
 - Events the platform itself drops, for example under heavy churn, are not recovered.
 
-Enforced by: `src/lib/utils/file-watcher.spec.ts`, `src/lib/utils/io/node-io-adapter.spec.ts`,
+Enforced by: `src/lib/utils/file-watcher.spec.ts`, `src/lib/utils/file-watcher-on-disk.spec.ts`,
+`src/lib/utils/io/node-io-adapter.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/cache/federation-cache.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/build/select-islands.spec.ts`,
 `src/lib/core/bundle-selection.spec.ts`, `src/lib/core/real-bundler.spec.ts`

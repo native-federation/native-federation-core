@@ -65,6 +65,8 @@ export const nodeIo: IoPort = {
         ctimeMs: s.ctimeMs,
         size: s.size,
         isSymbolicLink: s.isSymbolicLink(),
+        ino: s.ino,
+        birthtimeMs: s.birthtimeMs,
       };
     } catch {
       return null;
@@ -107,7 +109,10 @@ export const nodeIo: IoPort = {
     const watcher = fs.watch(watchPath, { recursive: opts.recursive }, (_event, filename) =>
       onEvent(filename ? filename.toString() : null)
     );
-    return { close: () => watcher.close() };
+    const handle: WatchHandle = { close: () => watcher.close() };
+    // Unheard, an error ends the process; Windows reports a deleted folder as one.
+    watcher.on('error', () => (handle.failed = true));
+    return handle;
   },
 };
 

@@ -4,11 +4,12 @@ export interface NfFileWatcherOptions {
   /**
    * Default: Node's `fs`, which sweeps polled folders every `pollIntervalMs`. An implementation that
    * ignores `opts.poll` must itself notice a file that is replaced by a rename: nothing else watches
-   * under a polled folder.
+   * under a polled folder. Core opens a watch again when its folder is replaced, but cannot do so for
+   * every implementation: one that keeps its own state must survive the replacement itself.
    */
   watch?: WatchPort['watch'];
   onChange?: (path: string) => void;
-  /** Default: `300`. */
+  /** How often polled folders are swept and other watched ones checked for replacement. Default: `300`. */
   pollIntervalMs?: number;
   /** Default: `0`, which reports each event at once. */
   debounceMs?: number;
