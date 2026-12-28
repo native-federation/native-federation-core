@@ -92,4 +92,14 @@ describe('isCjsCandidate', () => {
   it('includes a .cjs whatever the metadata says', () => {
     expect(isCjsCandidate({ esm: true, entryPoint: '/n/pkg/index.cjs' })).toBe(true);
   });
+
+  it('excludes a .js the metadata calls ESM, even without ESM syntax', () => {
+    expect(
+      isCjsCandidate({
+        esm: true,
+        entryPoint: '/n/pkg/shim.js',
+        readSource: () => `document.title = 'x';`,
+      })
+    ).toBe(false);
+  });
 });
