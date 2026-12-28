@@ -41,6 +41,15 @@ describe('createTypescriptAnalysis', () => {
     expect(names(session.exports(f('index.ts'), { complete: false }))).toEqual(['Own']);
   });
 
+  it('declines a file it cannot parse, whose later exports are silently dropped', () => {
+    const io = createMemoryIo().setFile(
+      f('broken.ts'),
+      `export class Own {} @@@ !!! export class Hidden {}`
+    );
+    const session = sessionOf(io, ['broken.ts']);
+    expect(session.exports(f('broken.ts'), { complete: true })).toBeNull();
+  });
+
   it('resolves only through the resolve it is given', () => {
     const io = createMemoryIo()
       .setFile(f('ui/index.ts'), `export * from '@org/core';`)

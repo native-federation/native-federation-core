@@ -7,19 +7,22 @@
 // shows ids as per-fixture ordinals (b1, b2, ...) numbered in file, surface and name order, so it
 // records which names share a binding and not how a TypeScript version spells the id.
 //
-// Many fixtures are copies of rows in tsconfig.spec.ts, walk-imports.spec.ts and analysis.spec.ts,
-// named after them. The analysis ones add the cases where a string binding id could merge or split
+// Many fixtures are copies of rows in tsconfig.spec.ts and analysis.spec.ts, named after them. The analysis ones add the cases where a string binding id could merge or split
 // what compiler symbol identity keeps apart.
 import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
-import { createTypescriptNavigator } from '../typescript/navigator.js';
-import { createTypescriptAnalysis } from '../typescript/analysis.js';
-import { walkImports } from './discovery/walk-imports.js';
-import { resolveModuleFile } from '../utils/module-file.js';
+import { createTypescriptNavigator } from './navigator.js';
+import { createTypescriptAnalysis } from './analysis.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import type { AnalysisSession, BindingId, ImportEdge } from '../domain/core/providers.contract.js';
+import type {
+  AnalysisSession,
+  BindingId,
+  ImportEdge,
+  ModuleNavigator,
+  ResolveScope,
+} from '../domain/core/providers.contract.js';
 import { canonical, GOLDENS, relativeTo } from './__test-helpers__/goldens.js';
 
 // Input, not a snapshot: the providers are held to the 4.x answers, and `-u` never rewrites them.
@@ -27,6 +30,18 @@ const readGolden = (name: string): unknown =>
   JSON.parse(
     fs.readFileSync(fileURLToPath(new URL(`${GOLDENS}/${name}`, import.meta.url)), 'utf-8')
   );
+
+// The files core's walk visits: value edges only.
+function reachable(navigator: ModuleNavigator, roots: string[], scope: ResolveScope): Set<string> {
+  const reached = new Set(roots);
+  // A Set visits what is added while it is iterated.
+  for (const file of reached) {
+    for (const edge of navigator.imports(file, scope)) {
+      if (edge.kind === 'value' && edge.file) reached.add(edge.file);
+    }
+  }
+  return reached;
+}
 
 describe('alias golden', () => {
   const ROOT = path.resolve('/ws');
@@ -253,9 +268,8 @@ describe('package-edge golden', () => {
     });
     const graph: Record<string, Edge[]> = {};
     const queue = [f(entry)];
-    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-      const file = resolveModuleFile(io, next);
-      if (!file || rel(file) in graph) continue;
+    for (let file = queue.shift(); file !== undefined; file = queue.shift()) {
+      if (!io.isFile(file) || rel(file) in graph) continue;
       const edges = navigator
         .imports(file, { aliases: {} })
         .map(({ specifier, file }) => ({ specifier, file }));
@@ -561,7 +575,7 @@ describe('analysis golden', () => {
   };
 
   // Per file: both surfaces as name -> binding id, its import edges, and whether the roots reach
-  // it (core's walk over those edges). `carries` is the rewrite test of
+  // it (core's walk: over value edges). `carries` is the rewrite test of
   // createMappingImportResolverCore: per entry, per target, the names of the target's complete
   // surface that the entry's surface binds to the same binding. Pairs that share no name are left
   // out.
@@ -587,7 +601,7 @@ describe('analysis golden', () => {
       );
 
     const answers = (session: AnalysisSession): unknown => {
-      const reached = new Set(walkImports(io, navigator, roots.map(f), scope).keys());
+      const reached = reachable(navigator, roots.map(f).filter(io.isFile), scope);
       const rel = relativeTo(ROOT);
       const ordinals = new Map<BindingId, string>();
       const ordinal = (id: BindingId) => {

@@ -1,5 +1,5 @@
 // The workspace the workspace-graph golden was recorded on with sheriff, as path -> content. Specs
-// write it to a temporary folder and read it through the ./typescript navigator on the real disk.
+// write it to a temporary folder and read it through a navigator on the real disk.
 //
 // - src/main.ts and src/other.ts are the two entries; both reach src/shared.ts, and libs/kit by
 //   type only.

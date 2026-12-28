@@ -2,4 +2,4 @@
 /dist
 /coverage
 # Written by provider-goldens.spec.ts; formatted as the spec writes them
-/src/lib/config/__test-helpers__/discovery-goldens
+/src/lib/typescript/__test-helpers__/discovery-goldens

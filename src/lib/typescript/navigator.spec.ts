@@ -398,6 +398,21 @@ describe('createTypescriptNavigator: resolve', () => {
     expect(navigator.resolve('#lib', f('src/main.ts'), NONE)).toBe(f('src/lib/x.ts'));
   });
 
+  it.each([
+    ['./lib.js', 'lib.ts', []],
+    ['./lib.mjs', 'lib.mts', []],
+    ['./lib.cjs', 'lib.cts', []],
+    ['./lib.jsx', 'lib.tsx', []],
+    ['./lib.js', 'lib.ts', ['lib.js']],
+    ['./lib.js', 'lib.js', []],
+  ])('resolves %s to %s, with %j beside it', (specifier, file, beside) => {
+    const io = createMemoryIo();
+    for (const name of [file, ...beside]) io.setFile(f(name), '');
+    expect(createTypescriptNavigator(io, context()).resolve(specifier, f('a.ts'), NONE)).toBe(
+      f(file)
+    );
+  });
+
   // Core follows it to the script, for every provider alike.
   it.each([
     ['./lib', 'lib.js', 'lib.d.ts'],

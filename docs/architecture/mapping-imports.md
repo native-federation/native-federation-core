@@ -116,6 +116,7 @@
   it twice.
 
 Enforced by: `src/lib/config/mapping-imports.spec.ts`, `src/lib/typescript/analysis.spec.ts`,
+`src/lib/typescript/analysis-identity.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/bundle-selection.spec.ts`,
 `src/lib/core/real-bundler.spec.ts`

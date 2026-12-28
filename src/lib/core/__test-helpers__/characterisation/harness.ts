@@ -16,7 +16,7 @@ import { versionMappingPackages } from '../../../config/mapping-version.js';
 import { planMappingBundles } from '../../build/mapping-bundle-plan.js';
 import { packageEntryPoints, packageRecord } from '../../build/shared-record.js';
 import { createMemoryIo } from '../../../utils/io/__test-helpers__/memory-io.js';
-import { typescriptFactories } from '../../../typescript/__test-helpers__/typescript-providers.js';
+import { standInFactories } from '../../../config/__test-helpers__/stand-in-providers.js';
 import {
   cannedNavigator,
   packagesOnly,
@@ -49,8 +49,10 @@ export interface Row {
   // Entry file -> the files the walk reaches from it. Paths are workspace-relative.
   scan?: Record<string, Record<string, ScannedFile>>;
   options?: Partial<NFAdapterOptions>;
-  // The ./typescript navigator reads the workspace files instead of `scan`.
+  // The navigator reads the workspace files instead of `scan`.
   read?: boolean;
+  // Default: the stand-ins.
+  providers?: typeof standInFactories;
 }
 
 interface RecordProjection {
@@ -118,7 +120,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
       ]);
     }
   }
-  const providers = typescriptFactories(io);
+  const providers = (row.providers ?? standInFactories)(io);
 
   // The tsconfig lookup also tries cwd; a workspace stands on its own only from its own folder.
   const cwd = process.cwd();

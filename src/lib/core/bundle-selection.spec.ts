@@ -105,13 +105,6 @@ const ROWS: Row[] = [
     steps: [step(['B'], { 'libs/a/t.ts': `export const z = 'own';\n` })],
   },
   {
-    // B's decision names b/index.ts and t.ts; it flips through x.ts and re.ts. A file no import
-    // reaches is outside the analysis program, so it cannot flip anything.
-    id: '7',
-    change: "x.ts, which A's barrel reaches, imports re.ts, which augments the t.ts B deep-imports",
-    steps: [step(['A', 'B'], { 'libs/a/x.ts': `import './re';\n${FIXTURE['libs/a/x.ts']}` })],
-  },
-  {
     id: '8',
     change: 'edit the y C inlined',
     steps: [step(['C'], { 'libs/a/y.ts': `export const y = 'y, edited';\n` })],

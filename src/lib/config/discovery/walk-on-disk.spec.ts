@@ -1,12 +1,13 @@
-// The walk on a real disk through the ./typescript navigator: what it reports and how core reads
-// it. walk.spec.ts feeds a canned scan.
+// The walk on a real disk, reading the files. walk.spec.ts feeds a canned scan.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { walk } from './walk.js';
+import { walkImports } from './walk-imports.js';
 import { mappingEntryOf } from '../select-mappings.js';
-import { createTypescriptNavigator } from '../../typescript/navigator.js';
+import type { ModuleNavigator } from '../../domain/core/providers.contract.js';
+import { standInFactories } from '../__test-helpers__/stand-in-providers.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { sharedPackageJsonRepository } from '../../utils/package/package-info.js';
 import { writeSheriffWorkspace } from '../__test-helpers__/sheriff-workspace.js';
@@ -15,9 +16,15 @@ describe('workspace scan on a real disk', () => {
   let root: string;
   let dispose: () => void;
   let sharedMappings: Record<string, string>;
+  let navigator: ModuleNavigator;
 
-  beforeAll(() => {
+  beforeAll(async () => {
     ({ root, dispose } = writeSheriffWorkspace(fs, os.tmpdir(), 'nf-workspace-scan-'));
+    navigator = await standInFactories(nodeIo).navigator({
+      workspaceRoot: root,
+      aliasSource: path.join(root, 'tsconfig.json'),
+      tsConfig: null,
+    });
     sharedMappings = {
       '@org/ui': path.join(root, 'libs/ui/index.ts'),
       '@org/kit': path.join(root, 'libs/kit/index.ts'),
@@ -32,11 +39,7 @@ describe('workspace scan on a real disk', () => {
       {
         io: nodeIo,
         repo: sharedPackageJsonRepository,
-        navigator: createTypescriptNavigator(nodeIo, {
-          workspaceRoot: root,
-          aliasSource: path.join(root, 'tsconfig.json'),
-          tsConfig: null,
-        }),
+        navigator,
       },
       {
         workspaceRoot: root,
@@ -53,6 +56,26 @@ describe('workspace scan on a real disk', () => {
       },
       () => ({})
     );
+
+  // The order sheriff scanned the files in on 4.x, without those only `import type` reaches (D39).
+  it.each([
+    [
+      ['src/main.ts', 'src/other.ts'],
+      ['src/main.ts', 'libs/ui/index.ts', 'src/shared.ts', 'src/lazy.ts', 'src/other.ts'],
+    ],
+    [
+      ['src/other.ts', 'src/main.ts'],
+      ['src/other.ts', 'src/shared.ts', 'src/main.ts', 'libs/ui/index.ts', 'src/lazy.ts'],
+    ],
+  ])('D39: from %j it visits %j', (entries, visited) => {
+    const walked = walkImports(
+      nodeIo,
+      navigator,
+      entries.map(entry => path.join(root, entry)),
+      { aliases: navigator.aliases() }
+    );
+    expect([...walked.keys()]).toEqual(visited.map(file => path.join(root, file)));
+  });
 
   // Installed (pkg-a) and missing (missing-pkg) packages both count.
   it('D32: collects packages from static and dynamic imports, and from require()', () => {

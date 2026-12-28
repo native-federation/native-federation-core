@@ -1,22 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as fs from 'fs';
 import * as path from 'path';
-import { fileURLToPath } from 'url';
 import { createMappingImportResolverCore as resolverOn } from './mapping-imports.js';
-import {
-  countingParse,
-  typescriptInstances,
-} from '../typescript/__test-helpers__/typescript-providers.js';
-import { createTypescriptAnalysis } from '../typescript/analysis.js';
+import { standInInstances } from './__test-helpers__/stand-in-providers.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
-import { createFakeProviders, type AnalysisGolden } from './__test-helpers__/fake-providers.js';
 import { mappingPackages } from './__test-helpers__/mapping-packages.js';
 import { logger } from '../utils/logger.js';
 
-// The names the ./typescript analysis gives a file's partial surface.
+// The names the analysis gives a file's partial surface.
 function mappingExportNames(file: string, io: FileReaderPort): Set<string> {
-  const { navigator, analysis } = typescriptInstances(io);
+  const { navigator, analysis } = standInInstances(io);
   const session = analysis.session([file], (specifier, fromFile) =>
     navigator.resolve(specifier, fromFile, { aliases: {} })
   );
@@ -27,12 +20,12 @@ function mappingExportNames(file: string, io: FileReaderPort): Set<string> {
 const entries = (paths: Record<string, string>) =>
   mappingPackages(Object.fromEntries(Object.entries(paths).map(([file, name]) => [name, file])));
 
-// The resolver over the ./typescript providers, reading the spec's own io.
+// The resolver over the stand-in providers, reading the spec's own io.
 function createMappingImportResolverCore(
   sharedMappings: Record<string, string>,
   io: FileReaderPort
 ): ReturnType<typeof resolverOn> {
-  const { navigator, analysis } = typescriptInstances(io);
+  const { navigator, analysis } = standInInstances(io);
   return resolverOn(entries(sharedMappings), io, navigator, analysis);
 }
 
@@ -96,7 +89,7 @@ describe('createMappingImportResolverCore', () => {
   // own: shared within a run, new after reset(). The session's alias-bearing scope is not counted.
   it('resolves through one scope per run and a new one after reset()', () => {
     const io = lib(`export * from './ui.module'; export * from './badge.component';`);
-    const { navigator, analysis } = typescriptInstances(io);
+    const { navigator, analysis } = standInInstances(io);
     const scopes = new Set<object>();
     const spy: typeof navigator = {
       ...navigator,
@@ -253,17 +246,6 @@ describe('createMappingImportResolverCore', () => {
     const io = createMemoryIo()
       .setFile(f('libs/ui/src/index.ts'), `export { Own } from './re';`)
       .setFile(f('libs/ui/src/re.ts'), `export * from '@angular/core'; export class Own {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/re'), APP)).toBeNull();
-  });
-
-  // 4.x read the package's .d.ts and rewrote; a decline keeps the file inlined, never wrong.
-  it('D31: declines a target star-exporting a package, though its .d.ts is installed', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from './re';`)
-      .setFile(f('libs/ui/src/re.ts'), `export * from 'pkg'; export class Own {}`)
-      .setFile(f('node_modules/pkg/package.json'), JSON.stringify({ name: 'pkg', types: 'i.d.ts' }))
-      .setFile(f('node_modules/pkg/i.d.ts'), `export declare class P {}`);
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
     expect(resolve(f('libs/ui/src/re'), APP)).toBeNull();
   });
@@ -683,26 +665,19 @@ describe('createMappingImportResolverCore — reset', () => {
     expect(reads()).toBe(0);
   });
 
-  // Every resolver generation opens its session on the one provider instance, so it reuses what
-  // the last one parsed.
-  it('parses only the edited file on a lookup after reset()', () => {
+  // A provider reuses what it parsed across the sessions of one instance.
+  it('opens a session per generation, on the one analysis instance', () => {
     const io = published();
-    const { parse, parsed } = countingParse();
-    const { navigator } = typescriptInstances(io);
-    const resolve = resolverOn(
-      entries(MAPPINGS),
-      io,
-      navigator,
-      createTypescriptAnalysis(io, parse)
-    );
-    expect(resolve(BADGE, APP)).toBe('@myorg/ui');
+    const { navigator, analysis } = standInInstances(io);
+    const session = vi.spyOn(analysis, 'session');
+    const resolve = resolverOn(entries(MAPPINGS), io, navigator, analysis);
+    resolve(BADGE, APP);
+    resolve(BADGE, APP);
+    expect(session).toHaveBeenCalledTimes(1);
 
-    io.setFile(BADGE, `export class BadgeComponent {} export class Extra {}`);
     resolve.reset();
     expect(resolve(BADGE, APP)).toBe('@myorg/ui');
-
-    expect(parsed(BARREL)).toBe(1);
-    expect(parsed(BADGE)).toBe(2);
+    expect(session).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -768,14 +743,6 @@ describe('createMappingImportResolverCore — targets whose exports cannot be re
       .setFile(f('libs/ui/src/legacy.js'), `module.exports.helper = function () {};`);
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
     expect(resolve(f('libs/ui/src/re'), APP)).toBeNull();
-  });
-
-  it('declines a target it cannot parse, whose later exports are silently dropped', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export { Own } from './broken';`)
-      .setFile(f('libs/ui/src/broken.ts'), `export class Own {} @@@ !!! export class Hidden {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/broken'), APP)).toBeNull();
   });
 });
 
@@ -1189,93 +1156,5 @@ describe('createMappingImportResolverCore — imports the program cannot resolve
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
     expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
     expect(mappingExportNames(f('libs/ui/src/x.ts'), io)).toEqual(new Set(['v']));
-  });
-
-  // `prototype` has no declarations of its own, yet it is a real binding, not an unresolved one.
-  it('rewrites a `prototype` re-exported from an `export =` class', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from './x';`)
-      .setFile(f('libs/ui/src/x.ts'), `export { prototype } from './eq';`)
-      .setFile(f('libs/ui/src/eq.ts'), `class E1 {} export = E1;`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
-  });
-});
-
-// The policy runs on the providers it is given. The fakes answer from the analysis golden
-// (provider-goldens.spec.ts), the ./typescript providers from the same files, so equal answers and
-// warnings mean the policy reads nothing but its providers. The trees are copies of rows in
-// provider-goldens.spec.ts, under the golden's fixture names.
-describe('createMappingImportResolverCore on fake providers', () => {
-  const GOLDEN_ROOT = path.resolve('/lib');
-  const g = (rel: string) => path.join(GOLDEN_ROOT, rel);
-  const golden = JSON.parse(
-    fs.readFileSync(
-      fileURLToPath(new URL('./__test-helpers__/discovery-goldens/analysis.json', import.meta.url)),
-      'utf-8'
-    )
-  ) as Record<string, AnalysisGolden>;
-
-  const TREES: Record<string, Record<string, string>> = {
-    'follows `export * from` transitively': {
-      'index.ts': `export * from './mod';`,
-      'mod.ts': `export * from './leaf'; export class Mod {}`,
-      'leaf.ts': `export class Leaf {}`,
-    },
-    'drops a name two star re-exports disagree on': {
-      'index.ts': `export * from './a'; export * from './b';`,
-      'a.ts': `export class Dup {} export class OnlyA {}`,
-      'b.ts': `export class Dup {} export class OnlyB {}`,
-    },
-  };
-
-  afterEach(() => vi.restoreAllMocks());
-
-  it.each(Object.keys(TREES))('answers like the ./typescript providers: %s', name => {
-    const files = TREES[name]!;
-    const io = createMemoryIo();
-    for (const [file, text] of Object.entries(files)) io.setFile(g(file), text);
-    const mappings = { [g('index.ts')]: '@lib' };
-    const importer = path.resolve('/app/main.ts');
-    // Every file but the barrel, with and without its extension, and one path outside the tree.
-    const targets = Object.keys(files)
-      .filter(file => file !== 'index.ts')
-      .flatMap(file => [g(file), g(file.replace(/\.ts$/, ''))]);
-    targets.push(g('missing'));
-
-    const run = (resolve: ReturnType<typeof createMappingImportResolverCore>) => {
-      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-      const answers = targets.map(target => resolve(target, importer));
-      const warnings = warn.mock.calls.map(call => call[0]);
-      warn.mockRestore();
-      return { answers, warnings };
-    };
-
-    const real = run(createMappingImportResolverCore(mappings, io));
-    const fakes = createFakeProviders(GOLDEN_ROOT, Object.keys(files), golden[name]!);
-    const fake = run(resolverOn(entries(mappings), io, fakes.navigator, fakes.analysis));
-
-    expect(fake).toEqual(real);
-  });
-
-  // Without this the row above could pass on two sets of providers that both decline everything.
-  it('rewrites and declines on the fakes alone', () => {
-    const resolveOn = (name: string) => {
-      const fakes = createFakeProviders(GOLDEN_ROOT, Object.keys(TREES[name]!), golden[name]!);
-      return resolverOn(
-        entries({ [g('index.ts')]: '@lib' }),
-        createMemoryIo(),
-        fakes.navigator,
-        fakes.analysis
-      );
-    };
-    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-
-    expect(resolveOn('follows `export * from` transitively')(g('leaf'), '/app/main.ts')).toBe(
-      '@lib'
-    );
-    expect(resolveOn('drops a name two star re-exports disagree on')(g('a'), '/app/main.ts')).toBe(
-      null
-    );
   });
 });
