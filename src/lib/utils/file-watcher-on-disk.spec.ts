@@ -97,14 +97,16 @@ describe.skipIf(process.version === 'v22.0.0')(
       }
     );
 
-    // In a busy loop Node's events of the deletion wait behind the check, which closes the watch.
+    // In a busy loop Node's events of the deletion wait, and the check closes the watch.
     it.for([
-      { watched: 'dist/ui', busyMs: 0 },
-      { watched: 'dist/ui', busyMs: 3 * POLL_INTERVAL },
-      { watched: 'dist/ui/package.json', busyMs: 3 * POLL_INTERVAL },
+      { watched: 'dist/ui', busyMs: 0, listed: true },
+      { watched: 'dist/ui', busyMs: 3 * POLL_INTERVAL, listed: true },
+      // One file: some Node versions report only the first one of a deleted folder.
+      { watched: 'dist/ui/fesm2022', busyMs: 3 * POLL_INTERVAL, listed: false },
+      { watched: 'dist/ui/package.json', busyMs: 3 * POLL_INTERVAL, listed: true },
     ])(
-      'reports once that $watched is deleted, and then another save, busy for $busyMs ms',
-      async ({ watched, busyMs }, context) => {
+      'reports once that $watched is deleted, and then another save, busy for $busyMs ms, listed: $listed',
+      async ({ watched, busyMs, listed }, context) => {
         const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
         context.onTestFinished(() => warn.mockRestore());
         const { run, save, watch } = createWorkspace(context);
@@ -114,14 +116,14 @@ describe.skipIf(process.version === 'v22.0.0')(
         await settle();
 
         // The first build lists the folder.
-        createdFilesSource(watcher)!.snapshotCreated();
+        if (listed) createdFilesSource(watcher)!.snapshotCreated();
         // So that the check is the next thing the loop runs.
         await new Promise(done => setImmediate(done));
         const removed = run('remove dist/ui');
         const until = Date.now() + busyMs;
         while (Date.now() < until);
         await removed;
-        await seen('dist/ui/package.json');
+        await seen(listed ? 'dist/ui/package.json' : UI);
         await settle();
 
         save('app/main.ts', 'v2-longer');

@@ -142,8 +142,9 @@
   one while it was still being written, and an adapter reads again only what is reported. The files
   that are gone are reported too, or one that comes back would count as an edit.
 - All replaced watches close before one opens, since an injected watch may share a handle between
-  them. A gone folder's watch closes because Windows can report the deletion without end. The check
-  reports the deletion itself: in a busy event loop it runs before Node's own events of it.
+  them. A gone folder's watch closes because Windows can report the deletion without end. Closing
+  drops the events that wait after a busy event loop, so it happens a turn after the check. The
+  deletion is reported all the same, as an event may come later than that.
 - That overlap makes two watches report one save, and one write emits several events, all in one
   event-loop turn. A report in the same turn that finds the file as the last delivered one left it is
   dropped, so a save reaches `onChange` once, also with `debounceMs: 0`. Turning `dedupeReplays` off

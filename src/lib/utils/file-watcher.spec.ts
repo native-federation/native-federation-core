@@ -920,10 +920,13 @@ describe('createNfWatcherCore: a watched folder that is replaced', () => {
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'] });
+    // Fake timers would run it a millisecond late.
+    vi.stubGlobal('setImmediate', (run: () => void) => run());
     vi.spyOn(logger, 'debug').mockImplementation(() => undefined);
   });
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
 
@@ -1077,7 +1080,7 @@ describe('createNfWatcherCore: a watched folder that is replaced', () => {
     watcher.addPaths(dir);
     watcher.snapshotCreated();
 
-    // As when the loop was busy: the check runs before any event of the deletion.
+    // No event of the deletion arrives.
     io.removeDir(dir);
     if (row.now === 'a file') io.setFile(dir, '');
     open[0]!.failed = row.failed;
@@ -1109,6 +1112,21 @@ describe('createNfWatcherCore: a watched folder that is replaced', () => {
     check();
     expect(open).toMatchObject([{ dir: posix(dir) }]);
     expect(taken()).toEqual(['ui.mjs']);
+  });
+
+  it('reports a folder that is gone by the time it is opened again', () => {
+    const { io, watcher, swap, taken } = setup();
+    watcher.addPaths(at('ui.mjs'));
+    io.watch = () => {
+      io.removeDir(dir);
+      throw new Error('ENOENT');
+    };
+
+    swap('ui.mjs');
+    check(2);
+    expect(taken()).toEqual(['ui.mjs']);
+    check(5);
+    expect(taken()).toEqual([]);
   });
 
   // The narrower one still works, so it must not go for one that does not.
@@ -1162,6 +1180,32 @@ describe('createNfWatcherCore: a watched folder that is replaced', () => {
 
     expect(io.watch).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // Node has not delivered the events of a deletion that came after the check.
+  it('leaves a watch open when its folder goes after the check', () => {
+    const { open, watcher, swap } = setup();
+    watcher.addPaths(dir);
+    vi.stubGlobal('setImmediate', (reopen: () => void) => {
+      swap();
+      reopen();
+    });
+
+    check();
+    expect(open).toHaveLength(1);
+  });
+
+  it('opens nothing when it is closed between the check and the reopen', () => {
+    const { open, watcher, swap } = setup();
+    watcher.addPaths(dir);
+    vi.stubGlobal('setImmediate', (reopen: () => void) => {
+      void watcher.close();
+      reopen();
+    });
+
+    swap('ui.mjs');
+    check();
+    expect(open).toEqual([]);
   });
 
   it('stops when a listener closes it during the report', () => {

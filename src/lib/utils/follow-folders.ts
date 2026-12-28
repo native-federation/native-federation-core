@@ -12,7 +12,7 @@ interface Followed {
   dir: string;
   opts: Parameters<WatchPort['watch']>[1];
   onEvent: Parameters<WatchPort['watch']>[2];
-  // Which folder is watched; undefined while it is gone or cannot be watched.
+  // Which folder is watched; undefined while it is gone, empty when it could not be watched.
   folder?: string;
   handle?: WatchHandle;
 }
@@ -42,29 +42,31 @@ export function followFolders(
       return true;
     } catch {
       onFailed(w.dir);
-      w.folder = undefined; // so the next check tries again
+      w.folder = ''; // no folder has this, so the next check tries again or reports it gone
       return false;
     }
   };
 
   const check = () => {
-    const changed: Followed[] = [];
-    for (const w of followed) {
+    const found = [...followed].filter(w => w.handle?.failed || folderAt(w.dir) !== w.folder);
+    // Closing a watch drops the events that wait after a busy loop, so let Node deliver them first.
+    if (found.length) setImmediate(() => reopen(found));
+  };
+
+  const reopen = (found: Followed[]) => {
+    const changed = found.filter(w => followed.has(w));
+    for (const w of changed) {
       const folder = folderAt(w.dir);
-      if (folder === w.folder) {
-        if (!w.handle?.failed) continue;
-        onFailed(w.dir);
-      }
+      if (w.handle?.failed && folder === w.folder) onFailed(w.dir);
       w.handle?.close();
       w.handle = undefined;
       w.folder = folder;
-      changed.push(w);
     }
     // All are closed before one opens: an injected watch may share a handle between them.
     const missed: [Followed, string][] = [];
     for (const w of changed) {
       if (w.folder && !open(w)) continue;
-      // Also of a folder that is gone: closing its watch drops the events that still wait.
+      // Also of a folder that is gone: an event of the deletion may still have been dropped.
       for (const name of missedIn(w.dir, w.opts.recursive)) missed.push([w, name]);
     }
     // A listener may close the watcher meanwhile.
