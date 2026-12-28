@@ -9,7 +9,8 @@
   once their factories are called. Every entry point loads without it. `fromTsConfig` from `./config`
   reads a tsconfig through the adapter's navigator ([Shared mappings](shared-mappings.md)).
 - `src/lib/typescript` and `src/typescript.ts` import only types from the rest of core, and only
-  those of the provider contract. They read the disk with a reader of their own.
+  those of the provider contract; specs and `__test-helpers__` are exempt. They read the disk with a
+  reader of their own.
 - 5.0 is the lowest version that has the module resolution core relies on. TypeScript 7 ships
   without the JS API.
 - CI runs the typecheck and the suite a second time with the lowest version of the range

@@ -19,8 +19,9 @@
 - `fromTsConfig('tsconfig.json', base)` writes it from a tsconfig's `paths`, read by the adapter's
   navigator, so `extends` and `baseUrl` mean what they mean to the compiler. It reads in the `get`
   that normalize calls, through the `readAliases` of its context, so evaluating a config reads no
-  file. Normalize opens a navigator for each such file, apart from the walk's; without one in
-  `NFAdapterOptions` it throws. A `get` that wraps `fromTsConfig(...)` hands the whole context on.
+  file. Each read of a `fromTsConfig(...)` opens a navigator of its own, apart from the walk's, also
+  when two name the same file; without one in `NFAdapterOptions` it throws. A `get` that wraps
+  `fromTsConfig(...)` hands the whole context on.
 - The walk resolves a mapped specifier from the object: the lookup's entry path, resolved the way a
   module import is (a file, a file without its extension, or a folder's index file). The navigator
   resolves everything else: relative imports, installed packages and unshared aliases. A

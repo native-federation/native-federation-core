@@ -8,8 +8,8 @@
 
 - `shared` is plain data: `{ packages, custom }`, both optional, no other key. `packages` maps a
   whole package name to its config. `fromPackageJson(from, base?)` is a builder around that object:
-  `withNativeFederation` keeps it and reads nothing; normalize calls `get({ workspaceRoot })` when
-  the build starts, and only then does it read its files, replay its calls and return the object,
+  `withNativeFederation` keeps it and reads nothing; normalize calls its `get(context)` when the
+  build starts, and only then does it read its files, replay its calls and return the object,
   with each declared range written into `requiredVersion`. A hand-written object takes the same
   path through normalize.
 - Without `shared` nothing is shared, with an info line. A `shared` that selects nothing, `{}`

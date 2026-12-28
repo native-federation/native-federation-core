@@ -9,8 +9,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { writeSheriffWorkspace } from '../config/__test-helpers__/sheriff-workspace.js';
 import { relativeTo } from './__test-helpers__/goldens.js';
+import { diskReader } from './file-reader.js';
 import { createTypescriptNavigator } from './navigator.js';
-import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { ImportEdge, ModuleNavigator } from '../domain/core/providers.contract.js';
 import { fileURLToPath } from 'url';
 
@@ -31,7 +31,7 @@ describe('workspace-graph golden', () => {
 
   beforeAll(() => {
     ({ root, dispose } = writeSheriffWorkspace(fs, os.tmpdir(), 'nf-workspace-golden-'));
-    navigator = createTypescriptNavigator(nodeIo, {
+    navigator = createTypescriptNavigator(diskReader, {
       workspaceRoot: root,
       aliasSource: path.join(root, 'tsconfig.json'),
       tsConfig: null,
