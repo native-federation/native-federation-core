@@ -69,7 +69,7 @@
   runtime. Resolving mapped specifiers from the object makes the walk and the bundles read one
   source.
 - A built library (`./dist/ui`) often has no index file, only a `package.json`. A source
-  index file goes first: the built file beside it can be older, and a missing export only shows in the browser.
+  index file goes first: the built file beside it can be older and lack an export.
 - Core gives a CommonJS shared package named exports, but not a mapping: published, a named import of
   it fails the build. So a dual library is shared from its ES module, and a CommonJS-only one
   stays in the app.
@@ -90,7 +90,7 @@
 - Asking the analyzer for the file: it answers where the types are. With `types` at the source and
   `main` at the build, a relative import of the folder gave a second copy.
 - Trusting `type: "module"` or a condition for the format: a nested `{ "type": "commonjs" }` folder
-  makes it wrong, and the import fails in the browser.
+  makes it wrong, and named imports are then missing.
 - Leaving a CommonJS index file unshared: a library used through its default import works when shared.
 - The resolver of shared packages: it stops at the first field, CommonJS included, so a UMD `browser`
   would hide an ES `module`.

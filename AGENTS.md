@@ -118,7 +118,7 @@ export default withNativeFederation({
   chunkFiles: { prefix: 'chunk-', relative: true },
 
   features: {
-    strictImports: true, // Default: a build fails on a bare import remoteEntry.json does not declare, or a name the shared file lacks; after the first success it warns
+    strictImports: true, // Default: a build fails on a bare import remoteEntry.json does not declare, or a name the shared file lacks; after the first success it warns, and names are not checked
     importGraph: true, // Default: writes nf-graph.json, who imports what, for devtools
   },
 });

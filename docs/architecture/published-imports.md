@@ -79,7 +79,6 @@
 - The names of an entry that still holds `export * from '<package>'` are not checked, nor is a member
   read from a namespace import or an `import()`: a missing one is `undefined` there.
 - A file with a missing name fails the build also when it is never loaded.
-
 - Only ES module imports with a literal specifier are read; CommonJS `require` and computed URLs
   are not checked.
 - The saving is for scripts a rebuild leaves untouched, mostly the shared bundles. An adapter
