@@ -31,7 +31,7 @@ The [Glossary](docs/glossary.md) defines the terms (external, dependency, the wa
   `versionFromPackageJson`, plus the config types
 - `./domain` - Types and contracts (browser-safe)
 - `./internal` - Adapter-facing helpers and types; not for app configs, may change between minors
-- `./typescript` - The TypeScript providers adapters pass as `navigator` and `analysis`
+- `./typescript` - The TypeScript provider adapters pass as `provider`
 
 What is frozen for 5.x and how names are chosen: [Public API](docs/architecture/public-api.md).
 
@@ -47,7 +47,7 @@ What is frozen for 5.x and how names are chosen: [Public API](docs/architecture/
 - `src/lib/config/` - `withNativeFederation`, `fromPackageJson`, `fromTsConfig`, and how `shared`
   and `sharedMappings` are read and checked; `check-config.ts` throws on unknown options
 - `src/lib/config/discovery/` - The walk, and what it publishes
-- `src/lib/typescript/` - The providers behind `./typescript`
+- `src/lib/typescript/` - The provider behind `./typescript`
 - `src/lib/utils/package/` - Resolves a shared entry point to the file it bundles
 - `src/lib/domain/` - The public types, in `*.contract.ts`; `core/build-adapter.contract.ts` is the
   adapter contract
@@ -168,11 +168,12 @@ builder:
 const fb = await federationBuilder.init({ options, adapter }); // options: NFAdapterOptions
 await fb.build(); // a full build, also when called again
 await fb.build({ modifiedFiles, watcher }); // rebuilds what changed
+await fb.close(); // releases what init opened, also after a one-off build
 ```
 
-Its options `navigator` and `analysis` are `typescriptNavigator` and `typescriptAnalysis` from
-`@softarc/native-federation/typescript`, uncalled. Watch mode can run on core's own watcher,
-`createNfWatcher`, fed from `fb.inputs` through `syncNfFileWatcher`
+Its option `provider` is `typescriptProvider` from `@softarc/native-federation/typescript`, uncalled.
+Watch mode can run on core's own watcher, `createNfWatcher`, fed from `fb.inputs` through
+`syncNfFileWatcher`
 ([File watcher](docs/architecture/file-watcher.md)).
 
 ## Testing
@@ -184,7 +185,7 @@ Its options `navigator` and `analysis` are `typescriptNavigator` and `typescript
   A change to its snapshot cites an id from `INTENDED_DIFFS`
   (`src/lib/core/__test-helpers__/characterisation/intended-diffs.ts`), or it is a bug. A row an
   intended diff covers is an assertion named after that id (`D2: …`).
-- Specs in `src/lib/core` and `src/lib/config` run on the small navigator and analysis in
+- Specs in `src/lib/core` and `src/lib/config` run on the small provider in
   `src/lib/config/__test-helpers__/stand-in-providers.ts`. What only a compiler knows (`extends`,
   `baseUrl`, injected imports, declaration files) is a spec of the provider, beside it in
   `src/lib/typescript`. Core end to end on the real provider: `typescript-provider.spec.ts` and

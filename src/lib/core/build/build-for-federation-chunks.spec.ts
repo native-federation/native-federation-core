@@ -17,7 +17,7 @@ import {
 } from './__test-helpers__/fake-build-adapter.js';
 import { buildForFederation } from './build-for-federation.js';
 import { rebuildForFederation } from './rebuild-for-federation.js';
-import { standInInstances } from '../../config/__test-helpers__/stand-in-providers.js';
+import { standInProvider } from '../../config/__test-helpers__/stand-in-providers.js';
 import { mappingPackages } from '../../config/__test-helpers__/mapping-packages.js';
 
 // The real build path, unmocked from the plan to remoteEntry.json on disk: only the bundler is
@@ -162,7 +162,7 @@ function makeFedOptions(adapter = bundlerAdapter()): BuildContext & { adapter: F
     entryPoints: [],
     federationCache: {
       ...createFederationCache(path.join(workspaceRoot, '.cache')),
-      ...standInInstances(nodeIo),
+      provider: standInProvider(nodeIo),
     },
     adapter,
   };
@@ -756,7 +756,7 @@ describe('buildForFederation — published chunk closures', () => {
     async function buildLeg(overrides: Partial<BuildContext>) {
       const federationCache = {
         ...createFederationCache(path.join(workspaceRoot, `.cache-${legs++}`)),
-        ...standInInstances(nodeIo),
+        provider: standInProvider(nodeIo),
       };
       const adapter = bundlerAdapter();
       const fedOptions = { ...makeFedOptions(adapter), federationCache, ...overrides };

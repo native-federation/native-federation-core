@@ -11,7 +11,7 @@ import {
   sheriffTable,
   type SheriffFile,
 } from '../__test-helpers__/canned-navigator.js';
-import { standInInstances } from '../__test-helpers__/stand-in-providers.js';
+import { standInProvider } from '../__test-helpers__/stand-in-providers.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { ImportEdge } from '../../domain/core/providers.contract.js';
 import { TWO_KEY_ORDERS } from '../__test-helpers__/two-keys.js';
@@ -52,6 +52,7 @@ const walkWith =
         workspaceRoot,
         entryPoints,
         externals,
+        aliases: {},
         lookup: mappingEntryOf(config.mappingPackages),
       },
       publish
@@ -61,7 +62,7 @@ const walkWith =
 type ProjectData = Record<string, SheriffFile>;
 
 const navigatorOver = (io: FileReaderPort, root: string, projectData: ProjectData) =>
-  cannedNavigator(packagesOnly(standInInstances(io).navigator), sheriffTable(root, projectData));
+  cannedNavigator(packagesOnly(standInProvider(io)), sheriffTable(root, projectData));
 
 describe('walk', () => {
   // Build deps backed by memory-io: `projectData` is the canned workspace scan, and `node_modules`
@@ -1400,10 +1401,7 @@ describe('walk', () => {
         '/ws/libs/internal/src/kit/index.ts':
           "import config from '@internal/kit/sub/config.json';\nexport { config };\n",
       });
-      deps.navigator = cannedNavigator(
-        standInInstances(deps.io).navigator,
-        sheriffTable('/ws', projectData)
-      );
+      deps.navigator = cannedNavigator(standInProvider(deps.io), sheriffTable('/ws', projectData));
 
       expect(run(deps).mappingImports).toEqual(
         new Map([['@internal/kit/sub/config.json', 'libs/internal/src/kit/index.ts']])

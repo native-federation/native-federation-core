@@ -26,6 +26,9 @@ export interface MemoryIo extends IoPort {
 }
 
 // `caseInsensitive` stands in for a macOS or Windows disk, where `A.js` and `a.js` are one file.
+// With the code of a real one, which readers tell a missing file by.
+const notFound = (p: string) => Object.assign(new Error(`ENOENT: ${p}`), { code: 'ENOENT' });
+
 export function createMemoryIo({ caseInsensitive = false } = {}): MemoryIo {
   const toKey = (p: string): string => {
     const key = path.resolve(p).replace(/\\/g, '/');
@@ -121,13 +124,13 @@ export function createMemoryIo({ caseInsensitive = false } = {}): MemoryIo {
 
     readText(p) {
       const bytes = files.get(deref(p));
-      if (!bytes) throw new Error(`ENOENT: ${p}`);
+      if (!bytes) throw notFound(p);
       // Like fs.readFileSync, which keeps a byte order mark.
       return new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes);
     },
     readBytes(p) {
       const bytes = files.get(deref(p));
-      if (!bytes) throw new Error(`ENOENT: ${p}`);
+      if (!bytes) throw notFound(p);
       return bytes;
     },
     exists(p) {

@@ -20,7 +20,12 @@ it('names the script the package.json exports for a declaration file on a Window
     .setFile('C:\\ws\\dist\\lib\\fesm2022\\org-lib.mjs', '');
   const navigator = followingDeclarations(
     { io, repo: createPackageJsonRepository(io) },
-    { aliases: () => ({}), resolve: () => 'C:\\ws\\dist\\lib\\index.d.ts', imports: () => [] },
+    {
+      aliases: () => ({}),
+      resolve: () => 'C:\\ws\\dist\\lib\\index.d.ts',
+      imports: () => [],
+      session: () => ({ exports: () => null }),
+    },
     'browser'
   );
   expect(navigator.resolve('./lib', 'C:\\ws\\dist\\a.ts', { aliases: {} })).toBe(

@@ -39,10 +39,10 @@ import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { assertValidChunkFiles } from './chunk-files.js';
 import { isUnderDir } from '../utils/path-patterns.js';
-import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
+import { resolveTsConfigCore } from '../config/project-paths.js';
 import { followingDeclarations } from '../utils/package/declaration-script.js';
 import { requireProvider } from '../utils/require-provider.js';
-import type { AliasMap, ProviderOptions } from '../domain/core/providers.contract.js';
+import type { ModuleAnalysis, ModuleNavigator } from '../domain/core/providers.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import type {
   NormalizedSharedDependenciesConfig,
@@ -93,18 +93,21 @@ export async function normalizeFederationOptionsCore(
   };
   const paths = resolveRunPaths(deps.io, options);
   const { declared: loaded, cacheFolder } = await loadDeclaredConfig(deps, paths);
+  const { workspaceRoot, tsConfig } = paths;
+  let opened: ReturnType<OpenProvider> | undefined;
+  const open: OpenProvider = why =>
+    (opened ??= requireProvider(options, why)({ workspaceRoot, tsConfig }));
   const declared = await fromBuilders(loaded, {
-    workspaceRoot: paths.workspaceRoot,
-    readAliases: tsConfig => readAliases(options, paths.workspaceRoot, tsConfig),
+    workspaceRoot,
+    readAliases: async file => (await open('Reading tsconfig paths')).aliases(file),
   });
-  const providerOptions = createProviderOptions(deps.io, paths);
   // A new list leaves the user's array untouched.
   const externals = [...new Set([...declared.externals, ...(adapter?.externals ?? [])])];
-  const shared = resolveSharedConfig(deps, declared, paths.workspaceRoot, externals);
-  const selected = selectMappings(deps.io, declared, shared, paths.workspaceRoot);
+  const shared = resolveSharedConfig(deps, declared, workspaceRoot, externals);
+  const selected = selectMappings(deps.io, declared, shared, workspaceRoot);
   const normalized = normalizeRunOptions(options, paths, selected);
   const federationCache = createFederationCache(
-    path.join(resolveCacheRoot(deps.io, paths.workspaceRoot, options.cacheRoot), cacheFolder)
+    path.join(resolveCacheRoot(deps.io, workspaceRoot, options.cacheRoot), cacheFolder)
   );
 
   const config = await pruneToReached(
@@ -113,12 +116,11 @@ export async function normalizeFederationOptionsCore(
     paths,
     selected,
     externals,
-    providerOptions,
+    open,
     federationCache
   );
-  await attachAnalysis(options, providerOptions, federationCache, config);
 
-  const resolved = finishMappings(deps.io, config, paths.workspaceRoot);
+  const resolved = finishMappings(deps.io, config, workspaceRoot);
   // On what is published, as the pool throw sees it.
   warnSplitPools(resolved.shared, resolved.sharedMappings);
   const run = { options: normalized, federationCache };
@@ -127,6 +129,9 @@ export async function normalizeFederationOptionsCore(
 }
 
 type NormalizeDeps = Required<NormalizeFederationDeps>;
+
+// Opens the adapter's provider on the first call only; `why` names who needs it.
+type OpenProvider = (why: string) => Promise<ModuleNavigator & ModuleAnalysis>;
 
 interface RunPaths {
   workspaceRoot: string;
@@ -201,28 +206,6 @@ async function fromBuilders(
   };
 }
 
-// A navigator of its own, for this one file; the walk's reads the alias file of the build.
-async function readAliases(
-  options: NFAdapterOptions,
-  workspaceRoot: string,
-  aliasSource: string
-): Promise<AliasMap> {
-  const open = requireProvider(options, 'navigator', 'Reading tsconfig paths');
-  const navigator = await open({ workspaceRoot, aliasSource, tsConfig: null });
-  return navigator.aliases();
-}
-
-function createProviderOptions(
-  io: FileReaderPort,
-  { workspaceRoot, tsConfig }: RunPaths
-): ProviderOptions {
-  return {
-    workspaceRoot,
-    aliasSource: tsConfig ?? findAliasFileCore(io, workspaceRoot),
-    tsConfig,
-  };
-}
-
 function selectMappings(
   io: FileReaderPort,
   declared: ReadFederationConfig,
@@ -244,7 +227,7 @@ function normalizeRunOptions(
   { workspaceRoot, tsConfig }: RunPaths,
   config: UnresolvedFederationConfig
 ): NormalizedFederationOptions {
-  const { cacheRoot: _cacheRoot, navigator: _navigator, analysis: _analysis, ...rest } = options;
+  const { cacheRoot: _cacheRoot, provider: _provider, ...rest } = options;
   return {
     ...rest,
     workspaceRoot,
@@ -256,10 +239,10 @@ function normalizeRunOptions(
 async function pruneToReached(
   deps: NormalizeDeps,
   options: NFAdapterOptions,
-  { workspaceRoot }: RunPaths,
+  { workspaceRoot, tsConfig }: RunPaths,
   selected: UnresolvedFederationConfig,
   externals: string[],
-  providerOptions: ProviderOptions,
+  open: OpenProvider,
   federationCache: FederationCache
 ): Promise<UnresolvedFederationConfig> {
   resolveEntryPoints(deps.io, workspaceRoot, options.entryPoints ?? []);
@@ -279,10 +262,10 @@ async function pruneToReached(
     }),
   }).sharedMappings;
 
-  // Opened only here, so a build that shares nothing passes none.
-  const open = requireProvider(options, 'navigator', 'Walking imports to find what is published');
-  const navigator = followingDeclarations(deps, await open(providerOptions), config.platform);
-  federationCache.navigator = navigator;
+  // Asked for only here, so a build that shares nothing needs none.
+  const opened = await open('Walking imports to find what is published');
+  const provider = followingDeclarations(deps, opened, config.platform);
+  federationCache.provider = provider;
   const publish = (reached: ImportToPath) =>
     publishedMappings(
       withoutExternals({ ...config, sharedMappings: reached }).sharedMappings,
@@ -290,8 +273,15 @@ async function pruneToReached(
       lookup
     );
   const walked = walk(
-    { io: deps.io, repo: deps.repo, navigator },
-    { ...config, workspaceRoot, entryPoints: options.entryPoints ?? [], externals, lookup },
+    { io: deps.io, repo: deps.repo, navigator: provider },
+    {
+      ...config,
+      workspaceRoot,
+      aliases: tsConfig ? provider.aliases(tsConfig) : {},
+      entryPoints: options.entryPoints ?? [],
+      externals,
+      lookup,
+    },
     publish
   );
   const published = publishedPackages(walked, config.shared, {
@@ -308,20 +298,6 @@ async function pruneToReached(
     shared: dropMappedShared(published.shared, Object.keys(sharedMappings), lookup),
     sharedMappings,
   };
-}
-
-async function attachAnalysis(
-  options: NFAdapterOptions,
-  providerOptions: ProviderOptions,
-  federationCache: FederationCache,
-  config: UnresolvedFederationConfig
-): Promise<void> {
-  if (Object.keys(config.sharedMappings).length === 0) return;
-  federationCache.analysis = await requireProvider(
-    options,
-    'analysis',
-    'Publishing a shared mapping'
-  )(providerOptions);
 }
 
 function finishMappings(

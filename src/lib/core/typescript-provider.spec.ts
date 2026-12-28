@@ -5,8 +5,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import ts from 'typescript';
-import { typescriptAnalysis, typescriptNavigator } from '../../typescript.js';
-import { typescriptFactories } from '../typescript/__test-helpers__/typescript-providers.js';
+import { typescriptProvider } from '../../typescript.js';
+import { typescriptOptions } from '../typescript/__test-helpers__/typescript-providers.js';
 import { contextFor } from '../config/__test-helpers__/config-helpers.js';
 import { fromTsConfig } from '../config/from-ts-config.js';
 import {
@@ -31,7 +31,7 @@ describe('what the walk publishes', () => {
           files: { ...files, ...installed('unused', '1.0.0') },
           config: exposing(h => h.fromPackageJson('package.json', AUTO)),
           read: true,
-          providers: typescriptFactories,
+          providers: typescriptOptions,
           options,
         })
       ).shared
@@ -65,7 +65,7 @@ describe('what the walk publishes', () => {
           exposes: { './Main': './src/main.tsx' },
         }),
         read: true,
-        providers: typescriptFactories,
+        providers: typescriptOptions,
       })
     );
 
@@ -99,7 +99,7 @@ describe('what the walk publishes', () => {
           },
           config: exposing(h => h.fromPackageJson('package.json', AUTO)),
           read: true,
-          providers: typescriptFactories,
+          providers: typescriptOptions,
         })
       );
 
@@ -173,25 +173,6 @@ describe('what the walk publishes', () => {
       expect(shared).toEqual(['pkg']);
     }
   );
-
-  // The row above passes a tsConfig; an adapter that passes none resolves through the alias file.
-  it('follows a bare import the baseUrl of the alias file resolves, without a tsConfig', async () => {
-    const shared = await readsTo(
-      {
-        ...app(
-          { pkg: '^1.0.0', unused: '^1.0.0' },
-          {
-            'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: 'src' } }),
-            'src/main.ts': "import 'app/feature';",
-            'src/app/feature.ts': "import 'pkg';",
-          }
-        ),
-        ...installed('pkg', '1.0.0'),
-      },
-      { tsConfig: undefined }
-    );
-    expect(shared).toEqual(['pkg']);
-  });
 
   // The app's baseUrl must not resolve the package's `utils` to src/utils.
   it("keeps what an installed package imports by a name the app's baseUrl also holds", async () => {
@@ -304,7 +285,7 @@ describe('what a save rebuilds', () => {
     "x.ts, which A's barrel reaches, imports re.ts, which augments the t.ts B deep-imports%s",
     async (_, bundler) => {
       const ws = await createWorkspace(bundler, {
-        providers: { navigator: typescriptNavigator, analysis: typescriptAnalysis },
+        provider: typescriptProvider,
       });
 
       const { rebuilt } = await ws.save({
@@ -329,7 +310,7 @@ it('reads a real tsconfig through extends', async () => {
       JSON.stringify({ extends: './tsconfig.base.json' })
     );
 
-    const result = await fromTsConfig('tsconfig.json').get(contextFor(root, typescriptNavigator));
+    const result = await fromTsConfig('tsconfig.json').get(contextFor(root, typescriptProvider));
 
     expect(result).toStrictEqual({
       packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui/index.ts' } } },

@@ -13,7 +13,6 @@ const f = (p: string) => path.join(ROOT, p);
 function sessionOf(io: MemoryIo, roots: string[], aliases: AliasMap = {}) {
   const navigator = createTypescriptNavigator(io, {
     workspaceRoot: ROOT,
-    aliasSource: null,
     tsConfig: null,
   });
   return createTypescriptAnalysis(io).session(roots.map(f), (specifier, fromFile) =>
@@ -208,16 +207,30 @@ describe('a partial surface: the names a file exports', () => {
     expect(exportNames(io, f('index.ts'))).toEqual(['Shared']);
   });
 
-  it('returns nothing for a file that cannot be read', () => {
+  it('returns nothing for a missing file', () => {
     expect(exportNames(createMemoryIo(), f('missing.ts'))).toEqual([]);
   });
 
   it('gives null for a file that vanishes between the check and the read', () => {
     const io = createMemoryIo().setFile(f('gone.ts'), `export class Gone {}`);
     io.readText = () => {
-      throw new Error('ENOENT: vanished');
+      throw Object.assign(new Error('vanished'), { code: 'ENOENT' });
     };
     expect(sessionOf(io, ['gone.ts']).exports(f('gone.ts'), { complete: false })).toBeNull();
+  });
+
+  it('throws while a file cannot be read, naming it, and answers once it can', () => {
+    const io = createMemoryIo().setFile(f('a.ts'), `export class A {}`);
+    const readText = io.readText;
+    const session = sessionOf(io, ['a.ts']);
+    io.readText = () => {
+      throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    };
+    const exported = () => names(session.exports(f('a.ts'), { complete: true }));
+    expect(exported).toThrow(`Could not read ${f('a.ts')}: EACCES`);
+
+    io.readText = readText;
+    expect(exported()).toEqual(['A']);
   });
 });
 
@@ -243,7 +256,6 @@ describe('parsed files shared across sessions', () => {
     const { parse, parsed, total } = countingParse();
     const navigator = createTypescriptNavigator(io, {
       workspaceRoot: ROOT,
-      aliasSource: null,
       tsConfig: null,
     });
     const analysis = createTypescriptAnalysis(io, parse);

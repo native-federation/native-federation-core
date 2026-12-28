@@ -23,7 +23,7 @@
   `fb.createMappingImportResolver()` at the start of each of its runs: a fresh one per call,
   `undefined` when nothing is mapped. One kept longer answers from stale barrels.
 - It rewrites only when every runtime export of the imported file is exported by the mapping's
-  entry point as the same binding, as the analysis provider resolves it. Same name is not enough.
+  entry point as the same binding, as the provider's analysis resolves it. Same name is not enough.
   An import the analysis cannot resolve (a tsconfig path outside `sharedMappings`, or a missing
   file) counts as its own binding, so two files importing one name from one such path do not match.
 - The analysis resolves only through core's resolve, which resolves no package: a file with
@@ -32,7 +32,7 @@
   so a file with those is rewritten when the entry point re-exports it. An entry point that takes
   the same name from the package itself does not match.
 - Whether the barrels reach a file, which tells an unpublished file from an unreadable one, is
-  core's own walk over the navigator's value imports, not the analysis's: a barrel's
+  core's own walk over the provider's value imports, not the analysis's: a barrel's
   `export type … from './x'` does not reach `x`.
 - When it cannot prove that, it declines, and the file stays inlined: duplication, never
   breakage. A decline is not an error; the resolver reports when the entry point does not carry
@@ -97,7 +97,7 @@
 - An adapter that hands one bundle's resolver to another records the decision on the wrong
   bundle, which is then not rebuilt when it flips.
 - Cost: one analysis session over the mappings per build run (with `./typescript`, a TypeScript
-  program), and a walk over the navigator's imports from the entry points when a decline asks.
+  program), and a walk over the provider's imports from the entry points when a decline asks.
   `./typescript` keeps the files of its last program, for every session it opens: a file whose
   text is unchanged is not parsed or bound again, except one declaring an ambient module.
 - An analysis session alive across an edit answers from its own program until the next run. On

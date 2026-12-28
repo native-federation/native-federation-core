@@ -59,7 +59,7 @@ export default [
     },
   },
   {
-    // Any navigator can take its place, so it knows core only by the contract.
+    // Any provider can take its place, so it knows core only by the contract.
     files: ['src/typescript.ts', 'src/lib/typescript/**/*.ts'],
     ignores: ['src/**/*.spec.ts', 'src/**/__test-helpers__/**'],
     rules: {

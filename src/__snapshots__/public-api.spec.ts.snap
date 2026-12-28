@@ -138,8 +138,7 @@ exports[`public API > exports exactly the snapshotted names from each entry poin
     "toDiskCase: value",
   ],
   "./typescript": [
-    "typescriptAnalysis: value",
-    "typescriptNavigator: value",
+    "typescriptProvider: value",
   ],
 }
 `;

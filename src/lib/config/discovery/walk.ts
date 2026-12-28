@@ -19,6 +19,7 @@ import { resolveModuleFile } from '../../utils/module-file.js';
 import * as path from 'path';
 import semver from 'semver';
 import type {
+  AliasMap,
   ImportEdge,
   ModuleNavigator,
   ResolveScope,
@@ -44,6 +45,7 @@ export interface WalkResult extends Discovery {
 
 export interface WalkInput {
   workspaceRoot: string;
+  aliases: AliasMap;
   entryPoints: readonly string[];
   externals: readonly string[];
   exposes?: Record<string, ExposeConfig>;
@@ -63,7 +65,7 @@ export function walk(
   const seeds = alwaysPublished(shared);
   const mapped = mappedFiles(input.lookup, deps.io, workspaceRoot);
   const navigator = stopAtExternals(resolvingMappings(deps.navigator, mapped), externals);
-  const scope = { aliases: deps.navigator.aliases() };
+  const scope = { aliases: input.aliases };
   const workspace = new Map<string, readonly ImportEdge[]>();
   const freshRoots = (published: ImportToPath) =>
     Object.values(published)

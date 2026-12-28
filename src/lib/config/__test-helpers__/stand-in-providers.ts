@@ -1,4 +1,4 @@
-// A small navigator and analysis for core's specs, so they need no provider package. They read plain
+// A small provider for core's specs, so they need no provider package. It reads plain
 // ES modules in TypeScript syntax and the literal `paths` of one tsconfig, no more: what a compiler
 // adds (`extends`, `baseUrl`, injected imports, declaration files) a spec cans, or the provider's own
 // specs cover.
@@ -22,21 +22,15 @@ import {
 } from '../../utils/path-patterns.js';
 import { resolveModuleFile } from '../../utils/module-file.js';
 
-type Factories = Required<Pick<NFAdapterOptions, 'navigator' | 'analysis'>>;
-
-export const standInFactories = (io: FileReaderPort): Factories => ({
-  navigator: async ({ aliasSource }) =>
-    createNavigator(io, aliasSource ? readPaths(io, aliasSource) : {}),
-  analysis: async () => createAnalysis(io),
+// Also what normalize leaves on the FederationCache, for a spec that builds the cache itself.
+export const standInProvider = (io: FileReaderPort): ModuleNavigator & ModuleAnalysis => ({
+  ...createNavigator(io),
+  ...createAnalysis(io),
 });
 
-// The instances normalize leaves on the FederationCache, for a spec that builds the cache itself.
-export const standInInstances = (
+export const standInOptions = (
   io: FileReaderPort
-): { navigator: ModuleNavigator; analysis: ModuleAnalysis } => ({
-  navigator: createNavigator(io, {}),
-  analysis: createAnalysis(io),
-});
+): Required<Pick<NFAdapterOptions, 'provider'>> => ({ provider: async () => standInProvider(io) });
 
 function readPaths(io: FileReaderPort, tsConfig: string): AliasMap {
   const paths: Record<string, string[]> =
@@ -73,7 +67,7 @@ function parsingOnce(io: FileReaderPort): Parse {
 const rank = ({ prefix, hasWildcard }: WildcardPattern) =>
   hasWildcard ? prefix.length : Number.POSITIVE_INFINITY;
 
-function createNavigator(io: FileReaderPort, aliases: AliasMap): ModuleNavigator {
+function createNavigator(io: FileReaderPort): ModuleNavigator {
   const parse = parsing(io);
   // `./x.js` names x.ts first, `./x.jsx` x.tsx.
   const fileAt = (target: string) => {
@@ -97,7 +91,7 @@ function createNavigator(io: FileReaderPort, aliases: AliasMap): ModuleNavigator
   };
 
   return {
-    aliases: () => aliases,
+    aliases: tsConfig => readPaths(io, tsConfig),
     resolve,
     imports: (file, scope) => {
       const source = parse(file);

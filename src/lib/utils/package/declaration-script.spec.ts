@@ -3,7 +3,12 @@ import * as path from 'path';
 import { followingDeclarations } from './declaration-script.js';
 import { createPackageJsonRepository } from '../io/package-json-repository.js';
 import { createMemoryIo, type MemoryIo } from '../io/__test-helpers__/memory-io.js';
-import type { ImportEdge, ModuleNavigator } from '../../domain/core/providers.contract.js';
+import type {
+  AnalysisSession,
+  ImportEdge,
+  ModuleAnalysis,
+  ModuleNavigator,
+} from '../../domain/core/providers.contract.js';
 
 const f = (p: string) => path.join(path.resolve('/ws'), p);
 const SCOPE = { aliases: {} };
@@ -19,6 +24,7 @@ const following = (io: MemoryIo, platform: 'browser' | 'node' = 'browser') =>
         { specifier: 'lib.d.ts', file: f('lib.d.ts'), kind: 'value' },
         { specifier: 'pkg', file: null, kind: 'type' },
       ],
+      session: () => ({ exports: () => null }),
     },
     platform
   );
@@ -60,11 +66,12 @@ describe('followingDeclarations', () => {
       { specifier: 'lib.d.ts', file: f('lib.js'), kind: 'value' },
       { specifier: 'pkg', file: null, kind: 'type' },
     ]);
-    expect(navigator.aliases()).toEqual({ '@a': [f('a.ts')] });
+    expect(navigator.aliases(f('tsconfig.json'))).toEqual({ '@a': [f('a.ts')] });
   });
 
-  it('takes a navigator that is a class instance', () => {
-    class ClassNavigator implements ModuleNavigator {
+  it('takes a provider that is a class instance, and passes every member on', () => {
+    class ClassProvider implements ModuleNavigator, ModuleAnalysis {
+      private readonly names = new Map([['X', 'x']]);
       aliases() {
         return { '@a': [f('a.ts')] };
       }
@@ -74,13 +81,18 @@ describe('followingDeclarations', () => {
       imports(): ImportEdge[] {
         return [{ specifier: 'lib.d.ts', file: this.resolve('lib.d.ts'), kind: 'value' }];
       }
+      session(): AnalysisSession {
+        return { exports: () => this.names };
+      }
     }
     const io = createMemoryIo().setFile(f('lib.d.ts'), '').setFile(f('lib.js'), '');
     const deps = { io, repo: createPackageJsonRepository(io) };
-    const navigator = followingDeclarations(deps, new ClassNavigator(), 'browser');
-    expect(navigator.aliases()).toEqual({ '@a': [f('a.ts')] });
-    expect(navigator.resolve('lib.d.ts', f('a.ts'), SCOPE)).toBe(f('lib.js'));
-    expect(navigator.imports(f('a.ts'), SCOPE)[0]?.file).toBe(f('lib.js'));
+    const provider = followingDeclarations(deps, new ClassProvider(), 'browser');
+    expect(provider.aliases(f('tsconfig.json'))).toEqual({ '@a': [f('a.ts')] });
+    expect(provider.resolve('lib.d.ts', f('a.ts'), SCOPE)).toBe(f('lib.js'));
+    expect(provider.imports(f('a.ts'), SCOPE)[0]?.file).toBe(f('lib.js'));
+    const session = provider.session([], () => null);
+    expect(session.exports(f('a.ts'), { complete: true })?.get('X')).toBe('x');
   });
 
   it('names the script the package.json exports for a declaration file without one beside it', () => {

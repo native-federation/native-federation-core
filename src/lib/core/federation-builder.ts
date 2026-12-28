@@ -49,7 +49,7 @@ export interface FederationBuilder {
      */
     watcher?: NfFileWatcher;
   }): Promise<void>;
-  /** Disposes the adapter `init` took. */
+  /** Releases everything `init` opened, the adapter included. Call it after a one-off build too. */
   close(): Promise<void>;
   /**
    * For a bundle core does not build: take a new one at the start of each of its runs, since a

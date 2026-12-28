@@ -5,9 +5,9 @@
 ## Rules
 
 - `typescript` is a regular dependency with a wide range, `>=5.0.0 <7`.
-- Only `src/lib/typescript` imports it: the providers behind the opt-in `./typescript` entry point,
-  once their factories are called. Every entry point loads without it. `fromTsConfig` from `./config`
-  reads a tsconfig through the adapter's navigator ([Shared mappings](shared-mappings.md)).
+- Only `src/lib/typescript` imports it: the provider behind the opt-in `./typescript` entry point,
+  once its factory is called. Every entry point loads without it. `fromTsConfig` from `./config`
+  reads a tsconfig through the adapter's provider ([Shared mappings](shared-mappings.md)).
 - `src/lib/typescript` and `src/typescript.ts` import only types from the rest of core, and only
   those of the provider contract; specs and `__test-helpers__` are exempt. They read the disk with a
   reader of their own.
@@ -22,11 +22,11 @@
 
 ## Why
 
-- Adapters pass the navigator and analysis providers; the `./typescript` ones read tsconfig files,
-  list imports and read exports with TypeScript's API, the way the compiler does. Only an installed
+- Adapters pass the provider; the `./typescript` one reads tsconfig files, lists imports and reads
+  exports with TypeScript's API, the way the compiler does. Only an installed
   plain JavaScript file is read with `es-module-lexer`, which is much faster than a parse, unless the
-  lexer could miss an import in it. Core itself asks only the provider contracts, and the providers
-  know core only by them, so another provider can replace TypeScript without a change to core.
+  lexer could miss an import in it. Core itself asks only the provider contract, and the provider
+  knows core only by it, so another provider can replace TypeScript without a change to core.
 - Workspaces that install core already have their own TypeScript, often pinned by their
   framework. Core must not decide which compiler a workspace uses, and it must not fail an install
   because the workspace's version differs from core's.
@@ -46,6 +46,6 @@
 
 Enforced by: `.github/workflows/verify.yml`, `eslint.config.mts`, `src/entry-points.spec.ts`
 Issues: core#133, core#158, core#229
-History (4.x → 5.0): core itself used TypeScript → only the `./typescript` providers
-load it.
+History (4.x → 5.0): core itself used TypeScript → only the `./typescript` provider
+loads it.
 Related: [Shared mappings](shared-mappings.md), [Public API](public-api.md)

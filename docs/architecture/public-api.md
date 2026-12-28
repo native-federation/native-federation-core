@@ -6,9 +6,8 @@
 
 - The package exports five entry points: `.` (the build API, `federationBuilder`), `./config` (for
   federation configs), `./domain` (types and contracts), `./internal` and `./typescript` (the
-  providers an adapter passes as `navigator` and `analysis`). `./domain` is re-exported whole from
-  `.`.
-- `./typescript` is opt-in: its factories load TypeScript once they are called. Nothing else loads
+  provider an adapter passes as `provider`). `./domain` is re-exported whole from `.`.
+- `./typescript` is opt-in: its factory loads TypeScript once it is called. Nothing else loads
   it (see [TypeScript dependency](typescript-dependency.md)).
 - `./internal` is for adapters, not app configs, and may change between minor versions, never
   stable within a major. A consumer of it pins core to a minor version (`~`).
@@ -24,12 +23,13 @@
 - Core's derived views are not frozen: the declared config, the normalized config and the
   normalized options. `fb.config` and `fb.options` hand out the last two, and `./internal` exports
   only the two adapters use, `NormalizedFederationConfig` and `DeclaredFederationConfig`.
-- The provider contract is not frozen: what a `navigator` or `analysis` takes, implements and
-  returns. Its types are on `./internal`. Passing `typescriptNavigator` and `typescriptAnalysis`
-  uncalled stays stable.
+- The provider contract is not frozen: what a `provider` takes, implements and returns. Its types are
+  on `./internal`. Passing `typescriptProvider` uncalled stays stable.
+- When the promise of a provider member changes, the member gets a new name. Core and a provider of
+  another version then fail on the missing member, instead of misreading each other's answers.
 - A stable signature reaches an unfrozen type only at `fb.config`, `fb.options`, `build`'s
-  `watcher` (`NfFileWatcher`), `withNativeFederation`'s result, the `navigator` and `analysis` of
-  `NFAdapterOptions`, and the providers of `./typescript`. Code that reads into one pins core
+  `watcher` (`NfFileWatcher`), `withNativeFederation`'s result, the `provider` of
+  `NFAdapterOptions`, and the provider of `./typescript`. Code that reads into one pins core
   to a minor version (`~`). Adding such a place is a review decision.
 - A declared config from an older 5.x core still normalizes: its `$version` stays for all of 5.x,
   and a field a minor adds is optional on the declared config and defaulted in normalize.

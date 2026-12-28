@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import { createMappingImportResolverCore as resolverOn } from './mapping-imports.js';
-import { standInInstances } from './__test-helpers__/stand-in-providers.js';
+import { standInProvider } from './__test-helpers__/stand-in-providers.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { mappingPackages } from './__test-helpers__/mapping-packages.js';
@@ -9,9 +9,9 @@ import { logger } from '../utils/logger.js';
 
 // The names the analysis gives a file's partial surface.
 function mappingExportNames(file: string, io: FileReaderPort): Set<string> {
-  const { navigator, analysis } = standInInstances(io);
-  const session = analysis.session([file], (specifier, fromFile) =>
-    navigator.resolve(specifier, fromFile, { aliases: {} })
+  const provider = standInProvider(io);
+  const session = provider.session([file], (specifier, fromFile) =>
+    provider.resolve(specifier, fromFile, { aliases: {} })
   );
   return new Set(session.exports(file, { complete: false })?.keys() ?? []);
 }
@@ -25,8 +25,7 @@ function createMappingImportResolverCore(
   sharedMappings: Record<string, string>,
   io: FileReaderPort
 ): ReturnType<typeof resolverOn> {
-  const { navigator, analysis } = standInInstances(io);
-  return resolverOn(entries(sharedMappings), io, navigator, analysis);
+  return resolverOn(entries(sharedMappings), io, standInProvider(io));
 }
 
 const ROOT = path.resolve('/proj');
@@ -89,16 +88,16 @@ describe('createMappingImportResolverCore', () => {
   // own: shared within a run, new after reset(). The session's alias-bearing scope is not counted.
   it('resolves through one scope per run and a new one after reset()', () => {
     const io = lib(`export * from './ui.module'; export * from './badge.component';`);
-    const { navigator, analysis } = standInInstances(io);
+    const provider = standInProvider(io);
     const scopes = new Set<object>();
-    const spy: typeof navigator = {
-      ...navigator,
+    const spy: typeof provider = {
+      ...provider,
       resolve: (specifier, fromFile, scope) => {
         if (Object.keys(scope.aliases).length === 0) scopes.add(scope);
-        return navigator.resolve(specifier, fromFile, scope);
+        return provider.resolve(specifier, fromFile, scope);
       },
     };
-    const resolve = resolverOn(entries(MAPPINGS), io, spy, analysis);
+    const resolve = resolverOn(entries(MAPPINGS), io, spy);
     resolve(f('libs/ui/src/badge.component'), APP);
     resolve(f('libs/ui/src/ui.module'), APP);
     expect(scopes.size).toBe(1);
@@ -675,11 +674,11 @@ describe('createMappingImportResolverCore — reset', () => {
   });
 
   // A provider reuses what it parsed across the sessions of one instance.
-  it('opens a session per generation, on the one analysis instance', () => {
+  it('opens a session per generation, on the one provider', () => {
     const io = published();
-    const { navigator, analysis } = standInInstances(io);
-    const session = vi.spyOn(analysis, 'session');
-    const resolve = resolverOn(entries(MAPPINGS), io, navigator, analysis);
+    const provider = standInProvider(io);
+    const session = vi.spyOn(provider, 'session');
+    const resolve = resolverOn(entries(MAPPINGS), io, provider);
     resolve(BADGE, APP);
     resolve(BADGE, APP);
     expect(session).toHaveBeenCalledTimes(1);

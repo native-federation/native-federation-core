@@ -118,6 +118,9 @@ bundler, and:
 6. puts everything else that changes the output in `sharedCacheKey`, also a new version of the
    adapter.
 
+Call `close()` on the builder when you are done, also after a single build: it releases everything
+`init` opened.
+
 The types in `build-adapter.contract.ts` have the details.
 
 ## Check it

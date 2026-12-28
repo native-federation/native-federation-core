@@ -4,8 +4,8 @@ import type { AliasMap } from '../domain/core/providers.contract.js';
 import type { FileReader } from './file-reader.js';
 import { readOrUndefined } from './host.js';
 
-// 5083 "Cannot read file" (relative `extends`), 6053 "File not found" (package `extends`).
-const EXTENDS_DIAGNOSTICS = new Set([5083, 6053]);
+// 5012 and 5083 "Cannot read file" (relative `extends`), 6053 "File not found" (package `extends`).
+const EXTENDS_DIAGNOSTICS = new Set([5012, 5083, 6053]);
 
 export function readCompilerOptions(io: FileReader, tsConfigPath: string): ts.CompilerOptions {
   // TypeScript cannot report a parse error for a path with backslashes.
@@ -44,11 +44,8 @@ export function readCompilerOptions(io: FileReader, tsConfigPath: string): ts.Co
   return options;
 }
 
-export function readAliases(
-  io: FileReader,
-  tsConfigPath: string,
-  options = readCompilerOptions(io, tsConfigPath)
-): AliasMap {
+export function readAliases(io: FileReader, tsConfigPath: string): AliasMap {
+  const options = readCompilerOptions(io, tsConfigPath);
   const aliases: Record<string, string[]> = {};
   if (!options.paths) return aliases;
 

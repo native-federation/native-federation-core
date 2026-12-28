@@ -14,11 +14,14 @@ export const BASE_OPTIONS: ts.CompilerOptions = {
   skipLibCheck: true,
 };
 
+/** Undefined for a missing file; any other read error is thrown, naming the file. */
 export function readOrUndefined(io: FileReader, file: string): string | undefined {
   try {
-    return io.isFile(file) ? io.readText(file) : undefined;
-  } catch {
-    return undefined;
+    return io.readText(file);
+  } catch (e) {
+    const { code, message } = e as NodeJS.ErrnoException;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+    throw new Error(`Could not read ${file}: ${message}`, { cause: e });
   }
 }
 

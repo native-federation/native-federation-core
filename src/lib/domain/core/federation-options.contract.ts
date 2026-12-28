@@ -8,7 +8,10 @@ export interface NFAdapterOptions {
   workspaceRoot: string;
   outputPath: string;
   federationConfig: string;
-  /** The tsconfig the build compiles with; read against `workspaceRoot`, a missing file throws. */
+  /**
+   * The tsconfig the build compiles with; read against `workspaceRoot`, a missing file throws.
+   * Without it, imports resolve through no `paths`.
+   */
   tsConfig?: string;
   /**
    * Files the adapter builds with core's `bareImports` besides the exposed modules; each starts
@@ -25,16 +28,10 @@ export interface NFAdapterOptions {
   /** Pass it only while build notifications are on; core publishes it on dev builds. */
   buildNotificationsEndpoint?: string;
   /**
-   * Called per normalize for each read of a `fromTsConfig(...)`, and once for the walk when
-   * something is shared or mapped. Pass `typescriptNavigator`; the shape of a navigator may change
-   * in a minor.
+   * Called at most once per `init`, only when the config uses `fromTsConfig` or shares something.
+   * Pass `typescriptProvider`; the shape of a provider may change in a minor.
    */
-  navigator?: (options: ProviderOptions) => Promise<ModuleNavigator>;
-  /**
-   * Called at most once per normalize, only when a shared mapping is published. Pass
-   * `typescriptAnalysis`; the shape of an analysis may change in a minor.
-   */
-  analysis?: (options: ProviderOptions) => Promise<ModuleAnalysis>;
+  provider?: (options: ProviderOptions) => Promise<ModuleNavigator & ModuleAnalysis>;
 }
 
 /** @deprecated Renamed to `NFAdapterOptions`. */
@@ -42,7 +39,7 @@ export type FederationOptions = NFAdapterOptions;
 
 export interface NormalizedFederationOptions extends Omit<
   NFAdapterOptions,
-  'cacheRoot' | 'navigator' | 'analysis'
+  'cacheRoot' | 'provider'
 > {
   entryPoints: string[];
 }

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import ts from 'typescript';
 import { createTypescriptNavigator } from './navigator.js';
-import { typescriptNavigator } from '../../typescript.js';
+import { typescriptProvider } from '../../typescript.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import type { ImportEdge, ProviderOptions } from '../domain/core/providers.contract.js';
 
@@ -13,7 +13,6 @@ const NONE = { aliases: {} };
 
 const context = (overrides: Partial<ProviderOptions> = {}): ProviderOptions => ({
   workspaceRoot: ROOT,
-  aliasSource: null,
   tsConfig: null,
   ...overrides,
 });
@@ -197,13 +196,6 @@ describe('createTypescriptNavigator: imports', () => {
     expect(edgesOf(io, 'c.d.ts', ctx)).toEqual([]);
   });
 
-  it('reads emit options from tsConfig, never from the alias file', () => {
-    const io = withCompilerOptions(createMemoryIo().setFile(f('a.ts'), `export const a = 1;`), {
-      importHelpers: true,
-    });
-    expect(edgesOf(io, 'a.ts', context({ aliasSource: TSCONFIG }))).toEqual([]);
-  });
-
   // A declaration file is dropped by the compile, so nothing it imports runs.
   it('marks every script edge of a declaration file as a type edge', () => {
     const io = createMemoryIo().setFile(
@@ -213,16 +205,32 @@ describe('createTypescriptNavigator: imports', () => {
     expect(kinds(edgesOf(io, 'a.d.ts'))).toEqual(['type pkg', 'type ./b', 'asset ./theme.css']);
   });
 
-  it('answers nothing for a file it cannot read', () => {
+  it('answers nothing for a missing file', () => {
     expect(edgesOf(createMemoryIo(), 'missing.ts')).toEqual([]);
   });
 
   it('answers nothing for a file that vanishes between the check and the read', () => {
     const io = createMemoryIo().setFile(f('gone.ts'), `import './b';`);
     io.readText = () => {
-      throw new Error('ENOENT: vanished');
+      throw Object.assign(new Error('vanished'), { code: 'ENOENT' });
     };
     expect(edgesOf(io, 'gone.ts')).toEqual([]);
+  });
+
+  it('throws for a file it cannot read, naming it', () => {
+    const io = createMemoryIo().setFile(f('a.ts'), `import './b';`);
+    io.readText = () => {
+      throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    };
+    expect(() => edgesOf(io, 'a.ts')).toThrow(`Could not read ${f('a.ts')}: EACCES`);
+  });
+
+  it('reads the file again on each call, also in one scope', () => {
+    const io = createMemoryIo().setFile(f('a.ts'), `import 'one';`);
+    const navigator = createTypescriptNavigator(io, context());
+    expect(kinds(navigator.imports(f('a.ts'), NONE))).toEqual(['value one']);
+    io.setFile(f('a.ts'), `import 'two';`);
+    expect(kinds(navigator.imports(f('a.ts'), NONE))).toEqual(['value two']);
   });
 
   it('gives every edge the file resolve() answers', () => {
@@ -370,14 +378,6 @@ describe('createTypescriptNavigator: resolve', () => {
     expect(navigator.resolve('src/app/x', f('src/main.ts'), NONE)).toBe(f('src/app/x.ts'));
   });
 
-  it('resolves a bare specifier against the baseUrl of the alias file without a tsConfig', () => {
-    const io = withCompilerOptions(createMemoryIo().setFile(f('src/app/feature.ts'), ''), {
-      baseUrl: 'src',
-    });
-    const navigator = createTypescriptNavigator(io, context({ aliasSource: TSCONFIG }));
-    expect(navigator.resolve('app/feature', f('src/main.ts'), NONE)).toBe(f('src/app/feature.ts'));
-  });
-
   // No tsconfig of the app compiles an installed file, so the app's baseUrl does not apply there.
   it("answers null for an installed file's bare import the app's baseUrl also holds; the app's own file still resolves it", () => {
     const io = withCompilerOptions(
@@ -387,10 +387,7 @@ describe('createTypescriptNavigator: resolve', () => {
         .setFile(f('node_modules/pkg/index.js'), "import 'utils';"),
       { baseUrl: 'src' }
     );
-    const navigator = createTypescriptNavigator(
-      io,
-      context({ tsConfig: TSCONFIG, aliasSource: TSCONFIG })
-    );
+    const navigator = createTypescriptNavigator(io, context({ tsConfig: TSCONFIG }));
     expect(navigator.resolve('utils', f('node_modules/pkg/index.js'), NONE)).toBeNull();
     expect(navigator.resolve('utils', f('src/main.ts'), NONE)).toBe(f('src/utils/index.ts'));
   });
@@ -413,6 +410,7 @@ describe('createTypescriptNavigator: resolve', () => {
     ['./lib.jsx', 'lib.tsx', []],
     ['./lib.js', 'lib.ts', ['lib.js']],
     ['./lib.js', 'lib.js', []],
+    ['./lib.ts', 'lib.ts', []],
   ])('resolves %s to %s, with %j beside it', (specifier, file, beside) => {
     const io = createMemoryIo();
     for (const name of [file, ...beside]) io.setFile(f(name), '');
@@ -458,31 +456,18 @@ describe('createTypescriptNavigator: resolve', () => {
   });
 });
 
-describe('createTypescriptNavigator: aliases', () => {
-  it('reads aliasSource once, up front', () => {
-    const io = createMemoryIo().setFile(
-      TSCONFIG,
-      JSON.stringify({ compilerOptions: { paths: { '@a': ['a/index.ts'] } } })
-    );
-    const navigator = createTypescriptNavigator(io, context({ aliasSource: TSCONFIG }));
-    io.setFile(TSCONFIG, '{}');
-    expect(navigator.aliases()).toEqual({ '@a': [f('a/index.ts')] });
-  });
-
-  it('answers no aliases without an alias file', () => {
-    expect(createTypescriptNavigator(createMemoryIo(), context()).aliases()).toEqual({});
-  });
-});
-
-describe('typescriptNavigator', () => {
-  it('rejects when the extends target of the alias file is missing', async () => {
-    const io = createMemoryIo().setFile(TSCONFIG, JSON.stringify({ extends: './missing.json' }));
-    expect(() => createTypescriptNavigator(io, context({ aliasSource: TSCONFIG }))).toThrow(
-      /Could not resolve the extends chain/
-    );
+describe('typescriptProvider', () => {
+  it('rejects when the tsConfig cannot be read', async () => {
     await expect(
-      typescriptNavigator(context({ aliasSource: f('no-such-dir/tsconfig.json') }))
+      typescriptProvider(context({ tsConfig: f('no-such-dir/tsconfig.json') }))
     ).rejects.toThrow(/Could not parse/);
+  });
+
+  it('reads the aliases of any tsconfig, whatever the build compiles with', () => {
+    const io = withCompilerOptions(createMemoryIo(), { paths: { '@a': ['a/index.ts'] } });
+    const navigator = createTypescriptNavigator(io, context());
+    expect(navigator.aliases(TSCONFIG)).toEqual({ '@a': [f('a/index.ts')] });
+    expect(() => navigator.aliases(f('missing.json'))).toThrow(/Could not parse .*missing\.json/);
   });
 });
 

@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { standInFactories } from '../config/__test-helpers__/stand-in-providers.js';
+import { standInOptions } from '../config/__test-helpers__/stand-in-providers.js';
 import { withNativeFederation } from '../config/with-native-federation.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
@@ -213,7 +213,7 @@ async function build(
         workspaceRoot: root,
         outputPath,
         federationConfig: 'federation.config.mjs',
-        ...standInFactories(nodeIo),
+        ...standInOptions(nodeIo),
         cacheRoot: '.cache',
         dev: false,
       },

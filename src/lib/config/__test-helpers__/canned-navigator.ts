@@ -4,13 +4,13 @@ import type { ImportEdge, ModuleNavigator } from '../../domain/core/providers.co
 export type EdgeTable = ReadonlyMap<string, readonly ImportEdge[]>;
 
 // A navigator answering imports() from a table, and asking `base` for any other file.
-export function cannedNavigator(base: ModuleNavigator, table: EdgeTable): ModuleNavigator {
+export function cannedNavigator<T extends ModuleNavigator>(base: T, table: EdgeTable): T {
   return { ...base, imports: (file, scope) => table.get(file) ?? base.imports(file, scope) };
 }
 
 // Reads only package files under node_modules; a workspace file the canned scan does not list has
 // no imports.
-export function packagesOnly(navigator: ModuleNavigator): ModuleNavigator {
+export function packagesOnly<T extends ModuleNavigator>(navigator: T): T {
   return {
     ...navigator,
     imports: (file, scope) =>

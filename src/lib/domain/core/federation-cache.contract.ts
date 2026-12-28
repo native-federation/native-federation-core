@@ -85,8 +85,7 @@ export type FederationCache = {
   // Set while a shared bundle run is in flight, and left set when it fails.
   sharedRunIncomplete?: boolean;
   mappingResolver?: ResettableMappingResolver;
-  navigator?: ModuleNavigator;
-  analysis?: ModuleAnalysis;
+  provider?: ModuleNavigator & ModuleAnalysis;
   // Set by normalize, read by the bare-import check; outside every hash.
   unpublished?: Record<string, Unpublished>;
   // By absolute path, with the stamp the file was read at.
