@@ -44,10 +44,10 @@ What is frozen for 5.x and how names are chosen: [Public API](docs/architecture/
   `finalize-federation-build.ts` assembles, checks and writes the output
 - `src/lib/core/cache/` - The shared cache (on disk) and the federation cache (in memory)
 - `src/lib/core/output/` - `remoteEntry.json`, `importmap.json`, `nf-graph.json` and the output checks
-- `src/lib/config/` - `withNativeFederation`, `fromPackageJson`, and how `shared` and
-  `sharedMappings` are read and checked; `check-config.ts` throws on unknown options
+- `src/lib/config/` - `withNativeFederation`, `fromPackageJson`, `fromTsConfig`, and how `shared`
+  and `sharedMappings` are read and checked; `check-config.ts` throws on unknown options
 - `src/lib/config/discovery/` - The walk, and what it publishes
-- `src/lib/typescript/` - The providers behind `./typescript`, and `fromTsConfig`
+- `src/lib/typescript/` - The providers behind `./typescript`
 - `src/lib/utils/package/` - Resolves a shared entry point to the file it bundles
 - `src/lib/domain/` - The public types, in `*.contract.ts`; `core/build-adapter.contract.ts` is the
   adapter contract
@@ -135,8 +135,8 @@ get wrong:
   `.filter()`, `fromPackageJson(cfg)` without a file, a `sharedMappings` array, a top-level `skip`
   or `chunks`, `version: 'auto'`, `features.ignoreUnusedDeps` and `features.mappingVersion`, and on
   a shared package `version`, `platform`, `packageInfo` and `includeSecondaries`.
-- The builders read no file while the config evaluates: normalize calls their
-  `get({ workspaceRoot })` when the build starts. Never call `.get()` in a config.
+- The builders read no file while the config evaluates: normalize calls their `get` when the build
+  starts. Never call `.get()` in a config.
 - Builder calls apply in the order written. A name is a package key that covers the keys under it at
   a `/` (`'@angular'`), and a `*` in it is literal. A typo throws, except in `.skip`.
 - Config is per package, never per entry point: a subpath of a shared package in a call or a key throws. `secondaries`

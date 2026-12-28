@@ -28,7 +28,7 @@ import {
 } from './__test-helpers__/characterisation/intended-diffs.js';
 import type { ConfigHelpers } from '../config/__test-helpers__/config-helpers.js';
 import { fromPackageJson } from '../config/from-package-json.js';
-import { fromTsConfig } from '../typescript/from-ts-config.js';
+import { fromTsConfig } from '../config/from-ts-config.js';
 import { mappingBundleOf, inferPackageFromSecondary, sharedBundleOf } from '../utils/normalize.js';
 import type { FederationConfig } from '../domain/config/federation-config.contract.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';

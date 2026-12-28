@@ -1,7 +1,8 @@
+import * as path from 'path';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-// TypeScript loads only when an adapter calls a ./typescript factory, or when normalize awaits
-// fromTsConfig(...).get(). The federation config imports ./config while it evaluates.
+// TypeScript loads only when a ./typescript factory is called. The federation config imports ./config
+// while it evaluates.
 const loaded = vi.hoisted(() => ({ typescript: false }));
 vi.mock('typescript', () => {
   loaded.typescript = true;
@@ -23,9 +24,13 @@ it.each([
   expect(loaded.typescript).toBe(false);
 });
 
-it('calls fromTsConfig() without TypeScript', async () => {
+it('reads fromTsConfig() without TypeScript', async () => {
   const { fromTsConfig } = await import('./config.js');
-  fromTsConfig('tsconfig.json', { singleton: true }).only(['@org/ui']).package('@org/ui');
+  const builder = fromTsConfig('tsconfig.json', { singleton: true }).package('@org/ui');
+  const readAliases = async () => ({ '@org/ui': [path.resolve('libs/ui/index.ts')] });
+  await expect(builder.get({ workspaceRoot: process.cwd(), readAliases })).resolves.toEqual({
+    packages: { '@org/ui': { singleton: true, entries: { '@org/ui': 'libs/ui/index.ts' } } },
+  });
   expect(loaded.typescript).toBe(false);
 });
 
@@ -35,11 +40,5 @@ it('loads TypeScript once an adapter calls a ./typescript factory', async () => 
   await expect(
     typescriptNavigator({ workspaceRoot: '/', aliasSource: null, tsConfig: null })
   ).rejects.toThrow();
-  expect(loaded.typescript).toBe(true);
-});
-
-it('loads TypeScript once normalize awaits fromTsConfig(...).get()', async () => {
-  const { fromTsConfig } = await import('./config.js');
-  await expect(fromTsConfig('tsconfig.json').get({ workspaceRoot: '/' })).rejects.toThrow();
   expect(loaded.typescript).toBe(true);
 });

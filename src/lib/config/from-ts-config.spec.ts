@@ -4,13 +4,16 @@ import * as os from 'os';
 import * as path from 'path';
 import { fromTsConfig, fromTsConfigCore, mappingsFromWorkspace } from './from-ts-config.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+import { typescriptFactories } from '../typescript/__test-helpers__/typescript-providers.js';
+import { contextFor } from './__test-helpers__/config-helpers.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
-import { isExcluded, mappingEntryOf } from '../config/select-mappings.js';
+import { isExcluded, mappingEntryOf } from './select-mappings.js';
 import type { SharedMappingsConfig } from '../domain/config/federation-config.contract.js';
 
 const WS = path.resolve('/ws');
 const TSCONFIG = path.join(WS, 'tsconfig.json');
+const context = (io: MemoryIo) => contextFor(WS, typescriptFactories(io).navigator);
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -29,7 +32,7 @@ const workspace = (paths: Record<string, string | string[]>, extra: object = {})
   );
 
 const read = (io: MemoryIo, chain = (b: ReturnType<typeof fromTsConfigCore>) => b) =>
-  chain(fromTsConfigCore(io, 'tsconfig.json')).get({ workspaceRoot: WS });
+  chain(fromTsConfigCore(io, 'tsconfig.json')).get(context(io));
 
 const keysOf = async (promise: Promise<SharedMappingsConfig>) =>
   Object.fromEntries(
@@ -62,7 +65,7 @@ describe('fromTsConfig', () => {
       const result = await fromTsConfigCore(io, 'tsconfig.json', {
         singleton: false,
         secondaries: { glob: true },
-      }).get({ workspaceRoot: WS });
+      }).get(context(io));
 
       expect(result.packages['@org/ui/*']).toStrictEqual({
         singleton: false,
@@ -108,11 +111,11 @@ describe('fromTsConfig', () => {
     it('reads the file again on every get()', async () => {
       const io = workspace({ '@a': 'a.ts' });
       const builder = fromTsConfigCore(io, 'tsconfig.json');
-      expect(await keysOf(builder.get({ workspaceRoot: WS }))).toEqual({ '@a': ['@a'] });
+      expect(await keysOf(builder.get(context(io)))).toEqual({ '@a': ['@a'] });
 
       io.setFile(TSCONFIG, JSON.stringify({ compilerOptions: { paths: { '@b': ['b.ts'] } } }));
 
-      expect(await keysOf(builder.get({ workspaceRoot: WS }))).toEqual({ '@b': ['@b'] });
+      expect(await keysOf(builder.get(context(io)))).toEqual({ '@b': ['@b'] });
     });
 
     // Normalize hashes the object and passes it through JSON for a written config.
@@ -129,16 +132,11 @@ describe('fromTsConfig', () => {
 
   describe('.package()', () => {
     it('moves every entry at or under its name into one package, appended, from the base', async () => {
-      const result = await fromTsConfigCore(
-        workspace({ ...DATA, '@app': 'app.ts' }),
-        'tsconfig.json',
-        {
-          singleton: false,
-        }
-      )
+      const io = workspace({ ...DATA, '@app': 'app.ts' });
+      const result = await fromTsConfigCore(io, 'tsconfig.json', { singleton: false })
         .patch(['@org/data/core'], { strictVersion: false })
         .package('@org/data', { version: '3.0.0' })
-        .get({ workspaceRoot: WS });
+        .get(context(io));
 
       expect(result).toStrictEqual({
         packages: {
@@ -310,9 +308,7 @@ describe('fromTsConfig', () => {
 
     it('name the tsconfig in a typo, for .only and .patch alike', async () => {
       await expect(
-        fromTsConfigCore(workspace(UI), 'tsconfig.json')
-          .patch(['@org/uii'], { singleton: false })
-          .get({ workspaceRoot: WS })
+        read(workspace(UI), b => b.patch(['@org/uii'], { singleton: false }))
       ).rejects.toThrow(
         `fromTsConfig('tsconfig.json').patch() names '@org/uii', which no paths key in ` +
           `${TSCONFIG} yields. Fix the name, or add a paths key for it; a name covers the keys under it at '/', and a '*' in it is literal.`
@@ -503,13 +499,23 @@ describe('fromTsConfig', () => {
     );
   });
 
+  it('takes { readAliases } in get(), else throws naming it', async () => {
+    const builder = fromTsConfigCore(workspace(UI), 'tsconfig.json');
+
+    await expect(builder.get({ workspaceRoot: WS })).rejects.toThrow(
+      "fromTsConfig('tsconfig.json').get() needs readAliases, which core passes to get(); hand its " +
+        'whole context on.'
+    );
+  });
+
   it('keeps two chains from one base apart', async () => {
-    const base = fromTsConfigCore(workspace({ '@a': 'a.ts', '@b': 'b.ts' }), 'tsconfig.json');
+    const io = workspace({ '@a': 'a.ts', '@b': 'b.ts' });
+    const base = fromTsConfigCore(io, 'tsconfig.json');
     const onlyA = base.only(['@a']);
     const onlyB = base.only(['@b']);
 
-    expect(await keysOf(onlyA.get({ workspaceRoot: WS }))).toEqual({ '@a': ['@a'] });
-    expect(await keysOf(onlyB.get({ workspaceRoot: WS }))).toEqual({ '@b': ['@b'] });
+    expect(await keysOf(onlyA.get(context(io)))).toEqual({ '@a': ['@a'] });
+    expect(await keysOf(onlyB.get(context(io)))).toEqual({ '@b': ['@b'] });
   });
 
   // The exported helper reads the real disk; every other row reads the memory io.
@@ -525,7 +531,10 @@ describe('fromTsConfig', () => {
         JSON.stringify({ extends: './tsconfig.base.json' })
       );
 
-      expect(await fromTsConfig('tsconfig.json').get({ workspaceRoot: root })).toStrictEqual({
+      const { navigator } = typescriptFactories(nodeIo);
+      const result = await fromTsConfig('tsconfig.json').get(contextFor(root, navigator));
+
+      expect(result).toStrictEqual({
         packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui/index.ts' } } },
       });
       expect(nodeIo.isFile(path.join(root, 'tsconfig.json'))).toBe(true);

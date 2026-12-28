@@ -8,9 +8,8 @@
   federation configs), `./domain` (types and contracts), `./internal` and `./typescript` (the
   providers an adapter passes as `navigator` and `analysis`). `./domain` is re-exported whole from
   `.`.
-- `./typescript` is opt-in: its factories load TypeScript once an adapter calls them. The only
-  other export that loads it is `./config`'s `fromTsConfig`, in the `get()` normalize awaits;
-  importing an entry point loads none (see [TypeScript dependency](typescript-dependency.md)).
+- `./typescript` is opt-in: its factories load TypeScript once they are called. Nothing else loads
+  it (see [TypeScript dependency](typescript-dependency.md)).
 - `./internal` is for adapters, not app configs, and may change between minor versions, never
   stable within a major. A consumer of it pins core to a minor version (`~`).
 - `./domain` loads no Node built-in or package at runtime, so the runtime can import it.

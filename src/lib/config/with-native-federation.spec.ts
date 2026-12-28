@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { withNativeFederation } from './with-native-federation.js';
 import { fromPackageJson } from './from-package-json.js';
-import { fromTsConfig } from '../typescript/from-ts-config.js';
+import { fromTsConfig } from './from-ts-config.js';
 import { versionFromPackageJson } from './version-from-package-json.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';

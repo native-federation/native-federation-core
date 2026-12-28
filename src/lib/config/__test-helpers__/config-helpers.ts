@@ -7,8 +7,20 @@ import type {
   TsConfigMappingsBuilder,
 } from '../../domain/config/config-builders.contract.js';
 import type { MappingPackageConfig } from '../../domain/config/federation-config.contract.js';
+import type { NFAdapterOptions } from '../../domain/core/federation-options.contract.js';
+import type { BuilderContext } from '../select-packages.js';
 import { fromPackageJsonCore } from '../from-package-json.js';
-import { fromTsConfigCore } from '../../typescript/from-ts-config.js';
+import { fromTsConfigCore } from '../from-ts-config.js';
+
+// The context normalize gives a builder's get().
+export const contextFor = (
+  workspaceRoot: string,
+  navigator: NonNullable<NFAdapterOptions['navigator']>
+): BuilderContext => ({
+  workspaceRoot,
+  readAliases: async aliasSource =>
+    (await navigator({ workspaceRoot, aliasSource, tsConfig: null })).aliases(),
+});
 
 export interface ConfigHelpers {
   fromPackageJson(

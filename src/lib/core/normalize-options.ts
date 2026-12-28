@@ -41,7 +41,7 @@ import { assertValidChunkFiles } from './chunk-files.js';
 import { isUnderDir } from '../utils/path-patterns.js';
 import { findAliasFileCore, resolveTsConfigCore } from '../config/project-paths.js';
 import { requireProvider } from '../utils/require-provider.js';
-import type { ProviderOptions } from '../domain/core/providers.contract.js';
+import type { AliasMap, ProviderOptions } from '../domain/core/providers.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import type {
   NormalizedSharedDependenciesConfig,
@@ -51,7 +51,7 @@ import { DECLARED_CONFIG_VERSION } from '../config/with-native-federation.js';
 import { dropExternalDeclarations } from '../config/drop-external-declarations.js';
 import { dropMappedShared } from '../config/drop-mapped-shared.js';
 import { readShared, resolveSharedConfig, warnSplitPools } from '../config/resolve-shared.js';
-import { readBuilder } from '../config/select-packages.js';
+import { type BuilderContext, readBuilder } from '../config/select-packages.js';
 
 type ConfigLoader = (fullConfigPath: string) => Promise<DeclaredFederationConfig | undefined>;
 
@@ -92,7 +92,10 @@ export async function normalizeFederationOptionsCore(
   };
   const paths = resolveRunPaths(deps.io, options);
   const { declared: loaded, cacheFolder } = await loadDeclaredConfig(deps, paths);
-  const declared = await fromBuilders(loaded, { workspaceRoot: paths.workspaceRoot });
+  const declared = await fromBuilders(loaded, {
+    workspaceRoot: paths.workspaceRoot,
+    readAliases: tsConfig => readAliases(options, paths.workspaceRoot, tsConfig),
+  });
   const providerOptions = createProviderOptions(deps.io, paths, declared);
   // A new list leaves the user's array untouched.
   const externals = [...new Set([...declared.externals, ...(adapter?.externals ?? [])])];
@@ -182,7 +185,7 @@ type ReadFederationConfig = Omit<
 // A new object: the loaded config is the config module's cached default export.
 async function fromBuilders(
   declared: DeclaredFederationConfig,
-  context: { workspaceRoot: string }
+  context: BuilderContext
 ): Promise<ReadFederationConfig> {
   return {
     ...declared,
@@ -195,6 +198,17 @@ async function fromBuilders(
     shared: await readShared(declared.shared, context),
     sharedMappings: await readMappings(declared.sharedMappings, context),
   };
+}
+
+// A navigator of its own, for this one file; the walk's reads the alias file of the build.
+async function readAliases(
+  options: NFAdapterOptions,
+  workspaceRoot: string,
+  aliasSource: string
+): Promise<AliasMap> {
+  const open = requireProvider(options, 'navigator', 'Reading tsconfig paths');
+  const navigator = await open({ workspaceRoot, aliasSource, tsConfig: null });
+  return navigator.aliases();
 }
 
 function createProviderOptions(

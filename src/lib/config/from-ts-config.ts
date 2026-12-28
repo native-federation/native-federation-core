@@ -1,4 +1,3 @@
-// TypeScript loads in get(), not on import: ./config exports this helper.
 import * as path from 'path';
 import type { TsConfigMappingsBuilder } from '../domain/config/config-builders.contract.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
@@ -7,16 +6,17 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import { quotedList } from '../utils/format-list.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
-import { removedInV5 } from '../config/migration-guide.js';
+import { removedInV5 } from './migration-guide.js';
 import {
   assertSkipNames,
+  type BuilderContext,
   definedFields,
   isBareScope,
   isPackageName,
   matchesAny,
   patched,
   workspaceRootOf,
-} from '../config/select-packages.js';
+} from './select-packages.js';
 
 type BaseConfig = Omit<MappingPackageConfig, 'entries'>;
 type Packages = Map<string, MappingPackageConfig>;
@@ -122,10 +122,15 @@ function regrouped(packages: Packages, name: string, cfg: BaseConfig): Packages 
 async function read(
   { io, from, base }: Source,
   steps: readonly Step[],
-  context: { workspaceRoot: string } | undefined
+  context: BuilderContext | undefined
 ): Promise<Packages> {
   const workspaceRoot = workspaceRootOf(context, 'fromTsConfig');
-  const { readAliases } = await import('./tsconfig.js');
+  if (!context?.readAliases) {
+    throw new Error(
+      `fromTsConfig('${from}').get() needs readAliases, which core passes to get(); hand its ` +
+        'whole context on.'
+    );
+  }
   const file = path.resolve(workspaceRoot, from);
   if (!io.isFile(file)) {
     throw new Error(
@@ -135,7 +140,7 @@ async function read(
   }
 
   const seeded: Packages = new Map();
-  for (const [key, targets] of Object.entries(readAliases(io, file))) {
+  for (const [key, targets] of Object.entries(await context.readAliases(file))) {
     if (!targets[0]) continue;
     const target = toPosix(path.relative(workspaceRoot, targets[0]));
     seeded.set(key, { ...base, entries: { [key]: target } });
