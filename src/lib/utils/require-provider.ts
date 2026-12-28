@@ -8,6 +8,6 @@ export function requireProvider(
   throw new Error(
     `${why} needs NFAdapterOptions.provider, and the adapter passed none. Update the adapter to a ` +
       'version built for this core, or pass `provider: typescriptProvider` from ' +
-      '@softarc/native-federation/typescript.'
+      '@softarc/native-federation-typescript.'
   );
 }

@@ -29,9 +29,6 @@
   provider reads its aliases (`paths`), injected imports (`jsx`, `importHelpers`) and `baseUrl`.
   Without a `tsConfig` the build has none of these; `fromTsConfig(from)` still reads the file it
   names.
-- A bare import resolves with the conditions of a bundler, whatever `moduleResolution` says: under
-  `nodenext` a CommonJS importer takes the `require` file of `#x`, while the bundler builds the
-  `import` one.
 - Aliases are read while the options are normalized, after the federation config has evaluated;
   evaluating the config reads no tsconfig.
 

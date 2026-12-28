@@ -13,6 +13,7 @@ import type {
   ModuleAnalysis,
   ModuleNavigator,
   Resolve,
+  ResolveScope,
 } from '../../domain/core/providers.contract.js';
 import {
   captureWildcard,
@@ -75,7 +76,7 @@ function createNavigator(io: FileReaderPort): ModuleNavigator {
     return io.isFile(source) ? source : resolveModuleFile(io, target);
   };
 
-  const resolve: ModuleNavigator['resolve'] = (specifier, fromFile, scope) => {
+  const find: ModuleNavigator['resolve'] = (specifier, fromFile, scope) => {
     if (specifier.startsWith('.')) return fileAt(path.resolve(path.dirname(fromFile), specifier));
     if (path.isAbsolute(specifier)) return fileAt(specifier);
     const matched = Object.keys(scope.aliases)
@@ -88,6 +89,16 @@ function createNavigator(io: FileReaderPort): ModuleNavigator {
       if (file) return file;
     }
     return null;
+  };
+
+  // Kept per scope, as a provider may, so a spec notices a scope core keeps too long.
+  const answers = new WeakMap<ResolveScope, Map<string, string | null>>();
+  const resolve: ModuleNavigator['resolve'] = (specifier, fromFile, scope) => {
+    const known = answers.get(scope) ?? new Map<string, string | null>();
+    answers.set(scope, known);
+    const key = `${specifier}\0${path.dirname(fromFile)}`;
+    if (!known.has(key)) known.set(key, find(specifier, fromFile, scope));
+    return known.get(key)!;
   };
 
   return {

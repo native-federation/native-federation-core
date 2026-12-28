@@ -29,7 +29,8 @@ export interface NFAdapterOptions {
   buildNotificationsEndpoint?: string;
   /**
    * Called at most once per `init`, only when the config uses `fromTsConfig` or shares something.
-   * Pass `typescriptProvider`; the shape of a provider may change in a minor.
+   * Pass `typescriptProvider` from `@softarc/native-federation-typescript`; the shape of a provider
+   * may change in a minor.
    */
   provider?: (options: ProviderOptions) => Promise<ModuleNavigator & ModuleAnalysis>;
 }

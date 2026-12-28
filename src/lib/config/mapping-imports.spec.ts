@@ -916,7 +916,9 @@ describe('createMappingImportResolverCore — robustness of the module graph', (
     // would fail the whole build from inside the bundler's resolve hook.
     const read = io.readText.bind(io);
     io.readText = (p: string) => {
-      if (p.endsWith('badge.component.ts')) throw new Error('ENOENT: vanished');
+      if (p.endsWith('badge.component.ts')) {
+        throw Object.assign(new Error('ENOENT: vanished'), { code: 'ENOENT' });
+      }
       return read(p);
     };
 

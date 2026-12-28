@@ -4,16 +4,16 @@
 
 ## Rules
 
-- The package exports five entry points: `.` (the build API, `federationBuilder`), `./config` (for
-  federation configs), `./domain` (types and contracts), `./internal` and `./typescript` (the
-  provider an adapter passes as `provider`). `./domain` is re-exported whole from `.`.
-- `./typescript` is opt-in: its factory loads TypeScript once it is called. Nothing else loads
-  it (see [TypeScript dependency](typescript-dependency.md)).
+- The package exports four entry points: `.` (the build API, `federationBuilder`), `./config` (for
+  federation configs), `./domain` (types and contracts) and `./internal`. `./domain` is re-exported
+  whole from `.`.
 - `./internal` is for adapters, not app configs, and may change between minor versions, never
   stable within a major. A consumer of it pins core to a minor version (`~`).
+- The types every entry point emits check on TypeScript 5.0 and newer: configs and adapters are
+  written in workspaces that pin an older one than core builds with.
 - `./domain` loads no Node built-in or package at runtime, so the runtime can import it.
-- Frozen for 5.x: the `remoteEntry.json` records and every export of `.`, `./config`, `./domain` and
-  `./typescript`, except the derived views `fb.config` and `fb.options` hand out and the shape of a
+- Frozen for 5.x: the `remoteEntry.json` records and every export of `.`, `./config` and `./domain`,
+  except the derived views `fb.config` and `fb.options` hand out and the shape of a
   provider. That covers what the user writes in `federation.config.mjs` (`FederationConfig` and
   every named type its fields take), the adapter contract (`federationBuilder`, what `init` takes
   and returns, every other type that reaches an adapter through them) and the records.
@@ -24,13 +24,13 @@
   normalized options. `fb.config` and `fb.options` hand out the last two, and `./internal` exports
   only the two adapters use, `NormalizedFederationConfig` and `DeclaredFederationConfig`.
 - The provider contract is not frozen: what a `provider` takes, implements and returns. Its types are
-  on `./internal`. Passing `typescriptProvider` uncalled stays stable.
+  on `./internal`. Passing on the factory of a provider package, uncalled, stays stable.
 - When the promise of a provider member changes, the member gets a new name. Core and a provider of
   another version then fail on the missing member, instead of misreading each other's answers.
 - A stable signature reaches an unfrozen type only at `fb.config`, `fb.options`, `build`'s
-  `watcher` (`NfFileWatcher`), `withNativeFederation`'s result, the `provider` of
-  `NFAdapterOptions`, and the provider of `./typescript`. Code that reads into one pins core
-  to a minor version (`~`). Adding such a place is a review decision.
+  `watcher` (`NfFileWatcher`), `withNativeFederation`'s result, and the `provider` of
+  `NFAdapterOptions`. Code that reads into one pins core to a minor version (`~`). Adding such a
+  place is a review decision.
 - A declared config from an older 5.x core still normalizes: its `$version` stays for all of 5.x,
   and a field a minor adds is optional on the declared config and defaulted in normalize.
 - An unknown option in the config throws (see [Shared packages](shared-packages.md)), so a config that
@@ -59,8 +59,7 @@
 - Every export of every entry point is snapshotted. Adding, removing or renaming an export means
   updating the snapshot on purpose. Deprecations show in the snapshot; the chunk fields of
   `remoteEntry.json` and the deprecated aliases are pinned by type as well.
-- On `.`, `./config`, `./domain` and `./typescript`, removals go through a deprecation and land in
-  a major version.
+- On `.`, `./config` and `./domain`, removals go through a deprecation and land in a major version.
 - No name the 5.0 dependency vocabulary renamed (`external` → dependency, bare import, shared)
   keeps an alias: an old name fails to compile. The adapter's cache key, which a JS adapter
   bypasses the types for, fails loudly: `federationBuilder.init` rejects an adapter that sets
@@ -85,8 +84,8 @@
 - A new required field breaks everything that writes the type, while a new field core hands out
   breaks only code that builds the object itself. A new union value breaks every reader that
   switches on it.
-- The provider contract has one implementation, core's own. A second one, such as an oxc-based one
-  for TypeScript 7, may need it to change.
+- The provider contract has one implementation, `@softarc/native-federation-typescript`. A second
+  one, such as an oxc-based one for TypeScript 7, may need it to change.
 - A record is read across versions: the orchestrator reads remotes built by every 5.x core. An
   adapter that reads a new field raises its own core floor; a record's reader cannot raise the
   floor of the remotes it loads.
@@ -105,12 +104,12 @@
 - `fb.options` leaves out the cache by a shallow copy. It hides the cache; it does not stop a
   caller from changing what core reads.
 
-Enforced by: `src/public-api.spec.ts`, `src/entry-points.spec.ts`,
+Enforced by: `src/public-api.spec.ts`, `.github/workflows/verify.yml`,
 `src/lib/config/from-package-json.spec.ts`, `src/lib/core/federation-builder.spec.ts`
 Issues: core#157, core#163, core#226
-History: 4.x had a sixth entry, `./internal/browser` → 5.0 `./domain` is the browser-safe one. 4.x
+History: 4.x also had `./internal/browser` → 5.0 `./domain` is the browser-safe one. 4.x
 exported the build steps from `./internal` → 5.0 only `federationBuilder` runs them. 4.x exported
 `BuildNotificationOptions`, `MappingConfigInput`, `SharedMappingEntry` and
 `NormalizedFederationOptions` from `./domain`, not marked deprecated → 5.0 has none of them there.
 `linkedSharedDirs` took `fedOptions` too → 5.0 takes only the config
-Related: [Build adapter](build-adapter.md), [TypeScript dependency](typescript-dependency.md)
+Related: [Build adapter](build-adapter.md)

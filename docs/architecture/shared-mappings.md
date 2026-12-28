@@ -105,9 +105,7 @@ Enforced by: `src/lib/config/from-ts-config.spec.ts`,
 `src/lib/config/expand-mappings.spec.ts`, `src/lib/config/match-mapping.spec.ts`,
 `src/lib/config/discovery/published-mappings.spec.ts`,
 `src/lib/config/discovery/walk-imports.spec.ts`, `src/lib/config/drop-mapped-shared.spec.ts`,
-`src/lib/core/characterisation.spec.ts`, `src/lib/core/typescript-provider.spec.ts`,
-`src/lib/typescript/tsconfig.spec.ts`,
-`src/entry-points.spec.ts`
+`src/lib/core/characterisation.spec.ts`
 Issues: core#102, core#135, core#149, core#163, core#347
 History (4.x → 5.0): of two keys on one target the later one won → the build fails. Of two keys
 that give one specifier the later one won → the file TypeScript resolves. A mapping an external
@@ -116,4 +114,4 @@ was dropped → its entry points and package are too. What only an unreached, ke
 was inlined → every published entry seeds the walk.
 Related: [Workspace root](workspace-root.md), [Shared packages](shared-packages.md),
 [Published imports](published-imports.md), [Mapping packages](mapping-packages.md),
-[Mapping imports](mapping-imports.md), [TypeScript dependency](typescript-dependency.md)
+[Mapping imports](mapping-imports.md)

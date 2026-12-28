@@ -40,15 +40,11 @@ jobs:
         env:
           CI: true
 
-      # After the checks above, since it rewrites package.json and the lockfile. The floor is read
-      # from the typescript range, so the two cannot drift.
-      - name: Typecheck and test OK on the lowest supported TypeScript
-        run: |
-          FLOOR=$(node -p "require('./package.json').dependencies.typescript.match(/^>=(\\d+\\.\\d+)/)[1]")
-          pnpm add "typescript@~$FLOOR.0"
-          node -e "const v = require('typescript').version; if (!v.startsWith('$FLOOR.')) throw new Error('typescript ' + v + ' is not the floor $FLOOR')"
-          pnpm typecheck
-          pnpm test
+      # The lowest version of docs/architecture/public-api.md. No @types: the ones here need a newer one.
+      - name: Emitted types OK on TypeScript 5.0
+        run: >-
+          pnpm --package=typescript@5.0 dlx tsc --noEmit --strict --module nodenext
+          --target esnext --typeRoots none dist/*.d.ts
 
       # Last, since pnpm does not run on the lowest Node version. It is read from engines.node.
       - name: Find the lowest supported Node version
@@ -82,7 +78,7 @@ jobs:
 
       - name: Test OK
         run: >-
-          pnpm test win32 disk-case real-paths node-io-adapter file-reader file-watcher
-          fresh-require config/from-package-json from-ts-config workspace-goldens walk-on-disk
+          pnpm test win32 disk-case real-paths node-io-adapter file-watcher
+          fresh-require config/from-package-json from-ts-config walk-on-disk
           federation-builder-init build-for-federation validate-bare-imports
-          characterisation bundle-selection real-bundler rebuild-versions typescript-provider
+          characterisation bundle-selection real-bundler rebuild-versions

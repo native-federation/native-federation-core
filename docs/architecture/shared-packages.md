@@ -174,10 +174,8 @@
   at all, marks its package used: a value import, `require()` or one the compiler injects (`tslib`,
   `<jsxImportSource>/jsx-runtime`). A type import, a `/// <reference>` directive and every import
   of a `.d.ts` mark nothing and are not followed, nor is an asset import (`'pkg/theme.css'`).
-- Which import is a type import is syntax only: `import { type C, D }` is a value import, and so
-  is `import { type B }` under `verbatimModuleSyntax`, or under `importsNotUsedAsValues`
-  `preserve` or `error` on TypeScript 5.0–5.4. In an installed `.js`, `.mjs` or `.cjs` file a
-  type import (Flow) may count as a value import.
+- The provider says which import is a type import: one the compiled file does not have. When it is
+  not sure, it says value.
 - An import the provider resolves to a `.d.ts` is followed into the script it describes: the one
   beside it, else the one its nearest package.json resolves for the entry point whose types name it
   (`exports` with the config's `platform`, else `module`, else `main`). Core does this for every
@@ -323,10 +321,10 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`, `src/lib/config/ch
 `src/lib/config/custom-dependencies.spec.ts`, `src/lib/config/placed-packages.spec.ts`,
 `src/lib/core/rebuild-versions.spec.ts`,
 `src/lib/config/discovery/walk.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
-`src/lib/typescript/navigator.spec.ts`, `src/lib/utils/package/declaration-script.spec.ts`,
+`src/lib/utils/package/declaration-script.spec.ts`,
 `src/lib/core/output/validate-bare-imports.spec.ts`,
 `src/lib/config/required-version.spec.ts`, `src/lib/core/cache/cache-persistence.spec.ts`,
-`src/lib/core/characterisation.spec.ts`, `src/lib/core/typescript-provider.spec.ts`
+`src/lib/core/characterisation.spec.ts`
 Issues: core#104, core#120, core#169, core#233, core#234, core#245
 History: `shared` read while the config evaluated → 5.0 read when the build starts. A missing
 `shared` shared every dependency → 5.0 nothing. A hand-written key defaulted `singleton` and

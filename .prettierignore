@@ -1,5 +1,3 @@
 # Add files here to ignore them from prettier formatting
 /dist
 /coverage
-# Written by provider-goldens.spec.ts; formatted as the spec writes them
-/src/lib/typescript/__test-helpers__/discovery-goldens
