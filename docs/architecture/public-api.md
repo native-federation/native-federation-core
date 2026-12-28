@@ -24,7 +24,7 @@
   normalized options. `fb.config` and `fb.options` hand out the last two, and `./internal` exports
   only the two adapters use, `NormalizedFederationConfig` and `DeclaredFederationConfig`.
 - The provider contract is not frozen: what a `provider` takes, implements and returns. Its types are
-  on `./internal`. Passing on the factory of a provider package, uncalled, stays stable.
+  on `./internal`. Passing on what the factory of a provider package returns stays stable.
 - When the promise of a provider member changes, the member gets a new name. Core and a provider of
   another version then fail on the missing member, instead of misreading each other's answers.
 - A stable signature reaches an unfrozen type only at `fb.config`, `fb.options`, `build`'s

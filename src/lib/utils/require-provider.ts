@@ -7,7 +7,7 @@ export function requireProvider(
   if (provider) return provider;
   throw new Error(
     `${why} needs NFAdapterOptions.provider, and the adapter passed none. Update the adapter to a ` +
-      'version built for this core, or pass `provider: typescriptProvider` from ' +
+      'version built for this core, or pass `provider: typescriptProvider({ tsConfig })` from ' +
       '@softarc/native-federation-typescript.'
   );
 }

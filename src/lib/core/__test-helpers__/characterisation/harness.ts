@@ -117,7 +117,8 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
       ]);
     }
   }
-  const { provider: open } = standInOptions(io);
+  const tsConfig = 'tsconfig.json' in row.files ? 'tsconfig.json' : undefined;
+  const { provider: open } = standInOptions(io, tsConfig);
 
   let normalized;
   try {
@@ -131,7 +132,6 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
         workspaceRoot: root,
         outputPath: 'dist',
         federationConfig: 'federation.config.js',
-        tsConfig: 'tsconfig.json',
         cacheRoot: path.join(root, '.cache'),
         provider: async ctx => {
           const provider = await open(ctx);

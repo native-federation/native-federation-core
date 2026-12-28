@@ -169,7 +169,8 @@ await fb.build({ modifiedFiles, watcher }); // rebuilds what changed
 await fb.close(); // releases what init opened, also after a one-off build
 ```
 
-Its option `provider` is `typescriptProvider` from `@softarc/native-federation-typescript`, uncalled.
+Its option `provider` is `typescriptProvider({ tsConfig })` from
+`@softarc/native-federation-typescript`, with the tsconfig the build compiles with.
 Watch mode can run on core's own watcher, `createNfWatcher`, fed from `fb.inputs` through
 `syncNfFileWatcher`
 ([File watcher](docs/architecture/file-watcher.md)).

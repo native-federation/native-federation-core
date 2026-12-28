@@ -24,14 +24,21 @@ import {
 import { resolveModuleFile } from '../../utils/module-file.js';
 
 // Also what normalize leaves on the FederationCache, for a spec that builds the cache itself.
-export const standInProvider = (io: FileReaderPort): ModuleNavigator & ModuleAnalysis => ({
-  ...createNavigator(io),
+export const standInProvider = (
+  io: FileReaderPort,
+  tsConfig?: string
+): ModuleNavigator & ModuleAnalysis => ({
+  ...createNavigator(io, tsConfig),
   ...createAnalysis(io),
 });
 
 export const standInOptions = (
-  io: FileReaderPort
-): Required<Pick<NFAdapterOptions, 'provider'>> => ({ provider: async () => standInProvider(io) });
+  io: FileReaderPort,
+  tsConfig?: string
+): Required<Pick<NFAdapterOptions, 'provider'>> => ({
+  provider: async ({ workspaceRoot }) =>
+    standInProvider(io, tsConfig && path.resolve(workspaceRoot, tsConfig)),
+});
 
 function readPaths(io: FileReaderPort, tsConfig: string): AliasMap {
   const paths: Record<string, string[]> =
@@ -68,7 +75,7 @@ function parsingOnce(io: FileReaderPort): Parse {
 const rank = ({ prefix, hasWildcard }: WildcardPattern) =>
   hasWildcard ? prefix.length : Number.POSITIVE_INFINITY;
 
-function createNavigator(io: FileReaderPort): ModuleNavigator {
+function createNavigator(io: FileReaderPort, tsConfig?: string): ModuleNavigator {
   const parse = parsing(io);
   // `./x.js` names x.ts first, `./x.jsx` x.tsx.
   const fileAt = (target: string) => {
@@ -102,7 +109,7 @@ function createNavigator(io: FileReaderPort): ModuleNavigator {
   };
 
   return {
-    aliases: tsConfig => readPaths(io, tsConfig),
+    aliases: (file = tsConfig) => (file ? readPaths(io, file) : {}),
     resolve,
     imports: (file, scope) => {
       const source = parse(file);

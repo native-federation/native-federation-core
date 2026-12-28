@@ -39,7 +39,6 @@ import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { assertValidChunkFiles } from './chunk-files.js';
 import { isUnderDir } from '../utils/path-patterns.js';
-import { resolveTsConfigCore } from '../config/project-paths.js';
 import { followingDeclarations } from '../utils/package/declaration-script.js';
 import { requireProvider } from '../utils/require-provider.js';
 import type { ModuleAnalysis, ModuleNavigator } from '../domain/core/providers.contract.js';
@@ -93,13 +92,15 @@ export async function normalizeFederationOptionsCore(
   };
   const paths = resolveRunPaths(deps.io, options);
   const { declared: loaded, cacheFolder } = await loadDeclaredConfig(deps, paths);
-  const { workspaceRoot, tsConfig } = paths;
+  const { workspaceRoot } = paths;
   let opened: ReturnType<OpenProvider> | undefined;
-  const open: OpenProvider = why =>
-    (opened ??= requireProvider(options, why)({ workspaceRoot, tsConfig }));
+  const open: OpenProvider = why => (opened ??= requireProvider(options, why)({ workspaceRoot }));
   const declared = await fromBuilders(loaded, {
     workspaceRoot,
-    readAliases: async file => (await open('Reading tsconfig paths')).aliases(file),
+    readAliases: async file => {
+      const provider = await open('Reading tsconfig paths');
+      return provider.aliases(file);
+    },
   });
   // A new list leaves the user's array untouched.
   const externals = [...new Set([...declared.externals, ...(adapter?.externals ?? [])])];
@@ -135,16 +136,11 @@ type OpenProvider = (why: string) => Promise<ModuleNavigator & ModuleAnalysis>;
 
 interface RunPaths {
   workspaceRoot: string;
-  tsConfig: string | null;
   fullConfigPath: string;
 }
 
 function resolveRunPaths(io: FileReaderPort, options: NFAdapterOptions): RunPaths {
   const workspaceRoot = toDiskCaseCore(io, path.resolve(options.workspaceRoot));
-  const tsConfig = options.tsConfig
-    ? resolveTsConfigCore(io, workspaceRoot, options.tsConfig)
-    : null;
-
   const fullConfigPath = path.join(workspaceRoot, options.federationConfig);
 
   if (!io.exists(fullConfigPath)) {
@@ -152,7 +148,7 @@ function resolveRunPaths(io: FileReaderPort, options: NFAdapterOptions): RunPath
       `No federation config at ${fullConfigPath}; create it or fix the adapter option \`federationConfig\`.`
     );
   }
-  return { workspaceRoot, tsConfig, fullConfigPath };
+  return { workspaceRoot, fullConfigPath };
 }
 
 async function loadDeclaredConfig(
@@ -224,14 +220,13 @@ function selectMappings(
 
 function normalizeRunOptions(
   options: NFAdapterOptions,
-  { workspaceRoot, tsConfig }: RunPaths,
+  { workspaceRoot }: RunPaths,
   config: UnresolvedFederationConfig
 ): NormalizedFederationOptions {
   const { cacheRoot: _cacheRoot, provider: _provider, ...rest } = options;
   return {
     ...rest,
     workspaceRoot,
-    ...(tsConfig && { tsConfig }),
     entryPoints: options.entryPoints ?? Object.values(config.exposes ?? {}).map(e => e.file),
   };
 }
@@ -239,7 +234,7 @@ function normalizeRunOptions(
 async function pruneToReached(
   deps: NormalizeDeps,
   options: NFAdapterOptions,
-  { workspaceRoot, tsConfig }: RunPaths,
+  { workspaceRoot }: RunPaths,
   selected: UnresolvedFederationConfig,
   externals: string[],
   open: OpenProvider,
@@ -277,7 +272,7 @@ async function pruneToReached(
     {
       ...config,
       workspaceRoot,
-      aliases: tsConfig ? provider.aliases(tsConfig) : {},
+      aliases: provider.aliases(),
       entryPoints: options.entryPoints ?? [],
       externals,
       lookup,

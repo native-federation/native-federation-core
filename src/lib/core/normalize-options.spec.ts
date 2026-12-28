@@ -1449,35 +1449,18 @@ describe('shared mappings from fromTsConfig', () => {
     );
   }
 
-  // What the build compiles with, so it goes ahead of any root tsconfig.
-  it('reads the tsConfig against the workspace root and passes it on absolute', async () => {
-    const tsConfig = path.join('/ws', 'apps/shell/tsconfig.app.json');
+  it('reads the file it names against the workspace root, and no root tsconfig', async () => {
     const io = withAliases(createMemoryIo(), { '@org/root': 'libs/root/index.ts' }).setFile(
-      tsConfig,
+      path.join('/ws', 'apps/shell/tsconfig.app.json'),
       JSON.stringify({ compilerOptions: { paths: { '@org/app': ['src/index.ts'] } } })
     );
     importing(io.setFile(path.join('/ws', 'apps/shell/src/index.ts'), ''), ['@org/app']);
 
-    const result = await normalizeDeclared(
-      io,
-      { sharedMappings: helpersFor(io).fromTsConfig('apps/shell/tsconfig.app.json') },
-      { tsConfig: 'apps/shell/tsconfig.app.json' }
-    );
+    const { config } = await normalizeDeclared(io, {
+      sharedMappings: helpersFor(io).fromTsConfig('apps/shell/tsconfig.app.json'),
+    });
 
-    expect(Object.keys(result.config.sharedMappings)).toEqual(['@org/app']);
-    expect(result.options.tsConfig).toBe(tsConfig);
-  });
-
-  it('passes the tsConfig on in its on-disk spelling', async () => {
-    const asked = path.join('/ws', 'Apps/tsconfig.app.json');
-    const disk = path.join('/ws', 'apps/tsconfig.app.json');
-    const io = createMemoryIo({ caseInsensitive: true })
-      .setFile(disk, '{}')
-      .setDiskCase(asked, disk);
-
-    const result = await normalizeDeclared(io, {}, { tsConfig: 'Apps/tsconfig.app.json' });
-
-    expect(result.options.tsConfig).toBe(disk);
+    expect(Object.keys(config.sharedMappings)).toEqual(['@org/app']);
   });
 
   it('builds shared mappings from fromTsConfig, narrowed by .only', async () => {
@@ -1849,7 +1832,7 @@ describe('providers', () => {
       `${why} needs NFAdapterOptions.provider, and the adapter passed none.`
     );
     await expect(run).rejects.toThrow(
-      'pass `provider: typescriptProvider` from @softarc/native-federation-typescript.'
+      'pass `provider: typescriptProvider({ tsConfig })` from @softarc/native-federation-typescript.'
     );
   });
 
@@ -1863,31 +1846,28 @@ describe('providers', () => {
     );
   });
 
-  it('opens the provider once, for fromTsConfig() and the walk, with the tsConfig', async () => {
+  it('opens the provider once, for the file of fromTsConfig() and the aliases of the build', async () => {
     const io = withAliases(createMemoryIo(), UI);
-    const provider = vi.fn(standInOptions(io).provider);
+    const opened = standInProvider(io);
+    const aliases = vi.spyOn(opened, 'aliases');
+    const provider = vi.fn(async () => opened);
     await normalizeWith(io, { sharedMappings: allPaths(io) }, { provider });
-    expect(provider.mock.calls).toEqual([[{ workspaceRoot: '/ws', tsConfig: null }]]);
-
-    provider.mockClear();
-    const options = { provider, tsConfig: 'tsconfig.json' };
-    await normalizeWith(io, { sharedMappings: allPaths(io) }, options);
-    const tsConfig = path.join('/ws', 'tsconfig.json');
-    expect(provider.mock.calls).toEqual([[{ workspaceRoot: '/ws', tsConfig }]]);
+    expect(provider.mock.calls).toEqual([[{ workspaceRoot: '/ws' }]]);
+    expect(aliases.mock.calls).toEqual([[path.join('/ws', 'tsconfig.json')], [undefined]]);
   });
 
-  it('D20: resolves with the paths of the tsConfig, and with none without it', async () => {
+  it('D20: resolves with the aliases of the provider, and looks for no tsconfig', async () => {
     const io = withAliases(createMemoryIo(), UI);
     io.setFile(path.join('/ws', 'tsconfig.base.json'), io.readText('/ws/tsconfig.json'));
     const sharedMappings = { packages: { '@org/ui': { entries: UI } } };
     const aliasesWith = async (tsConfig?: string) => {
-      const provider = standInProvider(io);
+      const provider = standInProvider(io, tsConfig);
       const imports = vi.spyOn(provider, 'imports');
-      await normalizeWith(io, { sharedMappings }, { provider: async () => provider, tsConfig });
+      await normalizeWith(io, { sharedMappings }, { provider: async () => provider });
       return imports.mock.calls[0]![1].aliases;
     };
 
-    expect(await aliasesWith('tsconfig.json')).toEqual({
+    expect(await aliasesWith(path.join('/ws', 'tsconfig.json'))).toEqual({
       '@org/ui': [path.join('/ws', 'libs/ui/index.ts')],
     });
     expect(await aliasesWith()).toEqual({});
@@ -1902,7 +1882,7 @@ describe('providers', () => {
       },
     });
     const sharedMappings = { packages: { '@org/ui': { entries: UI } } };
-    const run = normalizeWith(io, { sharedMappings }, { provider, tsConfig: 'tsconfig.json' });
+    const run = normalizeWith(io, { sharedMappings }, { provider });
     await expect(run).rejects.toThrow('Could not read x.ts');
   });
 

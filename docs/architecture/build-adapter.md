@@ -32,8 +32,10 @@ page holds how core works with it.
   `options` hold what was normalized and `bareImports` the names the bundler leaves bare (each
   bundle's `NFBundleOptions.bareImports` adjusts it; see the [glossary](../glossary.md)). Each
   builder builds and closes through the adapter its `init` took.
-- `provider` is the factory a provider package exports: `typescriptProvider` of
-  `@softarc/native-federation-typescript`. Core has none of its own and does not depend on a compiler.
+- `provider` is what the factory of a provider package returns: `typescriptProvider({ tsConfig })` of
+  `@softarc/native-federation-typescript`. What only the provider needs, such as the tsconfig the
+  build compiles with, is an option of that factory; core adds what it knows, the `workspaceRoot`.
+  Core has no provider of its own and does not depend on a compiler.
   An adapter pins both packages to one minor (`~`). Core calls it at most once per normalize, when a
   `fromTsConfig(...)` is read or something is shared or mapped, and throws naming the field when it is
   missing. What it resolves to serves the whole builder: `fromTsConfig`, the walk, and the analysis
@@ -111,6 +113,8 @@ page holds how core works with it.
 - Guessing per bundler from its conventions (file naming, chunk naming, output layout): they differ,
   and a wrong guess fails silently. Matching entries by file name (4.x) read an exposed `./chunk` as
   the bundler's `chunk-<hash>` file.
+- The tsconfig the build compiles with as an adapter option of core: core only passed it on, and it
+  means nothing to a provider that reads no tsconfig.
 - A provider inside core: every install brings a compiler, and core has to release for each new
   version of that compiler.
 - An entry point with a test kit for adapters: most of it re-ran the checks `fb.build()` already runs

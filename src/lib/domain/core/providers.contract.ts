@@ -3,7 +3,7 @@ export type AliasMap = Readonly<Record<string, readonly string[]>>;
 
 /** A provider may cache resolutions, never what a file holds, for the lifetime of one of these. */
 export interface ResolveScope {
-  /** Replaces the tsconfig's `paths`; `{}` means no aliases. */
+  /** Used instead of the provider's own; `{}` means no aliases. */
   aliases: AliasMap;
 }
 
@@ -24,12 +24,8 @@ export interface ImportEdge {
 }
 
 export interface ProviderOptions {
+  /** Absolute, in its on-disk spelling. */
   workspaceRoot: string;
-  /**
-   * Absolute path of the tsconfig the build compiles with, which bare imports resolve through;
-   * `null` means no compile facts (no injected imports).
-   */
-  tsConfig: string | null;
 }
 
 // Members are properties, not methods, so implementers' parameters are checked strictly.
@@ -40,8 +36,11 @@ export interface ProviderOptions {
  * absolute, in the platform's separator.
  */
 export interface ModuleNavigator {
-  /** The `paths` of this tsconfig (absolute path), through `extends`. */
-  aliases: (tsConfig: string) => AliasMap;
+  /**
+   * The aliases of the build the provider was set up for, `{}` if it has none. With an absolute
+   * path, those of that tsconfig, through `extends`: what `fromTsConfig` reads.
+   */
+  aliases: (tsConfig?: string) => AliasMap;
   /**
    * `null` for a package (bare, and resolves into an installed package or not at all) or an
    * unresolved specifier. A package linked into `node_modules` counts as installed, unless an alias

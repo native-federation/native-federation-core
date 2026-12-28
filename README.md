@@ -66,10 +66,9 @@ const fb = await federationBuilder.init({
   options: {
     workspaceRoot: process.cwd(),
     outputPath: 'dist/mfe1',
-    tsConfig: 'tsconfig.json',
     federationConfig: 'mfe1/federation.config.js',
     // Reads tsconfig paths, imports and exports with TypeScript
-    provider: typescriptProvider,
+    provider: typescriptProvider({ tsConfig: 'tsconfig.json' }),
   },
   adapter: createEsBuildAdapter({ plugins: [] }),
 });

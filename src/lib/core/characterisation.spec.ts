@@ -1125,7 +1125,6 @@ describe('characterisation: config forms', () => {
     })(),
     config: exposing(h => h.fromPackageJson('package.json', AUTO)),
     scan: mainImports('a'),
-    options: { tsConfig: undefined },
   }));
 
   // 4.x published only 'w': a wildcard export was listed only with resolveGlob.

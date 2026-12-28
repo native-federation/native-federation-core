@@ -18,7 +18,7 @@ export const contextFor = (
   open: NonNullable<NFAdapterOptions['provider']>
 ): BuilderContext => ({
   workspaceRoot,
-  readAliases: async tsConfig => (await open({ workspaceRoot, tsConfig: null })).aliases(tsConfig),
+  readAliases: async tsConfig => (await open({ workspaceRoot })).aliases(tsConfig),
 });
 
 export interface ConfigHelpers {

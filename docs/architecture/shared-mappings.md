@@ -19,7 +19,7 @@
 - `fromTsConfig('tsconfig.json', base)` writes it from a tsconfig's `paths`, read by the adapter's
   provider, so `extends` and `baseUrl` mean what they mean to the compiler. It reads in the `get`
   that normalize calls, through the `readAliases` of its context, so evaluating a config reads no
-  file. It reads the file it names, whatever `tsConfig` the adapter passes; without a `provider` in
+  file. It reads the file it names, whatever tsconfig the build compiles with; without a `provider` in
   `NFAdapterOptions` it throws. A `get` that wraps `fromTsConfig(...)` hands the whole context on,
   `readAliases` included, which the type of `get` leaves out.
 - The walk resolves a mapped specifier from the object: the lookup's entry path, resolved the way a
@@ -100,8 +100,8 @@
 
 Enforced by: `src/lib/config/from-ts-config.spec.ts`,
 `src/lib/config/resolve-mappings.spec.ts`, `src/lib/config/select-mappings.spec.ts`,
-`src/lib/config/project-paths.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
-`src/lib/config/validate-mappings.spec.ts`, `src/lib/config/discovery/walk.spec.ts`,
+`src/lib/core/normalize-options.spec.ts`, `src/lib/config/validate-mappings.spec.ts`,
+`src/lib/config/discovery/walk.spec.ts`,
 `src/lib/config/expand-mappings.spec.ts`, `src/lib/config/match-mapping.spec.ts`,
 `src/lib/config/discovery/published-mappings.spec.ts`,
 `src/lib/config/discovery/walk-imports.spec.ts`, `src/lib/config/drop-mapped-shared.spec.ts`,

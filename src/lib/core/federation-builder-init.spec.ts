@@ -474,8 +474,7 @@ describe('federationBuilder: the mapping resolver across runs', () => {
         workspaceRoot,
         outputPath: 'dist',
         federationConfig: 'federation.config.mjs',
-        ...standInOptions(nodeIo),
-        tsConfig: 'tsconfig.json',
+        ...standInOptions(nodeIo, 'tsconfig.json'),
       },
       adapter,
     });

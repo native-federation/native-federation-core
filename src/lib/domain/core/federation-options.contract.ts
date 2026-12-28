@@ -9,11 +9,6 @@ export interface NFAdapterOptions {
   outputPath: string;
   federationConfig: string;
   /**
-   * The tsconfig the build compiles with; read against `workspaceRoot`, a missing file throws.
-   * Without it, imports resolve through no `paths`.
-   */
-  tsConfig?: string;
-  /**
    * Files the adapter builds with core's `bareImports` besides the exposed modules; each starts
    * the walk.
    */
@@ -29,8 +24,8 @@ export interface NFAdapterOptions {
   buildNotificationsEndpoint?: string;
   /**
    * Called at most once per `init`, only when the config uses `fromTsConfig` or shares something.
-   * Pass `typescriptProvider` from `@softarc/native-federation-typescript`; the shape of a provider
-   * may change in a minor.
+   * Pass `typescriptProvider({ tsConfig })` from `@softarc/native-federation-typescript`, with the
+   * tsconfig the build compiles with; the shape of a provider may change in a minor.
    */
   provider?: (options: ProviderOptions) => Promise<ModuleNavigator & ModuleAnalysis>;
 }
