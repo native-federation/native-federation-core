@@ -25,8 +25,9 @@ export interface NFAdapterOptions {
   /** Pass it only while build notifications are on; core publishes it on dev builds. */
   buildNotificationsEndpoint?: string;
   /**
-   * Called per normalize once for each `fromTsConfig(...)`, and once for the walk when something is
-   * shared or mapped. Pass `typescriptNavigator`; the shape of a navigator may change in a minor.
+   * Called per normalize for each read of a `fromTsConfig(...)`, and once for the walk when
+   * something is shared or mapped. Pass `typescriptNavigator`; the shape of a navigator may change
+   * in a minor.
    */
   navigator?: (options: ProviderOptions) => Promise<ModuleNavigator>;
   /**

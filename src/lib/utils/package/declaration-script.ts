@@ -21,7 +21,7 @@ export function followingDeclarations(
   platform: Platform
 ): ModuleNavigator {
   return {
-    ...navigator,
+    aliases: () => navigator.aliases(),
     resolve: (specifier, fromFile, scope) => {
       const file = navigator.resolve(specifier, fromFile, scope);
       return file && scriptFor(deps, file, platform);

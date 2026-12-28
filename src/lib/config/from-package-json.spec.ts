@@ -171,7 +171,7 @@ describe('fromPackageJson(from, base)', () => {
     expectTypeOf<ConfigBuilder<SharedDependenciesConfig>['get']>().toEqualTypeOf<
       (context: {
         workspaceRoot: string;
-        readAliases?(tsConfig: string): Promise<Readonly<Record<string, readonly string[]>>>;
+        readAliases?: (tsConfig: string) => Promise<Readonly<Record<string, readonly string[]>>>;
       }) => Promise<SharedDependenciesConfig>
     >();
     expectTypeOf(
