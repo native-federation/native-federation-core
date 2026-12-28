@@ -1,26 +1,26 @@
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type {
   ImportEdge,
-  ModuleNavigator,
+  ModuleAnalyzer,
   ResolveScope,
-} from '../../domain/core/providers.contract.js';
+} from '../../domain/core/analyzer.contract.js';
 import { isBare } from '../../utils/bare-specifier.js';
 
 export type WalkedImports = ReadonlyMap<string, readonly ImportEdge[]>;
 
 export function walkImports(
   io: FileReaderPort,
-  navigator: ModuleNavigator,
+  analyzer: Pick<ModuleAnalyzer, 'imports'>,
   roots: readonly string[],
   scope: ResolveScope,
   walked = new Map<string, readonly ImportEdge[]>()
 ): WalkedImports {
-  // A missing root is skipped: the navigator answers it like a file without imports.
+  // A missing root is skipped: the analyzer answers it like a file without imports.
   const stack = roots.filter(root => io.isFile(root)).reverse();
   while (stack.length > 0) {
     const file = stack.pop()!;
     if (walked.has(file)) continue;
-    const edges = navigator.imports(file, scope).map(withoutEndSlash);
+    const edges = analyzer.imports(file, scope).map(withoutEndSlash);
     walked.set(file, edges);
     for (let i = edges.length - 1; i >= 0; i--) {
       const { file: target, kind } = edges[i]!;

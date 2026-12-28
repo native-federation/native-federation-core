@@ -23,12 +23,9 @@
 - A relative `workspaceRoot` is resolved against the working directory once, during normalization.
 - The output does not depend on the directory the build starts in: all of it lands in one
   directory, so `remoteEntry.json` always sits next to the files it names.
-- The `tsConfig` option is resolved against `workspaceRoot` only and passed on absolute; one that
-  does not exist fails the build, naming the path it resolved to.
-- Core uses only the `tsConfig` the adapter names, and never looks for one itself. The adapter's
-  provider reads its aliases (`paths`), injected imports (`jsx`, `importHelpers`) and `baseUrl`.
-  Without a `tsConfig` the build has none of these; `fromTsConfig(from)` still reads the file it
-  names.
+- Core knows no tsconfig but the one `fromTsConfig(from)` names, and never looks for one. The
+  tsconfig the build compiles with is an option of the adapter's analyzer
+  (`typescriptAnalyzer({ tsConfig })`), which gets the `workspaceRoot` to resolve it against.
 - Aliases are read while the options are normalized, after the federation config has evaluated;
   evaluating the config reads no tsconfig.
 
@@ -38,17 +35,15 @@
   wherever a monorepo task runner happens to run. When some paths are read against
   `process.cwd()` and others against the workspace, the same build writes files to two places or
   reads another project's `package.json` and tsconfig, and still succeeds.
-- Both adapters resolve `tsConfig` against `workspaceRoot` themselves. Trying it against the
-  working directory too, or falling back to a root search when it is missing, could read a file the
-  compile never sees. So could a search for a tsconfig when the adapter names none.
+- A search for a tsconfig when the adapter names none could read a file the compile never sees.
 
-Enforced by: `src/lib/config/project-paths.spec.ts`, `src/lib/config/resolve-shared.spec.ts`,
+Enforced by: `src/lib/config/resolve-shared.spec.ts`, `src/lib/config/from-ts-config.spec.ts`,
 `src/lib/config/with-native-federation.spec.ts`, `src/lib/config/version-from-package-json.spec.ts`,
 `src/lib/core/normalize-options.spec.ts`, `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`
 Issues: core#112, core#149, core#156, core#161, core#251
 History: 4.x searched for a tsconfig with `paths` from the working directory, tried a relative
-`tsConfig` there too, and warned on a missing one → 5.0 reads only the `tsConfig` the adapter names,
-against `workspaceRoot`, and a missing one fails the build. 4.x helpers read files while the config evaluated, through a global context → 5.0 normalize
+`tsConfig` there too, and warned on a missing one → 5.0 the analyzer reads the one the adapter
+gives it. 4.x helpers read files while the config evaluated, through a global context → 5.0 normalize
 reads them when the build starts. 4.14 `version: 'auto'` read the project's nearest `package.json` and
 warned on a miss → 5.0 `versionFromPackageJson(file)` names the file, and a miss fails the build
 Related: [Shared mappings](shared-mappings.md)

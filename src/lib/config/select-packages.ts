@@ -1,6 +1,6 @@
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
-import type { AliasMap } from '../domain/core/providers.contract.js';
+import type { AliasMap } from '../domain/core/analyzer.contract.js';
 import { toPosix } from '../utils/path-patterns.js';
 import { inferPackageFromSecondary, subpathOf } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';

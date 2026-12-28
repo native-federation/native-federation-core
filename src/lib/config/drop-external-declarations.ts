@@ -58,7 +58,7 @@ export function dropExternalDeclarations(
           name,
           'sharedMappings',
           () =>
-            "leave it out of sharedMappings: skip its paths key, or exclude it in its package's " +
+            "leave it out of sharedMappings: skip its paths key or entry, or exclude it in its package's " +
             'secondaries'
         )
       )

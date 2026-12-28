@@ -168,18 +168,18 @@
   mapping's `include`). A starting file that does not exist throws; one in `entryPoints` also when
   nothing is shared. When something is shared and
   there is no starting file, the walk throws.
-- It walks the provider's value imports from those files, and from each package it
+- It walks the analyzer's value imports from those files, and from each package it
   reaches. A bare import resolves as the build's tsconfig resolves it (`baseUrl`, package.json
   `imports`), and its `paths`. One that resolves into an installed package, or not
   at all, marks its package used: a value import, `require()` or one the compiler injects (`tslib`,
   `<jsxImportSource>/jsx-runtime`). A type import, a `/// <reference>` directive and every import
   of a `.d.ts` mark nothing and are not followed, nor is an asset import (`'pkg/theme.css'`).
-- The provider says which import is a type import: one the compiled file does not have. When it is
+- The analyzer says which import is a type import: one the compiled file does not have. When it is
   not sure, it says value.
-- An import the provider resolves to a `.d.ts` is followed into the script it describes: the one
+- An import the analyzer resolves to a `.d.ts` is followed into the script it describes: the one
   beside it, else the one its nearest package.json resolves for the entry point whose types name it
   (`exports` with the config's `platform`, else `module`, else `main`). Core does this for every
-  provider (`src/lib/utils/package/declaration-script.ts`). So a tsconfig `paths`
+  analyzer (`src/lib/utils/package/declaration-script.ts`). So a tsconfig `paths`
   alias into a built library (`dist/lib` with `index.d.ts` and `fesm2022/*.mjs`) marks what the
   library's script imports.
 - The walk stops at an external, so a package only an external imports is not marked used. A shared
@@ -290,7 +290,7 @@
 
 - Pruning depends on the import scan. An entry point it misses but the output still imports is
   caught by the bare-import check, not served silently (see
-  [Published imports](published-imports.md)). So is a runtime import a provider labels a type.
+  [Published imports](published-imports.md)). So is a runtime import an analyzer labels a type.
   A package it misses as a whole is bundled into its importers, without a message.
 - An import that resolves to a `.d.ts` with no script beside it, and none its package.json names
   for it, is not followed: a package only that script imports is not marked used and is bundled

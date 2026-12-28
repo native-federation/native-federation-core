@@ -4,7 +4,7 @@ import * as nodeModule from 'module';
 import * as os from 'os';
 import * as path from 'path';
 import { describe, expect, it, onTestFailed, onTestFinished, vi } from 'vitest';
-import { standInOptions } from '../config/__test-helpers__/stand-in-providers.js';
+import { standInOptions } from '../config/__test-helpers__/stand-in-analyzer.js';
 import { withNativeFederation } from '../config/with-native-federation.js';
 import { allImports } from '../utils/bare-specifier.js';
 import { createNfWatcherCore } from '../utils/file-watcher.js';

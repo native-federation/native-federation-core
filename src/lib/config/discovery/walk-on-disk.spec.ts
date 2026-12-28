@@ -6,8 +6,8 @@ import * as path from 'path';
 import { walk } from './walk.js';
 import { walkImports } from './walk-imports.js';
 import { mappingEntryOf } from '../select-mappings.js';
-import type { AliasMap, ModuleNavigator } from '../../domain/core/providers.contract.js';
-import { standInProvider } from '../__test-helpers__/stand-in-providers.js';
+import type { AliasMap, ModuleAnalyzer } from '../../domain/core/analyzer.contract.js';
+import { standInAnalyzer } from '../__test-helpers__/stand-in-analyzer.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { sharedPackageJsonRepository } from '../../utils/package/package-info.js';
 import { writeSheriffWorkspace } from '../__test-helpers__/sheriff-workspace.js';
@@ -16,13 +16,13 @@ describe('workspace scan on a real disk', () => {
   let root: string;
   let dispose: () => void;
   let sharedMappings: Record<string, string>;
-  let navigator: ModuleNavigator;
+  let analyzer: ModuleAnalyzer;
   let aliases: AliasMap;
 
   beforeAll(() => {
     ({ root, dispose } = writeSheriffWorkspace(fs, os.tmpdir(), 'nf-workspace-scan-'));
-    navigator = standInProvider(nodeIo);
-    aliases = navigator.aliases(path.join(root, 'tsconfig.json'));
+    analyzer = standInAnalyzer(nodeIo);
+    aliases = analyzer.aliases(path.join(root, 'tsconfig.json'));
     sharedMappings = {
       '@org/ui': path.join(root, 'libs/ui/index.ts'),
       '@org/kit': path.join(root, 'libs/kit/index.ts'),
@@ -37,7 +37,7 @@ describe('workspace scan on a real disk', () => {
       {
         io: nodeIo,
         repo: sharedPackageJsonRepository,
-        navigator,
+        analyzer,
       },
       {
         workspaceRoot: root,
@@ -69,7 +69,7 @@ describe('workspace scan on a real disk', () => {
   ])('D39: from %j it visits %j', (entries, visited) => {
     const walked = walkImports(
       nodeIo,
-      navigator,
+      analyzer,
       entries.map(entry => path.join(root, entry)),
       { aliases }
     );

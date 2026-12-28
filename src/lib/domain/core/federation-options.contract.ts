@@ -1,6 +1,6 @@
 import type { NFBuildAdapter } from './build-adapter.contract.js';
 import type { FederationCache } from './federation-cache.contract.js';
-import type { ModuleAnalysis, ModuleNavigator, ProviderOptions } from './providers.contract.js';
+import type { AnalyzerOptions, ModuleAnalyzer } from './analyzer.contract.js';
 
 /** An adapter's own options type holds one of these; it never extends it. */
 export interface NFAdapterOptions {
@@ -8,11 +8,6 @@ export interface NFAdapterOptions {
   workspaceRoot: string;
   outputPath: string;
   federationConfig: string;
-  /**
-   * The tsconfig the build compiles with; read against `workspaceRoot`, a missing file throws.
-   * Without it, imports resolve through no `paths`.
-   */
-  tsConfig?: string;
   /**
    * Files the adapter builds with core's `bareImports` besides the exposed modules; each starts
    * the walk.
@@ -29,10 +24,10 @@ export interface NFAdapterOptions {
   buildNotificationsEndpoint?: string;
   /**
    * Called at most once per `init`, only when the config uses `fromTsConfig` or shares something.
-   * Pass `typescriptProvider` from `@softarc/native-federation-typescript`; the shape of a provider
-   * may change in a minor.
+   * Pass `typescriptAnalyzer({ tsConfig })` from `@softarc/native-federation-typescript-analyzer`,
+   * with the tsconfig the build compiles with; the shape of an analyzer may change in a minor.
    */
-  provider?: (options: ProviderOptions) => Promise<ModuleNavigator & ModuleAnalysis>;
+  analyzer?: (options: AnalyzerOptions) => Promise<ModuleAnalyzer>;
 }
 
 /** @deprecated Renamed to `NFAdapterOptions`. */
@@ -40,7 +35,7 @@ export type FederationOptions = NFAdapterOptions;
 
 export interface NormalizedFederationOptions extends Omit<
   NFAdapterOptions,
-  'cacheRoot' | 'provider'
+  'cacheRoot' | 'analyzer'
 > {
   entryPoints: string[];
 }

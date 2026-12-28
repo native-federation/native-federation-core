@@ -23,7 +23,7 @@
   `fb.createMappingImportResolver()` at the start of each of its runs: a fresh one per call,
   `undefined` when nothing is mapped. One kept longer answers from stale barrels.
 - It rewrites only when every runtime export of the imported file is exported by the mapping's
-  entry point as the same binding, as the provider's analysis resolves it. Same name is not enough.
+  entry point as the same binding, as the analyzer resolves it. Same name is not enough.
   An import the analysis cannot resolve (a tsconfig path outside `sharedMappings`, or a missing
   file) counts as its own binding, so two files importing one name from one such path do not match.
 - The analysis resolves only through core's resolve, which resolves no package: a file with
@@ -32,7 +32,7 @@
   so a file with those is rewritten when the entry point re-exports it. An entry point that takes
   the same name from the package itself does not match.
 - Whether the barrels reach a file, which tells an unpublished file from an unreadable one, is
-  core's own walk over the provider's value imports, not the analysis's: a barrel's
+  core's own walk over the analyzer's value imports, not the session's: a barrel's
   `export type … from './x'` does not reach `x`.
 - A name an entry point only reaches through `export type * from` is not one of its exports: the
   compiled file has no such line.
@@ -95,8 +95,8 @@
   - its own file through a linked folder, with a bundler that keeps symlinks.
 - An adapter that hands one bundle's resolver to another records the decision on the wrong
   bundle, which is then not rebuilt when it flips.
-- Cost: one analysis session of the provider over the mappings per build run, and a walk over the
-  provider's imports from the entry points when a decline asks.
+- Cost: one session of the analyzer over the mappings per build run, and a walk over the
+  analyzer's imports from the entry points when a decline asks.
 - A "does not re-export" warning prints once per run, whichever bundle met the import first.
 - The analysis cannot tell a package's type from a value: `export { SomeType } from '<package>'` in
   a file whose entry point leaves `SomeType` out declines, with a "does not re-export" warning.

@@ -14,11 +14,10 @@ import type {
   AliasMap,
   AnalysisSession,
   BindingId,
-  ModuleAnalysis,
-  ModuleNavigator,
+  ModuleAnalyzer,
   Resolve,
   ResolveScope,
-} from '../domain/core/providers.contract.js';
+} from '../domain/core/analyzer.contract.js';
 import { walkImports } from './discovery/walk-imports.js';
 
 // A resolve takes a specifier, so the last segment is re-spelled relative to its own directory.
@@ -38,37 +37,37 @@ interface MappingSession extends AnalysisSession {
 // resolves rather than leaving the surface short.
 function openSession(
   io: FileReaderPort,
-  provider: ModuleNavigator & ModuleAnalysis,
+  analyzer: ModuleAnalyzer,
   roots: readonly string[],
   aliases: AliasMap
 ): MappingSession {
   const scope = { aliases };
-  const session = provider.session(roots, (specifier, fromFile) =>
-    provider.resolve(specifier, fromFile, scope)
+  const session = analyzer.session(roots, (specifier, fromFile) =>
+    analyzer.resolve(specifier, fromFile, scope)
   );
   let reached: ReadonlySet<string> | undefined;
   return {
     exports: (file, options) => session.exports(file, options),
     reaches: file =>
-      (reached ??= new Set(walkImports(io, provider, roots, scope).keys())).has(file),
+      (reached ??= new Set(walkImports(io, analyzer, roots, scope).keys())).has(file),
   };
 }
 
 export function mappingImportResolverFor(
   sharedMappings: NormalizedSharedMappingsConfig,
   io: FileReaderPort,
-  { provider }: Pick<FederationCache, 'provider'>
+  { analyzer }: Pick<FederationCache, 'analyzer'>
 ): ResettableMappingResolver | undefined {
   if (Object.keys(sharedMappings).length === 0) return undefined;
-  if (!provider) throw new Error('Internal: a shared mapping without a provider');
-  return createMappingImportResolverCore(sharedMappings, io, provider);
+  if (!analyzer) throw new Error('Internal: a shared mapping without an analyzer');
+  return createMappingImportResolverCore(sharedMappings, io, analyzer);
 }
 
 // Takes the pruned mappings: an unpruned key rewrites onto an unpublished specifier.
 export function createMappingImportResolverCore(
   sharedMappings: NormalizedSharedMappingsConfig,
   io: FileReaderPort,
-  provider: ModuleNavigator & ModuleAnalysis
+  analyzer: ModuleAnalyzer
 ): ResettableMappingResolver {
   const entries = Object.values(sharedMappings).flatMap(pkg => Object.entries(pkg.entryPoints));
   const aliases = Object.fromEntries(entries.map(([specifier, file]) => [specifier, [file]]));
@@ -80,9 +79,9 @@ export function createMappingImportResolverCore(
   // A key may name a directory rather than a barrel file, so it resolves like an import would.
   // Longest dir first, so a `glob`-expanded secondary wins over the barrel above it.
   const resolveMappings = () => {
-    // One per generation, so whatever a provider caches for the scope is dropped by reset().
+    // One per generation, so whatever an analyzer caches for the scope is dropped by reset().
     const scope: ResolveScope = { aliases: {} };
-    const resolve: Resolve = (specifier, fromFile) => provider.resolve(specifier, fromFile, scope);
+    const resolve: Resolve = (specifier, fromFile) => analyzer.resolve(specifier, fromFile, scope);
     const resolved = Object.entries(candidates)
       .flatMap(([key, importName]) => {
         const resolvedKey = resolvePath(resolve, key);
@@ -110,7 +109,7 @@ export function createMappingImportResolverCore(
 
     const session = openSession(
       io,
-      provider,
+      analyzer,
       mappings.map(m => m.entryPoint),
       aliases
     );

@@ -239,8 +239,8 @@ function explain(
     .find(m => specifier.startsWith(m + '/'));
   if (mapping) {
     return (
-      `Import the shared mapping '${mapping}' itself, not a subpath, or give the subpath a ` +
-      'paths key of its own and publish it.'
+      `Import the shared mapping '${mapping}' itself, not a subpath, or give the subpath an ` +
+      'entry of its own and publish it.'
     );
   }
 

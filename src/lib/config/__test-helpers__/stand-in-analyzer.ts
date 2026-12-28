@@ -1,6 +1,6 @@
-// A small provider for core's specs, so they need no provider package. It reads plain
+// A small analyzer for core's specs, so they need no analyzer package. It reads plain
 // ES modules in TypeScript syntax and the literal `paths` of one tsconfig, no more: what a compiler
-// adds (`extends`, `baseUrl`, injected imports, declaration files) a spec cans, or the provider's own
+// adds (`extends`, `baseUrl`, injected imports, declaration files) a spec cans, or the analyzer's own
 // specs cover.
 // Not read either: `import x = require()`, `import('x').T` and `/// <reference>`.
 import * as path from 'path';
@@ -10,11 +10,10 @@ import type { NFAdapterOptions } from '../../domain/core/federation-options.cont
 import type {
   AliasMap,
   ImportEdge,
-  ModuleAnalysis,
-  ModuleNavigator,
+  ModuleAnalyzer,
   Resolve,
   ResolveScope,
-} from '../../domain/core/providers.contract.js';
+} from '../../domain/core/analyzer.contract.js';
 import {
   captureWildcard,
   parseWildcard,
@@ -24,14 +23,18 @@ import {
 import { resolveModuleFile } from '../../utils/module-file.js';
 
 // Also what normalize leaves on the FederationCache, for a spec that builds the cache itself.
-export const standInProvider = (io: FileReaderPort): ModuleNavigator & ModuleAnalysis => ({
-  ...createNavigator(io),
+export const standInAnalyzer = (io: FileReaderPort, tsConfig?: string): ModuleAnalyzer => ({
+  ...createNavigator(io, tsConfig),
   ...createAnalysis(io),
 });
 
 export const standInOptions = (
-  io: FileReaderPort
-): Required<Pick<NFAdapterOptions, 'provider'>> => ({ provider: async () => standInProvider(io) });
+  io: FileReaderPort,
+  tsConfig?: string
+): Required<Pick<NFAdapterOptions, 'analyzer'>> => ({
+  analyzer: async ({ workspaceRoot }) =>
+    standInAnalyzer(io, tsConfig && path.resolve(workspaceRoot, tsConfig)),
+});
 
 function readPaths(io: FileReaderPort, tsConfig: string): AliasMap {
   const paths: Record<string, string[]> =
@@ -68,7 +71,7 @@ function parsingOnce(io: FileReaderPort): Parse {
 const rank = ({ prefix, hasWildcard }: WildcardPattern) =>
   hasWildcard ? prefix.length : Number.POSITIVE_INFINITY;
 
-function createNavigator(io: FileReaderPort): ModuleNavigator {
+function createNavigator(io: FileReaderPort, tsConfig?: string): Omit<ModuleAnalyzer, 'session'> {
   const parse = parsing(io);
   // `./x.js` names x.ts first, `./x.jsx` x.tsx.
   const fileAt = (target: string) => {
@@ -76,7 +79,7 @@ function createNavigator(io: FileReaderPort): ModuleNavigator {
     return io.isFile(source) ? source : resolveModuleFile(io, target);
   };
 
-  const find: ModuleNavigator['resolve'] = (specifier, fromFile, scope) => {
+  const find: ModuleAnalyzer['resolve'] = (specifier, fromFile, scope) => {
     if (specifier.startsWith('.')) return fileAt(path.resolve(path.dirname(fromFile), specifier));
     if (path.isAbsolute(specifier)) return fileAt(specifier);
     const matched = Object.keys(scope.aliases)
@@ -91,9 +94,9 @@ function createNavigator(io: FileReaderPort): ModuleNavigator {
     return null;
   };
 
-  // Kept per scope, as a provider may, so a spec notices a scope core keeps too long.
+  // Kept per scope, as an analyzer may, so a spec notices a scope core keeps too long.
   const answers = new WeakMap<ResolveScope, Map<string, string | null>>();
-  const resolve: ModuleNavigator['resolve'] = (specifier, fromFile, scope) => {
+  const resolve: ModuleAnalyzer['resolve'] = (specifier, fromFile, scope) => {
     const known = answers.get(scope) ?? new Map<string, string | null>();
     answers.set(scope, known);
     const key = `${specifier}\0${path.dirname(fromFile)}`;
@@ -102,7 +105,7 @@ function createNavigator(io: FileReaderPort): ModuleNavigator {
   };
 
   return {
-    aliases: tsConfig => readPaths(io, tsConfig),
+    aliases: (file = tsConfig) => (file ? readPaths(io, file) : {}),
     resolve,
     imports: (file, scope) => {
       const source = parse(file);
@@ -149,7 +152,7 @@ interface Surface {
   complete: boolean;
 }
 
-function createAnalysis(io: FileReaderPort): ModuleAnalysis {
+function createAnalysis(io: FileReaderPort): Pick<ModuleAnalyzer, 'session'> {
   return {
     session: (_roots, resolve) => {
       const parse = parsingOnce(io);

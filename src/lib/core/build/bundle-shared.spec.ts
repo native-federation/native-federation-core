@@ -136,7 +136,6 @@ function makeFedOptions(overrides: Partial<AdapterlessContext> = {}): Adapterles
     workspaceRoot: '/ws',
     outputPath: 'dist',
     federationConfig: 'federation.config.js',
-    tsConfig: 'tsconfig.json',
     dev: false,
     federationCache: { cachePath: '/cache' },
     entryPoints: [],

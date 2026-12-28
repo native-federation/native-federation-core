@@ -10,14 +10,13 @@ export type {
 export type {
   AliasMap,
   AnalysisSession,
+  AnalyzerOptions,
   BindingId,
   ImportEdge,
-  ModuleAnalysis,
-  ModuleNavigator,
-  ProviderOptions,
+  ModuleAnalyzer,
   Resolve,
   ResolveScope,
-} from './lib/domain/core/providers.contract.js';
+} from './lib/domain/core/analyzer.contract.js';
 
 export { toDiskCase } from './lib/utils/disk-case.js';
 export { logger, setLogLevel } from './lib/utils/logger.js';

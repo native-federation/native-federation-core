@@ -5,7 +5,7 @@ import { mappingPackagesOf, readMappings } from './resolve-mappings.js';
 import { readShared, resolveSharedConfig } from './resolve-shared.js';
 import { MIGRATION_GUIDE } from './migration-guide.js';
 import { contextFor, helpersFor, type ConfigHelpers } from './__test-helpers__/config-helpers.js';
-import { standInOptions } from './__test-helpers__/stand-in-providers.js';
+import { standInOptions } from './__test-helpers__/stand-in-analyzer.js';
 import { logger } from '../utils/logger.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
@@ -79,8 +79,8 @@ const readMappingsOf = async (
   mappings: (h: ConfigHelpers) => FederationConfig['sharedMappings']
 ) => {
   const io = workspace();
-  const { provider } = standInOptions(io);
-  const read = await readMappings(mappings(helpersFor(io)), contextFor(WS, provider));
+  const { analyzer } = standInOptions(io);
+  const read = await readMappings(mappings(helpersFor(io)), contextFor(WS, analyzer));
   return mappingPackagesOf(read);
 };
 

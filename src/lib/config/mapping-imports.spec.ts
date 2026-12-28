@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import { createMappingImportResolverCore as resolverOn } from './mapping-imports.js';
-import { standInProvider } from './__test-helpers__/stand-in-providers.js';
+import { standInAnalyzer } from './__test-helpers__/stand-in-analyzer.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { mappingPackages } from './__test-helpers__/mapping-packages.js';
@@ -9,9 +9,9 @@ import { logger } from '../utils/logger.js';
 
 // The names the analysis gives a file's partial surface.
 function mappingExportNames(file: string, io: FileReaderPort): Set<string> {
-  const provider = standInProvider(io);
-  const session = provider.session([file], (specifier, fromFile) =>
-    provider.resolve(specifier, fromFile, { aliases: {} })
+  const analyzer = standInAnalyzer(io);
+  const session = analyzer.session([file], (specifier, fromFile) =>
+    analyzer.resolve(specifier, fromFile, { aliases: {} })
   );
   return new Set(session.exports(file, { complete: false })?.keys() ?? []);
 }
@@ -20,12 +20,12 @@ function mappingExportNames(file: string, io: FileReaderPort): Set<string> {
 const entries = (paths: Record<string, string>) =>
   mappingPackages(Object.fromEntries(Object.entries(paths).map(([file, name]) => [name, file])));
 
-// The resolver over the stand-in providers, reading the spec's own io.
+// The resolver over the stand-in analyzers, reading the spec's own io.
 function createMappingImportResolverCore(
   sharedMappings: Record<string, string>,
   io: FileReaderPort
 ): ReturnType<typeof resolverOn> {
-  return resolverOn(entries(sharedMappings), io, standInProvider(io));
+  return resolverOn(entries(sharedMappings), io, standInAnalyzer(io));
 }
 
 const ROOT = path.resolve('/proj');
@@ -84,17 +84,17 @@ describe('createMappingImportResolverCore', () => {
     expect(resolve.tableKey()).not.toBe(key);
   });
 
-  // A provider may cache for the lifetime of one scope, so each resolver generation gets its
+  // An analyzer may cache for the lifetime of one scope, so each resolver generation gets its
   // own: shared within a run, new after reset(). The session's alias-bearing scope is not counted.
   it('resolves through one scope per run and a new one after reset()', () => {
     const io = lib(`export * from './ui.module'; export * from './badge.component';`);
-    const provider = standInProvider(io);
+    const analyzer = standInAnalyzer(io);
     const scopes = new Set<object>();
-    const spy: typeof provider = {
-      ...provider,
+    const spy: typeof analyzer = {
+      ...analyzer,
       resolve: (specifier, fromFile, scope) => {
         if (Object.keys(scope.aliases).length === 0) scopes.add(scope);
-        return provider.resolve(specifier, fromFile, scope);
+        return analyzer.resolve(specifier, fromFile, scope);
       },
     };
     const resolve = resolverOn(entries(MAPPINGS), io, spy);
@@ -673,12 +673,12 @@ describe('createMappingImportResolverCore — reset', () => {
     expect(reads()).toBe(0);
   });
 
-  // A provider reuses what it parsed across the sessions of one instance.
-  it('opens a session per generation, on the one provider', () => {
+  // An analyzer reuses what it parsed across the sessions of one instance.
+  it('opens a session per generation, on the one analyzer', () => {
     const io = published();
-    const provider = standInProvider(io);
-    const session = vi.spyOn(provider, 'session');
-    const resolve = resolverOn(entries(MAPPINGS), io, provider);
+    const analyzer = standInAnalyzer(io);
+    const session = vi.spyOn(analyzer, 'session');
+    const resolve = resolverOn(entries(MAPPINGS), io, analyzer);
     resolve(BADGE, APP);
     resolve(BADGE, APP);
     expect(session).toHaveBeenCalledTimes(1);

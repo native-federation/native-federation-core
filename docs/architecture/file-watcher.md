@@ -144,7 +144,7 @@
 - Rebuilding the importers of an edited library: an internal edit would rebuild every library that
   imports it, while a plain import never couples two islands.
 - Recording each decision's read set, to re-ask fewer: the session builds one program over every
-  mapping, so a decision can flip through a file it never named, and a provider cannot report reads
+  mapping, so a decision can flip through a file it never named, and an analyzer cannot report reads
   without leaking its compiler into core.
 - Scanning importers before the build instead of recording decisions: a compiler can synthesize
   deep imports only in its output, which no source scan finds.

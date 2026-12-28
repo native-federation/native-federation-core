@@ -39,10 +39,9 @@ import { normalizePackageName } from '../utils/normalize.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { assertValidChunkFiles } from './chunk-files.js';
 import { isUnderDir } from '../utils/path-patterns.js';
-import { resolveTsConfigCore } from '../config/project-paths.js';
 import { followingDeclarations } from '../utils/package/declaration-script.js';
-import { requireProvider } from '../utils/require-provider.js';
-import type { ModuleAnalysis, ModuleNavigator } from '../domain/core/providers.contract.js';
+import { requireAnalyzer } from '../utils/require-analyzer.js';
+import type { ModuleAnalyzer } from '../domain/core/analyzer.contract.js';
 import type { FederationCache } from '../domain/core/federation-cache.contract.js';
 import type {
   NormalizedSharedDependenciesConfig,
@@ -93,13 +92,15 @@ export async function normalizeFederationOptionsCore(
   };
   const paths = resolveRunPaths(deps.io, options);
   const { declared: loaded, cacheFolder } = await loadDeclaredConfig(deps, paths);
-  const { workspaceRoot, tsConfig } = paths;
-  let opened: ReturnType<OpenProvider> | undefined;
-  const open: OpenProvider = why =>
-    (opened ??= requireProvider(options, why)({ workspaceRoot, tsConfig }));
+  const { workspaceRoot } = paths;
+  let opened: ReturnType<OpenAnalyzer> | undefined;
+  const open: OpenAnalyzer = why => (opened ??= requireAnalyzer(options, why)({ workspaceRoot }));
   const declared = await fromBuilders(loaded, {
     workspaceRoot,
-    readAliases: async file => (await open('Reading tsconfig paths')).aliases(file),
+    readAliases: async file => {
+      const analyzer = await open('Reading tsconfig paths');
+      return analyzer.aliases(file);
+    },
   });
   // A new list leaves the user's array untouched.
   const externals = [...new Set([...declared.externals, ...(adapter?.externals ?? [])])];
@@ -130,21 +131,16 @@ export async function normalizeFederationOptionsCore(
 
 type NormalizeDeps = Required<NormalizeFederationDeps>;
 
-// Opens the adapter's provider on the first call only; `why` names who needs it.
-type OpenProvider = (why: string) => Promise<ModuleNavigator & ModuleAnalysis>;
+// Opens the adapter's analyzer on the first call only; `why` names who needs it.
+type OpenAnalyzer = (why: string) => Promise<ModuleAnalyzer>;
 
 interface RunPaths {
   workspaceRoot: string;
-  tsConfig: string | null;
   fullConfigPath: string;
 }
 
 function resolveRunPaths(io: FileReaderPort, options: NFAdapterOptions): RunPaths {
   const workspaceRoot = toDiskCaseCore(io, path.resolve(options.workspaceRoot));
-  const tsConfig = options.tsConfig
-    ? resolveTsConfigCore(io, workspaceRoot, options.tsConfig)
-    : null;
-
   const fullConfigPath = path.join(workspaceRoot, options.federationConfig);
 
   if (!io.exists(fullConfigPath)) {
@@ -152,7 +148,7 @@ function resolveRunPaths(io: FileReaderPort, options: NFAdapterOptions): RunPath
       `No federation config at ${fullConfigPath}; create it or fix the adapter option \`federationConfig\`.`
     );
   }
-  return { workspaceRoot, tsConfig, fullConfigPath };
+  return { workspaceRoot, fullConfigPath };
 }
 
 async function loadDeclaredConfig(
@@ -224,14 +220,13 @@ function selectMappings(
 
 function normalizeRunOptions(
   options: NFAdapterOptions,
-  { workspaceRoot, tsConfig }: RunPaths,
+  { workspaceRoot }: RunPaths,
   config: UnresolvedFederationConfig
 ): NormalizedFederationOptions {
-  const { cacheRoot: _cacheRoot, provider: _provider, ...rest } = options;
+  const { cacheRoot: _cacheRoot, analyzer: _analyzer, ...rest } = options;
   return {
     ...rest,
     workspaceRoot,
-    ...(tsConfig && { tsConfig }),
     entryPoints: options.entryPoints ?? Object.values(config.exposes ?? {}).map(e => e.file),
   };
 }
@@ -239,10 +234,10 @@ function normalizeRunOptions(
 async function pruneToReached(
   deps: NormalizeDeps,
   options: NFAdapterOptions,
-  { workspaceRoot, tsConfig }: RunPaths,
+  { workspaceRoot }: RunPaths,
   selected: UnresolvedFederationConfig,
   externals: string[],
-  open: OpenProvider,
+  open: OpenAnalyzer,
   federationCache: FederationCache
 ): Promise<UnresolvedFederationConfig> {
   resolveEntryPoints(deps.io, workspaceRoot, options.entryPoints ?? []);
@@ -264,8 +259,8 @@ async function pruneToReached(
 
   // Asked for only here, so a build that shares nothing needs none.
   const opened = await open('Walking imports to find what is published');
-  const provider = followingDeclarations(deps, opened, config.platform);
-  federationCache.provider = provider;
+  const analyzer = followingDeclarations(deps, opened, config.platform);
+  federationCache.analyzer = analyzer;
   const publish = (reached: ImportToPath) =>
     publishedMappings(
       withoutExternals({ ...config, sharedMappings: reached }).sharedMappings,
@@ -273,11 +268,11 @@ async function pruneToReached(
       lookup
     );
   const walked = walk(
-    { io: deps.io, repo: deps.repo, navigator: provider },
+    { io: deps.io, repo: deps.repo, analyzer },
     {
       ...config,
       workspaceRoot,
-      aliases: tsConfig ? provider.aliases(tsConfig) : {},
+      aliases: analyzer.aliases(),
       entryPoints: options.entryPoints ?? [],
       externals,
       lookup,

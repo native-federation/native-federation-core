@@ -8,7 +8,7 @@ import {
   normalizeFederationOptions,
   normalizeFederationOptionsCore as normalizeCore,
 } from './normalize-options.js';
-import { standInOptions, standInProvider } from '../config/__test-helpers__/stand-in-providers.js';
+import { standInOptions, standInAnalyzer } from '../config/__test-helpers__/stand-in-analyzer.js';
 import { getBareImports } from './build/get-bare-imports.js';
 import { findUnresolvedImportsCore } from './output/validate-bare-imports.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
@@ -37,17 +37,13 @@ import type {
   SharedDependenciesConfig,
   NormalizedSharedDependenciesConfig,
 } from '../domain/config/dependency-config.contract.js';
-import type {
-  ImportEdge,
-  ModuleAnalysis,
-  ModuleNavigator,
-} from '../domain/core/providers.contract.js';
+import type { ImportEdge, ModuleAnalyzer } from '../domain/core/analyzer.contract.js';
 import { addSharedToCache } from './cache/federation-cache.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { helpersFor } from '../config/__test-helpers__/config-helpers.js';
 import { DECLARED_CONFIG_VERSION, withNativeFederation } from '../config/with-native-federation.js';
 
-// Every row reads through the stand-in providers over its own io, unless it passes its own.
+// Every row reads through the stand-in analyzers over its own io, unless it passes its own.
 const normalizeFederationOptionsCore: typeof normalizeCore = (deps, options, adapter) =>
   normalizeCore(deps, { ...standInOptions(deps.io), ...options }, adapter);
 
@@ -81,7 +77,7 @@ const loaderFor = (config: DeclaredFederationConfig) => async () => config;
 
 const ENTRY = path.join('/ws', 'src/comp.ts');
 
-// The provider an adapter passes, over `io` but answering the exposed
+// The analyzer an adapter passes, over `io` but answering the exposed
 // entry's imports (specifier -> the file it resolves to) from `edges`.
 function scanning(io: MemoryIo, edges: Record<string, string | null> = {}) {
   io.setFile(ENTRY, '');
@@ -90,8 +86,8 @@ function scanning(io: MemoryIo, edges: Record<string, string | null> = {}) {
       ? Object.entries(edges).map(([specifier, to]) => ({ specifier, file: to, kind: 'value' }))
       : []
   );
-  const provider = vi.fn(async () => ({ ...standInProvider(io), imports }));
-  return { provider, imports };
+  const analyzer = vi.fn(async () => ({ ...standInAnalyzer(io), imports }));
+  return { analyzer, imports };
 }
 
 // The declared fields normalize carries over unchanged.
@@ -404,7 +400,7 @@ describe('normalizeFederationOptionsCore', () => {
     expect(loadConfig).toHaveBeenCalledWith(CONFIG_PATH);
   });
 
-  // A relative root would otherwise travel on into every path the scan and the providers read.
+  // A relative root would otherwise travel on into every path the scan and the analyzers read.
   it('resolves a relative workspace root against cwd once', async () => {
     const root = path.resolve('ws');
     const io = createMemoryIo().setFile(path.join(root, 'federation.config.js'), '');
@@ -663,7 +659,7 @@ describe('normalizeFederationOptionsCore', () => {
     });
   });
 
-  it('prunes unused shared deps through the provider', async () => {
+  it('prunes unused shared deps through the analyzer', async () => {
     const io = installing(
       declaring(
         withAliases(
@@ -681,14 +677,14 @@ describe('normalizeFederationOptionsCore', () => {
       sharedMappings: allPaths(io),
     });
     // Only "keep" is imported, plus a mapping.
-    const { provider, imports } = scanning(io, {
+    const { analyzer, imports } = scanning(io, {
       keep: null,
       '@org/ui/x': path.join('/ws', 'libs/ui/x.ts'),
     });
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config) },
-      { ...baseOptions, cacheRoot, provider }
+      { ...baseOptions, cacheRoot, analyzer }
     );
 
     expect(imports).toHaveBeenCalledWith(ENTRY, expect.anything());
@@ -710,12 +706,12 @@ describe('normalizeFederationOptionsCore', () => {
         'a',
         'b'
       );
-      const { provider } = scanning(io, { a: null, b: null });
+      const { analyzer } = scanning(io, { a: null, b: null });
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       await normalizeFederationOptionsCore(
         { io, loadConfig: loaderFor(makeConfig({ shared: { packages: shared }, ...overrides })) },
-        { ...baseOptions, cacheRoot, provider }
+        { ...baseOptions, cacheRoot, analyzer }
       );
       return warn.mock.calls.map(([message]) => message);
     };
@@ -837,15 +833,15 @@ describe('normalizeFederationOptionsCore', () => {
 
   it('skips the walk when nothing is shared', async () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
-    const { provider } = scanning(io);
+    const { analyzer } = scanning(io);
     const config = makeConfig({});
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config) },
-      { ...baseOptions, cacheRoot, provider }
+      { ...baseOptions, cacheRoot, analyzer }
     );
 
-    expect(provider).not.toHaveBeenCalled();
+    expect(analyzer).not.toHaveBeenCalled();
     expect(result.config.shared).toEqual({});
     expect(entryPoints(result.config)).toEqual({});
   });
@@ -856,7 +852,7 @@ describe('normalizeFederationOptionsCore', () => {
       { '@org/ui/*': 'libs/ui/*' }
     );
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
-    const { provider, imports } = scanning(io, {
+    const { analyzer, imports } = scanning(io, {
       '@org/ui/x': path.join('/ws', 'libs/ui/x.ts'),
     });
     const config = makeConfig({
@@ -865,7 +861,7 @@ describe('normalizeFederationOptionsCore', () => {
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config) },
-      { ...baseOptions, cacheRoot, provider }
+      { ...baseOptions, cacheRoot, analyzer }
     );
 
     expect(imports).toHaveBeenCalled();
@@ -891,13 +887,13 @@ describe('normalizeFederationOptionsCore', () => {
         : Object.fromEntries(Object.entries(imported).map(([key, to]) => [key, file(to)]));
       // The libraries exist: the walk resolves a mapped specifier on disk.
       for (const to of Object.values(edges)) if (!io.exists(to)) io.setFile(to, '');
-      const { provider } = scanning(io, edges);
+      const { analyzer } = scanning(io, edges);
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const config = makeConfig({ sharedMappings: mappings(io), ...overrides });
       return (
         await normalizeFederationOptionsCore(
           { io, loadConfig: loaderFor(config) },
-          { ...baseOptions, cacheRoot, provider }
+          { ...baseOptions, cacheRoot, analyzer }
         )
       ).config;
     };
@@ -1092,8 +1088,8 @@ describe('normalizeFederationOptionsCore', () => {
         .setFile(CONFIG_PATH, '')
         .setFile(path.join('/ws', 'package.json'), JSON.stringify({ version: '1.0.0' }))
         .setFile(path.join('/ws', 'libs/ui/index.ts'), '');
-      // Without a tsconfig the provider resolves no alias: the edge has no file.
-      const { provider } = scanning(io, { '@org/ui': null });
+      // Without a tsconfig the analyzer resolves no alias: the edge has no file.
+      const { analyzer } = scanning(io, { '@org/ui': null });
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const config = makeConfig({
         sharedMappings: { packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui' } } } },
@@ -1101,7 +1097,7 @@ describe('normalizeFederationOptionsCore', () => {
 
       const result = await normalizeFederationOptionsCore(
         { io, loadConfig: loaderFor(config) },
-        { ...baseOptions, cacheRoot, provider }
+        { ...baseOptions, cacheRoot, analyzer }
       );
 
       expect(entryPoints(result.config)).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
@@ -1114,7 +1110,7 @@ describe('normalizeFederationOptionsCore', () => {
       })
         .setFile(path.join('/ws', 'package.json'), '{}')
         .setFile(path.join('/ws', 'libs/ui/button/index.ts'), '');
-      const { provider } = scanning(io, { '@org/ui/button': '/ws/libs/ui/button/index.ts' });
+      const { analyzer } = scanning(io, { '@org/ui/button': '/ws/libs/ui/button/index.ts' });
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const config = makeConfig({
         sharedMappings: allPaths(io),
@@ -1123,7 +1119,7 @@ describe('normalizeFederationOptionsCore', () => {
       await expect(
         normalizeFederationOptionsCore(
           { io, loadConfig: loaderFor(config) },
-          { ...baseOptions, cacheRoot, provider }
+          { ...baseOptions, cacheRoot, analyzer }
         )
       ).rejects.toThrow(
         "- '@org/ui/button', read from libs/ui/button\n" +
@@ -1193,14 +1189,14 @@ describe('normalizeFederationOptionsCore', () => {
     const config = makeConfig({
       sharedMappings: allPaths(io),
     });
-    const { provider } = scanning(io, {
+    const { analyzer } = scanning(io, {
       '@org/ui/button/button.component': path.join('/ws', 'libs/ui/button/button.component.ts'),
     });
 
     await expect(
       normalizeFederationOptionsCore(
         { io, loadConfig: loaderFor(config) },
-        { ...baseOptions, cacheRoot, provider }
+        { ...baseOptions, cacheRoot, analyzer }
       )
     ).rejects.toThrow(
       "- '@org/ui/button/button.component' is not a barrel: a dot in its last segment makes it " +
@@ -1218,11 +1214,11 @@ describe('normalizeFederationOptionsCore', () => {
     const config = makeConfig({
       sharedMappings: allPaths(io),
     });
-    const { provider } = scanning(io);
+    const { analyzer } = scanning(io);
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config) },
-      { ...baseOptions, cacheRoot, provider }
+      { ...baseOptions, cacheRoot, analyzer }
     );
 
     expect(entryPoints(result.config)).toEqual({});
@@ -1237,7 +1233,7 @@ describe('normalizeFederationOptionsCore', () => {
     });
     io.setFile(path.join('/ws', 'libs/ui/button/button.component.ts'), '');
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
-    const { provider } = scanning(io);
+    const { analyzer } = scanning(io);
 
     const config = makeConfig({
       sharedMappings: allPaths(io).patch(['@org/ui/button.component'], {
@@ -1248,7 +1244,7 @@ describe('normalizeFederationOptionsCore', () => {
     await expect(
       normalizeFederationOptionsCore(
         { io, loadConfig: loaderFor(config) },
-        { ...baseOptions, cacheRoot, provider }
+        { ...baseOptions, cacheRoot, analyzer }
       )
     ).rejects.toThrow(/'@org\/ui\/button.component' is not a barrel/);
 
@@ -1449,35 +1445,18 @@ describe('shared mappings from fromTsConfig', () => {
     );
   }
 
-  // What the build compiles with, so it goes ahead of any root tsconfig.
-  it('reads the tsConfig against the workspace root and passes it on absolute', async () => {
-    const tsConfig = path.join('/ws', 'apps/shell/tsconfig.app.json');
+  it('reads the file it names against the workspace root, and no root tsconfig', async () => {
     const io = withAliases(createMemoryIo(), { '@org/root': 'libs/root/index.ts' }).setFile(
-      tsConfig,
+      path.join('/ws', 'apps/shell/tsconfig.app.json'),
       JSON.stringify({ compilerOptions: { paths: { '@org/app': ['src/index.ts'] } } })
     );
     importing(io.setFile(path.join('/ws', 'apps/shell/src/index.ts'), ''), ['@org/app']);
 
-    const result = await normalizeDeclared(
-      io,
-      { sharedMappings: helpersFor(io).fromTsConfig('apps/shell/tsconfig.app.json') },
-      { tsConfig: 'apps/shell/tsconfig.app.json' }
-    );
+    const { config } = await normalizeDeclared(io, {
+      sharedMappings: helpersFor(io).fromTsConfig('apps/shell/tsconfig.app.json'),
+    });
 
-    expect(Object.keys(result.config.sharedMappings)).toEqual(['@org/app']);
-    expect(result.options.tsConfig).toBe(tsConfig);
-  });
-
-  it('passes the tsConfig on in its on-disk spelling', async () => {
-    const asked = path.join('/ws', 'Apps/tsconfig.app.json');
-    const disk = path.join('/ws', 'apps/tsconfig.app.json');
-    const io = createMemoryIo({ caseInsensitive: true })
-      .setFile(disk, '{}')
-      .setDiskCase(asked, disk);
-
-    const result = await normalizeDeclared(io, {}, { tsConfig: 'Apps/tsconfig.app.json' });
-
-    expect(result.options.tsConfig).toBe(disk);
+    expect(Object.keys(config.sharedMappings)).toEqual(['@org/app']);
   });
 
   it('builds shared mappings from fromTsConfig, narrowed by .only', async () => {
@@ -1591,8 +1570,8 @@ describe('adapter externals', () => {
       [ENTRY]: 'dev-client',
       [path.join('/ws/node_modules/dev-client/index.js')]: 'only-dev',
     };
-    const provider = async (): Promise<ModuleNavigator & ModuleAnalysis> => ({
-      ...standInProvider(io),
+    const analyzer = async (): Promise<ModuleAnalyzer> => ({
+      ...standInAnalyzer(io),
       imports: file => {
         const specifier = edges[file];
         return specifier ? [{ specifier, file: null, kind: 'value' as const }] : [];
@@ -1604,7 +1583,7 @@ describe('adapter externals', () => {
     });
     return normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
-      { ...baseOptions, cacheRoot, provider },
+      { ...baseOptions, cacheRoot, analyzer },
       adapter(adapterExternals)
     );
   }
@@ -1630,14 +1609,14 @@ describe('adapter externals', () => {
       declaring(createMemoryIo().setFile(CONFIG_PATH, ''), 'dev-client', 'kept'),
       'kept'
     );
-    const { provider } = scanning(io, { 'dev-client': null, kept: null });
+    const { analyzer } = scanning(io, { 'dev-client': null, kept: null });
     const config = makeConfig({
       shared: { packages: { 'dev-client': {}, kept: {} } },
     });
 
     const { config: result } = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
-      { ...baseOptions, cacheRoot, provider },
+      { ...baseOptions, cacheRoot, analyzer },
       adapter(['dev-client'])
     );
 
@@ -1658,7 +1637,7 @@ describe('adapter externals', () => {
         .setFile(path.join('/ws', 'libs/ui/card/index.ts'), ''),
       { '@org/ui/*': 'libs/ui/*/index.ts' }
     );
-    const { provider } = scanning(io);
+    const { analyzer } = scanning(io);
     const config = makeConfig({
       externals: ['@org/ui/button'],
       sharedMappings: allPaths(io).patch(['@org/ui/*'], {
@@ -1668,12 +1647,12 @@ describe('adapter externals', () => {
 
     const { config: result } = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
-      { ...baseOptions, cacheRoot, provider }
+      { ...baseOptions, cacheRoot, analyzer }
     );
 
     expect(Object.keys(entryPoints(result))).toEqual(['@org/ui/card']);
     expect(warn).toHaveBeenCalledWith(
-      "'@org/ui/button' is declared in sharedMappings but matches the external '@org/ui/button'; externals win, so it is not built or published. To silence this, leave it out of sharedMappings: skip its paths key, or exclude it in its package's secondaries."
+      "'@org/ui/button' is declared in sharedMappings but matches the external '@org/ui/button'; externals win, so it is not built or published. To silence this, leave it out of sharedMappings: skip its paths key or entry, or exclude it in its package's secondaries."
     );
   });
 
@@ -1746,7 +1725,7 @@ describe('chunk files', () => {
   // The prefix alone decides it, so it fails before the used-dependency scan runs.
   it('throws on a bad file prefix before the used-dependency scan', async () => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
-    const { provider } = scanning(io);
+    const { analyzer } = scanning(io);
     const config = makeConfig({
       shared: { packages: { rxjs: {} } },
       chunkFiles: { prefix: 'c?', relative: true },
@@ -1755,10 +1734,10 @@ describe('chunk files', () => {
     await expect(
       normalizeFederationOptionsCore(
         { io, loadConfig: loaderFor(config) },
-        { ...baseOptions, cacheRoot, provider }
+        { ...baseOptions, cacheRoot, analyzer }
       )
     ).rejects.toThrow("chunkFiles.prefix 'c?' in the federation config is not a plain");
-    expect(provider).not.toHaveBeenCalled();
+    expect(analyzer).not.toHaveBeenCalled();
   });
 });
 
@@ -1797,7 +1776,7 @@ describe('run input types', () => {
   });
 });
 
-describe('providers', () => {
+describe('analyzers', () => {
   const UI = { '@org/ui': 'libs/ui/index.ts' };
 
   // The exposed module imports @org/ui, so the walk publishes it.
@@ -1822,11 +1801,11 @@ describe('providers', () => {
     );
   }
 
-  it('opens no provider when nothing is shared', async () => {
-    const provider = vi.fn(standInOptions(createMemoryIo()).provider);
-    const { config } = await normalizeWith(createMemoryIo(), {}, { provider });
+  it('opens no analyzer when nothing is shared', async () => {
+    const analyzer = vi.fn(standInOptions(createMemoryIo()).analyzer);
+    const { config } = await normalizeWith(createMemoryIo(), {}, { analyzer });
     expect(entryPoints(config)).toEqual({});
-    expect(provider).not.toHaveBeenCalled();
+    expect(analyzer).not.toHaveBeenCalled();
   });
 
   it.each<[string, (io: MemoryIo) => Partial<FederationConfig>]>([
@@ -1842,14 +1821,14 @@ describe('providers', () => {
       },
     ],
     ['Reading tsconfig paths', io => ({ sharedMappings: allPaths(io) })],
-  ])('names the missing provider: %s', async (why, configOf) => {
+  ])('names the missing analyzer: %s', async (why, configOf) => {
     const io = withAliases(createMemoryIo(), UI);
     const run = normalizeWith(io, configOf(io));
     await expect(run).rejects.toThrow(
-      `${why} needs NFAdapterOptions.provider, and the adapter passed none.`
+      `${why} needs NFAdapterOptions.analyzer, and the adapter passed none.`
     );
     await expect(run).rejects.toThrow(
-      'pass `provider: typescriptProvider` from @softarc/native-federation-typescript.'
+      'pass `analyzer: typescriptAnalyzer({ tsConfig })` from @softarc/native-federation-typescript-analyzer.'
     );
   });
 
@@ -1863,31 +1842,28 @@ describe('providers', () => {
     );
   });
 
-  it('opens the provider once, for fromTsConfig() and the walk, with the tsConfig', async () => {
+  it('opens the analyzer once, for the file of fromTsConfig() and the aliases of the build', async () => {
     const io = withAliases(createMemoryIo(), UI);
-    const provider = vi.fn(standInOptions(io).provider);
-    await normalizeWith(io, { sharedMappings: allPaths(io) }, { provider });
-    expect(provider.mock.calls).toEqual([[{ workspaceRoot: '/ws', tsConfig: null }]]);
-
-    provider.mockClear();
-    const options = { provider, tsConfig: 'tsconfig.json' };
-    await normalizeWith(io, { sharedMappings: allPaths(io) }, options);
-    const tsConfig = path.join('/ws', 'tsconfig.json');
-    expect(provider.mock.calls).toEqual([[{ workspaceRoot: '/ws', tsConfig }]]);
+    const opened = standInAnalyzer(io);
+    const aliases = vi.spyOn(opened, 'aliases');
+    const analyzer = vi.fn(async () => opened);
+    await normalizeWith(io, { sharedMappings: allPaths(io) }, { analyzer });
+    expect(analyzer.mock.calls).toEqual([[{ workspaceRoot: '/ws' }]]);
+    expect(aliases.mock.calls).toEqual([[path.join('/ws', 'tsconfig.json')], [undefined]]);
   });
 
-  it('D20: resolves with the paths of the tsConfig, and with none without it', async () => {
+  it('D20: resolves with the aliases of the analyzer, and looks for no tsconfig', async () => {
     const io = withAliases(createMemoryIo(), UI);
     io.setFile(path.join('/ws', 'tsconfig.base.json'), io.readText('/ws/tsconfig.json'));
     const sharedMappings = { packages: { '@org/ui': { entries: UI } } };
     const aliasesWith = async (tsConfig?: string) => {
-      const provider = standInProvider(io);
-      const imports = vi.spyOn(provider, 'imports');
-      await normalizeWith(io, { sharedMappings }, { provider: async () => provider, tsConfig });
+      const analyzer = standInAnalyzer(io, tsConfig);
+      const imports = vi.spyOn(analyzer, 'imports');
+      await normalizeWith(io, { sharedMappings }, { analyzer: async () => analyzer });
       return imports.mock.calls[0]![1].aliases;
     };
 
-    expect(await aliasesWith('tsconfig.json')).toEqual({
+    expect(await aliasesWith(path.join('/ws', 'tsconfig.json'))).toEqual({
       '@org/ui': [path.join('/ws', 'libs/ui/index.ts')],
     });
     expect(await aliasesWith()).toEqual({});
@@ -1895,19 +1871,19 @@ describe('providers', () => {
 
   it.each(['aliases', 'imports'] as const)('fails with what %s() throws', async member => {
     const io = withAliases(createMemoryIo(), UI);
-    const provider = async () => ({
-      ...standInProvider(io),
+    const analyzer = async () => ({
+      ...standInAnalyzer(io),
       [member]: () => {
         throw new Error('Could not read x.ts');
       },
     });
     const sharedMappings = { packages: { '@org/ui': { entries: UI } } };
-    const run = normalizeWith(io, { sharedMappings }, { provider, tsConfig: 'tsconfig.json' });
+    const run = normalizeWith(io, { sharedMappings }, { analyzer });
     await expect(run).rejects.toThrow('Could not read x.ts');
   });
 
-  // The rebuilds read the provider from the cache.
-  it("leaves a provider on the cache that follows a declaration by the config's platform", async () => {
+  // The rebuilds read the analyzer from the cache.
+  it("leaves an analyzer on the cache that follows a declaration by the config's platform", async () => {
     const lib = path.join('/ws', 'dist/lib');
     const exports = { '.': { types: './index.d.ts', node: './node.js', default: './web.js' } };
     const io = withAliases(createMemoryIo(), { ...UI, '@org/lib': 'dist/lib/index.d.ts' })
@@ -1922,23 +1898,23 @@ describe('providers', () => {
         { platform, sharedMappings },
         standInOptions(io)
       );
-      const provider = federationCache.provider!;
-      const aliases = provider.aliases(path.join('/ws', 'tsconfig.json'));
-      return provider.resolve('@org/lib', ENTRY, { aliases });
+      const analyzer = federationCache.analyzer!;
+      const aliases = analyzer.aliases(path.join('/ws', 'tsconfig.json'));
+      return analyzer.resolve('@org/lib', ENTRY, { aliases });
     };
 
     expect(await scriptOn('browser')).toBe(path.join(lib, 'web.js'));
     expect(await scriptOn('node')).toBe(path.join(lib, 'node.js'));
   });
 
-  it('keeps the factory out of the options and leaves the opened provider on the cache', async () => {
+  it('keeps the factory out of the options and leaves the opened analyzer on the cache', async () => {
     const io = withAliases(createMemoryIo(), UI);
     const { options, federationCache } = await normalizeWith(
       io,
       { sharedMappings: allPaths(io) },
       standInOptions(io)
     );
-    expect(options).not.toHaveProperty('provider');
-    expect(federationCache.provider).toBeDefined();
+    expect(options).not.toHaveProperty('analyzer');
+    expect(federationCache.analyzer).toBeDefined();
   });
 });

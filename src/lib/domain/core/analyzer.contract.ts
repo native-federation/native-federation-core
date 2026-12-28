@@ -1,13 +1,13 @@
 /** Pattern -> every target, absolute, in the platform's separator. */
 export type AliasMap = Readonly<Record<string, readonly string[]>>;
 
-/** A provider may cache resolutions, never what a file holds, for the lifetime of one of these. */
+/** An analyzer may cache resolutions, never what a file holds, for the lifetime of one of these. */
 export interface ResolveScope {
-  /** Replaces the tsconfig's `paths`; `{}` means no aliases. */
+  /** Used instead of the analyzer's own; `{}` means no aliases. */
   aliases: AliasMap;
 }
 
-/** Core's resolve with the scope already bound; analysis resolves only through it. */
+/** Core's resolve with the scope already bound; a session resolves only through it. */
 export type Resolve = (specifier: string, fromFile: string) => string | null;
 
 export interface ImportEdge {
@@ -23,25 +23,25 @@ export interface ImportEdge {
   kind: 'value' | 'type' | 'asset';
 }
 
-export interface ProviderOptions {
+export interface AnalyzerOptions {
+  /** Absolute, in its on-disk spelling. */
   workspaceRoot: string;
-  /**
-   * Absolute path of the tsconfig the build compiles with, which bare imports resolve through;
-   * `null` means no compile facts (no injected imports).
-   */
-  tsConfig: string | null;
 }
 
 // Members are properties, not methods, so implementers' parameters are checked strictly.
 
 /**
- * A provider has these members and those of `ModuleAnalysis`. A member throws when it cannot answer,
- * which fails the build; `null`, `[]` and an empty map are answers. Every path a member returns is
- * absolute, in the platform's separator.
+ * A member throws when it cannot answer, which fails the build; `null`, `[]` and an empty map are
+ * answers. Every path a member returns is absolute, in the platform's separator. One found through a
+ * relative import or an alias keeps its symlinks, and is spelled as on disk (`toDiskCase`): core
+ * compares it with the paths of the mappings.
  */
-export interface ModuleNavigator {
-  /** The `paths` of this tsconfig (absolute path), through `extends`. */
-  aliases: (tsConfig: string) => AliasMap;
+export interface ModuleAnalyzer {
+  /**
+   * The aliases of the build the analyzer was set up for, `{}` if it has none. With an absolute
+   * path, those of that tsconfig, through `extends`: what `fromTsConfig` reads.
+   */
+  aliases: (tsConfig?: string) => AliasMap;
   /**
    * `null` for a package (bare, and resolves into an installed package or not at all) or an
    * unresolved specifier. A package linked into `node_modules` counts as installed, unless an alias
@@ -55,6 +55,8 @@ export interface ModuleNavigator {
    * injects (`jsx-runtime`, `tslib`). `[]` for a missing file. Reads the file again on each call.
    */
   imports: (file: string, scope: ResolveScope) => readonly ImportEdge[];
+  /** May keep parsed files across sessions, never ids or surfaces. */
+  session: (roots: readonly string[], resolve: Resolve) => AnalysisSession;
 }
 
 /**
@@ -62,11 +64,6 @@ export interface ModuleNavigator {
  * Every unresolved import is its own binding.
  */
 export type BindingId = string;
-
-/** May keep parsed files across sessions, never ids or surfaces. Throws as `ModuleNavigator` does. */
-export interface ModuleAnalysis {
-  session: (roots: readonly string[], resolve: Resolve) => AnalysisSession;
-}
 
 /** Called from a sync bundler hook. */
 export interface AnalysisSession {

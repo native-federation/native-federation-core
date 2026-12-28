@@ -32,13 +32,15 @@ page holds how core works with it.
   `options` hold what was normalized and `bareImports` the names the bundler leaves bare (each
   bundle's `NFBundleOptions.bareImports` adjusts it; see the [glossary](../glossary.md)). Each
   builder builds and closes through the adapter its `init` took.
-- `provider` is the factory a provider package exports: `typescriptProvider` of
-  `@softarc/native-federation-typescript`. Core has none of its own and does not depend on a compiler.
+- `analyzer` is what the factory of an analyzer package returns: `typescriptAnalyzer({ tsConfig })`
+  of `@softarc/native-federation-typescript-analyzer`. What only the analyzer needs, such as the
+  tsconfig the build compiles with, is an option of that factory; core adds what it knows, the
+  `workspaceRoot`. Core has no analyzer of its own and does not depend on a compiler.
   An adapter pins both packages to one minor (`~`). Core calls it at most once per normalize, when a
   `fromTsConfig(...)` is read or something is shared or mapped, and throws naming the field when it is
-  missing. What it resolves to serves the whole builder: `fromTsConfig`, the walk, and the analysis
+  missing. What it resolves to serves the whole builder: `fromTsConfig`, the walk, and the sessions
   and walk of every rebuild.
-- A provider member throws when it cannot answer; `null`, `[]` and an empty map are answers. The
+- An analyzer member throws when it cannot answer; `null`, `[]` and an empty map are answers. The
   throw fails the build with that error, also from `resolveMappingImport` inside a bundler hook: let
   it through. The next rebuild builds what the failed one left.
 - `close()` releases everything `init` opened, so an adapter calls it after a one-off build too.
@@ -111,7 +113,9 @@ page holds how core works with it.
 - Guessing per bundler from its conventions (file naming, chunk naming, output layout): they differ,
   and a wrong guess fails silently. Matching entries by file name (4.x) read an exposed `./chunk` as
   the bundler's `chunk-<hash>` file.
-- A provider inside core: every install brings a compiler, and core has to release for each new
+- The tsconfig the build compiles with as an adapter option of core: core only passed it on, and it
+  means nothing to an analyzer that reads no tsconfig.
+- An analyzer inside core: every install brings a compiler, and core has to release for each new
   version of that compiler.
 - An entry point with a test kit for adapters: most of it re-ran the checks `fb.build()` already runs
   or covered what a real build already catches, and it would be a permanent export.
@@ -165,6 +169,6 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 Issues: core#193, core#200, core#203, core#204, core#218, core#219, core#226, core#227
 History: `FederationOptions` and one builder per process → 5.0 `NFAdapterOptions` and a new builder
 per `init`; `build` returned a list of files → 5.0 `NFBundleResult`; `externalsCacheKey`, optional → 5.0 `sharedCacheKey`, required.
-Core read imports and tsconfigs with TypeScript itself → 5.0 the adapter passes a `provider`
+Core read imports and tsconfigs with TypeScript itself → 5.0 the adapter passes an `analyzer`
 Related: [Externals](externals.md), [Output files](output-files.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md), [Mapping imports](mapping-imports.md)

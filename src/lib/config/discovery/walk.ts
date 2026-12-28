@@ -21,9 +21,9 @@ import semver from 'semver';
 import type {
   AliasMap,
   ImportEdge,
-  ModuleNavigator,
+  ModuleAnalyzer,
   ResolveScope,
-} from '../../domain/core/providers.contract.js';
+} from '../../domain/core/analyzer.contract.js';
 import { packagesOf, walkImports, type WalkedImports } from './walk-imports.js';
 import { isBare } from '../../utils/bare-specifier.js';
 import { alwaysPublished, type Discovery } from './published-packages.js';
@@ -35,7 +35,7 @@ import type {
 export interface WalkDeps {
   io: FileReaderPort;
   repo: PackageJsonRepository;
-  navigator: ModuleNavigator;
+  analyzer: ModuleAnalyzer;
 }
 
 export interface WalkResult extends Discovery {
@@ -64,7 +64,7 @@ export function walk(
   // Walked but not reached, or `prune: false` would publish their whole package.
   const seeds = alwaysPublished(shared);
   const mapped = mappedFiles(input.lookup, deps.io, workspaceRoot);
-  const navigator = stopAtExternals(resolvingMappings(deps.navigator, mapped), externals);
+  const analyzer = stopAtExternals(resolvingMappings(deps.analyzer, mapped), externals);
   const scope = { aliases: input.aliases };
   const workspace = new Map<string, readonly ImportEdge[]>();
   const freshRoots = (published: ImportToPath) =>
@@ -87,7 +87,7 @@ export function walk(
   ];
   let mappings;
   do {
-    walkImports(deps.io, navigator, roots, scope, workspace);
+    walkImports(deps.io, analyzer, roots, scope, workspace);
     mappings = resolveUsedMappings(workspace, workspaceRoot, input.sharedMappings, mapped);
     roots = freshRoots(publish(mappings.mappings));
   } while (roots.length > 0);
@@ -110,23 +110,20 @@ export function walk(
 }
 
 // A `paths` alias can resolve an external into the workspace; without a file the walk stops there.
-function stopAtExternals(
-  navigator: ModuleNavigator,
-  externals: readonly string[]
-): ModuleNavigator {
-  if (externals.length === 0) return navigator;
+function stopAtExternals(analyzer: ModuleAnalyzer, externals: readonly string[]): ModuleAnalyzer {
+  if (externals.length === 0) return analyzer;
   const isExternal = (specifier: string) =>
     isBare(specifier) && externals.some(pattern => matchesName(specifier, pattern));
   return {
-    ...navigator,
+    ...analyzer,
     imports: (file, scope) =>
-      navigator
+      analyzer
         .imports(file, scope)
         .map(edge => (edge.file && isExternal(edge.specifier) ? { ...edge, file: null } : edge)),
   };
 }
 
-// Null leaves the specifier to the navigator: see docs/architecture/shared-mappings.md.
+// Null leaves the specifier to the analyzer: see docs/architecture/shared-mappings.md.
 function mappedFiles(
   lookup: MappingLookup<MappingPackageConfig>,
   io: FileReaderPort,
@@ -145,13 +142,13 @@ function mappedFiles(
 }
 
 function resolvingMappings(
-  navigator: ModuleNavigator,
+  analyzer: ModuleAnalyzer,
   mapped: (specifier: string) => string | null
-): ModuleNavigator {
+): ModuleAnalyzer {
   return {
-    ...navigator,
+    ...analyzer,
     imports: (file, scope) =>
-      navigator.imports(file, scope).map(edge => {
+      analyzer.imports(file, scope).map(edge => {
         const target = mapped(edge.specifier);
         return target ? { ...edge, file: target } : edge;
       }),
@@ -293,7 +290,7 @@ function addTransientDeps(
     if (scanned.has(entryPoint)) continue;
     scanned.add(entryPoint);
 
-    const packageFiles = walkImports(deps.io, deps.navigator, [entryFile], packageScope);
+    const packageFiles = walkImports(deps.io, deps.analyzer, [entryFile], packageScope);
     for (const peerDep of packagesOf(packageFiles)) {
       packagesAndPeers.add(peerDep);
       if (!importers.has(peerDep)) {

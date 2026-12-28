@@ -1,5 +1,5 @@
 import * as path from 'path';
-import type { ModuleAnalysis, ModuleNavigator } from '../../domain/core/providers.contract.js';
+import type { ModuleAnalyzer } from '../../domain/core/analyzer.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { findOptimalExport } from './exports-resolver.js';
@@ -13,23 +13,23 @@ interface Deps {
 
 const DECLARATION = /\.d\.([mc]?)ts$/;
 
-// A provider may name a declaration; what runs is the script it describes. See
+// An analyzer may name a declaration; what runs is the script it describes. See
 // docs/architecture/shared-packages.md.
 export function followingDeclarations(
   deps: Deps,
-  provider: ModuleNavigator & ModuleAnalysis,
+  analyzer: ModuleAnalyzer,
   platform: Platform
-): ModuleNavigator & ModuleAnalysis {
+): ModuleAnalyzer {
   // Member by member: spreading a class instance would lose its methods.
   return {
-    aliases: tsConfig => provider.aliases(tsConfig),
-    session: (roots, resolve) => provider.session(roots, resolve),
+    aliases: tsConfig => analyzer.aliases(tsConfig),
+    session: (roots, resolve) => analyzer.session(roots, resolve),
     resolve: (specifier, fromFile, scope) => {
-      const file = provider.resolve(specifier, fromFile, scope);
+      const file = analyzer.resolve(specifier, fromFile, scope);
       return file && scriptFor(deps, file, platform);
     },
     imports: (file, scope) =>
-      provider
+      analyzer
         .imports(file, scope)
         .map(edge => ({ ...edge, file: edge.file && scriptFor(deps, edge.file, platform) })),
   };
