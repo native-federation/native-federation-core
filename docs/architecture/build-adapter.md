@@ -34,8 +34,8 @@ page holds how core works with it.
   builder builds and closes through the adapter its `init` took.
 - `navigator` and `analysis` are the factories `./typescript` exports. Core calls them only when the
   build needs them, and throws naming the field when one is missing. Per normalize it calls the
-  navigator once for each `fromTsConfig(...)`, to read that file's `paths`, and once for the walk when
-  something is shared or mapped; the analysis at most once, when a mapping is published.
+  navigator for each read of a `fromTsConfig(...)`, to get that file's `paths`, and once for the walk
+  when something is shared or mapped; the analysis at most once, when a mapping is published.
 - `sharedCacheKey` is required: the adapter states what, besides core's own inputs, changes the
   bytes of a shared bundle (see [Shared cache](shared-cache.md)). `init` checks it at runtime too,
   since a JS adapter bypasses the types, and throws when it is missing or still has its 4.x name
