@@ -69,9 +69,9 @@
   runtime. Resolving mapped specifiers from the object makes the walk and the bundles read one
   source.
 - A built library (`./dist/ui`) often has no index file, only a `package.json`. A source
-  index file goes first: the built file beside it can be older, and a missing export only shows in the browser.
-- Core gives a CommonJS shared package named exports, but not a mapping: published, it would build and
-  then fail in the browser. So a dual library is shared from its ES module, and a CommonJS-only one
+  index file goes first: the built file beside it can be older and lack an export.
+- Core gives a CommonJS shared package named exports, but not a mapping: published, a named import of
+  it fails the build. So a dual library is shared from its ES module, and a CommonJS-only one
   stays in the app.
 
 ## Rejected
@@ -90,7 +90,7 @@
 - Asking the analyzer for the file: it answers where the types are. With `types` at the source and
   `main` at the build, a relative import of the folder gave a second copy.
 - Trusting `type: "module"` or a condition for the format: a nested `{ "type": "commonjs" }` folder
-  makes it wrong, and the import fails in the browser.
+  makes it wrong, and named imports are then missing.
 - Leaving a CommonJS index file unshared: a library used through its default import works when shared.
 - The resolver of shared packages: it stops at the first field, CommonJS included, so a UMD `browser`
   would hide an ES `module`.
@@ -101,8 +101,8 @@
 - A library can be evaluated twice when a hand-written path differs from the bundler's tsconfig
   target, or when an unshared alias names a mapping's file
   ([Mapping imports](mapping-imports.md#limits)).
-- A CommonJS index file, or a path to a CommonJS file, is published without its named exports: the
-  build is green and the import fails in the browser. Point the path at an ES module, or `.skip` the key.
+- A CommonJS index file, or a path to a CommonJS file, is published without its named exports, so
+  importing one fails the build ([Published imports](published-imports.md)). Point the path at an ES module, or `.skip` the key.
 - A library with only CommonJS in its `package.json` and no index file is bundled into each importer.
   So is one whose `.js` file has no `import` or `export`, or holds JSX that cannot be read as script.
 - An ES module that only has `export * from` a CommonJS file loses those names too when it is shared.

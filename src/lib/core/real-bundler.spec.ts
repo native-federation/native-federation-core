@@ -453,7 +453,8 @@ describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] 
 async function buildApp(
   app: string,
   libs: Record<string, string>,
-  packages: Record<string, MappingPackageConfig>
+  packages: Record<string, MappingPackageConfig>,
+  features: { strictImports?: boolean } = {}
 ) {
   const root = fs.mkdtempSync(path.join(nodeIo.realpath(os.tmpdir()), 'nf-real-bundler-'));
   onTestFinished(() => nodeIo.removeDir(root));
@@ -464,6 +465,7 @@ async function buildApp(
     name: 'app',
     exposes: { './App': './app.ts' },
     sharedMappings: { packages },
+    features,
   });
   const files = {
     'package.json': PACKAGES['package.json'],
@@ -489,6 +491,10 @@ async function buildApp(
   onTestFinished(() => fb.close());
   await fb.build();
   return {
+    async save(file: string, text: string) {
+      nodeIo.writeText(path.join(root, file), text);
+      await fb.build({ modifiedFiles: [path.join(root, file)] });
+    },
     read: (file: string) => nodeIo.readText(path.join(root, 'dist', file)),
     run: () =>
       JSON.parse(
@@ -641,5 +647,32 @@ describe('real bundler: a bundle of one library and its own names', () => {
 
     expect(ws.read('_org_b.js')).toContain('from "@org/a"');
     if (canRun) expect(ws.run()).toEqual([true]);
+  });
+});
+
+// A bundler keeps a re-exported type of a bare import, since it can't see that it is one.
+describe('real bundler: a name the shared file does not export', () => {
+  const libs = { 'libs/a/index.ts': `export interface Props {}\nexport const a = 'a';` };
+  const packages = { '@org/a': { entries: { '@org/a': 'libs/a/index.ts' } } };
+  const app = `export { a as run } from '@org/a';`;
+  const broken = `export { a as run, Props } from '@org/a';`;
+  const message = "'@org/a' has no export 'Props' (imported by '";
+
+  it('fails the first build', async () => {
+    await expect(buildApp(broken, libs, packages)).rejects.toThrow(message);
+  });
+
+  it('only warns with `strictImports: false`', async () => {
+    await buildApp(broken, libs, packages, { strictImports: false });
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(message));
+  });
+
+  it('is not looked for after the first success', async () => {
+    const ws = await buildApp(app, libs, packages);
+    await ws.save('app.ts', broken);
+    expect(ws.read(JSON.parse(ws.read('remoteEntry.json')).exposes[0].outFileName)).toContain(
+      'Props'
+    );
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });

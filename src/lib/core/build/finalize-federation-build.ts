@@ -11,6 +11,7 @@ import {
 import { collectOutputFiles, filesByBundle } from '../cache/federation-cache.js';
 import { importGraph, IMPORT_GRAPH_FILE } from '../output/import-graph.js';
 import { validateBareImports } from '../output/validate-bare-imports.js';
+import { validateImportedNames } from '../output/validate-imported-names.js';
 import { validateOutputFiles } from '../output/validate-output-files.js';
 import { writeFederationOutputs } from '../output/write-federation-outputs.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
@@ -29,6 +30,7 @@ export function finalizeFederationBuild(
   assertNoChunkNameCollision(config, published);
   validateOutputFiles(fedOptions, outputFiles);
   const imports = validateBareImports(config, fedOptions, published, outputFiles, { fullReport });
+  if (fullReport) validateImportedNames(config, fedOptions, published, Object.keys(imports));
   const bundles = filesByBundle(fedOptions.federationCache);
   const chunks = chunksByBundle(config, bundles, published, imports);
   if (Object.keys(chunks).length > 0) published.chunks = chunks;
