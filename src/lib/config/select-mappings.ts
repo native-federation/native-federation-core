@@ -95,9 +95,9 @@ export function moduleFileOf(
 ): string | null {
   const target = path.resolve(workspaceRoot, entryPath);
   const found = resolveModuleFile(io, target);
-  // `ui.ts` beside a folder `ui/` wins over what is in it.
-  const beside = found && path.dirname(found) !== target;
-  const file = beside ? found : (namedModule(io, target) ?? found);
+  // Source wins over the built file a package.json names, and `ui.js` over a folder `ui/` beside it.
+  const own = found && (/\.[mc]?tsx?$/.test(found) || path.dirname(found) !== target);
+  const file = own ? found : (namedModule(io, target) ?? found);
   if (!file || !isModuleFile(file)) return null;
   // By real path, since a workspace library may be linked into node_modules, and from the root,
   // which may lie below one itself.

@@ -25,8 +25,9 @@
   `readAliases` included, which the type of `get` leaves out.
 - Core finds the file of an entry path itself (`moduleFileOf`), for the walk, a `glob` and an `include`
   alike: a file, a file without its extension, or a folder; else a path to a missing `.js` finds its
-  `.ts` or `.tsx`. In a folder that is the first ES module its `package.json` names for the browser, in
-  `exports['.']`, `browser` (a string), `module`, `main`, and else the index file, source first.
+  `.ts` or `.tsx`. In a folder that is its TypeScript index file; else the first ES module its
+  `package.json` names for the browser, in `exports['.']` (the first condition that matches), `browser`
+  (a string), `module`, `main`; else a script index file.
 - A file `package.json` names is an ES module by its extension, a `.js` by its `import` and `export`,
   whatever `type` says. CommonJS, no script and a missing file are passed over.
 - The walk resolves a mapped specifier from the object, and the analyzer resolves everything else:
@@ -67,8 +68,8 @@
   still succeeds but a library is bundled into the app as well as shared, and runs twice at
   runtime. Resolving mapped specifiers from the object makes the walk and the bundles read one
   source.
-- A built library (`./dist/ui`) often has no index file, only a `package.json`. Bundlers read that
-  first too, so an import of the folder by its path mostly reaches the same file.
+- A built library (`./dist/ui`) often has no index file, only a `package.json`. A source
+  index file goes first: the built file beside it can be older, and a missing export only shows in the browser.
 - Core gives a CommonJS shared package named exports, but not a mapping: published, it would build and
   then fail in the browser. So a dual library is shared from its ES module, and a CommonJS-only one
   stays in the app.
@@ -103,18 +104,18 @@
 - A CommonJS index file, or a path to a CommonJS file, is published without its named exports: the
   build is green and the import fails in the browser. Point the path at an ES module, or `.skip` the key.
 - A library with only CommonJS in its `package.json` and no index file is bundled into each importer.
-  So is one whose ES module has no `import` or `export`.
-- An `index.ts` beside a built file that `package.json` names: the built file is published, so an edit
-  shows after the library is built, and a relative import of `index.ts` itself is a second copy.
-- `exports` comes first, as for a shared package, but bundlers read `browser`, `module` and `main` for a
-  folder imported by its path. Where they name another file, such an import is a second copy.
+  So is one whose `.js` file has no `import` or `export`, or holds JSX that cannot be read as script.
+- An ES module that only has `export * from` a CommonJS file loses those names too when it is shared.
+- For a folder imported by its path, bundlers read `browser`, `module` and `main`, before any index file
+  and without `exports`. Where that is another file than the published one, such an import is a second copy.
 - The version is looked for from the published file upwards. A `package.json` that names a file outside
   its library (`../../dist/libs/ui/index.js`) does not give its own version; set the mapping's `version`.
 - An object `browser` field is not read. A library that uses it to replace a file only Node can load may
   fail the build; `.skip` it.
-- With a `*` key on a folder (`'@org/*': ['libs/*']`), a library whose `package.json` names
-  `src/index.ts` has two names, `@org/ui` and `@org/ui/src`. The build fails when both are published;
-  exclude `'@org/*/src'`.
+- With a `*` key on a folder (`'@org/*': ['libs/*']`), the file a `package.json` names has two names,
+  such as `@org/ui` and `@org/ui/src`. The build fails when both are published: by an import of each, by
+  one of the file's path, or by `glob`, which lists files only. Import `@org/ui`, or exclude the other.
+- Only modules are shared, so beside a shared `@org/ui` an import of `@org/ui/style.css` fails the build.
 - A library that is first built after watch mode started stays unshared until a restart.
 - Of several tsconfig targets, `fromTsConfig` writes the first; TypeScript falls back to the next
   when the first does not resolve. Put the target to publish first.

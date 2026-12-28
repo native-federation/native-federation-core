@@ -13,7 +13,8 @@
   once one is reached. It lists its literal entry keys and, with `glob: true`, the matches of its
   `*` entries on disk. Each is read as the module its path names
   ([Shared mappings](shared-mappings.md)). An entry that names none, such as a missing path, a
-  declaration or an installed package, is left out; a `glob` over a `*` entry that lists no entry point throws.
+  declaration or an installed package, is left out; a `glob` over a `*` entry that lists no entry
+  point throws. A `glob` lists files, so it does not find a folder by its `package.json`.
 - An exact `include` must resolve through an entry of its own package to a module, or the build
   fails, unless an `exclude` matches it. An `include` with a `*` lists nothing; it only matches what
   is listed or reached.

@@ -124,7 +124,14 @@ describe('moduleFileOf', () => {
   }
   const inFolder = (file: string) => path.join(ROOT, 'dist/ui', file);
 
-  const DUAL = { 'umd.js': CJS, 'ui.cjs': CJS, 'ui.js': ESM, 'node.js': ESM, 'web.js': ESM };
+  const DUAL = {
+    'index.js': CJS,
+    'umd.js': CJS,
+    'ui.cjs': CJS,
+    'ui.js': ESM,
+    'node.js': ESM,
+    'web.js': ESM,
+  };
   it.each<[string, object, string]>([
     ['exports', { exports: { '.': { import: './web.js' } }, module: 'ui.js' }, 'web.js'],
     ['exports for the browser', { exports: { node: './node.js', browser: './web.js' } }, 'web.js'],
@@ -138,14 +145,19 @@ describe('moduleFileOf', () => {
     expect(fileOf(fields, DUAL)).toBe(inFolder(expected));
   });
 
+  it('takes a source index file before the built file a package.json names', () => {
+    const files = { 'index.ts': '', 'dist/ui.js': ESM };
+    expect(fileOf({ main: 'dist/ui.js' }, files)).toBe(inFolder('index.ts'));
+  });
+
   it.each<[string, object]>([
     ['names nothing', {}],
     ['names a file that is not built', { main: 'gone.js' }],
     ['names only CommonJS', { main: 'ui.cjs' }],
     ['names no script', { main: 'ui.scss' }],
-  ])('takes the index file, the source first, when the package.json %s', (_, fields) => {
-    const files = { 'index.ts': '', 'index.js': ESM, 'ui.cjs': CJS, 'ui.scss': '' };
-    expect(fileOf(fields, files)).toBe(inFolder('index.ts'));
+  ])('takes the script index file when the package.json %s', (_, fields) => {
+    const files = { 'index.js': ESM, 'ui.cjs': CJS, 'ui.scss': '' };
+    expect(fileOf(fields, files)).toBe(inFolder('index.js'));
   });
 
   // Shared, it would lose its named exports. The syntax decides, since `type` can be wrong here.
@@ -168,8 +180,8 @@ describe('moduleFileOf', () => {
   });
 
   it('takes a file beside the folder before what is in it', () => {
-    const files = { '../ui.ts': '', 'ui.js': ESM };
-    expect(fileOf({ main: 'ui.js' }, files)).toBe(path.join(ROOT, 'dist/ui.ts'));
+    const files = { '../ui.js': '', 'main.js': ESM };
+    expect(fileOf({ main: 'main.js' }, files)).toBe(path.join(ROOT, 'dist/ui.js'));
   });
 
   it('names the package.json it cannot read', () => {
