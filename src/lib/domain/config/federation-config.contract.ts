@@ -67,8 +67,8 @@ export interface FederationConfig {
     /** Writes integrity hashes into remoteEntry.json. Default: `false`. */
     integrityHashes?: boolean;
     /**
-     * Fails the build on a bare import remoteEntry.json does not declare; after a builder's first
-     * success it only warns. Default: `true`.
+     * Fails the build on a bare import remoteEntry.json does not declare, or a name its shared file
+     * does not export; `false` and a builder's later builds only warn. Default: `true`.
      */
     strictImports?: boolean;
     /**

@@ -8,10 +8,13 @@ export function lexImports(sourceCode: string, fileName: string): readonly Impor
   return parse(blankBom(sourceCode), fileName)[0];
 }
 
+// Reports the exports too, `export * from` included.
+export const lexModule = (sourceCode: string) => parseFull(blankBom(sourceCode));
+
 // `import()` does not count, since CommonJS may use it.
 export function hasEsmSyntax(sourceCode: string): boolean {
   // The minimal build does not report an empty `export {}`.
-  return parseFull(blankBom(sourceCode))[3];
+  return lexModule(sourceCode)[3];
 }
 
 export interface SpecifierSpan {

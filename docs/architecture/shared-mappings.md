@@ -70,8 +70,8 @@
   source.
 - A built library (`./dist/ui`) often has no index file, only a `package.json`. A source
   index file goes first: the built file beside it can be older, and a missing export only shows in the browser.
-- Core gives a CommonJS shared package named exports, but not a mapping: published, it would build and
-  then fail in the browser. So a dual library is shared from its ES module, and a CommonJS-only one
+- Core gives a CommonJS shared package named exports, but not a mapping: published, a named import of
+  it fails the build. So a dual library is shared from its ES module, and a CommonJS-only one
   stays in the app.
 
 ## Rejected
@@ -101,8 +101,8 @@
 - A library can be evaluated twice when a hand-written path differs from the bundler's tsconfig
   target, or when an unshared alias names a mapping's file
   ([Mapping imports](mapping-imports.md#limits)).
-- A CommonJS index file, or a path to a CommonJS file, is published without its named exports: the
-  build is green and the import fails in the browser. Point the path at an ES module, or `.skip` the key.
+- A CommonJS index file, or a path to a CommonJS file, is published without its named exports, so
+  importing one fails the build ([Published imports](published-imports.md)). Point the path at an ES module, or `.skip` the key.
 - A library with only CommonJS in its `package.json` and no index file is bundled into each importer.
   So is one whose `.js` file has no `import` or `export`, or holds JSX that cannot be read as script.
 - An ES module that only has `export * from` a CommonJS file loses those names too when it is shared.
