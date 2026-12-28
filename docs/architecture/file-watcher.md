@@ -145,7 +145,7 @@
   imports it, while a plain import never couples two islands.
 - Recording each decision's read set, to re-ask fewer: the session builds one program over every
   mapping, so a decision can flip through a file it never named, and a provider cannot report reads
-  without leaking TypeScript into core.
+  without leaking its compiler into core.
 - Scanning importers before the build instead of recording decisions: a compiler can synthesize
   deep imports only in its output, which no source scan finds.
 - One resolver for all bundles, with decisions attributed through their `inputs`: a decision under a

@@ -27,7 +27,6 @@ const ENTRIES = {
   './config': 'config.ts',
   './domain': 'domain.ts',
   './internal': 'internal.ts',
-  './typescript': 'typescript.ts',
 } as const;
 
 type Entry = keyof typeof ENTRIES;

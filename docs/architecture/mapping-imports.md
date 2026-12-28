@@ -72,9 +72,6 @@
   [Published imports](published-imports.md).
 - Adapters building the resolver themselves and resetting it where a build starts (4.x): every
   adapter carried the wiring, and a missed reset answered from stale barrels without a word.
-- Passing the last program as `oldProgram`: with every file unchanged, TypeScript keeps the old
-  module resolutions unless the host reports them invalid, which needs a file watcher, and core
-  reads through an `IoPort` with none. A file added beside a directory index would go unseen.
 
 ## Limits
 
@@ -98,16 +95,9 @@
   - its own file through a linked folder, with a bundler that keeps symlinks.
 - An adapter that hands one bundle's resolver to another records the decision on the wrong
   bundle, which is then not rebuilt when it flips.
-- Cost: one analysis session over the mappings per build run (with `./typescript`, a TypeScript
-  program), and a walk over the provider's imports from the entry points when a decline asks.
-  `./typescript` keeps the files of its last program, for every session it opens: a file whose
-  text is unchanged is not parsed or bound again, except one declaring an ambient module.
-- An analysis session alive across an edit answers from its own program until the next run. On
-  TypeScript 5.0-5.2 it may also decline, or follow an import as the disk now resolves it, but never
-  answers with a binding its program lacks.
+- Cost: one analysis session of the provider over the mappings per build run, and a walk over the
+  provider's imports from the entry points when a decline asks.
 - A "does not re-export" warning prints once per run, whichever bundle met the import first.
-- A mapped file with a chain of about a thousand calls overflows TypeScript itself, `tsc` included,
-  and fails the build.
 - The analysis cannot tell a package's type from a value: `export { SomeType } from '<package>'` in
   a file whose entry point leaves `SomeType` out declines, with a "does not re-export" warning.
   `export type` avoids both.
@@ -120,8 +110,7 @@
   it twice.
 
 Enforced by: `src/lib/config/mapping-imports.spec.ts`,
-`src/lib/config/mapping-imports.win32.spec.ts`, `src/lib/typescript/analysis.spec.ts`,
-`src/lib/typescript/analysis-identity.spec.ts`,
+`src/lib/config/mapping-imports.win32.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/bundle-selection.spec.ts`,
 `src/lib/core/real-bundler.spec.ts`

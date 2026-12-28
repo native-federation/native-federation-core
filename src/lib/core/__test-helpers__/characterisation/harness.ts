@@ -50,8 +50,6 @@ export interface Row {
   options?: Partial<NFAdapterOptions>;
   // The navigator reads the workspace files instead of `scan`.
   read?: boolean;
-  // Default: the stand-ins.
-  providers?: typeof standInOptions;
 }
 
 interface RecordProjection {
@@ -119,7 +117,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
       ]);
     }
   }
-  const { provider: open } = (row.providers ?? standInOptions)(io);
+  const { provider: open } = standInOptions(io);
 
   let normalized;
   try {

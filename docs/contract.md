@@ -118,6 +118,9 @@ bundler, and:
 6. puts everything else that changes the output in `sharedCacheKey`, also a new version of the
    adapter.
 
+Pass `init` a `provider`: `typescriptProvider` from `@softarc/native-federation-typescript`, uncalled.
+It reads the tsconfig, the imports and the exports; core has none of its own.
+
 Call `close()` on the builder when you are done, also after a single build: it releases everything
 `init` opened.
 

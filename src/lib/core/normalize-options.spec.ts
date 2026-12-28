@@ -1762,8 +1762,8 @@ describe('chunk files', () => {
   });
 });
 
-// Type-level rows: `pnpm typecheck` enforces them, on the current TypeScript and on the floor;
-// vitest only runs empty bodies. The public-api snapshot lists names, not fields or signatures.
+// Type-level rows: `pnpm typecheck` enforces them; vitest only
+// runs empty bodies. The public-api snapshot lists names, not fields or signatures.
 describe('run input types', () => {
   // The config's name, the always-on cache, and adapter-only knobs core never read.
   it('has none of the removed fields', () => {
@@ -1849,7 +1849,7 @@ describe('providers', () => {
       `${why} needs NFAdapterOptions.provider, and the adapter passed none.`
     );
     await expect(run).rejects.toThrow(
-      'pass `provider: typescriptProvider` from @softarc/native-federation/typescript.'
+      'pass `provider: typescriptProvider` from @softarc/native-federation-typescript.'
     );
   });
 

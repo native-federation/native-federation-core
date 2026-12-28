@@ -32,7 +32,9 @@ page holds how core works with it.
   `options` hold what was normalized and `bareImports` the names the bundler leaves bare (each
   bundle's `NFBundleOptions.bareImports` adjusts it; see the [glossary](../glossary.md)). Each
   builder builds and closes through the adapter its `init` took.
-- `provider` is the factory `./typescript` exports. Core calls it at most once per normalize, when a
+- `provider` is the factory a provider package exports: `typescriptProvider` of
+  `@softarc/native-federation-typescript`. Core has none of its own and does not depend on a compiler.
+  An adapter pins both packages to one minor (`~`). Core calls it at most once per normalize, when a
   `fromTsConfig(...)` is read or something is shared or mapped, and throws naming the field when it is
   missing. What it resolves to serves the whole builder: `fromTsConfig`, the walk, and the analysis
   and walk of every rebuild.
@@ -109,6 +111,8 @@ page holds how core works with it.
 - Guessing per bundler from its conventions (file naming, chunk naming, output layout): they differ,
   and a wrong guess fails silently. Matching entries by file name (4.x) read an exposed `./chunk` as
   the bundler's `chunk-<hash>` file.
+- A provider inside core: every install brings a compiler, and core has to release for each new
+  version of that compiler.
 - An entry point with a test kit for adapters: most of it re-ran the checks `fb.build()` already runs
   or covered what a real build already catches, and it would be a permanent export.
 - A `'sourcemap'` output kind: core pairs a map with its file by the name `<file>.map`, cache hits
@@ -160,6 +164,7 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/build/read-bundle-outputs.spec.ts`, `src/lib/core/real-bundler.spec.ts`
 Issues: core#193, core#200, core#203, core#204, core#218, core#219, core#226, core#227
 History: `FederationOptions` and one builder per process → 5.0 `NFAdapterOptions` and a new builder
-per `init`; `build` returned a list of files → 5.0 `NFBundleResult`; `externalsCacheKey`, optional → 5.0 `sharedCacheKey`, required
+per `init`; `build` returned a list of files → 5.0 `NFBundleResult`; `externalsCacheKey`, optional → 5.0 `sharedCacheKey`, required.
+Core read imports and tsconfigs with TypeScript itself → 5.0 the adapter passes a `provider`
 Related: [Externals](externals.md), [Output files](output-files.md),
 [Shared cache](shared-cache.md), [Chunks](chunks.md), [Mapping imports](mapping-imports.md)

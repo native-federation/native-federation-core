@@ -11,9 +11,10 @@ The [Glossary](docs/glossary.md) defines the terms (external, dependency, the wa
 
 - One package, `@softarc/native-federation`, published from the repository root (`files: ["dist"]`),
   managed with pnpm. TypeScript, ES modules only. Runs on Node 22 and newer (`engines.node`).
-- `typescript` is a runtime dependency ranged `>=5.0.0 <7`, imported only in `src/lib/typescript`
-  ([TypeScript dependency](docs/architecture/typescript-dependency.md)).
-- Core imports no bundler and holds no framework-specific code; that belongs in an adapter.
+- Core imports no bundler and holds no framework-specific code; that belongs in an adapter. It does
+  not depend on `typescript` either: a provider reads tsconfigs, imports and exports. The one there is,
+  `@softarc/native-federation-typescript`, has
+  [a repository of its own](https://github.com/native-federation/typescript-provider).
 
 ### Commands
 
@@ -31,7 +32,6 @@ The [Glossary](docs/glossary.md) defines the terms (external, dependency, the wa
   `versionFromPackageJson`, plus the config types
 - `./domain` - Types and contracts (browser-safe)
 - `./internal` - Adapter-facing helpers and types; not for app configs, may change between minors
-- `./typescript` - The TypeScript provider adapters pass as `provider`
 
 What is frozen for 5.x and how names are chosen: [Public API](docs/architecture/public-api.md).
 
@@ -47,10 +47,9 @@ What is frozen for 5.x and how names are chosen: [Public API](docs/architecture/
 - `src/lib/config/` - `withNativeFederation`, `fromPackageJson`, `fromTsConfig`, and how `shared`
   and `sharedMappings` are read and checked; `check-config.ts` throws on unknown options
 - `src/lib/config/discovery/` - The walk, and what it publishes
-- `src/lib/typescript/` - The provider behind `./typescript`
 - `src/lib/utils/package/` - Resolves a shared entry point to the file it bundles
 - `src/lib/domain/` - The public types, in `*.contract.ts`; `core/build-adapter.contract.ts` is the
-  adapter contract
+  adapter contract and `core/providers.contract.ts` the provider contract
 
 ## Architecture
 
@@ -61,28 +60,27 @@ Each page in `docs/architecture/` describes how one part of core works today. **
 changing what it covers**, its Rejected part included. How to keep the pages up to date is in
 [docs/README.md](docs/README.md), whose table this one mirrors.
 
-| Page                                                                | Open when                                                                                |
-| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| **1. Configuration**                                                |                                                                                          |
-| [Workspace root](docs/architecture/workspace-root.md)               | resolving any path or loading a config                                                   |
-| [Shared packages](docs/architecture/shared-packages.md)             | changing what is shared, at which version, or what is pruned                             |
-| [Package resolution](docs/architecture/package-resolution.md)       | changing which file or install a package entry point resolves to, or reading `exports`   |
-| [Shared mappings](docs/architecture/shared-mappings.md)             | changing how `sharedMappings` are read, selected or pruned                               |
-| [Mapping packages](docs/architecture/mapping-packages.md)           | changing how mappings group into packages, or `.package()`                               |
-| [Mapping imports](docs/architecture/mapping-imports.md)             | a mapped library is evaluated twice, or before proposing a fix for deep imports          |
-| **2. Bundling**                                                     |                                                                                          |
-| [Build adapter](docs/architecture/build-adapter.md)                 | writing or changing an adapter, or what core expects of its output                       |
-| [Externals](docs/architecture/externals.md)                         | touching `externals` or anything that asks "is this external?"                           |
-| [Chunks](docs/architecture/chunks.md)                               | changing which bundle code lands in, code splitting, or chunk names                      |
-| **3. Output**                                                       |                                                                                          |
-| [Output files](docs/architecture/output-files.md)                   | reading, hashing, listing or post-processing built files, or `nf-graph.json`             |
-| [Published imports](docs/architecture/published-imports.md)         | an unresolved-import message, `strictImports` or the barrel rule is involved             |
-| **4. Across builds**                                                |                                                                                          |
-| [Shared cache](docs/architecture/shared-cache.md)                   | changing the shared cache key, layout or invalidation, or what a failed shared run keeps |
-| [File watcher](docs/architecture/file-watcher.md)                   | watch mode misses saves or never settles, or touching the watcher                        |
-| **5. Packaging**                                                    |                                                                                          |
-| [Public API](docs/architecture/public-api.md)                       | adding, removing or renaming an export                                                   |
-| [TypeScript dependency](docs/architecture/typescript-dependency.md) | changing the `typescript` range or using a newer TypeScript API                          |
+| Page                                                          | Open when                                                                                |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| **1. Configuration**                                          |                                                                                          |
+| [Workspace root](docs/architecture/workspace-root.md)         | resolving any path or loading a config                                                   |
+| [Shared packages](docs/architecture/shared-packages.md)       | changing what is shared, at which version, or what is pruned                             |
+| [Package resolution](docs/architecture/package-resolution.md) | changing which file or install a package entry point resolves to, or reading `exports`   |
+| [Shared mappings](docs/architecture/shared-mappings.md)       | changing how `sharedMappings` are read, selected or pruned                               |
+| [Mapping packages](docs/architecture/mapping-packages.md)     | changing how mappings group into packages, or `.package()`                               |
+| [Mapping imports](docs/architecture/mapping-imports.md)       | a mapped library is evaluated twice, or before proposing a fix for deep imports          |
+| **2. Bundling**                                               |                                                                                          |
+| [Build adapter](docs/architecture/build-adapter.md)           | writing or changing an adapter, or what core expects of its output                       |
+| [Externals](docs/architecture/externals.md)                   | touching `externals` or anything that asks "is this external?"                           |
+| [Chunks](docs/architecture/chunks.md)                         | changing which bundle code lands in, code splitting, or chunk names                      |
+| **3. Output**                                                 |                                                                                          |
+| [Output files](docs/architecture/output-files.md)             | reading, hashing, listing or post-processing built files, or `nf-graph.json`             |
+| [Published imports](docs/architecture/published-imports.md)   | an unresolved-import message, `strictImports` or the barrel rule is involved             |
+| **4. Across builds**                                          |                                                                                          |
+| [Shared cache](docs/architecture/shared-cache.md)             | changing the shared cache key, layout or invalidation, or what a failed shared run keeps |
+| [File watcher](docs/architecture/file-watcher.md)             | watch mode misses saves or never settles, or touching the watcher                        |
+| **5. Packaging**                                              |                                                                                          |
+| [Public API](docs/architecture/public-api.md)                 | adding, removing or renaming an export                                                   |
 
 ## Configuration
 
@@ -171,7 +169,7 @@ await fb.build({ modifiedFiles, watcher }); // rebuilds what changed
 await fb.close(); // releases what init opened, also after a one-off build
 ```
 
-Its option `provider` is `typescriptProvider` from `@softarc/native-federation/typescript`, uncalled.
+Its option `provider` is `typescriptProvider` from `@softarc/native-federation-typescript`, uncalled.
 Watch mode can run on core's own watcher, `createNfWatcher`, fed from `fb.inputs` through
 `syncNfFileWatcher`
 ([File watcher](docs/architecture/file-watcher.md)).
@@ -187,14 +185,11 @@ Watch mode can run on core's own watcher, `createNfWatcher`, fed from `fb.inputs
   intended diff covers is an assertion named after that id (`D2: …`).
 - Specs in `src/lib/core` and `src/lib/config` run on the small provider in
   `src/lib/config/__test-helpers__/stand-in-providers.ts`. What only a compiler knows (`extends`,
-  `baseUrl`, injected imports, declaration files) is a spec of the provider, beside it in
-  `src/lib/typescript`. Core end to end on the real provider: `typescript-provider.spec.ts` and
-  `real-bundler.spec.ts` in `src/lib/core`.
+  `baseUrl`, injected imports, declaration files) is a spec in the provider's repository, whose CI
+  also runs core's specs with that file replaced by the real provider: keep its path and exports.
 - `src/lib/core/real-bundler.spec.ts` builds with esbuild and compares random saves with fresh builds;
   `REAL_BUNDLER_SEEDS=1,2,3` and `REAL_BUNDLER_STEPS=200` make it longer or replay a failure.
-- CI runs the typecheck and the suite a second time on the TypeScript floor (see
-  `verify.yml`). To repeat it locally, run the same commands, then
-  `git checkout package.json pnpm-lock.yaml && pnpm install`.
+- CI checks the emitted types on TypeScript 5.0, see `verify.yml`; it needs a build first.
 - The last steps of `verify.yml` load the build and run the suite on the lowest version of
   `engines.node`. pnpm and some dev dependencies need a newer Node, so they start vitest with `node`.
 - The `windows` job runs the build and the specs that use a real disk. Add a new one to its list, and
