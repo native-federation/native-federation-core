@@ -12,6 +12,9 @@ const MODULE_EXTENSION_PATTERN = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 // `x.d.css.ts` declares `x.css`; that form exists for `.ts` only.
 const DECLARATION_PATTERN = /\.d\.([mc]?ts|[^./\\]+\.ts)$/;
 
+/** A script or a declaration; anything else, such as a stylesheet, is the bundler's to read. */
+export const isCode = (file: string): boolean => MODULE_EXTENSION_PATTERN.test(file);
+
 export function isModuleFile(filePath: string): boolean {
   return MODULE_EXTENSION_PATTERN.test(filePath) && !DECLARATION_PATTERN.test(filePath);
 }

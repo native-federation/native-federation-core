@@ -384,6 +384,34 @@ describe('characterisation: package scan', () => {
     // 4.x kept ui: keepAll keeps every entry point of a package something reaches.
     expect(Object.keys(projection.shared)).toEqual(['a']);
   });
+
+  // The second visit finds the name opened already.
+  it.each([true, false])(
+    'publishes no stylesheet that two packages import, prune %s',
+    async prune => {
+      const css = { 'index.js': "import 'ui/theme.css';" };
+      const projection = projected(
+        await characterise({
+          files: {
+            ...app({ a: '^1.0.0', b: '^1.0.0', ui: '^1.0.0' }),
+            ...installed('a', '1.0.0', {}, css),
+            ...installed('b', '1.0.0', {}, css),
+            ...installed(
+              'ui',
+              '1.0.0',
+              { exports: { '.': './index.js', './theme.css': './theme.css' } },
+              { 'theme.css': '' }
+            ),
+          },
+          config: exposing(h =>
+            h.fromPackageJson('package.json', { ...AUTO, secondaries: { prune } })
+          ),
+          scan: mainImports('a', 'b'),
+        })
+      );
+      expect(Object.keys(projection.shared).sort()).toEqual(['a', 'b']);
+    }
+  );
 });
 
 // An isolated install: every package lives under node_modules/.pnpm and sees only its own

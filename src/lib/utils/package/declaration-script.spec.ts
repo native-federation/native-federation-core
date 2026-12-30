@@ -5,7 +5,7 @@ import { followingDeclarations } from './declaration-script.js';
 import { createPackageJsonRepository } from '../io/package-json-repository.js';
 import { createMemoryIo, type MemoryIo } from '../io/__test-helpers__/memory-io.js';
 import type {
-  AnalysisSession,
+  ExportEntry,
   ImportEdge,
   ModuleAnalyzer,
 } from '../../domain/core/analyzer.contract.js';
@@ -23,7 +23,8 @@ const following = (io: MemoryIo) =>
         { specifier: 'lib.d.ts', kind: 'value' },
         { specifier: 'pkg', kind: 'type' },
       ],
-      session: () => ({ exports: () => null }),
+      exports: () => null,
+      onlyForwards: () => false,
     }
   );
 
@@ -93,7 +94,7 @@ describe('followingDeclarations', () => {
 
   it('takes an analyzer that is a class instance, and passes every member on', () => {
     class ClassAnalyzer implements ModuleAnalyzer {
-      private readonly names = new Map([['X', 'x']]);
+      private readonly names = [{ name: 'X', local: 'x' }];
       aliases() {
         return { '@a': [f('a.ts')] };
       }
@@ -103,8 +104,11 @@ describe('followingDeclarations', () => {
       imports(): ImportEdge[] {
         return [{ specifier: 'lib.d.ts', kind: 'value' }];
       }
-      session(): AnalysisSession {
-        return { exports: () => this.names };
+      exports(): readonly ExportEntry[] {
+        return this.names;
+      }
+      onlyForwards() {
+        return this.names.length === 1;
       }
     }
     const io = createMemoryIo().setFile(f('lib.d.ts'), '').setFile(f('lib.js'), '');
@@ -113,8 +117,8 @@ describe('followingDeclarations', () => {
     expect(analyzer.aliases(f('tsconfig.json'))).toEqual({ '@a': [f('a.ts')] });
     expect(analyzer.resolver({})('lib.d.ts', f('a.ts'))).toBe(f('lib.js'));
     expect(analyzer.imports(f('a.ts'))[0]?.specifier).toBe('lib.d.ts');
-    const session = analyzer.session([], () => null);
-    expect(session.exports(f('a.ts'), { complete: true })?.get('X')).toBe('x');
+    expect(analyzer.exports(f('a.ts'))).toEqual([{ name: 'X', local: 'x' }]);
+    expect(analyzer.onlyForwards(f('a.ts'))).toBe(true);
   });
 
   it('names the script the package.json exports for a declaration file without one beside it', () => {
@@ -223,6 +227,17 @@ describe("followingDeclarations: a package's own `#name`", () => {
     ['a string for a map', './d.js', '#x', null],
   ])('reads %s', (_, imports, name, file) => {
     expect(resolved(own('lib', imports), 'lib/index.js', { name })).toBe(file && f(`lib/${file}`));
+  });
+
+  // An analyzer answers for the browser; core knows the platform of a shared package.
+  it('reads the `#name` of a shared package before it asks the analyzer', () => {
+    const io = own('lib', { '#x': './d.js' });
+    const { resolver } = followingDeclarations(
+      { io, repo: createPackageJsonRepository(io) },
+      { ...standInAnalyzer(io), resolver: () => () => f('lib/n.js') }
+    );
+    expect(resolver({}, 'node')('#x', f('lib/index.js'))).toBe(f('lib/d.js'));
+    expect(resolver({})('#x', f('lib/index.js'))).toBe(f('lib/n.js'));
   });
 
   it('lets a tsconfig alias win', () => {

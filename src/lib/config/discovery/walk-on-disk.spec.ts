@@ -79,6 +79,7 @@ describe('workspace scan on a real disk', () => {
       'pkg-a',
       'missing-pkg',
       'cjs-pkg',
+      '@org/kit/theme.json',
       'shared-pkg',
       'lazy-pkg',
     ]);
@@ -106,8 +107,7 @@ describe('workspace scan on a real disk', () => {
     ]);
   });
 
-  // Asset edges: reported from files inside a mapping only, and never as packages.
-  it('reports .json and .css subpaths only from inside a mapping, never as external', () => {
+  it('reports .json and .css subpaths from inside a mapping, and no installed one as a package', () => {
     const used = scan('src/main.ts');
 
     // An array, not a Map: toEqual ignores Map order, and the unresolvable-subpath warning logs
@@ -116,7 +116,8 @@ describe('workspace scan on a real disk', () => {
       ['@org/kit/theme.json', path.normalize('libs/ui/index.ts')],
       ['pkg-a/config.json', path.normalize('libs/ui/index.ts')],
     ]);
-    expect([...used.reached].filter(s => /\.(json|css)$/.test(s))).toEqual([]);
+    // Installed nowhere, so it counts like missing-pkg; those of pkg-a lead to files that are no code.
+    expect([...used.reached].filter(s => /\.(json|css)$/.test(s))).toEqual(['@org/kit/theme.json']);
   });
 
   // The per-entry results are merged in entry order; a file both entries reach keeps the place
@@ -129,6 +130,7 @@ describe('workspace scan on a real disk', () => {
       'pkg-a',
       'missing-pkg',
       'cjs-pkg',
+      '@org/kit/theme.json',
       'shared-pkg',
       'lazy-pkg',
       'other-pkg',
@@ -139,6 +141,7 @@ describe('workspace scan on a real disk', () => {
       'pkg-a',
       'missing-pkg',
       'cjs-pkg',
+      '@org/kit/theme.json',
       'lazy-pkg',
     ]);
     expect(both.mappingImports?.get('pkg-a/config.json')).toBe(path.normalize('libs/ui/index.ts'));

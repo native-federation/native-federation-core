@@ -75,6 +75,7 @@ export const SHERIFF_WORKSPACE: Record<string, string> = {
     "export * from '@org/kit/sub';",
     'export type Kit = object;',
   ].join('\n'),
+  'libs/kit/theme.json': '{}',
   'libs/kit/sub/index.ts': 'export const sub = 1;',
   'node_modules/pkg-a/package.json': JSON.stringify({
     name: 'pkg-a',
@@ -82,6 +83,8 @@ export const SHERIFF_WORKSPACE: Record<string, string> = {
     main: 'index.js',
     types: 'index.d.ts',
   }),
+  'node_modules/pkg-a/styles.css': '',
+  'node_modules/pkg-a/config.json': '{}',
   'node_modules/pkg-a/index.js': 'export const a = 1;',
   'node_modules/pkg-a/index.d.ts': 'export declare const a: number;',
 };

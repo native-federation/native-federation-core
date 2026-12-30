@@ -1,9 +1,17 @@
+import * as path from 'path';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { ImportEdge, ModuleAnalyzer, Resolve } from '../../domain/core/analyzer.contract.js';
-import { isModuleFile } from '../match-mapping.js';
+import { isCode } from '../match-mapping.js';
 import { isBare } from '../../utils/bare-specifier.js';
 
-export type WalkedEdge = ImportEdge & { file: string | null };
+/** `'asset'`: names a file the analyzer does not read, such as a stylesheet, which is not followed. */
+export interface WalkedEdge extends Omit<ImportEdge, 'kind'> {
+  kind: ImportEdge['kind'] | 'asset';
+  file: string | null;
+}
+
+// A query (`?raw`) is the bundler's.
+export const withoutQuery = (specifier: string): string => specifier.replace(/\?.*$/, '');
 
 export type WalkedImports = ReadonlyMap<string, readonly WalkedEdge[]>;
 
@@ -19,11 +27,16 @@ export function walkImports(
   while (stack.length > 0) {
     const file = stack.pop()!;
     if (walked.has(file)) continue;
-    const edges = analyzer.imports(file).map(({ specifier, kind }) => {
-      const target = kind === 'type' ? null : resolve(specifier, file);
-      // `./button.css` may name `button.css.ts`; a bundler takes that only without a `button.css`.
-      const isScript = target && isModuleFile(target) && !io.isFile(target.replace(/\.[^.]+$/, ''));
-      return withoutEndSlash({ specifier, file: target, kind: isScript ? 'value' : kind });
+    const edges = analyzer.imports(file).map(edge => {
+      const { specifier, kind } = edge;
+      if (kind === 'type') return { ...edge, file: null };
+      const target = resolve(specifier, file);
+      const named = path.resolve(path.dirname(file), withoutQuery(specifier));
+      // A compiler answers `button.css.ts` for `./button.css`, also beside a `button.css`.
+      if (!isBare(specifier) && !isCode(named) && named !== target && io.isFile(named)) {
+        return { ...edge, file: named, kind: 'asset' as const };
+      }
+      return withoutEndSlash({ ...edge, file: target });
     });
     walked.set(file, edges);
     for (let i = edges.length - 1; i >= 0; i--) {

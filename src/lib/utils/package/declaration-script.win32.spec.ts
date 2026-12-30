@@ -26,7 +26,8 @@ it.each(['C:\\ws\\dist\\lib\\index.d.ts', 'C:/ws/dist/lib/index.d.ts'])(
         aliases: () => ({}),
         resolver: () => () => declaration,
         imports: () => [],
-        session: () => ({ exports: () => null }),
+        exports: () => null,
+        onlyForwards: () => false,
       }
     );
     expect(analyzer.resolver({})('./lib', 'C:\\ws\\dist\\a.ts')).toBe(
@@ -48,7 +49,8 @@ it.each(['c:/ws/libs/UI/a.ts', 'C:\\ws\\Libs\\ui\\a.ts'])(
         aliases: () => ({}),
         resolver: () => () => file,
         imports: () => [],
-        session: () => ({ exports: () => null }),
+        exports: () => null,
+        onlyForwards: () => false,
       }
     );
     expect(analyzer.resolver({})('./a', 'C:\\ws\\b.ts')).toBe(onDisk);
@@ -66,7 +68,8 @@ it('gives the file of a `#name` as on a Windows disk', () => {
       aliases: () => ({}),
       resolver: () => () => null,
       imports: () => [],
-      session: () => ({ exports: () => null }),
+      exports: () => null,
+      onlyForwards: () => false,
     }
   );
   expect(analyzer.resolver({})('#x', 'C:\\ws\\lib\\a.js')).toBe('C:\\ws\\lib\\esm\\x.js');
