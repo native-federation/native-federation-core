@@ -1018,7 +1018,8 @@ describe('characterisation: config forms', () => {
         ),
       })
     ).toMatchObject({
-      throws: "'@org/ui' and '@legacy/ui' both map to libs/ui/src/index.ts; skip one.",
+      throws:
+        "'@org/ui' and '@legacy/ui' both map to libs/ui/src/index.ts. Import it by one name, and exclude any other the config publishes in `secondaries`.",
     });
   });
 

@@ -4,8 +4,8 @@ import {
   isModuleFile,
   isSharedCompiled,
   isSharedMapping,
-  matchCompiled,
   matchMapping,
+  namesOf,
 } from './match-mapping.js';
 
 describe('isModuleFile', () => {
@@ -61,23 +61,23 @@ describe('compileMappings', () => {
       '/ws/libs/data': '@org/data',
     });
 
-    expect(matchCompiled('/ws/libs/ui/button.ts', compiled)).toBe('@org/ui/button');
-    expect(matchCompiled('/ws/libs/data/index.ts', compiled)).toBe('@org/data');
-    expect(matchCompiled('/ws/libs/data/internal.ts', compiled)).toBeNull();
-    expect(matchCompiled('/ws/other/x.ts', compiled)).toBeNull();
+    expect(namesOf('/ws/libs/ui/button.ts', compiled)).toEqual(['@org/ui/button']);
+    expect(namesOf('/ws/libs/data/index.ts', compiled)).toEqual(['@org/data']);
+    expect(namesOf('/ws/libs/data/internal.ts', compiled)).toEqual(['@org/data']);
+    expect(namesOf('/ws/other/x.ts', compiled)).toEqual([]);
     // A folder whose name only starts with the key's is no index of it.
-    expect(matchCompiled('/ws/libs/datakit/index.ts', compiled)).toBeNull();
+    expect(namesOf('/ws/libs/datakit/index.ts', compiled)).toEqual([]);
 
     expect(isSharedCompiled('/ws/libs/data/internal.ts', compiled)).toBe(true);
     expect(isSharedCompiled('/ws/libs/datakit/x.ts', compiled)).toBe(false);
   });
 
-  it('keeps the mapping order, so the first matching entry still wins', () => {
+  it('keeps the mapping order, so the first matching entry comes first', () => {
     const file = '/ws/libs/ui/button.ts';
     const broadFirst = { '/ws/libs/*': '@org/*', '/ws/libs/ui/*': '@ui/*' };
     const narrowFirst = { '/ws/libs/ui/*': '@ui/*', '/ws/libs/*': '@org/*' };
 
-    expect(matchCompiled(file, compileMappings(broadFirst))).toBe('@org/ui/button');
-    expect(matchCompiled(file, compileMappings(narrowFirst))).toBe('@ui/button');
+    expect(namesOf(file, compileMappings(broadFirst))).toEqual(['@org/ui/button', '@ui/button']);
+    expect(namesOf(file, compileMappings(narrowFirst))).toEqual(['@ui/button', '@org/ui/button']);
   });
 });

@@ -3,12 +3,12 @@ import { NOT_EXPORTED } from '../../utils/package/exports-resolver.js';
 import { inferPackageFromSecondary, normalize } from '../../utils/normalize.js';
 import { type PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { type FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import { type ImportToPath, type PathToImport } from '../../domain/utils/mapped-path.contract.js';
+import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
 import type {
   ExposeConfig,
   MappingPackageConfig,
 } from '../../domain/config/federation-config.contract.js';
-import { compileMappings, isSharedCompiled, matchCompiled } from '../match-mapping.js';
+import { compileMappings, isSharedCompiled, namesOf } from '../match-mapping.js';
 import { isExcluded, type MappingLookup, moduleFileOf } from '../select-mappings.js';
 import { isOutsideNodeModules, matchesName, toPosix } from '../../utils/path-patterns.js';
 import { isNonBarrelImport } from '../validate-mappings.js';
@@ -88,7 +88,7 @@ export function walk(
   let mappings;
   do {
     walkImports(deps.io, analyzer, roots, resolve, workspace);
-    mappings = resolveUsedMappings(workspace, workspaceRoot, input.sharedMappings, mapped);
+    mappings = resolveUsedMappings(workspace, workspaceRoot, input.sharedMappings, mapped, publish);
     roots = freshRoots(publish(mappings.mappings));
   } while (roots.length > 0);
   warnOnCaseOnlyMisses(mappings.caseOnlyMisses);
@@ -356,23 +356,27 @@ function openPackage(
   return { entryPoint: info.entryPoint, directory: deps.io.realpath(path.dirname(pkgJsonPath)) };
 }
 
-function byPath(mappings: ImportToPath): PathToImport {
-  const paths: PathToImport = {};
-  for (const [mappedImport, mappedPath] of Object.entries(mappings))
-    paths[mappedPath] = mappedImport;
-  return paths;
+// `@org/ui/dist/ui` gives `@org`, `@org/ui`, `@org/ui/dist` and itself: a library's own name comes
+// before that of the built file in it.
+function shortestFirst(name: string): string[] {
+  const parts = name.split('/');
+  return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
 }
 
 function resolveUsedMappings(
   workspace: WalkedImports,
   workspaceRoot: string,
   selected: ImportToPath,
-  mapped: (specifier: string) => string | null
+  mapped: (specifier: string) => string | null,
+  publish: (reached: ImportToPath) => ImportToPath
 ): Pick<WalkResult, 'mappings' | 'mappingImports'> & { caseOnlyMisses: Set<string> } {
-  const sharedMappings = byPath(selected);
-  const compiled = compileMappings(sharedMappings);
+  // One by one, since two keys may share a path.
+  const compiled = Object.entries(selected).flatMap(([name, target]) =>
+    compileMappings({ [target]: name })
+  );
   const usedMappings: ImportToPath = {};
-  const matchesIgnoringCase = createCaseInsensitiveMatcher(sharedMappings);
+  const byRelativePath = new Set<string>();
+  const matchesIgnoringCase = createCaseInsensitiveMatcher(selected);
   const caseOnlyMisses = new Set<string>();
   const specifiersInMappings = new Map<string, string>();
 
@@ -390,16 +394,30 @@ function resolveUsedMappings(
 
     for (const { specifier, file, kind } of edges) {
       if (!file || kind !== 'value') continue;
-      // By specifier first: of two keys on one file, path alone picks one.
-      const name = mapped(specifier) === file ? specifier : matchCompiled(file, compiled);
-      if (name !== null) {
-        // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
-        // imported by specifier is another entry point that must be published (core#135).
-        const bySpecifier = !isNonBarrelImport(name) && specifier === name;
-        // TypeScript never falls back to a weaker key, so a file under one is not that name.
-        if (mapped(name) === file && (!inMapping || bySpecifier)) usedMappings[name] = file;
-      } else if (!inMapping && matchesIgnoringCase(file)) caseOnlyMisses.add(file);
+      // Inside a mapping, relative imports are the lib's own bundled code; only a barrel
+      // imported by specifier is another entry point that must be published (core#135).
+      if (mapped(specifier) !== file) {
+        if (!inMapping) byRelativePath.add(file);
+      } else if (!inMapping || !isNonBarrelImport(specifier)) usedMappings[specifier] = file;
     }
+  }
+
+  const namedByPath: ImportToPath = {};
+  for (const file of byRelativePath) {
+    const names = namesOf(file, compiled);
+    // TypeScript never falls back to a weaker key, so a file under one is not that name.
+    const name = names
+      .flatMap(shortestFirst)
+      .find(name => mapped(name) === file && !isNonBarrelImport(name));
+    if (name) namedByPath[name] = file;
+    else if (names.length === 0 && matchesIgnoringCase(file)) caseOnlyMisses.add(file);
+  }
+
+  // A file that is published under another name keeps that one.
+  const published = Object.entries(publish({ ...usedMappings, ...namedByPath }));
+  for (const [name, file] of Object.entries(namedByPath)) {
+    const other = published.find(([key, target]) => key !== name && target === file);
+    usedMappings[other?.[0] ?? name] = file;
   }
 
   return {
@@ -410,17 +428,14 @@ function resolveUsedMappings(
 }
 
 // Diagnosis only: never decides whether a mapping is used.
-function createCaseInsensitiveMatcher(sharedMappings: PathToImport): (filePath: string) => boolean {
+function createCaseInsensitiveMatcher(selected: ImportToPath): (filePath: string) => boolean {
   const lowerCased = compileMappings(
     Object.fromEntries(
-      Object.entries(sharedMappings).map(([sharedPath, sharedImport]) => [
-        sharedPath.toLowerCase(),
-        sharedImport,
-      ])
+      Object.entries(selected).map(([name, target]) => [target.toLowerCase(), name])
     )
   );
 
-  return filePath => matchCompiled(filePath.toLowerCase(), lowerCased) !== null;
+  return filePath => namesOf(filePath.toLowerCase(), lowerCased).length > 0;
 }
 
 // Core corrects letter case (see utils/disk-case.ts), but not in or below a symlink.

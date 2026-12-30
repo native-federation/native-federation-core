@@ -59,9 +59,12 @@
 - One specifier that two entries produce publishes the file TypeScript resolves it to: an exact
   key beats every wildcard, then the longest prefix before `*` wins, then the key listed first.
   This holds for `glob`, `include` and the reachability walk alike: a `glob` match another entry
-  owns takes that entry's path, and is dropped silently when the path names nothing. A file the
-  walk reaches by path (a relative import, an unshared alias) counts for a name only when that
-  name resolves to it, so a file only a weaker key names is not published.
+  owns takes that entry's path, and is dropped silently when the path names nothing.
+- A file the walk reaches by path from outside a mapping (a relative import, an unshared alias) keeps the
+  name it is published under, by an import of that name or by the config. Without one it gets the first
+  name that resolves to it, in the order of the keys and per key the shortest: `../dist/ui` publishes
+  `@org/ui`, not `@org/ui/fesm2022/ui`. A name that is no barrel does not count, so such a file is bundled
+  in or linked to its library ([Mapping imports](mapping-imports.md)).
 
 ## Why
 
@@ -118,8 +121,11 @@
 - An object `browser` field is not read. A library that uses it to replace a file only Node can load may
   fail the build; `.skip` it.
 - With a `*` key on a folder (`'@org/*': ['libs/*']`), the file a `package.json` names has two names,
-  such as `@org/ui` and `@org/ui/src`. The build fails when both are published: by an import of each, by
-  one of the file's path, or by `glob`, which lists files only. Import `@org/ui`, or exclude the other.
+  such as `@org/ui` and `@org/ui/src`. The build fails when both are published: by an import of each, or by
+  `include` or `glob`, which lists files only. Import `@org/ui`, or exclude the other.
+- A built library can keep the file of an entry point outside its folder, as `dist/ui/button` does with
+  `dist/ui/fesm2022/ui-button.mjs`. Imported only by its path, it is published as
+  `@org/ui/fesm2022/ui-button`, which nobody else shares. Import `@org/ui/button`.
 - Only modules are shared, so beside a shared `@org/ui` an import of `@org/ui/style.css` fails the build.
   Import a stylesheet or JSON file by its path: it is bundled into each importer. Core loads no stylesheet
   in the page itself.
@@ -157,6 +163,8 @@ also matches was published → externals win. Only a `shared` key equal to a pub
 was dropped → its entry points and package are too. What only an unreached, kept mapping imported
 was inlined → every published entry seeds the walk.
 A mapping or an import in the wrong case was left out or loaded twice → core corrects the case.
+A file imported by its path got the name of its path, and only from the first key that covers it → the
+name it is published under, else the shortest that resolves to it, from any key.
 Related: [Workspace root](workspace-root.md), [Shared packages](shared-packages.md),
 [Published imports](published-imports.md), [Mapping packages](mapping-packages.md),
 [Mapping imports](mapping-imports.md)

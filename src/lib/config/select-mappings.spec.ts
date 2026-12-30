@@ -332,7 +332,7 @@ describe('assertOneSpecifierPerFile', () => {
   it('throws for two specifiers on one file, naming both and the file', () => {
     const file = path.join(ROOT, 'libs/ui/index.ts');
     expect(() => assertOneSpecifierPerFile({ '@org/ui': file, '@legacy/ui': file }, ROOT)).toThrow(
-      "'@org/ui' and '@legacy/ui' both map to libs/ui/index.ts; skip one."
+      "'@org/ui' and '@legacy/ui' both map to libs/ui/index.ts. Import it by one name, and exclude any other the config publishes in `secondaries`."
     );
   });
 
@@ -340,7 +340,9 @@ describe('assertOneSpecifierPerFile', () => {
     const file = path.join(ROOT, 'libs/ui/index.ts');
     expect(() =>
       assertOneSpecifierPerFile({ '@a/ui': file, '@b/ui': file, '@c/ui': file }, ROOT)
-    ).toThrow("'@a/ui', '@b/ui' and '@c/ui' all map to libs/ui/index.ts; skip all but one.");
+    ).toThrow(
+      "'@a/ui', '@b/ui' and '@c/ui' all map to libs/ui/index.ts. Import it by one name, and exclude any other the config publishes in `secondaries`."
+    );
   });
 
   it('passes specifiers on distinct files', () => {
