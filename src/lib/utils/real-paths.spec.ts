@@ -21,4 +21,12 @@ describe('createRealPaths', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  // Node's plain realpath keeps the case it was given; the memory port's does not.
+  it('spells the folder as on disk', () => {
+    const at = (p: string) => path.join(path.resolve('/ws'), p);
+    const io = { ...nodeIo, exists: () => true, realpath: (p: string) => p };
+    const real = createRealPaths({ ...io, realpathNative: () => at('libs/ui') });
+    expect(real.file(at('libs/UI/a.ts'))).toBe(at('libs/ui/a.ts'));
+  });
 });

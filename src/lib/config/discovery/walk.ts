@@ -422,7 +422,7 @@ function createCaseInsensitiveMatcher(sharedMappings: PathToImport): (filePath: 
   return filePath => matchCompiled(filePath.toLowerCase(), lowerCased) !== null;
 }
 
-// The workspace root (see utils/disk-case.ts) or a `paths` value in another case than on disk.
+// Core corrects letter case (see utils/disk-case.ts), but not in or below a symlink.
 function warnOnCaseOnlyMisses(misses: ReadonlySet<string>): void {
   if (misses.size === 0) return;
 

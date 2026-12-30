@@ -1,4 +1,4 @@
-/** Pattern -> every target, absolute, in the platform's separator. */
+/** Pattern -> every target, absolute. */
 export type AliasMap = Readonly<Record<string, readonly string[]>>;
 
 /**
@@ -35,9 +35,9 @@ export interface AnalyzerOptions {
 
 /**
  * A member throws when it cannot answer, which fails the build; `null`, `[]` and an empty map are
- * answers. Every path a member returns is absolute, in the platform's separator. One found through a
- * relative import or an alias keeps its symlinks, and is spelled as on disk (`toDiskCase`): core
- * compares it with the paths of the mappings.
+ * answers. Every path a member returns is absolute. One found through a relative import or an alias
+ * keeps its symlinks: core compares it with the paths of the mappings. Core corrects separators and
+ * letter case; leave them as found.
  */
 export interface ModuleAnalyzer {
   /** The aliases of that tsconfig, an absolute path, through `extends`: what `fromTsConfig` reads. */

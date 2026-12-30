@@ -1,5 +1,6 @@
 import * as path from 'path';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
+import { toDiskCaseCore } from './disk-case.js';
 
 // A deleted path keeps its missing tail, below its nearest existing ancestor's real path.
 function realPathCore(io: FileReaderPort, p: string): string {
@@ -24,7 +25,7 @@ export function createRealPaths(io: FileReaderPort): RealPaths {
   const dirs = new Map<string, string>();
   const dir = (p: string): string => {
     let real = dirs.get(p);
-    if (real === undefined) dirs.set(p, (real = realPathCore(io, p)));
+    if (real === undefined) dirs.set(p, (real = toDiskCaseCore(io, realPathCore(io, p))));
     return real;
   };
   return {
