@@ -114,7 +114,7 @@ describe('walkImports', () => {
     expect(packagesOf(walk(table, ['main.ts']))).toEqual(['styles']);
   });
 
-  it.each(['button.css', 'button.css.d.ts', null])(
+  it.each(['button.css', 'button.css.d.ts', 'button.d.css.ts', null])(
     'follows no asset import that resolves to %s',
     file => {
       const walked = walk(
@@ -122,12 +122,23 @@ describe('walkImports', () => {
           'main.ts': [edge('./button.css', file, 'asset')],
           'button.css': [],
           'button.css.d.ts': [],
+          'button.d.css.ts': [],
         },
         ['main.ts']
       );
       expect(order(walked)).toEqual(['main.ts']);
     }
   );
+
+  // A compiler answers the script, a bundler loads the file that is named in full.
+  it('follows no script beside the asset itself', () => {
+    const table = {
+      'main.ts': [edge('./button.css', 'button.css.ts', 'asset')],
+      'button.css': [],
+      'button.css.ts': [edge('styles', null)],
+    };
+    expect(order(walk(table, ['main.ts']))).toEqual(['main.ts']);
+  });
 
   it('does not revisit files (handles cycles)', () => {
     const walked = walk(

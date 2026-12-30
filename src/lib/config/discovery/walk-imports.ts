@@ -21,8 +21,8 @@ export function walkImports(
     if (walked.has(file)) continue;
     const edges = analyzer.imports(file).map(({ specifier, kind }) => {
       const target = kind === 'type' ? null : resolve(specifier, file);
-      // `./button.css` may name `button.css.ts`, which only its target tells.
-      const isScript = kind === 'asset' && target && isModuleFile(target);
+      // `./button.css` may name `button.css.ts`; a bundler takes that only without a `button.css`.
+      const isScript = target && isModuleFile(target) && !io.isFile(target.replace(/\.[^.]+$/, ''));
       return withoutEndSlash({ specifier, file: target, kind: isScript ? 'value' : kind });
     });
     walked.set(file, edges);

@@ -50,7 +50,10 @@ export interface FederationBuilder {
      */
     watcher?: NfFileWatcher;
   }): Promise<void>;
-  /** Releases everything `init` opened, the adapter included. Call it after a one-off build too. */
+  /**
+   * Releases everything `init` opened, the adapter included. Call it after a one-off build too, once
+   * the last build has settled.
+   */
   close(): Promise<void>;
   /**
    * For a bundle core does not build: take a new one at the start of each of its runs, since a
@@ -76,14 +79,15 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
   const { analyzer: open } = params.options;
   let analyzer: ModuleAnalyzer | undefined;
   const disposeAnalyzer = async () => analyzer?.dispose?.();
+  // The first error is the cause, so one from the analyzer's dispose must not replace it.
+  const failWith = async (error: unknown): Promise<never> => {
+    await disposeAnalyzer().catch(() => undefined);
+    throw error;
+  };
   const { config, options, federationCache } = await normalizeFederationOptions(
     { ...params.options, analyzer: open && (async given => (analyzer = await open(given))) },
     params.adapter
-  ).catch(async error => {
-    // The caller gets no builder to close.
-    await disposeAnalyzer();
-    throw error;
-  });
+  ).catch(failWith);
   const context: BuildContext = { ...options, federationCache, adapter: params.adapter };
   const bareImports = getBareImports(config);
   let fedInfo!: FederationInfo;
@@ -108,9 +112,10 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
     async close() {
       try {
         await params.adapter.dispose();
-      } finally {
-        await disposeAnalyzer();
+      } catch (error) {
+        return failWith(error);
       }
+      await disposeAnalyzer();
     },
     createMappingImportResolver() {
       return mappingImportResolverFor(config.sharedMappings, nodeIo, federationCache);

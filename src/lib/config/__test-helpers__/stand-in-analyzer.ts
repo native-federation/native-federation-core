@@ -136,7 +136,7 @@ function createNavigator(io: FileReaderPort, tsConfig?: string): Omit<ModuleAnal
           const asset = /\.(css|json)$/.test(found.specifier);
           edges.push({
             specifier: found.specifier,
-            kind: asset ? 'asset' : found.typeOnly ? 'type' : 'value',
+            kind: found.typeOnly ? 'type' : asset ? 'asset' : 'value',
           });
         }
         ts.forEachChild(node, visit);

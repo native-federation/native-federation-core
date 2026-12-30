@@ -17,9 +17,10 @@ export interface ImportEdge {
   /**
    * `'type'` only for what is written as a type: `import type`, a statement whose names are all
    * marked `type` (unless the compiler keeps it), `import('x').T`, `/// <reference>`, and every
-   * script import of a declaration file. An import that only looks unused is a `'value'`.
+   * import of a declaration file. An import that only looks unused is a `'value'`.
    * `'asset'` when the extension, without a query, is that of a stylesheet, JSON or other data
    * file; core still follows one that resolves to a script (`./button.css` for `button.css.ts`).
+   * `'type'` wins over `'asset'`.
    * A specifier imported as both type and value gives one edge per kind.
    */
   kind: 'value' | 'type' | 'asset';
@@ -43,7 +44,9 @@ export interface ModuleAnalyzer {
   aliases: (tsConfig: string) => AliasMap;
   /**
    * `aliases` replace those of the build the analyzer was set up for, `{}` for none; left out, the
-   * build's own apply. What it returns may cache resolutions, never what a file holds: core asks for
+   * build's own apply. Its other settings, such as `baseUrl`, always do in workspace files. An exact
+   * key wins, then the longest prefix; when none of its targets exists, no other key is tried.
+   * What it returns may cache resolutions, never what a file holds: core asks for
    * a new one when the disk may have changed.
    */
   resolver: (aliases?: AliasMap) => Resolve;
@@ -55,7 +58,10 @@ export interface ModuleAnalyzer {
   imports: (file: string) => readonly ImportEdge[];
   /** Resolves only through `resolve`. May keep parsed files across sessions, never ids or surfaces. */
   session: (roots: readonly string[], resolve: Resolve) => AnalysisSession;
-  /** Releases what the analyzer holds: when the builder closes, or its `init` fails. */
+  /**
+   * Releases what the analyzer holds: when the builder closes, or its `init` fails. Called again when
+   * `close()` is.
+   */
   dispose?: () => void | Promise<void>;
 }
 

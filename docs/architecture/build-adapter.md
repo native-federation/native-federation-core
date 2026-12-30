@@ -36,16 +36,17 @@ page holds how core works with it.
   of `@softarc/native-federation-typescript-analyzer`. What only the analyzer needs, such as the
   tsconfig the build compiles with, is an option of that factory; core adds what it knows, the
   `workspaceRoot`. Core has no analyzer of its own and does not depend on a compiler.
-  An adapter pins both packages to one minor (`~`). Core calls it at most once per normalize, when a
-  `fromTsConfig(...)` is read or something is shared or mapped, and throws naming the field when it is
-  missing. What it resolves to serves the whole builder: `fromTsConfig`, the walk, and the sessions
+  An adapter pins both packages to one minor (`~`), a prerelease to its exact version. Core calls it
+  at most once per normalize, when a `fromTsConfig(...)` is read or something is shared or mapped, and
+  throws naming the field when it is missing. What it resolves to serves the whole builder: `fromTsConfig`, the walk, and the sessions
   and walk of every rebuild.
 - An analyzer member throws when it cannot answer; `null`, `[]` and an empty map are answers. The
   throw fails the build with that error, also from `resolveMappingImport` inside a bundler hook: let
   it through. The next rebuild builds what the failed one left.
 - `close()` releases everything `init` opened, so an adapter calls it after a one-off build too: the
   adapter, then the analyzer if it has a `dispose`, also when the adapter's `dispose` fails. An `init`
-  that fails disposes the analyzer itself, since its caller gets no builder to close.
+  that fails disposes the analyzer itself, since its caller gets no builder to close. When both fail,
+  the first error is the one thrown.
 - `sharedCacheKey` is required: the adapter states what, besides core's own inputs, changes the
   bytes of a shared bundle (see [Shared cache](shared-cache.md)). `init` checks it at runtime too,
   since a JS adapter bypasses the types, and throws when it is missing or still has its 4.x name

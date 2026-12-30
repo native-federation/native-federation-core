@@ -82,9 +82,7 @@ const ENTRY = path.join('/ws', 'src/comp.ts');
 function scanning(io: MemoryIo, edges: Record<string, string | null> = {}) {
   io.setFile(ENTRY, '');
   const imports = vi.fn((file: string): readonly ImportEdge[] =>
-    file === ENTRY
-      ? Object.entries(edges).map(([specifier, to]) => ({ specifier, file: to, kind: 'value' }))
-      : []
+    file === ENTRY ? Object.keys(edges).map(specifier => ({ specifier, kind: 'value' })) : []
   );
   const analyzer = vi.fn(async () => ({ ...standInAnalyzer(io), imports }));
   return { analyzer, imports };
@@ -920,11 +918,11 @@ describe('normalizeFederationOptionsCore', () => {
     });
 
     describe('a script imported as `.css` through a wildcard key', () => {
-      const normalizeTheme = (exclude: string[]) => {
+      const normalizeTheme = (exclude: string[], importer = `import '@lib/theme.css';`) => {
         const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), {
           '@lib/*': 'libs/lib/*',
         });
-        io.setFile(ENTRY, `import '@lib/theme.css';`);
+        io.setFile(ENTRY, importer);
         io.setFile(file('libs/lib/theme.css.ts'), 'export const theme = 1;');
         const sharedMappings = allPaths(io).patch(['@lib/*'], { secondaries: { exclude } });
         return normalizeFederationOptionsCore(
@@ -935,6 +933,11 @@ describe('normalizeFederationOptionsCore', () => {
 
       it('throws, as its name is no barrel', async () => {
         await expect(normalizeTheme([])).rejects.toThrow('@lib/theme.css');
+      });
+
+      it('is not followed by a type import', async () => {
+        const { config } = await normalizeTheme([], `import type { T } from '@lib/theme.css';`);
+        expect(config.sharedMappings).toEqual({});
       });
 
       it('is bundled into the importer once excluded', async () => {

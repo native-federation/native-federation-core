@@ -9,7 +9,8 @@ import {
 
 const MODULE_EXTENSION_PATTERN = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 
-const DECLARATION_PATTERN = /\.d\.(ts|mts|cts)$/;
+// `x.d.css.ts` declares `x.css`.
+const DECLARATION_PATTERN = /\.d\.([^./\\]+\.)?(ts|mts|cts)$/;
 
 export function isModuleFile(filePath: string): boolean {
   return MODULE_EXTENSION_PATTERN.test(filePath) && !DECLARATION_PATTERN.test(filePath);

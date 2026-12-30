@@ -186,6 +186,53 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
       expect(dispose).toHaveBeenCalledOnce();
     });
 
+    it('after the adapter, and waits for it', async () => {
+      const order: string[] = [];
+      const slowly = (name: string) => async () => {
+        await new Promise(resolve => setTimeout(resolve, 5));
+        order.push(name);
+      };
+      const { init } = await start({ dispose: slowly('analyzer') }, slowly('adapter'));
+      await (await init).close();
+      expect(order).toEqual(['adapter', 'analyzer']);
+    });
+
+    it('before a failed init rejects', async () => {
+      let released = false;
+      const { init } = await start({
+        imports: () => {
+          throw new Error('walk');
+        },
+        dispose: async () => {
+          await new Promise(resolve => setTimeout(resolve, 5));
+          released = true;
+        },
+      });
+      await expect(init).rejects.toThrow('walk');
+      expect(released).toBe(true);
+    });
+
+    describe('and when that fails too', () => {
+      const dispose = () => Promise.reject(new Error('analyzer'));
+
+      it('fails init with its own error', async () => {
+        const imports = () => {
+          throw new Error('walk');
+        };
+        await expect((await start({ imports, dispose })).init).rejects.toThrow('walk');
+      });
+
+      it('fails close with the error of the adapter', async () => {
+        const { init } = await start({ dispose }, () => Promise.reject(new Error('adapter')));
+        await expect((await init).close()).rejects.toThrow('adapter');
+      });
+
+      it('fails close with its error when the adapter had none', async () => {
+        const { init } = await start({ dispose });
+        await expect((await init).close()).rejects.toThrow('analyzer');
+      });
+    });
+
     it('closes without a dispose member', async () => {
       const { init } = await start({ dispose: undefined });
       await expect((await init).close()).resolves.toBeUndefined();

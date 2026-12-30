@@ -26,6 +26,7 @@ export interface NFAdapterOptions {
    * Called at most once per `init`, only when the config uses `fromTsConfig` or shares something.
    * Pass `typescriptAnalyzer({ tsConfig })` from `@softarc/native-federation-typescript-analyzer`,
    * with the tsconfig the build compiles with; the shape of an analyzer may change in a minor.
+   * Each call returns a new analyzer: closing a builder disposes the one it got.
    */
   analyzer?: (options: AnalyzerOptions) => Promise<ModuleAnalyzer>;
 }

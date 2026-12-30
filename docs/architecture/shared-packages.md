@@ -174,7 +174,8 @@
   at all, marks its package used: a value import, `require()` or one the compiler injects (`tslib`,
   `<jsxImportSource>/jsx-runtime`). A type import, a `/// <reference>` directive and every import
   of a `.d.ts` mark nothing and are not followed, nor is an asset import (`'pkg/theme.css'`),
-  unless it resolves to a script: `./button.css` for `button.css.ts` is followed like any other.
+  unless it resolves to a script and names no file itself: `./button.css` for `button.css.ts`, without a
+  `button.css`, is followed like any other.
 - The analyzer says which import is a type import: one written as a type. One that only looks unused
   is a value, since a framework's compiler may still use it.
 - An import the analyzer resolves to a `.d.ts` is followed into the script it describes: the one
