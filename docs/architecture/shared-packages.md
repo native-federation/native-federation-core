@@ -173,9 +173,10 @@
   `imports`), and its `paths`. One that resolves into an installed package, or not
   at all, marks its package used: a value import, `require()` or one the compiler injects (`tslib`,
   `<jsxImportSource>/jsx-runtime`). A type import, a `/// <reference>` directive and every import
-  of a `.d.ts` mark nothing and are not followed, nor is an asset import (`'pkg/theme.css'`).
-- The analyzer says which import is a type import: one the compiled file does not have. When it is
-  not sure, it says value.
+  of a `.d.ts` mark nothing and are not followed, nor is an asset import (`'pkg/theme.css'`),
+  unless it resolves to a script: `./button.css` for `button.css.ts` is followed like any other.
+- The analyzer says which import is a type import: one written as a type. One that only looks unused
+  is a value, since a framework's compiler may still use it.
 - An import the analyzer resolves to a `.d.ts` is followed into the script it describes: the one
   beside it, else the one its nearest package.json resolves for the entry point whose types name it
   (`exports` with the config's `platform`, else `module`, else `main`, else `index.js`; the last three

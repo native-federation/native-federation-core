@@ -10,9 +10,7 @@ import { logger } from '../utils/logger.js';
 // The names the analysis gives a file's partial surface.
 function mappingExportNames(file: string, io: FileReaderPort): Set<string> {
   const analyzer = standInAnalyzer(io);
-  const session = analyzer.session([file], (specifier, fromFile) =>
-    analyzer.resolve(specifier, fromFile, { aliases: {} })
-  );
+  const session = analyzer.session([file], analyzer.resolver({}));
   return new Set(session.exports(file, { complete: false })?.keys() ?? []);
 }
 
@@ -84,26 +82,26 @@ describe('createMappingImportResolverCore', () => {
     expect(resolve.tableKey()).not.toBe(key);
   });
 
-  // An analyzer may cache for the lifetime of one scope, so each resolver generation gets its
-  // own: shared within a run, new after reset(). The session's alias-bearing scope is not counted.
-  it('resolves through one scope per run and a new one after reset()', () => {
+  // A resolver may remember its answers, so each generation gets its own: shared within a run, new
+  // after reset(). The session's, which carries the aliases, is not counted.
+  it('resolves through one resolver per run and a new one after reset()', () => {
     const io = lib(`export * from './ui.module'; export * from './badge.component';`);
     const analyzer = standInAnalyzer(io);
-    const scopes = new Set<object>();
+    let opened = 0;
     const spy: typeof analyzer = {
       ...analyzer,
-      resolve: (specifier, fromFile, scope) => {
-        if (Object.keys(scope.aliases).length === 0) scopes.add(scope);
-        return analyzer.resolve(specifier, fromFile, scope);
+      resolver: aliases => {
+        if (aliases && Object.keys(aliases).length === 0) opened++;
+        return analyzer.resolver(aliases);
       },
     };
     const resolve = resolverOn(entries(MAPPINGS), io, spy);
     resolve(f('libs/ui/src/badge.component'), APP);
     resolve(f('libs/ui/src/ui.module'), APP);
-    expect(scopes.size).toBe(1);
+    expect(opened).toBe(1);
     resolve.reset();
     resolve(f('libs/ui/src/badge.component'), APP);
-    expect(scopes.size).toBe(2);
+    expect(opened).toBe(2);
   });
 
   it('declines a deep import the barrel keeps internal', () => {

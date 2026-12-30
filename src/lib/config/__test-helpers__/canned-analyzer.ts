@@ -1,11 +1,23 @@
 import * as path from 'path';
-import type { ImportEdge, ModuleAnalyzer } from '../../domain/core/analyzer.contract.js';
+import type { ModuleAnalyzer } from '../../domain/core/analyzer.contract.js';
+import type { WalkedEdge } from '../discovery/walk-imports.js';
 
-export type EdgeTable = ReadonlyMap<string, readonly ImportEdge[]>;
+export type EdgeTable = ReadonlyMap<string, readonly WalkedEdge[]>;
 
-// An analyzer answering imports() from a table, and asking `base` for any other file.
+// An analyzer answering from a table, resolving included, and asking `base` for any other file.
 export function cannedAnalyzer<T extends ModuleAnalyzer>(base: T, table: EdgeTable): T {
-  return { ...base, imports: (file, scope) => table.get(file) ?? base.imports(file, scope) };
+  return {
+    ...base,
+    imports: file =>
+      table.get(file)?.map(({ specifier, kind }) => ({ specifier, kind })) ?? base.imports(file),
+    resolver: aliases => {
+      const resolve = base.resolver(aliases);
+      return (specifier, fromFile) => {
+        const edge = table.get(fromFile)?.find(edge => edge.specifier === specifier);
+        return edge ? edge.file : resolve(specifier, fromFile);
+      };
+    },
+  };
 }
 
 // Reads only package files under node_modules; a workspace file the canned scan does not list has
@@ -13,8 +25,7 @@ export function cannedAnalyzer<T extends ModuleAnalyzer>(base: T, table: EdgeTab
 export function packagesOnly<T extends ModuleAnalyzer>(analyzer: T): T {
   return {
     ...analyzer,
-    imports: (file, scope) =>
-      file.split(path.sep).includes('node_modules') ? analyzer.imports(file, scope) : [],
+    imports: file => (file.split(path.sep).includes('node_modules') ? analyzer.imports(file) : []),
   };
 }
 
@@ -45,7 +56,7 @@ export function sheriffTable(root: string, data: Record<string, SheriffFile>): E
   );
 }
 
-const edge = (specifier: string, file: string | null): ImportEdge => ({
+const edge = (specifier: string, file: string | null): WalkedEdge => ({
   specifier,
   file,
   kind: 'value',

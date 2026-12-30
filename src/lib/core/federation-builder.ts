@@ -13,6 +13,7 @@ import type {
   MappingImportResolver,
   NFBuildAdapter,
 } from '../domain/core/build-adapter.contract.js';
+import type { ModuleAnalyzer } from '../domain/core/analyzer.contract.js';
 import { rebuildForFederation } from './build/rebuild-for-federation.js';
 import { collectInputs, collectOutputFiles } from './cache/federation-cache.js';
 import { mappingImportResolverFor } from '../config/mapping-imports.js';
@@ -72,10 +73,17 @@ export interface FederationBuilder {
 
 async function init(params: BuildHelperParams): Promise<FederationBuilder> {
   assertSharedCacheKey(params.adapter);
+  const { analyzer: open } = params.options;
+  let analyzer: ModuleAnalyzer | undefined;
+  const disposeAnalyzer = async () => analyzer?.dispose?.();
   const { config, options, federationCache } = await normalizeFederationOptions(
-    params.options,
+    { ...params.options, analyzer: open && (async given => (analyzer = await open(given))) },
     params.adapter
-  );
+  ).catch(async error => {
+    // The caller gets no builder to close.
+    await disposeAnalyzer();
+    throw error;
+  });
   const context: BuildContext = { ...options, federationCache, adapter: params.adapter };
   const bareImports = getBareImports(config);
   let fedInfo!: FederationInfo;
@@ -97,8 +105,12 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
       }
       created?.consume(opts.modifiedFiles ?? [], !modifiedFiles);
     },
-    close() {
-      return params.adapter.dispose();
+    async close() {
+      try {
+        await params.adapter.dispose();
+      } finally {
+        await disposeAnalyzer();
+      }
     },
     createMappingImportResolver() {
       return mappingImportResolverFor(config.sharedMappings, nodeIo, federationCache);

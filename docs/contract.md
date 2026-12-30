@@ -120,7 +120,9 @@ bundler, and:
 
 Pass `init` an `analyzer`: `typescriptAnalyzer({ tsConfig })` from
 `@softarc/native-federation-typescript-analyzer`, with the tsconfig your build compiles with. It
-reads that tsconfig, the imports and the exports; core has none of its own.
+reads that tsconfig, the imports and the exports; core has none of its own. A patch of core never
+changes what it expects of an analyzer. A minor may, so pin both with `~` and update them in one
+release.
 
 Call `close()` on the builder when you are done, also after a single build: it releases everything
 `init` opened.

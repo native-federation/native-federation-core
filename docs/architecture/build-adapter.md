@@ -43,7 +43,9 @@ page holds how core works with it.
 - An analyzer member throws when it cannot answer; `null`, `[]` and an empty map are answers. The
   throw fails the build with that error, also from `resolveMappingImport` inside a bundler hook: let
   it through. The next rebuild builds what the failed one left.
-- `close()` releases everything `init` opened, so an adapter calls it after a one-off build too.
+- `close()` releases everything `init` opened, so an adapter calls it after a one-off build too: the
+  adapter, then the analyzer if it has a `dispose`, also when the adapter's `dispose` fails. An `init`
+  that fails disposes the analyzer itself, since its caller gets no builder to close.
 - `sharedCacheKey` is required: the adapter states what, besides core's own inputs, changes the
   bytes of a shared bundle (see [Shared cache](shared-cache.md)). `init` checks it at runtime too,
   since a JS adapter bypasses the types, and throws when it is missing or still has its 4.x name

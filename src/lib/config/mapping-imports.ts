@@ -16,7 +16,6 @@ import type {
   BindingId,
   ModuleAnalyzer,
   Resolve,
-  ResolveScope,
 } from '../domain/core/analyzer.contract.js';
 import { walkImports } from './discovery/walk-imports.js';
 
@@ -41,17 +40,17 @@ function openSession(
   roots: readonly string[],
   aliases: AliasMap
 ): MappingSession {
-  const scope = { aliases };
+  const resolve = analyzer.resolver(aliases);
   // Real paths, like the roots: a file also reached through a symlink would be two bindings.
   const session = analyzer.session(roots, (specifier, fromFile) => {
-    const file = analyzer.resolve(specifier, fromFile, scope);
+    const file = resolve(specifier, fromFile);
     return file && path.normalize(io.realpath(file));
   });
   let reached: ReadonlySet<string> | undefined;
   return {
     exports: (file, options) => session.exports(file, options),
     reaches: file =>
-      (reached ??= new Set(walkImports(io, analyzer, roots, scope).keys())).has(file),
+      (reached ??= new Set(walkImports(io, analyzer, roots, resolve).keys())).has(file),
   };
 }
 
@@ -80,9 +79,8 @@ export function createMappingImportResolverCore(
   // A key may name a directory rather than a barrel file, so it resolves like an import would.
   // Longest dir first, so a `glob`-expanded secondary wins over the barrel above it.
   const resolveMappings = () => {
-    // One per generation, so whatever an analyzer caches for the scope is dropped by reset().
-    const scope: ResolveScope = { aliases: {} };
-    const resolve: Resolve = (specifier, fromFile) => analyzer.resolve(specifier, fromFile, scope);
+    // One per generation, so whatever a resolver caches is dropped by reset().
+    const resolve = analyzer.resolver({});
     const resolved = Object.entries(candidates)
       .flatMap(([key, importName]) => {
         const resolvedKey = resolvePath(resolve, key);

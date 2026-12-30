@@ -1,23 +1,25 @@
 /** Pattern -> every target, absolute, in the platform's separator. */
 export type AliasMap = Readonly<Record<string, readonly string[]>>;
 
-/** An analyzer may cache resolutions, never what a file holds, for the lifetime of one of these. */
-export interface ResolveScope {
-  /** Used instead of the analyzer's own; `{}` means no aliases. */
-  aliases: AliasMap;
-}
-
-/** Core's resolve with the scope already bound; a session resolves only through it. */
+/**
+ * The file a specifier names; `null` for an unresolved one and for a package (bare, and resolves
+ * into an installed package or not at all). A package linked into `node_modules` counts as
+ * installed. An alias to a package's own files or its `@types` still means that package; one that
+ * gives an installed file another name (`react` to `preact/compat`) answers the file.
+ * `./x.js` names `x.ts` where that exists, also beside a built `x.js`. The answer may be a `.d.ts`;
+ * core follows it to the script it describes.
+ * `fromFile` need not exist, and a specifier may name the file in full (`./file.ts`).
+ */
 export type Resolve = (specifier: string, fromFile: string) => string | null;
 
 export interface ImportEdge {
   specifier: string;
-  /** Always `resolve(specifier, <the file passed to imports()>, scope)`; platform separator. */
-  file: string | null;
   /**
-   * `'type'` only when the compiled file drops the import; unsure is `'value'`. A declaration file
-   * is dropped whole, so each script import in one is `'type'`.
-   * `'asset'` for a non-script target (stylesheet, JSON); core never reads its `file`.
+   * `'type'` only for what is written as a type: `import type`, a statement whose names are all
+   * marked `type` (unless the compiler keeps it), `import('x').T`, `/// <reference>`, and every
+   * script import of a declaration file. An import that only looks unused is a `'value'`.
+   * `'asset'` when the extension, without a query, is that of a stylesheet, JSON or other data
+   * file; core still follows one that resolves to a script (`./button.css` for `button.css.ts`).
    * A specifier imported as both type and value gives one edge per kind.
    */
   kind: 'value' | 'type' | 'asset';
@@ -37,28 +39,24 @@ export interface AnalyzerOptions {
  * compares it with the paths of the mappings.
  */
 export interface ModuleAnalyzer {
+  /** The aliases of that tsconfig, an absolute path, through `extends`: what `fromTsConfig` reads. */
+  aliases: (tsConfig: string) => AliasMap;
   /**
-   * The aliases of the build the analyzer was set up for, `{}` if it has none. With an absolute
-   * path, those of that tsconfig, through `extends`: what `fromTsConfig` reads.
+   * `aliases` replace those of the build the analyzer was set up for, `{}` for none; left out, the
+   * build's own apply. What it returns may cache resolutions, never what a file holds: core asks for
+   * a new one when the disk may have changed.
    */
-  aliases: (tsConfig?: string) => AliasMap;
-  /**
-   * `null` for a package (bare, and resolves into an installed package or not at all) or an
-   * unresolved specifier. A package linked into `node_modules` counts as installed. An alias to a
-   * package's own files or its `@types` still means that package; one that gives an installed file
-   * another name (`react` to `preact/compat`) answers the file.
-   * The answer may be a `.d.ts`; core follows it to the script it describes.
-   * `fromFile` need not exist, and a specifier may name the file in full (`./file.ts`).
-   */
-  resolve: (specifier: string, fromFile: string, scope: ResolveScope) => string | null;
+  resolver: (aliases?: AliasMap) => Resolve;
   /**
    * Every specifier of the compiled file, in source order: `import()`, `require()`,
    * `import x = require()`, `/// <reference>` and assets included, and the imports the compiler
    * injects (`jsx-runtime`, `tslib`). `[]` for a missing file. Reads the file again on each call.
    */
-  imports: (file: string, scope: ResolveScope) => readonly ImportEdge[];
-  /** May keep parsed files across sessions, never ids or surfaces. */
+  imports: (file: string) => readonly ImportEdge[];
+  /** Resolves only through `resolve`. May keep parsed files across sessions, never ids or surfaces. */
   session: (roots: readonly string[], resolve: Resolve) => AnalysisSession;
+  /** Releases what the analyzer holds: when the builder closes, or its `init` fails. */
+  dispose?: () => void | Promise<void>;
 }
 
 /**

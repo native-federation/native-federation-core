@@ -10,7 +10,6 @@ import type {
 } from '../../domain/core/analyzer.contract.js';
 
 const f = (p: string) => path.join(path.resolve('/ws'), p);
-const SCOPE = { aliases: {} };
 
 // An analyzer that answers every specifier with the file of that name.
 const following = (io: MemoryIo, platform: 'browser' | 'node' = 'browser') =>
@@ -18,10 +17,10 @@ const following = (io: MemoryIo, platform: 'browser' | 'node' = 'browser') =>
     { io, repo: createPackageJsonRepository(io) },
     {
       aliases: () => ({ '@a': [f('a.ts')] }),
-      resolve: specifier => (specifier === 'pkg' ? null : f(specifier)),
+      resolver: () => specifier => (specifier === 'pkg' ? null : f(specifier)),
       imports: () => [
-        { specifier: 'lib.d.ts', file: f('lib.d.ts'), kind: 'value' },
-        { specifier: 'pkg', file: null, kind: 'type' },
+        { specifier: 'lib.d.ts', kind: 'value' },
+        { specifier: 'pkg', kind: 'type' },
       ],
       session: () => ({ exports: () => null }),
     },
@@ -29,7 +28,7 @@ const following = (io: MemoryIo, platform: 'browser' | 'node' = 'browser') =>
   );
 
 const scriptOf = (io: MemoryIo, file: string, platform?: 'browser' | 'node') =>
-  following(io, platform).resolve(file, f('a.ts'), SCOPE);
+  following(io, platform).resolver({})(file, f('a.ts'));
 
 // The ng-packagr layout: no script beside index.d.ts.
 const builtLib = (pkg: object, bom = '') =>
@@ -71,12 +70,11 @@ describe('followingDeclarations', () => {
     expect(scriptOf(io, 'pkg')).toBeNull();
   });
 
-  it('follows the file of every edge, and keeps the rest of the edge and the aliases', () => {
-    const io = createMemoryIo().setFile(f('lib.d.ts'), '').setFile(f('lib.js'), '');
-    const analyzer = following(io);
-    expect(analyzer.imports(f('a.ts'), SCOPE)).toEqual<ImportEdge[]>([
-      { specifier: 'lib.d.ts', file: f('lib.js'), kind: 'value' },
-      { specifier: 'pkg', file: null, kind: 'type' },
+  it('leaves the edges and the aliases as they are', () => {
+    const analyzer = following(createMemoryIo());
+    expect(analyzer.imports(f('a.ts'))).toEqual<ImportEdge[]>([
+      { specifier: 'lib.d.ts', kind: 'value' },
+      { specifier: 'pkg', kind: 'type' },
     ]);
     expect(analyzer.aliases(f('tsconfig.json'))).toEqual({ '@a': [f('a.ts')] });
   });
@@ -87,11 +85,11 @@ describe('followingDeclarations', () => {
       aliases() {
         return { '@a': [f('a.ts')] };
       }
-      resolve(specifier: string) {
-        return f(specifier);
+      resolver() {
+        return (specifier: string) => f(specifier);
       }
       imports(): ImportEdge[] {
-        return [{ specifier: 'lib.d.ts', file: this.resolve('lib.d.ts'), kind: 'value' }];
+        return [{ specifier: 'lib.d.ts', kind: 'value' }];
       }
       session(): AnalysisSession {
         return { exports: () => this.names };
@@ -101,8 +99,8 @@ describe('followingDeclarations', () => {
     const deps = { io, repo: createPackageJsonRepository(io) };
     const analyzer = followingDeclarations(deps, new ClassAnalyzer(), 'browser');
     expect(analyzer.aliases(f('tsconfig.json'))).toEqual({ '@a': [f('a.ts')] });
-    expect(analyzer.resolve('lib.d.ts', f('a.ts'), SCOPE)).toBe(f('lib.js'));
-    expect(analyzer.imports(f('a.ts'), SCOPE)[0]?.file).toBe(f('lib.js'));
+    expect(analyzer.resolver({})('lib.d.ts', f('a.ts'))).toBe(f('lib.js'));
+    expect(analyzer.imports(f('a.ts'))[0]?.specifier).toBe('lib.d.ts');
     const session = analyzer.session([], () => null);
     expect(session.exports(f('a.ts'), { complete: true })?.get('X')).toBe('x');
   });

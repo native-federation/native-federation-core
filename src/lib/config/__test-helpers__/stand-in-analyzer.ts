@@ -12,7 +12,6 @@ import type {
   ImportEdge,
   ModuleAnalyzer,
   Resolve,
-  ResolveScope,
 } from '../../domain/core/analyzer.contract.js';
 import {
   captureWildcard,
@@ -94,35 +93,41 @@ function createNavigator(io: FileReaderPort, tsConfig?: string): Omit<ModuleAnal
   const parse = parsing(io);
   const fileAt = (target: string) => moduleAt(io, target);
 
-  const find: ModuleAnalyzer['resolve'] = (specifier, fromFile, scope) => {
+  const find: (specifier: string, fromFile: string, aliases: AliasMap) => string | null = (
+    specifier,
+    fromFile,
+    aliases
+  ) => {
     if (specifier.startsWith('.')) return fileAt(path.resolve(path.dirname(fromFile), specifier));
     if (path.isAbsolute(specifier)) return fileAt(specifier);
-    const matched = Object.keys(scope.aliases)
+    const matched = Object.keys(aliases)
       .map(key => ({ key, pattern: parseWildcard(key) }))
       .map(match => ({ ...match, capture: captureWildcard(specifier, match.pattern) }))
       .filter(({ capture }) => capture !== null)
       .sort((a, b) => rank(b.pattern) - rank(a.pattern))[0];
-    for (const target of matched ? scope.aliases[matched.key]! : []) {
+    for (const target of matched ? aliases[matched.key]! : []) {
       const file = fileAt(substituteWildcard(target, matched!.capture!));
       if (file) return file;
     }
     return null;
   };
 
-  // Kept per scope, as an analyzer may, so a spec notices a scope core keeps too long.
-  const answers = new WeakMap<ResolveScope, Map<string, string | null>>();
-  const resolve: ModuleAnalyzer['resolve'] = (specifier, fromFile, scope) => {
-    const known = answers.get(scope) ?? new Map<string, string | null>();
-    answers.set(scope, known);
-    const key = `${specifier}\0${path.dirname(fromFile)}`;
-    if (!known.has(key)) known.set(key, find(specifier, fromFile, scope));
-    return known.get(key)!;
+  // Kept, as an analyzer may, so a spec notices a resolver core keeps too long.
+  const resolver: ModuleAnalyzer['resolver'] = (
+    aliases = tsConfig ? readPaths(io, tsConfig) : {}
+  ) => {
+    const known = new Map<string, string | null>();
+    return (specifier, fromFile) => {
+      const key = `${specifier}\0${path.dirname(fromFile)}`;
+      if (!known.has(key)) known.set(key, find(specifier, fromFile, aliases));
+      return known.get(key)!;
+    };
   };
 
   return {
-    aliases: (file = tsConfig) => (file ? readPaths(io, file) : {}),
-    resolve,
-    imports: (file, scope) => {
+    aliases: file => readPaths(io, file),
+    resolver,
+    imports: file => {
       const source = parse(file);
       const edges: ImportEdge[] = [];
       const visit = (node: ts.Node): void => {
@@ -131,7 +136,6 @@ function createNavigator(io: FileReaderPort, tsConfig?: string): Omit<ModuleAnal
           const asset = /\.(css|json)$/.test(found.specifier);
           edges.push({
             specifier: found.specifier,
-            file: resolve(found.specifier, file, scope),
             kind: asset ? 'asset' : found.typeOnly ? 'type' : 'value',
           });
         }
