@@ -27,8 +27,7 @@ it.each(['C:\\ws\\dist\\lib\\index.d.ts', 'C:/ws/dist/lib/index.d.ts'])(
         resolver: () => () => declaration,
         imports: () => [],
         session: () => ({ exports: () => null }),
-      },
-      'browser'
+      }
     );
     expect(analyzer.resolver({})('./lib', 'C:\\ws\\dist\\a.ts')).toBe(
       'C:\\ws\\dist\\lib\\fesm2022\\org-lib.mjs'
@@ -50,9 +49,25 @@ it.each(['c:/ws/libs/UI/a.ts', 'C:\\ws\\Libs\\ui\\a.ts'])(
         resolver: () => () => file,
         imports: () => [],
         session: () => ({ exports: () => null }),
-      },
-      'browser'
+      }
     );
     expect(analyzer.resolver({})('./a', 'C:\\ws\\b.ts')).toBe(onDisk);
   }
 );
+
+it('gives the file of a `#name` as on a Windows disk', () => {
+  const io = createMemoryIo({ caseInsensitive: true })
+    .setFile('C:\\ws\\lib\\package.json', '{"imports":{"#x":{"browser":"./Esm/X.js"}}}')
+    .setFile('C:\\ws\\lib\\esm\\x.js', '')
+    .setDiskCase('C:\\ws\\lib\\esm\\x.js', 'C:\\ws\\lib\\esm\\x.js');
+  const analyzer = followingDeclarations(
+    { io, repo: createPackageJsonRepository(io) },
+    {
+      aliases: () => ({}),
+      resolver: () => () => null,
+      imports: () => [],
+      session: () => ({ exports: () => null }),
+    }
+  );
+  expect(analyzer.resolver({})('#x', 'C:\\ws\\lib\\a.js')).toBe('C:\\ws\\lib\\esm\\x.js');
+});

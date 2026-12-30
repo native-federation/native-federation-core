@@ -259,7 +259,7 @@ async function pruneToReached(
 
   // Asked for only here, so a build that shares nothing needs none.
   const opened = await open('Walking imports to find what is published');
-  const analyzer = followingDeclarations(deps, opened, config.platform);
+  const analyzer = followingDeclarations(deps, opened);
   federationCache.analyzer = analyzer;
   const publish = (reached: ImportToPath) =>
     publishedMappings(

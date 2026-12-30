@@ -1,10 +1,10 @@
 import * as path from 'path';
-import type { ModuleAnalyzer } from '../../domain/core/analyzer.contract.js';
+import type { AliasMap, ModuleAnalyzer, Resolve } from '../../domain/core/analyzer.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { toDiskCaseCore } from '../disk-case.js';
 import { resolveModuleFile } from '../module-file.js';
-import { findOptimalExport } from './exports-resolver.js';
+import { findOptimalExport, matchKey } from './exports-resolver.js';
 
 type Platform = 'browser' | 'node';
 
@@ -13,30 +13,53 @@ interface Deps {
   repo: Pick<PackageJsonRepository, 'readJson'>;
 }
 
+export interface PlatformAnalyzer extends Omit<ModuleAnalyzer, 'resolver'> {
+  /** `platform` only for the files of a shared package; workspace code is built for the browser. */
+  resolver: (aliases?: AliasMap, platform?: Platform) => Resolve;
+}
+
 const DECLARATION = /\.d\.([mc]?)ts$/;
 
 // An analyzer may name a declaration; what runs is the script it describes. See
 // docs/architecture/shared-packages.md.
-export function followingDeclarations(
-  deps: Deps,
-  analyzer: ModuleAnalyzer,
-  platform: Platform
-): ModuleAnalyzer {
+export function followingDeclarations(deps: Deps, analyzer: ModuleAnalyzer): PlatformAnalyzer {
   // Member by member: spreading a class instance would lose its methods.
   return {
     aliases: tsConfig => analyzer.aliases(tsConfig),
     imports: file => analyzer.imports(file),
     session: (roots, resolve) => analyzer.session(roots, resolve),
-    resolver: aliases => {
+    resolver: (aliases, packagePlatform) => {
       const resolve = analyzer.resolver(aliases);
+      const platform = packagePlatform ?? 'browser';
       return (specifier, fromFile) => {
-        const file = resolve(specifier, fromFile);
+        const own = () =>
+          specifier.startsWith('#') ? packageImport(deps, specifier, fromFile, platform) : null;
+        // No alias applies in a package, so core reads its `imports` first: it knows the platform.
+        const file = packagePlatform
+          ? (own() ?? resolve(specifier, fromFile))
+          : (resolve(specifier, fromFile) ?? own());
         if (!file) return null;
         // The case last: `scriptFor` compares with paths as package.json spells them.
         return toDiskCaseCore(deps.io, scriptFor(deps, path.normalize(file), platform));
       };
     },
   };
+}
+
+// The script or declaration a package's own `#name` gives; any other file is the bundler's.
+function packageImport(
+  deps: Deps,
+  name: string,
+  fromFile: string,
+  platform: Platform
+): string | null {
+  const nearest = nearestPackage(deps, path.dirname(fromFile));
+  if (!nearest) return null;
+  const { dir, pkg } = nearest;
+  const info = { entryPoint: dir, packageName: '', version: '', esm: true };
+  const found = findOptimalExport(matchKey({ ...pkg?.imports }, name), info, platform);
+  const file = typeof found === 'object' ? resolveModuleFile(deps.io, found.entryPoint) : null;
+  return file && /\.[mc]?[jt]sx?$/.test(file) ? file : null;
 }
 
 function scriptFor(deps: Deps, file: string, platform: Platform): string {
@@ -47,20 +70,11 @@ function scriptFor(deps: Deps, file: string, platform: Platform): string {
 }
 
 // The script of the entry point whose types name this declaration, as a bundler resolves it.
-function packageScript(
-  { io, repo }: Deps,
-  declaration: string,
-  platform: Platform
-): string | undefined {
-  const pkgJsonPath = nearestPackageJson(io, path.dirname(declaration));
-  if (!pkgJsonPath) return undefined;
-  let pkg;
-  try {
-    pkg = repo.readJson(pkgJsonPath);
-  } catch {
-    return undefined;
-  }
-  const dir = path.dirname(pkgJsonPath);
+function packageScript(deps: Deps, declaration: string, platform: Platform): string | undefined {
+  const { io } = deps;
+  const nearest = nearestPackage(deps, path.dirname(declaration));
+  if (!nearest) return undefined;
+  const { dir, pkg } = nearest;
   const types = pkg?.types ?? pkg?.typings;
   const exports = pkg?.exports;
   const subpaths =
@@ -87,11 +101,18 @@ function packageScript(
   return script && !DECLARATION.test(script) && io.isFile(script) ? script : undefined;
 }
 
-function nearestPackageJson(io: FileReaderPort, dir: string): string | undefined {
-  for (let current = dir; ; current = path.dirname(current)) {
-    const candidate = path.join(current, 'package.json');
-    if (io.isFile(candidate)) return candidate;
-    if (path.dirname(current) === current) return undefined;
+// Undefined also when it cannot be read.
+function nearestPackage({ io, repo }: Deps, from: string) {
+  for (let dir = from; ; dir = path.dirname(dir)) {
+    const file = path.join(dir, 'package.json');
+    if (io.isFile(file)) {
+      try {
+        return { dir, pkg: repo.readJson(file) };
+      } catch {
+        return undefined;
+      }
+    }
+    if (path.dirname(dir) === dir) return undefined;
   }
 }
 
