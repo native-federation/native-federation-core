@@ -37,7 +37,7 @@ export interface AnalyzerOptions {
  * A member throws when it cannot answer, which fails the build; `null`, `[]` and an empty map are
  * answers. Every path a member returns is absolute. One found through a relative import or an alias
  * keeps its symlinks: core compares it with the paths of the mappings. Core corrects separators and
- * letter case.
+ * letter case; leave them as found.
  */
 export interface ModuleAnalyzer {
   /** The aliases of that tsconfig, an absolute path, through `extends`: what `fromTsConfig` reads. */

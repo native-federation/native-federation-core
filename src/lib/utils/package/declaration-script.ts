@@ -31,7 +31,9 @@ export function followingDeclarations(
       const resolve = analyzer.resolver(aliases);
       return (specifier, fromFile) => {
         const file = resolve(specifier, fromFile);
-        return file && scriptFor(deps, toDiskCaseCore(deps.io, path.normalize(file)), platform);
+        if (!file) return null;
+        // The case last: `scriptFor` compares with paths as package.json spells them.
+        return toDiskCaseCore(deps.io, scriptFor(deps, path.normalize(file), platform));
       };
     },
   };

@@ -32,6 +32,13 @@ describe('toDiskCaseCore', () => {
     expect(toDiskCaseCore(io, '/ws/libs/ui')).toBe('/ws/libs/ui');
   });
 
+  it('corrects the folders above a symlink, and keeps the name of the link', () => {
+    const io = createMemoryIo({ caseInsensitive: true })
+      .setSymlink('/ws/libs/ui', '/ws/packages/ui')
+      .setDiskCase('/ws/Libs', '/ws/libs');
+    expect(toDiskCaseCore(io, '/ws/Libs/ui/a.ts')).toBe(path.normalize('/ws/libs/ui/a.ts'));
+  });
+
   // The adapter returns the input on ENOENT, and a platform reporting a '\\?\' prefix or a
   // substituted drive lands here too: more than case differs, so nothing is applied.
   it('returns the input unchanged when the reported spelling differs by more than case', () => {
@@ -74,6 +81,16 @@ describe('toDiskCase', () => {
     const link = path.join(root, 'link');
     fs.symlinkSync(dir, link, 'junction');
     expect(toDiskCase(link)).toBe(link);
+  });
+
+  // Else a mapping's folder no longer holds its own file.
+  it.runIf(!caseInsensitive)('spells a folder and a symlink in it alike', () => {
+    fs.mkdirSync(path.join(root, 'ui'));
+    fs.writeFileSync(path.join(root, 'source.ts'), '');
+    fs.symlinkSync(path.join(root, 'source.ts'), path.join(root, 'ui', 'index.ts'));
+    fs.symlinkSync('ui', path.join(root, 'UI'));
+    const folder = toDiskCase(path.join(root, 'UI'));
+    expect(toDiskCase(path.join(root, 'UI', 'index.ts'))).toBe(path.join(folder, 'index.ts'));
   });
 
   it.runIf(caseInsensitive)('corrects a case-only difference to the on-disk spelling', () => {

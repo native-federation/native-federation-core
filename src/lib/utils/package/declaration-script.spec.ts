@@ -41,6 +41,18 @@ const builtLib = (pkg: object, bom = '') =>
     .setFile(f('dist/lib/fesm2022/org-lib-sub.mjs'), '');
 
 describe('followingDeclarations', () => {
+  // On a disk that ignores case; the names on disk are all lower case.
+  it.each([
+    ['the script', { types: './types/index.d.ts', module: './Esm/index.mjs' }, 'types'],
+    ['the declaration', { types: './Types/index.d.ts', module: './esm/index.mjs' }, 'Types'],
+  ])('finds the script when package.json spells %s in another case', (_, pkg, types) => {
+    const io = createMemoryIo({ caseInsensitive: true })
+      .setFile(f('lib/package.json'), JSON.stringify(pkg))
+      .setFile(f('lib/types/index.d.ts'), '')
+      .setFile(f('lib/esm/index.mjs'), '');
+    expect(scriptOf(io, `lib/${types}/index.d.ts`)).toBe(f('lib/esm/index.mjs'));
+  });
+
   it.each([
     ['lib.d.ts', 'lib.js'],
     ['lib.d.mts', 'lib.mjs'],

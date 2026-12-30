@@ -7,8 +7,12 @@ import { nodeIo } from './io/node-io-adapter.js';
 // root spares every later path comparison.
 export function toDiskCaseCore(io: FileReaderPort, p: string): string {
   const real = io.realpathNative(p);
-  if (real === p || !differsOnlyByCase(real, p)) return p;
-  return path.normalize(real);
+  if (real === p) return p;
+  if (differsOnlyByCase(real, p)) return path.normalize(real);
+  // In or below a symlink: only the folders above can be corrected.
+  const dir = path.dirname(p);
+  const onDisk = dir === p ? dir : toDiskCaseCore(io, dir);
+  return onDisk === dir ? p : path.join(onDisk, path.basename(p));
 }
 
 /** Corrects case only: keeps symlinked spellings, and returns a missing path unchanged. */
