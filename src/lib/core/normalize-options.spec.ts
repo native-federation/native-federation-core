@@ -77,12 +77,11 @@ const loaderFor = (config: DeclaredFederationConfig) => async () => config;
 
 const ENTRY = path.join('/ws', 'src/comp.ts');
 
-// The analyzer an adapter passes, over `io` but answering the exposed
-// entry's imports (specifier -> the file it resolves to) from `edges`.
-function scanning(io: MemoryIo, edges: Record<string, string | null> = {}) {
+// The analyzer an adapter passes, over `io`, with `specifiers` as the exposed entry's imports.
+function scanning(io: MemoryIo, specifiers: readonly string[] = []) {
   io.setFile(ENTRY, '');
   const imports = vi.fn((file: string): readonly ImportEdge[] =>
-    file === ENTRY ? Object.keys(edges).map(specifier => ({ specifier, kind: 'value' })) : []
+    file === ENTRY ? specifiers.map(specifier => ({ specifier, kind: 'value' })) : []
   );
   const analyzer = vi.fn(async () => ({ ...standInAnalyzer(io), imports }));
   return { analyzer, imports };
@@ -675,10 +674,7 @@ describe('normalizeFederationOptionsCore', () => {
       sharedMappings: allPaths(io),
     });
     // Only "keep" is imported, plus a mapping.
-    const { analyzer, imports } = scanning(io, {
-      keep: null,
-      '@org/ui/x': path.join('/ws', 'libs/ui/x.ts'),
-    });
+    const { analyzer, imports } = scanning(io, ['keep', '@org/ui/x']);
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config) },
@@ -704,7 +700,7 @@ describe('normalizeFederationOptionsCore', () => {
         'a',
         'b'
       );
-      const { analyzer } = scanning(io, { a: null, b: null });
+      const { analyzer } = scanning(io, ['a', 'b']);
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       await normalizeFederationOptionsCore(
@@ -850,9 +846,7 @@ describe('normalizeFederationOptionsCore', () => {
       { '@org/ui/*': 'libs/ui/*' }
     );
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
-    const { analyzer, imports } = scanning(io, {
-      '@org/ui/x': path.join('/ws', 'libs/ui/x.ts'),
-    });
+    const { analyzer, imports } = scanning(io, ['@org/ui/x']);
     const config = makeConfig({
       sharedMappings: allPaths(io),
     });
@@ -885,7 +879,7 @@ describe('normalizeFederationOptionsCore', () => {
         : Object.fromEntries(Object.entries(imported).map(([key, to]) => [key, file(to)]));
       // The libraries exist: the walk resolves a mapped specifier on disk.
       for (const to of Object.values(edges)) if (!io.exists(to)) io.setFile(to, '');
-      const { analyzer } = scanning(io, edges);
+      const { analyzer } = scanning(io, Object.keys(edges));
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const config = makeConfig({ sharedMappings: mappings(io), ...overrides });
       return (
@@ -1116,7 +1110,7 @@ describe('normalizeFederationOptionsCore', () => {
         .setFile(path.join('/ws', 'package.json'), JSON.stringify({ version: '1.0.0' }))
         .setFile(path.join('/ws', 'libs/ui/index.ts'), '');
       // Without a tsconfig the analyzer resolves no alias: the edge has no file.
-      const { analyzer } = scanning(io, { '@org/ui': null });
+      const { analyzer } = scanning(io, ['@org/ui']);
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const config = makeConfig({
         sharedMappings: { packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui' } } } },
@@ -1137,7 +1131,7 @@ describe('normalizeFederationOptionsCore', () => {
       })
         .setFile(path.join('/ws', 'package.json'), '{}')
         .setFile(path.join('/ws', 'libs/ui/button/index.ts'), '');
-      const { analyzer } = scanning(io, { '@org/ui/button': '/ws/libs/ui/button/index.ts' });
+      const { analyzer } = scanning(io, ['@org/ui/button']);
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const config = makeConfig({
         sharedMappings: allPaths(io),
@@ -1216,9 +1210,7 @@ describe('normalizeFederationOptionsCore', () => {
     const config = makeConfig({
       sharedMappings: allPaths(io),
     });
-    const { analyzer } = scanning(io, {
-      '@org/ui/button/button.component': path.join('/ws', 'libs/ui/button/button.component.ts'),
-    });
+    const { analyzer } = scanning(io, ['@org/ui/button/button.component']);
 
     await expect(
       normalizeFederationOptionsCore(
@@ -1663,7 +1655,7 @@ describe('adapter externals', () => {
       declaring(createMemoryIo().setFile(CONFIG_PATH, ''), 'dev-client', 'kept'),
       'kept'
     );
-    const { analyzer } = scanning(io, { 'dev-client': null, kept: null });
+    const { analyzer } = scanning(io, ['dev-client', 'kept']);
     const config = makeConfig({
       shared: { packages: { 'dev-client': {}, kept: {} } },
     });

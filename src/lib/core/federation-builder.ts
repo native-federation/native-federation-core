@@ -57,7 +57,8 @@ export interface FederationBuilder {
   close(): Promise<void>;
   /**
    * For a bundle core does not build: take a new one at the start of each of its runs, since a
-   * resolver answers from the files as it first read them. Undefined when nothing is mapped.
+   * resolver answers from the files as it first read them. Do not use one after `close()`.
+   * Undefined when nothing is mapped.
    */
   createMappingImportResolver(): MappingImportResolver | undefined;
   /** Set once a build succeeds. */

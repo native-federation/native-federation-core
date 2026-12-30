@@ -44,8 +44,9 @@ export interface ModuleAnalyzer {
   aliases: (tsConfig: string) => AliasMap;
   /**
    * `aliases` replace those of the build the analyzer was set up for, `{}` for none; left out, the
-   * build's own apply. Its other settings, such as `baseUrl`, always do in workspace files. An exact
-   * key wins, then the longest prefix; when none of its targets exists, no other key is tried.
+   * build's own apply. Its other settings, such as `baseUrl`, always do for a bare import in a
+   * workspace file. An exact key wins, then the longest prefix; when none of its targets exists, no
+   * other key is tried.
    * What it returns may cache resolutions, never what a file holds: core asks for
    * a new one when the disk may have changed.
    */
