@@ -47,14 +47,11 @@ export function isSharedCompiled(filePath: string, compiled: readonly CompiledMa
 }
 
 export function matchMapping(filePath: string, sharedMappings: PathToImport): string | null {
-  return matchCompiled(filePath, compileMappings(sharedMappings));
+  return namesOf(filePath, compileMappings(sharedMappings))[0] ?? null;
 }
 
-// The walk and the `glob` expansion both name files by this, so the two cannot differ.
-export function matchCompiled(
-  filePath: string,
-  compiled: readonly CompiledMapping[]
-): string | null {
+export function namesOf(filePath: string, compiled: readonly CompiledMapping[]): string[] {
+  const names: string[] = [];
   for (const { sharedPath, sharedImport, prefix, suffix, hasWildcard, withSep } of compiled) {
     if (hasWildcard) {
       if (!filePath.startsWith(prefix)) continue;
@@ -63,18 +60,12 @@ export function matchCompiled(
       const captured = suffix
         ? filePath.slice(prefix.length, filePath.indexOf(suffix, prefix.length))
         : filePath.slice(prefix.length);
-      return substituteWildcard(sharedImport, toImportPath(captured));
-    } else if (filePath === sharedPath || isIndexOf(filePath, withSep)) {
-      return sharedImport;
+      names.push(substituteWildcard(sharedImport, toImportPath(captured)));
+    } else if (filePath === sharedPath || filePath.startsWith(withSep)) {
+      names.push(sharedImport);
     }
   }
-  return null;
-}
-
-const INDEX_PATTERN = /[\\/]index\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
-
-function isIndexOf(filePath: string, dirWithSep: string): boolean {
-  return filePath.startsWith(dirWithSep) && INDEX_PATTERN.test(filePath);
+  return names;
 }
 
 function toImportPath(filePath: string): string {

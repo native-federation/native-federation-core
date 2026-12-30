@@ -45,6 +45,14 @@ const WORKSPACES: Record<string, Workspace> = {
     mappings: { '@org/ui': 'libs/ui' },
     linked: 'libs/ui',
   },
+  'a built file that also has a name by its path': {
+    files: {
+      'libs/ui/package.json': JSON.stringify({ module: 'impl.js' }),
+      'libs/ui/impl.js': `export const impl = 'text of impl';`,
+    },
+    mappings: { '@org/*': 'libs/*' },
+    linked: 'libs/ui',
+  },
 };
 
 const APP = `

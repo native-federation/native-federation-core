@@ -1152,8 +1152,138 @@ describe('walk', () => {
       },
     } as unknown as ProjectData);
 
-  // Nothing names a key, so the path match decides: of two keys on one file, the later.
-  it('marks the later key on a file a relative import reaches', () => {
+  // `package.json` names src/ui.js, so '@org/ui' and '@org/ui/src/ui' are one file.
+  describe('a file imported by its path', () => {
+    const FILE = 'libs/ui/src/ui.js';
+    const file = path.join('/ws', FILE);
+    const LONG = '@org/ui/src/ui';
+    const manifest = { '/ws/libs/ui/package.json': JSON.stringify({ main: 'src/ui.js' }) };
+    const names = (
+      data: object,
+      publish: Parameters<ReturnType<typeof walkWith>>[1] = reached => reached,
+      mappings: Record<string, string> = { '@org/*': '/ws/libs/*' }
+    ) => {
+      const deps = makeDeps(data as ProjectData, { ...manifest, [file]: 'export {};' });
+      const walked = walkWith(deps, '/ws', ['src/main.ts'], [])(mappingsOf(mappings), publish);
+      return Object.keys(walked.mappings);
+    };
+    const importing = (...specifiers: string[]) => ({
+      imports: [FILE],
+      rawImports: { [FILE]: specifiers },
+    });
+
+    it.each([
+      ['the name of the library', ['../libs/ui'], ['@org/ui']],
+      ['the name it is imported by', ['../libs/ui', '@org/ui'], ['@org/ui']],
+      ['a longer name it is imported by', ['../libs/ui', LONG], [LONG]],
+      ['both names it is imported by', ['@org/ui', LONG, '../libs/ui'], ['@org/ui', LONG]],
+    ])('has %s', (_, specifiers, expected) => {
+      expect(names({ 'src/main.ts': importing(...specifiers) })).toEqual(expected);
+    });
+
+    it('has the name the config publishes', () => {
+      const publish = (reached: object) => ({ [LONG]: file, ...reached });
+      expect(names({ 'src/main.ts': importing('../libs/ui') }, publish)).toEqual([LONG]);
+    });
+
+    // '@legacy' publishes both its entries once one is reached.
+    it.each([
+      ['../libs/ui', '../libs/b'],
+      ['../libs/b', '../libs/ui'],
+    ])('has the name another import publishes, in any order: %s, %s', (...specifiers) => {
+      const at: Record<string, string> = { '../libs/ui': FILE, '../libs/b': 'libs/b/index.ts' };
+      const imports = specifiers.map(specifier => at[specifier]!);
+      const rawImports = Object.fromEntries(specifiers.map(s => [at[s]!, [s]]));
+      const legacy = {
+        '@legacy/ui': file,
+        '@legacy/b': path.join('/ws', 'libs/b/index.ts'),
+      };
+      const publish = (reached: object) =>
+        '@legacy/b' in reached ? { ...reached, ...legacy } : { ...reached };
+      const mappings = { '@legacy/b': '/ws/libs/b/index.ts', '@org/*': '/ws/libs/*' };
+      const found = names({ 'src/main.ts': { imports, rawImports } }, publish, mappings);
+      expect(found.sort()).toEqual(['@legacy/b', '@legacy/ui']);
+    });
+
+    it('has the name of a key on a folder that has no index file', () => {
+      const data = { 'src/main.ts': importing('../libs/ui') };
+      expect(names(data, undefined, { '@org/ui': '/ws/libs/ui' })).toEqual(['@org/ui']);
+    });
+
+    // Bundled in, as is any other file of a library that is imported by its path.
+    it('has no name when that is no barrel', () => {
+      const button = 'libs/ui/a.component.ts';
+      const data = {
+        'src/main.ts': { imports: [button], rawImports: { [button]: ['../libs/ui/a.component'] } },
+      };
+      expect(names(data)).toEqual([]);
+    });
+
+    it('does not blame the case of a path that a key with a suffix does not cover', () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const x = 'libs/ui/src/lib/x.ts';
+      const data = {
+        'src/main.ts': { imports: [x], rawImports: { [x]: ['../libs/ui/src/lib/x'] } },
+      };
+      expect(names(data, undefined, { '@org/*': '/ws/libs/*/src/index.ts' })).toEqual([]);
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('has the name of a second key on the same path when the first excludes it', () => {
+      const deps = makeDeps({ 'src/main.ts': importing('../libs/ui') } as unknown as ProjectData, {
+        ...manifest,
+        [file]: 'export {};',
+      });
+      const config = mappingsOf({ '@a/*': '/ws/libs/*', '@b/*': '/ws/libs/*' });
+      const excluded = { ...config.mappingPackages['@a/*']!, secondaries: { exclude: ['@a/*'] } };
+      const { mappings } = walkWith(
+        deps,
+        '/ws',
+        ['src/main.ts'],
+        []
+      )(
+        { ...config, mappingPackages: { ...config.mappingPackages, '@a/*': excluded } },
+        reached => reached
+      );
+      expect(Object.keys(mappings)).toEqual(['@b/ui']);
+    });
+
+    it('has a name that can be published before one that cannot', () => {
+      const button = 'libs/ui/a.component.ts';
+      const data = {
+        'src/main.ts': { imports: [button], rawImports: { [button]: ['../libs/ui/a.component'] } },
+      };
+      const mappings = { '@org/*': '/ws/libs/*', '@org/ui/a': `/ws/${button}` };
+      expect(names(data, undefined, mappings)).toEqual(['@org/ui/a']);
+    });
+
+    it('has the name a later round finds', () => {
+      const kit = { '@org/kit': path.join('/ws', 'libs/kit/index.ts') };
+      const data = {
+        'src/main.ts': importing('../libs/ui'),
+        'libs/kit/index.ts': importing(LONG),
+      };
+      const publish = (reached: object) =>
+        Object.keys(reached).length > 0 ? { ...reached, ...kit } : {};
+      expect(names(data, publish)).toEqual([LONG]);
+    });
+
+    it.each([
+      ['@org/*', '@org/ui/*'],
+      ['@org/ui/*', '@org/*'],
+    ])('has a name whatever the order of the keys: %s before %s', (...keys) => {
+      const to: Record<string, string> = {
+        '@org/*': '/ws/libs/*',
+        '@org/ui/*': '/ws/libs/ui/src/*',
+      };
+      const deep = { imports: ['libs/ui/src/a.ts'], rawImports: { 'libs/ui/src/a.ts': ['./a'] } };
+      const mappings = Object.fromEntries(keys.map(key => [key, to[key]!]));
+      expect(names({ 'src/main.ts': deep }, undefined, mappings)).toEqual(['@org/ui/a']);
+    });
+  });
+
+  // Nothing names a key, so the path match decides: of two keys on one file, the first.
+  it('marks the first key on a file a relative import reaches', () => {
     const deps = mainImporting({ 'libs/ui/index.ts': ['../libs/ui'] });
     const used = walkWith(
       deps,
@@ -1163,7 +1293,7 @@ describe('walk', () => {
     )({
       ...mappingsOf({ '@org/ui': '/ws/libs/ui/index.ts', '@legacy/ui': '/ws/libs/ui/index.ts' }),
     });
-    expect(used.mappings).toEqual({ '@legacy/ui': '/ws/libs/ui/index.ts' });
+    expect(used.mappings).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
   });
 
   // The import names '@org/ui', whose file is missing, so the analyzer's file is what is used.

@@ -8,7 +8,7 @@ vi.mock('path', async () => {
   return { ...actual.win32, default: actual.win32 };
 });
 
-const { compileMappings, isSharedCompiled, isSharedMapping, matchCompiled, matchMapping } =
+const { compileMappings, isSharedCompiled, isSharedMapping, matchMapping, namesOf } =
   await import('./match-mapping.js');
 
 describe('matchMapping on Windows paths', () => {
@@ -22,7 +22,7 @@ describe('matchMapping on Windows paths', () => {
   it("compiles the platform's separator into the table", () => {
     const compiled = compileMappings({ 'C:\\ws\\libs\\ui': '@org/ui' });
 
-    expect(matchCompiled('C:\\ws\\libs\\ui\\index.ts', compiled)).toBe('@org/ui');
+    expect(namesOf('C:\\ws\\libs\\ui\\index.ts', compiled)).toEqual(['@org/ui']);
     expect(isSharedCompiled('C:\\ws\\libs\\ui\\button.ts', compiled)).toBe(true);
     expect(isSharedCompiled('C:\\ws\\libs\\uikit\\button.ts', compiled)).toBe(false);
   });

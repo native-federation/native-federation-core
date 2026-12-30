@@ -1156,7 +1156,8 @@ describe('normalizeFederationOptionsCore', () => {
         '@org/ui': 'libs/ui/src/index.ts',
         '@legacy/ui': 'libs/ui/src/index.ts',
       };
-      const THROWS = "'@org/ui' and '@legacy/ui' both map to libs/ui/src/index.ts; skip one.";
+      const THROWS =
+        "'@org/ui' and '@legacy/ui' both map to libs/ui/src/index.ts. Import it by one name, and exclude any other the config publishes in `secondaries`.";
 
       it('throw when both are published', async () => {
         await expect(
@@ -1187,7 +1188,9 @@ describe('normalizeFederationOptionsCore', () => {
             {},
             { '@legacy/ui': 'libs/ui/index.ts', '@org/ui': 'libs/ui/index.ts' }
           )
-        ).rejects.toThrow("'@legacy/ui' and '@org/ui' both map to libs/ui/index.ts; skip one.");
+        ).rejects.toThrow(
+          "'@legacy/ui' and '@org/ui' both map to libs/ui/index.ts. Import it by one name, and exclude any other the config publishes in `secondaries`."
+        );
       });
     });
   });

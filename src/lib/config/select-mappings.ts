@@ -163,7 +163,8 @@ export function assertOneSpecifierPerFile(mappings: ImportToPath, workspaceRoot:
     throw new Error(
       `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} ` +
         `${names.length === 2 ? 'both' : 'all'} map to ` +
-        `${toPosix(path.relative(workspaceRoot, file))}; skip ${names.length === 2 ? 'one' : 'all but one'}.`
+        `${toPosix(path.relative(workspaceRoot, file))}. Import it by one name, and exclude any other ` +
+        'the config publishes in `secondaries`.'
     );
   }
 }
