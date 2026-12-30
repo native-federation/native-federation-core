@@ -1,11 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
   compileMappings,
+  isModuleFile,
   isSharedCompiled,
   isSharedMapping,
   matchCompiled,
   matchMapping,
 } from './match-mapping.js';
+
+describe('isModuleFile', () => {
+  it.each(['a.ts', 'a.css.ts', 'a.d.b.mts', 'a.d.b.cts'])('takes %s for a script', file => {
+    expect(isModuleFile(file)).toBe(true);
+  });
+
+  it.each(['a.d.ts', 'a.d.mts', 'a.d.cts', 'a.d.css.ts', 'a.css'])('not %s', file => {
+    expect(isModuleFile(file)).toBe(false);
+  });
+});
 
 describe('isSharedMapping', () => {
   it('matches a wildcard mapping by prefix', () => {

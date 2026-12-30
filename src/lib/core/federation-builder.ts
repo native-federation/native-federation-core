@@ -13,6 +13,7 @@ import type {
   MappingImportResolver,
   NFBuildAdapter,
 } from '../domain/core/build-adapter.contract.js';
+import type { ModuleAnalyzer } from '../domain/core/analyzer.contract.js';
 import { rebuildForFederation } from './build/rebuild-for-federation.js';
 import { collectInputs, collectOutputFiles } from './cache/federation-cache.js';
 import { mappingImportResolverFor } from '../config/mapping-imports.js';
@@ -49,11 +50,15 @@ export interface FederationBuilder {
      */
     watcher?: NfFileWatcher;
   }): Promise<void>;
-  /** Releases everything `init` opened, the adapter included. Call it after a one-off build too. */
+  /**
+   * Releases everything `init` opened, the adapter included. Call it after a one-off build too, once
+   * the last build has settled.
+   */
   close(): Promise<void>;
   /**
    * For a bundle core does not build: take a new one at the start of each of its runs, since a
-   * resolver answers from the files as it first read them. Undefined when nothing is mapped.
+   * resolver answers from the files as it first read them. Do not use one after `close()`.
+   * Undefined when nothing is mapped.
    */
   createMappingImportResolver(): MappingImportResolver | undefined;
   /** Set once a build succeeds. */
@@ -72,10 +77,18 @@ export interface FederationBuilder {
 
 async function init(params: BuildHelperParams): Promise<FederationBuilder> {
   assertSharedCacheKey(params.adapter);
+  const { analyzer: open } = params.options;
+  let analyzer: ModuleAnalyzer | undefined;
+  const disposeAnalyzer = async () => analyzer?.dispose?.();
+  // The first error is the cause, so one from the analyzer's dispose must not replace it.
+  const failWith = async (error: unknown): Promise<never> => {
+    await disposeAnalyzer().catch(() => undefined);
+    throw error;
+  };
   const { config, options, federationCache } = await normalizeFederationOptions(
-    params.options,
+    { ...params.options, analyzer: open && (async given => (analyzer = await open(given))) },
     params.adapter
-  );
+  ).catch(failWith);
   const context: BuildContext = { ...options, federationCache, adapter: params.adapter };
   const bareImports = getBareImports(config);
   let fedInfo!: FederationInfo;
@@ -97,8 +110,13 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
       }
       created?.consume(opts.modifiedFiles ?? [], !modifiedFiles);
     },
-    close() {
-      return params.adapter.dispose();
+    async close() {
+      try {
+        await params.adapter.dispose();
+      } catch (error) {
+        return failWith(error);
+      }
+      await disposeAnalyzer();
     },
     createMappingImportResolver() {
       return mappingImportResolverFor(config.sharedMappings, nodeIo, federationCache);

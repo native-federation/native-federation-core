@@ -17,7 +17,7 @@ import { packageEntryPoints, packageRecord } from '../../build/shared-record.js'
 import { createMemoryIo } from '../../../utils/io/__test-helpers__/memory-io.js';
 import { standInOptions } from '../../../config/__test-helpers__/stand-in-analyzer.js';
 import { cannedAnalyzer, packagesOnly } from '../../../config/__test-helpers__/canned-analyzer.js';
-import type { ImportEdge } from '../../../domain/core/analyzer.contract.js';
+import type { WalkedEdge } from '../../../config/discovery/walk-imports.js';
 import { createPackageJsonRepository } from '../../../utils/io/package-json-repository.js';
 import { logger } from '../../../utils/logger.js';
 import type { FederationConfig } from '../../../domain/config/federation-config.contract.js';
@@ -101,7 +101,7 @@ export async function characterise(row: Row, root: string): Promise<Outcome> {
   }
 
   // The canned scan answers for the workspace files; the walk reads the packages.
-  const scanned = new Map<string, ImportEdge[]>();
+  const scanned = new Map<string, WalkedEdge[]>();
   for (const files of Object.values(row.scan ?? {})) {
     for (const [file, { files: imported = {}, packages = [] }] of Object.entries(files)) {
       scanned.set(path.join(root, file), [

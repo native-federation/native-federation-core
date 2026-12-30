@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
-import { packagesOf, walkImports, type WalkedImports } from './walk-imports.js';
+import { packagesOf, walkImports, type WalkedEdge, type WalkedImports } from './walk-imports.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
-import type { ImportEdge, ModuleAnalyzer } from '../../domain/core/analyzer.contract.js';
+import type { ImportEdge, ModuleAnalyzer, Resolve } from '../../domain/core/analyzer.contract.js';
 
 const ROOT = path.resolve('/proj');
 const f = (rel: string) => path.join(ROOT, rel);
+const name = (file: string) => path.relative(ROOT, file).split(path.sep).join('/');
 
 describe('walkImports', () => {
   const edge = (specifier: string, file: string | null, kind: ImportEdge['kind'] = 'value') => ({
@@ -15,17 +16,21 @@ describe('walkImports', () => {
   });
 
   // An analyzer answering from a table; every listed file exists.
-  function walk(table: Record<string, ImportEdge[]>, roots: string[]) {
+  const resolving =
+    (table: Record<string, WalkedEdge[]>): Resolve =>
+    (specifier, fromFile) =>
+      table[name(fromFile)]?.find(edge => edge.specifier === specifier)?.file ?? null;
+
+  function walk(table: Record<string, WalkedEdge[]>, roots: string[]) {
     const io = createMemoryIo();
     for (const file of Object.keys(table)) io.setFile(f(file), '');
     const analyzer: Pick<ModuleAnalyzer, 'imports'> = {
-      imports: file => table[path.relative(ROOT, file).split(path.sep).join('/')] ?? [],
+      imports: file => table[name(file)] ?? [],
     };
-    return walkImports(io, analyzer, roots.map(f), { aliases: {} });
+    return walkImports(io, analyzer, roots.map(f), resolving(table));
   }
 
-  const order = (walked: WalkedImports) =>
-    [...walked.keys()].map(file => path.relative(ROOT, file).split(path.sep).join('/'));
+  const order = (walked: WalkedImports) => [...walked.keys()].map(name);
 
   // The normalize loop seeds the walk again with what the last round published.
   it('extends a given walk, reading only the files it does not hold', () => {
@@ -40,19 +45,18 @@ describe('walkImports', () => {
     const read: string[] = [];
     const analyzer: Pick<ModuleAnalyzer, 'imports'> = {
       imports: file => {
-        const name = path.relative(ROOT, file).split(path.sep).join('/');
-        read.push(name);
-        return table[name as keyof typeof table] ?? [];
+        read.push(name(file));
+        return table[name(file) as keyof typeof table] ?? [];
       },
     };
-    const walked = new Map<string, readonly ImportEdge[]>();
+    const walked = new Map<string, readonly WalkedEdge[]>();
 
-    walkImports(io, analyzer, [f('main.ts')], { aliases: {} }, walked);
+    walkImports(io, analyzer, [f('main.ts')], resolving(table), walked);
     const extended = walkImports(
       io,
       analyzer,
       [f('main.ts'), f('seed.ts')],
-      { aliases: {} },
+      resolving(table),
       walked
     );
 
@@ -100,6 +104,40 @@ describe('walkImports', () => {
       'value.ts': [],
     };
     expect(order(walk(table, ['main.ts']))).toEqual(['main.ts', 'value.ts']);
+  });
+
+  it('follows an asset specifier that names a script after all', () => {
+    const table = {
+      'main.ts': [edge('./button.css', 'button.css.ts', 'asset')],
+      'button.css.ts': [edge('styles', null)],
+    };
+    expect(packagesOf(walk(table, ['main.ts']))).toEqual(['styles']);
+  });
+
+  it.each(['button.css', 'button.css.d.ts', 'button.d.css.ts', null])(
+    'follows no asset import that resolves to %s',
+    file => {
+      const walked = walk(
+        {
+          'main.ts': [edge('./button.css', file, 'asset')],
+          'button.css': [],
+          'button.css.d.ts': [],
+          'button.d.css.ts': [],
+        },
+        ['main.ts']
+      );
+      expect(order(walked)).toEqual(['main.ts']);
+    }
+  );
+
+  // A compiler answers the script, a bundler loads the file that is named in full.
+  it('follows no script beside the asset itself', () => {
+    const table = {
+      'main.ts': [edge('./button.css', 'button.css.ts', 'asset')],
+      'button.css': [],
+      'button.css.ts': [edge('styles', null)],
+    };
+    expect(order(walk(table, ['main.ts']))).toEqual(['main.ts']);
   });
 
   it('does not revisit files (handles cycles)', () => {

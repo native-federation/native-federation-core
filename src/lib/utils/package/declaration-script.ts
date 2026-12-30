@@ -24,15 +24,15 @@ export function followingDeclarations(
   // Member by member: spreading a class instance would lose its methods.
   return {
     aliases: tsConfig => analyzer.aliases(tsConfig),
+    imports: file => analyzer.imports(file),
     session: (roots, resolve) => analyzer.session(roots, resolve),
-    resolve: (specifier, fromFile, scope) => {
-      const file = analyzer.resolve(specifier, fromFile, scope);
-      return file && scriptFor(deps, file, platform);
+    resolver: aliases => {
+      const resolve = analyzer.resolver(aliases);
+      return (specifier, fromFile) => {
+        const file = resolve(specifier, fromFile);
+        return file && scriptFor(deps, file, platform);
+      };
     },
-    imports: (file, scope) =>
-      analyzer
-        .imports(file, scope)
-        .map(edge => ({ ...edge, file: edge.file && scriptFor(deps, edge.file, platform) })),
   };
 }
 

@@ -9,7 +9,8 @@ import type { DeclaredFederationConfig } from '../domain/config/federation-confi
 import type { OutputFile } from '../domain/core/federation-info.contract.js';
 import type { NFAdapterOptions } from '../domain/core/federation-options.contract.js';
 import { createFakeBuildAdapter } from './build/__test-helpers__/fake-build-adapter.js';
-import { standInOptions } from '../config/__test-helpers__/stand-in-analyzer.js';
+import { standInAnalyzer, standInOptions } from '../config/__test-helpers__/stand-in-analyzer.js';
+import type { ModuleAnalyzer } from '../domain/core/analyzer.contract.js';
 
 // The documented entry, unmocked: init -> build -> build({ modifiedFiles }), with only the bundler
 // faked. federation-builder.spec.ts mocks normalize and both builds, and the chunks spec skips init,
@@ -140,6 +141,115 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     await a.fb.close();
     expect(a.calls.dispose).toContain(undefined);
     expect(b.calls.dispose).not.toContain(undefined);
+  });
+
+  describe('releases the analyzer', () => {
+    // A shared package makes init walk, and so open the analyzer.
+    const start = async (
+      members: Partial<ModuleAnalyzer> = {},
+      disposeAdapter = async (): Promise<void> => undefined
+    ) => {
+      writeConfig({
+        shared: { custom: { tiny: { entryPoint: 'src/tiny.js', version: '1.0.0' } } },
+      });
+      fs.writeFileSync(path.join(workspaceRoot, 'src/tiny.js'), 'export {};\n');
+      const { federationBuilder } = await import('./federation-builder.js');
+      const dispose = vi.fn(async () => undefined);
+      const analyzer = async () => ({ ...standInAnalyzer(nodeIo), dispose, ...members });
+      const adapter = Object.assign(createFakeBuildAdapter({ io: nodeIo }), {
+        dispose: disposeAdapter,
+      });
+      return { init: federationBuilder.init({ options: options({ analyzer }), adapter }), dispose };
+    };
+
+    it('on close, not before', async () => {
+      const { init, dispose } = await start();
+      const fb = await init;
+      expect(dispose).not.toHaveBeenCalled();
+      await fb.close();
+      expect(dispose).toHaveBeenCalledOnce();
+    });
+
+    it('on close, also when the adapter fails to dispose', async () => {
+      const { init, dispose } = await start({}, () => Promise.reject(new Error('adapter')));
+      const fb = await init;
+      await expect(fb.close()).rejects.toThrow('adapter');
+      expect(dispose).toHaveBeenCalledOnce();
+    });
+
+    it('when init fails after opening it', async () => {
+      const imports = () => {
+        throw new Error('walk');
+      };
+      const { init, dispose } = await start({ imports });
+      await expect(init).rejects.toThrow('walk');
+      expect(dispose).toHaveBeenCalledOnce();
+    });
+
+    it('after the adapter, and waits for it', async () => {
+      const order: string[] = [];
+      const slowly = (name: string) => async () => {
+        await new Promise(resolve => setTimeout(resolve, 5));
+        order.push(name);
+      };
+      const { init } = await start({ dispose: slowly('analyzer') }, slowly('adapter'));
+      await (await init).close();
+      expect(order).toEqual(['adapter', 'analyzer']);
+    });
+
+    it('before a failed init rejects', async () => {
+      let released = false;
+      const { init } = await start({
+        imports: () => {
+          throw new Error('walk');
+        },
+        dispose: async () => {
+          await new Promise(resolve => setTimeout(resolve, 5));
+          released = true;
+        },
+      });
+      await expect(init).rejects.toThrow('walk');
+      expect(released).toBe(true);
+    });
+
+    describe('and when that fails too', () => {
+      const dispose = () => Promise.reject(new Error('analyzer'));
+
+      it('fails init with its own error', async () => {
+        const imports = () => {
+          throw new Error('walk');
+        };
+        await expect((await start({ imports, dispose })).init).rejects.toThrow('walk');
+      });
+
+      it('fails close with the error of the adapter', async () => {
+        const { init } = await start({ dispose }, () => Promise.reject(new Error('adapter')));
+        await expect((await init).close()).rejects.toThrow('adapter');
+      });
+
+      it('fails close with its error when the adapter had none', async () => {
+        const { init } = await start({ dispose });
+        await expect((await init).close()).rejects.toThrow('analyzer');
+      });
+    });
+
+    it('closes without a dispose member', async () => {
+      const { init } = await start({ dispose: undefined });
+      await expect((await init).close()).resolves.toBeUndefined();
+    });
+
+    it('fails init with what opening it throws', async () => {
+      writeConfig({
+        shared: { custom: { tiny: { entryPoint: 'src/tiny.js', version: '1.0.0' } } },
+      });
+      fs.writeFileSync(path.join(workspaceRoot, 'src/tiny.js'), 'export {};\n');
+      const { federationBuilder } = await import('./federation-builder.js');
+      const analyzer = () => Promise.reject(new Error('no compiler'));
+      const adapter = createFakeBuildAdapter({ io: nodeIo });
+      await expect(
+        federationBuilder.init({ options: options({ analyzer }), adapter })
+      ).rejects.toThrow('no compiler');
+    });
   });
 
   it('builds what a fresh build does when saves overlap in a RebuildQueue', async () => {

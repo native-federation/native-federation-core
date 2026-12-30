@@ -98,6 +98,9 @@
 
 ## Limits
 
+- When a key gives a script the name of an asset (`@lib/theme.css` for `theme.css.ts`), importing it
+  from outside the mapping fails the build, as that name is no barrel. List it in the mapping's
+  `secondaries.exclude`.
 - A library can be evaluated twice when a hand-written path differs from the bundler's tsconfig
   target, or when an unshared alias names a mapping's file
   ([Mapping imports](mapping-imports.md#limits)).

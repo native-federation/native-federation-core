@@ -272,7 +272,6 @@ async function pruneToReached(
     {
       ...config,
       workspaceRoot,
-      aliases: analyzer.aliases(),
       entryPoints: options.entryPoints ?? [],
       externals,
       lookup,

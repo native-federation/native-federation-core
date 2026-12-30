@@ -77,14 +77,11 @@ const loaderFor = (config: DeclaredFederationConfig) => async () => config;
 
 const ENTRY = path.join('/ws', 'src/comp.ts');
 
-// The analyzer an adapter passes, over `io` but answering the exposed
-// entry's imports (specifier -> the file it resolves to) from `edges`.
-function scanning(io: MemoryIo, edges: Record<string, string | null> = {}) {
+// The analyzer an adapter passes, over `io`, with `specifiers` as the exposed entry's imports.
+function scanning(io: MemoryIo, specifiers: readonly string[] = []) {
   io.setFile(ENTRY, '');
   const imports = vi.fn((file: string): readonly ImportEdge[] =>
-    file === ENTRY
-      ? Object.entries(edges).map(([specifier, to]) => ({ specifier, file: to, kind: 'value' }))
-      : []
+    file === ENTRY ? specifiers.map(specifier => ({ specifier, kind: 'value' })) : []
   );
   const analyzer = vi.fn(async () => ({ ...standInAnalyzer(io), imports }));
   return { analyzer, imports };
@@ -677,17 +674,14 @@ describe('normalizeFederationOptionsCore', () => {
       sharedMappings: allPaths(io),
     });
     // Only "keep" is imported, plus a mapping.
-    const { analyzer, imports } = scanning(io, {
-      keep: null,
-      '@org/ui/x': path.join('/ws', 'libs/ui/x.ts'),
-    });
+    const { analyzer, imports } = scanning(io, ['keep', '@org/ui/x']);
 
     const result = await normalizeFederationOptionsCore(
       { io, loadConfig: loaderFor(config) },
       { ...baseOptions, cacheRoot, analyzer }
     );
 
-    expect(imports).toHaveBeenCalledWith(ENTRY, expect.anything());
+    expect(imports).toHaveBeenCalledWith(ENTRY);
     expect(Object.keys(result.config.shared)).toEqual(['keep']);
     expect(entryPoints(result.config)).toEqual({ '@org/ui/x': '/ws/libs/ui/x.ts' });
   });
@@ -706,7 +700,7 @@ describe('normalizeFederationOptionsCore', () => {
         'a',
         'b'
       );
-      const { analyzer } = scanning(io, { a: null, b: null });
+      const { analyzer } = scanning(io, ['a', 'b']);
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       await normalizeFederationOptionsCore(
@@ -852,9 +846,7 @@ describe('normalizeFederationOptionsCore', () => {
       { '@org/ui/*': 'libs/ui/*' }
     );
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
-    const { analyzer, imports } = scanning(io, {
-      '@org/ui/x': path.join('/ws', 'libs/ui/x.ts'),
-    });
+    const { analyzer, imports } = scanning(io, ['@org/ui/x']);
     const config = makeConfig({
       sharedMappings: allPaths(io),
     });
@@ -887,7 +879,7 @@ describe('normalizeFederationOptionsCore', () => {
         : Object.fromEntries(Object.entries(imported).map(([key, to]) => [key, file(to)]));
       // The libraries exist: the walk resolves a mapped specifier on disk.
       for (const to of Object.values(edges)) if (!io.exists(to)) io.setFile(to, '');
-      const { analyzer } = scanning(io, edges);
+      const { analyzer } = scanning(io, Object.keys(edges));
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const config = makeConfig({ sharedMappings: mappings(io), ...overrides });
       return (
@@ -917,6 +909,35 @@ describe('normalizeFederationOptionsCore', () => {
       expect(config).not.toHaveProperty('mappingPackages');
       expect(config.sharedMappings['@org/ui']).not.toHaveProperty('entries');
       expect(config.sharedMappings['@org/ui']).not.toHaveProperty('secondaries');
+    });
+
+    describe('a script imported as `.css` through a wildcard key', () => {
+      const normalizeTheme = (exclude: string[], importer = `import '@lib/theme.css';`) => {
+        const io = withAliases(createMemoryIo().setFile(CONFIG_PATH, ''), {
+          '@lib/*': 'libs/lib/*',
+        });
+        io.setFile(ENTRY, importer);
+        io.setFile(file('libs/lib/theme.css.ts'), 'export const theme = 1;');
+        const sharedMappings = allPaths(io).patch(['@lib/*'], { secondaries: { exclude } });
+        return normalizeFederationOptionsCore(
+          { io, loadConfig: loaderFor(makeConfig({ sharedMappings })) },
+          { ...baseOptions, cacheRoot, ...standInOptions(io) }
+        );
+      };
+
+      it('throws, as its name is no barrel', async () => {
+        await expect(normalizeTheme([])).rejects.toThrow('@lib/theme.css');
+      });
+
+      it('is not followed by a type import', async () => {
+        const { config } = await normalizeTheme([], `import type { T } from '@lib/theme.css';`);
+        expect(config.sharedMappings).toEqual({});
+      });
+
+      it('is bundled into the importer once excluded', async () => {
+        const { config } = await normalizeTheme(['@lib/theme.css']);
+        expect(config.sharedMappings).toEqual({});
+      });
     });
 
     it('groups a .package() and keeps a patch on its own package', async () => {
@@ -1089,7 +1110,7 @@ describe('normalizeFederationOptionsCore', () => {
         .setFile(path.join('/ws', 'package.json'), JSON.stringify({ version: '1.0.0' }))
         .setFile(path.join('/ws', 'libs/ui/index.ts'), '');
       // Without a tsconfig the analyzer resolves no alias: the edge has no file.
-      const { analyzer } = scanning(io, { '@org/ui': null });
+      const { analyzer } = scanning(io, ['@org/ui']);
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const config = makeConfig({
         sharedMappings: { packages: { '@org/ui': { entries: { '@org/ui': 'libs/ui' } } } },
@@ -1110,7 +1131,7 @@ describe('normalizeFederationOptionsCore', () => {
       })
         .setFile(path.join('/ws', 'package.json'), '{}')
         .setFile(path.join('/ws', 'libs/ui/button/index.ts'), '');
-      const { analyzer } = scanning(io, { '@org/ui/button': '/ws/libs/ui/button/index.ts' });
+      const { analyzer } = scanning(io, ['@org/ui/button']);
       vi.spyOn(logger, 'info').mockImplementation(() => undefined);
       const config = makeConfig({
         sharedMappings: allPaths(io),
@@ -1189,9 +1210,7 @@ describe('normalizeFederationOptionsCore', () => {
     const config = makeConfig({
       sharedMappings: allPaths(io),
     });
-    const { analyzer } = scanning(io, {
-      '@org/ui/button/button.component': path.join('/ws', 'libs/ui/button/button.component.ts'),
-    });
+    const { analyzer } = scanning(io, ['@org/ui/button/button.component']);
 
     await expect(
       normalizeFederationOptionsCore(
@@ -1601,7 +1620,7 @@ describe('adapter externals', () => {
       ...standInAnalyzer(io),
       imports: file => {
         const specifier = edges[file];
-        return specifier ? [{ specifier, file: null, kind: 'value' as const }] : [];
+        return specifier ? [{ specifier, kind: 'value' as const }] : [];
       },
     });
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
@@ -1636,7 +1655,7 @@ describe('adapter externals', () => {
       declaring(createMemoryIo().setFile(CONFIG_PATH, ''), 'dev-client', 'kept'),
       'kept'
     );
-    const { analyzer } = scanning(io, { 'dev-client': null, kept: null });
+    const { analyzer } = scanning(io, ['dev-client', 'kept']);
     const config = makeConfig({
       shared: { packages: { 'dev-client': {}, kept: {} } },
     });
@@ -1869,34 +1888,31 @@ describe('analyzers', () => {
     );
   });
 
-  it('opens the analyzer once, for the file of fromTsConfig() and the aliases of the build', async () => {
+  it('opens the analyzer once, and reads the file of fromTsConfig() through it', async () => {
     const io = withAliases(createMemoryIo(), UI);
     const opened = standInAnalyzer(io);
     const aliases = vi.spyOn(opened, 'aliases');
     const analyzer = vi.fn(async () => opened);
     await normalizeWith(io, { sharedMappings: allPaths(io) }, { analyzer });
     expect(analyzer.mock.calls).toEqual([[{ workspaceRoot: '/ws' }]]);
-    expect(aliases.mock.calls).toEqual([[path.join('/ws', 'tsconfig.json')], [undefined]]);
+    expect(aliases.mock.calls).toEqual([[path.join('/ws', 'tsconfig.json')]]);
   });
 
-  it('D20: resolves with the aliases of the analyzer, and looks for no tsconfig', async () => {
+  it('D20: walks with the aliases of the analyzer, and looks for no tsconfig', async () => {
     const io = withAliases(createMemoryIo(), UI);
     io.setFile(path.join('/ws', 'tsconfig.base.json'), io.readText('/ws/tsconfig.json'));
     const sharedMappings = { packages: { '@org/ui': { entries: UI } } };
-    const aliasesWith = async (tsConfig?: string) => {
-      const analyzer = standInAnalyzer(io, tsConfig);
-      const imports = vi.spyOn(analyzer, 'imports');
-      await normalizeWith(io, { sharedMappings }, { analyzer: async () => analyzer });
-      return imports.mock.calls[0]![1].aliases;
-    };
+    const analyzer = standInAnalyzer(io);
+    const resolver = vi.spyOn(analyzer, 'resolver');
+    const aliases = vi.spyOn(analyzer, 'aliases');
+    await normalizeWith(io, { sharedMappings }, { analyzer: async () => analyzer });
 
-    expect(await aliasesWith(path.join('/ws', 'tsconfig.json'))).toEqual({
-      '@org/ui': [path.join('/ws', 'libs/ui/index.ts')],
-    });
-    expect(await aliasesWith()).toEqual({});
+    // Without aliases the analyzer takes its own.
+    expect(resolver.mock.calls[0]).toEqual([undefined]);
+    expect(aliases).not.toHaveBeenCalled();
   });
 
-  it.each(['aliases', 'imports'] as const)('fails with what %s() throws', async member => {
+  it.each(['resolver', 'imports'] as const)('fails with what %s() throws', async member => {
     const io = withAliases(createMemoryIo(), UI);
     const analyzer = async () => ({
       ...standInAnalyzer(io),
@@ -1927,7 +1943,7 @@ describe('analyzers', () => {
       );
       const analyzer = federationCache.analyzer!;
       const aliases = analyzer.aliases(path.join('/ws', 'tsconfig.json'));
-      return analyzer.resolve('@org/lib', ENTRY, { aliases });
+      return analyzer.resolver(aliases)('@org/lib', ENTRY);
     };
 
     expect(await scriptOn('browser')).toBe(path.join(lib, 'web.js'));

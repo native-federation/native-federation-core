@@ -15,7 +15,6 @@ export type {
   ImportEdge,
   ModuleAnalyzer,
   Resolve,
-  ResolveScope,
 } from './lib/domain/core/analyzer.contract.js';
 
 export { toDiskCase } from './lib/utils/disk-case.js';

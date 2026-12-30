@@ -13,7 +13,7 @@ import {
 } from '../__test-helpers__/canned-analyzer.js';
 import { standInAnalyzer } from '../__test-helpers__/stand-in-analyzer.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import type { ImportEdge } from '../../domain/core/analyzer.contract.js';
+import type { WalkedEdge } from './walk-imports.js';
 import { TWO_KEY_ORDERS } from '../__test-helpers__/two-keys.js';
 import { mappingEntryOf, mappingTable } from '../select-mappings.js';
 import type { MappingPackageConfig } from '../../domain/config/federation-config.contract.js';
@@ -52,7 +52,6 @@ const walkWith =
         workspaceRoot,
         entryPoints,
         externals,
-        aliases: {},
         lookup: mappingEntryOf(config.mappingPackages),
       },
       publish
@@ -1409,7 +1408,7 @@ describe('walk', () => {
     });
 
     // The compile drops a type import, so neither row below ever reaches the browser (D39).
-    const typeEdge = (specifier: string, file: string): ImportEdge => ({
+    const typeEdge = (specifier: string, file: string): WalkedEdge => ({
       specifier,
       file: path.join('/ws', file),
       kind: 'type',
@@ -1610,7 +1609,7 @@ describe('walk', () => {
       ...mappingsOf({}),
     });
 
-    expect(imports).toHaveBeenCalledWith(path.join('/ws', 'src', 'comp.ts'), expect.anything());
+    expect(imports).toHaveBeenCalledWith(path.join('/ws', 'src', 'comp.ts'));
   });
 
   // Joined onto the root unconditionally, '/ws/src/comp.ts' would become '/ws/ws/src/comp.ts'.
@@ -1629,7 +1628,7 @@ describe('walk', () => {
       ...mappingsOf({}),
     });
 
-    expect(imports).toHaveBeenCalledWith(path.join('/ws', 'src', 'comp.ts'), expect.anything());
+    expect(imports).toHaveBeenCalledWith(path.join('/ws', 'src', 'comp.ts'));
   });
 
   // The walk needs an existing file; the bundler also accepts these spellings, so they are valid
@@ -1655,7 +1654,7 @@ describe('walk', () => {
       ...mappingsOf({}),
     });
 
-    expect(imports).toHaveBeenCalledWith(path.join('/ws', expected), expect.anything());
+    expect(imports).toHaveBeenCalledWith(path.join('/ws', expected));
   });
 
   it('names the expose file when nothing exists at it', () => {
