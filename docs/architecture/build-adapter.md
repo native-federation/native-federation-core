@@ -39,7 +39,10 @@ page holds how core works with it.
   An adapter pins both packages to one minor (`~`), a prerelease to its exact version. Core calls it
   at most once per normalize, when a `fromTsConfig(...)` is read or something is shared or mapped, and
   throws naming the field when it is missing. What it resolves to serves the whole builder:
-  `fromTsConfig`, the walk, and the sessions and walk of every rebuild.
+  `fromTsConfig`, the walk, and the mapping imports of every rebuild.
+- An analyzer knows the language and the compile's tsconfig, and answers about one file or specifier.
+  Core follows files, and decides what is the same for every analyzer: which imports are assets, how
+  exports link, letter case, and the script behind a `.d.ts`.
 - An analyzer member throws when it cannot answer; `null`, `[]` and an empty map are answers. The
   throw fails the build with that error, also from `resolveMappingImport` inside a bundler hook: let
   it through. The next rebuild builds what the failed one left.

@@ -9,9 +9,9 @@ import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { NFAdapterOptions } from '../../domain/core/federation-options.contract.js';
 import type {
   AliasMap,
+  ExportEntry,
   ImportEdge,
   ModuleAnalyzer,
-  Resolve,
 } from '../../domain/core/analyzer.contract.js';
 import {
   captureWildcard,
@@ -23,7 +23,8 @@ import {
 // Also what normalize leaves on the FederationCache, for a spec that builds the cache itself.
 export const standInAnalyzer = (io: FileReaderPort, tsConfig?: string): ModuleAnalyzer => ({
   ...createNavigator(io, tsConfig),
-  ...createAnalysis(io),
+  exports: exportsIn(parsing(io)),
+  onlyForwards: onlyForwardsIn(parsing(io)),
 });
 
 export const standInOptions = (
@@ -55,16 +56,6 @@ const parsing =
     }
   };
 
-// A session answers from one state of the disk.
-function parsingOnce(io: FileReaderPort): Parse {
-  const parse = parsing(io);
-  const parsed = new Map<string, ReturnType<Parse>>();
-  return file => {
-    if (!parsed.has(file)) parsed.set(file, parse(file));
-    return parsed.get(file);
-  };
-}
-
 // As a compiler looks a path up, not with core's `resolveModuleFile`, or core's specs could not see
 // where the two differ. A folder's package.json comes before its index file.
 function moduleAt(io: FileReaderPort, target: string): string | null {
@@ -89,7 +80,10 @@ function scriptAt(io: FileReaderPort, target: string): string | null {
 const rank = ({ prefix, hasWildcard }: WildcardPattern) =>
   hasWildcard ? prefix.length : Number.POSITIVE_INFINITY;
 
-function createNavigator(io: FileReaderPort, tsConfig?: string): Omit<ModuleAnalyzer, 'session'> {
+function createNavigator(
+  io: FileReaderPort,
+  tsConfig?: string
+): Omit<ModuleAnalyzer, 'exports' | 'onlyForwards'> {
   const parse = parsing(io);
   const fileAt = (target: string) => moduleAt(io, target);
 
@@ -133,10 +127,9 @@ function createNavigator(io: FileReaderPort, tsConfig?: string): Omit<ModuleAnal
       const visit = (node: ts.Node): void => {
         const found = importOf(node);
         if (found) {
-          const asset = /\.(css|json)$/.test(found.specifier);
           edges.push({
             specifier: found.specifier,
-            kind: found.typeOnly ? 'type' : asset ? 'asset' : 'value',
+            kind: found.typeOnly ? 'type' : 'value',
           });
         }
         ts.forEachChild(node, visit);
@@ -165,104 +158,78 @@ function importOf(node: ts.Node): { specifier: string; typeOnly: boolean } | und
 
 const textOf = (literal: ts.Expression) => (literal as ts.StringLiteral).text;
 
-// `complete` turns false once the file or a star export of it cannot be read as an ES module.
-interface Surface {
-  names: Map<string, string>;
-  complete: boolean;
-}
+const onlyForwardsIn =
+  (parse: Parse): ModuleAnalyzer['onlyForwards'] =>
+  file =>
+    !!parse(file)?.statements.every(
+      s => ts.isImportDeclaration(s) || ts.isExportDeclaration(s) || isTypeDeclaration(s)
+    );
 
-function createAnalysis(io: FileReaderPort): Pick<ModuleAnalyzer, 'session'> {
-  return {
-    session: (_roots, resolve) => {
-      const parse = parsingOnce(io);
-      return {
-        exports: (file, { complete }) => {
-          const surface = surfaceOf(parse, resolve, file, []);
-          return complete && !surface.complete ? null : surface.names;
-        },
-      };
-    },
-  };
-}
-
-function surfaceOf(
-  parse: Parse,
-  resolve: Resolve,
-  file: string,
-  above: readonly string[]
-): Surface {
-  const names = new Map<string, string>();
-  if (above.includes(file)) return { names, complete: true };
-  const source = parse(file);
-  if (!source || !source.statements.some(isModuleSyntax)) return { names, complete: false };
-
-  // null is a type, which has no value export.
-  const bindingIn = (literal: ts.Expression, name: string): string | null => {
-    const target = resolve(textOf(literal), file);
-    const surface = target ? surfaceOf(parse, resolve, target, [...above, file]) : undefined;
-    const undecided = surface?.complete ? null : `${file}?${textOf(literal)}#${name}`;
-    return surface?.names.get(name) ?? undecided;
-  };
-  const locals = new Map<string, string | null>();
-  for (const statement of source.statements) {
-    if (isTypeDeclaration(statement)) locals.set(statement.name.text, null);
-    if (!ts.isImportDeclaration(statement) || !statement.importClause) continue;
-    const { name, namedBindings, isTypeOnly } = statement.importClause;
-    const add = (local: string, imported: string, typeOnly: boolean) =>
-      locals.set(local, typeOnly ? null : bindingIn(statement.moduleSpecifier, imported));
-    if (name) add(name.text, 'default', isTypeOnly);
-    if (!namedBindings || !ts.isNamedImports(namedBindings)) continue;
-    for (const e of namedBindings.elements) {
-      add(e.name.text, (e.propertyName ?? e.name).text, isTypeOnly || e.isTypeOnly);
-    }
-  }
-
-  const stars: Surface[] = [];
-  for (const statement of source.statements) {
-    if (ts.isExportAssignment(statement)) {
-      if (statement.isExportEquals) return { names, complete: false };
-      names.set('default', `${file}#default`);
-    } else if (ts.isExportDeclaration(statement)) {
-      const { exportClause, moduleSpecifier } = statement;
-      if (statement.isTypeOnly) continue;
-      if (!exportClause) {
-        const target = resolve(textOf(moduleSpecifier!), file);
-        stars.push(
-          target
-            ? surfaceOf(parse, resolve, target, [...above, file])
-            : { names: new Map(), complete: false }
+const exportsIn =
+  (parse: Parse): ModuleAnalyzer['exports'] =>
+  file => {
+    const source = parse(file);
+    const statements: readonly ts.Statement[] = source?.statements ?? [];
+    if (!statements.some(isModuleSyntax)) return null;
+    const imported = new Map<string, Exported>();
+    const types = new Set(statements.filter(isTypeDeclaration).map(s => s.name.text));
+    for (const { importClause, moduleSpecifier } of statements.filter(ts.isImportDeclaration)) {
+      if (!importClause) continue;
+      const add = (name: ts.Identifier, from: string, typeOnly = importClause.isTypeOnly) =>
+        imported.set(
+          name.text,
+          typeOnly ? { type: true } : { from: textOf(moduleSpecifier), imported: from }
         );
-      } else if (ts.isNamedExports(exportClause)) {
-        for (const e of exportClause.elements) {
-          const local = (e.propertyName ?? e.name).text;
-          const id = moduleSpecifier
-            ? bindingIn(moduleSpecifier, local)
-            : locals.has(local)
-              ? locals.get(local)
-              : `${file}#${local}`;
-          if (id && !e.isTypeOnly) names.set(e.name.text, id);
-        }
-      } else names.set(exportClause.name.text, `${file}#*${exportClause.name.text}`);
-    } else if (hasModifier(statement, ts.SyntaxKind.ExportKeyword)) {
-      for (const name of declaredNames(statement)) names.set(name, `${file}#${name}`);
+      const { name, namedBindings } = importClause;
+      if (name) add(name, 'default');
+      if (namedBindings && ts.isNamespaceImport(namedBindings)) add(namedBindings.name, '*');
+      if (!namedBindings || !ts.isNamedImports(namedBindings)) continue;
+      for (const e of namedBindings.elements) {
+        add(e.name, (e.propertyName ?? e.name).text, importClause.isTypeOnly || e.isTypeOnly);
+      }
     }
-  }
 
-  // ES exports a name two stars bind differently as neither; an unresolved import may be either.
-  const starred = new Map<string, Set<string>>();
-  for (const star of stars) {
-    for (const [name, id] of star.names) {
-      if (name === 'default' || names.has(name)) continue;
-      starred.set(name, (starred.get(name) ?? new Set()).add(id));
+    const exportedAs = (name: string): Exported =>
+      types.has(name) ? { type: true } : (imported.get(name) ?? { local: name });
+    // `export default` keeps the value one of these has at that moment.
+    const variables = statements
+      .filter(ts.isVariableStatement)
+      .filter(s => !(s.declarationList.flags & ts.NodeFlags.Const))
+      .flatMap(declaredNames);
+
+    const entries: ExportEntry[] = [];
+    const add = (name: string, exported: Exported) => entries.push({ name, ...exported });
+    for (const statement of statements) {
+      if (ts.isExportAssignment(statement)) {
+        if (statement.isExportEquals) return null;
+        const { expression: value } = statement;
+        const named = ts.isIdentifier(value) && !variables.includes(value.text);
+        add('default', named ? exportedAs(value.text) : { local: 'default' });
+      } else if (ts.isExportDeclaration(statement)) {
+        const { exportClause, moduleSpecifier, isTypeOnly } = statement;
+        const from = moduleSpecifier && textOf(moduleSpecifier);
+        if (!exportClause) {
+          if (!isTypeOnly) entries.push({ star: from! });
+        } else if (ts.isNamespaceExport(exportClause)) {
+          add(exportClause.name.text, isTypeOnly ? { type: true } : { from: from!, imported: '*' });
+        } else {
+          for (const e of exportClause.elements) {
+            const local = (e.propertyName ?? e.name).text;
+            if (isTypeOnly || e.isTypeOnly) add(e.name.text, { type: true });
+            else if (from) add(e.name.text, { from, imported: local });
+            else add(e.name.text, exportedAs(local));
+          }
+        }
+      } else if (hasModifier(statement, ts.SyntaxKind.ExportKeyword)) {
+        for (const name of declaredNames(statement)) {
+          add(name, isErased(statement) ? { type: true } : { local: name });
+        }
+      }
     }
-  }
-  let complete = stars.every(star => star.complete);
-  for (const [name, ids] of starred) {
-    if (ids.size === 1) names.set(name, [...ids][0]!);
-    else if ([...ids].some(id => id.includes('?'))) complete = false;
-  }
-  return { names, complete };
-}
+    return entries;
+  };
+
+type Exported = { local: string } | { from: string; imported: string } | { type: true };
 
 const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
   ts.canHaveModifiers(node) && !!ts.getModifiers(node)?.some(m => m.kind === kind);
@@ -272,6 +239,9 @@ const isTypeDeclaration = (
 ): node is ts.InterfaceDeclaration | ts.TypeAliasDeclaration =>
   ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node);
 
+const isErased = (node: ts.Statement) =>
+  isTypeDeclaration(node) || hasModifier(node, ts.SyntaxKind.DeclareKeyword);
+
 const isModuleSyntax = (node: ts.Node) =>
   ts.isImportDeclaration(node) ||
   ts.isExportDeclaration(node) ||
@@ -279,9 +249,6 @@ const isModuleSyntax = (node: ts.Node) =>
   hasModifier(node, ts.SyntaxKind.ExportKeyword);
 
 function declaredNames(statement: ts.Statement): string[] {
-  if (isTypeDeclaration(statement) || hasModifier(statement, ts.SyntaxKind.DeclareKeyword)) {
-    return [];
-  }
   if (hasModifier(statement, ts.SyntaxKind.DefaultKeyword)) return ['default'];
   if (!ts.isVariableStatement(statement)) {
     return [(statement as ts.FunctionDeclaration).name!.text];

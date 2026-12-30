@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'path';
-import { packagesOf, walkImports, type WalkedEdge, type WalkedImports } from './walk-imports.js';
+import { packagesOf, walkImports, type WalkedImports } from './walk-imports.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import type { ImportEdge, ModuleAnalyzer, Resolve } from '../../domain/core/analyzer.contract.js';
 
 const ROOT = path.resolve('/proj');
 const f = (rel: string) => path.join(ROOT, rel);
 const name = (file: string) => path.relative(ROOT, file).split(path.sep).join('/');
+
+type Edge = ImportEdge & { file: string | null };
 
 describe('walkImports', () => {
   const edge = (specifier: string, file: string | null, kind: ImportEdge['kind'] = 'value') => ({
@@ -17,11 +19,11 @@ describe('walkImports', () => {
 
   // An analyzer answering from a table; every listed file exists.
   const resolving =
-    (table: Record<string, WalkedEdge[]>): Resolve =>
+    (table: Record<string, Edge[]>): Resolve =>
     (specifier, fromFile) =>
       table[name(fromFile)]?.find(edge => edge.specifier === specifier)?.file ?? null;
 
-  function walk(table: Record<string, WalkedEdge[]>, roots: string[]) {
+  function walk(table: Record<string, Edge[]>, roots: string[]) {
     const io = createMemoryIo();
     for (const file of Object.keys(table)) io.setFile(f(file), '');
     const analyzer: Pick<ModuleAnalyzer, 'imports'> = {
@@ -49,7 +51,7 @@ describe('walkImports', () => {
         return table[name(file) as keyof typeof table] ?? [];
       },
     };
-    const walked = new Map<string, readonly WalkedEdge[]>();
+    const walked = new Map();
 
     walkImports(io, analyzer, [f('main.ts')], resolving(table), walked);
     const extended = walkImports(
@@ -96,7 +98,7 @@ describe('walkImports', () => {
     const table = {
       'main.ts': [
         edge('./types', 'types.ts', 'type'),
-        edge('./data.json', 'data.json', 'asset'),
+        edge('./data.json', 'data.json'),
         edge('./value', 'value.ts'),
       ],
       'types.ts': [],
@@ -106,9 +108,26 @@ describe('walkImports', () => {
     expect(order(walk(table, ['main.ts']))).toEqual(['main.ts', 'value.ts']);
   });
 
+  // Any other extension is a script's, or a package's name.
+  it.each([
+    ['./data.JSON', 'asset'],
+    ['./logo.svg?raw', 'asset'],
+    ['./worker.ts?worker', 'value'],
+    ['./chart.js', 'value'],
+    ['highlight.js', 'value'],
+  ])('reads %s as %s', (specifier, kind) => {
+    const walked = walk({ 'main.ts': [edge(specifier, null)] }, ['main.ts']);
+    expect(walked.get(f('main.ts'))?.[0]?.kind).toBe(kind);
+  });
+
+  it('keeps a type import of an asset a type', () => {
+    const walked = walk({ 'main.ts': [edge('./data.json', null, 'type')] }, ['main.ts']);
+    expect(walked.get(f('main.ts'))?.[0]?.kind).toBe('type');
+  });
+
   it('follows an asset specifier that names a script after all', () => {
     const table = {
-      'main.ts': [edge('./button.css', 'button.css.ts', 'asset')],
+      'main.ts': [edge('./button.css', 'button.css.ts')],
       'button.css.ts': [edge('styles', null)],
     };
     expect(packagesOf(walk(table, ['main.ts']))).toEqual(['styles']);
@@ -119,7 +138,7 @@ describe('walkImports', () => {
     file => {
       const walked = walk(
         {
-          'main.ts': [edge('./button.css', file, 'asset')],
+          'main.ts': [edge('./button.css', file)],
           'button.css': [],
           'button.css.d.ts': [],
           'button.d.css.ts': [],
@@ -133,7 +152,7 @@ describe('walkImports', () => {
   // A compiler answers the script, a bundler loads the file that is named in full.
   it('follows no script beside the asset itself', () => {
     const table = {
-      'main.ts': [edge('./button.css', 'button.css.ts', 'asset')],
+      'main.ts': [edge('./button.css', 'button.css.ts')],
       'button.css': [],
       'button.css.ts': [edge('styles', null)],
     };
@@ -170,7 +189,7 @@ describe('walkImports', () => {
         'main.ts': [
           edge('pkg-value', null),
           edge('pkg-type', null, 'type'),
-          edge('pkg-asset/theme.css', null, 'asset'),
+          edge('pkg-asset/theme.css', null),
           edge('./unresolved', null),
         ],
       },

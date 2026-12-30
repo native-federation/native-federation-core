@@ -27,7 +27,8 @@ export function followingDeclarations(deps: Deps, analyzer: ModuleAnalyzer): Pla
   return {
     aliases: tsConfig => analyzer.aliases(tsConfig),
     imports: file => analyzer.imports(file),
-    session: (roots, resolve) => analyzer.session(roots, resolve),
+    exports: file => analyzer.exports(file),
+    onlyForwards: file => analyzer.onlyForwards(file),
     resolver: (aliases, packagePlatform) => {
       const resolve = analyzer.resolver(aliases);
       const platform = packagePlatform ?? 'browser';

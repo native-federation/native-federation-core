@@ -9,6 +9,8 @@ export type AliasMap = Readonly<Record<string, readonly string[]>>;
  * `null` also for a `#name` in an installed file: core reads the package's `imports` itself.
  * `./x.js` names `x.ts` where that exists, also beside a built `x.js`. The answer may be a `.d.ts`;
  * core follows it to the script it describes.
+ * Workspace code is built for the browser: its bare imports and `#name`s resolve with the `browser`
+ * condition, next to those of the tsconfig.
  * `fromFile` need not exist, and a specifier may name the file in full (`./file.ts`).
  */
 export type Resolve = (specifier: string, fromFile: string) => string | null;
@@ -18,14 +20,31 @@ export interface ImportEdge {
   /**
    * `'type'` only for what is written as a type: `import type`, a statement whose names are all
    * marked `type` (unless the compiler keeps it), `import('x').T`, `/// <reference>`, and every
-   * import of a declaration file. An import that only looks unused is a `'value'`.
-   * `'asset'` when the extension, without a query, is that of a stylesheet, JSON or other data
-   * file; core still follows one that resolves to a script (`./button.css` for `button.css.ts`).
-   * `'type'` wins over `'asset'`.
+   * import of a declaration file. An import that only looks unused is a `'value'`, and so is one of
+   * a stylesheet or data file.
    * A specifier imported as both type and value gives one edge per kind.
    */
-  kind: 'value' | 'type' | 'asset';
+  kind: 'value' | 'type';
 }
+
+/** One export of a file, as the file itself writes it. One name may have a value and a type entry. */
+export type ExportEntry =
+  /**
+   * A value declared here as `local`. An expression has a `local` no declaration can have.
+   * `export default x` is what `export { x as default }` is, unless `x` is a `let` or `var` of this
+   * file: then it is an expression, which keeps the value of that moment.
+   */
+  | { name: string; local: string }
+  /** Also for an `import` and an `export` apart; `imported: '*'` is the whole module. */
+  | { name: string; from: string; imported: string }
+  /**
+   * The compiled file does not export the name: a type, or an `export declare`. Without this entry
+   * core takes the name for missing, declines and warns.
+   * A `declare` that an export list or `export default` names is a value, as compilers may keep it.
+   */
+  | { name: string; type: true }
+  /** The specifier of an `export * from`; an `export type * from` has no entry. */
+  | { star: string };
 
 export interface AnalyzerOptions {
   /** Absolute, in its on-disk spelling. */
@@ -58,28 +77,21 @@ export interface ModuleAnalyzer {
    * injects (`jsx-runtime`, `tslib`). `[]` for a missing file. Reads the file again on each call.
    */
   imports: (file: string) => readonly ImportEdge[];
-  /** Resolves only through `resolve`. May keep parsed files across sessions, never ids or surfaces. */
-  session: (roots: readonly string[], resolve: Resolve) => AnalysisSession;
+  /**
+   * What this one file exports; core follows the names into other files. Never a partial list: `null`
+   * for a missing file, a syntax error, `export =`, a `.d.cts` or a file that is no ES module.
+   * In a declaration file every `declare` is a value, and without an export list all it declares is
+   * exported. May keep an answer, but only for the same text.
+   */
+  exports: (file: string) => readonly ExportEntry[] | null;
+  /**
+   * Whether a file has nothing but imports, re-exports and types, so that skipping it loses no code
+   * but what it imports. `false` when in doubt, as for a missing file or one with a syntax error.
+   */
+  onlyForwards: (file: string) => boolean;
   /**
    * Releases what the analyzer holds: when the builder closes, or its `init` fails. Called again when
    * `close()` is.
    */
   dispose?: () => void | Promise<void>;
-}
-
-/**
- * Equal ids are the same binding; never compared across sessions.
- * Every unresolved import is its own binding.
- */
-export type BindingId = string;
-
-/** Called from a sync bundler hook. */
-export interface AnalysisSession {
-  /**
-   * Value exports by name; an empty map means none, `null` that they cannot be listed, as for a
-   * missing file. Also asked about files outside the roots, which may be `null`.
-   * With `complete`, every value export is listed or the answer is `null`, so an `export *` that
-   * `resolve` cannot follow makes it `null`.
-   */
-  exports: (file: string, options: { complete: boolean }) => ReadonlyMap<string, BindingId> | null;
 }

@@ -6,18 +6,15 @@ import type {
   FederationCache,
   ResettableMappingResolver,
 } from '../domain/core/federation-cache.contract.js';
+import { isModuleFile } from './match-mapping.js';
 import { isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { createRealPaths } from '../utils/real-paths.js';
+import { isBare } from '../utils/bare-specifier.js';
 import { logger } from '../utils/logger.js';
-import type {
-  AliasMap,
-  AnalysisSession,
-  BindingId,
-  ModuleAnalyzer,
-  Resolve,
-} from '../domain/core/analyzer.contract.js';
-import { walkImports } from './discovery/walk-imports.js';
+import type { AliasMap, ModuleAnalyzer, Resolve } from '../domain/core/analyzer.contract.js';
+import { type WalkedEdge, walkImports } from './discovery/walk-imports.js';
+import { type ExportSurface, isDeclaredIn, linkExports, remembered } from './link-exports.js';
 
 // A resolve takes a specifier, so the last segment is re-spelled relative to its own directory.
 function resolvePath(resolve: Resolve, rawPath: string): string | null {
@@ -28,8 +25,11 @@ function resolvePath(resolve: Resolve, rawPath: string): string | null {
   );
 }
 
-interface MappingSession extends AnalysisSession {
-  reaches(file: string): boolean;
+interface MappingSession {
+  exports(file: string): ExportSurface | null;
+  /** The files and packages a file runs, itself included. */
+  runBy(file: string): ReadonlySet<string>;
+  onlyForwards(file: string): boolean;
 }
 
 // `aliases` carries the mappings, so a barrel re-exporting a sibling through its published alias
@@ -37,20 +37,33 @@ interface MappingSession extends AnalysisSession {
 function openSession(
   io: FileReaderPort,
   analyzer: ModuleAnalyzer,
-  roots: readonly string[],
   aliases: AliasMap
 ): MappingSession {
-  const resolve = analyzer.resolver(aliases);
-  // Real paths, like the roots: a file also reached through a symlink would be two bindings.
-  const session = analyzer.session(roots, (specifier, fromFile) => {
-    const file = resolve(specifier, fromFile);
+  const resolveAliased = analyzer.resolver(aliases);
+  // Real paths, like the entry points: a file also reached through a symlink would be two bindings.
+  const resolve: Resolve = (specifier, fromFile) => {
+    const file = resolveAliased(specifier, fromFile);
     return file && path.normalize(io.realpath(file));
-  });
-  let reached: ReadonlySet<string> | undefined;
+  };
+  const walked = new Map<string, readonly WalkedEdge[]>();
   return {
-    exports: (file, options) => session.exports(file, options),
-    reaches: file =>
-      (reached ??= new Set(walkImports(io, analyzer, roots, resolve).keys())).has(file),
+    exports: linkExports(file => analyzer.exports(file), resolve),
+    runBy: remembered(root => {
+      // Adds what no earlier root led to, so each file is read once.
+      walkImports(io, analyzer, [root], resolve, walked);
+      const files = new Set([root]);
+      for (const file of files) {
+        for (const { kind, specifier, file: found } of walked.get(file) ?? []) {
+          const name = isBare(specifier) ? specifier : path.join(path.dirname(file), specifier);
+          if (kind !== 'type') files.add(found ?? name);
+        }
+      }
+      return files;
+    }),
+    // `runBy` also names packages and stylesheets, which are no scripts to read.
+    onlyForwards: remembered(
+      file => walked.has(file) && isModuleFile(file) && analyzer.onlyForwards(file)
+    ),
   };
 }
 
@@ -107,12 +120,7 @@ export function createMappingImportResolverCore(
     });
 
     const aliases = Object.fromEntries(mappings.map(m => [m.importName, [m.entryPoint]]));
-    const session = openSession(
-      io,
-      analyzer,
-      mappings.map(m => m.entryPoint),
-      aliases
-    );
+    const session = openSession(io, analyzer, aliases);
     return { root, mappings, session, resolve };
   };
 
@@ -126,7 +134,7 @@ export function createMappingImportResolverCore(
     session: MappingSession,
     mapping: { entryPoint: string; importName: string } | undefined,
     target: string,
-    targetSurface: ReadonlyMap<string, BindingId> | null
+    targetNames: ExportSurface['names'] | null
   ): void => {
     if (!mapping) return;
 
@@ -137,10 +145,10 @@ export function createMappingImportResolverCore(
 
     // Required complete though the rewrite test is not: an unreadable `export *` may be
     // publishing the file after all, which is not the caller's to fix.
-    const surface = session.exports(mapping.entryPoint, { complete: true });
-    if (!surface) return;
+    const surface = session.exports(mapping.entryPoint);
+    if (!surface?.complete) return;
 
-    const missing = targetSurface && [...targetSurface.keys()].filter(name => !surface.has(name));
+    const missing = targetNames && [...targetNames.keys()].filter(name => !surface.names.has(name));
     if (missing && missing.length === 0) return;
 
     const subject = missing
@@ -184,27 +192,33 @@ export function createMappingImportResolverCore(
     const exact = reachableFrom.find(m => m.entryPoint === target);
     if (exact) return exact.importName;
 
-    // The rewrite keeps the property access, so each binding must arrive under the same name.
-    const targetSurface = session.exports(target, { complete: true });
-    if (!targetSurface) {
-      // Unreachable means unpublished, which is actionable; present-but-unreadable is not.
-      if (!quiet && !session.reaches(target)) {
-        warnUnpublished(session, reachableFrom[0], target, null);
-      }
-      return null;
-    }
-    if (targetSurface.size === 0) return null; // a side-effect import; the barrel runs more
-    const published = [...targetSurface];
+    const surface = session.exports(target);
+    const runsTarget = (m: { entryPoint: string }) => session.runBy(m.entryPoint).has(target);
+    if (surface?.complete) {
+      if (surface.names.size === 0) return null; // a side-effect import; the barrel runs more
 
-    // Innermost first: a barrel and a deep entry point can share one directory.
-    for (const mapping of reachableFrom) {
-      const surface = session.exports(mapping.entryPoint, { complete: false });
-      if (surface && published.every(([name, binding]) => surface.get(name) === binding)) {
-        return mapping.importName;
+      // The rewrite keeps the property access, so each binding must arrive under the same name.
+      // Innermost first: a barrel and a deep entry point can share one directory.
+      const carriers = reachableFrom.filter(({ entryPoint }) => {
+        const published = session.exports(entryPoint)?.names;
+        return published && [...surface.names].every(([name, id]) => published.get(name) === id);
+      });
+      if (carriers.length === 0) {
+        if (!quiet) warnUnpublished(session, reachableFrom[0], target, surface.names);
+        return null;
       }
+      // A barrel can take every name from elsewhere, and then the file's own code never runs.
+      const losesNothing = ({ entryPoint }: { entryPoint: string }) =>
+        [...session.runBy(target)].every(
+          f => session.runBy(entryPoint).has(f) || session.onlyForwards(f)
+        );
+      const carrier = isDeclaredIn(target, surface) ? carriers[0] : carriers.find(losesNothing);
+      if (carrier) return carrier.importName;
     }
-
-    if (!quiet) warnUnpublished(session, reachableFrom[0], target, targetSurface);
+    // Not run means unpublished, which is actionable; run but unreadable is not.
+    if (!quiet && !reachableFrom.some(runsTarget)) {
+      warnUnpublished(session, reachableFrom[0], target, null);
+    }
     return null;
   };
 

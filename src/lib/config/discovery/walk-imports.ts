@@ -3,7 +3,18 @@ import type { ImportEdge, ModuleAnalyzer, Resolve } from '../../domain/core/anal
 import { isModuleFile } from '../match-mapping.js';
 import { isBare } from '../../utils/bare-specifier.js';
 
-export type WalkedEdge = ImportEdge & { file: string | null };
+/** `'asset'`: a stylesheet, JSON or other data file, which is not followed. */
+export interface WalkedEdge {
+  specifier: string;
+  kind: ImportEdge['kind'] | 'asset';
+  file: string | null;
+}
+
+const ASSET =
+  /\.(css|scss|sass|less|styl|json|html|txt|md|svg|png|jpe?g|gif|webp|avif|ico|bmp|woff2?|ttf|otf|eot|wasm|mp3|mp4|webm|wav)$/i;
+
+// A query (`?raw`) is the bundler's.
+const namesAsset = (specifier: string) => ASSET.test(specifier.replace(/\?.*$/, ''));
 
 export type WalkedImports = ReadonlyMap<string, readonly WalkedEdge[]>;
 
@@ -23,7 +34,8 @@ export function walkImports(
       const target = kind === 'type' ? null : resolve(specifier, file);
       // `./button.css` may name `button.css.ts`; a bundler takes that only without a `button.css`.
       const isScript = target && isModuleFile(target) && !io.isFile(target.replace(/\.[^.]+$/, ''));
-      return withoutEndSlash({ specifier, file: target, kind: isScript ? 'value' : kind });
+      const isAsset = kind === 'value' && !isScript && namesAsset(specifier);
+      return withoutEndSlash({ specifier, file: target, kind: isAsset ? 'asset' : kind });
     });
     walked.set(file, edges);
     for (let i = edges.length - 1; i >= 0; i--) {

@@ -35,6 +35,14 @@ const WORKSPACES: Record<string, Workspace> = {
     mappings: { '@org/ui': 'libs/ui/index.ts', '@org/shared': 'libs/shared/index.ts' },
     linked: 'libs/shared',
   },
+  'a barrel that imports a default and exports it as its own': {
+    files: {
+      'libs/ui/index.ts': `import D from './impl';\nexport default D;\nexport { impl } from './impl';`,
+      'libs/ui/impl.ts': `export const impl = 'text of impl';\nexport default impl;`,
+    },
+    mappings: { '@org/ui': 'libs/ui/index.ts' },
+    linked: 'libs/ui',
+  },
   'a built library whose package.json names its ES module': {
     files: {
       'libs/ui/package.json': JSON.stringify({ main: 'cjs/ui.js', module: 'ui.js' }),

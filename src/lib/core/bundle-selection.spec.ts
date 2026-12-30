@@ -804,15 +804,10 @@ describe('bundle selection: what each bundle is told changed', () => {
       const ws = await createWorkspace(bundler, {
         analyzer: async () => ({
           ...standIn,
-          session: (...args) => {
-            const session = standIn.session(...args);
-            return {
-              exports: (file, options) => {
-                if (failing && path.basename(file) === unreadable)
-                  throw new Error(`Could not read ${unreadable}`);
-                return session.exports(file, options);
-              },
-            };
+          exports: file => {
+            if (failing && path.basename(file) === unreadable)
+              throw new Error(`Could not read ${unreadable}`);
+            return standIn.exports(file);
           },
         }),
       });

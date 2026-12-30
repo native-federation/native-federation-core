@@ -7,13 +7,6 @@ import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import { mappingPackages } from './__test-helpers__/mapping-packages.js';
 import { logger } from '../utils/logger.js';
 
-// The names the analysis gives a file's partial surface.
-function mappingExportNames(file: string, io: FileReaderPort): Set<string> {
-  const analyzer = standInAnalyzer(io);
-  const session = analyzer.session([file], analyzer.resolver({}));
-  return new Set(session.exports(file, { complete: false })?.keys() ?? []);
-}
-
 // Fixtures are written path -> import, one specifier per file; entries come from the production step.
 const entries = (paths: Record<string, string>) =>
   mappingPackages(Object.fromEntries(Object.entries(paths).map(([file, name]) => [name, file])));
@@ -83,7 +76,7 @@ describe('createMappingImportResolverCore', () => {
   });
 
   // A resolver may remember its answers, so each generation gets its own: shared within a run, new
-  // after reset(). The session's, which carries the aliases, is not counted.
+  // after reset(). The one that carries the aliases is not counted.
   it('resolves through one resolver per run and a new one after reset()', () => {
     const io = lib(`export * from './ui.module'; export * from './badge.component';`);
     const analyzer = standInAnalyzer(io);
@@ -330,6 +323,12 @@ describe('createMappingImportResolverCore', () => {
       const resolve = createMappingImportResolverCore(MAPPINGS, io);
       const importer = f('libs/ui/src/badge.component.ts');
       expect(resolve(f('libs/ui/src/index.ts'), importer)).toBeNull();
+    });
+
+    it('rewrites a deep import whose names the incomplete barrel does list', () => {
+      const io = facade(`export * from '@angular/core'; export * from './badge.component';`);
+      const resolve = createMappingImportResolverCore(MAPPINGS, io);
+      expect(resolve(f('libs/ui/src/badge.component'), APP)).toBe('@myorg/ui');
     });
 
     // A deep import is a different question and the guard still owns it: the entry point's
@@ -709,19 +708,19 @@ describe('createMappingImportResolverCore — reset', () => {
     expect(reads()).toBe(0);
   });
 
-  // An analyzer reuses what it parsed across the sessions of one instance.
-  it('opens a session per generation, on the one analyzer', () => {
+  it('lists each file once per generation, on the one analyzer', () => {
     const io = published();
     const analyzer = standInAnalyzer(io);
-    const session = vi.spyOn(analyzer, 'session');
+    const exports = vi.spyOn(analyzer, 'exports');
     const resolve = resolverOn(entries(MAPPINGS), io, analyzer);
     resolve(BADGE, APP);
+    const once = exports.mock.calls.length;
     resolve(BADGE, APP);
-    expect(session).toHaveBeenCalledTimes(1);
+    expect(exports).toHaveBeenCalledTimes(once);
 
     resolve.reset();
     expect(resolve(BADGE, APP)).toBe('@myorg/ui');
-    expect(session).toHaveBeenCalledTimes(2);
+    expect(exports).toHaveBeenCalledTimes(2 * once);
   });
 });
 
@@ -787,6 +786,170 @@ describe('createMappingImportResolverCore — targets whose exports cannot be re
       .setFile(f('libs/ui/src/legacy.js'), `module.exports.helper = function () {};`);
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
     expect(resolve(f('libs/ui/src/re'), APP)).toBeNull();
+  });
+});
+
+// What a file runs is not in its exports, so a barrel can carry every name of a file it never runs.
+describe('createMappingImportResolverCore — a file that takes all its names from another', () => {
+  const MAPPINGS = { [f('libs/ui/src/index.ts')]: '@myorg/ui' };
+  const APP = f('apps/host/src/app.component.ts');
+  const lib = (barrel: string) =>
+    createMemoryIo()
+      .setFile(f('libs/ui/src/index.ts'), barrel)
+      .setFile(
+        f('libs/ui/src/x.ts'),
+        `import './register'; export { V } from './y'; export interface T {}`
+      )
+      .setFile(f('libs/ui/src/register.ts'), `globalThis.registered = 1;`)
+      .setFile(f('libs/ui/src/y.ts'), `export const V = {};`);
+
+  let warn: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([`export { V } from './y';`, `export { V } from './y'; export type { T } from './x';`])(
+    'declines and warns when the barrel does not run it: %s',
+    barrel => {
+      const resolve = createMappingImportResolverCore(MAPPINGS, lib(barrel));
+      expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0]![0]).toContain(`does not re-export ${f('libs/ui/src/x.ts')}`);
+    }
+  );
+
+  it.each([`export * from './x';`, `import './x'; export { V } from './y';`])(
+    'rewrites when the barrel runs it: %s',
+    barrel => {
+      const resolve = createMappingImportResolverCore(MAPPINGS, lib(barrel));
+      expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
+      expect(warn).not.toHaveBeenCalled();
+    }
+  );
+
+  it('rewrites when the barrel runs it through a linked folder', () => {
+    const io = lib(`import '../linked/x'; export { V } from './y';`).setSymlink(
+      f('libs/ui/linked'),
+      f('libs/ui/src')
+    );
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
+  });
+
+  it('declines when only the entry point of another library runs it', () => {
+    const io = lib(`export { V } from './y';`).setFile(
+      f('libs/other/src/index.ts'),
+      `export * from '../../ui/src/x';`
+    );
+    const mappings = { ...MAPPINGS, [f('libs/other/src/index.ts')]: '@myorg/other' };
+    const resolve = createMappingImportResolverCore(mappings, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['only passes names on', `export { V } from './y';`, '@myorg/ui'],
+    ['imports a type', `import type { T } from './t'; export { V } from './y';`, '@myorg/ui'],
+    ['has a statement of its own', `globalThis.r = 1; export { V } from './y';`, null],
+    ['runs a file the entry point does not', `import './reg'; export { V } from './y';`, null],
+    ['runs a package the entry point does not', `import 'poly'; export { V } from './y';`, null],
+    ['loads a stylesheet of its own', `import './x.css'; export { V } from './y';`, null],
+  ])('asks what is lost with a file the entry point goes around: one that %s', (_, x, expected) => {
+    const io = lib(`export { V } from './y';`)
+      .setFile(f('libs/ui/src/x.ts'), x)
+      .setFile(f('libs/ui/src/reg.ts'), `globalThis.r = 1;`)
+      .setFile(f('libs/b/index.ts'), `import { V } from '../ui/src/x'; export const b = V;`);
+    const mappings = { ...MAPPINGS, [f('libs/b/index.ts')]: '@myorg/b' };
+    // The same answer for an app and for a library that is an entry point itself.
+    for (const from of [APP, f('libs/b/index.ts')]) {
+      expect(createMappingImportResolverCore(mappings, io)(f('libs/ui/src/x'), from)).toBe(
+        expected
+      );
+    }
+    expect(warn).toHaveBeenCalledTimes(expected ? 0 : 2);
+  });
+
+  it.each([
+    ['a package the entry point runs from another folder', `import 'poly';`, '@myorg/ui'],
+    ['a stylesheet named as one in another folder', `import './x.css';`, null],
+    ['a stylesheet that only imports another', `import './all.css';`, null],
+  ])('asks what is lost with a file that also loads %s', (_, line, expected) => {
+    const io = lib(`import './deep/p'; export { V } from './y';`)
+      .setFile(f('libs/ui/src/deep/p.ts'), `import 'poly'; import './x.css';`)
+      .setFile(f('libs/ui/src/all.css'), `@import './x.css';`)
+      .setFile(f('libs/ui/src/x.ts'), `${line} export { V } from './y';`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBe(expected);
+  });
+
+  it('asks the analyzer only about scripts, and once about each', () => {
+    const io = lib(`export { V } from './y';`)
+      .setFile(f('libs/ui/src/x.ts'), `import './sub'; export { V } from './y';`)
+      .setFile(f('libs/ui/src/x2.ts'), `import './x'; export { V } from './y';`)
+      .setFile(
+        f('libs/ui/src/x3.ts'),
+        `import 'chart.js'; import './a.css'; import './x2';
+        export { V } from './y';`
+      )
+      .setFile(f('libs/ui/src/sub.ts'), `export { V } from './y';`);
+    const analyzer = standInAnalyzer(io);
+    const onlyForwards = vi.spyOn(analyzer, 'onlyForwards');
+    const resolve = resolverOn(entries(MAPPINGS), io, analyzer);
+    for (const file of ['x', 'x2', 'x3']) resolve(f(`libs/ui/src/${file}`), APP);
+    const asked = onlyForwards.mock.calls.map(([file]) => file).sort();
+    expect(asked).toEqual(['sub', 'x', 'x2', 'x3'].map(file => f(`libs/ui/src/${file}.ts`)));
+  });
+
+  // The first question walks all that the other library runs, x.ts included.
+  it('declines when another library was found to run it before', () => {
+    const io = lib(`export { V } from './y';`)
+      .setFile(f('libs/other/index.ts'), `import '../ui/src/x'; export { Q } from './q';`)
+      .setFile(f('libs/other/p.ts'), `export { Q } from './q';`)
+      .setFile(f('libs/other/q.ts'), `export const Q = {};`);
+    const mappings = { ...MAPPINGS, [f('libs/other/index.ts')]: '@myorg/other' };
+    const resolve = createMappingImportResolverCore(mappings, io);
+    expect(resolve(f('libs/other/p'), APP)).toBe('@myorg/other');
+    expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
+  });
+
+  it('declines without a warning on a quiet re-ask', () => {
+    const resolve = createMappingImportResolverCore(MAPPINGS, lib(`export { V } from './y';`));
+    expect(resolve.decide(f('libs/ui/src/x'), APP, true)).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('rewrites to the entry point that runs it, past a nearer one that does not', () => {
+    const io = lib(`export { V } from './y';`).setFile(
+      f('libs/ui/index.ts'),
+      `export * from './src/x';`
+    );
+    const mappings = { ...MAPPINGS, [f('libs/ui/index.ts')]: '@myorg/ui-all' };
+    const resolve = createMappingImportResolverCore(mappings, io);
+    expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui-all');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  // The walk reads every file the entry point leads to, so it is only for one whose names prove nothing.
+  it('walks no imports for a file that declares a name itself', () => {
+    const io = lib(`export { V } from './y';`);
+    const analyzer = standInAnalyzer(io);
+    const imports = vi.spyOn(analyzer, 'imports');
+    const resolve = resolverOn(entries(MAPPINGS), io, analyzer);
+    expect(resolve(f('libs/ui/src/y'), APP)).toBe('@myorg/ui');
+    expect(imports).not.toHaveBeenCalled();
+  });
+
+  it('stays silent about a file that exports types only', () => {
+    const io = lib(`export { V } from './y';`).setFile(
+      f('libs/ui/src/types.ts'),
+      `export interface T {}`
+    );
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/types'), APP)).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 
@@ -1003,7 +1166,7 @@ describe('createMappingImportResolverCore — robustness of the module graph', (
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
     for (let i = 0; i < 25; i++) resolve(f('libs/ui/src/badge.component'), APP);
 
-    // The program reads each file once; the memo is what stops the star walk repeating.
+    // Remembered, or every lookup would list the files again.
     const barrelReads = reads.get(f('libs/ui/src/index.ts')) ?? 0;
     expect(barrelReads).toBeLessThanOrEqual(2);
 
@@ -1066,9 +1229,9 @@ describe('createMappingImportResolverCore — a mis-cased mapping key', () => {
   });
 });
 
-// The analysis program only knows the `sharedMappings` aliases, so an import of any other tsconfig
-// path is unresolved there, and TypeScript resolves every unresolved import to one shared symbol.
-describe('createMappingImportResolverCore — imports the program cannot resolve', () => {
+// Exports are followed through the `sharedMappings` aliases only, so an import of any other tsconfig
+// path is unresolved.
+describe('createMappingImportResolverCore — imports core cannot resolve', () => {
   const MAPPINGS = {
     [f('libs/ui/src/index.ts')]: '@myorg/ui',
     [f('libs/kit/src/index.ts')]: '@myorg/kit',
@@ -1155,7 +1318,7 @@ describe('createMappingImportResolverCore — imports the program cannot resolve
   });
 
   // x.ts publishes @app/one's `a`, the barrel @app/one's `b` under the name `a`: a rewrite would
-  // hand the importer `b`. Unresolved, both end at one compiler symbol and must not compare equal.
+  // hand the importer `b`.
   it('declines when the barrel publishes a different unresolved import under the same name', () => {
     const io = createMemoryIo()
       .setFile(
@@ -1201,6 +1364,5 @@ describe('createMappingImportResolverCore — imports the program cannot resolve
       );
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
     expect(resolve(f('libs/ui/src/x'), APP)).toBe('@myorg/ui');
-    expect(mappingExportNames(f('libs/ui/src/x.ts'), io)).toEqual(new Set(['v']));
   });
 });

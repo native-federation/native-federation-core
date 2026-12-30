@@ -173,9 +173,9 @@
   `imports`), and its `paths`. One that resolves into an installed package, or not
   at all, marks its package used: a value import, `require()` or one the compiler injects (`tslib`,
   `<jsxImportSource>/jsx-runtime`). A type import, a `/// <reference>` directive and every import
-  of a `.d.ts` mark nothing and are not followed, nor is an asset import (`'pkg/theme.css'`),
-  unless it resolves to a script and names no file itself: `./button.css` for `button.css.ts`, without a
-  `button.css`, is followed like any other.
+  of a `.d.ts` mark nothing and are not followed. Nor is an asset import (`'pkg/theme.css'`), which core
+  knows by its extension, without a query, unless it resolves to a script and names no file itself:
+  `./button.css` for `button.css.ts`, without a `button.css`, is followed like any other.
 - The analyzer says which import is a type import: one written as a type. One that only looks unused
   is a value, since a framework's compiler may still use it.
 - An import the analyzer resolves to a `.d.ts` is followed into the script it describes: the one
@@ -191,7 +191,7 @@
   wins. A target that is no script or declaration, such as a stylesheet, is left to the bundler.
 - Core resolves a `#name` and a `.d.ts` for the bundle the importing file is built into: a shared package for
   the config's `platform`, wherever it lies, and workspace code for the browser. An analyzer does not know
-  the platform.
+  the platform: it resolves workspace code with the `browser` condition.
 - The walk stops at an external, so a package only an external imports is not marked used. A shared
   key an external matches is dropped before the walk, with a warning (see
   [Externals](externals.md)).
@@ -309,8 +309,8 @@
 - A `#name` that points to another package (`"#dep": "dep"`) is not followed: bundlers inline that package
   into the importer, also when it is shared. Import it by its own name.
 - In workspace code the analyzer reads a `#name` first, and a compiler does not know conditions such as
-  `browser`: of `{ browser, default }` it can give the `default` file, while the bundle takes the other.
-  What only the `browser` file imports is then not shared, and a subpath of a shared package fails the
+  `module`: of `{ module, default }` it can give the `default` file, while the bundle takes the other.
+  What only the `module` file imports is then not shared, and a subpath of a shared package fails the
   build. Publish it with `secondaries.include`.
 - `prune: false` on a package with an entry point only Node can load (a `server` or `testing`
   entry that imports a Node built-in or an uninstalled optional peer) fails in the bundler. Leave

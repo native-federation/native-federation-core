@@ -163,9 +163,8 @@
 - Waiting until a replaced folder is quiet before reporting it: `debounceMs` does that.
 - Rebuilding the importers of an edited library: an internal edit would rebuild every library that
   imports it, while a plain import never couples two islands.
-- Recording each decision's read set, to re-ask fewer: the session builds one program over every
-  mapping, so a decision can flip through a file it never named, and an analyzer cannot report reads
-  without leaking its compiler into core.
+- Recording each decision's read set, to re-ask fewer: a new file can flip a decision that never read
+  it, and asking again costs little, since only the files behind a decision are read.
 - Scanning importers before the build instead of recording decisions: a compiler can synthesize
   deep imports only in its output, which no source scan finds.
 - One resolver for all bundles, with decisions attributed through their `inputs`: a decision under a
@@ -203,8 +202,8 @@
     file created before a run that neither reads it nor is told of it, read in a later run and
     reported only after that.
 - A symlink retarget of a path never recorded is not seen.
-- Once any decision is recorded, every save re-asks them all: about one analysis program over
-  the mappings per save, which a run that asks the resolver pays anyway.
+- Once any decision is recorded, every save re-asks them all: core lists the exports behind them again
+  ([Mapping imports](mapping-imports.md)), which a run that asks the resolver pays anyway.
 - A nested `package.json` (a `{ "type": "module" }` in a subfolder) hides the package root's from
   the nearest lookup, so an `exports` edit at the root needs another save.
 - Core's watcher lists its folders once, at the first build that takes it: typically 30-70 ms,

@@ -9,9 +9,8 @@ export type {
 
 export type {
   AliasMap,
-  AnalysisSession,
   AnalyzerOptions,
-  BindingId,
+  ExportEntry,
   ImportEdge,
   ModuleAnalyzer,
   Resolve,
