@@ -98,7 +98,7 @@ describe('walkImports', () => {
     const table = {
       'main.ts': [
         edge('./types', 'types.ts', 'type'),
-        edge('./data.json', 'data.json'),
+        edge('./data.json', null),
         edge('./value', 'value.ts'),
       ],
       'types.ts': [],
@@ -108,16 +108,35 @@ describe('walkImports', () => {
     expect(order(walk(table, ['main.ts']))).toEqual(['main.ts', 'value.ts']);
   });
 
-  // Any other extension is a script's, or a package's name.
+  // The file it leads to decides, not how the import is written.
   it.each([
-    ['./data.JSON', 'asset'],
-    ['./logo.svg?raw', 'asset'],
-    ['./worker.ts?worker', 'value'],
-    ['./chart.js', 'value'],
-    ['highlight.js', 'value'],
-  ])('reads %s as %s', (specifier, kind) => {
-    const walked = walk({ 'main.ts': [edge(specifier, null)] }, ['main.ts']);
-    expect(walked.get(f('main.ts'))?.[0]?.kind).toBe(kind);
+    ['./worker.ts?worker', 'worker.ts', 'value'],
+    ['./chart.js', 'chart.ts', 'value'],
+    ['highlight.js', null, 'value'],
+  ])('reads %s, which leads to %s, as %s', (specifier, file, kind) => {
+    const table = { 'main.ts': [edge(specifier, file)], ...(file && { [file]: [] }) };
+    const walked = walk(table, ['main.ts']);
+    expect(walked.get(f('main.ts'))?.[0]).toEqual({ specifier, file: file && f(file), kind });
+  });
+
+  it.each([
+    ['./data.JSON', 'data.JSON'],
+    ['./logo.svg?raw', 'logo.svg'],
+    ['./model.glb', 'model.glb'],
+  ])('reads %s, which the analyzer does not resolve, as the asset it names', (specifier, file) => {
+    const walked = walk({ 'main.ts': [edge(specifier, null)], [file]: [] }, ['main.ts']);
+    const expected = { specifier, file: f(file), kind: 'asset' };
+    expect(walked.get(f('main.ts'))?.[0]).toEqual(expected);
+    expect(order(walked)).toEqual(['main.ts']);
+  });
+
+  // An adapter wraps the analyzer to have such files read.
+  it('follows any file the analyzer resolves to', () => {
+    const table = {
+      'main.ts': [edge('./app.vue', 'app.vue')],
+      'app.vue': [edge('dep', null)],
+    };
+    expect(packagesOf(walk(table, ['main.ts']))).toEqual(['dep']);
   });
 
   it('keeps a type import of an asset a type', () => {
@@ -133,7 +152,7 @@ describe('walkImports', () => {
     expect(packagesOf(walk(table, ['main.ts']))).toEqual(['styles']);
   });
 
-  it.each(['button.css', 'button.css.d.ts', 'button.d.css.ts', null])(
+  it.each(['button.css.d.ts', 'button.d.css.ts', null])(
     'follows no asset import that resolves to %s',
     file => {
       const walked = walk(
@@ -189,7 +208,7 @@ describe('walkImports', () => {
         'main.ts': [
           edge('pkg-value', null),
           edge('pkg-type', null, 'type'),
-          edge('pkg-asset/theme.css', null),
+          edge('./theme.css', null),
           edge('./unresolved', null),
         ],
       },

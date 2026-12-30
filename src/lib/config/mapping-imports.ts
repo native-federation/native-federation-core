@@ -10,7 +10,6 @@ import { isModuleFile } from './match-mapping.js';
 import { isUnderDir, toPosix } from '../utils/path-patterns.js';
 import { toDiskCaseCore } from '../utils/disk-case.js';
 import { createRealPaths } from '../utils/real-paths.js';
-import { isBare } from '../utils/bare-specifier.js';
 import { logger } from '../utils/logger.js';
 import type { AliasMap, ModuleAnalyzer, Resolve } from '../domain/core/analyzer.contract.js';
 import { type WalkedEdge, walkImports } from './discovery/walk-imports.js';
@@ -27,7 +26,7 @@ function resolvePath(resolve: Resolve, rawPath: string): string | null {
 
 interface MappingSession {
   exports(file: string): ExportSurface | null;
-  /** The files and packages a file runs, itself included. */
+  /** The files and packages a file runs when it loads, itself included. */
   runBy(file: string): ReadonlySet<string>;
   onlyForwards(file: string): boolean;
 }
@@ -53,14 +52,18 @@ function openSession(
       walkImports(io, analyzer, [root], resolve, walked);
       const files = new Set([root]);
       for (const file of files) {
-        for (const { kind, specifier, file: found } of walked.get(file) ?? []) {
-          const name = isBare(specifier) ? specifier : path.join(path.dirname(file), specifier);
-          if (kind !== 'type') files.add(found ?? name);
+        for (const { kind, dynamic, specifier, file: found } of walked.get(file) ?? []) {
+          // Of what leads to no file, only a package's name means the same in every folder.
+          const name = /^[.#]/.test(specifier)
+            ? path.join(path.dirname(file), specifier)
+            : specifier;
+          if (kind === 'asset') files.add(name);
+          else if (kind !== 'type' && !dynamic) files.add(found ?? name);
         }
       }
       return files;
     }),
-    // `runBy` also names packages and stylesheets, which are no scripts to read.
+    // `runBy` also names packages, stylesheets and declarations, which do not show what runs.
     onlyForwards: remembered(
       file => walked.has(file) && isModuleFile(file) && analyzer.onlyForwards(file)
     ),
@@ -149,9 +152,10 @@ export function createMappingImportResolverCore(
     if (!surface?.complete) return;
 
     const missing = targetNames && [...targetNames.keys()].filter(name => !surface.names.has(name));
-    if (missing && missing.length === 0) return;
+    // It publishes every name, but from another file.
+    if (missing?.length === 0 && session.runBy(mapping.entryPoint).has(target)) return;
 
-    const subject = missing
+    const subject = missing?.length
       ? `${missing.slice(0, 3).join(', ')}${missing.length > 3 ? ', ...' : ''} from ${target}`
       : target;
     logger.warn(
@@ -214,6 +218,8 @@ export function createMappingImportResolverCore(
         );
       const carrier = isDeclaredIn(target, surface) ? carriers[0] : carriers.find(losesNothing);
       if (carrier) return carrier.importName;
+      if (!quiet) warnUnpublished(session, carriers[0], target, null);
+      return null;
     }
     // Not run means unpublished, which is actionable; run but unreadable is not.
     if (!quiet && !reachableFrom.some(runsTarget)) {

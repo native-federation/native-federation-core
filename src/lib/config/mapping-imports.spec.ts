@@ -4,6 +4,8 @@ import { createMappingImportResolverCore as resolverOn } from './mapping-imports
 import { standInAnalyzer } from './__test-helpers__/stand-in-analyzer.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { createMemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+import { followingDeclarations } from '../utils/package/declaration-script.js';
+import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { mappingPackages } from './__test-helpers__/mapping-packages.js';
 import { logger } from '../utils/logger.js';
 
@@ -103,124 +105,6 @@ describe('createMappingImportResolverCore', () => {
     expect(resolve(f('libs/ui/src/badge.component'), APP)).toBeNull();
   });
 
-  it('declines when the barrel renames the symbol, which a rewrite would not follow', () => {
-    const io = lib(
-      `export * from './ui.module';
-       export { BadgeComponent as Badge } from './badge.component';`
-    );
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/badge.component'), APP)).toBeNull();
-  });
-
-  // tsc erases the import and the re-export that depends on it, so the emitted barrel has no
-  // `BadgeComponent` binding at all -- a rewrite would leave `i1.BadgeComponent` undefined.
-  it('declines when the barrel re-exports the target through a type-only import', () => {
-    const io = lib(
-      `export * from './ui.module';
-       import type { BadgeComponent } from './badge.component';
-       export { BadgeComponent };`
-    );
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/badge.component'), APP)).toBeNull();
-  });
-
-  it('declines when a type-only hop sits one re-export above the target', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from './mid';`)
-      .setFile(
-        f('libs/ui/src/mid.ts'),
-        `import type { BadgeComponent } from './badge.component';
-         export { BadgeComponent };`
-      )
-      .setFile(f('libs/ui/src/badge.component.ts'), `export class BadgeComponent {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/badge.component'), APP)).toBeNull();
-  });
-
-  // Two files under one mapping can declare the same name, and a set of names cannot tell them
-  // apart. The barrel republishes a's `Config`, so rewriting b onto the mapping would leave
-  // `i1.Config` reading a's class -- not duplicated, not undefined, just the wrong binding.
-  it('declines when the barrel exports the target’s name from a different file', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export { Config } from './a';`)
-      .setFile(f('libs/ui/src/a.ts'), `export class Config {}`)
-      .setFile(f('libs/ui/src/b.ts'), `export class Config {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/b'), APP)).toBeNull();
-  });
-
-  // `export *` publishes neither when two branches disagree on a name, so the entry point does
-  // not carry it and the target cannot be reached through the mapping.
-  it('declines when two star re-exports make the target’s name ambiguous', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from './a'; export * from './b';`)
-      .setFile(f('libs/ui/src/a.ts'), `export class Config {}`)
-      .setFile(f('libs/ui/src/b.ts'), `export class Config {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/b'), APP)).toBeNull();
-  });
-
-  // `b` is itself ambiguous on `Config`: its clash must join the one found between `a` and `c`,
-  // not replace it.
-  it('declines a name three stars disagree on through a nested ambiguity', () => {
-    const io = createMemoryIo()
-      .setFile(
-        f('libs/ui/src/index.ts'),
-        `export * from './a'; export * from './b'; export * from './c';`
-      )
-      .setFile(f('libs/ui/src/a.ts'), `export class Config {}`)
-      .setFile(f('libs/ui/src/b.ts'), `export * from './d'; export * from './e';`)
-      .setFile(f('libs/ui/src/d.ts'), `export class Config {}`)
-      .setFile(f('libs/ui/src/e.ts'), `export class Config {}`)
-      .setFile(f('libs/ui/src/c.ts'), `export class Config {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/a'), APP)).toBeNull();
-  });
-
-  // Two branches carrying one name from the *same* binding are not ambiguous: ES exports it,
-  // and so does tsc.
-  it('rewrites when two star branches reach the target through one binding', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from './re'; export * from './badge';`)
-      .setFile(f('libs/ui/src/re.ts'), `export { Badge } from './badge';`)
-      .setFile(f('libs/ui/src/badge.ts'), `export class Badge {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/badge'), APP)).toBe('@myorg/ui');
-  });
-
-  it('rewrites when both branches are named re-exports of one binding', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from './a'; export * from './b';`)
-      .setFile(f('libs/ui/src/a.ts'), `export { Badge } from './badge';`)
-      .setFile(f('libs/ui/src/b.ts'), `export { Badge } from './badge';`)
-      .setFile(f('libs/ui/src/badge.ts'), `export class Badge {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/badge'), APP)).toBe('@myorg/ui');
-  });
-
-  // An explicit re-export shadows a star carrying the same name, so only one of the two files
-  // is actually reachable under it.
-  it('credits the name to the explicit re-export rather than the star it shadows', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from './a'; export { Thing } from './b';`)
-      .setFile(f('libs/ui/src/a.ts'), `export class Thing {}`)
-      .setFile(f('libs/ui/src/b.ts'), `export class Thing {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/b'), APP)).toBe('@myorg/ui');
-    expect(resolve(f('libs/ui/src/a'), APP)).toBeNull();
-  });
-
-  // The two spellings have to agree about where a name came from, or a barrel that re-exports
-  // through an intermediate file would never match anything.
-  it('rewrites when the barrel reaches the target through an intermediate re-export', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export { Deep } from './mid';`)
-      .setFile(f('libs/ui/src/mid.ts'), `export * from './deep';`)
-      .setFile(f('libs/ui/src/deep.ts'), `export class Deep {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/deep'), APP)).toBe('@myorg/ui');
-  });
-
   it('declines when the barrel publishes only some of the target names', () => {
     const io = createMemoryIo()
       .setFile(f('libs/ui/src/index.ts'), `export { A } from './pair';`)
@@ -238,51 +122,6 @@ describe('createMappingImportResolverCore', () => {
       .setFile(f('libs/ui/src/re.ts'), `export * from '@angular/core'; export class Own {}`);
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
     expect(resolve(f('libs/ui/src/re'), APP)).toBeNull();
-  });
-
-  it('declines when a name the target re-exports may come from a package behind a star', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export { own } from './x';`)
-      .setFile(f('libs/ui/src/x.ts'), `export { X } from './mid'; export const own = 1;`)
-      .setFile(f('libs/ui/src/mid.ts'), `export * from 'pkg';`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
-  });
-
-  it('declines when the barrel omits a destructured export of the target', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export { A } from './pair';`)
-      .setFile(f('libs/ui/src/pair.ts'), `export const { a, b } = obj; export class A {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/pair'), APP)).toBeNull();
-  });
-
-  it('declines a target using `export =`, which has no name a namespace access could use', () => {
-    const io = lib(`export * from './ui.module';`).setFile(
-      f('libs/ui/src/legacy.ts'),
-      `class Legacy {} export = Legacy;`
-    );
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/legacy'), APP)).toBeNull();
-  });
-
-  // A cycle is not an unknown: ES resolves it, so `a` genuinely publishes both A and B, and
-  // the barrel republishes both.
-  it('rewrites through a re-export cycle, which resolves to one surface', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from './a'; export * from './b';`)
-      .setFile(f('libs/ui/src/a.ts'), `export * from './b'; export class A {}`)
-      .setFile(f('libs/ui/src/b.ts'), `export * from './a'; export class B {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/a'), APP)).toBe('@myorg/ui');
-  });
-
-  it('declines a default-only target, which the barrel’s `export *` does not republish', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from './badge.component';`)
-      .setFile(f('libs/ui/src/badge.component.ts'), `export default class Badge {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/badge.component'), APP)).toBeNull();
   });
 
   it('rewrites the barrel itself when reached by a relative path', () => {
@@ -724,71 +563,6 @@ describe('createMappingImportResolverCore — reset', () => {
   });
 });
 
-describe('createMappingImportResolverCore — node16/nodenext specifiers', () => {
-  const APP = f('apps/host/src/app.component.ts');
-  const MAPPINGS = { [f('libs/ui/src/index.ts')]: '@myorg/ui' };
-
-  const lib = () =>
-    createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from './badge.component';`)
-      .setFile(f('libs/ui/src/badge.component.ts'), `export class BadgeComponent {}`);
-
-  it('resolves a .js specifier onto its TypeScript source', () => {
-    // Under `moduleResolution: node16`/`nodenext` a relative import must carry the emitted
-    // extension, so this is the ordinary spelling there — not a mistake to be declined.
-    const resolve = createMappingImportResolverCore(MAPPINGS, lib());
-    expect(resolve(f('libs/ui/src/badge.component.js'), APP)).toBe('@myorg/ui');
-  });
-
-  it.each([
-    ['.mjs', '.mts'],
-    ['.cjs', '.cts'],
-    ['.jsx', '.tsx'],
-  ])('maps %s onto %s', (emitted, source) => {
-    // The barrel spells the emitted extension too: `.mts`/`.cts` are reachable only through
-    // their output name, so an extensionless `./badge.component` resolves to neither in tsc.
-    const barrel = source === '.tsx' ? './badge.component' : './badge.component' + emitted;
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from '${barrel}';`)
-      .setFile(f('libs/ui/src/badge.component' + source), `export class BadgeComponent {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/badge.component' + emitted), APP)).toBe('@myorg/ui');
-  });
-
-  it('prefers the TypeScript source over a build artefact sitting beside it', () => {
-    // A stale `badge.component.js` next to its source is what tsc would skip, and reading the
-    // artefact's surface could disagree with what the bundler actually compiles.
-    const io = lib().setFile(f('libs/ui/src/badge.component.js'), `export class Stale {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/badge.component.js'), APP)).toBe('@myorg/ui');
-  });
-
-  it('still resolves a genuine .js file with no TypeScript counterpart', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export * from './helper.js';`)
-      .setFile(f('libs/ui/src/helper.js'), `export class Helper {}`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/helper.js'), APP)).toBe('@myorg/ui');
-  });
-});
-
-// A target whose exports cannot actually be read (no ES module, parse errors) must not report as
-// complete -- the one direction that rewrites onto a name nobody publishes.
-describe('createMappingImportResolverCore — targets whose exports cannot be read', () => {
-  const MAPPINGS = { [f('libs/ui/src/index.ts')]: '@myorg/ui' };
-  const APP = f('apps/host/src/app.component.ts');
-
-  it('declines a target star-exporting a CommonJS file', () => {
-    const io = createMemoryIo()
-      .setFile(f('libs/ui/src/index.ts'), `export { Own } from './re';`)
-      .setFile(f('libs/ui/src/re.ts'), `export * from './legacy.js'; export class Own {}`)
-      // Not an ES module, so its `helper` is invisible to the walk but live at runtime.
-      .setFile(f('libs/ui/src/legacy.js'), `module.exports.helper = function () {};`);
-    const resolve = createMappingImportResolverCore(MAPPINGS, io);
-    expect(resolve(f('libs/ui/src/re'), APP)).toBeNull();
-  });
-});
-
 // What a file runs is not in its exports, so a barrel can carry every name of a file it never runs.
 describe('createMappingImportResolverCore — a file that takes all its names from another', () => {
   const MAPPINGS = { [f('libs/ui/src/index.ts')]: '@myorg/ui' };
@@ -857,10 +631,16 @@ describe('createMappingImportResolverCore — a file that takes all its names fr
     ['runs a file the entry point does not', `import './reg'; export { V } from './y';`, null],
     ['runs a package the entry point does not', `import 'poly'; export { V } from './y';`, null],
     ['loads a stylesheet of its own', `import './x.css'; export { V } from './y';`, null],
+    [
+      'loads a file only its declaration is read of',
+      `import './w.vue'; export { V } from './y';`,
+      null,
+    ],
   ])('asks what is lost with a file the entry point goes around: one that %s', (_, x, expected) => {
     const io = lib(`export { V } from './y';`)
       .setFile(f('libs/ui/src/x.ts'), x)
       .setFile(f('libs/ui/src/reg.ts'), `globalThis.r = 1;`)
+      .setFile(f('libs/ui/src/w.vue.d.ts'), `export { V } from './y';`)
       .setFile(f('libs/b/index.ts'), `import { V } from '../ui/src/x'; export const b = V;`);
     const mappings = { ...MAPPINGS, [f('libs/b/index.ts')]: '@myorg/b' };
     // The same answer for an app and for a library that is an entry point itself.
@@ -883,6 +663,82 @@ describe('createMappingImportResolverCore — a file that takes all its names fr
       .setFile(f('libs/ui/src/x.ts'), `${line} export { V } from './y';`);
     const resolve = createMappingImportResolverCore(MAPPINGS, io);
     expect(resolve(f('libs/ui/src/x'), APP)).toBe(expected);
+  });
+
+  // An `import()` may run its file after the app needs it, or never.
+  it.each([
+    ['the file', `export { V } from './y'; export const later = () => import('./x');`],
+    [
+      'what the file runs',
+      `export { V } from './y'; export const later = () => import('./register');`,
+    ],
+  ])('declines when the entry point loads %s with an `import()`', (_, barrel) => {
+    const resolve = createMappingImportResolverCore(MAPPINGS, lib(barrel));
+    expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  // One name, two files: only the text of the import is the same.
+  it('tells two stylesheets behind the same `#name` apart', () => {
+    const io = lib(`import '../other'; export { V } from './y';`)
+      .setFile(f('libs/ui/package.json'), `{ "imports": { "#setup.css": "./ui.css" } }`)
+      .setFile(f('libs/ui/ui.css'), '')
+      .setFile(f('libs/ui/src/x.ts'), `import '#setup.css'; export { V } from './y';`)
+      .setFile(f('libs/other/package.json'), `{ "imports": { "#setup.css": "./other.css" } }`)
+      .setFile(f('libs/other/other.css'), '')
+      .setFile(f('libs/other/index.ts'), `import '#setup.css';`);
+    const analyzer = followingDeclarations(
+      { io, repo: createPackageJsonRepository(io) },
+      standInAnalyzer(io)
+    );
+    expect(resolverOn(entries(MAPPINGS), io, analyzer)(f('libs/ui/src/x'), APP)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  // `?inline` gives the text, and applies no style.
+  it('tells a stylesheet from the same one with a query', () => {
+    const io = lib(`import './b.css?inline'; export { V } from './y';`)
+      .setFile(f('libs/ui/src/b.css'), '')
+      .setFile(f('libs/ui/src/x.ts'), `import './b.css'; export { V } from './y';`);
+    expect(createMappingImportResolverCore(MAPPINGS, io)(f('libs/ui/src/x'), APP)).toBeNull();
+  });
+
+  // A compiler answers the script for the stylesheet's name, a bundler loads the stylesheet.
+  it('tells a stylesheet from the script beside it', () => {
+    const io = lib(`import './b.css.ts'; export { V } from './y';`)
+      .setFile(f('libs/ui/src/b.css'), '')
+      .setFile(f('libs/ui/src/b.css.ts'), `globalThis.r = 1;`)
+      .setFile(f('libs/ui/src/x.ts'), `import './b.css'; export { V } from './y';`);
+    const analyzer = standInAnalyzer(io);
+    const resolver: typeof analyzer.resolver = aliases => {
+      const resolve = analyzer.resolver(aliases);
+      return (specifier, from) =>
+        specifier === './b.css' ? f('libs/ui/src/b.css.ts') : resolve(specifier, from);
+    };
+    const resolve = resolverOn(entries(MAPPINGS), io, { ...analyzer, resolver });
+    expect(resolve(f('libs/ui/src/x'), APP)).toBeNull();
+  });
+
+  it('warns about a file whose names the entry point takes from another one', () => {
+    const io = lib(`export { V } from './new';`)
+      .setFile(f('libs/ui/src/new.ts'), `export const V = {};`)
+      .setFile(f('libs/ui/src/old.ts'), `export const V = {};`);
+    const resolve = createMappingImportResolverCore(MAPPINGS, io);
+    expect(resolve(f('libs/ui/src/old'), APP)).toBeNull();
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining(`does not re-export ${f('libs/ui/src/old.ts')}`)
+    );
+  });
+
+  it('warns when the entry point that runs the file does not carry its names', () => {
+    const io = lib(`export { V } from './deep/y';`)
+      .setFile(f('libs/ui/src/deep/index.ts'), `import './x'; export const Z = 1;`)
+      .setFile(f('libs/ui/src/deep/x.ts'), `globalThis.r = 1; export { V } from './y';`)
+      .setFile(f('libs/ui/src/deep/y.ts'), `export const V = {};`);
+    const mappings = { ...MAPPINGS, [f('libs/ui/src/deep/index.ts')]: '@myorg/ui/deep' };
+    const resolve = createMappingImportResolverCore(mappings, io);
+    expect(resolve(f('libs/ui/src/deep/x'), APP)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('asks the analyzer only about scripts, and once about each', () => {

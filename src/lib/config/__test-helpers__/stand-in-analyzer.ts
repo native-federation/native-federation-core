@@ -72,7 +72,9 @@ function moduleAt(io: FileReaderPort, target: string): string | null {
 function scriptAt(io: FileReaderPort, target: string): string | null {
   // `./x.js` names x.ts first, `./x.jsx` x.tsx.
   const source = target.replace(/\.([cm]?)js(x?)$/, '.$1ts$2');
-  const files = [source, target, ...['ts', 'tsx', 'd.ts', 'js', 'jsx'].map(e => `${target}.${e}`)];
+  // No compiler answers a stylesheet or another file it cannot read.
+  const named = /\.[mc]?[jt]sx?$/.test(target) ? [source, target] : [];
+  const files = [...named, ...['ts', 'tsx', 'd.ts', 'js', 'jsx'].map(e => `${target}.${e}`)];
   return files.find(file => io.isFile(file)) ?? null;
 }
 
@@ -130,6 +132,7 @@ function createNavigator(
           edges.push({
             specifier: found.specifier,
             kind: found.typeOnly ? 'type' : 'value',
+            ...(found.dynamic && { dynamic: true }),
           });
         }
         ts.forEachChild(node, visit);
@@ -140,7 +143,9 @@ function createNavigator(
   };
 }
 
-function importOf(node: ts.Node): { specifier: string; typeOnly: boolean } | undefined {
+function importOf(
+  node: ts.Node
+): { specifier: string; typeOnly: boolean; dynamic?: boolean } | undefined {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
     if (!node.moduleSpecifier) return undefined;
     const typeOnly = ts.isExportDeclaration(node) ? node.isTypeOnly : node.importClause?.isTypeOnly;
@@ -148,11 +153,10 @@ function importOf(node: ts.Node): { specifier: string; typeOnly: boolean } | und
   }
   if (!ts.isCallExpression(node) || !node.arguments[0]) return undefined;
   const { expression, arguments: args } = node;
-  const loads =
-    expression.kind === ts.SyntaxKind.ImportKeyword ||
-    (ts.isIdentifier(expression) && expression.text === 'require');
+  const dynamic = expression.kind === ts.SyntaxKind.ImportKeyword;
+  const loads = dynamic || (ts.isIdentifier(expression) && expression.text === 'require');
   return loads && ts.isStringLiteralLike(args[0]!)
-    ? { specifier: args[0].text, typeOnly: false }
+    ? { specifier: args[0].text, typeOnly: false, dynamic }
     : undefined;
 }
 

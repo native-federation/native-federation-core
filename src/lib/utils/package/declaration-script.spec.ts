@@ -229,6 +229,17 @@ describe("followingDeclarations: a package's own `#name`", () => {
     expect(resolved(own('lib', imports), 'lib/index.js', { name })).toBe(file && f(`lib/${file}`));
   });
 
+  // An analyzer answers for the browser; core knows the platform of a shared package.
+  it('reads the `#name` of a shared package before it asks the analyzer', () => {
+    const io = own('lib', { '#x': './d.js' });
+    const { resolver } = followingDeclarations(
+      { io, repo: createPackageJsonRepository(io) },
+      { ...standInAnalyzer(io), resolver: () => () => f('lib/n.js') }
+    );
+    expect(resolver({}, 'node')('#x', f('lib/index.js'))).toBe(f('lib/d.js'));
+    expect(resolver({})('#x', f('lib/index.js'))).toBe(f('lib/n.js'));
+  });
+
   it('lets a tsconfig alias win', () => {
     const io = own('lib', { '#x': './d.js' });
     const { resolver } = followingDeclarations(

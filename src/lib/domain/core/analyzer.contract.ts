@@ -25,6 +25,8 @@ export interface ImportEdge {
    * A specifier imported as both type and value gives one edge per kind.
    */
   kind: 'value' | 'type';
+  /** Set for an `import()`, which may run its file later or never. Imported both ways: two edges. */
+  dynamic?: boolean;
 }
 
 /** One export of a file, as the file itself writes it. One name may have a value and a type entry. */
@@ -81,12 +83,14 @@ export interface ModuleAnalyzer {
    * What this one file exports; core follows the names into other files. Never a partial list: `null`
    * for a missing file, a syntax error, `export =`, a `.d.cts` or a file that is no ES module.
    * In a declaration file every `declare` is a value, and without an export list all it declares is
-   * exported. May keep an answer, but only for the same text.
+   * exported. In doubt a value, since a value called a type goes missing. May keep an answer, but
+   * only for the same text.
    */
   exports: (file: string) => readonly ExportEntry[] | null;
   /**
    * Whether a file has nothing but imports, re-exports and types, so that skipping it loses no code
-   * but what it imports. `false` when in doubt, as for a missing file or one with a syntax error.
+   * but what it imports. `false` when in doubt, as for a missing file or one with a syntax error. May keep an answer,
+   * but only for the same text.
    */
   onlyForwards: (file: string) => boolean;
   /**

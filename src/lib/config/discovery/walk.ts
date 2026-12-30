@@ -8,7 +8,7 @@ import type {
   ExposeConfig,
   MappingPackageConfig,
 } from '../../domain/config/federation-config.contract.js';
-import { compileMappings, isSharedCompiled, namesOf } from '../match-mapping.js';
+import { compileMappings, isCode, isSharedCompiled, namesOf } from '../match-mapping.js';
 import { isExcluded, type MappingLookup, moduleFileOf } from '../select-mappings.js';
 import { isOutsideNodeModules, matchesName, toPosix } from '../../utils/path-patterns.js';
 import { isNonBarrelImport } from '../validate-mappings.js';
@@ -20,7 +20,13 @@ import * as path from 'path';
 import semver from 'semver';
 import type { Resolve } from '../../domain/core/analyzer.contract.js';
 import type { PlatformAnalyzer } from '../../utils/package/declaration-script.js';
-import { packagesOf, walkImports, type WalkedEdge, type WalkedImports } from './walk-imports.js';
+import {
+  packagesOf,
+  walkImports,
+  withoutQuery,
+  type WalkedEdge,
+  type WalkedImports,
+} from './walk-imports.js';
 import { isBare } from '../../utils/bare-specifier.js';
 import { alwaysPublished, type Discovery } from './published-packages.js';
 import type {
@@ -218,6 +224,8 @@ function addTransientDeps(
   const opened = new Set<string>();
   const scanned = new Set<string>();
   const seeded = new Set<string>();
+  // `ui/theme.css` uses no script of `ui`.
+  const assets = new Set<string>();
   const stack: PendingPackage[] = [
     ...imports,
     ...seeds
@@ -230,11 +238,29 @@ function addTransientDeps(
   while (stack.length > 0) {
     const { name, importer, seed } = stack.pop()!;
     // see docs/architecture/externals.md
-    if (externals.some(pattern => matchesName(name, pattern))) continue;
+    if (assets.has(name) || externals.some(pattern => matchesName(name, pattern))) continue;
 
     const custom = sharedPackage(shared, name)?.custom;
     const packageName = inferPackageFromSecondary(name);
     const pkg = custom ? undefined : sharedPackage(shared, packageName);
+
+    // see docs/architecture/package-resolution.md#which-install-the-walk-reads
+    const at =
+      custom?.file ??
+      pkg?.packageJson ??
+      findInstalledPackage(name, importer, workspaceRoot, deps.repo);
+    const isOpened = opened.has(`${name}\0${at}`);
+    opened.add(`${name}\0${at}`);
+    const open = () =>
+      custom
+        ? configuredFile(custom.file, deps)
+        : openPackage(withoutQuery(name), at!, platform, deps);
+    const found = at && !isOpened ? open() : null;
+    const entryFile = found && resolveModuleFile(deps.io, found.entryPoint);
+    if (entryFile && !isCode(entryFile)) {
+      assets.add(name);
+      continue;
+    }
 
     if (!seed && pkg?.secondaries.prune === false && !seeded.has(packageName)) {
       seeded.add(packageName);
@@ -245,19 +271,8 @@ function addTransientDeps(
 
     if (pkg && importer)
       warnOnOtherVersion(packageName, pkg, importer, workspaceRoot, warned, deps);
+    if (!found || !entryFile) continue;
 
-    // see docs/architecture/package-resolution.md#which-install-the-walk-reads
-    const at =
-      custom?.file ??
-      pkg?.packageJson ??
-      findInstalledPackage(name, importer, workspaceRoot, deps.repo);
-    if (!at || opened.has(`${name}\0${at}`)) continue;
-    opened.add(`${name}\0${at}`);
-    const found = custom ? configuredFile(at, deps) : openPackage(name, at, platform, deps);
-    if (!found) continue;
-
-    const entryFile = resolveModuleFile(deps.io, found.entryPoint);
-    if (!entryFile) continue;
     const entryPoint = deps.io.realpath(entryFile);
     if (scanned.has(entryPoint)) continue;
     scanned.add(entryPoint);
@@ -271,7 +286,7 @@ function addTransientDeps(
       stack.push({ name: peerDep, importer: found.directory });
     }
   }
-  return packagesAndPeers;
+  return new Set([...packagesAndPeers].filter(name => !assets.has(name)));
 }
 
 // Null for one without an exact version or a readable package.json: a warning fails no build.
@@ -352,8 +367,12 @@ function openPackage(
     );
     return null;
   }
-  if (!info || info === NOT_EXPORTED) return null;
-  return { entryPoint: info.entryPoint, directory: deps.io.realpath(path.dirname(pkgJsonPath)) };
+  if (info === NOT_EXPORTED) return null;
+  const directory = path.dirname(pkgJsonPath);
+  // Without an `exports`, any file of the package can be named, a stylesheet too.
+  const named = path.join(directory, name.slice(inferPackageFromSecondary(name).length));
+  const entryPoint = info?.entryPoint ?? (deps.io.isFile(named) ? named : null);
+  return entryPoint ? { entryPoint, directory: deps.io.realpath(directory) } : null;
 }
 
 // `@org/ui/dist/ui` gives `@org`, `@org/ui`, `@org/ui/dist` and itself: a library's own name comes
