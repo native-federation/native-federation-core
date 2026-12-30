@@ -81,4 +81,4 @@ jobs:
           pnpm test win32 disk-case real-paths node-io-adapter file-watcher
           fresh-require config/from-package-json from-ts-config walk-on-disk
           federation-builder-init build-for-federation validate-bare-imports
-          characterisation bundle-selection real-bundler rebuild-versions
+          characterisation bundle-selection real-bundler rebuild-versions select-mappings

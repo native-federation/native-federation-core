@@ -10,6 +10,7 @@ import { keyPrecedence } from './mapping-utils.js';
 import { definedFields } from './select-packages.js';
 import { readInstalled } from './share-utils.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
+import { toDiskCaseCore } from '../utils/disk-case.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import { isCjsCandidate } from '../utils/package/esm-detection.js';
 import { findOptimalExport, resolveExportsEntry } from '../utils/package/exports-resolver.js';
@@ -84,8 +85,13 @@ export function mappingTable(
 // Only a target that names nothing on disk gets an extension: a folder stays a folder, so
 // everything under it keeps counting as part of the mapping.
 function resolveTarget(io: FileReaderPort, libPath: string): string {
-  if (libPath.includes('*') || io.isDirectory(libPath)) return libPath;
-  return resolveModuleFile(io, libPath) ?? libPath;
+  if (libPath.includes('*')) {
+    // Only the folder before the star can be looked up on disk.
+    const folder = path.dirname(libPath.slice(0, libPath.indexOf('*')) + '_');
+    return path.join(toDiskCaseCore(io, folder), libPath.slice(folder.length));
+  }
+  const target = io.isDirectory(libPath) ? libPath : (resolveModuleFile(io, libPath) ?? libPath);
+  return toDiskCaseCore(io, target);
 }
 
 export function moduleFileOf(
@@ -102,7 +108,7 @@ export function moduleFileOf(
   // By real path, since a workspace library may be linked into node_modules, and from the root,
   // which may lie below one itself.
   const fromRoot = path.relative(io.realpath(workspaceRoot), io.realpath(file));
-  return isOutsideNodeModules(fromRoot) ? file : null;
+  return isOutsideNodeModules(fromRoot) ? toDiskCaseCore(io, file) : null;
 }
 
 // Not the resolver of shared packages: that may answer CommonJS, which has no named exports here.

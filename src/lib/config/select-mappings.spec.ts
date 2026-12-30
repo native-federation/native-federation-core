@@ -352,3 +352,28 @@ describe('assertOneSpecifierPerFile', () => {
     ).not.toThrow();
   });
 });
+
+describe('mappingTable and moduleFileOf, on a disk that ignores case', () => {
+  const ws = path.resolve('/ws');
+  const f = (p: string) => path.join(ws, p);
+  const io = createMemoryIo({ caseInsensitive: true })
+    .setFile(f('libs/ui/index.ts'), '')
+    .setDiskCase(f('libs'), f('libs'))
+    .setDiskCase(f('libs/ui'), f('libs/ui'))
+    .setDiskCase(f('libs/ui/index.ts'), f('libs/ui/index.ts'));
+
+  it.each([
+    ['Libs/UI/index.ts', 'libs/ui/index.ts'],
+    ['Libs/UI/index', 'libs/ui/index.ts'],
+    ['Libs/UI', 'libs/ui'],
+    ['Libs/*/index.ts', 'libs/*/index.ts'],
+  ])('spells the entry %s as %s', (entry, onDisk) => {
+    expect(mappingTable(io, { ui: { entries: { '@org/ui': entry } } }, ws)).toEqual({
+      '@org/ui': f(onDisk),
+    });
+  });
+
+  it('spells the module of an entry as on disk', () => {
+    expect(moduleFileOf(io, ws, 'Libs/UI')).toBe(f('libs/ui/index.ts'));
+  });
+});

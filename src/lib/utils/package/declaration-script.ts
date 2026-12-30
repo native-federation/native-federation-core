@@ -2,6 +2,7 @@ import * as path from 'path';
 import type { ModuleAnalyzer } from '../../domain/core/analyzer.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
+import { toDiskCaseCore } from '../disk-case.js';
 import { resolveModuleFile } from '../module-file.js';
 import { findOptimalExport } from './exports-resolver.js';
 
@@ -30,7 +31,7 @@ export function followingDeclarations(
       const resolve = analyzer.resolver(aliases);
       return (specifier, fromFile) => {
         const file = resolve(specifier, fromFile);
-        return file && scriptFor(deps, file, platform);
+        return file && scriptFor(deps, toDiskCaseCore(deps.io, path.normalize(file)), platform);
       };
     },
   };

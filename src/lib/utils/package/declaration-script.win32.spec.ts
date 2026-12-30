@@ -32,3 +32,24 @@ it('names the script the package.json exports for a declaration file on a Window
     'C:\\ws\\dist\\lib\\fesm2022\\org-lib.mjs'
   );
 });
+
+it.each(['c:/ws/libs/UI/a.ts', 'C:\\ws\\Libs\\ui\\a.ts'])(
+  'gives the answer %s as on disk',
+  file => {
+    const onDisk = 'C:\\ws\\libs\\ui\\a.ts';
+    const io = createMemoryIo({ caseInsensitive: true })
+      .setFile(onDisk, '')
+      .setDiskCase(file, onDisk);
+    const analyzer = followingDeclarations(
+      { io, repo: createPackageJsonRepository(io) },
+      {
+        aliases: () => ({}),
+        resolver: () => () => file,
+        imports: () => [],
+        session: () => ({ exports: () => null }),
+      },
+      'browser'
+    );
+    expect(analyzer.resolver({})('./a', 'C:\\ws\\b.ts')).toBe(onDisk);
+  }
+);

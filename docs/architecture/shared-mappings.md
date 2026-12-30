@@ -36,6 +36,8 @@
   published, and is bundled into its importer from the file the bundler's tsconfig gives. One under
   the name of a published mapping stays bare instead, since that name covers its subpaths, and
   `strictImports` fails the build on it.
+- Letter case and separators are corrected by core, in an entry path and in what the analyzer answers, so
+  on a case-insensitive disk `Libs/ui` and `libs/ui` are one library.
 - In the mapping table a folder path stays a folder, so everything under it counts as part of the
   mapping.
 - A mapping an external matches, its key or an entry point a wildcard expands to, is dropped
@@ -121,6 +123,8 @@
 - Only modules are shared, so beside a shared `@org/ui` an import of `@org/ui/style.css` fails the build.
   Import a stylesheet or JSON file by its path: it is bundled into each importer. Core loads no stylesheet
   in the page itself.
+- Letter case is not corrected in or below a symlink, nor from the `*` of an entry path on. An import that
+  misses its mapping by case only is bundled into the importer, with a warning.
 - A library that is first built after watch mode started stays unshared until a restart.
 - Of several tsconfig targets, `fromTsConfig` writes the first; TypeScript falls back to the next
   when the first does not resolve. Put the target to publish first.
@@ -152,6 +156,7 @@ an installed package was a mapping → it is none. A mapping an external
 also matches was published → externals win. Only a `shared` key equal to a published mapping's name
 was dropped → its entry points and package are too. What only an unreached, kept mapping imported
 was inlined → every published entry seeds the walk.
+A mapping or an import in the wrong case was left out or loaded twice → core corrects the case.
 Related: [Workspace root](workspace-root.md), [Shared packages](shared-packages.md),
 [Published imports](published-imports.md), [Mapping packages](mapping-packages.md),
 [Mapping imports](mapping-imports.md)
