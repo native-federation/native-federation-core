@@ -180,11 +180,18 @@
   is a value, since a framework's compiler may still use it.
 - An import the analyzer resolves to a `.d.ts` is followed into the script it describes: the one
   beside it, else the one its nearest package.json resolves for the entry point whose types name it
-  (`exports` with the config's `platform`, else `module`, else `main`, else `index.js`; the last three
+  (`exports` with the platform below, else `module`, else `main`, else `index.js`; the last three
   also as a folder or without an extension). Core does this for every
   analyzer (`src/lib/utils/package/declaration-script.ts`). So a tsconfig `paths`
   alias into a built library (`dist/lib` with `index.d.ts` and `fesm2022/*.mjs`) marks what the
   library's script imports.
+- Core reads a `#name` from the `imports` of the nearest package.json, by the rules of `exports`
+  ([Package resolution](package-resolution.md)), so what a package reaches only behind its own `#name` is
+  shared. In a shared package it does so before it asks the analyzer; in workspace code after, so an alias
+  wins. A target that is no script or declaration, such as a stylesheet, is left to the bundler.
+- Core resolves a `#name` and a `.d.ts` for the bundle the importing file is built into: a shared package for
+  the config's `platform`, wherever it lies, and workspace code for the browser. An analyzer does not know
+  the platform.
 - The walk stops at an external, so a package only an external imports is not marked used. A shared
   key an external matches is dropped before the walk, with a warning (see
   [Externals](externals.md)).
@@ -299,6 +306,12 @@
   for it, is not followed: a package only that script imports is not marked used and is bundled
   into the importer, without a message. Publish it anyway with `secondaries: { include: ['.'] }`
   on it, or `prune: false` for every entry point of a reached package.
+- A `#name` that points to another package (`"#dep": "dep"`) is not followed: bundlers inline that package
+  into the importer, also when it is shared. Import it by its own name.
+- In workspace code the analyzer reads a `#name` first, and a compiler does not know conditions such as
+  `browser`: of `{ browser, default }` it can give the `default` file, while the bundle takes the other.
+  What only the `browser` file imports is then not shared, and a subpath of a shared package fails the
+  build. Publish it with `secondaries.include`.
 - `prune: false` on a package with an entry point only Node can load (a `server` or `testing`
   entry that imports a Node built-in or an uninstalled optional peer) fails in the bundler. Leave
   that entry point out with `secondaries.exclude`.
@@ -325,6 +338,7 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`, `src/lib/config/ch
 `src/lib/core/rebuild-versions.spec.ts`,
 `src/lib/config/discovery/walk.spec.ts`, `src/lib/config/discovery/walk-imports.spec.ts`,
 `src/lib/utils/package/declaration-script.spec.ts`,
+`src/lib/core/package-imports.real-bundler.spec.ts`,
 `src/lib/core/output/validate-bare-imports.spec.ts`,
 `src/lib/config/required-version.spec.ts`, `src/lib/core/cache/cache-persistence.spec.ts`,
 `src/lib/core/characterisation.spec.ts`
@@ -333,6 +347,6 @@ History: `shared` read while the config evaluated → 5.0 read when the build st
 `shared` shared every dependency → 5.0 nothing. A hand-written key defaulted `singleton` and
 `strictVersion` to `false` → 5.0 `true`, as every form. A range its version did not satisfy was
 published → 5.0 the build fails. Adapter `entryPoints` were scanned only without exposes → 5.0
-always
+always. What a package reached only behind its own `#name` was bundled into it → shared
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)

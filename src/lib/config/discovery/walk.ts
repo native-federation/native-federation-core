@@ -18,7 +18,8 @@ import { sharedVersions } from '../share-utils.js';
 import { resolveModuleFile } from '../../utils/module-file.js';
 import * as path from 'path';
 import semver from 'semver';
-import type { ModuleAnalyzer, Resolve } from '../../domain/core/analyzer.contract.js';
+import type { Resolve } from '../../domain/core/analyzer.contract.js';
+import type { PlatformAnalyzer } from '../../utils/package/declaration-script.js';
 import { packagesOf, walkImports, type WalkedEdge, type WalkedImports } from './walk-imports.js';
 import { isBare } from '../../utils/bare-specifier.js';
 import { alwaysPublished, type Discovery } from './published-packages.js';
@@ -30,7 +31,7 @@ import type {
 export interface WalkDeps {
   io: FileReaderPort;
   repo: PackageJsonRepository;
-  analyzer: ModuleAnalyzer;
+  analyzer: PlatformAnalyzer;
 }
 
 export interface WalkResult extends Discovery {
@@ -225,7 +226,7 @@ function addTransientDeps(
   ];
 
   const warned = new Set<string>();
-  const resolveInPackage = deps.analyzer.resolver({});
+  const resolveInPackage = deps.analyzer.resolver({}, platform);
   while (stack.length > 0) {
     const { name, importer, seed } = stack.pop()!;
     // see docs/architecture/externals.md

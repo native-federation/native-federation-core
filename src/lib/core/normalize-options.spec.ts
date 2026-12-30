@@ -1926,7 +1926,8 @@ describe('analyzers', () => {
   });
 
   // The rebuilds read the analyzer from the cache.
-  it("leaves an analyzer on the cache that follows a declaration by the config's platform", async () => {
+  // It serves the mapping and exposed bundles, which are built for the browser.
+  it("leaves an analyzer on the cache that follows a declaration for the browser, also with platform 'node'", async () => {
     const lib = path.join('/ws', 'dist/lib');
     const exports = { '.': { types: './index.d.ts', node: './node.js', default: './web.js' } };
     const io = withAliases(createMemoryIo(), { ...UI, '@org/lib': 'dist/lib/index.d.ts' })
@@ -1947,7 +1948,7 @@ describe('analyzers', () => {
     };
 
     expect(await scriptOn('browser')).toBe(path.join(lib, 'web.js'));
-    expect(await scriptOn('node')).toBe(path.join(lib, 'node.js'));
+    expect(await scriptOn('node')).toBe(path.join(lib, 'web.js'));
   });
 
   it('keeps the factory out of the options and leaves the opened analyzer on the cache', async () => {

@@ -82,11 +82,16 @@ export function resolveExportsEntry(exports: ExportEntry, relSecondaryPath: stri
   if (typeof exports === 'string' || Array.isArray(exports) || !hasSubpathKeys(exports)) {
     exports = { '.': exports };
   }
-  if (relSecondaryPath in exports) return exports[relSecondaryPath];
+  return matchKey(exports, relSecondaryPath);
+}
+
+/** The target a map of `exports` or `imports` keys gives a name, its `*` filled in. */
+export function matchKey(map: Record<string, ExportEntry>, name: string): ExportEntry {
+  if (name in map) return map[name];
 
   let bestKey: string | undefined;
-  for (const key of Object.keys(exports)) {
-    if (!matchesPattern(key, relSecondaryPath)) continue;
+  for (const key of Object.keys(map)) {
+    if (!matchesPattern(key, name)) continue;
     if (bestKey && outranks(bestKey, key)) continue;
     bestKey = key;
   }
@@ -94,10 +99,7 @@ export function resolveExportsEntry(exports: ExportEntry, relSecondaryPath: stri
 
   const star = bestKey.indexOf('*');
   const suffixLength = bestKey.length - star - 1;
-  return replaceGlob(
-    exports[bestKey],
-    relSecondaryPath.slice(star, relSecondaryPath.length - suffixLength)
-  );
+  return replaceGlob(map[bestKey], name.slice(star, name.length - suffixLength));
 }
 
 // Node refuses a subpath an `exports` map leaves out, whatever files the folder holds.
