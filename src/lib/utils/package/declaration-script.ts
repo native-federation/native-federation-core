@@ -41,7 +41,9 @@ export function followingDeclarations(deps: Deps, analyzer: ModuleAnalyzer): Pla
           : (resolve(specifier, fromFile) ?? own());
         if (!file) return null;
         // The case last: `scriptFor` compares with paths as package.json spells them.
-        return toDiskCaseCore(deps.io, scriptFor(deps, path.normalize(file), platform));
+        const script = scriptFor(deps, path.normalize(file), platform);
+        // A package file is only read for its bare imports: not worth a `realpath` per import.
+        return packagePlatform ? script : toDiskCaseCore(deps.io, script);
       };
     },
   };

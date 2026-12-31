@@ -87,7 +87,9 @@ export function publishedPackages(
   const importerOf = (specifier: string) => importers.get(specifier) ?? '';
   const published = new Map<string, EntryPoints>();
   const publish = (name: string, specifier: string, entry: EntryPoints[string]) => {
-    published.set(name, { ...published.get(name), [specifier]: entry });
+    const entries = published.get(name) ?? {};
+    entries[specifier] = entry;
+    published.set(name, entries);
   };
 
   for (const [name, pkg] of Object.entries(shared)) {

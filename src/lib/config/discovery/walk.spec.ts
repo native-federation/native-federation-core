@@ -196,20 +196,24 @@ describe('walk', () => {
         'libs/ui/index.ts': {
           imports: ['libs/x/index.ts'],
           rawImports: { 'libs/x/index.ts': ['@org/x'] },
-          externalLibraries: ['pkg-a'],
+          externalLibraries: ['pkg-a', 'pkg-a/sub'],
         },
         'libs/x/index.ts': {},
         'libs/data/index.ts': { externalLibraries: ['pkg-b'] },
       } as unknown as ProjectData,
-      Object.fromEntries(
-        ['pkg-a', 'pkg-b'].flatMap(name => [
-          [
-            `/ws/node_modules/${name}/package.json`,
-            JSON.stringify({ name, version: '1.0.0', main: 'index.js' }),
-          ],
-          [`/ws/node_modules/${name}/index.js`, ''],
-        ])
-      )
+      {
+        '/ws/node_modules/pkg-a/package.json': JSON.stringify({
+          name: 'pkg-a',
+          version: '1.0.0',
+          exports: { '.': './index.js', './sub': './sub.js' },
+        }),
+        // Two entry points over one inner file.
+        '/ws/node_modules/pkg-a/index.js': "import './inner.js';",
+        '/ws/node_modules/pkg-a/sub.js': "import './inner.js';",
+        '/ws/node_modules/pkg-a/inner.js': '',
+        '/ws/node_modules/pkg-b/package.json': JSON.stringify({ name: 'pkg-b', version: '1.0.0' }),
+        '/ws/node_modules/pkg-b/index.js': '',
+      }
     );
     const imports = vi.spyOn(deps.analyzer, 'imports');
     const table = {
@@ -227,12 +231,14 @@ describe('walk', () => {
     const used = walkWith(deps, '/ws', [], [])(mappingsOf(table), publish);
 
     const reads = imports.mock.calls.map(([file]) => path.relative('/ws', file));
-    expect([...used.reached].sort()).toEqual(['pkg-a', 'pkg-b']);
+    expect([...used.reached].sort()).toEqual(['pkg-a', 'pkg-a/sub', 'pkg-b']);
     expect(reads.sort()).toEqual([
       'libs/data/index.ts',
       'libs/ui/index.ts',
       'libs/x/index.ts',
       'node_modules/pkg-a/index.js',
+      'node_modules/pkg-a/inner.js',
+      'node_modules/pkg-a/sub.js',
       'node_modules/pkg-b/index.js',
     ]);
   });

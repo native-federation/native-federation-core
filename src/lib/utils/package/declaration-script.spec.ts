@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import { standInAnalyzer } from '../../config/__test-helpers__/stand-in-analyzer.js';
 import { followingDeclarations } from './declaration-script.js';
@@ -81,6 +81,17 @@ describe('followingDeclarations', () => {
     expect(scriptOf(io, 'a.ts')).toBe(f('a.ts'));
     expect(scriptOf(io, 'only-types.d.ts')).toBe(f('only-types.d.ts'));
     expect(scriptOf(io, 'pkg')).toBeNull();
+  });
+
+  // One `realpath` or more per import: a package can have thousands of files.
+  it.each([
+    ['workspace code', undefined, 1],
+    ['a package', 'browser' as const, 0],
+  ])('asks for the letter case of a file of %s', (_, platform, times) => {
+    const io = createMemoryIo().setFile(f('a.js'), '');
+    const realpathNative = vi.spyOn(io, 'realpathNative');
+    expect(scriptOf(io, 'a.js', platform)).toBe(f('a.js'));
+    expect(realpathNative).toHaveBeenCalledTimes(times);
   });
 
   it('leaves the edges and the aliases as they are', () => {
