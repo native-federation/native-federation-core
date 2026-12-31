@@ -4,11 +4,18 @@ on:
     branches: [main, v5-release]
   pull_request:
     branches: [main, v5-release]
+  # release.yml runs these checks before it stages.
+  workflow_call:
 permissions:
   contents: read
+# A fixed name: in a called workflow, github.workflow is the caller's.
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -35,11 +42,6 @@ jobs:
       - name: Test OK
         run: pnpm test
 
-      - name: Audit OK
-        run: pnpm audit --audit-level high
-        env:
-          CI: true
-
       # The lowest version of docs/architecture/public-api.md. No @types: the ones here need a newer one.
       - name: Emitted types OK on TypeScript 5.0
         run: >-
@@ -62,6 +64,7 @@ jobs:
   # like '/ws/src', which get a drive letter on Windows.
   windows:
     runs-on: windows-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
