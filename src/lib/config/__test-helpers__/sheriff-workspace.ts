@@ -7,7 +7,7 @@
 //   and by its specifier (the core#135 spelling).
 // - The .json/.css subpaths are asset edges; sheriff dropped them, and 4.x read them back from the
 //   source of files inside a mapping only.
-// - src/other.ts opens with a `/// <reference types>` directive, which sheriff never read (D32).
+// - src/other.ts opens with a `/// <reference types>` directive, which sheriff never read.
 import * as path from 'path';
 
 // The node fs calls a spec passes in: the layer rule keeps fs out of files that are not specs.

@@ -49,7 +49,7 @@ it('subpathOf names the main entry "." and a secondary by its path under the pac
 
 describe('bundle names', () => {
   // Pinned: a bundle name is a cache key, so a changed hash rebuilds every cached bundle.
-  it('D74: appends the hash of the JSON-encoded identity to its folded segment', () => {
+  it('appends the hash of the JSON-encoded identity to its folded segment', () => {
     expect(nameHash('react')).toBe('58fd635c');
     expect(nameHash('mobx')).toBe('057c7ef7');
     expect(nameHash('["browser","react"]')).toBe('13d95522');
@@ -61,7 +61,7 @@ describe('bundle names', () => {
   });
 
   // The platform is in the hash, so a browser and a node build keep their cache folders apart.
-  it('D74: keeps the platforms apart', () => {
+  it('keeps the platforms apart', () => {
     expect(sharedBundleOf('react', { build: 'package' }, 'node')).toBe('react-fb0ebf56');
     expect(sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'node')).not.toBe(
       sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'browser')
@@ -69,7 +69,7 @@ describe('bundle names', () => {
   });
 
   // 'mappings' is also the segment of build: 'all'.
-  it('D74: keeps a package, a mapping, their pools and every mapping apart', () => {
+  it('keeps a package, a mapping, their pools and every mapping apart', () => {
     const names = [
       sharedBundleOf('mappings', { build: 'package' }, 'browser'),
       sharedBundleOf('x', { build: 'pool', pool: 'mappings' }, 'browser'),

@@ -127,7 +127,7 @@ describe('listSecondaries', () => {
     expect(list(angularCommon(), { include: ['*'] })).toEqual(['.', 'http', 'testing', 'upgrade']);
   });
 
-  it('D52: include: a pattern lists nothing, so a wildcard export stays unlisted without glob', () => {
+  it('include: a pattern lists nothing, so a wildcard export stays unlisted without glob', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
     expect(list(angularCommon(), { include: ['locales/*'] })).toEqual([

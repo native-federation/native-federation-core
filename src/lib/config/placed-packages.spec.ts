@@ -70,7 +70,7 @@ describe('a package placed with packageJson', () => {
     });
   });
 
-  // D26: a hand-written key takes the one version path, so it publishes its own version floored.
+  // A hand-written key takes the one version path, so it publishes its own version floored.
   it('as a hand-written key, publishes its own version floored to ~, without a warning', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 

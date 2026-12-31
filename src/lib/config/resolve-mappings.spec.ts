@@ -150,7 +150,7 @@ describe('mappingPackagesOf', () => {
       expect(one({ entries: { '@org/*': 'libs/*/index.ts' } })).not.toThrow();
     });
 
-    // D59: TypeScript sends every '@org/<x>' to the one file, and 4.x published the literal '@org/*'.
+    // TypeScript sends every '@org/<x>' to the one file, and 4.x published the literal '@org/*'.
     it('throws for a * key whose path has no *, naming an exact key', () => {
       expect(one({ entries: { '@org/*': 'libs/all.ts' } })).toThrow(
         "Shared mapping package '@org/ui' maps the pattern '@org/*' to one file, 'libs/all.ts', " +

@@ -351,7 +351,7 @@ describe('versions and secondaries of what the calls select', () => {
       expect(Object.keys(result)).toEqual(['mylib', 'mylib/sub']);
     });
 
-    it('throws when the package is not installed (D54)', async () => {
+    it('throws when the package is not installed', async () => {
       const io = workspace({ mylib: '^1.0.0' }, { mylib: null });
 
       const result = resolve(io, h =>
@@ -398,7 +398,7 @@ describe('versions and secondaries of what the calls select', () => {
         )
       )['mylib']!;
 
-    // D60: 4.x applied { range } to the declared range, unfloored ('^1.2.3').
+    // 4.x applied { range } to the declared range, unfloored ('^1.2.3').
     it.each([
       [{ range: '^' as const }, '^1.0.0'],
       [{ range: '~' as const }, '~1.2.0'],
@@ -617,7 +617,7 @@ describe('a declared value that is not a semver range', () => {
     ).toBe('~17.3.0');
   });
 
-  // D60: 4.x left it unfloored, '^1.4.2'.
+  // 4.x left it unfloored, '^1.4.2'.
   it('applies { range } to the installed version, floored', async () => {
     const dependencies = { mylib: 'workspace:^1.2.0' };
     const installed = { mylib: { version: '1.4.2' } };
@@ -636,7 +636,7 @@ describe('a declared value that is not a semver range', () => {
     ).toBe('^17.0.0');
   });
 
-  // D61: common for a workspace:* link; 4.x published 'workspace:*'.
+  // Common for a workspace:* link; 4.x published 'workspace:*'.
   it('throws when the installed package.json has no version, naming the override', async () => {
     await expect(fromBase({ mylib: 'workspace:*' }, { mylib: { name: 'mylib' } })).rejects.toThrow(
       `Shared package 'mylib' resolves to ${path.join(WS, 'node_modules/mylib/package.json')}, ` +
@@ -650,7 +650,7 @@ describe('a declared value that is not a semver range', () => {
     ).toMatchObject({ version: '1.0.0', requiredVersion: '~1.0.0' });
   });
 
-  // D54: every key is looked up from the workspace root.
+  // Every key is looked up from the workspace root.
   it('throws when nothing is installed', async () => {
     await expect(fromBase({ mylib: 'workspace:*' }, { mylib: null })).rejects.toThrow(
       `Could not resolve 'mylib' from ${WS}`

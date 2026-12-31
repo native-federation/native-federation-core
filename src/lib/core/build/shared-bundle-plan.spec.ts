@@ -127,7 +127,7 @@ describe('planSharedBundles', () => {
     expect(plans[1]!.bareImports).toEqual(['@scope/lib']);
   });
 
-  // D72: '@foo/bar' and 'foo-bar' both fold to foo_bar; the hash of the exact name keeps them apart.
+  // '@foo/bar' and 'foo-bar' both fold to foo_bar; the hash of the exact name keeps them apart.
   it('builds two names that fold alike in bundles of their own', () => {
     const bareImports = ['@foo/bar', 'foo-bar', 'other'];
     const plans = planSharedBundles(config({ '@foo/bar': ext(), 'foo-bar': ext() }), bareImports);
@@ -140,7 +140,7 @@ describe('planSharedBundles', () => {
     expect(plans[1]!.bareImports).toEqual(['@foo/bar', 'other']);
   });
 
-  // D72: so they may also differ in chunks and share scope.
+  // So they may also differ in chunks and share scope.
   it('lets two names that fold alike differ in chunks and share scope', () => {
     const plans = planSharedBundles(
       config({
@@ -153,7 +153,7 @@ describe('planSharedBundles', () => {
     expect(plans.map(p => p.chunks)).toEqual([true, false]);
   });
 
-  // D72: the hash is case-sensitive and hex, so a case-insensitive disk keeps both folders.
+  // The hash is case-sensitive and hex, so a case-insensitive disk keeps both folders.
   it('builds keys differing only in case apart', () => {
     const plans = planSharedBundles(config({ Foo: ext({ packageName: 'Foo' }), foo: ext() }), []);
 
@@ -266,7 +266,7 @@ describe('planSharedBundles', () => {
       ]);
     });
 
-    // D69: a pool is one build, so one share scope; scopes are compared as written.
+    // A pool is one build, so one share scope; scopes are compared as written.
     it.each([
       ['unset', 'iso'],
       ['', 'iso'],
@@ -313,7 +313,7 @@ describe('planSharedBundles', () => {
       ]);
     });
 
-    // D72: the runtime compares labels as written, and so does the bundle name.
+    // The runtime compares labels as written, and so does the bundle name.
     it('builds labels that fold alike in bundles of their own', () => {
       const plans = planSharedBundles(config({ libA: pooled('a.b'), libB: pooled('a_b') }), []);
 
@@ -332,7 +332,7 @@ describe('planSharedBundles', () => {
       ]);
     });
 
-    // D71: built like any one-package bundle.
+    // Built like any one-package bundle.
     it('a pool of one drops its own names when chunks are on', () => {
       const plans = planSharedBundles(config({ libA: pooled('p1') }), ['libA', 'libA/sub']);
 

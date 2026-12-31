@@ -53,7 +53,7 @@ describe('workspace scan on a real disk', () => {
       () => ({})
     );
 
-  // The order sheriff scanned the files in on 4.x, without those only `import type` reaches (D39).
+  // The order sheriff scanned the files in on 4.x, without those only `import type` reaches.
   it.each([
     [
       ['src/main.ts', 'src/other.ts'],
@@ -63,7 +63,7 @@ describe('workspace scan on a real disk', () => {
       ['src/other.ts', 'src/main.ts'],
       ['src/other.ts', 'src/shared.ts', 'src/main.ts', 'libs/ui/index.ts', 'src/lazy.ts'],
     ],
-  ])('D39: from %j it visits %j', (entries, visited) => {
+  ])('from %j it visits %j', (entries, visited) => {
     const walked = walkImports(
       nodeIo,
       analyzer,
@@ -74,7 +74,7 @@ describe('workspace scan on a real disk', () => {
   });
 
   // Installed (pkg-a) and missing (missing-pkg) packages both count.
-  it('D32: collects packages from static and dynamic imports, and from require()', () => {
+  it('collects packages from static and dynamic imports, and from require()', () => {
     expect([...scan('src/main.ts').reached]).toEqual([
       'pkg-a',
       'missing-pkg',
@@ -86,7 +86,7 @@ describe('workspace scan on a real disk', () => {
   });
 
   // `@org/kit` is reached by `import type` alone, and `@org/kit/sub` only from its files.
-  it('D39: keeps a mapping reached by an alias, not one reached only by a type-only alias', () => {
+  it('keeps a mapping reached by an alias, not one reached only by a type-only alias', () => {
     expect(scan('src/main.ts').mappings).toEqual({
       '@org/ui': path.join(root, 'libs/ui/index.ts'),
     });
@@ -121,8 +121,8 @@ describe('workspace scan on a real disk', () => {
   });
 
   // The per-entry results are merged in entry order; a file both entries reach keeps the place
-  // the first entry gave it. src/other.ts's `/// <reference types="node" />` marks nothing (D39).
-  it('D32: merges two entries that share a file in entry order', () => {
+  // the first entry gave it. src/other.ts's `/// <reference types="node" />` marks nothing.
+  it('merges two entries that share a file in entry order', () => {
     const both = scan('src/main.ts', 'src/other.ts');
     const otherFirst = scan('src/other.ts', 'src/main.ts');
 

@@ -185,7 +185,7 @@ describe('listedMappings', () => {
     expect(listed).toThrow("Could not resolve '@org/types' in mapping package '@org/types'.");
   });
 
-  // D40: before, the later key won.
+  // Before, the later key won.
   it.each(TWO_KEY_ORDERS)(
     'lists the file TypeScript resolves: %s',
     (_, { files, keys, specifier, resolves }) => {
@@ -193,7 +193,7 @@ describe('listedMappings', () => {
     }
   );
 
-  // D35: the owning '@org/ui/*' maps '@org/ui/src/button' to libs/ui/src/src/button, which TypeScript
+  // The owning '@org/ui/*' maps '@org/ui/src/button' to libs/ui/src/src/button, which TypeScript
   // never resolves, so the candidate '@org/*' globbed is not listed and nothing warns.
   it('drops a glob candidate whose owning entry names no file', () => {
     const { listed } = list(
@@ -218,7 +218,7 @@ describe('listedMappings', () => {
     );
   });
 
-  // D35: a forced resolve through the entry, no read of the folder.
+  // A forced resolve through the entry, no read of the folder.
   it('lists a literal include through its own * entry without a glob', () => {
     const { listed, globFiles } = list(
       own({ '@org/ui/*': 'libs/ui/*/index.ts' }, { include: ['@org/ui/icons/home'] }),

@@ -20,7 +20,7 @@ describe('resolveVersions', () => {
     // An exact string is an exact range, not a pin.
     ['V3 an exact string', '17.3.5', '17.3.5', '17.3.5'],
     ['V5 {}', {}, '17.3.5', '~17.3.0'],
-    ["V6 { range: '^' } (D60)", { range: '^' }, '17.3.5', '^17.0.0'],
+    ["V6 { range: '^' }", { range: '^' }, '17.3.5', '^17.0.0'],
     ["V7 { range: 'exact' }", { range: 'exact' }, '17.3.5', '17.3.5'],
     ['V9 a major alone', '17', '17.3.5', '17'],
     ['V9 an = range', '=17.3.5', '17.3.5', '=17.3.5'],
@@ -65,7 +65,7 @@ describe('resolveVersions', () => {
     });
   });
 
-  // V4, V8, V10 (D16): one check for every range, plain semver.satisfies.
+  // V4, V8, V10: one check for every range, plain semver.satisfies.
   it.each<[string, string, string]>([
     ['V4 a range below the install', '~7.5.0', '7.8.1'],
     ['V8 a range above the install', '^18.0.0', '17.3.5'],
@@ -86,7 +86,7 @@ describe('resolveVersions', () => {
     });
   });
 
-  // V11 (D62): semver reads '' as '*', so it needs its own refusal.
+  // V11: semver reads '' as '*', so it needs its own refusal.
   it.each(['workspace:*', 'latest', 'catalog:', '', '  '])(
     'throws for the string %j, naming the key',
     input => {

@@ -429,7 +429,7 @@ describe('the name check', () => {
     await expect(run(chain)).resolves.toBeDefined();
   });
 
-  // D58: a `*` is literal text, so it matches no key but one with that name.
+  // A `*` is literal text, so it matches no key but one with that name.
   it.each<[string, Chain]>([
     ['.only()', builder => builder.only(['@angular/*'])],
     ['.skip()', builder => builder.skip(['@angular/*'])],

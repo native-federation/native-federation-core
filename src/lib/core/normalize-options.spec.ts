@@ -111,7 +111,7 @@ function withAliases(io: MemoryIo, aliases: Record<string, string>, root = '/ws'
 }
 
 // The root package.json declares each name, and each is installed: a `shared` key that is not
-// installed throws (D54).
+// installed throws.
 const declaring = (io: MemoryIo, ...names: string[]): MemoryIo => {
   for (const name of names) {
     io.setFile(
@@ -704,7 +704,7 @@ describe('normalizeFederationOptionsCore', () => {
     expect(entryPoints(result.config)).toEqual({ '@org/ui/x': '/ws/libs/ui/x.ts' });
   });
 
-  // D70: the runtime forms one pool per scope, so one label in two scopes is two pools.
+  // The runtime forms one pool per scope, so one label in two scopes is two pools.
   describe('a pool label in two share scopes', () => {
     afterEach(() => vi.restoreAllMocks());
 
@@ -1743,21 +1743,21 @@ describe('adapter externals', () => {
     );
   }
 
-  // The control for the D41 row: the same walk without the external reaches `only-dev`.
+  // The control for the next row: the same walk without the external reaches `only-dev`.
   it('leave the walk alone when none is given', async () => {
     const { config } = await walkThroughDevClient([]);
 
     expect(Object.keys(config.shared)).toEqual(['only-dev']);
   });
 
-  it('D41: stop the walk', async () => {
+  it('stop the walk', async () => {
     const { config } = await walkThroughDevClient(['dev-client']);
 
     expect(Object.keys(config.shared)).toEqual([]);
   });
 
   // Externals win: the declaration is dropped before the walk.
-  it('D41: drop a shared declaration they match', async () => {
+  it('drop a shared declaration they match', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const io = installing(
@@ -1782,7 +1782,7 @@ describe('adapter externals', () => {
   });
 
   // An exact external under a wildcard mapping is only known once the wildcard expands on disk.
-  it('D41: drop a mapping a wildcard expands into', async () => {
+  it('drop a mapping a wildcard expands into', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const io = withAliases(
@@ -2007,7 +2007,7 @@ describe('analyzers', () => {
     expect(aliases.mock.calls).toEqual([[path.join('/ws', 'tsconfig.json')]]);
   });
 
-  it('D20: walks with the aliases of the analyzer, and looks for no tsconfig', async () => {
+  it('walks with the aliases of the analyzer, and looks for no tsconfig', async () => {
     const io = withAliases(createMemoryIo(), UI);
     io.setFile(path.join('/ws', 'tsconfig.base.json'), io.readText('/ws/tsconfig.json'));
     const sharedMappings = { packages: { '@org/ui': { entries: UI } } };

@@ -414,7 +414,7 @@ describe("each package's package.json", () => {
     );
   });
 
-  // D54: every key, imported or not, declared or hand-written.
+  // Every key, imported or not, declared or hand-written.
   it('throws for a package that is not installed', async () => {
     await expect(resolved({ shared: { ghost: {} } }, { ghost: null })).rejects.toThrow(
       `Could not resolve 'ghost' from ${WS}, or from the folder of the package.json that declares ` +
@@ -424,7 +424,7 @@ describe("each package's package.json", () => {
 });
 
 describe('normalizing shared', () => {
-  // D26: a hand-written key takes the installed version, floored to ~, as a declared 'auto' would.
+  // A hand-written key takes the installed version, floored to ~, as a declared 'auto' would.
   it('normalizes a hand-written key with the defaults table', async () => {
     const result = await resolved({ shared: { react: {} } });
 
@@ -737,7 +737,7 @@ describe('secondaries', () => {
     );
   });
 
-  // D6: only secondaries merges deeply; prune replaces, include and exclude union.
+  // Only secondaries merges deeply; prune replaces, include and exclude union.
   it('merges secondaries of two .patch calls deeply', async () => {
     const io = declaring().setFile(
       path.join(WS, 'node_modules/lib/package.json'),
@@ -762,7 +762,7 @@ describe('secondaries', () => {
     });
   });
 
-  // D6, base cfg and glob: a later .patch keeps the base's glob and its excludes.
+  // Base cfg and glob: a later .patch keeps the base's glob and its excludes.
   it('merges a .patch into the base cfg secondaries, keeping glob', async () => {
     const io = declaring()
       .setFile(

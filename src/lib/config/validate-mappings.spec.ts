@@ -83,7 +83,7 @@ describe('assertMappingNames', () => {
     );
   });
 
-  // D22: 4.x cut the list at five.
+  // 4.x cut the list at five.
   it('lists more than five offenders, none cut', () => {
     const names = Array.from({ length: 7 }, (_, i) => `@org/lib${i}.service`);
 
