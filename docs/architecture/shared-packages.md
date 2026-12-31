@@ -306,6 +306,9 @@
   for it, is not followed: a package only that script imports is not marked used and is bundled
   into the importer, without a message. Publish it anyway with `secondaries: { include: ['.'] }`
   on it, or `prune: false` for every entry point of a reached package.
+- Core corrects letter case in workspace files only. On a disk that ignores case, a package that
+  imports its own files in the wrong case can have such a file read twice, and the script behind a
+  `.d.ts` missed: what only that script imports is then not marked used.
 - A `#name` that points to another package (`"#dep": "dep"`) is not followed: bundlers inline that package
   into the importer, also when it is shared. Import it by its own name.
 - In workspace code the analyzer reads a `#name` first, and a compiler does not know conditions such as

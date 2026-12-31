@@ -42,7 +42,7 @@ export function followingDeclarations(deps: Deps, analyzer: ModuleAnalyzer): Pla
         if (!file) return null;
         // The case last: `scriptFor` compares with paths as package.json spells them.
         const script = scriptFor(deps, path.normalize(file), platform);
-        // In a package only the bare imports count, not how a path is spelled.
+        // A package file is only read for its bare imports: not worth a `realpath` per import.
         return packagePlatform ? script : toDiskCaseCore(deps.io, script);
       };
     },
