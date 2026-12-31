@@ -472,6 +472,13 @@ describe('buildForFederation — published chunk closures', () => {
     }
   });
 
+  it('publishes no chunks when no bundle splits', async () => {
+    const { published } = await build(makeFedOptions(createFakeBuildAdapter({ io: nodeIo })));
+
+    expect(published.shared).not.toEqual([]);
+    expect(published).not.toHaveProperty('chunks');
+  });
+
   // Orchestrator 4.12 looks up a record's `bundle` in `chunks` and crashes on a row.
   it('publishes no bundle and no chunk record', async () => {
     const { published } = await build();
@@ -812,6 +819,28 @@ describe('buildForFederation — published chunk closures', () => {
     expect(deleted).toMatch(/^chunk-\w+\.js$/);
     expect(error).toBeInstanceOf(Error);
     expect((error as Error).message).toContain(`NFBuildAdapter.build reported '${deleted}'`);
+    expect(fs.existsSync(path.join(dist, 'remoteEntry.json'))).toBe(false);
+  });
+
+  // A bundle still running when the build fails would race the next build of the same name.
+  it('waits for every shared bundle before it fails with what one of them threw', async () => {
+    const adapter = bundlerAdapter();
+    const buildBundle = adapter.build.bind(adapter);
+    const failing = sharedBundleOf('chart-lib', { build: 'package' }, 'browser');
+    const finished: string[] = [];
+    adapter.build = async (name, opts) => {
+      if (name === failing) throw new Error('syntax error in chart-lib');
+      await new Promise(resolve => setTimeout(resolve, 5));
+      const result = await buildBundle(name, opts);
+      finished.push(name);
+      return result;
+    };
+
+    await expect(build(makeFedOptions(adapter))).rejects.toThrow('syntax error in chart-lib');
+
+    expect(finished).toEqual([
+      sharedBundleOf('vendor', { build: 'pool', pool: 'vendor' }, 'browser'),
+    ]);
   });
 
   // The forward oracle is the strict bare-import check, which fails the build on a bare import

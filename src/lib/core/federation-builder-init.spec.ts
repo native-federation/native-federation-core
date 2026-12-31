@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -8,13 +8,14 @@ import { logger } from '../utils/logger.js';
 import type { DeclaredFederationConfig } from '../domain/config/federation-config.contract.js';
 import type { OutputFile } from '../domain/core/federation-info.contract.js';
 import type { NFAdapterOptions } from '../domain/core/federation-options.contract.js';
+import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
+import type { FederationBuilder } from './federation-builder.js';
 import { createFakeBuildAdapter } from './build/__test-helpers__/fake-build-adapter.js';
 import { standInAnalyzer, standInOptions } from '../config/__test-helpers__/stand-in-analyzer.js';
 import type { ModuleAnalyzer } from '../domain/core/analyzer.contract.js';
 
-// The documented entry, unmocked: init -> build -> build({ modifiedFiles }), with only the bundler
-// faked. federation-builder.spec.ts mocks normalize and both builds, and the chunks spec skips init,
-// so this is the one row that runs what an adapter actually calls.
+// The documented entry: init -> build -> build({ modifiedFiles }), with only the bundler faked. What
+// an adapter actually calls; the chunks spec skips init.
 
 let workspaceRoot: string;
 
@@ -105,6 +106,22 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     expect(fb.options).toMatchObject({ workspaceRoot, outputPath: 'dist' });
     expect(fb.options).not.toHaveProperty('federationCache');
     expect(fb.options).not.toHaveProperty('adapter');
+  });
+
+  // Before the config is read: the workspace has none here.
+  it.each([
+    ['sharedCacheKey', {}, 'The build adapter must implement sharedCacheKey.'],
+    [
+      'the rename, for externalsCacheKey',
+      { externalsCacheKey: { adapter: 'fake' } },
+      'which was renamed to sharedCacheKey',
+    ],
+  ])('rejects an adapter without sharedCacheKey, naming %s', async (_, key, error) => {
+    const { federationBuilder } = await import('./federation-builder.js');
+    const { sharedCacheKey: _key, ...keyless } = createFakeBuildAdapter();
+    const adapter = { ...keyless, ...key } as unknown as NFBuildAdapter;
+
+    await expect(federationBuilder.init({ options: options(), adapter })).rejects.toThrow(error);
   });
 
   // Both builders build one app at the same time, each with an adapter, cache root and output path
@@ -325,10 +342,14 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
       const sharedSetups = () => adapter.calls.setup.filter(c => c.options.kind === 'shared');
       return {
         sharedSetups,
-        start: (name = 'a') => {
+        start: (name = 'a', overrides: Partial<NFAdapterOptions> = {}) => {
           fs.mkdirSync(path.join(workspaceRoot, `dist-${name}`), { recursive: true });
           return federationBuilder.init({
-            options: options({ outputPath: `dist-${name}`, cacheRoot: `.cache-${name}` }),
+            options: options({
+              outputPath: `dist-${name}`,
+              cacheRoot: `.cache-${name}`,
+              ...overrides,
+            }),
             adapter,
           });
         },
@@ -351,12 +372,16 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
         path.join(workspaceRoot, 'node_modules/cjs'),
         'junction'
       );
-      const fb = await start();
+      // The same time before and after the edit, so only modifiedFiles tells that the file changed.
+      const lib = path.join(workspaceRoot, 'linked/cjs/lib.js');
+      fs.utimesSync(lib, 1, 1);
+      const fb = await start('a', { dev: true });
       await fb.build();
       expect(names()).toEqual(['foo']);
 
       write('linked/cjs/lib.js', 'exports.foo = 1; exports.added = 2;');
-      await fb.build({ modifiedFiles: [path.join(workspaceRoot, 'linked/cjs/lib.js')] });
+      fs.utimesSync(lib, 1, 1);
+      await fb.build({ modifiedFiles: [lib] });
       expect(names()).toEqual(['foo', 'added']);
     });
 
@@ -472,6 +497,7 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
         /^1 bare import\(s\) cannot be resolved from remoteEntry.json \(features\.strictImports; set it to false to only warn\)\. See the errors above\.$/
       );
       expect(error).toHaveBeenCalledWith(expect.stringContaining("'left-pad' will not resolve"));
+      expect(fs.existsSync(path.join(workspaceRoot, 'dist/remoteEntry.json'))).toBe(false);
 
       // The failed build left no full build behind, so the next one is full and fails again; a
       // rebuild would only warn.
@@ -522,6 +548,23 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
 
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("'left-pad' will not resolve"));
     });
+  });
+});
+
+// `pnpm typecheck` enforces these; vitest runs them empty.
+describe('federationBuilder: its types', () => {
+  it('resolves to the builder, whose options hide the cache and the adapter', async () => {
+    const { federationBuilder } = await import('./federation-builder.js');
+    expectTypeOf(federationBuilder.init).returns.resolves.toEqualTypeOf<FederationBuilder>();
+    expectTypeOf<FederationBuilder['options']>().not.toHaveProperty('federationCache');
+    expectTypeOf<FederationBuilder['options']>().not.toHaveProperty('adapter');
+  });
+
+  it('lets an adapter type extend NFBuildAdapter as an interface', () => {
+    interface ExtendedAdapter extends NFBuildAdapter {
+      readonly extra: string;
+    }
+    expectTypeOf<ExtendedAdapter>().toExtend<NFBuildAdapter>();
   });
 });
 

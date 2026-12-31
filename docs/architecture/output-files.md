@@ -110,7 +110,7 @@ Its content is one row per published entry and chunk, and one per bundle:
   both import a chunk that holds the shared code. An `import()` is an edge.
 
 Enforced by: `src/lib/core/output/validate-output-files.spec.ts`,
-`src/lib/core/output/write-federation-outputs.spec.ts`, `src/lib/core/output/import-graph.spec.ts`,
+`src/lib/core/output/write-import-map.spec.ts`, `src/lib/core/output/import-graph.spec.ts`,
 `src/lib/core/cache/federation-cache.spec.ts`
 Issues: core#177, core#178, core#181, core#204, core#248
 History: 4.x `importmap.json` maps the chunks of every bundle, and hashes only the files it maps → 5.0
