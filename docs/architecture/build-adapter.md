@@ -42,7 +42,7 @@ page holds how core works with it.
   `fromTsConfig`, the walk, and the mapping imports of every rebuild.
 - An analyzer knows the language and the compile's tsconfig, and answers about one file or specifier.
   Core follows files, and decides what is the same for every analyzer: which imports are assets, how
-  exports link, letter case, and the script behind a `.d.ts`.
+  exports link, letter case (of workspace files), and the script behind a `.d.ts`.
 - An analyzer member throws when it cannot answer; `null`, `[]` and an empty map are answers. The
   throw fails the build with that error, also from `resolveMappingImport` inside a bundler hook: let
   it through. The next rebuild builds what the failed one left.

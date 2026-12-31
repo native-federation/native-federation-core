@@ -11,6 +11,7 @@ import type {
 import { compileMappings, isCode, isSharedCompiled, namesOf } from '../match-mapping.js';
 import { isExcluded, type MappingLookup, moduleFileOf } from '../select-mappings.js';
 import { isOutsideNodeModules, matchesName, toPosix } from '../../utils/path-patterns.js';
+import { remembered } from '../link-exports.js';
 import { isNonBarrelImport } from '../validate-mappings.js';
 import { logger } from '../../utils/logger.js';
 import { sharedPackage } from '../shared-entries.js';
@@ -235,6 +236,8 @@ function addTransientDeps(
 
   const warned = new Set<string>();
   const resolveInPackage = deps.analyzer.resolver({}, platform);
+  // Entry points of one package share inner files. Each still walks them: that keeps the order.
+  const analyzer = { imports: remembered(file => deps.analyzer.imports(file)) };
   while (stack.length > 0) {
     const { name, importer, seed } = stack.pop()!;
     // see docs/architecture/externals.md
@@ -277,7 +280,7 @@ function addTransientDeps(
     if (scanned.has(entryPoint)) continue;
     scanned.add(entryPoint);
 
-    const packageFiles = walkImports(deps.io, deps.analyzer, [entryFile], resolveInPackage);
+    const packageFiles = walkImports(deps.io, analyzer, [entryFile], resolveInPackage);
     for (const peerDep of packagesOf(packageFiles)) {
       packagesAndPeers.add(peerDep);
       if (!importers.has(peerDep)) {
