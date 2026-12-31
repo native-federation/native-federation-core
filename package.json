@@ -10,7 +10,7 @@
   },
   "bugs": "https://github.com/native-federation/native-federation-core/issues",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12.0"
   },
   "packageManager": "pnpm@11.28.10",
   "scripts": {
