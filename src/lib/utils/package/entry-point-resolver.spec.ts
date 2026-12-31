@@ -122,7 +122,7 @@ describe('resolvePackageInfo', () => {
     );
   });
 
-  // INTENDED_DIFFS.D25: 4.x never read the browser field and took './m.mjs'.
+  // 4.x never read the browser field and took './m.mjs'.
   it('D25: takes a string browser field before module and main on a browser entry', () => {
     const repo = repoWith(
       { version: '1.0.0', browser: './b.js', module: './m.mjs', main: './c.js' },

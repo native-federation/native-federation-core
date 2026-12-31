@@ -171,8 +171,7 @@ Enforced by: `src/lib/config/from-ts-config.spec.ts`,
 `src/lib/core/build/assemble-federation-info.spec.ts`, `src/lib/core/build/mapping-bundle-plan.spec.ts`,
 `src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/config/expand-mappings.spec.ts`, `src/lib/config/discovery/published-mappings.spec.ts`,
-`src/lib/core/real-bundler.spec.ts`, `src/lib/core/rebuild-versions.spec.ts`,
-`src/lib/core/characterisation.spec.ts`
+`src/lib/core/real-bundler.spec.ts`, `src/lib/core/rebuild-versions.spec.ts`
 Issues: core#198, core#213, core#214, core#215
 History (4.x → 5.0): a mapping without a version, or with `features.mappingVersion: false`,
 published `version: ''` → every package has a version. A record's `'auto'` range was `~` unfloored → floored. All mappings built in

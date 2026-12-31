@@ -329,7 +329,7 @@ Each line is a place where core deliberately does not do what Node does.
 Enforced by: `src/lib/utils/package/exports-resolver.spec.ts`,
 `src/lib/utils/package/entry-point-resolver.spec.ts`, `src/lib/utils/package/package-info.spec.ts`,
 `src/lib/config/discovery/walk.spec.ts`, `src/lib/core/build/bundle-shared.spec.ts`,
-`src/lib/config/resolve-shared.spec.ts`, `src/lib/core/characterisation.spec.ts`
+`src/lib/config/resolve-shared.spec.ts`
 Issues: core#263, core#264
 History: a condition picked by a fixed preference, ESM first → 5.0 the first key the package lists
 that is in the platform's set. No `browser` field → 5.0 a string one on a browser entry. The shared

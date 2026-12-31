@@ -48,6 +48,17 @@ describe('dropExternalDeclarations', () => {
     ]);
   });
 
+  // A reached package that publishes nothing keeps its record, so the bundler leaves its name bare.
+  it('keeps a package without an entry point, unless the externals cover its name', () => {
+    vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const empty = { ...shared('lib')['lib']!, entryPoints: {} };
+    const dropping = (...externals: string[]) =>
+      dropExternalDeclarations(externals)({ shared: { lib: empty }, sharedMappings: {} }).shared;
+
+    expect(dropping('other')).toEqual({ lib: empty });
+    expect(dropping('lib')).toEqual({});
+  });
+
   // `.skip()` never removes a custom key: the calls run before `.custom()` adds it.
   it('names .custom() for a custom key, never .skip()', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);

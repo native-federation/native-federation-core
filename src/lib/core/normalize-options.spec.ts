@@ -593,6 +593,24 @@ describe('normalizeFederationOptionsCore', () => {
       expect(get.mock.calls).toEqual([[{ workspaceRoot: WS, readAliases: expect.any(Function) }]]);
     });
 
+    // The bare import check reads the reason from the cache.
+    it('keeps a reached package bare that publishes nothing, and leaves the reason on the cache', async () => {
+      const io = installing(createMemoryIo().setFile(CONFIG_PATH, ''), 'lib');
+      const config = makeConfig({
+        shared: { packages: { lib: { secondaries: { exclude: ['.'] } } } },
+      });
+
+      const { config: normalized, federationCache } = await normalizeFederationOptionsCore(
+        { io: importing(io, ['lib']), loadConfig: loaderFor(config) },
+        { ...baseOptions, cacheRoot }
+      );
+
+      expect(getBareImports(normalized)).toEqual(['lib']);
+      expect(federationCache.unpublished).toEqual({
+        lib: { reason: 'excluded', importer: 'src/comp.ts' },
+      });
+    });
+
     // One path through normalize: a builder, what its get() returns, and the same object written
     // by hand publish the same.
     describe('a builder and the object it stands for', () => {
@@ -822,6 +840,94 @@ describe('normalizeFederationOptionsCore', () => {
       expect(warnings).toEqual([
         expect.stringMatching(/^Packages 'lib', '@org\/a' share pool 'p'/),
       ]);
+    });
+  });
+
+  // The walk, the policies and the overlap with `shared` have specs of their own; these rows pin
+  // which of their answers normalize hands on.
+  describe('which mappings are published', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    // `files` maps a file of the workspace to its code. 'lib' is installed and imports '@org/ui',
+    // which is installed too.
+    const normalized = async (
+      files: Record<string, string>,
+      config: Partial<DeclaredFederationConfig>
+    ) => {
+      const io = createMemoryIo().setFile(CONFIG_PATH, '');
+      installing(declaring(io, 'lib', '@org/ui'), 'lib', '@org/ui');
+      io.setFile('/ws/node_modules/lib/index.js', `import '@org/ui';`);
+      for (const [file, code] of Object.entries(files)) io.setFile(path.join('/ws', file), code);
+      vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const { config: result } = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(makeConfig(config)) },
+        { ...baseOptions, cacheRoot }
+      );
+      return {
+        shared: Object.keys(result.shared).sort(),
+        mappings: Object.keys(entryPoints(result)).sort(),
+        warnings: warn.mock.calls.map(([message]) => message),
+      };
+    };
+    const UI = { '@org/ui': { entries: { '@org/ui': 'libs/ui/index.ts' } } };
+    const APP = { '@org/app': { entries: { '@org/app': 'libs/app/index.ts' } } };
+
+    it('leaves a package to shared when only an installed package imports it', async () => {
+      const published = await normalized(
+        {
+          'src/comp.ts': `import 'lib'; import '@org/app';`,
+          'libs/app/index.ts': '',
+          'libs/ui/index.ts': '',
+        },
+        {
+          shared: { packages: { lib: {}, '@org/ui': {} } },
+          sharedMappings: { packages: { ...UI, ...APP } },
+        }
+      );
+
+      expect(published).toEqual({
+        shared: ['@org/ui', 'lib'],
+        mappings: ['@org/app'],
+        warnings: [],
+      });
+    });
+
+    it('warns on a subpath of a mapping that is published unreached', async () => {
+      const include = { ...UI['@org/ui'], secondaries: { include: ['@org/ui'] } };
+      const { mappings, warnings } = await normalized(
+        {
+          'src/comp.ts': `import '@org/app';`,
+          'libs/app/index.ts': `import '@org/ui/button.js';`,
+          'libs/ui/index.ts': '',
+        },
+        { sharedMappings: { packages: { '@org/ui': include, ...APP } } }
+      );
+
+      expect(mappings).toEqual(['@org/app', '@org/ui']);
+      expect(warnings).toEqual([
+        "'libs/app/index.ts' imports '@org/ui/button.js', a subpath of the shared mapping " +
+          "'@org/ui'. The bundler keeps it external, but the import map cannot resolve it. Import " +
+          'a mapping by its exact name instead.',
+      ]);
+    });
+
+    // With `prune: false` one reached entry publishes them all, and an external is not reached.
+    it('publishes no group that is reached only through an external', async () => {
+      const group = {
+        entries: { '@org/ui/*': 'libs/ui/*.ts' },
+        secondaries: { glob: true, prune: false },
+      };
+      const { mappings } = await normalized(
+        {
+          'src/comp.ts': `import '../libs/ui/legacy';`,
+          'libs/ui/legacy.ts': '',
+          'libs/ui/button.ts': '',
+        },
+        { externals: ['@org/ui/legacy'], sharedMappings: { packages: { '@org/ui': group } } }
+      );
+
+      expect(mappings).toEqual([]);
     });
   });
 

@@ -51,6 +51,7 @@ describe('bundle names', () => {
   // Pinned: a bundle name is a cache key, so a changed hash rebuilds every cached bundle.
   it('D74: appends the hash of the JSON-encoded identity to its folded segment', () => {
     expect(nameHash('react')).toBe('58fd635c');
+    expect(nameHash('mobx')).toBe('057c7ef7');
     expect(nameHash('["browser","react"]')).toBe('13d95522');
     expect(sharedBundleOf('react', { build: 'package' }, 'browser')).toBe('react-13d95522');
     expect(sharedBundleOf('Vendor', { build: 'pool', pool: 'Vendor' }, 'browser')).toBe(

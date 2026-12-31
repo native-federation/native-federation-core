@@ -76,6 +76,13 @@ describe('planSharedBundles', () => {
     expect(plans[0]!.bareImports).toEqual(['other']);
   });
 
+  // Its name is on the list then too, see getBareImports.
+  it('trims its own name when its main entry is not published', () => {
+    const plans = planSharedBundles(config({ 'lib/sub': ext() }), ['lib', 'lib/sub', 'other']);
+
+    expect(plans[0]!.bareImports).toEqual(['other']);
+  });
+
   // The list also holds mapping entry points and externals, which are never the package's own.
   it('keeps an external or a mapping under its name bare', () => {
     const plans = planSharedBundles(config({ '@scope/lib': ext() }), [

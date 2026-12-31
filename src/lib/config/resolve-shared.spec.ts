@@ -197,7 +197,10 @@ describe('a fromPackageJson() chain', () => {
 
     expect(await resolveAt(io, { shared })).toEqual({});
     expect(warn).toHaveBeenCalledOnce();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('shared selects no package'));
+    expect(warn).toHaveBeenCalledWith(
+      'shared selects no package, so nothing is shared. Check its .only() and .skip() calls, or ' +
+        'leave shared out.'
+    );
   });
 
   it('builds every dependency per package without a base config', async () => {
@@ -715,6 +718,15 @@ describe('secondaries', () => {
       );
     }
   );
+
+  it('throws for version, naming requiredVersion and the guide', async () => {
+    const shared = { packages: { rxjs: { version: '7.1.0' } as DependencyConfig } };
+
+    await expect(resolveFrom(declaring(), shared)).rejects.toThrow(
+      'version on a shared package was removed in v5. Use requiredVersion for the range, or ' +
+        `requiredVersion: { version } to override the installed version. See ${MIGRATION_GUIDE}#version.`
+    );
+  });
 
   it('throws for a subpath key in a hand-written map, naming secondaries.include', async () => {
     const shared = { packages: { rxjs: {}, 'rxjs/operators': {} } };
