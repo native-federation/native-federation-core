@@ -115,3 +115,12 @@ it('leaves a stylesheet behind a `#name` to the bundler', async () => {
   };
   expect(await publishedBy({ files })).toEqual(['base']);
 });
+
+it('shares an entry point that only its own package imports, by name', async () => {
+  const files = {
+    ...inElements('node_modules/elements', './internals/*'),
+    'app/one.ts': `export { directive } from 'base/directive.js';`,
+    'node_modules/base/directive.js': `export { base as directive } from 'base';`,
+  };
+  expect(await publishedBy({ files })).toEqual(['base', 'base/directive.js']);
+});

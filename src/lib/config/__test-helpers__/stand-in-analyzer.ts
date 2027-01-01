@@ -1,8 +1,7 @@
-// A small analyzer for core's specs, so they need no analyzer package. It reads plain
-// ES modules in TypeScript syntax and the literal `paths` of one tsconfig, no more: what a compiler
-// adds (`extends`, `baseUrl`, injected imports, declaration files) a spec cans, or the analyzer's own
-// specs cover.
-// Not read either: `import x = require()`, `import('x').T` and `/// <reference>`.
+// Core's own small analyzer, so its specs need no analyzer package. `analyzer.contract.ts` says what
+// it must answer. Left out are syntax errors, and what only a compiler knows or adds: `extends`,
+// `baseUrl`, conditions, injected imports, the rules for declaration files, `import x = require()`,
+// `import('x').T` and `/// <reference>`.
 import * as path from 'path';
 import ts from 'typescript';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
@@ -13,12 +12,6 @@ import type {
   ImportEdge,
   ModuleAnalyzer,
 } from '../../domain/core/analyzer.contract.js';
-import {
-  captureWildcard,
-  parseWildcard,
-  substituteWildcard,
-  type WildcardPattern,
-} from '../../utils/path-patterns.js';
 
 // Also what normalize leaves on the FederationCache, for a spec that builds the cache itself.
 export const standInAnalyzer = (io: FileReaderPort, tsConfig?: string): ModuleAnalyzer => ({
@@ -56,58 +49,45 @@ const parsing =
     }
   };
 
-// As a compiler looks a path up, not with core's `resolveModuleFile`, or core's specs could not see
-// where the two differ. A folder's package.json comes before its index file.
-function moduleAt(io: FileReaderPort, target: string): string | null {
-  const manifest = path.join(target, 'package.json');
-  const { types, typings, main } = io.isFile(manifest) ? JSON.parse(io.readText(manifest)) : {};
-  const entry = typings ?? types ?? main;
-  return (
-    scriptAt(io, target) ??
-    (entry ? scriptAt(io, path.join(target, entry)) : null) ??
-    scriptAt(io, path.join(target, 'index'))
-  );
+// The compiler's own lookup, not core's `resolveModuleFile` and wildcard matching, or core's specs
+// could not see where the two differ.
+function lookUp(io: FileReaderPort, specifier: string, fromFile: string, aliases: AliasMap) {
+  const options: ts.CompilerOptions = {
+    allowJs: true,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    paths: aliases as ts.MapLike<string[]>,
+  };
+  const host: ts.ModuleResolutionHost = {
+    getCurrentDirectory: () => '/',
+    fileExists: file => io.isFile(file),
+    readFile: file => io.readText(file),
+    directoryExists: dir => io.isDirectory(dir),
+    realpath: file => io.realpath(file),
+  };
+  return ts.resolveModuleName(specifier, fromFile, options, host).resolvedModule;
 }
 
-function scriptAt(io: FileReaderPort, target: string): string | null {
-  // `./x.js` names x.ts first, `./x.jsx` x.tsx.
-  const source = target.replace(/\.([cm]?)js(x?)$/, '.$1ts$2');
-  // No compiler answers a stylesheet or another file it cannot read.
-  const named = /\.[mc]?[jt]sx?$/.test(target) ? [source, target] : [];
-  const files = [...named, ...['ts', 'tsx', 'd.ts', 'js', 'jsx'].map(e => `${target}.${e}`)];
-  return files.find(file => io.isFile(file)) ?? null;
+function resolve(io: FileReaderPort, specifier: string, fromFile: string, aliases: AliasMap) {
+  const found = lookUp(io, specifier, fromFile, aliases);
+  if (!found) return null;
+  const file = found.resolvedFileName;
+  const isPath = specifier.startsWith('.') || path.isAbsolute(specifier);
+  // A package that imports its own name is installed too, but not external to TypeScript.
+  const isInstalled = found.isExternalLibraryImport || file.includes('/node_modules/');
+  // A `#name` is left to core: an answer would hide from its specs how core reads `imports`.
+  const isPackage =
+    !isPath &&
+    (isInstalled || specifier.startsWith('#')) &&
+    file === lookUp(io, specifier, fromFile, {})?.resolvedFileName;
+  return isPackage ? null : path.normalize(file);
 }
-
-// An exact key beats every wildcard, then the longest prefix wins.
-const rank = ({ prefix, hasWildcard }: WildcardPattern) =>
-  hasWildcard ? prefix.length : Number.POSITIVE_INFINITY;
 
 function createNavigator(
   io: FileReaderPort,
   tsConfig?: string
 ): Omit<ModuleAnalyzer, 'exports' | 'onlyForwards'> {
   const parse = parsing(io);
-  const fileAt = (target: string) => moduleAt(io, target);
-
-  const find: (specifier: string, fromFile: string, aliases: AliasMap) => string | null = (
-    specifier,
-    fromFile,
-    aliases
-  ) => {
-    if (specifier.startsWith('.')) return fileAt(path.resolve(path.dirname(fromFile), specifier));
-    if (path.isAbsolute(specifier)) return fileAt(specifier);
-    const matched = Object.keys(aliases)
-      .map(key => ({ key, pattern: parseWildcard(key) }))
-      .map(match => ({ ...match, capture: captureWildcard(specifier, match.pattern) }))
-      .filter(({ capture }) => capture !== null)
-      .sort((a, b) => rank(b.pattern) - rank(a.pattern))[0];
-    for (const target of matched ? aliases[matched.key]! : []) {
-      const file = fileAt(substituteWildcard(target, matched!.capture!));
-      if (file) return file;
-    }
-    return null;
-  };
-
   // Kept, as an analyzer may, so a spec notices a resolver core keeps too long.
   const resolver: ModuleAnalyzer['resolver'] = (
     aliases = tsConfig ? readPaths(io, tsConfig) : {}
@@ -115,7 +95,7 @@ function createNavigator(
     const known = new Map<string, string | null>();
     return (specifier, fromFile) => {
       const key = `${specifier}\0${path.dirname(fromFile)}`;
-      if (!known.has(key)) known.set(key, find(specifier, fromFile, aliases));
+      if (!known.has(key)) known.set(key, resolve(io, specifier, fromFile, aliases));
       return known.get(key)!;
     };
   };
@@ -148,8 +128,12 @@ function importOf(
 ): { specifier: string; typeOnly: boolean; dynamic?: boolean } | undefined {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
     if (!node.moduleSpecifier) return undefined;
-    const typeOnly = ts.isExportDeclaration(node) ? node.isTypeOnly : node.importClause?.isTypeOnly;
-    return { specifier: textOf(node.moduleSpecifier), typeOnly: !!typeOnly };
+    const isExport = ts.isExportDeclaration(node);
+    const clause = isExport ? node : node.importClause;
+    const names = isExport ? node.exportClause : node.importClause?.namedBindings;
+    const elements = names && 'elements' in names && !clause?.name ? [...names.elements] : [];
+    const allTypes = elements.length > 0 && elements.every(e => e.isTypeOnly);
+    return { specifier: textOf(node.moduleSpecifier), typeOnly: !!clause?.isTypeOnly || allTypes };
   }
   if (!ts.isCallExpression(node) || !node.arguments[0]) return undefined;
   const { expression, arguments: args } = node;
@@ -173,10 +157,11 @@ const exportsIn =
   (parse: Parse): ModuleAnalyzer['exports'] =>
   file => {
     const source = parse(file);
-    const statements: readonly ts.Statement[] = source?.statements ?? [];
-    if (!statements.some(isModuleSyntax)) return null;
+    if (!source || !ts.isExternalModule(source)) return null;
+    const { statements } = source;
     const imported = new Map<string, Exported>();
     const types = new Set(statements.filter(isTypeDeclaration).map(s => s.name.text));
+    const values = new Set(statements.filter(s => !isTypeDeclaration(s)).flatMap(declaredNames));
     for (const { importClause, moduleSpecifier } of statements.filter(ts.isImportDeclaration)) {
       if (!importClause) continue;
       const add = (name: ts.Identifier, from: string, typeOnly = importClause.isTypeOnly) =>
@@ -194,7 +179,8 @@ const exportsIn =
     }
 
     const exportedAs = (name: string): Exported =>
-      types.has(name) ? { type: true } : (imported.get(name) ?? { local: name });
+      imported.get(name) ??
+      (types.has(name) && !values.has(name) ? { type: true } : { local: name });
     // `export default` keeps the value one of these has at that moment.
     const variables = statements
       .filter(ts.isVariableStatement)
@@ -225,8 +211,9 @@ const exportsIn =
           }
         }
       } else if (hasModifier(statement, ts.SyntaxKind.ExportKeyword)) {
-        for (const name of declaredNames(statement)) {
-          add(name, isErased(statement) ? { type: true } : { local: name });
+        const isDefault = hasModifier(statement, ts.SyntaxKind.DefaultKeyword);
+        for (const local of declaredNames(statement)) {
+          add(isDefault ? 'default' : local, isErased(statement) ? { type: true } : { local });
         }
       }
     }
@@ -246,16 +233,9 @@ const isTypeDeclaration = (
 const isErased = (node: ts.Statement) =>
   isTypeDeclaration(node) || hasModifier(node, ts.SyntaxKind.DeclareKeyword);
 
-const isModuleSyntax = (node: ts.Node) =>
-  ts.isImportDeclaration(node) ||
-  ts.isExportDeclaration(node) ||
-  ts.isExportAssignment(node) ||
-  hasModifier(node, ts.SyntaxKind.ExportKeyword);
-
 function declaredNames(statement: ts.Statement): string[] {
-  if (hasModifier(statement, ts.SyntaxKind.DefaultKeyword)) return ['default'];
   if (!ts.isVariableStatement(statement)) {
-    return [(statement as ts.FunctionDeclaration).name!.text];
+    return [(statement as ts.FunctionDeclaration).name?.text ?? 'default'];
   }
   const bound = (name: ts.BindingName): string[] =>
     ts.isIdentifier(name)
