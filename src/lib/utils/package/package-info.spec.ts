@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { getPackageInfo, findDepPackageJson, installedVersions } from './package-info.js';
+import { getPackageInfo, installedVersions } from './package-info.js';
 import { createPackageJsonRepository } from '../io/package-json-repository.js';
 import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 import { createMemoryIo } from '../io/__test-helpers__/memory-io.js';
@@ -26,12 +26,6 @@ describe('package-info facade (with injected repository)', () => {
   it('getPackageInfo resolves an installed dependency', () => {
     const info = getPackageInfo('react', own(seededRepo(), 'react'), seededRepo(), 'browser');
     expect(info).toMatchObject({ packageName: 'react', version: '18.0.0', esm: true });
-  });
-
-  it('findDepPackageJson locates the dependency package.json', () => {
-    expect(findDepPackageJson('react', WS, seededRepo())).toBe(
-      path.join(WS, 'node_modules/react/package.json')
-    );
   });
 
   it('does not leak state across calls using independent repositories', () => {

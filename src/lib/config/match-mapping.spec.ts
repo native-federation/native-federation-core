@@ -3,7 +3,6 @@ import {
   compileMappings,
   isModuleFile,
   isSharedCompiled,
-  isSharedMapping,
   matchMapping,
   namesOf,
 } from './match-mapping.js';
@@ -15,20 +14,6 @@ describe('isModuleFile', () => {
 
   it.each(['a.d.ts', 'a.d.mts', 'a.d.cts', 'a.d.css.ts', 'a.css'])('not %s', file => {
     expect(isModuleFile(file)).toBe(false);
-  });
-});
-
-describe('isSharedMapping', () => {
-  it('matches a wildcard mapping by prefix', () => {
-    expect(isSharedMapping('/ws/libs/ui/button.ts', { '/ws/libs/ui/*': '@org/ui/*' })).toBe(true);
-    expect(isSharedMapping('/ws/libs/data/x.ts', { '/ws/libs/ui/*': '@org/ui/*' })).toBe(false);
-  });
-
-  it('matches an exact (non-wildcard) mapping or a file under it', () => {
-    const mapping = { '/ws/libs/ui': '@org/ui' };
-    expect(isSharedMapping('/ws/libs/ui', mapping)).toBe(true);
-    expect(isSharedMapping('/ws/libs/ui/button.ts', mapping)).toBe(true);
-    expect(isSharedMapping('/ws/libs/uikit', mapping)).toBe(false);
   });
 });
 
@@ -68,6 +53,9 @@ describe('compileMappings', () => {
     // A folder whose name only starts with the key's is no index of it.
     expect(namesOf('/ws/libs/datakit/index.ts', compiled)).toEqual([]);
 
+    expect(isSharedCompiled('/ws/libs/ui/button.ts', compiled)).toBe(true);
+    expect(isSharedCompiled('/ws/other/x.ts', compiled)).toBe(false);
+    expect(isSharedCompiled('/ws/libs/data', compiled)).toBe(true);
     expect(isSharedCompiled('/ws/libs/data/internal.ts', compiled)).toBe(true);
     expect(isSharedCompiled('/ws/libs/datakit/x.ts', compiled)).toBe(false);
   });

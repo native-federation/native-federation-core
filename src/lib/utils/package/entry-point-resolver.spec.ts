@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
-import { resolveInstalledPackageInfo, resolvePackageInfo } from './entry-point-resolver.js';
+import { resolveInstalledPackageInfo } from './entry-point-resolver.js';
 import { NOT_EXPORTED } from './exports-resolver.js';
 import { asExported } from './__test-helpers__/as-exported.js';
 import { createPackageJsonRepository } from '../io/package-json-repository.js';
 import { createMemoryIo } from '../io/__test-helpers__/memory-io.js';
 import { logger } from '../logger.js';
+import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
 
 const WS = path.resolve('/ws');
 const nm = (rel: string) => path.join(WS, 'node_modules', rel);
@@ -18,6 +19,12 @@ const repoWith = (pkgJson: object, extraFiles: Record<string, string> = {}) => {
   return createPackageJsonRepository(io);
 };
 
+const resolve = (
+  repo: PackageJsonRepository,
+  name = 'pkg',
+  platform: 'browser' | 'node' = 'browser'
+) => resolveInstalledPackageInfo(repo, name, nm('pkg/package.json'), platform);
+
 describe('resolveInstalledPackageInfo', () => {
   it('throws for a name without a package, quoting the package.json', () => {
     const file = nm('pkg/package.json');
@@ -26,15 +33,13 @@ describe('resolveInstalledPackageInfo', () => {
       `Could not resolve "" in "${file}"`
     );
   });
-});
 
-describe('resolvePackageInfo', () => {
   it('resolves via the exports field, preferring ESM', () => {
     const repo = repoWith({
       version: '1.0.0',
       exports: { '.': { require: './cjs/index.js', import: './esm/index.js' } },
     });
-    const info = resolvePackageInfo(repo, 'pkg', WS, 'browser');
+    const info = resolve(repo);
     expect(info).toMatchObject({
       packageName: 'pkg',
       version: '1.0.0',
@@ -45,7 +50,7 @@ describe('resolvePackageInfo', () => {
 
   it('reads a string exports field as the root entry', () => {
     const repo = repoWith({ version: '1.0.0', exports: './esm/index.js', main: './cjs/index.js' });
-    const info = resolvePackageInfo(repo, 'pkg', WS, 'browser');
+    const info = resolve(repo);
     expect(asExported(info)?.entryPoint).toBe(path.join(nm('pkg'), './esm/index.js'));
   });
 
@@ -59,12 +64,12 @@ describe('resolvePackageInfo', () => {
       },
       { 'pkg/internal/index.js': '', 'pkg/internal/package.json': '{"main":"./index.js"}' }
     );
-    expect(resolvePackageInfo(repo, 'pkg/internal', WS, 'browser')).toBe(NOT_EXPORTED);
+    expect(resolve(repo, 'pkg/internal')).toBe(NOT_EXPORTED);
   });
 
   it('does not fall back to main when the root entry is null', () => {
     const repo = repoWith({ version: '1.0.0', exports: { '.': null }, main: './index.js' });
-    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')).toBe(NOT_EXPORTED);
+    expect(resolve(repo)).toBe(NOT_EXPORTED);
   });
 
   it("resolves the exports condition of the entry's platform", () => {
@@ -72,19 +77,17 @@ describe('resolvePackageInfo', () => {
       version: '1.0.0',
       exports: { '.': { node: './server.js', browser: './client.js' } },
     });
-    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')).toMatchObject({
+    expect(resolve(repo)).toMatchObject({
       entryPoint: path.join(nm('pkg'), './client.js'),
     });
-    expect(resolvePackageInfo(repo, 'pkg', WS, 'node')).toMatchObject({
+    expect(resolve(repo, 'pkg', 'node')).toMatchObject({
       entryPoint: path.join(nm('pkg'), './server.js'),
     });
   });
 
   it('prefers exports over the top-level module field', () => {
     const repo = repoWith({ version: '1.0.0', exports: './e.js', module: './m.mjs' });
-    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
-      path.join(nm('pkg'), './e.js')
-    );
+    expect(asExported(resolve(repo))?.entryPoint).toBe(path.join(nm('pkg'), './e.js'));
   });
 
   // Node throws ERR_PACKAGE_PATH_NOT_EXPORTED for these three; core moves on down the chain.
@@ -94,7 +97,7 @@ describe('resolvePackageInfo', () => {
       { version: '1.0.0', exports: { '.': './m.js' } },
       { 'pkg/other/package.json': '{"main":"./o.js"}' }
     );
-    expect(resolvePackageInfo(repo, 'pkg/other', WS, 'browser')).toMatchObject({
+    expect(resolve(repo, 'pkg/other')).toMatchObject({
       packageName: 'pkg/other',
       entryPoint: path.join(nm('pkg/other'), './o.js'),
     });
@@ -106,9 +109,7 @@ describe('resolvePackageInfo', () => {
       exports: { types: './t.d.ts' },
       module: './m.mjs',
     });
-    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
-      path.join(nm('pkg'), './m.mjs')
-    );
+    expect(asExported(resolve(repo))?.entryPoint).toBe(path.join(nm('pkg'), './m.mjs'));
   });
 
   it('falls back when the conditions name only the other platform', () => {
@@ -117,9 +118,7 @@ describe('resolvePackageInfo', () => {
       exports: { '.': { node: './n.js' } },
       module: './m.mjs',
     });
-    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
-      path.join(nm('pkg'), './m.mjs')
-    );
+    expect(asExported(resolve(repo))?.entryPoint).toBe(path.join(nm('pkg'), './m.mjs'));
   });
 
   // 4.x never read the browser field and took './m.mjs'.
@@ -128,11 +127,11 @@ describe('resolvePackageInfo', () => {
       { version: '1.0.0', browser: './b.js', module: './m.mjs', main: './c.js' },
       { 'pkg/b.js': '' }
     );
-    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')).toMatchObject({
+    expect(resolve(repo)).toMatchObject({
       esm: false,
       entryPoint: path.join(nm('pkg'), './b.js'),
     });
-    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'node'))?.entryPoint).toBe(
+    expect(asExported(resolve(repo, 'pkg', 'node'))?.entryPoint).toBe(
       path.join(nm('pkg'), './m.mjs')
     );
   });
@@ -142,30 +141,22 @@ describe('resolvePackageInfo', () => {
       { version: '1.0.0', browser: './dist/lib.umd', module: './m.mjs' },
       { 'pkg/dist/lib.umd.js': '' }
     );
-    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
-      nm('pkg/dist/lib.umd.js')
-    );
+    expect(asExported(resolve(repo))?.entryPoint).toBe(nm('pkg/dist/lib.umd.js'));
   });
 
   it('skips a browser field whose file is missing', () => {
     const repo = repoWith({ version: '1.0.0', browser: './dist/lib.umd', module: './m.mjs' });
-    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
-      path.join(nm('pkg'), './m.mjs')
-    );
+    expect(asExported(resolve(repo))?.entryPoint).toBe(path.join(nm('pkg'), './m.mjs'));
   });
 
   it('skips an empty browser field', () => {
     const repo = repoWith({ version: '1.0.0', browser: '', module: './m.mjs' });
-    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
-      path.join(nm('pkg'), './m.mjs')
-    );
+    expect(asExported(resolve(repo))?.entryPoint).toBe(path.join(nm('pkg'), './m.mjs'));
   });
 
   it('takes exports over the browser field', () => {
     const repo = repoWith({ version: '1.0.0', exports: './e.js', browser: './b.js' });
-    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
-      path.join(nm('pkg'), './e.js')
-    );
+    expect(asExported(resolve(repo))?.entryPoint).toBe(path.join(nm('pkg'), './e.js'));
   });
 
   // An object browser field replaces files inside the package; core does not remap.
@@ -175,43 +166,41 @@ describe('resolvePackageInfo', () => {
       browser: { './c.js': './b.js' },
       module: './m.mjs',
     });
-    expect(asExported(resolvePackageInfo(repo, 'pkg', WS, 'browser'))?.entryPoint).toBe(
-      path.join(nm('pkg'), './m.mjs')
-    );
+    expect(asExported(resolve(repo))?.entryPoint).toBe(path.join(nm('pkg'), './m.mjs'));
   });
 
   it('falls back to the top-level module field', () => {
     const repo = repoWith({ version: '2.0.0', module: './dist/index.mjs' });
-    const info = resolvePackageInfo(repo, 'pkg', WS, 'browser');
+    const info = resolve(repo);
     expect(info).toMatchObject({ esm: true, entryPoint: path.join(nm('pkg'), './dist/index.mjs') });
   });
 
   it('falls back to a conventional index.mjs', () => {
     const repo = repoWith({ version: '3.0.0' }, { 'pkg/index.mjs': '' });
-    const info = resolvePackageInfo(repo, 'pkg', WS, 'browser');
+    const info = resolve(repo);
     expect(info).toMatchObject({ esm: true, entryPoint: nm('pkg/index.mjs') });
   });
 
   it('falls back to the main field with esm derived from package type', () => {
     const repo = repoWith({ version: '4.0.0', main: './lib/index.js' });
-    const info = resolvePackageInfo(repo, 'pkg', WS, 'browser');
+    const info = resolve(repo);
     expect(info).toMatchObject({ esm: false, entryPoint: path.join(nm('pkg'), './lib/index.js') });
   });
 
   it('marks main esm when the package type is module', () => {
     const repo = repoWith({ version: '4.0.0', type: 'module', main: './lib/index.js' });
-    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')).toMatchObject({ esm: true });
+    expect(resolve(repo)).toMatchObject({ esm: true });
   });
 
   it('falls back to a conventional index.js', () => {
     const repo = repoWith({ version: '5.0.0' }, { 'pkg/index.js': '' });
-    const info = resolvePackageInfo(repo, 'pkg', WS, 'browser');
+    const info = resolve(repo);
     expect(info).toMatchObject({ entryPoint: nm('pkg/index.js') });
   });
 
   describe('for a secondary entry point', () => {
     const resolveSub = (files: Record<string, string>) =>
-      resolvePackageInfo(repoWith({ version: '7.0.0' }, files), 'pkg/sub', WS, 'browser');
+      resolve(repoWith({ version: '7.0.0' }, files), 'pkg/sub');
 
     it("takes the subpath's own module field, with the package's version", () => {
       expect(
@@ -272,7 +261,7 @@ describe('resolvePackageInfo', () => {
     ['shim/with-selector.mjs', true],
   ])('takes the file itself for a subpath spelled with its extension, %s', (subpath, esm) => {
     const repo = repoWith({ version: '1.0.0', main: './index.js' }, { [`pkg/${subpath}`]: '' });
-    expect(resolvePackageInfo(repo, `pkg/${subpath}`, WS, 'browser')).toMatchObject({
+    expect(resolve(repo, `pkg/${subpath}`)).toMatchObject({
       entryPoint: nm(`pkg/${subpath}`),
       esm,
     });
@@ -280,7 +269,7 @@ describe('resolvePackageInfo', () => {
 
   it("resolves a package without a version, with version ''", () => {
     const repo = repoWith({ main: './index.js' });
-    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')).toMatchObject({
+    expect(resolve(repo)).toMatchObject({
       entryPoint: nm('pkg/index.js'),
       version: '',
     });
@@ -292,14 +281,8 @@ describe('resolvePackageInfo', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const debug = vi.spyOn(logger, 'debug').mockImplementation(() => undefined);
     const repo = repoWith({ version: '6.0.0' });
-    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')).toBeNull();
+    expect(resolve(repo)).toBeNull();
     expect(debug).toHaveBeenCalledWith(expect.stringContaining('No entry point'));
     expect(warn).not.toHaveBeenCalled();
-  });
-
-  it('returns null when the dependency package.json is missing', () => {
-    const repo = createPackageJsonRepository(createMemoryIo());
-    vi.spyOn(logger, 'verbose').mockImplementation(() => undefined);
-    expect(resolvePackageInfo(repo, 'pkg', WS, 'browser')).toBeNull();
   });
 });

@@ -34,10 +34,6 @@ export function compileMappings(sharedMappings: PathToImport): CompiledMapping[]
   }));
 }
 
-export function isSharedMapping(filePath: string, sharedMappings: PathToImport): boolean {
-  return isSharedCompiled(filePath, compileMappings(sharedMappings));
-}
-
 export function isSharedCompiled(filePath: string, compiled: readonly CompiledMapping[]): boolean {
   for (const { sharedPath, prefix, hasWildcard, withSep } of compiled) {
     if (hasWildcard) {
