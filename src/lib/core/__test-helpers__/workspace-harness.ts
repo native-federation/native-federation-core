@@ -1,12 +1,11 @@
 import * as os from 'os';
 import * as path from 'path';
-import { isDeepStrictEqual } from 'util';
 import { expect, onTestFinished, vi } from 'vitest';
 import { DECLARED_CONFIG_VERSION } from '../../config/with-native-federation.js';
 import type { NFAdapterOptions } from '../../domain/core/federation-options.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { standInOptions } from '../../config/__test-helpers__/stand-in-analyzer.js';
-import { createGraphBuildAdapter, type GraphAdapterOptions } from './graph-build-adapter.js';
+import { createRealBundlerAdapter } from './real-bundler-adapter.js';
 import type { FederationBuilder, federationBuilder } from '../federation-builder.js';
 import { createNfWatcherCore } from '../../utils/file-watcher.js';
 import { toPosix } from '../../utils/path-patterns.js';
@@ -26,9 +25,8 @@ export const FIXTURE: Record<string, string> = {
     `export type { tv } from './tv';`,
     `export * from '@org/n';`,
     `export * from './star';`,
-    `export const pages = import.meta.glob('./pages/*.ts');`,
-    `export const widgets = import.meta.glob('./widgets/*.ts');`,
-    `export const parts = import.meta.glob('./parts/*/index.ts');`,
+    'export const page = (name: string) => import(`./pages/${name}.ts`);',
+    'export const part = (name: string) => import(`./parts/${name}/index.ts`);',
     `import { q } from '../../shared/q';`,
     `export const aq = q;`,
     '',
@@ -50,9 +48,8 @@ export const FIXTURE: Record<string, string> = {
   // A's barrel does not publish extra.
   'libs/a/bar.ts': `export const bar = 'bar';\n`,
   'libs/a/bar/index.ts': `export const bar = 'bar/index';\nexport const extra = 'extra';\n`,
-  'libs/a/templates/card.html': `<p>a</p>\n`,
   'libs/a/x.spec.ts': `import { x } from './x';\n`,
-  'libs/a/widgets/w1.ts': `export const w1 = 'w1';\n`,
+  'libs/a/parts/p0/index.ts': `export const p0 = 'p0';\n`,
   'libs/a/sub/index.ts': `export const st = 'st';\n`,
   'libs/a/sub/t.ts': `export const t = 't';\n`,
   'libs/b/index.ts': [
@@ -65,8 +62,6 @@ export const FIXTURE: Record<string, string> = {
     `import { w } from '../../shared/w';`,
     `export const b = [x, z, foo, bar, s, u, w];`,
     `export const lazy = () => import('@org/a');`,
-    // A compile-time read of A's file, outside B's inputs (row 35).
-    `// embed: ../a/templates/card.html`,
     '',
   ].join('\n'),
   'libs/b/models.ts': `export interface Model { id: string }\n`,
@@ -113,7 +108,6 @@ export const FIXTURE: Record<string, string> = {
     '',
   ].join('\n'),
   'tsconfig.base.json': `{ "compilerOptions": { "strict": true } }\n`,
-  'config/tsconfig.app.json': `{ "extends": "../tsconfig.base.json" }\n`,
   'README.md': '# ws\n',
   'docs/guide.md': '# guide\n',
   'docs/old.md': '# old\n',
@@ -189,12 +183,10 @@ export interface Workspace {
   root: string;
   // The labels of the bundles the save rebuilt, in build order, and the modifiedFiles each got.
   save(change: Save): Promise<{ rebuilt: string[]; modifiedFiles: Record<string, string[]> }>;
-  // The selective build's output equals a fresh init and full build of the same disk, but for the
-  // `stale` files (remoteEntry.json or an output file), a Limit the row names; so do its inputs,
-  // unless the row says they differ.
-  expectMatchesFullBuild(opts?: { stale?: string[]; inputsDiffer?: boolean }): Promise<void>;
-  // For a save that changes what init read: equals a rebuild of every bundle on the same cache.
-  expectMatchesRebuildAll(opts?: { stale?: string[] }): Promise<void>;
+  // The selective build's output and inputs equal a fresh init and full build of the same disk.
+  expectMatchesFullBuild(): Promise<void>;
+  // The files the last save published, and what they were built from.
+  published(): { inputs: string[]; files: Record<string, string> };
   // The next build of that bundle throws.
   failNext(label: string): void;
   // Runs the action right before the next build of that bundle, after the ones before it built.
@@ -205,15 +197,22 @@ export interface Workspace {
   reinit(): Promise<void>;
   // The labels the last save asked the adapter to build, a failed save included.
   attempted(): string[];
+  // The files the adapter wrote in the last save, by the bundler's names.
+  emitted(): string[];
 }
 
-export async function createWorkspace(
-  adapterOptions: Omit<GraphAdapterOptions, 'io'> = {},
-  {
-    dev = true,
-    analyzer = standInOptions(nodeIo).analyzer,
-  }: { dev?: boolean; analyzer?: NFAdapterOptions['analyzer'] } = {}
-): Promise<Workspace> {
+export interface WorkspaceOptions {
+  dev?: boolean;
+  analyzer?: NFAdapterOptions['analyzer'];
+  // A file every bundle names in its inputs beside what the bundler read, as a tsconfig.
+  listed?: string;
+}
+
+export async function createWorkspace({
+  dev = true,
+  analyzer = standInOptions(nodeIo).analyzer,
+  listed,
+}: WorkspaceOptions = {}): Promise<Workspace> {
   const root = path.join(
     nodeIo.realpath(os.tmpdir()),
     `nf-workspace-${process.pid}-${++workspaces}`
@@ -221,6 +220,7 @@ export async function createWorkspace(
   nodeIo.removeDir(root);
   onTestFinished(() => nodeIo.removeDir(root));
   const abs = (rel: string) => path.join(root, rel);
+  const relative = (file: string) => toPosix(path.relative(root, file));
   const write = (rel: string, text: string) => {
     nodeIo.mkdirp(path.dirname(abs(rel)));
     nodeIo.writeText(abs(rel), text);
@@ -228,13 +228,6 @@ export async function createWorkspace(
   for (const [rel, text] of Object.entries(FIXTURE)) write(rel, text);
   nodeIo.mkdirp(abs('libs/a/pages'));
   write('federation.config.mjs', `export default ${JSON.stringify(config)};`);
-  const resolved = (opts: Omit<GraphAdapterOptions, 'io'>): GraphAdapterOptions => ({
-    io: nodeIo,
-    ...opts,
-    ...(opts.readsConfig && {
-      readsConfig: { ...opts.readsConfig, file: abs(opts.readsConfig.file) },
-    }),
-  });
 
   const options = (outputPath: string, cacheRoot: string): NFAdapterOptions => ({
     workspaceRoot: root,
@@ -245,11 +238,20 @@ export async function createWorkspace(
     dev,
   });
 
-  const adapter = createGraphBuildAdapter(resolved(adapterOptions));
+  const createAdapter = () => {
+    const adapter = createRealBundlerAdapter({ root, minify: false });
+    const { build } = adapter;
+    adapter.build = async (...args) => {
+      const { inputs, outputs } = await build(...args);
+      return { outputs, inputs: listed ? [...inputs, abs(listed)] : inputs };
+    };
+    return adapter;
+  };
+  const adapter = createAdapter();
   const labels = new Map<string, string>();
   const setup = adapter.setup.bind(adapter);
   adapter.setup = async (name, opts) => {
-    const entry = path.relative(root, opts.entryPoints[0]!.fileName).split(path.sep).join('/');
+    const entry = relative(opts.entryPoints[0]!.fileName);
     // A folder key arrives resolved to its index file.
     const pkg = Object.keys(PACKAGES).find(
       key => entry === PACKAGES[key] || entry.startsWith(`${PACKAGES[key]}/`)
@@ -273,16 +275,16 @@ export async function createWorkspace(
 
   const builder = await freshBuilder();
   let fb = await builder.init({ options: options('dist', '.cache'), adapter });
+  onTestFinished(() => fb.close());
   // The first build that takes the watcher lists the workspace.
   await fb.build({ watcher });
 
   const published = (builder: FederationBuilder, outdir: string) => ({
-    remoteEntry: JSON.parse(nodeIo.readText(abs(`${outdir}/remoteEntry.json`))),
+    inputs: [...builder.inputs].sort(),
     files: Object.fromEntries(
-      builder.outputFiles.map(({ fileName }) => [
-        fileName,
-        nodeIo.readText(abs(`${outdir}/${fileName}`)),
-      ])
+      ['remoteEntry.json', ...builder.outputFiles.map(({ fileName }) => fileName)]
+        .sort()
+        .map(file => [file, nodeIo.readText(abs(`${outdir}/${file}`))])
     ),
   });
 
@@ -307,6 +309,10 @@ export async function createWorkspace(
   return {
     root,
     attempted: () => build.mock.calls.map(([name]) => labels.get(name)!),
+    emitted: () =>
+      build.mock.settledResults
+        .flatMap(({ type, value }) => (type === 'fulfilled' ? value.outputs : []))
+        .map(({ fileName }) => path.basename(fileName)),
     beforeNext,
     failNext(label) {
       beforeNext(label, () => {
@@ -330,43 +336,19 @@ export async function createWorkspace(
       return {
         rebuilt: calls.map(([label]) => label),
         modifiedFiles: Object.fromEntries(
-          calls.map(([label, opts]) => [
-            label,
-            (opts?.modifiedFiles ?? []).map(file => toPosix(path.relative(root, file))),
-          ])
+          calls.map(([label, opts]) => [label, (opts?.modifiedFiles ?? []).map(relative)])
         ),
       };
     },
-    async expectMatchesFullBuild({ stale = [], inputsDiffer = false } = {}) {
+    published: () => published(fb, 'dist'),
+    async expectMatchesFullBuild() {
       const oracle = await (
         await freshBuilder()
-      ).init({
-        options: options('oracle', '.oracle-cache'),
-        adapter: createGraphBuildAdapter(resolved(adapterOptions)),
-      });
+      ).init({ options: options('oracle', '.oracle-cache'), adapter: createAdapter() });
       await oracle.build();
       const expected = published(oracle, 'oracle');
       await oracle.close();
-      expectSame(published(fb, 'dist'), expected, stale);
-      if (!inputsDiffer) expect([...fb.inputs].sort()).toEqual([...oracle.inputs].sort());
-    },
-    async expectMatchesRebuildAll({ stale = [] } = {}) {
-      const before = published(fb, 'dist');
-      await fb.build();
-      expectSame(before, published(fb, 'dist'), stale);
+      expect(published(fb, 'dist')).toEqual(expected);
     },
   };
-}
-
-interface Published {
-  remoteEntry: unknown;
-  files: Record<string, string>;
-}
-
-function expectSame(actual: Published, expected: Published, stale: string[]): void {
-  const names = new Set([...Object.keys(actual.files), ...Object.keys(expected.files)]);
-  const differ = [...names].filter(name => actual.files[name] !== expected.files[name]);
-  if (!isDeepStrictEqual(actual.remoteEntry, expected.remoteEntry)) differ.push('remoteEntry.json');
-  expect(differ.sort()).toEqual([...stale].sort());
-  if (stale.length === 0) expect(actual).toEqual(expected);
 }

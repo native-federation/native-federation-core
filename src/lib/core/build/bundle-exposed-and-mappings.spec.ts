@@ -1438,19 +1438,22 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
   });
 
   it('skips setup and forwards modifiedFiles on a rebuild', async () => {
-    const adapter = createFakeBuildAdapter({
-      results: [{ fileName: '/ws/dist/Comp.js' }],
-      inputs: () => ['/ws/src/x.ts'],
+    const adapter = createFakeBuildAdapter({ inputs: () => ['/ws/src/x.ts'] });
+    const config = makeConfig({
+      exposes: { './Comp': { file: './src/comp.ts' } },
+      sharedMappings: { '@org/a': './libs/a' },
     });
-    const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
     const fedOptions = makeFedOptions();
 
-    // The full build sets the context up; the fake, like a real adapter, rejects a build without one.
+    // The full build sets the contexts up; the fake, like a real adapter, rejects a build without one.
     await bundleExposedAndMappingsCore(onDisk(adapter), config, fedOptions, []);
     await bundleExposedAndMappingsCore(onDisk(adapter), config, fedOptions, [], ['/ws/src/x.ts']);
 
-    expect(adapter.calls.setup).toHaveLength(1);
-    expect(adapter.calls.build.at(-1)!.modifiedFiles).toEqual(['/ws/src/x.ts']);
+    expect(adapter.calls.setup).toHaveLength(2);
+    expect(adapter.calls.build.slice(2).map(call => call.modifiedFiles)).toEqual([
+      ['/ws/src/x.ts'],
+      ['/ws/src/x.ts'],
+    ]);
   });
 
   it('a later full build sets up again and leaves modifiedFiles out, an empty list does not', async () => {

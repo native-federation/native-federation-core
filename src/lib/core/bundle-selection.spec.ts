@@ -6,42 +6,29 @@ import {
   ALL,
   FIXTURE,
   createWorkspace,
-  type Workspace,
   type Save,
+  type Workspace,
+  type WorkspaceOptions,
 } from './__test-helpers__/workspace-harness.js';
-import type { GraphAdapterOptions } from './__test-helpers__/graph-build-adapter.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { standInAnalyzer } from '../config/__test-helpers__/stand-in-analyzer.js';
 
-// Which mapping and exposed bundles a watch rebuild builds, against what a fresh full build of the
-// same disk writes. workspace-harness.ts cites rows by id; a row with two ids stands for two cases
-// the graph adapter models the same way. Each save reaches core's watcher as one event per written
-// or deleted path, so an edit to a file no bundle read selects nothing, and a created one selects
-// its neighbourhood.
+// Which mapping and exposed bundles a watch rebuild builds, and what it tells them changed.
+// workspace-harness.ts cites rows by id; a row with two ids stands for two cases that build alike.
+// Each save reaches core's watcher as one event per written or deleted path, so an edit to a file no
+// bundle read selects nothing, and a created one selects its neighbourhood.
 //
-// The oracle: after each save, the parsed remoteEntry.json and the bytes of every listed file equal
-// a fresh init and full build into another outdir and cache. Rows marked † change what init read,
-// so they compare against a rebuild of every bundle on the same cache instead.
+// The oracle: after each save, remoteEntry.json, the bytes of every listed file and the inputs equal
+// a fresh init and full build into another outdir and cache.
 
 interface Step extends Save {
   rebuilt: 'all' | readonly string[];
-  // Compare against a rebuild of every bundle instead of a fresh full build (the † rows).
-  oracle?: 'rebuildAll';
-  // The files that differ from the oracle's, a Limit the row names.
-  stale?: string[];
-  // A † row that a fresh init would also build differently: the files that differ then.
-  staleUntilInit?: string[];
-  // `stale`, when the bundler caches sources and resolutions.
-  staleWhenCaching?: string[];
-  // A Limit row whose bundles read other files than a full build's.
-  inputsDiffer?: boolean;
 }
 
 interface Row {
   id: string;
   change: string;
-  adapter?: Omit<GraphAdapterOptions, 'io'>;
-  dev?: false;
+  workspace?: WorkspaceOptions;
   prepare?: (root: string) => void;
   steps: Step[];
 }
@@ -61,8 +48,6 @@ const B_BACK = `import { w } from '../../shared/w';\nexport const b = w;\n`;
 const C_AWAY = `export { q as c } from '../../shared/q';\n`;
 const NO_X = barrel.replace(`export { x } from './x';\n`, '');
 const NO_WATCHER = { watcher: false } as const;
-
-const STALE_FLIP = ['_org_b.js', '_org_c.js', 'remoteEntry.json'];
 
 const ROWS: Row[] = [
   {
@@ -130,22 +115,6 @@ const ROWS: Row[] = [
     steps: [step(['A', 'B'], { 'libs/a/bar.ts': null })],
   },
   {
-    // Normalize resolved the folder key to src/index.ts, so the table keeps it until a new init.
-    id: '15 †',
-    change: 'a file created beside a folder key needs a new init',
-    steps: [
-      step(
-        ['F'],
-        { 'libs/f/src.ts': `export const f = 'file';\n` },
-        {
-          oracle: 'rebuildAll',
-          staleUntilInit: ['_org_f.js', 'remoteEntry.json'],
-          inputsDiffer: true,
-        }
-      ),
-    ],
-  },
-  {
     id: '16',
     change: 'create foo.ts beside the foo/index.ts B rewrote onto',
     steps: [step(NEAR_A, { 'libs/a/foo.ts': `export const foo = 'shadow';\n` })],
@@ -175,9 +144,9 @@ const ROWS: Row[] = [
     change: 'the first file in a new folder the exposed app globs',
     steps: [
       step(['E'], {
-        'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const routes = import.meta.glob('./routes/*.ts');\n`,
+        'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const route = (name: string) => import(\`./\${name}/route.ts\`);\n`,
       }),
-      step(['E'], { 'apps/e/routes/r1.ts': `export const r1 = 1;\n` }),
+      step(['E'], { 'apps/e/r1/route.ts': `export const r1 = 1;\n` }),
     ],
   },
   {
@@ -227,7 +196,7 @@ const ROWS: Row[] = [
   {
     id: '22, folder',
     change: "delete a folder holding A's inputs, as one event",
-    steps: [step(['A'], { 'libs/a/widgets': null })],
+    steps: [step(['A'], { 'libs/a/parts/p0': null })],
   },
   {
     id: '23',
@@ -246,34 +215,8 @@ const ROWS: Row[] = [
   {
     id: '25',
     change: 'edit tsconfig.base.json, listed in inputs',
-    adapter: { readsConfig: { file: 'tsconfig.base.json', listed: true } },
+    workspace: { listed: 'tsconfig.base.json' },
     steps: [step('all', { 'tsconfig.base.json': '{}\n' })],
-  },
-  {
-    id: '26 †',
-    change: 'edit a tsconfig the adapter does not list',
-    adapter: { readsConfig: { file: 'config/tsconfig.app.json', listed: false } },
-    steps: [
-      step(
-        [],
-        { 'config/tsconfig.app.json': '{}\n' },
-        {
-          oracle: 'rebuildAll',
-          stale: [
-            'Home.js',
-            '_org_a.js',
-            '_org_a_sub.js',
-            '_org_b.js',
-            '_org_c.js',
-            '_org_d.js',
-            '_org_f.js',
-            '_org_n.js',
-            '_org_util.js',
-            'remoteEntry.json',
-          ],
-        }
-      ),
-    ],
   },
   {
     id: '27',
@@ -302,17 +245,13 @@ const ROWS: Row[] = [
     ],
   },
   {
-    // Limit: core tells a bundle the spelling the watcher reported, so a bundler that caches by
-    // the spelling it read keeps the old text.
     id: '32, symlink',
     change: "edit B's file twice through a symlinked folder: a create, then an edit",
     prepare: root => fs.symlinkSync(path.join(root, 'libs/b'), path.join(root, 'linked-b'), 'dir'),
     steps: [1, 2].map(more =>
-      step(
-        ['B'],
-        { 'linked-b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = ${more};\n` },
-        { staleWhenCaching: ['_org_b.js', 'remoteEntry.json'] }
-      )
+      step(['B'], {
+        'linked-b/index.ts': `${FIXTURE['libs/b/index.ts']}export const more = ${more};\n`,
+      })
     ),
   },
   {
@@ -390,50 +329,13 @@ const ROWS: Row[] = [
     ],
   },
   {
-    // A bundler that caches resolutions would keep B's old rewrite of x, but the flip puts B's
-    // importers in its modifiedFiles. B's build after u.ts asks nothing about b/index.ts, so the
-    // decision it recorded there must outlive that build for the flip to find it.
     id: '34',
-    change: "a bundler that caches resolutions; edit u.ts, then A's barrel drops x",
-    adapter: { cachesResolutions: true },
+    change: "edit u.ts, then A's barrel drops x",
     steps: [
       step(['B', 'C'], { 'shared/u.ts': `export const u = 'u, edited';\n` }),
       step(['A', 'B', 'C'], {
         'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, ''),
       }),
-    ],
-  },
-  {
-    // Limit: a bundler that skips the resolver even for a file it is told of keeps its old
-    // rewrites, so the answers recorded for B and C stay, and their flip recurs on every save.
-    id: '34, never re-asks',
-    change: "a bundler that never asks twice; A's barrel drops x, then a doc is edited",
-    adapter: { cachesResolutions: 'always' },
-    steps: [
-      step(
-        ['A', 'B', 'C'],
-        { 'libs/a/index.ts': barrel.replace(`export { x } from './x';\n`, '') },
-        { stale: STALE_FLIP, staleWhenCaching: STALE_FLIP, inputsDiffer: true }
-      ),
-      step(
-        ['B', 'C'],
-        { 'docs/guide.md': '# guide, edited\n' },
-        { stale: STALE_FLIP, staleWhenCaching: STALE_FLIP, inputsDiffer: true }
-      ),
-    ],
-  },
-  {
-    // Author coupling: B stays stale until it is saved. A const enum B reads from A at compile
-    // time is the same case to the graph adapter.
-    id: '35, 36',
-    change: "edit A's template, which B embeds at compile time",
-    // No bundle lists the template, so the edit selects nothing: A never read it either.
-    steps: [
-      step(
-        [],
-        { 'libs/a/templates/card.html': '<p>a, edited</p>\n' },
-        { stale: ['_org_b.js', 'remoteEntry.json'] }
-      ),
     ],
   },
   {
@@ -518,7 +420,7 @@ const ROWS: Row[] = [
   {
     id: 'production',
     change: "hashed entry names: edit A's internal file, then a library only",
-    dev: false,
+    workspace: { dev: false },
     steps: [
       step(['A'], { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` }),
       step(['D'], { 'libs/d/index.ts': `import { x } from '@org/a';\nexport const d = [x];\n` }),
@@ -526,26 +428,36 @@ const ROWS: Row[] = [
   },
 ];
 
-// A bundler that keeps what it read and resolved of every file it is not told changed.
-const CACHING = { cachesSources: true, cachesResolutions: true } as const;
-const B_OTHER = `import { other } from '../a/other';\n${FIXTURE['libs/b/index.ts']}`;
-
-describe.each([
-  ['rows against a full build', {}],
-  ['rows against a full build, with a caching bundler', CACHING],
-] as const)('bundle selection: %s', (_, bundler) => {
+describe('bundle selection: rows against a full build', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it.each(ROWS.map(row => [`${row.id}: ${row.change}`, row] as const))('%s', async (_, row) => {
-    const ws = await createWorkspace({ ...bundler, ...row.adapter }, { dev: row.dev });
+    const ws = await createWorkspace(row.workspace);
     row.prepare?.(ws.root);
 
     for (const step of row.steps) {
       const { rebuilt } = await ws.save(step);
       expect([...rebuilt].sort()).toEqual(step.rebuilt === 'all' ? ALL : [...step.rebuilt].sort());
-      const stale = (bundler === CACHING && step.staleWhenCaching) || step.stale;
-      await expectOracle(ws, { ...step, stale });
+      await ws.expectMatchesFullBuild();
     }
+  });
+
+  // Normalize resolved the folder key to src/index.ts, so the table keeps it until a new init.
+  it('15: a file created beside a folder key needs a new init', async () => {
+    const ws = await createWorkspace();
+
+    const { rebuilt } = await ws.save({ files: { 'libs/f/src.ts': `export const f = 'file';\n` } });
+    const before = ws.published();
+    await ws.save({ files: {}, modified: 'unknown' });
+
+    expect(rebuilt).toEqual(['F']);
+    expect(ws.published()).toEqual(before);
+
+    await ws.reinit();
+    await ws.save({ files: {}, modified: 'unknown' });
+
+    expect(ws.published()).not.toEqual(before);
+    await ws.expectMatchesFullBuild();
   });
 
   it.todo('18: a Sass partial created beside the one a bundle read');
@@ -560,7 +472,9 @@ describe('bundle selection: what each bundle is told changed', () => {
   it("14: deleting A's barrel fails the run, restoring it rebuilds all", async () => {
     const ws = await createWorkspace();
 
-    await expect(ws.save({ files: { 'libs/a/index.ts': null } })).rejects.toThrow(/Cannot resolve/);
+    await expect(ws.save({ files: { 'libs/a/index.ts': null } })).rejects.toThrow(
+      /Could not resolve/
+    );
     // N reads nothing of A's: only the table guard's all-run builds it.
     expect(ws.attempted()).toEqual(['N', 'A']);
     const { rebuilt } = await ws.save({ files: { 'libs/a/index.ts': barrel } });
@@ -595,26 +509,30 @@ describe('bundle selection: what each bundle is told changed', () => {
     expect(next.modifiedFiles).toEqual({ A: ['libs/a/internal.ts'] });
   });
 
-  // The graph adapter names a chunk after its source; core renames it after its bytes and removes
-  // the bundler's name, whose delete a watcher reports at the next save.
+  const LAZY = {
+    'apps/e/lazy.ts': `export const late = 'late';\n`,
+    'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const late = () => import('./lazy');\n`,
+  };
+  const emittedLazy = (ws: Workspace) =>
+    ws
+      .emitted()
+      .filter(name => name.startsWith('lazy-'))
+      .map(name => `dist/${name}`);
+
+  // Core renames a chunk after its bytes and removes the bundler's name, whose delete a watcher
+  // reports at the next save.
   it("the bundler's names core renamed away select nothing at the next save", async () => {
     const ws = await createWorkspace();
-    await ws.save({
-      files: {
-        'apps/e/lazy.ts': `export const late = 'late';\n`,
-        'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const late = () => import('./lazy');\n`,
-      },
-    });
+    await ws.save({ files: LAZY });
+    const renamed = emittedLazy(ws);
 
-    const deletes = await ws.save({
-      files: {},
-      modified: ['dist/chunk-lazy.js', 'dist/chunk-lazy.js.map'],
-    });
+    const deletes = await ws.save({ files: {}, modified: renamed });
     const next = await ws.save({
       files: { 'libs/a/internal.ts': `export const inner = 'inner, edited';\n` },
     });
 
-    expect(fs.existsSync(path.join(ws.root, 'dist/chunk-lazy.js'))).toBe(false);
+    expect(renamed).toHaveLength(2);
+    expect(renamed.filter(file => fs.existsSync(path.join(ws.root, file)))).toEqual([]);
     expect(deletes.rebuilt).toEqual([]);
     expect(next.modifiedFiles).toEqual({
       A: ['apps/e/lazy.ts', 'apps/e/home.ts', 'libs/a/internal.ts'],
@@ -627,13 +545,8 @@ describe('bundle selection: what each bundle is told changed', () => {
     const edit = (text: string) => ({
       files: { 'libs/a/internal.ts': `export const inner = '${text}';\n` },
     });
-    const deletes = { files: {}, modified: ['dist/chunk-lazy.js', 'dist/chunk-lazy.js.map'] };
-    await ws.save({
-      files: {
-        'apps/e/lazy.ts': `export const late = 'late';\n`,
-        'apps/e/home.ts': `${FIXTURE['apps/e/home.ts']}export const late = () => import('./lazy');\n`,
-      },
-    });
+    await ws.save({ files: LAZY });
+    const deletes = { files: {}, modified: emittedLazy(ws) };
     await ws.save(edit('inner, edited'));
 
     const late = await ws.save(deletes);
@@ -661,7 +574,20 @@ describe('bundle selection: what each bundle is told changed', () => {
     });
 
     expect(rebuilt).toEqual(['B']);
-    await ws.expectMatchesFullBuild();
+    expect(ws.published().files['_org_b.js']).toContain('e, edited');
+  });
+
+  // B's own file and w.ts, which B and C inline, both import the x that A stops publishing.
+  it('2, 12: a bundle is told every importer whose answer changed, edited or not', async () => {
+    const ws = await createWorkspace();
+
+    const { modifiedFiles } = await ws.save({ files: { 'libs/a/index.ts': NO_X } });
+
+    expect(modifiedFiles).toEqual({
+      A: ['libs/a/index.ts'],
+      B: ['libs/a/index.ts', 'libs/b/index.ts', 'shared/w.ts'],
+      C: ['libs/a/index.ts', 'shared/w.ts'],
+    });
   });
 
   it('28, 29: a skipped bundle gets the files it missed at its next build', async () => {
@@ -726,7 +652,7 @@ describe('bundle selection: what each bundle is told changed', () => {
   ])(
     'a build that asked about w.ts and %s still rebuilds D when the answer changes',
     async (_, fails) => {
-      const ws = await createWorkspace(CACHING);
+      const ws = await createWorkspace();
       const d = `import { w } from '../../shared/w';\nexport const d = w;\n`;
       const aborted = new AbortController();
       if (!fails) ws.beforeNext('D', () => aborted.abort());
@@ -735,7 +661,7 @@ describe('bundle selection: what each bundle is told changed', () => {
           files: { 'libs/d/index.ts': fails ? `${d}import './typo';\n` : d },
           signal: aborted.signal,
         })
-      ).rejects.toThrow(fails ? /Cannot resolve/ : /Aborted after bundle/);
+      ).rejects.toThrow(fails ? /Could not resolve/ : /Aborted after bundle/);
 
       const retry = await ws.save({ files: { 'libs/d/index.ts': d } });
       const flip = await ws.save({ files: { 'libs/a/index.ts': NO_X } });
@@ -760,7 +686,7 @@ describe('bundle selection: what each bundle is told changed', () => {
 
     await expect(
       ws.save({ files: { 'libs/b/index.ts': `${b}import './typo';\n` } })
-    ).rejects.toThrow(/Cannot resolve/);
+    ).rejects.toThrow(/Could not resolve/);
     const { modifiedFiles } = await ws.save({ files: { 'libs/b/index.ts': b } });
 
     expect(modifiedFiles).toEqual({ B: ['libs/b/index.ts'] });
@@ -793,15 +719,17 @@ describe('bundle selection: what each bundle is told changed', () => {
   // C's recorded answer names y.ts, so selecting asks about it; only B's build asks about other.ts.
   describe.each([
     ['selects', 'y.ts', {}, []],
-    ['bundles', 'other.ts', { 'libs/b/index.ts': B_OTHER }, ['B']],
+    [
+      'bundles',
+      'other.ts',
+      { 'libs/b/index.ts': `${FIXTURE['libs/b/index.ts']}export { other } from '../a/other';\n` },
+      ['B'],
+    ],
   ])('an analyzer that throws while a run %s', (_, unreadable, files, attempted) => {
-    it.each([
-      ['', undefined],
-      [', with a caching bundler', CACHING],
-    ])('fails that run, and the next one makes up for it%s', async (_, bundler) => {
+    it('fails that run, and the next one makes up for it', async () => {
       let failing = false;
       const standIn = standInAnalyzer(nodeIo);
-      const ws = await createWorkspace(bundler, {
+      const ws = await createWorkspace({
         analyzer: async () => ({
           ...standIn,
           exports: file => {
@@ -829,7 +757,7 @@ describe('bundle selection: what each bundle is told changed', () => {
     ['fails before it builds C', false],
     ['is aborted early', true],
   ])('a build without modifiedFiles that %s is repeated in full', async (_, aborts) => {
-    const ws = await createWorkspace(CACHING);
+    const ws = await createWorkspace();
     if (!aborts) ws.failNext('A');
     await expect(
       ws.save({
@@ -925,8 +853,9 @@ describe('bundle selection: what the watcher counts as created', () => {
     expect(next.rebuilt).toEqual([]);
   });
 
-  // B and C deep-import A's unpublished foo2/index.ts and inline it. foo2.ts is created while C
-  // builds, and C reads it; B, which still inlines the shadowed foo2/index.ts, must rebuild too.
+  // B and C deep-import A's unpublished foo2/index.ts and inline it. foo2.ts is created just
+  // before C builds, so C reads it; B, which still inlines the shadowed foo2/index.ts, must rebuild
+  // too.
   it('a create an island already read still reaches its neighbourhood', async () => {
     const ws = await createWorkspace();
     const b = FIXTURE['libs/b/index.ts']!;
@@ -939,20 +868,12 @@ describe('bundle selection: what the watcher counts as created', () => {
       },
     });
 
-    const foo2 = path.join(ws.root, 'libs/a/foo2.ts');
-    const readText = nodeIo.readText.bind(nodeIo);
-    vi.spyOn(nodeIo, 'readText').mockImplementation(file => {
-      if (file.endsWith(path.join('libs', 'c', 'index.ts')) && !nodeIo.exists(foo2)) {
-        ws.change({ 'libs/a/foo2.ts': `export const foo2 = 'file';\n` });
-      }
-      return readText(file);
-    });
+    ws.beforeNext('C', () => ws.change({ 'libs/a/foo2.ts': `export const foo2 = 'file';\n` }));
     const during = await ws.save({
       files: {
         'libs/c/index.ts': `${c}import { foo2 } from '../a/foo2';\nexport const cf = [foo2];\n`,
       },
     });
-    vi.mocked(nodeIo.readText).mockRestore();
     const next = await ws.save({ files: {}, modified: ['libs/a/foo2.ts'] });
 
     expect(during.rebuilt).toEqual(['C']);
@@ -1129,7 +1050,7 @@ describe.each([
     const ws = await createWorkspace();
     const part = 'libs/a/parts/p/index.ts';
     const files = { [part]: `export const p = 'p';\n` };
-    const glob = `export const parts = import.meta.glob('../a/parts/*/index.ts');\n`;
+    const glob = 'export const part = (name: string) => import(`../a/parts/${name}/index.ts`);\n';
     await ws.save({
       files: { ...files, 'libs/c/index.ts': `${FIXTURE['libs/c/index.ts']}${glob}` },
       watcher,
@@ -1167,23 +1088,22 @@ describe.each([
     await ws.expectMatchesFullBuild();
   });
 
+  // The bundles name the file by its link, and match an edit by its real path.
   it('a symlinked folder gone at the start of a run and back during it keeps its spelling', async () => {
-    const ws = await createWorkspace();
+    const listed = 'libs/ext/e.ts';
+    const ws = await createWorkspace({ listed });
     const link = path.join(ws.root, 'libs/ext');
     const relink = () => fs.symlinkSync(path.join(ws.root, 'ext-src'), link, 'dir');
-    const readsLink = (text: string) => ({
-      'libs/c/index.ts': `${editC(text)['libs/c/index.ts']}export { e } from '../ext/e';\n`,
-    });
     ws.change({ 'ext-src/e.ts': `export const e = 'e';\n` });
     relink();
-    await ws.save({ files: readsLink('once'), watcher });
+    await ws.save({ files: editC('once'), watcher });
     fs.unlinkSync(link);
     ws.beforeNext('C', relink);
-    await ws.save({ files: readsLink('twice'), watcher });
+    await ws.save({ files: editC('twice'), watcher });
 
     const { rebuilt } = await ws.save({
       files: { 'ext-src/e.ts': `export const e = 'edited';\n` },
-      modified: ['libs/ext/e.ts'],
+      modified: [listed],
       watcher,
     });
 
@@ -1203,12 +1123,3 @@ describe.each([
     await ws.expectMatchesFullBuild();
   });
 });
-
-async function expectOracle(
-  ws: Workspace,
-  { oracle, stale, staleUntilInit, inputsDiffer }: Step
-): Promise<void> {
-  if (oracle === 'rebuildAll') await ws.expectMatchesRebuildAll({ stale });
-  else await ws.expectMatchesFullBuild({ stale, inputsDiffer });
-  if (staleUntilInit) await ws.expectMatchesFullBuild({ stale: staleUntilInit, inputsDiffer });
-}

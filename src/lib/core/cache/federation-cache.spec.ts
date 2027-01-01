@@ -289,6 +289,19 @@ describe('startBundleRun and commitBuiltBundle', () => {
     expect(cache.flippedOnly).toEqual({ a: ['/ws/d.ts'] });
   });
 
+  // Core adds to them again before each build, mostly an empty list.
+  it('keeps the flipped files of every bundle until it builds', () => {
+    const cache = createFederationCache('/cache');
+    startBundleRun(cache, ['a', 'b'], ['/ws/x.ts'], same);
+    addFlippedFiles(cache, 'a', ['/ws/c.ts'], same);
+    addFlippedFiles(cache, 'b', ['/ws/d.ts'], same);
+    addFlippedFiles(cache, 'a', [], same);
+
+    expect(cache.flippedOnly).toEqual({ a: ['/ws/c.ts'], b: ['/ws/d.ts'] });
+    commitBuiltBundle(cache, 'a', built, same);
+    expect(cache.flippedOnly).toEqual({ b: ['/ws/d.ts'] });
+  });
+
   it('forgets every flipped file on a full build', () => {
     const cache = createFederationCache('/cache');
     startBundleRun(cache, ['a'], ['/ws/x.ts'], same);
