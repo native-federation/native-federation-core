@@ -66,47 +66,21 @@ export async function withStagedShared(
 export function startBundleRun(
   cache: FederationCache,
   bundleNames: string[],
-  modifiedFiles: string[] | undefined,
-  canonicalFile: (file: string) => string
+  modifiedFiles: string[] | undefined
 ): void {
   if (!modifiedFiles) {
     // Its inputs and files hold until a bundle is rebuilt: fb.inputs and fb.outputFiles read them.
     for (const built of Object.values(cache.builtBundles ?? {})) built.decisions = {};
     Object.assign(cache, {
       pendingFiles: {},
-      flippedOnly: {},
       unfinished: [],
       knownFiles: undefined,
     });
   }
-  const reported = new Set(modifiedFiles?.map(canonicalFile));
-  for (const name of bundleNames) {
-    addPendingFiles(cache, name, modifiedFiles ?? []);
-    const { [name]: flipped = [], ...others } = cache.flippedOnly ?? {};
-    const left = flipped.filter(file => !reported.has(file));
-    cache.flippedOnly = left.length ? { ...others, [name]: left } : others;
-  }
+  for (const name of bundleNames) addPendingFiles(cache, name, modifiedFiles ?? []);
 }
 
-// An importer no run reported stays apart in flippedOnly: it was not edited.
-export function addFlippedFiles(
-  cache: FederationCache,
-  name: string,
-  importers: string[],
-  canonicalFile: (file: string) => string
-): void {
-  const pending = new Set(cache.pendingFiles?.[name]?.map(canonicalFile));
-  cache.flippedOnly = {
-    ...cache.flippedOnly,
-    [name]: union(
-      cache.flippedOnly?.[name] ?? [],
-      importers.map(canonicalFile).filter(file => !pending.has(file))
-    ),
-  };
-  addPendingFiles(cache, name, importers);
-}
-
-function addPendingFiles(cache: FederationCache, name: string, files: string[]): void {
+export function addPendingFiles(cache: FederationCache, name: string, files: string[]): void {
   cache.pendingFiles = {
     ...cache.pendingFiles,
     [name]: union(cache.pendingFiles?.[name] ?? [], files),
@@ -118,7 +92,7 @@ export function markUnfinished(cache: FederationCache, names: Iterable<string>):
 }
 
 // `told` is the build's modifiedFiles. A bundler may skip the resolver for a file it did not
-// rebuild, so an unedited importer it asked nothing about keeps its decisions. See
+// rebuild, so an importer it was not told of and asked nothing about keeps its decisions. See
 // docs/architecture/file-watcher.md.
 export function commitBuiltBundle(
   cache: FederationCache,
@@ -129,13 +103,12 @@ export function commitBuiltBundle(
 ): void {
   const { [name]: asked = {}, ...staged } = cache.stagedDecisions ?? {};
   const reads = new Set(built.canonicalInputs);
-  const flipped = new Set(cache.flippedOnly?.[name]);
-  const edited = new Set(told.map(canonicalFile).filter(file => !flipped.has(file)));
+  const toldOf = new Set(told.map(canonicalFile));
   const askedAbout = new Set(Object.keys(asked).map(canonicalFile));
   const previous = cache.builtBundles?.[name]?.decisions ?? {};
   const kept = Object.entries(previous).filter(([importer]) => {
     const file = canonicalFile(importer);
-    return !askedAbout.has(file) && !edited.has(file) && reads.has(file);
+    return !askedAbout.has(file) && !toldOf.has(file) && reads.has(file);
   });
   const answered = Object.entries(asked).filter(([, answers]) => Object.keys(answers).length > 0);
   const decisions = Object.fromEntries([...kept, ...answered]);
@@ -144,8 +117,6 @@ export function commitBuiltBundle(
   cache.stagedDecisions = staged;
   const { [name]: _done, ...pending } = cache.pendingFiles ?? {};
   cache.pendingFiles = pending;
-  const { [name]: _flipped, ...flippedOnly } = cache.flippedOnly ?? {};
-  cache.flippedOnly = flippedOnly;
   cache.unfinished = cache.unfinished?.filter(bundle => bundle !== name);
 }
 

@@ -89,7 +89,7 @@
 
 - A successful build replaces the decisions of every importer it asked the resolver about and keeps
   those of the importers it did not ask about. It drops those of importers no longer in its `inputs`,
-  and of importers a run reported as edited that asked nothing. A full build replaces them all.
+  and of importers in its `modifiedFiles` that asked nothing. A full build replaces them all.
 - An importer whose decisions were dropped because it left the `inputs` joins the `modifiedFiles` of
   the bundle's next build, and so does one that got other answers in a failed or aborted build than
   core has on record. Neither selects a bundle.
@@ -105,10 +105,10 @@
 - A decision depends on the disk and the mapping table only, so re-asking it in a fresh session
   tells whether the bundle that asked would now build differently. The re-ask is quiet: only a
   bundler's own call warns.
-- A bundler may skip its resolve hook for a file it did not rebuild, told of it or not, so an
-  importer's decisions are replaced only when the build asked about it. That is also why core keeps
-  apart the files only a flip put in `modifiedFiles`: dropping the decisions of one that asked
-  nothing would lose the flip. The flip names the importer so the bundler asks again.
+- A bundler may skip its resolve hook for a file it did not rebuild, so an importer that was not in
+  `modifiedFiles` keeps its decisions when the build did not ask about it. One that was has none of
+  these imports left, edited or not: a compiler leaves out a re-export of what became a type. A flip
+  names the importer, so the bundler asks again.
 - A bundler that caches resolutions may still hold an answer core has no record of, so core could not
   tell it when that answer changes. Naming the importer makes the bundler ask again when it next
   reads the file.
@@ -179,9 +179,8 @@
   (Angular template metadata, input names, NgModule export scope, inheritance, re-export
   elision), const enums and declaration files, and type errors in a skipped dependant stay stale
   until the dependant is saved, or after a restart.
-- A bundler that caches resolutions and skips its hook for a file in `modifiedFiles` keeps an old
-  rewrite. When only a flip put the file there, the flip recurs on every save, so it is visible;
-  when a run reported the file edited, its decisions are dropped and the rewrite stays stale.
+- An adapter that does not ask about a file in `modifiedFiles` keeps an old rewrite: core drops the
+  file's decisions, so no later flip names it.
 - A bundler that caches resolutions per import rather than per file can keep an old one: when a build
   asks about one import of a file, core replaces its answers to all of them.
 - A bundler that caches by the spelling it read, not the one reported (a path through a

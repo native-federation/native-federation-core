@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addFlippedFiles,
+  addPendingFiles,
   addSharedToCache,
   collectInputs,
   collectOutputFiles,
@@ -148,21 +148,22 @@ describe('startBundleRun and commitBuiltBundle', () => {
 
   it('hands a bundle the files of a failed run on top of the next run', () => {
     const cache = createFederationCache('/cache');
-    startBundleRun(cache, ['a', 'b'], undefined, same);
+    startBundleRun(cache, ['a', 'b'], undefined);
     commitBuiltBundle(cache, 'a', built, same);
     commitBuiltBundle(cache, 'b', built, same);
 
-    startBundleRun(cache, ['a', 'b'], ['/ws/x.ts'], same);
+    startBundleRun(cache, ['a', 'b'], ['/ws/x.ts']);
     markUnfinished(cache, ['a', 'b']);
+    addPendingFiles(cache, 'b', ['/ws/importer.ts']);
     commitBuiltBundle(cache, 'a', built, same);
     // b threw: the run ends here.
     expect(cache.unfinished).toEqual(['b']);
 
-    startBundleRun(cache, ['a', 'b'], ['/ws/y.ts', '/ws/x.ts'], same);
+    startBundleRun(cache, ['a', 'b'], ['/ws/y.ts', '/ws/x.ts']);
 
     expect(cache.pendingFiles).toEqual({
       a: ['/ws/y.ts', '/ws/x.ts'],
-      b: ['/ws/x.ts', '/ws/y.ts'],
+      b: ['/ws/x.ts', '/ws/importer.ts', '/ws/y.ts'],
     });
   });
 
@@ -180,9 +181,9 @@ describe('startBundleRun and commitBuiltBundle', () => {
   it('keeps the decisions of an importer the build did not ask about', () => {
     const cache = createFederationCache('/cache');
     const read = ['b.ts', 'c.ts'];
-    startBundleRun(cache, ['a'], undefined, same);
+    startBundleRun(cache, ['a'], undefined);
     commitAsked(cache, read, { 'b.ts': { 'x.ts': '@org/a' } });
-    startBundleRun(cache, ['a'], ['/ws/c.ts'], same);
+    startBundleRun(cache, ['a'], ['/ws/c.ts']);
     commitAsked(cache, read, { 'c.ts': { 'y.ts': null } });
 
     expect(cache.builtBundles!['a']!.decisions).toEqual({
@@ -191,7 +192,7 @@ describe('startBundleRun and commitBuiltBundle', () => {
     });
     expect(cache.stagedDecisions).toEqual({});
 
-    startBundleRun(cache, ['a'], undefined, same);
+    startBundleRun(cache, ['a'], undefined);
 
     expect(cache).toMatchObject({ pendingFiles: { a: [] }, unfinished: [] });
     // The inputs and files hold until the bundle is rebuilt.
@@ -249,68 +250,18 @@ describe('startBundleRun and commitBuiltBundle', () => {
     expect(cache.builtBundles!['a']!.decisions).toEqual({ 'B.ts': { 'y.ts': null } });
   });
 
-  // An edited importer that asked nothing imports nothing that crosses any more. One only a flip
-  // put in the list may have been skipped by a bundler that caches resolutions: it keeps its own.
-  it('drops the decisions of an edited importer that asked nothing, not of a flipped one', () => {
+  // It imports nothing that crosses into another mapping any more.
+  it('drops the decisions of an importer the build was told of, in any spelling, that asked nothing', () => {
     const cache = createFederationCache('/cache');
     const inputs = ['/ws/b.ts', '/ws/c.ts'];
     const decisions = { '/ws/b.ts': { 'x.ts': '@org/a' }, '/ws/c.ts': { 'x.ts': '@org/a' } };
     commitAsked(cache, inputs, decisions);
 
-    startBundleRun(cache, ['a'], ['/ws/b.ts'], same);
-    addFlippedFiles(cache, 'a', ['/ws/b.ts', '/ws/c.ts'], same);
-    expect(cache.flippedOnly).toEqual({ a: ['/ws/c.ts'] });
-    const told = cache.pendingFiles!['a']!;
-    commitBuiltBundle(cache, 'a', { ...built, inputs, canonicalInputs: inputs }, same, told);
+    const fold = (file: string) => file.toLowerCase();
+    const record = { ...built, inputs, canonicalInputs: inputs };
+    commitBuiltBundle(cache, 'a', record, fold, ['/WS/B.ts']);
 
     expect(cache.builtBundles!['a']!.decisions).toEqual({ '/ws/c.ts': { 'x.ts': '@org/a' } });
-    expect(cache.flippedOnly).toEqual({});
-  });
-
-  it('counts a flipped file as edited once a run reports it', () => {
-    const cache = createFederationCache('/cache');
-    startBundleRun(cache, ['a', 'b'], undefined, same);
-    addFlippedFiles(cache, 'a', ['/ws/c.ts'], same);
-    startBundleRun(cache, ['a', 'b'], ['/ws/c.ts'], same);
-
-    expect(cache.flippedOnly).toEqual({});
-    expect(cache.pendingFiles).toEqual({ a: ['/ws/c.ts'], b: ['/ws/c.ts'] });
-  });
-
-  it('matches a flipped file a run reports in another spelling', () => {
-    const cache = createFederationCache('/cache');
-    const fold = (file: string) => file.toLowerCase();
-    startBundleRun(cache, ['a'], undefined, fold);
-    addFlippedFiles(cache, 'a', ['/ws/C.ts', '/ws/D.ts'], fold);
-    expect(cache.flippedOnly).toEqual({ a: ['/ws/c.ts', '/ws/d.ts'] });
-
-    startBundleRun(cache, ['a'], ['/WS/c.TS'], fold);
-
-    expect(cache.flippedOnly).toEqual({ a: ['/ws/d.ts'] });
-  });
-
-  // Core adds to them again before each build, mostly an empty list.
-  it('keeps the flipped files of every bundle until it builds', () => {
-    const cache = createFederationCache('/cache');
-    startBundleRun(cache, ['a', 'b'], ['/ws/x.ts'], same);
-    addFlippedFiles(cache, 'a', ['/ws/c.ts'], same);
-    addFlippedFiles(cache, 'b', ['/ws/d.ts'], same);
-    addFlippedFiles(cache, 'a', [], same);
-
-    expect(cache.flippedOnly).toEqual({ a: ['/ws/c.ts'], b: ['/ws/d.ts'] });
-    commitBuiltBundle(cache, 'a', built, same);
-    expect(cache.flippedOnly).toEqual({ b: ['/ws/d.ts'] });
-  });
-
-  it('forgets every flipped file on a full build', () => {
-    const cache = createFederationCache('/cache');
-    startBundleRun(cache, ['a'], ['/ws/x.ts'], same);
-    addFlippedFiles(cache, 'a', ['/ws/c.ts'], same);
-    expect(cache.flippedOnly).toEqual({ a: ['/ws/c.ts'] });
-
-    startBundleRun(cache, ['a'], undefined, same);
-
-    expect(cache.flippedOnly).toEqual({});
   });
 });
 
