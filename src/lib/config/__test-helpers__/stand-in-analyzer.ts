@@ -71,13 +71,16 @@ function lookUp(io: FileReaderPort, specifier: string, fromFile: string, aliases
 function resolve(io: FileReaderPort, specifier: string, fromFile: string, aliases: AliasMap) {
   const found = lookUp(io, specifier, fromFile, aliases);
   if (!found) return null;
+  const file = found.resolvedFileName;
   const isPath = specifier.startsWith('.') || path.isAbsolute(specifier);
+  // A package that imports its own name is installed too, but not external to TypeScript.
+  const isInstalled = found.isExternalLibraryImport || file.includes('/node_modules/');
   // A `#name` is left to core: an answer would hide from its specs how core reads `imports`.
   const isPackage =
     !isPath &&
-    (found.isExternalLibraryImport || specifier.startsWith('#')) &&
-    found.resolvedFileName === lookUp(io, specifier, fromFile, {})?.resolvedFileName;
-  return isPackage ? null : path.normalize(found.resolvedFileName);
+    (isInstalled || specifier.startsWith('#')) &&
+    file === lookUp(io, specifier, fromFile, {})?.resolvedFileName;
+  return isPackage ? null : path.normalize(file);
 }
 
 function createNavigator(
