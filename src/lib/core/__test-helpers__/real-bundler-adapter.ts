@@ -3,7 +3,8 @@ import * as esbuild from 'esbuild';
 import type { NFBuildAdapter } from '../../domain/core/build-adapter.contract.js';
 import { matchesName } from '../../utils/path-patterns.js';
 
-// The smallest adapter over a real bundler that follows docs/architecture/build-adapter.md.
+// A small adapter over a real bundler, not an example of docs/contract.md: it leaves a `require()` of
+// a shared package as it is, and lists no config files in `inputs`.
 export function createRealBundlerAdapter(options: {
   root: string;
   minify: boolean;
@@ -21,21 +22,19 @@ export function createRealBundlerAdapter(options: {
       const imports: esbuild.Plugin = {
         name: 'imports',
         setup(build) {
-          build.onResolve({ filter: /.*/ }, async ({ path: specifier, pluginData, ...from }) => {
-            if (from.kind === 'entry-point' || pluginData === 'resolving') return undefined;
+          build.onResolve({ filter: /.*/ }, async ({ pluginData, ...args }) => {
+            const { path: specifier, kind, importer, resolveDir } = args;
+            if (kind === 'entry-point' || pluginData === 'resolving') return undefined;
             const name = specifier.replace(/(?<=[^./])\/$/, '');
             if (bareImports.some(bare => matchesName(name, bare))) {
               return { path: name, external: true };
             }
-            if (from.kind !== 'import-statement' || !specifier.startsWith('.')) return undefined;
-            const { kind, importer, resolveDir } = from;
-            const found = await build.resolve(specifier, {
-              kind,
-              importer,
-              resolveDir,
-              pluginData: 'resolving',
-            });
-            const mapped = found.path && resolveMappingImport?.(found.path, importer);
+            const isImport = kind === 'import-statement' || kind === 'dynamic-import';
+            if (!resolveMappingImport || !isImport || !specifier.startsWith('.')) return undefined;
+            // Resolved first: core and a bundler can pick another file for one path.
+            const from = { kind, importer, resolveDir, pluginData: 'resolving' };
+            const found = await build.resolve(specifier, from);
+            const mapped = found.path && resolveMappingImport(found.path, importer);
             return mapped ? { path: mapped, external: true } : undefined;
           });
         },
