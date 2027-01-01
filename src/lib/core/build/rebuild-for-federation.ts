@@ -19,7 +19,7 @@ export async function rebuildForFederation(
   modifiedFiles: string[],
   { signal, isNew }: { signal?: AbortSignal; isNew?: SelectionPaths['isNew'] } = {}
 ): Promise<FederationInfo> {
-  const run = startExposedAndMappingRun(config, fedOptions, modifiedFiles);
+  const run = startExposedAndMappingRun(config, fedOptions, modifiedFiles, nodeIo);
   await rebuildAffectedShared(config, fedOptions, bareImports, modifiedFiles, signal);
 
   logger.info('Rebuilding the bundles a change reaches');
