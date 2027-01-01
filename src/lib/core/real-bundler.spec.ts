@@ -23,6 +23,7 @@ import type { FederationInfo, ImportGraph } from '../domain/core/federation-info
 
 // What a save can change; the sources and the text the app returns follow from it.
 const INITIAL = {
+  common: 0,
   lazy: 0,
   app: 0,
   // Whether a's barrel publishes hidden.ts: b imports it by path, so this flips b's import.
@@ -41,7 +42,7 @@ const sources = (s: State): Record<string, string> => ({
     ${s.published ? `export { hidden } from './hidden';` : ''}
     export const loadLazy = () => import('./lazy').then(m => m.lazy());`,
   // In no library: where two are built in one bundle, it is a chunk of both.
-  'libs/common.ts': `export const common = 'common';`,
+  'libs/common.ts': `export const common = 'common${s.common}';`,
   'libs/a/value.ts': `
     import { common } from '../common';
     export const value = { text: 'value ' + common };`,
@@ -86,11 +87,12 @@ const sources = (s: State): Record<string, string> => ({
 });
 
 const returned = (s: State) => {
-  const b = ['hidden', 'util', 'common'];
-  const lazy = ['value common', `lazy${s.lazy}`, `back to lazy${s.lazy}`];
+  const common = `common${s.common}`;
+  const b = ['hidden', 'util', common];
+  const lazy = [`value ${common}`, `lazy${s.lazy}`, `back to lazy${s.lazy}`];
   return [
     [`app${s.app}`, 'cjs', 'cjs main', 'inlined', 'only default', 1, true, ...b],
-    [`app${s.app}`, 1, ...lazy, 'c', 'common', 'hidden', ...b],
+    [`app${s.app}`, 1, ...lazy, 'c', common, 'hidden', ...b],
   ];
 };
 
@@ -422,6 +424,9 @@ describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] 
     // libs/common.ts is one chunk, which both libraries of the bundle load.
     expect(row.eager!.length).toBeGreaterThan(0);
     expect(row.other!.length).toBeGreaterThan(0);
+    // Alone, or an edit to a library would rebuild the bundle anyway.
+    await ws.save({ common: 1 });
+    await expectMatchesFreshBuild(ws);
     await expectRebuild(ws);
   });
 });

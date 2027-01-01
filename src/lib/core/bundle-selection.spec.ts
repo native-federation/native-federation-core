@@ -577,18 +577,36 @@ describe('bundle selection: what each bundle is told changed', () => {
     expect(ws.published().files['_org_b.js']).toContain('e, edited');
   });
 
-  // B's own file and w.ts, which B and C inline, both import the x that A stops publishing.
-  it('2, 12: a bundle is told every importer whose answer changed, edited or not', async () => {
-    const ws = await createWorkspace();
+  it.each([
+    [
+      '2, 12: no longer publishes the x that B and the w.ts it shares with C import',
+      NO_X,
+      {
+        A: ['libs/a/index.ts'],
+        B: ['libs/a/index.ts', 'libs/b/index.ts', 'shared/w.ts'],
+        C: ['libs/a/index.ts', 'shared/w.ts'],
+      },
+    ],
+    [
+      '3: adds the y C inlined',
+      `${barrel}export { y } from './y';\n`,
+      { A: ['libs/a/index.ts'], C: ['libs/a/index.ts', 'libs/c/index.ts'] },
+    ],
+    [
+      '33: no longer publishes the inner the exposed app imports',
+      barrel.replace(`export { inner } from './internal';\n`, ''),
+      { A: ['libs/a/index.ts'], E: ['libs/a/index.ts', 'apps/e/home.ts'] },
+    ],
+  ])(
+    "names every importer whose answer changed when A's barrel changes, %s",
+    async (_, index, told) => {
+      const ws = await createWorkspace();
 
-    const { modifiedFiles } = await ws.save({ files: { 'libs/a/index.ts': NO_X } });
+      const { modifiedFiles } = await ws.save({ files: { 'libs/a/index.ts': index } });
 
-    expect(modifiedFiles).toEqual({
-      A: ['libs/a/index.ts'],
-      B: ['libs/a/index.ts', 'libs/b/index.ts', 'shared/w.ts'],
-      C: ['libs/a/index.ts', 'shared/w.ts'],
-    });
-  });
+      expect(modifiedFiles).toEqual(told);
+    }
+  );
 
   it('28, 29: a skipped bundle gets the files it missed at its next build', async () => {
     const ws = await createWorkspace();
