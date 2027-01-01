@@ -125,8 +125,12 @@ function importOf(
 ): { specifier: string; typeOnly: boolean; dynamic?: boolean } | undefined {
   if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
     if (!node.moduleSpecifier) return undefined;
-    const typeOnly = ts.isExportDeclaration(node) ? node.isTypeOnly : node.importClause?.isTypeOnly;
-    return { specifier: textOf(node.moduleSpecifier), typeOnly: !!typeOnly };
+    const isExport = ts.isExportDeclaration(node);
+    const clause = isExport ? node : node.importClause;
+    const names = isExport ? node.exportClause : node.importClause?.namedBindings;
+    const elements = names && 'elements' in names && !clause?.name ? [...names.elements] : [];
+    const allTypes = elements.length > 0 && elements.every(e => e.isTypeOnly);
+    return { specifier: textOf(node.moduleSpecifier), typeOnly: !!clause?.isTypeOnly || allTypes };
   }
   if (!ts.isCallExpression(node) || !node.arguments[0]) return undefined;
   const { expression, arguments: args } = node;
@@ -150,10 +154,11 @@ const exportsIn =
   (parse: Parse): ModuleAnalyzer['exports'] =>
   file => {
     const source = parse(file);
-    const statements: readonly ts.Statement[] = source?.statements ?? [];
-    if (!statements.some(isModuleSyntax)) return null;
+    if (!source || !ts.isExternalModule(source)) return null;
+    const { statements } = source;
     const imported = new Map<string, Exported>();
     const types = new Set(statements.filter(isTypeDeclaration).map(s => s.name.text));
+    const values = new Set(statements.filter(s => !isTypeDeclaration(s)).flatMap(declaredNames));
     for (const { importClause, moduleSpecifier } of statements.filter(ts.isImportDeclaration)) {
       if (!importClause) continue;
       const add = (name: ts.Identifier, from: string, typeOnly = importClause.isTypeOnly) =>
@@ -171,7 +176,8 @@ const exportsIn =
     }
 
     const exportedAs = (name: string): Exported =>
-      types.has(name) ? { type: true } : (imported.get(name) ?? { local: name });
+      imported.get(name) ??
+      (types.has(name) && !values.has(name) ? { type: true } : { local: name });
     // `export default` keeps the value one of these has at that moment.
     const variables = statements
       .filter(ts.isVariableStatement)
@@ -202,8 +208,9 @@ const exportsIn =
           }
         }
       } else if (hasModifier(statement, ts.SyntaxKind.ExportKeyword)) {
-        for (const name of declaredNames(statement)) {
-          add(name, isErased(statement) ? { type: true } : { local: name });
+        const isDefault = hasModifier(statement, ts.SyntaxKind.DefaultKeyword);
+        for (const local of declaredNames(statement)) {
+          add(isDefault ? 'default' : local, isErased(statement) ? { type: true } : { local });
         }
       }
     }
@@ -223,16 +230,9 @@ const isTypeDeclaration = (
 const isErased = (node: ts.Statement) =>
   isTypeDeclaration(node) || hasModifier(node, ts.SyntaxKind.DeclareKeyword);
 
-const isModuleSyntax = (node: ts.Node) =>
-  ts.isImportDeclaration(node) ||
-  ts.isExportDeclaration(node) ||
-  ts.isExportAssignment(node) ||
-  hasModifier(node, ts.SyntaxKind.ExportKeyword);
-
 function declaredNames(statement: ts.Statement): string[] {
-  if (hasModifier(statement, ts.SyntaxKind.DefaultKeyword)) return ['default'];
   if (!ts.isVariableStatement(statement)) {
-    return [(statement as ts.FunctionDeclaration).name!.text];
+    return [(statement as ts.FunctionDeclaration).name?.text ?? 'default'];
   }
   const bound = (name: ts.BindingName): string[] =>
     ts.isIdentifier(name)
