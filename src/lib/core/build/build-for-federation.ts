@@ -44,7 +44,7 @@ export async function buildForFederation(
     undefined,
     signal
   );
-  logger.measure(start, 'Step 3) Bundling all internal libraries and exposed modules.');
+  logger.measure(start, 'Bundling shared mappings and exposed modules');
 
   if (signal?.aborted)
     throw new AbortedError('[buildForFederation] After exposed-and-mappings bundle');
@@ -73,7 +73,7 @@ export async function executeSharedBundlePlans(
         info: await bundleShared(plan, config, fedOptions, evaluateModule),
       }))
     );
-    logger.measure(start, 'Step 2) Bundling shared packages');
+    logger.measure(start, 'Bundling shared packages');
     for (const { plan, info } of results) {
       addSharedToCache(staged, plan.bundleName, info);
     }
