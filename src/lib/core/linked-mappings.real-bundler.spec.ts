@@ -36,6 +36,16 @@ const WORKSPACES: Record<string, Workspace> = {
     mappings: { '@org/ui': 'libs/ui/index.ts', '@org/shared': 'libs/shared/index.ts' },
     linked: 'libs/shared',
   },
+  'a library another one also loads with `import()`': {
+    files: {
+      'libs/shared/index.ts': `export * from './impl';`,
+      'libs/shared/impl.ts': `export const impl = 'text of impl';`,
+      'libs/ui/index.ts': `export * from '@org/shared';\nexport const load = () => import('../shared/impl');`,
+    },
+    mappings: { '@org/ui': 'libs/ui/index.ts', '@org/shared': 'libs/shared/index.ts' },
+    linked: 'libs/shared',
+    imported: '../libs/shared/impl',
+  },
   'a barrel that imports a default and exports it as its own': {
     files: {
       'libs/ui/index.ts': `import D from './impl';\nexport default D;\nexport { impl } from './impl';`,

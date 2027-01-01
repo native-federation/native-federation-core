@@ -70,8 +70,10 @@ export interface EntryPoint {
 export type NFBundleKind = 'shared' | 'mapping' | 'exposed';
 
 /**
- * The specifier to rewrite a relative import onto, or `null` to leave it alone. Pass paths as the
- * bundler reports them.
+ * The specifier to rewrite a relative import onto, or `null` to leave it alone. Let the bundler
+ * resolve the import and pass the file it finds: from the path as written, core can pick another.
+ * Do not ask when it finds none, leaves the import external, or loads the file as something other
+ * than a module (`?raw`).
  */
 export type MappingImportResolver = (importedFile: string, importerFile: string) => string | null;
 

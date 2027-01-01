@@ -15,7 +15,7 @@ For the smoothest experience, we find that contributions focusing on functionali
 3. Build the library: `pnpm build`
 4. Create a branch: `git checkout -b my-feature`
 5. Make your changes
-6. Check your code: `pnpm lint`, `pnpm typecheck` and `pnpm test`
+6. Check your code: `pnpm lint`, `pnpm typecheck`, `pnpm knip` and `pnpm test`
 7. Push your branch and open a PR
 
 ## Pull Request Guidelines

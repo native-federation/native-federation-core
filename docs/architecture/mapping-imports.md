@@ -52,15 +52,14 @@
   workspace-wide change to how libraries are built and consumed.
 - Publishing the deep file itself: ruled out by the barrel rule in
   [Published imports](published-imports.md).
-- An analyzer that follows the exports itself (5.0 prereleases): each one had to repeat the rules of ES
-  modules, and one mistake hands an app the wrong value.
+- An analyzer that follows the exports itself: each one had to repeat the rules of ES modules, and one
+  mistake hands an app the wrong value.
 - Adapters building the resolver themselves and resetting it where a build starts (4.x): every
   adapter carried the wiring, and a missed reset answered from stale barrels without a word.
 
 ## Limits
 
 - An adapter that does not use the resolver keeps the duplication, and nothing checks for it.
-- A relative `import()` is always inlined.
 - A file with code of its own that its entry point goes around is loaded a second time, with a copy of
   its own of what it imports from the library, services included. Re-export from that file in the entry
   point.
