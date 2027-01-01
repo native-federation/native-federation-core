@@ -1,6 +1,5 @@
 allowBuilds:
   esbuild: true
-  msw: true
 onlyBuiltDependencies:
   - esbuild
 minimumReleaseAge: 4320

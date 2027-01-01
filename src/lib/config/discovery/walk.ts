@@ -1,8 +1,8 @@
 import { resolveInstalledPackageInfo } from '../../utils/package/entry-point-resolver.js';
 import { NOT_EXPORTED } from '../../utils/package/exports-resolver.js';
 import { inferPackageFromSecondary, normalize } from '../../utils/normalize.js';
-import { type PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
-import { type FileReaderPort } from '../../domain/utils/io-port.contract.js';
+import type { PackageJsonRepository } from '../../domain/utils/package-json.contract.js';
+import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
 import type {
   ExposeConfig,

@@ -1,5 +1,4 @@
 import js from '@eslint/js';
-import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default [
@@ -25,6 +24,7 @@ export default [
           prefer: 'type-imports',
         },
       ],
+      '@typescript-eslint/no-import-type-side-effects': 'error',
 
       'no-console': ['warn', { allow: ['warn', 'error'] }],
       eqeqeq: ['error', 'always'],
@@ -33,7 +33,6 @@ export default [
       'prefer-const': 'error',
       '@typescript-eslint/no-require-imports': 'warn',
     },
-    languageOptions: { globals: { ...globals.browser, ...globals.node } },
   },
   {
     files: ['src/lib/core/**/*.ts', 'src/lib/config/**/*.ts'],

@@ -213,7 +213,7 @@ Watch mode can run on core's own watcher, `createNfWatcher`, fed from `fb.inputs
 
 - Code in `src/lib/core` and `src/lib/config` never imports `fs`, `crypto` or the glob library: it
   receives an `IoPort` (`nodeIo` in production, an in-memory port in specs). That keeps the build
-  logic testable without a real disk, failure cases included. Enforced by `eslint.config.mts`.
+  logic testable without a real disk, failure cases included. Enforced by `eslint.config.mjs`.
 - An exported helper that touches the filesystem takes no port, so adapters never build one; its
   `*Core` variant keeps the port and stays out of the public entry points.
 

@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import { build } from 'esbuild';
 import { glob } from 'tinyglobby';
 
@@ -5,6 +6,9 @@ import { glob } from 'tinyglobby';
 const entryPoints = await glob('src/**/*.ts', {
   ignore: ['src/**/*.spec.ts', 'src/**/*.test.ts', 'src/**/__test-helpers__/**'],
 });
+
+// Or the files of a deleted source stay.
+rmSync('dist', { recursive: true, force: true });
 
 await build({
   entryPoints,

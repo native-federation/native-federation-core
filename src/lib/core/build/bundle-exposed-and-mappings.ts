@@ -15,7 +15,7 @@ import { resolveOutputPath } from '../../utils/output-path.js';
 import { logger } from '../../utils/logger.js';
 import { EXPOSED_BUNDLE, normalize } from '../../utils/normalize.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import { type BuildContext } from '../../domain/core/federation-options.contract.js';
+import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { AbortedError } from '../../utils/errors.js';
 import type {
   EntryPoint,
