@@ -11,7 +11,7 @@ permissions:
 # A fixed name: in a called workflow, github.workflow is the caller's.
 concurrency:
   group: verify-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
     runs-on: ubuntu-latest
