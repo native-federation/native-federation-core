@@ -200,7 +200,7 @@ describe('resolveInstalledPackageInfo', () => {
 
   describe('for a secondary entry point', () => {
     const resolveSub = (files: Record<string, string>) =>
-      resolve(repoWith({ version: '7.0.0' }, files), 'pkg/sub');
+      resolve(repoWith({ version: '7.0.0', module: './m.mjs' }, files), 'pkg/sub');
 
     it("takes the subpath's own module field, with the package's version", () => {
       expect(
@@ -284,5 +284,12 @@ describe('resolveInstalledPackageInfo', () => {
     expect(resolve(repo)).toBeNull();
     expect(debug).toHaveBeenCalledWith(expect.stringContaining('No entry point'));
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  // A package with only types has no entry file, and its folder must not pass for one.
+  it('does not take a package folder named like a script for its entry file', () => {
+    const file = nm('@types/big.js/package.json');
+    const repo = createPackageJsonRepository(createMemoryIo().setFile(file, '{"main":""}'));
+    expect(resolveInstalledPackageInfo(repo, '@types/big.js', file, 'browser')).toBeNull();
   });
 });

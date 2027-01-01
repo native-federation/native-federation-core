@@ -71,6 +71,10 @@ describe('readBundleOutputs', () => {
     );
   });
 
+  it('throws for a result without inputs', () => {
+    expect(() => readBundleOutputs({ outputs: [] } as never, [])).toThrow('{ outputs, inputs }');
+  });
+
   it('throws when two outputs name the same entry', () => {
     expect(() =>
       readBundleOutputs(
