@@ -45,7 +45,7 @@
   islands a change reaches. Every island collects the files changed since its last successful build
   (its pending files, which become its `modifiedFiles`), and a rebuild builds it when:
   - **direct**: a pending file is in its last `inputs`, to which core adds the nearest
-    `package.json` at or above each input's folder, inside the workspace;
+    `package.json` at or above each input's folder, also outside the workspace;
   - **flip**: one of its recorded [decisions](../glossary.md), re-asked quietly in this run's
     session before the first build, answers differently; the importer joins its `modifiedFiles`;
   - **unfinished**: a run selected it and it has not built successfully since;

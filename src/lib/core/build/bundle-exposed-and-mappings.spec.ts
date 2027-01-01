@@ -370,6 +370,19 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       });
     });
 
+    it('adds the nearest package.json of an input outside the workspace', async () => {
+      const io = createMemoryIo()
+        .setFile('/lib/src/index.ts', '')
+        .setFile('/lib/package.json', '{}');
+      const adapter = createFakeBuildAdapter({ io, inputs: () => ['/lib/src/index.ts'] });
+      const fedOptions = makeFedOptions();
+
+      await bundleExposedAndMappingsCore({ adapter, io }, config(), fedOptions, []);
+
+      const { exposed } = fedOptions.federationCache.builtBundles!;
+      expect(exposed!.inputs).toEqual(['/lib/src/index.ts', '/lib/package.json']);
+    });
+
     // A watcher fed from fb.inputs would miss every save in such a bundle.
     it('warns once per bundle when a dev build reports no inputs', async () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);

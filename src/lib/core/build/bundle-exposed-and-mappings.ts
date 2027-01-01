@@ -247,7 +247,7 @@ export async function runExposedAndMappings(
     });
     cache.renamedAway = [...(cache.renamedAway ?? []), ...removed];
     if (fedOptions.dev && result.inputs.length === 0) warnNoInputs(cache, bundleName);
-    const inputs = withNearestPackageJsons(io, result.inputs, fedOptions.workspaceRoot);
+    const inputs = withNearestPackageJsons(io, result.inputs);
     const canonicalInputs = inputs.map(paths.canonicalFile);
     canonicalInputs.forEach((file, i) => {
       if (!known.has(file)) known.set(file, isOld(inputs[i]!));
@@ -332,10 +332,9 @@ function recordingResolver(
 }
 
 // Node resolution reads the nearest package.json for `imports`, `exports` and `type`.
-function withNearestPackageJsons(io: IoPort, inputs: string[], workspaceRoot: string): string[] {
+function withNearestPackageJsons(io: IoPort, inputs: string[]): string[] {
   const nearest = new Map<string, string | null>();
   const nearestTo = (dir: string): string | null => {
-    if (!isUnderDir(dir, workspaceRoot)) return null;
     if (nearest.has(dir)) return nearest.get(dir)!;
     const file = path.join(dir, 'package.json');
     const parent = path.dirname(dir);
