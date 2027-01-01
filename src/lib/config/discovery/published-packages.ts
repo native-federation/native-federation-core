@@ -3,16 +3,11 @@ import type {
   NormalizedSharedDependenciesConfig,
   NormalizedSharedPackage,
 } from '../../domain/config/dependency-config.contract.js';
-import type {
-  ExportEntry,
-  PackageJsonRepository,
-} from '../../domain/utils/package-json.contract.js';
 import type { Unpublished } from '../../domain/core/federation-cache.contract.js';
-import { resolveInstalledPackageInfo } from '../../utils/package/entry-point-resolver.js';
-import { leavesOut, NOT_EXPORTED } from '../../utils/package/exports-resolver.js';
 import { inferPackageFromSecondary, subpathOf } from '../../utils/normalize.js';
 import { matchesName, matchesWildcard } from '../../utils/path-patterns.js';
 import { logger } from '../../utils/logger.js';
+import { type ResolveContext, unresolvable } from '../package-secondaries.js';
 import { sharedPackage } from '../shared-entries.js';
 
 export interface Discovery {
@@ -63,10 +58,8 @@ export function alwaysPublished(shared: NormalizedSharedDependenciesConfig): str
   );
 }
 
-interface PublishContext {
-  repo: PackageJsonRepository;
+interface PublishContext extends ResolveContext {
   externals: readonly string[];
-  platform: 'browser' | 'node';
 }
 
 export interface PublishedPackages {
@@ -79,7 +72,7 @@ type EntryPoints = NormalizedSharedPackage['entryPoints'];
 export function publishedPackages(
   { reached, importers }: Discovery,
   shared: NormalizedSharedDependenciesConfig,
-  { repo, externals, platform }: PublishContext
+  { externals, ...ctx }: PublishContext
 ): PublishedPackages {
   const reachedPackages = new Set([...reached].map(inferPackageFromSecondary));
   const listed = new Set(Object.values(shared).flatMap(pkg => Object.keys(pkg.entryPoints)));
@@ -114,10 +107,11 @@ export function publishedPackages(
     if (kind !== 'package') continue;
 
     const name = inferPackageFromSecondary(specifier);
+    // Only a custom entry has no packageJson, and it is never classified a package.
     const pkg = shared[name]!;
     const reason = isExcluded(subpathOf(specifier), pkg.secondaries)
       ? 'excluded'
-      : unresolvable(specifier, pkg, repo, platform);
+      : unresolvable(specifier, pkg.packageJson!, ctx);
     if (reason) {
       unpublished[specifier] = { reason, importer: importerOf(specifier) };
       continue;
@@ -142,19 +136,4 @@ export function publishedPackages(
     ),
     unpublished,
   };
-}
-
-function unresolvable(
-  specifier: string,
-  pkg: NormalizedSharedPackage,
-  repo: PackageJsonRepository,
-  platform: 'browser' | 'node'
-): Unpublished['reason'] | null {
-  // Only a custom entry has none, and it is never classified a package.
-  const packageJson = pkg.packageJson!;
-  const { exports } = repo.readJson(packageJson) as { exports?: ExportEntry };
-  if (leavesOut(exports, subpathOf(specifier))) return 'unexported';
-  const info = resolveInstalledPackageInfo(repo, specifier, packageJson, platform);
-  if (info === NOT_EXPORTED) return 'unexported';
-  return info ? null : 'unresolved';
 }

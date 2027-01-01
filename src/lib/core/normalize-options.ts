@@ -275,6 +275,7 @@ async function pruneToReached(
     publish
   );
   const published = publishedPackages(walked, config.shared, {
+    io: deps.io,
     repo: deps.repo,
     externals,
     platform: config.platform,

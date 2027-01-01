@@ -68,7 +68,7 @@ function publish(
   const published = publishedPackages(
     { reached: new Set(reached), importers: new Map(reached.map(s => [s, 'src/main.ts'])) },
     packages(shared, secondaries),
-    { repo: createPackageJsonRepository(io), externals, platform }
+    { io, repo: createPackageJsonRepository(io), externals, platform }
   );
   return { ...published, shared: flattened(published.shared) };
 }
@@ -286,7 +286,7 @@ describe('publishedPackages', () => {
     const result = publishedPackages(
       { reached: new Set(['p']), importers: new Map([['p', 'src/main.ts']]) },
       packages({}, { p: policy({ exclude: ['*', '.'] }) }),
-      { repo: createPackageJsonRepository(io), externals: [], platform: 'browser' }
+      { io, repo: createPackageJsonRepository(io), externals: [], platform: 'browser' }
     );
 
     expect(result.shared['p']).toMatchObject({ entryPoints: {} });
@@ -294,10 +294,12 @@ describe('publishedPackages', () => {
   });
 
   it('drops a package that exclude emptied when nothing reaches it', () => {
+    const io = createMemoryIo();
+
     const result = publishedPackages(
       { reached: new Set(), importers: new Map() },
       packages({}, { p: policy({ exclude: ['.'] }) }),
-      { repo: createPackageJsonRepository(createMemoryIo()), externals: [], platform: 'browser' }
+      { io, repo: createPackageJsonRepository(io), externals: [], platform: 'browser' }
     );
 
     expect(result.shared).toEqual({});
@@ -309,6 +311,20 @@ describe('publishedPackages', () => {
     const result = publish(['p', 'p/a'], { p: entry('p') }, { p: policy() }, { io });
 
     expect(result.unpublished['p/a']).toEqual({ reason: 'unexported', importer: 'src/main.ts' });
+  });
+
+  // A type imported without `type` names a path with only a declaration: the compile drops it.
+  it.each(['p/types/foo', 'p/x?raw'])('does not publish %s, which names no file', specifier => {
+    const io = install(createMemoryIo(), 'p', { '.': './index.js', './*': './dist/*.js' })
+      .setFile(path.join(WS, 'node_modules/p/dist/types/foo.d.ts'), '')
+      .setFile(path.join(WS, 'node_modules/p/dist/x.js'), '');
+
+    const result = publish(['p/x', specifier], { p: entry('p') }, { p: policy() }, { io });
+
+    expect(Object.keys(result.shared)).toEqual(['p/x']);
+    expect(result.unpublished).toEqual({
+      [specifier]: { reason: 'unresolved', importer: 'src/main.ts' },
+    });
   });
 
   // The config's platform picks the condition: `default: null` blocks the entry point but on node.

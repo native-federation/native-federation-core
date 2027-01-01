@@ -291,9 +291,12 @@ Each line is a place where core deliberately does not do what Node does.
   drop entry points that builds share today. Only the cases under
   [Target selection](#target-selection) block: a `null` target or an invalid one, also under the
   condition that wins, and an array where no element resolves.
-- **No existence check.** Core never checks that the target file exists. Node does not either while
-  resolving `exports`; it fails later, in `finalizeResolution` ([`resolve.js`][node-finalize]).
-  In core a missing file fails when the adapter bundles it.
+- **No existence check.** Resolving never checks that the target file exists. Node does not either
+  while resolving `exports`; it fails later, in `finalizeResolution`
+  ([`resolve.js`][node-finalize]). In core the missing file of a main entry, or of an `exports` key
+  normalize lists, fails when the adapter bundles it. For any other entry point core checks before
+  publishing: an `include` path throws, and a reached one is recorded as `unresolved` (see
+  [Shared packages](shared-packages.md#entry-points)).
 - **Backslashes.** A `\` in a valid target stays part of the file path: on POSIX `./a\b.js` names a
   file called `a\b.js`, where Node's URL parsing reads it as `a/b.js`. Core works with file paths,
   not URLs. A `\` still separates segments for the validity check, so `./a\..\..\x.js` is invalid,
