@@ -6,11 +6,11 @@ import { standInOptions } from '../config/__test-helpers__/stand-in-analyzer.js'
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 import { withNativeFederation } from '../config/with-native-federation.js';
-import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
+import { createRealBundlerAdapter } from './__test-helpers__/real-bundler-adapter.js';
 import { federationBuilder } from './federation-builder.js';
 
 // A record names the version its code has, also when that changes during a session.
-// Real files and esbuild: what is compared is the published record with the code in its file.
+// What is compared is the published record with the code in its file.
 async function session(packages: Record<string, DependencyConfig>, mapping = {}) {
   const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'nf-versions-'));
   onTestFinished(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -56,7 +56,7 @@ async function session(packages: Record<string, DependencyConfig>, mapping = {})
       cacheRoot: '.cache',
       dev: true,
     },
-    adapter: createEsbuildAdapter({ root, minify: false }),
+    adapter: createRealBundlerAdapter({ root, minify: false }),
   });
   onTestFinished(() => builder.close());
   await builder.build();
@@ -141,6 +141,20 @@ describe('a version that changes during a session', () => {
     await builder.build({ modifiedFiles: [] });
 
     expect(published('dep')).toEqual(['1.2.0', '~1.2.0', 'code of 1.2.0']);
+  });
+
+  it('rebuilds a mapping saved together with a linked package that fails to build', async () => {
+    const { builder, release, write, published } = await session({ lib: {}, dep: LINKED });
+
+    const broken = write('linked/index.js', 'export const = ;');
+    const mapped = release('mapped', '@org/m', '1.2.0');
+    await expect(builder.build({ modifiedFiles: [broken, ...mapped] })).rejects.toThrow(
+      'Build failed'
+    );
+    await builder.build({ modifiedFiles: release('linked', 'dep', '1.0.1') });
+
+    expect(published('dep')).toEqual(['1.0.1', '~1.0.0', 'code of 1.0.1']);
+    expect(published('@org/m')).toEqual(['1.2.0', '~1.2.0', 'code of 1.2.0']);
   });
 
   it('fails on an upgrade outside a range the config sets, as init does', async () => {

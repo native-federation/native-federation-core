@@ -8,7 +8,7 @@ import type { DependencyConfig } from '../domain/config/dependency-config.contra
 import type { FederationInfo } from '../domain/core/federation-info.contract.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
-import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
+import { createRealBundlerAdapter } from './__test-helpers__/real-bundler-adapter.js';
 import { federationBuilder } from './federation-builder.js';
 
 const manifest = (name: string, fields: object) =>
@@ -73,7 +73,7 @@ async function publishedBy({ platform, elements, files }: Case): Promise<string[
       federationConfig: 'federation.config.mjs',
       ...standInOptions(nodeIo),
     },
-    adapter: createEsbuildAdapter({ root, minify: false }),
+    adapter: createRealBundlerAdapter({ root, minify: false }),
   });
   onTestFinished(() => fb.close());
   await fb.build();

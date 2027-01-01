@@ -185,8 +185,9 @@ Watch mode can run on core's own watcher, `createNfWatcher`, fed from `fb.inputs
   `baseUrl`, injected imports, declaration files) is a spec in the analyzer's repository. The
   stand-in looks files up as a compiler does, never with core's `resolveModuleFile`, or core's specs
   cannot see where the two differ.
-- `src/lib/core/real-bundler.spec.ts` builds with esbuild and compares random saves with fresh builds;
-  `REAL_BUNDLER_SEEDS=1,2,3` and `REAL_BUNDLER_STEPS=200` make it longer or replay a failure.
+- There are two test adapters: `fake-build-adapter.ts` records what core asks of it, and
+  `real-bundler-adapter.ts` builds real files, for what a rebuild must redo and whether its output
+  runs.
 - CI checks the emitted types on TypeScript 5.0, see `verify.yml`; it needs a build first.
 - The last steps of `verify.yml` load the build and run the suite on the lowest version of
   `engines.node`. pnpm and some dev dependencies need a newer Node, so they start vitest with `node`.

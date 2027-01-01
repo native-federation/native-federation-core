@@ -19,7 +19,7 @@ import { allImports, readImports } from '../../utils/bare-specifier.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { EXPOSED_BUNDLE, mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
 import { logger } from '../../utils/logger.js';
-import { createEsbuildAdapter } from '../__test-helpers__/esbuild-adapter.js';
+import { createRealBundlerAdapter } from '../__test-helpers__/real-bundler-adapter.js';
 import { collectOutputFiles } from '../cache/federation-cache.js';
 import { federationBuilder } from '../federation-builder.js';
 import { importGraph } from './import-graph.js';
@@ -133,7 +133,7 @@ function createWorkspace(overrides: Record<string, string> = {}) {
       const federationConfig = `federation.config.${builds++}.mjs`;
       const declared = withNativeFederation({ ...CONFIG, ...config });
       write(federationConfig, `export default ${JSON.stringify(declared)};`);
-      const adapter = createEsbuildAdapter({ root, minify: false });
+      const adapter = createRealBundlerAdapter({ root, minify: false });
       const { build } = adapter;
       adapter.build = async (...args) => {
         const { outputs, ...result } = await build(...args);

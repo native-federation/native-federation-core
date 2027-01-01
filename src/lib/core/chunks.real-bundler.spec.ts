@@ -6,14 +6,14 @@ import { standInOptions } from '../config/__test-helpers__/stand-in-analyzer.js'
 import { withNativeFederation } from '../config/with-native-federation.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
-import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
+import { createRealBundlerAdapter } from './__test-helpers__/real-bundler-adapter.js';
 import { expectChunks } from './__test-helpers__/expect-chunks.js';
 import { federationBuilder } from './federation-builder.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import type { FederationInfo, ImportGraph } from '../domain/core/federation-info.contract.js';
 
-// Builds with esbuild through core and checks `chunks` against the imports of the built files.
+// Builds with a real bundler through core and checks `chunks` against the imports of the built files.
 
 // Two entries that share state.js, so the package has a chunk, and a lazy one.
 const library = (name: string, imports = '') => ({
@@ -206,7 +206,7 @@ async function build(
   // The second build takes the shared bundles from the cache.
   const outputs: Output[] = [];
   for (const outputPath of ['cold', 'warm']) {
-    const adapter = createEsbuildAdapter({ root, minify: true });
+    const adapter = createRealBundlerAdapter({ root, minify: true });
     const setup = vi.spyOn(adapter, 'setup');
     const fb = await federationBuilder.init({
       options: {
