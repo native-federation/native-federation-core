@@ -11,7 +11,7 @@ import { createNfWatcher, createNfWatcherCore, syncNfFileWatcher } from '../util
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
-import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
+import { createRealBundlerAdapter } from './__test-helpers__/real-bundler-adapter.js';
 import { sharedMappingDirs } from './build/resolve-shared-dirs.js';
 import { expectChunks } from './__test-helpers__/expect-chunks.js';
 import { federationBuilder, type FederationBuilder } from './federation-builder.js';
@@ -225,7 +225,7 @@ async function createWorkspace({ dev, relative, libraries = {} }: Mode) {
   // Builds that must publish the same share one cache folder: in development esbuild writes its
   // path into a CommonJS bundle.
   const init = async (outputPath: string, cacheRoot = '.cache') => {
-    const adapter = createEsbuildAdapter({ root, minify: !dev });
+    const adapter = createRealBundlerAdapter({ root, minify: !dev });
     const setup = vi.spyOn(adapter, 'setup');
     const fb = await federationBuilder.init({
       options: {
@@ -506,7 +506,7 @@ async function buildApp(
         cacheRoot: '.cache',
         dev: true,
       },
-      adapter: createEsbuildAdapter({ root, minify: false }),
+      adapter: createRealBundlerAdapter({ root, minify: false }),
     });
     onTestFinished(() => fb.close());
     await fb.build();

@@ -6,7 +6,7 @@ import { standInOptions } from '../config/__test-helpers__/stand-in-analyzer.js'
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import type { DependencyConfig } from '../domain/config/dependency-config.contract.js';
 import { withNativeFederation } from '../config/with-native-federation.js';
-import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
+import { createRealBundlerAdapter } from './__test-helpers__/real-bundler-adapter.js';
 import { federationBuilder } from './federation-builder.js';
 
 // A record names the version its code has, also when that changes during a session.
@@ -56,7 +56,7 @@ async function session(packages: Record<string, DependencyConfig>, mapping = {})
       cacheRoot: '.cache',
       dev: true,
     },
-    adapter: createEsbuildAdapter({ root, minify: false }),
+    adapter: createRealBundlerAdapter({ root, minify: false }),
   });
   onTestFinished(() => builder.close());
   await builder.build();

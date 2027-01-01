@@ -6,16 +6,17 @@ import { standInOptions } from '../config/__test-helpers__/stand-in-analyzer.js'
 import { withNativeFederation } from '../config/with-native-federation.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
-import { createEsbuildAdapter } from './__test-helpers__/esbuild-adapter.js';
+import { createRealBundlerAdapter } from './__test-helpers__/real-bundler-adapter.js';
 import { federationBuilder } from './federation-builder.js';
 
 interface Workspace {
   files: Record<string, string>;
   mappings: Record<string, string>;
   linked: string;
+  // What the app imports by its path, as a compiler emits it; its `impl.ts` when left out.
+  imported?: string;
 }
 
-// The app imports a library's file by its path, as a compiler emits it.
 const WORKSPACES: Record<string, Workspace> = {
   "a barrel through a sibling's alias": {
     files: {
@@ -53,6 +54,15 @@ const WORKSPACES: Record<string, Workspace> = {
     mappings: { '@org/ui': 'libs/ui' },
     linked: 'libs/ui',
   },
+  'a built library imported by its folder': {
+    files: {
+      'libs/ui/package.json': JSON.stringify({ module: 'esm/ui.js' }),
+      'libs/ui/esm/ui.js': `export const impl = 'text of impl';`,
+    },
+    mappings: { '@org/ui': 'libs/ui/esm/ui.js' },
+    linked: 'libs/ui',
+    imported: '../libs/ui',
+  },
   'a built file that also has a name by its path': {
     files: {
       'libs/ui/package.json': JSON.stringify({ module: 'impl.js' }),
@@ -63,9 +73,9 @@ const WORKSPACES: Record<string, Workspace> = {
   },
 };
 
-const APP = `
+const app = (imported = '../libs/ui/impl') => `
   import * as ui from '@org/ui';
-  import { impl } from '../libs/ui/impl';
+  import { impl } from '${imported}';
   export const one = [ui, impl];`;
 
 const configOf = (mappings: Record<string, string>) =>
@@ -98,7 +108,7 @@ const CASES = Object.keys(WORKSPACES).flatMap(name =>
 );
 
 it.each(CASES)('bundles a mapped file once: %s, %s', async (name, layout) => {
-  const { files, mappings, linked } = WORKSPACES[name]!;
+  const { files, mappings, linked, imported } = WORKSPACES[name]!;
   for (const level of ['info', 'notice'] as const) {
     vi.spyOn(logger, level).mockImplementation(() => undefined);
   }
@@ -108,7 +118,7 @@ it.each(CASES)('bundles a mapped file once: %s, %s', async (name, layout) => {
   const all = {
     'package.json': JSON.stringify({ name: 'workspace', version: '1.0.0' }),
     'federation.config.mjs': `export default ${JSON.stringify(configOf(mappings))};`,
-    'app/one.ts': APP,
+    'app/one.ts': app(imported),
     ...files,
   };
   for (const [file, text] of Object.entries(all)) {
@@ -124,7 +134,7 @@ it.each(CASES)('bundles a mapped file once: %s, %s', async (name, layout) => {
       federationConfig: 'federation.config.mjs',
       ...standInOptions(nodeIo),
     },
-    adapter: createEsbuildAdapter({ root, minify: false }),
+    adapter: createRealBundlerAdapter({ root, minify: false }),
   });
   onTestFinished(() => fb.close());
   await fb.build();

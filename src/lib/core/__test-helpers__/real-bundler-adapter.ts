@@ -4,12 +4,15 @@ import type { NFBuildAdapter } from '../../domain/core/build-adapter.contract.js
 import { matchesName } from '../../utils/path-patterns.js';
 
 // The smallest adapter over a real bundler that follows docs/architecture/build-adapter.md.
-export function createEsbuildAdapter(options: { root: string; minify: boolean }): NFBuildAdapter {
+export function createRealBundlerAdapter(options: {
+  root: string;
+  minify: boolean;
+}): NFBuildAdapter {
   const { root, minify } = options;
   const contexts = new Map<string, { context: esbuild.BuildContext; outNames: string[] }>();
 
   return {
-    sharedCacheKey: { adapter: 'esbuild', options: { minify } },
+    sharedCacheKey: { adapter: 'real-bundler', options: { minify } },
     async setup(
       name,
       { entryPoints, bareImports, resolveMappingImport, outdir, chunks, platform }
