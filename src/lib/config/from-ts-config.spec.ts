@@ -49,6 +49,7 @@ const DATA = { '@org/data/core': 'libs/data/core.ts', '@org/data/http': 'libs/da
 describe('fromTsConfig', () => {
   describe('the seed', () => {
     it('is one package per paths key, its first target relative to the workspace root', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const io = workspace({ ...UI, '@app/x': ['apps/x.ts', 'apps/y.ts'] });
 
       expect(await read(io)).toStrictEqual({
@@ -58,6 +59,7 @@ describe('fromTsConfig', () => {
           '@app/x': { entries: { '@app/x': 'apps/x.ts' } },
         },
       });
+      expect(warn).not.toHaveBeenCalled();
     });
 
     it('gives every key the base', async () => {

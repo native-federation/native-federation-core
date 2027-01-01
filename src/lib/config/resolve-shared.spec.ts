@@ -203,6 +203,14 @@ describe('a fromPackageJson() chain', () => {
     );
   });
 
+  it('does not warn when only custom entries are shared', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const custom = { env: { entryPoint: 'vendor/env.js', version: '1.0.0' } };
+
+    expect(await resolveAt(createMemoryIo(), { shared: { custom } })).toHaveProperty('env');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('builds every dependency per package without a base config', async () => {
     const io = workspace({
       'package.json': { dependencies: { a: '^1.0.0' } },
