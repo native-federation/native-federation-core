@@ -1,5 +1,5 @@
 // Specs written against one config per specifier: these convert to and from the normalized
-// `shared`, one record per package, so their expectations read as before.
+// `shared`, one record per package.
 import type {
   NormalizedSecondaries,
   NormalizedSharedDependenciesConfig,

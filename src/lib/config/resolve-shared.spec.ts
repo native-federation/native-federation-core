@@ -43,7 +43,7 @@ const resolveShared = async (
 const resolveAt = async (io: MemoryIo, { shared, ...config }: Config) =>
   flattened(await resolveShared(io, shared, config), createPackageJsonRepository(io));
 
-// A config with a 4.x-style map, put where v5 reads it; the root package.json declares each key's
+// A config whose `shared` is what `shared.packages` takes; the root package.json declares each key's
 // package. Each is installed, with the `exports` subpaths `installed` lists, each a script; null
 // leaves it out.
 type Declaring = Omit<Partial<FederationConfig>, 'shared'> & {
@@ -153,15 +153,15 @@ describe('the shape of shared', () => {
 
   // Checked before any lookup.
   it.each([
-    ['a next.2 recorded chain', { base: {}, ops: [], projectPaths: ['.'] }, 'ops'],
-    ['a string', { rxjs: '^7.0.0' }, 'rxjs'],
-    ['null', { rxjs: null }, 'rxjs'],
-  ])('throws for %s in packages, naming the key', async (_, packages, key) => {
+    ['an array', []],
+    ['a string', '^7.0.0'],
+    ['null', null],
+  ])('throws for %s in packages, naming the key', async (_, value) => {
     await expect(
       resolveAt(createMemoryIo(), {
-        shared: { packages } as unknown as SharedDependenciesConfig,
+        shared: { packages: { rxjs: value } } as unknown as SharedDependenciesConfig,
       })
-    ).rejects.toThrow(`shared.packages '${key}' must be a plain object.`);
+    ).rejects.toThrow("shared.packages 'rxjs' must be a plain object.");
   });
 });
 
@@ -227,7 +227,7 @@ describe('a fromPackageJson() chain', () => {
     });
   });
 
-  it('selects with only(), as 4.x did', async () => {
+  it('selects with only()', async () => {
     const io = workspace({
       'package.json': { dependencies: { a: '1', b: '1', '@o/c': '1' } },
       'node_modules/a/package.json': { version: '1.0.0' },
@@ -548,7 +548,7 @@ describe('normalizing shared', () => {
     });
   });
 
-  it('passes a per-external shareScope through normalization', async () => {
+  it('passes a per-package shareScope through normalization', async () => {
     const result = await resolved({
       shared: { react: { shareScope: 'isolated' } },
     });
@@ -616,7 +616,7 @@ describe('normalizing shared', () => {
     });
   });
 
-  it('passes a per-external pool through normalization', async () => {
+  it('passes a per-package pool through normalization', async () => {
     const result = await resolved({
       shared: { react: { pool: 'critical' } },
     });

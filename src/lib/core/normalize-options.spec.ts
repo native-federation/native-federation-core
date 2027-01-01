@@ -160,13 +160,13 @@ describe('normalizeFederationOptionsCore', () => {
   // A config another core copy's withNativeFederation built may have another shape.
   it.each([
     ['no format version', undefined],
-    ["format 'v5-next.1'", 'v5-next.1'],
+    ["format 'v6'", 'v6'],
   ])('throws on a config with %s, naming the format this core reads', async (found, $version) => {
     const io = createMemoryIo().setFile(CONFIG_PATH, '');
-    const older = { ...makeConfig(), $version } as DeclaredFederationConfig;
+    const other = { ...makeConfig(), $version } as DeclaredFederationConfig;
 
     await expect(
-      normalizeFederationOptionsCore({ io, loadConfig: loaderFor(older) }, baseOptions)
+      normalizeFederationOptionsCore({ io, loadConfig: loaderFor(other) }, baseOptions)
     ).rejects.toThrow(
       `${CONFIG_PATH} has ${found}, and this core reads '${DECLARED_CONFIG_VERSION}'. Another core ` +
         'copy behind @softarc/native-federation/config is the likely cause'

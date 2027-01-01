@@ -10,31 +10,31 @@ const resolve = (input: string | RequiredVersionConfig, installed = '17.3.5') =>
 describe('resolveVersions', () => {
   // One row per input form.
   it.each<[string, string | RequiredVersionConfig, string, string]>([
-    ["V1 'auto'", 'auto', '17.3.5', '~17.3.0'],
-    ['V2 a written range', '^17.3.0', '17.3.5', '^17.3.0'],
-    ['V2 a declared range the version fits', { declared: '^17.3.0' }, '17.3.5', '^17.3.0'],
-    ['V4 a declared range it does not fit', { declared: '^18.0.0' }, '17.3.5', '~17.3.0'],
-    ['V10 a declared range over a prerelease', { declared: '*' }, '1.0.0-rc.1', '~1.0.0-rc.1'],
-    ['V11 a declared protocol value', { declared: 'workspace:*' }, '17.3.5', '~17.3.0'],
-    ["V11 a declared ''", { declared: '' }, '17.3.5', '~17.3.0'],
+    ["'auto'", 'auto', '17.3.5', '~17.3.0'],
+    ['a written range', '^17.3.0', '17.3.5', '^17.3.0'],
+    ['a declared range the version fits', { declared: '^17.3.0' }, '17.3.5', '^17.3.0'],
+    ['a declared range it does not fit', { declared: '^18.0.0' }, '17.3.5', '~17.3.0'],
+    ['a declared range over a prerelease', { declared: '*' }, '1.0.0-rc.1', '~1.0.0-rc.1'],
+    ['a declared protocol value', { declared: 'workspace:*' }, '17.3.5', '~17.3.0'],
+    ["a declared ''", { declared: '' }, '17.3.5', '~17.3.0'],
     // An exact string is an exact range, not a pin.
-    ['V3 an exact string', '17.3.5', '17.3.5', '17.3.5'],
-    ['V5 {}', {}, '17.3.5', '~17.3.0'],
-    ["V6 { range: '^' }", { range: '^' }, '17.3.5', '^17.0.0'],
-    ["V7 { range: 'exact' }", { range: 'exact' }, '17.3.5', '17.3.5'],
-    ['V9 a major alone', '17', '17.3.5', '17'],
-    ['V9 an = range', '=17.3.5', '17.3.5', '=17.3.5'],
-    ['V9 an x-range', '17.x', '17.3.5', '17.x'],
-    ["V13 { range: '^', floor: false }", { range: '^', floor: false }, '17.3.5', '^17.3.5'],
-    ["V17 { version: 'auto' }", { version: 'auto', range: '^' }, '17.3.5', '^17.0.0'],
-    ["V17 { version: '' }", { version: '', range: '^' }, '17.3.5', '^17.0.0'],
+    ['an exact string', '17.3.5', '17.3.5', '17.3.5'],
+    ['{}', {}, '17.3.5', '~17.3.0'],
+    ["{ range: '^' }", { range: '^' }, '17.3.5', '^17.0.0'],
+    ["{ range: 'exact' }", { range: 'exact' }, '17.3.5', '17.3.5'],
+    ['a major alone', '17', '17.3.5', '17'],
+    ['an = range', '=17.3.5', '17.3.5', '=17.3.5'],
+    ['an x-range', '17.x', '17.3.5', '17.x'],
+    ["{ range: '^', floor: false }", { range: '^', floor: false }, '17.3.5', '^17.3.5'],
+    ["{ version: 'auto' }", { version: 'auto', range: '^' }, '17.3.5', '^17.0.0'],
+    ["{ version: '' }", { version: '', range: '^' }, '17.3.5', '^17.0.0'],
     ['a prerelease under auto', 'auto', '18.0.0-rc.1', '~18.0.0-rc.1'],
   ])('%s', (_, input, installed, requiredVersion) => {
     expect(resolve(input, installed)).toEqual({ version: installed, requiredVersion });
     expect(semver.satisfies(installed, requiredVersion)).toBe(true);
   });
 
-  // V14-V16: the override is the record's version, and the range derives from it.
+  // The override is the record's version, and the range derives from it.
   it.each<[RequiredVersionConfig, string]>([
     [{ version: '17.0.0', range: '^' }, '^17.0.0'],
     [{ version: '17.0.0' }, '~17.0.0'],
@@ -45,7 +45,7 @@ describe('resolveVersions', () => {
     expect(semver.satisfies(input.version!, requiredVersion)).toBe(true);
   });
 
-  // V18: a package.json without a version can still be built through the override.
+  // A package.json without a version can still be built through the override.
   it('does not read the installed version under an override', () => {
     const installed = vi.fn(() => {
       throw new Error('read');
@@ -65,11 +65,11 @@ describe('resolveVersions', () => {
     });
   });
 
-  // V4, V8, V10: one check for every range, plain semver.satisfies.
+  // One check for every range, plain semver.satisfies.
   it.each<[string, string, string]>([
-    ['V4 a range below the install', '~7.5.0', '7.8.1'],
-    ['V8 a range above the install', '^18.0.0', '17.3.5'],
-    ['V10 a release range over a prerelease', '^18.0.0', '18.0.0-rc.1'],
+    ['a range below the install', '~7.5.0', '7.8.1'],
+    ['a range above the install', '^18.0.0', '17.3.5'],
+    ['a release range over a prerelease', '^18.0.0', '18.0.0-rc.1'],
   ])('%s throws, naming the key, the version and the range', (_, input, installed) => {
     expect(() => resolve(input, installed)).toThrow(
       `'rxjs' requires '${input}', which its version ${installed} does not satisfy. Provide a ` +
@@ -86,7 +86,7 @@ describe('resolveVersions', () => {
     });
   });
 
-  // V11: semver reads '' as '*', so it needs its own refusal.
+  // semver reads '' as '*', so it needs its own refusal.
   it.each(['workspace:*', 'latest', 'catalog:', '', '  '])(
     'throws for the string %j, naming the key',
     input => {
@@ -104,7 +104,7 @@ describe('resolveVersions', () => {
     expect(installed).not.toHaveBeenCalled();
   });
 
-  // V12: each names the v5 form or the key.
+  // Each names the v5 form or the key.
   it.each([
     ['minor', '^'],
     ['patch', '~'],
