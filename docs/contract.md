@@ -112,7 +112,8 @@ bundler, and:
 2. turns a `require()` of such a name into an import that gives back what `require()` would:
    `module.exports` for a plain CommonJS package, otherwise the whole module;
 3. replaces `process.env.NODE_ENV`, following the `dev` it passes to core;
-4. asks `resolveMappingImport` about every relative import;
+4. asks `resolveMappingImport` about every relative import, `import()` included, with the file the
+   bundler resolves it to;
 5. writes flat into `outdir`, and on every build reports all files it wrote and all files it read,
    config files included;
 6. puts everything else that changes the output in `sharedCacheKey`, also a new version of the
