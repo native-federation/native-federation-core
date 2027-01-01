@@ -260,6 +260,29 @@ describe('listSecondaries', () => {
     expect(list(angularCommon(), { exclude: ['./'] })).toEqual(['http', 'testing', 'upgrade']);
   });
 
+  it('lists an explicit key whose target for the platform is a script', () => {
+    const exports = {
+      './both': { browser: './b.js', node: './n.js' },
+      './nested': { import: { types: './b.d.ts', browser: './b.js' } },
+      './module': { module: './b.js' },
+      './array': ['./b.js'],
+      './node': { node: './n.js' },
+      './node-import': { import: { node: './n.js' }, require: './c.cjs' },
+      './styles': { browser: './x.css', default: './b.js' },
+    };
+
+    expect(list(lib({ exports }))).toEqual(['.', 'both', 'nested', 'module', 'array']);
+    expect(list(lib({ exports }), {}, 'node')).toEqual([
+      '.',
+      'both',
+      'module',
+      'array',
+      'node',
+      'node-import',
+      'styles',
+    ]);
+  });
+
   it('lists a wildcard export through the condition of the platform', () => {
     const io = lib(
       {

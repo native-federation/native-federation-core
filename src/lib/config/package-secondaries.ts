@@ -138,12 +138,10 @@ function readExports(exports: unknown, platform: 'browser' | 'node'): PackageExp
   const map = exports as Record<string, ExportEntry>;
   for (const key of Object.keys(map)) {
     if (key === '.' || key === './package.json' || !key.startsWith('./')) continue;
-    if (key.includes('*')) {
-      const target = resolvedTarget(map[key], platform);
-      if (target) result.wildcards.push({ key: key.slice(2), target });
-    } else if (isScriptFile(defaultEntry(map[key]))) {
-      result.explicit.push(key.slice(2));
-    }
+    const target = resolvedTarget(map[key], platform);
+    if (!target) continue;
+    if (key.includes('*')) result.wildcards.push({ key: key.slice(2), target });
+    else if (isScriptFile(target)) result.explicit.push(key.slice(2));
   }
   return result;
 }
@@ -180,22 +178,4 @@ function resolves(
   return !!info && info !== NOT_EXPORTED && io.exists(info.entryPoint);
 }
 
-const isScriptFile = (file: string | undefined): boolean => !!file && /\.(m|c)?js$/.test(file);
-
-// Only tells a script from an asset, so it ignores the platform.
-function defaultEntry(entry: ExportEntry): string | undefined {
-  if (typeof entry === 'string') return entry;
-  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return undefined;
-  const conditions = entry as Record<string, ExportEntry>;
-  if (!conditions['default'] && !conditions['import']) return undefined;
-  for (const condition of ['default', 'import', 'require']) {
-    const value = conditions[condition];
-    if (typeof value === 'string') return value;
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      const nested = value as Record<string, ExportEntry>;
-      const inner = nested[condition] ?? nested['default'];
-      if (typeof inner === 'string') return inner;
-    }
-  }
-  return undefined;
-}
+const isScriptFile = (file: string): boolean => /\.(m|c)?js$/.test(file);

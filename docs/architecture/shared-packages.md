@@ -131,9 +131,10 @@
   plain object with those four keys, `prune` and `glob` booleans, `include` and `exclude` arrays of
   strings; anything else throws, naming the package.
 - Normalize lists the main entry, every explicit `exports` key whose target is a script, and with
-  `glob: true` the script files under each wildcard export, for the condition the config's
-  platform picks, sorted. A package without `exports` lists only its main entry; nothing crawls
-  its folder.
+  `glob: true` the script files under each wildcard export, sorted. The target is the one
+  `exports` gives for the config's platform. A key without one is not listed, though an import of it
+  can still be published (see [Strategy chain](package-resolution.md#strategy-chain)). A package
+  without `exports` lists only its main entry; nothing crawls its folder.
 - An exact `include` path is listed too, and throws when it resolves to no file or when the
   package's `exports` leaves it out; a package without `exports` takes any file that resolves, as in
   Node. A pattern matches the listed entry points only; it lists nothing, so a wildcard export's
@@ -349,6 +350,7 @@ History: `shared` read while the config evaluated → 5.0 read when the build st
 `shared` shared every dependency → 5.0 nothing. A hand-written key defaulted `singleton` and
 `strictVersion` to `false` → 5.0 `true`, as every form. A range its version did not satisfy was
 published → 5.0 the build fails. Adapter `entryPoints` were scanned only without exposes → 5.0
-always. What a package reached only behind its own `#name` was bundled into it → shared
+always. What a package reached only behind its own `#name` was bundled into it → shared. An `exports`
+key without a `default` or `import` target was not listed → 5.0 the target for the platform decides
 Related: [Shared mappings](shared-mappings.md), [Shared cache](shared-cache.md),
 [Mapping packages](mapping-packages.md), [Package resolution](package-resolution.md)
