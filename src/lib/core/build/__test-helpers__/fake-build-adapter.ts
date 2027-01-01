@@ -18,7 +18,7 @@ export interface FakeBuildAdapter extends NFBuildAdapter {
 // A result without `kind` is reported the way a real adapter classifies its outputs: one with
 // `entry`, or named after an entry point's outName, is that entry; any other script is a chunk,
 // and the rest (source maps included) are assets. Set `kind` to report anything else.
-export type FakeResult = { fileName: string; kind?: NFBundleOutput['kind']; entry?: string };
+type FakeResult = { fileName: string; kind?: NFBundleOutput['kind']; entry?: string };
 type ResultsFor = FakeResult[] | ((name: string) => FakeResult[]);
 
 // When `results` is omitted, `build()` echoes the most recent `setup()` for that

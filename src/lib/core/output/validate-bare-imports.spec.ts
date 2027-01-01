@@ -229,18 +229,17 @@ describe('findUnresolvedImportsCore', () => {
     expect(result.map(r => r.specifier)).toEqual(['@host/sdk-extra']);
   });
 
-  // Output captured once per bundler from the same entry: hand-written fixtures are not minified,
-  // and Rolldown writes the dynamic import as a backtick literal.
+  // Captured from two real bundlers, since a hand-written fixture would not be minified.
   it.each([
     [
-      'esbuild 0.28.2',
+      'a quoted',
       'export*from"@angular/common/http";import{a as e}from"@angular/common/testing";import"@angular/common";var o=()=>import("@angular/common/locales/de");export{e as a,o as l};',
     ],
     [
-      'rolldown 1.2.14',
+      'a backtick',
       'import{a as e}from"@angular/common/testing";import"@angular/common";export*from"@angular/common/http";const t=()=>import(`@angular/common/locales/de`);export{e as a,t as l};',
     ],
-  ])('reads real minified %s output, re-exports and dynamic imports included', (_, bundle) => {
+  ])('reads minified output with re-exports and %s dynamic import', (_, bundle) => {
     const io = createMemoryIo().setFile(out('main.js'), bundle);
 
     const result = unresolvedImports(

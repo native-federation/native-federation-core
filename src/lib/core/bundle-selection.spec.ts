@@ -459,9 +459,6 @@ describe('bundle selection: rows against a full build', () => {
     expect(ws.published()).not.toEqual(before);
     await ws.expectMatchesFullBuild();
   });
-
-  it.todo('18: a Sass partial created beside the one a bundle read');
-  it.todo('32: a case-only folder rename keeps the old spelling (needs a case-insensitive disk)');
 });
 
 describe('bundle selection: what each bundle is told changed', () => {

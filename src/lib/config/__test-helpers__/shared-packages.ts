@@ -1,5 +1,5 @@
 // Specs written against one config per specifier: these convert to and from the normalized
-// `shared`, one record per package, so their expectations read as before.
+// `shared`, one record per package.
 import type {
   NormalizedSecondaries,
   NormalizedSharedDependenciesConfig,
@@ -20,7 +20,7 @@ export type FlatEntry = PackageFields & {
   secondaries?: NormalizedSecondaries;
 };
 
-export const DEFAULT_SECONDARIES: NormalizedSecondaries = {
+const DEFAULT_SECONDARIES: NormalizedSecondaries = {
   prune: true,
   include: [],
   exclude: [],

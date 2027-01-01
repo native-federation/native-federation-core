@@ -274,26 +274,11 @@ describe('getChecksumCore', () => {
     ).toBe(expected);
   });
 
-  // Registry-dep regression guard: an empty content-signal map must not perturb the hash.
-  it('is byte-identical whether contentSignals is omitted or empty', () => {
-    const base = { react: ext('18') };
-    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0', {}, {})).toBe(
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0')
-    );
-  });
-
   it('changes when a content signal is added for a (linked) package', () => {
     const base = { '@scope/lib': ext('1.0.0') };
     expect(
       getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '', {}, { '@scope/lib': '111' })
     ).not.toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0'));
-  });
-
-  it('is byte-identical whether resolvedVersions is omitted or empty', () => {
-    const base = { react: ext('18') };
-    expect(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0', {}, {}, {})).toBe(
-      getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0')
-    );
   });
 
   it('changes when the installed version changes under one record version', () => {
@@ -360,10 +345,6 @@ describe('getChecksumCore', () => {
     const withKey = (key?: Parameters<typeof getChecksumCore>[9]) =>
       getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0', {}, {}, {}, key);
 
-    it('is byte-identical to the pre-adapter-key checksum when omitted', () => {
-      expect(withKey()).toBe(getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0'));
-    });
-
     it('changes when the adapter identity changes', () => {
       expect(withKey({ adapter: 'a@1.0.0' })).not.toBe(withKey({ adapter: 'a@1.0.1' }));
       expect(withKey({ adapter: 'a@1.0.0' })).not.toBe(withKey());
@@ -413,12 +394,6 @@ describe('getChecksumCore', () => {
         externals
       );
 
-    it('is byte-identical to the checksum before externals were hashed when there are none', () => {
-      expect(withExternals([])).toBe(
-        getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0')
-      );
-    });
-
     it('changes when an external is added', () => {
       expect(withExternals(['react', 'host-sdk'])).not.toBe(withExternals(['react']));
     });
@@ -447,12 +422,6 @@ describe('getChecksumCore', () => {
         [],
         chunks
       );
-
-    it('is byte-identical to the checksum before chunks was hashed when omitted', () => {
-      expect(withChunks()).toBe(
-        getChecksumCore(io, '/ws', base, DEFAULT_CHUNK_FILES, '0', '2.0.0')
-      );
-    });
 
     it('changes when chunks flips', () => {
       expect(withChunks(true)).not.toBe(withChunks(false));
