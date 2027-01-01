@@ -280,7 +280,7 @@ function unpublishedReason(
     case 'unexported':
       return `'${root}' is shared, but its package.json exports do not export '${subpath}'.${by}`;
     case 'unresolved':
-      return `'${root}' is shared, but no file resolves '${specifier}'.${by} Check it is installed.`;
+      return `'${root}' is shared, but no file resolves '${specifier}'.${by} Check what the package ships.`;
     default:
       return (
         `'${root}' is shared, but the import scan did not reach this entry point. Add ` +

@@ -161,6 +161,9 @@
   export it) or `unresolved` (no file resolves it). It stays bare, and the bare-import check names
   the reason and the importer. `bareImports` lists every shared package by its name, which covers
   its subpaths, also when its main entry is not published or `exclude` leaves it no entry point.
+- A type imported without `type` from a path that has only a declaration file is `unresolved`, but
+  nothing is reported when the compile drops the import. An import with a query (`lib/x?raw`) is not
+  published either. In your own code, import such a file by its path.
 
 ### The import scan
 
@@ -307,6 +310,9 @@
   for it, is not followed: a package only that script imports is not marked used and is bundled
   into the importer, without a message. Publish it anyway with `secondaries: { include: ['.'] }`
   on it, or `prune: false` for every entry point of a reached package.
+- A reached path that only a wildcard export covers, or of a package without `exports`, whose file is
+  not there when the build starts stays unpublished until a restart. A linked package that is still
+  being built can have one.
 - Core corrects letter case in workspace files only. On a disk that ignores case, a package that
   imports its own files in the wrong case can have such a file read twice, and the script behind a
   `.d.ts` missed: what only that script imports is then not marked used.

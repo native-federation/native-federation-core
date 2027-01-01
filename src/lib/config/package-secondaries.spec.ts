@@ -200,6 +200,15 @@ describe('listSecondaries', () => {
     ]);
   });
 
+  it('include: takes a folder whose package.json names main without its extension', () => {
+    const io = lib({}, ['sub/main.js']).setFile(
+      path.join(LIB, 'sub/package.json'),
+      JSON.stringify({ main: './main' })
+    );
+
+    expect(list(io, { include: ['sub'] })).toEqual(['.', 'sub']);
+  });
+
   it('include: a pattern that matches nothing warns', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 

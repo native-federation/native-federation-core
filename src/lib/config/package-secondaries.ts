@@ -7,10 +7,13 @@ import type {
   SecondariesConfig,
   SharedEntryConfig,
 } from '../domain/config/dependency-config.contract.js';
+import type { Unpublished } from '../domain/core/federation-cache.contract.js';
 import { findOptimalExport, leavesOut, NOT_EXPORTED } from '../utils/package/exports-resolver.js';
 import { resolveInstalledPackageInfo } from '../utils/package/entry-point-resolver.js';
 import { resolvePackageJsonExportsWildcardCore } from '../utils/package/resolve-wildcard-keys.js';
 import { matchesWildcard, toPosix } from '../utils/path-patterns.js';
+import { resolveModuleFile } from '../utils/module-file.js';
+import { subpathOf } from '../utils/normalize.js';
 import { logger } from '../utils/logger.js';
 
 const toSubpath = (entry: string): string => entry.replace(/^\.\//, '') || '.';
@@ -80,10 +83,14 @@ interface PackageExports {
   wildcards: { key: string; target: string }[];
 }
 
-interface ListContext {
-  io: FileReaderPort & GlobPort;
+export interface ResolveContext {
+  io: FileReaderPort;
   repo: PackageJsonRepository;
   platform: 'browser' | 'node';
+}
+
+interface ListContext extends ResolveContext {
+  io: FileReaderPort & GlobPort;
 }
 
 // see docs/architecture/shared-packages.md#entry-points
@@ -165,17 +172,20 @@ function expand(
     .map(({ key: subpath }) => subpath);
 }
 
-function resolves(
-  name: string,
-  subpath: string,
+const resolves = (name: string, subpath: string, packageJson: string, ctx: ResolveContext) =>
+  !unresolvable(subpath === '.' ? name : `${name}/${subpath}`, packageJson, ctx);
+
+// Null when the specifier names a file; one with a query (`lib/x?raw`) never does.
+export function unresolvable(
+  specifier: string,
   packageJson: string,
-  { io, repo, platform }: ListContext
-): boolean {
+  { io, repo, platform }: ResolveContext
+): Unpublished['reason'] | null {
   const { exports } = repo.readJson(packageJson) as { exports?: ExportEntry };
-  if (leavesOut(exports, subpath)) return false;
-  const specifier = subpath === '.' ? name : `${name}/${subpath}`;
+  if (leavesOut(exports, subpathOf(specifier))) return 'unexported';
   const info = resolveInstalledPackageInfo(repo, specifier, packageJson, platform);
-  return !!info && info !== NOT_EXPORTED && io.exists(info.entryPoint);
+  if (info === NOT_EXPORTED) return 'unexported';
+  return info && resolveModuleFile(io, info.entryPoint) ? null : 'unresolved';
 }
 
 const isScriptFile = (file: string): boolean => /\.(m|c)?js$/.test(file);
