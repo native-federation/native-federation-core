@@ -11,9 +11,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+
   stage:
     name: Stage on npm
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     # Must match the npm trusted-publisher config (stage-only, bound to this file + environment).
     environment: npm-release
     permissions:
@@ -43,25 +48,8 @@ jobs:
       - name: Dependencies OK
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck OK
-        run: pnpm typecheck
-
       - name: Build OK
         run: pnpm build
-
-      - name: Lint OK
-        run: pnpm lint
-
-      - name: Knip OK
-        run: pnpm knip
-
-      - name: Test OK
-        run: pnpm test
-
-      - name: Audit OK
-        run: pnpm audit --audit-level high
-        env:
-          CI: true
 
       - name: Pack once
         id: pack
