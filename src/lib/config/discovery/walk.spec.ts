@@ -296,14 +296,17 @@ describe('walk', () => {
 
   it('records the first file or package folder that imports each package', () => {
     const deps = makeDeps(
-      { 'src/comp.ts': { 'pkg-a': null } },
+      {
+        'src/comp.ts': { './other': 'src/other.ts', 'pkg-a': null },
+        'src/other.ts': { 'pkg-a': null, 'pkg-c': null },
+      },
       {
         '/ws/node_modules/pkg-a/package.json': JSON.stringify({
           name: 'pkg-a',
           version: '1.0.0',
           main: 'index.js',
         }),
-        '/ws/node_modules/pkg-a/index.js': "import 'pkg-b';",
+        '/ws/node_modules/pkg-a/index.js': "import 'pkg-b'; import 'pkg-c';",
       }
     );
 
@@ -320,6 +323,7 @@ describe('walk', () => {
     expect(Object.fromEntries(used.importers ?? [])).toEqual({
       'pkg-a': 'src/comp.ts',
       'pkg-b': 'node_modules/pkg-a',
+      'pkg-c': 'src/other.ts',
     });
   });
 
