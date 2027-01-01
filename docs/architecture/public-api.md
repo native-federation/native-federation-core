@@ -107,7 +107,7 @@
   caller from changing what core reads.
 
 Enforced by: `src/public-api.spec.ts`, `.github/workflows/verify.yml`,
-`src/lib/config/from-package-json.spec.ts`, `src/lib/core/federation-builder.spec.ts`
+`src/lib/config/from-package-json.spec.ts`, `src/lib/core/federation-builder-init.spec.ts`
 Issues: core#157, core#163, core#226
 History: 4.x also had `./internal/browser` → 5.0 `./domain` is the browser-safe one. 4.x
 exported the build steps from `./internal` → 5.0 only `federationBuilder` runs them. 4.x exported

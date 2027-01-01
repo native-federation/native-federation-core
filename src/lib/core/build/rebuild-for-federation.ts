@@ -10,7 +10,6 @@ import { finalizeFederationBuild } from './finalize-federation-build.js';
 import { affectedSharedKeys, resolveSharedPackageDirs } from './resolve-shared-dirs.js';
 import { cacheEntryCore } from '../cache/cache-persistence.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import type { IoPort } from '../../domain/utils/io-port.contract.js';
 import type { SelectionPaths } from './select-islands.js';
 
 export async function rebuildForFederation(
@@ -44,13 +43,12 @@ export async function rebuildForFederation(
 }
 
 // Runs every plan, not only the affected ones: unchanged bundles hit their cache.
-export async function rebuildAffectedShared(
+async function rebuildAffectedShared(
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,
   bareImports: string[],
   modifiedFiles: string[],
-  signal?: AbortSignal,
-  io: IoPort = nodeIo
+  signal?: AbortSignal
 ): Promise<void> {
   const federationCache = fedOptions.federationCache;
   // The last run did not complete, so it is re-run whatever changed since.
@@ -60,8 +58,8 @@ export async function rebuildAffectedShared(
   const plans = planSharedBundles(config, bareImports);
   if (plans.length === 0) return;
 
-  const dirs = resolveSharedPackageDirs(config, io);
-  const affected = affectedSharedKeys(modifiedFiles, dirs, io);
+  const dirs = resolveSharedPackageDirs(config, nodeIo);
+  const affected = affectedSharedKeys(modifiedFiles, dirs, nodeIo);
   const affectedPlans = plans.filter(p => Object.keys(p.packages).some(n => affected.has(n)));
   if (affectedPlans.length === 0 && !incomplete) return;
 
@@ -69,7 +67,7 @@ export async function rebuildAffectedShared(
   // miss a deleted file or a save within one clock tick.
   for (const plan of affectedPlans) {
     logger.info(`Detected change in linked shared package(s); re-bundling '${plan.bundleName}'.`);
-    cacheEntryCore(io, federationCache.cachePath, plan.bundleName, fedOptions.dev).clear();
+    cacheEntryCore(nodeIo, federationCache.cachePath, plan.bundleName, fedOptions.dev).clear();
   }
 
   await executeSharedBundlePlans(plans, config, fedOptions, signal);

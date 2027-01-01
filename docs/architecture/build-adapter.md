@@ -171,7 +171,7 @@ page holds how core works with it.
   and is published nowhere.
 
 Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
-`src/lib/core/build/bundle-exposed-and-mappings.spec.ts`, `src/lib/core/federation-builder.spec.ts`,
+`src/lib/core/build/bundle-exposed-and-mappings.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/rebuild-queue.spec.ts`,
 `src/lib/core/normalize-options.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`,

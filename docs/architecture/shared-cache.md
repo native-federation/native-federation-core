@@ -161,7 +161,6 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`, `src/lib/utils/fresh-re
 `src/lib/core/federation-builder-init.spec.ts`,
 `src/lib/core/build/assemble-federation-info.spec.ts`,
 `src/lib/core/cache/federation-cache.spec.ts`,
-`src/lib/core/build/rebuild-affected-shared.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
 `src/lib/core/cache/cache-persistence.spec.ts`, `src/lib/core/cache/cache-validity.spec.ts`
 Issues: core#103, core#113, core#152, core#154, core#179, core#190

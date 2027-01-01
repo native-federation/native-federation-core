@@ -57,6 +57,21 @@ describe('assembleFederationInfo', () => {
     expect(assemble(makeConfig(), {})).not.toHaveProperty('version');
   });
 
+  // A page that loads the remote opens an event stream to it.
+  it.each([
+    [true, '/events'],
+    [false, undefined],
+  ])('names the build notification endpoint in a dev build only (dev %s)', (dev, endpoint) => {
+    const federationCache = createFederationCache('/cache');
+    const fedOptions = { federationCache, dev, buildNotificationsEndpoint: '/events' };
+
+    const info = assembleFederationInfo(makeConfig(), fedOptions as unknown as BuildContext, {
+      exposes: [],
+    });
+
+    expect(info.buildNotificationsEndpoint).toBe(endpoint);
+  });
+
   it('makes one record per package, with every entry of it', () => {
     const info = assemble(makeConfig(), { shared: RXJS });
 
