@@ -611,6 +611,19 @@ describe('normalizeFederationOptionsCore', () => {
       });
     });
 
+    it('publishes what only an adapter entry point imports, also when modules are exposed', async () => {
+      const io = installing(createMemoryIo().setFile(CONFIG_PATH, ''), 'lib', 'ws');
+      importing(io, ['lib']).setFile('/ws/src/main.ts', `import 'ws';`);
+      const config = makeConfig({ shared: { packages: { lib: {}, ws: {} } } });
+
+      const { config: normalized } = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(config) },
+        { ...baseOptions, cacheRoot, entryPoints: ['src/main.ts'] }
+      );
+
+      expect(Object.keys(normalized.shared).sort()).toEqual(['lib', 'ws']);
+    });
+
     // One path through normalize: a builder, what its get() returns, and the same object written
     // by hand publish the same.
     describe('a builder and the object it stands for', () => {
@@ -891,6 +904,18 @@ describe('normalizeFederationOptionsCore', () => {
         mappings: ['@org/app'],
         warnings: [],
       });
+    });
+
+    it('takes a published mapping out of shared', async () => {
+      const published = await normalized(
+        { 'src/comp.ts': `import 'lib'; import '@org/ui';`, 'libs/ui/index.ts': '' },
+        {
+          shared: { packages: { lib: {}, '@org/ui': {} } },
+          sharedMappings: { packages: UI },
+        }
+      );
+
+      expect(published).toMatchObject({ shared: ['lib'], mappings: ['@org/ui'] });
     });
 
     it('warns on a subpath of a mapping that is published unreached', async () => {
