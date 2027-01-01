@@ -24,6 +24,7 @@ export default [
           prefer: 'type-imports',
         },
       ],
+      '@typescript-eslint/no-import-type-side-effects': 'error',
 
       'no-console': ['warn', { allow: ['warn', 'error'] }],
       eqeqeq: ['error', 'always'],
