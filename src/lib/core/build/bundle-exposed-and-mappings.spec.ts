@@ -1549,6 +1549,36 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       expect(fedOptions.federationCache.mappingResolver).toBe(resolver);
       expect(reset).toHaveBeenCalledOnce();
     });
+
+    // A compiler leaves out `export { K } from '../a/k'` once K is only a type, also when nobody
+    // edited the file that says it.
+    it('builds a library only once more for an import it stopped asking about', async () => {
+      const [k, b] = ['/ws/libs/a/k.ts', '/ws/libs/b/index.ts'];
+      const io = createMemoryIo()
+        .setFile('/ws/libs/a/index.ts', `export { K } from './k';`)
+        .setFile(k, 'export class K {}')
+        .setFile(b, `export { K } from '../a/k';`);
+      const fake = createFakeBuildAdapter({ io, inputs: () => [b] });
+      const adapter: NFBuildAdapter = {
+        ...fake,
+        async build(name, opts) {
+          const { options } = fake.calls.setup.find(call => call.name === name)!;
+          if (name === m('@org/b') && !opts?.modifiedFiles) options.resolveMappingImport!(k, b);
+          return fake.build(name, opts);
+        },
+      };
+      const federationCache = { cachePath: '/cache', analyzer: standInAnalyzer(io) };
+      const fedOptions = makeFedOptions({ federationCache });
+      const run = (modifiedFiles?: string[]) =>
+        bundleExposedAndMappingsCore({ adapter, io }, mapped(), fedOptions, [], modifiedFiles);
+      await run();
+
+      io.setFile(k, 'export interface K {}');
+      await run([]);
+      await run([]);
+
+      expect(fake.calls.build.slice(3)).toEqual([{ name: m('@org/b'), modifiedFiles: [b] }]);
+    });
   });
 
   it('throws before invoking the adapter when the signal is already aborted', async () => {

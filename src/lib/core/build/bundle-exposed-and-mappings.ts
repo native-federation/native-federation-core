@@ -30,7 +30,7 @@ import { mappingImportResolverFor } from '../../config/mapping-imports.js';
 import { assertWrittenToOutdir, toOutputFiles } from '../output/output-files.js';
 import { IMPORT_GRAPH_FILE } from '../output/import-graph.js';
 import {
-  addFlippedFiles,
+  addPendingFiles,
   builtBundleFiles,
   collectInputs,
   collectOutputFiles,
@@ -66,8 +66,7 @@ export function startExposedAndMappingRun(
   startBundleRun(
     cache,
     islandNames(plans),
-    modifiedFiles && withoutOwnFiles(paths, fedOptions, modifiedFiles),
-    paths.canonicalFile
+    modifiedFiles && withoutOwnFiles(paths, fedOptions, modifiedFiles)
   );
   cache.renamedAwayBefore = cache.renamedAway ?? [];
   cache.renamedAway = [];
@@ -169,8 +168,7 @@ export async function runExposedAndMappings(
     modifiedFiles,
     paths
   );
-  for (const [island, importers] of flipped)
-    addFlippedFiles(cache, island, importers, paths.canonicalFile);
+  for (const [island, importers] of flipped) addPendingFiles(cache, island, importers);
   const isSelected = (bundle: string) => selection === 'all' || selection.has(bundle);
   const selected = islands.filter(isSelected);
   markUnfinished(cache, selected);
@@ -202,8 +200,7 @@ export async function runExposedAndMappings(
     const unsaved = Object.entries(cache.stagedDecisions?.[bundleName] ?? {})
       .filter(([importer, answers]) => !isDeepStrictEqual(answers, decisions[importer] ?? {}))
       .map(([importer]) => importer);
-    const forgotten = [...unsaved, ...left];
-    addFlippedFiles(cache, bundleName, forgotten, paths.canonicalFile);
+    addPendingFiles(cache, bundleName, [...unsaved, ...left]);
     const told = modifiedFiles && cache.pendingFiles?.[bundleName];
 
     let result: NFBundleResult;

@@ -64,9 +64,6 @@ export type FederationCache = {
   entryFiles?: Record<string, string | undefined>;
   // Keyed like builtBundles: every file changed since that bundle's last successful build.
   pendingFiles?: Record<string, string[]>;
-  // The pending files core added that no run reported (a flip, or an answer it no longer holds), by
-  // bundle, canonically spelled; cleared when it builds.
-  flippedOnly?: Record<string, string[]>;
   // Bundles a rebuild set out to build that have not built successfully since.
   unfinished?: string[];
   // Every importer each bundle's build in flight asked the resolver about, with its answers; kept
