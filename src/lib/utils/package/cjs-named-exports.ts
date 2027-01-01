@@ -1,6 +1,6 @@
 import { types } from 'util';
 
-export const isIdentifierName = (name: string): boolean => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
+const isIdentifierName = (name: string): boolean => /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name);
 
 export interface CjsWrapPlan {
   wrap: boolean;

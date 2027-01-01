@@ -185,7 +185,6 @@ export function createMappingImportResolverCore(
     // Excluded, or the mapped lib's own bundle would import itself.
     const importer = real.file(importerFile);
     const reachableFrom = containing.filter(m => !isUnderDir(importer, m.dir));
-    // Nothing below can rewrite or warn when empty, and the two calls it skips build the program.
     if (reachableFrom.length === 0) return undefined;
 
     const target = resolvePath(resolve, imported);

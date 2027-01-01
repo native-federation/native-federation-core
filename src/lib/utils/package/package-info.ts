@@ -1,5 +1,4 @@
 import { logger } from '../logger.js';
-import { sharedPackageJsonRepository } from '../io/package-json-repository.js';
 import type {
   PackageInfo,
   PackageJsonRepository,
@@ -43,7 +42,7 @@ export function getPackageInfo(
 
 export function installedVersions(
   shared: Record<string, { packageJson?: string }>,
-  repo: PackageJsonRepository = sharedPackageJsonRepository
+  repo: PackageJsonRepository
 ): Record<string, string> {
   return Object.fromEntries(
     Object.entries(shared).map(([name, { packageJson }]) => [
@@ -51,12 +50,4 @@ export function installedVersions(
       packageJson ? ((repo.readJson(packageJson)['version'] as string | undefined) ?? '') : '',
     ])
   );
-}
-
-export function findDepPackageJson(
-  packageName: string,
-  projectRoot: string,
-  repo: PackageJsonRepository = sharedPackageJsonRepository
-): string | null {
-  return repo.findDepPackageJson(packageName, projectRoot);
 }

@@ -7,7 +7,7 @@ import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { mappingBundleOf } from '../../utils/normalize.js';
 import * as path from 'path';
 
-import { bundleExposedAndMappingsCore as bundleCore } from './bundle-exposed-and-mappings.js';
+import { runExposedAndMappings, startExposedAndMappingRun } from './bundle-exposed-and-mappings.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { createFakeBuildAdapter } from './__test-helpers__/fake-build-adapter.js';
 import { logger } from '../../utils/logger.js';
@@ -30,18 +30,23 @@ import type {
 } from '../../domain/core/build-adapter.contract.js';
 import { standInAnalyzer } from '../../config/__test-helpers__/stand-in-analyzer.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
+import type { IoPort } from '../../domain/utils/io-port.contract.js';
 
 const m = (name: string) => mappingBundleOf(name);
 
 type AdapterlessContext = Omit<BuildContext, 'adapter'>;
 
-// Every row names its adapter next to its io; the build reads it from the context.
-const bundleExposedAndMappingsCore = (
-  { adapter, ...deps }: Parameters<typeof bundleCore>[0] & { adapter: NFBuildAdapter },
+// One run. Every row names its adapter next to its io; the build reads it from the context.
+const bundleExposedAndMappingsCore = async (
+  { adapter, io }: { adapter: NFBuildAdapter; io: IoPort },
   config: NormalizedFederationConfig,
   fedOptions: AdapterlessContext,
-  ...rest: [bareImports: string[], modifiedFiles?: string[], signal?: AbortSignal]
-) => bundleCore(deps, config, { ...fedOptions, adapter }, ...rest);
+  ...[bareImports, modifiedFiles, signal]: [string[], string[]?, AbortSignal?]
+) => {
+  const context = { ...fedOptions, adapter };
+  const run = startExposedAndMappingRun(config, context, modifiedFiles, io);
+  return runExposedAndMappings({ io }, config, context, run, bareImports, modifiedFiles, signal);
+};
 
 // A run with the mapping records assembly makes from the entry files it cached.
 async function published(

@@ -1,5 +1,5 @@
 import type { FederationInfo } from '../../domain/core/federation-info.contract.js';
-import { bundleExposedAndMappings } from './bundle-exposed-and-mappings.js';
+import { runExposedAndMappings, startExposedAndMappingRun } from './bundle-exposed-and-mappings.js';
 import { bundleShared } from './bundle-shared.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
@@ -12,6 +12,7 @@ import { planSharedBundles, type SharedBundlePlan } from './shared-bundle-plan.j
 import { sharedVersions } from '../../config/share-utils.js';
 import { sharedPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { prepareCache } from '../cache/cache-persistence.js';
+import { nodeIo } from '../../utils/io/node-io-adapter.js';
 
 export async function buildForFederation(
   config: NormalizedFederationConfig,
@@ -34,14 +35,16 @@ export async function buildForFederation(
 
   const start = process.hrtime();
 
-  const artifactInfo = await bundleExposedAndMappings(
+  const artifactInfo = await runExposedAndMappings(
+    { io: nodeIo },
     config,
     fedOptions,
+    startExposedAndMappingRun(config, fedOptions, undefined, nodeIo),
     bareImports,
     undefined,
     signal
   );
-  logger.measure(start, 'Step 3) Bundling all internal libraries and exposed modules.');
+  logger.measure(start, 'Bundling shared mappings and exposed modules');
 
   if (signal?.aborted)
     throw new AbortedError('[buildForFederation] After exposed-and-mappings bundle');
@@ -70,7 +73,7 @@ export async function executeSharedBundlePlans(
         info: await bundleShared(plan, config, fedOptions, evaluateModule),
       }))
     );
-    logger.measure(start, 'Step 2) Bundling shared packages');
+    logger.measure(start, 'Bundling shared packages');
     for (const { plan, info } of results) {
       addSharedToCache(staged, plan.bundleName, info);
     }

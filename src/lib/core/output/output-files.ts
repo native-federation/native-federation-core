@@ -7,7 +7,7 @@ import { formatList } from '../../utils/format-list.js';
 export function toOutputFiles(
   files: string[],
   platform: OutputFile['platform'],
-  chunks: readonly string[] = []
+  chunks: readonly string[]
 ): OutputFile[] {
   const chunkSet = new Set(chunks.map(chunk => path.basename(chunk)));
   // Two chunks with the same content are one file, reported twice.

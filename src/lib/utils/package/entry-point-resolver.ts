@@ -84,17 +84,6 @@ const STRATEGIES: Strategy[] = [
   },
 ];
 
-export function resolvePackageInfo(
-  repo: PackageJsonRepository,
-  packageName: string,
-  directory: string,
-  platform: 'browser' | 'node'
-): PackageInfo | NotExported | null {
-  const mainPkgJsonPath = repo.findDepPackageJson(packageName, directory);
-  if (!mainPkgJsonPath) return null;
-  return resolveInstalledPackageInfo(repo, packageName, mainPkgJsonPath, platform);
-}
-
 export function resolveInstalledPackageInfo(
   repo: PackageJsonRepository,
   packageName: string,

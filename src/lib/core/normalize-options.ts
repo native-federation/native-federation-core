@@ -61,7 +61,6 @@ const defaultConfigLoader: ConfigLoader = async fullConfigPath =>
 interface NormalizeFederationDeps {
   io: FileReaderPort & GlobPort;
   loadConfig: ConfigLoader;
-  repo?: PackageJsonRepository;
 }
 
 interface NormalizedRun {
@@ -86,10 +85,7 @@ export async function normalizeFederationOptionsCore(
   options: NFAdapterOptions,
   adapter?: Pick<NFBuildAdapter, 'externals'>
 ): Promise<NormalizedRun> {
-  const deps: NormalizeDeps = {
-    ...given,
-    repo: given.repo ?? createPackageJsonRepository(given.io),
-  };
+  const deps: NormalizeDeps = { ...given, repo: createPackageJsonRepository(given.io) };
   const paths = resolveRunPaths(deps.io, options);
   const { declared: loaded, cacheFolder } = await loadDeclaredConfig(deps, paths);
   const { workspaceRoot } = paths;
@@ -129,7 +125,7 @@ export async function normalizeFederationOptionsCore(
   return { config: { ...resolved, externals }, ...run };
 }
 
-type NormalizeDeps = Required<NormalizeFederationDeps>;
+type NormalizeDeps = NormalizeFederationDeps & { repo: PackageJsonRepository };
 
 // Opens the adapter's analyzer on the first call only; `why` names who needs it.
 type OpenAnalyzer = (why: string) => Promise<ModuleAnalyzer>;

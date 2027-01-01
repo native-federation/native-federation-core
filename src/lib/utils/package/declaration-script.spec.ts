@@ -136,6 +136,7 @@ describe('followingDeclarations', () => {
     const io = builtLib({
       typings: './index.d.ts',
       exports: {
+        './internal': null,
         './package.json': { default: './package.json' },
         '.': { types: './index.d.ts', default: './fesm2022/org-lib.mjs' },
         './sub': { types: './sub/index.d.ts', default: './fesm2022/org-lib-sub.mjs' },

@@ -14,7 +14,6 @@ import { computeIntegrityMapCore } from './compute-integrity.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { logger } from '../../utils/logger.js';
 import { EXPOSED_BUNDLE, normalize } from '../../utils/normalize.js';
-import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { AbortedError } from '../../utils/errors.js';
 import type {
@@ -59,7 +58,7 @@ export function startExposedAndMappingRun(
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,
   modifiedFiles: string[] | undefined,
-  io: FileReaderPort = nodeIo
+  io: FileReaderPort
 ): ExposedAndMappingRun {
   const plans = planMappingBundles(config);
   const paths = canonicalPaths(io);
@@ -106,39 +105,10 @@ function withoutOwnFiles(
   });
 }
 
-export async function bundleExposedAndMappings(
-  config: NormalizedFederationConfig,
-  fedOptions: BuildContext,
-  bareImports: string[],
-  modifiedFiles?: string[],
-  signal?: AbortSignal
-): Promise<ArtifactInfo> {
-  return bundleExposedAndMappingsCore(
-    { io: nodeIo },
-    config,
-    fedOptions,
-    bareImports,
-    modifiedFiles,
-    signal
-  );
-}
-
-type Deps = { io?: IoPort; isNew?: SelectionPaths['isNew'] };
-
-export async function bundleExposedAndMappingsCore(
-  deps: Deps,
-  config: NormalizedFederationConfig,
-  fedOptions: BuildContext,
-  bareImports: string[],
-  modifiedFiles?: string[],
-  signal?: AbortSignal
-): Promise<ArtifactInfo> {
-  const run = startExposedAndMappingRun(config, fedOptions, modifiedFiles, deps.io);
-  return runExposedAndMappings(deps, config, fedOptions, run, bareImports, modifiedFiles, signal);
-}
+type Deps = { io: IoPort; isNew?: SelectionPaths['isNew'] };
 
 export async function runExposedAndMappings(
-  deps: Deps,
+  { io, isNew }: Deps,
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,
   { plans, paths: canonical, startedAt }: ExposedAndMappingRun,
@@ -149,7 +119,6 @@ export async function runExposedAndMappings(
   if (signal?.aborted) {
     throw new AbortedError('[bundle-exposed-and-mappings] Aborted before bundling');
   }
-  const io = deps.io ?? nodeIo;
   // Exposed modules first, so a collision suffixes the mapping.
   const outNames = flatOutNames([
     ...Object.keys(config.exposes).map(key => path.posix.basename(key)),
@@ -191,7 +160,7 @@ export async function runExposedAndMappings(
     io,
     canonical,
     [...mappingPlans, { bundleName: EXPOSED_BUNDLE, entryPoints: exposes }],
-    deps.isNew
+    isNew
   );
   const { selection, tableKey, flipped } = selectIslands(
     cache,

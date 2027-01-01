@@ -14,13 +14,11 @@ import {
   type VersionedMappingPackage,
 } from '../../config/mapping-version.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
-import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 
 export function assembleFederationInfo(
   config: NormalizedFederationConfig,
   fedOptions: BuildContext,
-  artifactInfo: ArtifactInfo,
-  io: FileReaderPort = nodeIo
+  artifactInfo: ArtifactInfo
 ): FederationInfo {
   const federationCache = fedOptions.federationCache;
 
@@ -43,7 +41,7 @@ export function assembleFederationInfo(
   const shared = Object.fromEntries(
     Object.entries(config.shared).map(([name, pkg]) => [name, { ...pkg, ...versions[name]! }])
   );
-  const mappings = versionMappingPackages(io, config.sharedMappings, fedOptions.workspaceRoot);
+  const mappings = versionMappingPackages(nodeIo, config.sharedMappings, fedOptions.workspaceRoot);
   const devOf = fedOptions.dev
     ? (pkg: VersionedMappingPackage, entries: Record<string, string>) => ({
         dev: { entryPoint: normalize(path.normalize(pkg.entryPoints[Object.keys(entries)[0]!]!)) },

@@ -1,14 +1,5 @@
 import { hasEsmSyntax } from '../lex-imports.js';
 
-export type ModuleFormat = 'esm' | 'cjs' | 'unknown';
-
-export const classifyByExtension = (entryPoint: string): ModuleFormat => {
-  if (entryPoint.endsWith('.mjs')) return 'esm';
-  if (entryPoint.endsWith('.cjs')) return 'cjs';
-  if (entryPoint.endsWith('.js')) return 'unknown';
-  return 'esm';
-};
-
 export const isCjsCandidate = (input: {
   esm?: boolean;
   entryPoint: string;
@@ -16,10 +7,9 @@ export const isCjsCandidate = (input: {
   packageType?: 'module' | 'commonjs';
   readSource?: () => string;
 }): boolean => {
-  const fmt = classifyByExtension(input.entryPoint);
-  if (fmt === 'cjs') return true;
-  if (fmt === 'esm' || input.esm === true) return false;
-
+  if (input.entryPoint.endsWith('.cjs')) return true;
+  // Anything else, such as a `.json`, is never blindly required.
+  if (!input.entryPoint.endsWith('.js') || input.esm === true) return false;
   if (input.packageType === 'module') return false;
   if (input.readSource) {
     try {

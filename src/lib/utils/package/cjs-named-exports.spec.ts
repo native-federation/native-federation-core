@@ -1,10 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  isIdentifierName,
-  planCjsWrap,
-  buildSyntheticCjsEntry,
-  isEsmInteropError,
-} from './cjs-named-exports.js';
+import { planCjsWrap, buildSyntheticCjsEntry, isEsmInteropError } from './cjs-named-exports.js';
 
 // Runs a synthetic entry with its one import bound to `namespace` and returns its exports.
 const evaluateEntry = (code: string, namespace: object): Record<string, unknown> => {
@@ -30,18 +25,13 @@ const ownDefault = (names: object) => {
   return Object.assign(fn, { __esModule: true, default: fn }, names);
 };
 
-describe('isIdentifierName', () => {
-  it('accepts valid identifiers and rejects the rest', () => {
-    for (const ok of ['isDayjs', '_x', '$', 'a1']) expect(isIdentifierName(ok)).toBe(true);
-    for (const bad of ['1a', 'a-b', 'a.b', '', 'a b']) expect(isIdentifierName(bad)).toBe(false);
-  });
-});
-
 describe('planCjsWrap', () => {
   it('wraps a CJS object, dropping default/__esModule and non-identifier keys', () => {
-    const plan = planCjsWrap({ isDayjs: () => {}, extend: () => {}, default: 1, '0bad': 1 });
+    const names = ['isDayjs', '_x', '$', 'a1'];
+    const other = ['default', '1a', 'a-b', 'a.b', '', 'a b'];
+    const plan = planCjsWrap(Object.fromEntries([...names, ...other].map(key => [key, 1])));
     expect(plan.wrap).toBe(true);
-    expect(plan.keys.sort()).toEqual(['extend', 'isDayjs']);
+    expect(plan.keys.sort()).toEqual(names.sort());
   });
 
   it('does not wrap ES-module namespaces', async () => {
