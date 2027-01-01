@@ -20,7 +20,7 @@ export type FlatEntry = PackageFields & {
   secondaries?: NormalizedSecondaries;
 };
 
-export const DEFAULT_SECONDARIES: NormalizedSecondaries = {
+const DEFAULT_SECONDARIES: NormalizedSecondaries = {
   prune: true,
   include: [],
   exclude: [],
