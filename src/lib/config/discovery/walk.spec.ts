@@ -5,15 +5,9 @@ import { createMemoryIo, type MemoryIo } from '../../utils/io/__test-helpers__/m
 import { createPackageJsonRepository } from '../../utils/io/package-json-repository.js';
 import { logger } from '../../utils/logger.js';
 import * as path from 'path';
-import {
-  cannedAnalyzer,
-  packagesOnly,
-  sheriffTable,
-  type SheriffFile,
-} from '../__test-helpers__/canned-analyzer.js';
 import { standInAnalyzer } from '../__test-helpers__/stand-in-analyzer.js';
+import { isOutsideNodeModules } from '../../utils/path-patterns.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
-import type { WalkedEdge } from './walk-imports.js';
 import { TWO_KEY_ORDERS } from '../__test-helpers__/two-keys.js';
 import { mappingEntryOf, mappingTable } from '../select-mappings.js';
 import type { MappingPackageConfig } from '../../domain/config/federation-config.contract.js';
@@ -57,45 +51,57 @@ const walkWith =
       publish
     );
 
-// The workspace scan a row cans: workspace-relative file -> what it imports.
-type ProjectData = Record<string, SheriffFile>;
+// What the analyzer answers per workspace file: each specifier it imports, and the file that names
+// (from the workspace root) or null.
+type Scan = Record<string, Record<string, string | null>>;
 
-const analyzerOver = (io: FileReaderPort, root: string, projectData: ProjectData) =>
-  cannedAnalyzer(packagesOnly(standInAnalyzer(io)), sheriffTable(root, projectData));
+// The stand-in reads the packages; a workspace file the scan does not list has no imports.
+const analyzerOver = (io: FileReaderPort, root: string, scan: Scan): WalkDeps['analyzer'] => {
+  const base = standInAnalyzer(io);
+  const rows = new Map(Object.entries(scan).map(([file, row]) => [path.resolve(root, file), row]));
+  return {
+    ...base,
+    imports: file =>
+      isOutsideNodeModules(file)
+        ? Object.keys(rows.get(file) ?? {}).map(specifier => ({ specifier, kind: 'value' }))
+        : base.imports(file),
+    resolver: aliases => {
+      const resolve = base.resolver(aliases);
+      return (specifier, fromFile) => {
+        const row = rows.get(fromFile);
+        if (!row) return resolve(specifier, fromFile);
+        const target = row[specifier];
+        return target ? path.join(root, target) : null;
+      };
+    },
+  };
+};
 
 describe('walk', () => {
-  // Build deps backed by memory-io: `projectData` is the canned workspace scan, and `node_modules`
+  // Build deps backed by memory-io: `scan` is the canned workspace scan, and `node_modules`
   // holds package.json + entry files so the package scan runs fs-free. Every scanned file also
   // exists under `root`, because entry points are resolved on disk before the walk starts.
-  function makeDeps(
-    projectData: ProjectData,
-    files: Record<string, string> = {},
-    root = '/ws'
-  ): WalkDeps {
+  function makeDeps(scan: Scan, files: Record<string, string> = {}, root = '/ws'): WalkDeps {
     const io = createMemoryIo();
     io.setFile('/ws/package.json', JSON.stringify({ name: 'app' }));
     // The files the canned scan resolves to exist too, as a mapped specifier resolves on disk.
-    for (const [p, info] of Object.entries(projectData)) {
-      for (const file of [p, ...(info.imports ?? [])]) {
-        if (!io.exists(path.resolve(root, file))) io.setFile(path.resolve(root, file), '');
+    for (const [p, row] of Object.entries(scan)) {
+      for (const file of [p, ...Object.values(row)]) {
+        if (file && !io.exists(path.resolve(root, file))) io.setFile(path.resolve(root, file), '');
       }
     }
     for (const [p, content] of Object.entries(files)) io.setFile(p, content);
     return {
       io,
       repo: createPackageJsonRepository(io),
-      analyzer: analyzerOver(io, root, projectData),
+      analyzer: analyzerOver(io, root, scan),
     };
   }
 
   it('collects external libraries and unresolved imports as used dependencies', () => {
     const deps = makeDeps({
-      'src/comp.ts': {
-        imports: [],
-        externalLibraries: ['rxjs'],
-        unresolvedImports: ['@angular/core'],
-      },
-    } as unknown as ProjectData);
+      'src/comp.ts': { rxjs: null, '@angular/core': null },
+    });
 
     const used = walkWith(
       deps,
@@ -114,9 +120,7 @@ describe('walk', () => {
   // `buffer/` asks for the npm package instead of Node's own module (readable-stream, tr46).
   it('drops a slash at the end of a bare name, in the app and in a package', () => {
     const deps = makeDeps(
-      {
-        'src/main.ts': { externalLibraries: ['dep/', '@scope/pkg/', 'pkg/sub/', 'node:fs/'] },
-      } as unknown as ProjectData,
+      { 'src/main.ts': { 'dep/': null, '@scope/pkg/': null, 'pkg/sub/': null, 'node:fs/': null } },
       {
         '/ws/node_modules/dep/package.json': JSON.stringify({ name: 'dep', version: '1.0.0' }),
         '/ws/node_modules/dep/index.js': "require('buffer/'); require('./'); require('../');",
@@ -136,8 +140,10 @@ describe('walk', () => {
     ['as a folder', '/ws/node_modules/vendor/sdk', '/ws/node_modules/vendor/sdk/index.js'],
   ])('reaches what only a custom entry imports, its file given %s', (_, file, onDisk) => {
     const deps = makeDeps(
-      { 'src/comp.ts': { externalLibraries: ['sdk'] } } as unknown as ProjectData,
-      { [onDisk]: "import { state } from 'dep';" }
+      { 'src/comp.ts': { sdk: null } },
+      {
+        [onDisk]: "import { state } from 'dep';",
+      }
     );
 
     const used = walkWith(
@@ -166,12 +172,11 @@ describe('walk', () => {
   it('walks what publish names without marking it reached', () => {
     const deps = makeDeps({
       'libs/ui/index.ts': {
-        imports: ['libs/data/index.ts'],
-        rawImports: { 'libs/data/index.ts': ['@org/data'] },
-        externalLibraries: ['rxjs'],
+        '@org/data': 'libs/data/index.ts',
+        rxjs: null,
       },
       'libs/data/index.ts': {},
-    } as unknown as ProjectData);
+    });
     const used = walkWith(
       deps,
       '/ws',
@@ -194,13 +199,13 @@ describe('walk', () => {
     const deps = makeDeps(
       {
         'libs/ui/index.ts': {
-          imports: ['libs/x/index.ts'],
-          rawImports: { 'libs/x/index.ts': ['@org/x'] },
-          externalLibraries: ['pkg-a', 'pkg-a/sub'],
+          '@org/x': 'libs/x/index.ts',
+          'pkg-a': null,
+          'pkg-a/sub': null,
         },
         'libs/x/index.ts': {},
-        'libs/data/index.ts': { externalLibraries: ['pkg-b'] },
-      } as unknown as ProjectData,
+        'libs/data/index.ts': { 'pkg-b': null },
+      },
       {
         '/ws/node_modules/pkg-a/package.json': JSON.stringify({
           name: 'pkg-a',
@@ -245,9 +250,7 @@ describe('walk', () => {
 
   it('discovers transient peer deps through the injected repo + io', () => {
     const deps = makeDeps(
-      {
-        'src/comp.ts': { imports: [], externalLibraries: ['pkg-a'], unresolvedImports: [] },
-      } as unknown as ProjectData,
+      { 'src/comp.ts': { 'pkg-a': null } },
       {
         '/ws/node_modules/pkg-a/package.json': JSON.stringify({
           name: 'pkg-a',
@@ -274,9 +277,7 @@ describe('walk', () => {
 
   it('records the first file or package folder that imports each package', () => {
     const deps = makeDeps(
-      {
-        'src/comp.ts': { imports: [], externalLibraries: ['pkg-a'], unresolvedImports: [] },
-      } as unknown as ProjectData,
+      { 'src/comp.ts': { 'pkg-a': null } },
       {
         '/ws/node_modules/pkg-a/package.json': JSON.stringify({
           name: 'pkg-a',
@@ -309,9 +310,7 @@ describe('walk', () => {
     [false, ['pkg-a', 'pkg-b']],
   ])('walks the unreached entries of a reached package when prune is %s', (prune, reached) => {
     const deps = makeDeps(
-      {
-        'src/comp.ts': { imports: [], externalLibraries: ['pkg-a'], unresolvedImports: [] },
-      } as unknown as ProjectData,
+      { 'src/comp.ts': { 'pkg-a': null } },
       {
         '/ws/node_modules/pkg-a/package.json': JSON.stringify({
           name: 'pkg-a',
@@ -347,15 +346,15 @@ describe('walk', () => {
   // An included entry is walked, but is not reached itself: else `prune: false` would count its
   // package as reached and publish every listed entry of a package the app never imports.
   it.each([
-    [[], ['pkg-c']],
-    [['pkg-a'], ['pkg-a', 'pkg-b', 'pkg-c']],
+    [{}, ['pkg-c']],
+    [{ 'pkg-a': null }, ['pkg-a', 'pkg-b', 'pkg-c']],
   ])(
     'walks an included entry without reaching its package (app imports %j)',
     (imported, reached) => {
       const deps = makeDeps(
         {
-          'src/comp.ts': { imports: [], externalLibraries: imported, unresolvedImports: [] },
-        } as unknown as ProjectData,
+          'src/comp.ts': imported,
+        },
         {
           '/ws/node_modules/pkg-a/package.json': JSON.stringify({
             name: 'pkg-a',
@@ -395,13 +394,7 @@ describe('walk', () => {
   // package.json normalize recorded: Node resolution from src/ never finds this folder.
   it('opens an unlisted subpath at its package record when the main entry is excluded', () => {
     const deps = makeDeps(
-      {
-        'src/comp.ts': {
-          imports: [],
-          externalLibraries: ['vendor-ui/button'],
-          unresolvedImports: [],
-        },
-      } as unknown as ProjectData,
+      { 'src/comp.ts': { 'vendor-ui/button': null } },
       {
         '/ws/vendor/node_modules/vendor-ui/package.json': JSON.stringify({
           name: 'vendor-ui',
@@ -439,13 +432,7 @@ describe('walk', () => {
 
   // `shared` is a plain object: a bare import named like an Object.prototype member is no package.
   it('walks past a bare import named constructor or toString', () => {
-    const deps = makeDeps({
-      'src/comp.ts': {
-        imports: [],
-        externalLibraries: ['constructor', 'toString'],
-        unresolvedImports: [],
-      },
-    } as unknown as ProjectData);
+    const deps = makeDeps({ 'src/comp.ts': { constructor: null, toString: null } });
 
     const used = walkWith(
       deps,
@@ -466,9 +453,7 @@ describe('walk', () => {
     'walks into pkg-a only when no external matches it (externals: %s)',
     (external, ...reached) => {
       const deps = makeDeps(
-        {
-          'src/comp.ts': { imports: [], externalLibraries: ['pkg-a'], unresolvedImports: [] },
-        } as unknown as ProjectData,
+        { 'src/comp.ts': { 'pkg-a': null } },
         {
           '/ws/node_modules/pkg-a/package.json': JSON.stringify({
             name: 'pkg-a',
@@ -502,14 +487,10 @@ describe('walk', () => {
     'walks into an aliased workspace lib only when no external matches it (externals: %j)',
     (externals, external, internal) => {
       const deps = makeDeps({
-        'src/main.ts': {
-          imports: ['libs/shell-sdk/index.ts'],
-          rawImports: { 'libs/shell-sdk/index.ts': ['@org/shell-sdk'] },
-        },
+        'src/main.ts': { '@org/shell-sdk': 'libs/shell-sdk/index.ts' },
         'libs/shell-sdk/index.ts': {
-          imports: ['libs/auth/index.ts'],
-          rawImports: { 'libs/auth/index.ts': ['@org/auth'] },
-          externalLibraries: ['only-sdk'],
+          '@org/auth': 'libs/auth/index.ts',
+          'only-sdk': null,
         },
         'libs/auth/index.ts': {},
       });
@@ -535,14 +516,10 @@ describe('walk', () => {
     'follows a relative import an external pattern matches (externals: %j)',
     (externals, external, internal) => {
       const deps = makeDeps({
-        'src/main.ts': {
-          imports: ['src/local.ts'],
-          rawImports: { 'src/local.ts': ['./local.js'] },
-        },
+        'src/main.ts': { './local.js': 'src/local.ts' },
         'src/local.ts': {
-          imports: ['libs/auth/index.ts'],
-          rawImports: { 'libs/auth/index.ts': ['@org/auth'] },
-          externalLibraries: ['only-local'],
+          '@org/auth': 'libs/auth/index.ts',
+          'only-local': null,
         },
         'libs/auth/index.ts': {},
       });
@@ -569,9 +546,7 @@ describe('walk', () => {
     ['a package that is not shared', 'node' as const, {}, 'node-only', 'browser-only'],
   ])('scans %s in a %s config through its condition', (_, platform, shared, kept, missed) => {
     const deps = makeDeps(
-      {
-        'src/comp.ts': { imports: [], externalLibraries: ['pkg'], unresolvedImports: [] },
-      } as unknown as ProjectData,
+      { 'src/comp.ts': { pkg: null } },
       {
         '/ws/node_modules/pkg/package.json': JSON.stringify({
           name: 'pkg',
@@ -601,9 +576,7 @@ describe('walk', () => {
 
   it("scans a transitive dependency that is not shared through a node config's node condition", () => {
     const deps = makeDeps(
-      {
-        'src/comp.ts': { imports: [], externalLibraries: ['srv'], unresolvedImports: [] },
-      } as unknown as ProjectData,
+      { 'src/comp.ts': { srv: null } },
       {
         '/ws/node_modules/srv/package.json': JSON.stringify({
           name: 'srv',
@@ -642,9 +615,7 @@ describe('walk', () => {
   // A secondary that is not a key of its own opens at its package's recorded package.json.
   it("scans a secondary that is not a key of shared through the config's platform", () => {
     const deps = makeDeps(
-      {
-        'src/comp.ts': { imports: [], externalLibraries: ['pkg/sub'], unresolvedImports: [] },
-      } as unknown as ProjectData,
+      { 'src/comp.ts': { 'pkg/sub': null } },
       {
         '/ws/node_modules/pkg/package.json': JSON.stringify({
           name: 'pkg',
@@ -677,9 +648,7 @@ describe('walk', () => {
   it('skips a package whose exports blocks the entry point, without a warning', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     const deps = makeDeps(
-      {
-        'src/comp.ts': { imports: [], externalLibraries: ['pkg/internal'], unresolvedImports: [] },
-      } as unknown as ProjectData,
+      { 'src/comp.ts': { 'pkg/internal': null } },
       {
         '/ws/node_modules/pkg/package.json': JSON.stringify({
           name: 'pkg',
@@ -740,13 +709,11 @@ describe('walk', () => {
     function scan(io: MemoryIo, shared: string[] = []): string[] {
       io.setFile('/ws/package.json', JSON.stringify({ name: 'app' }));
       io.setFile('/ws/src/main.ts', '');
-      const projectData = {
-        'src/main.ts': { imports: [], externalLibraries: ['a'], unresolvedImports: [] },
-      } as unknown as ProjectData;
+      const scan = { 'src/main.ts': { a: null } };
       const deps: WalkDeps = {
         io,
         repo: createPackageJsonRepository(io),
-        analyzer: analyzerOver(io, '/ws', projectData),
+        analyzer: analyzerOver(io, '/ws', scan),
       };
       const used = walkWith(
         deps,
@@ -889,15 +856,13 @@ describe('walk', () => {
     });
 
     function reachedFrom(io: MemoryIo, files: string[]): string[] {
-      const importsU = { imports: [], externalLibraries: ['u'], unresolvedImports: [] };
-      const projectData = Object.fromEntries(
-        files.map(file => [file, importsU])
-      ) as unknown as ProjectData;
+      const importsU = { u: null };
+      const scan = Object.fromEntries(files.map(file => [file, importsU]));
       for (const file of files) io.setFile(`/ws/${file}`, '');
       const deps: WalkDeps = {
         io,
         repo: createPackageJsonRepository(io),
-        analyzer: analyzerOver(io, '/ws', projectData),
+        analyzer: analyzerOver(io, '/ws', scan),
       };
       return [...walkWith(deps, '/ws', files, [])(mappingsOf({})).reached].sort();
     }
@@ -911,28 +876,23 @@ describe('walk', () => {
         u: { packageJson?: string; version?: string } = {}
       ) => {
         const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-        const edges = (name: string) => ({
-          imports: [],
-          externalLibraries: [name],
-          unresolvedImports: [],
-        });
-        const projectData = {
-          'apps/x/src/main.ts': edges('u'),
-          'libs/y/src/index.ts': edges(libImports),
-          'libs/y/src/deep/other.ts': edges(libImports),
-        } as unknown as ProjectData;
-        for (const file of Object.keys(projectData)) io.setFile(`/ws/${file}`, '');
+        const scan = {
+          'apps/x/src/main.ts': { u: null },
+          'libs/y/src/index.ts': { [libImports]: null },
+          'libs/y/src/deep/other.ts': { [libImports]: null },
+        };
+        for (const file of Object.keys(scan)) io.setFile(`/ws/${file}`, '');
         const deps: WalkDeps = {
           io,
           repo: createPackageJsonRepository(io),
-          analyzer: analyzerOver(io, '/ws', projectData),
+          analyzer: analyzerOver(io, '/ws', scan),
         };
         const packageJson = u.packageJson ?? deps.repo.findDepPackageJson('u', '/ws/apps/x')!;
         const version = u.version ?? deps.repo.readJson(packageJson)['version'];
         walkWith(
           deps,
           '/ws',
-          Object.keys(projectData),
+          Object.keys(scan),
           externals
         )({ ...mappingsOf({}), shared: clustered({ u: { packageJson, version } }) });
         const messages = warn.mock.calls.map(([message]) => message);
@@ -1101,13 +1061,7 @@ describe('walk', () => {
   });
 
   it('resolves internal shared mappings from analyzed imports', () => {
-    const deps = makeDeps({
-      'src/comp.ts': {
-        imports: ['libs/ui/button.ts'],
-        externalLibraries: [],
-        unresolvedImports: [],
-      },
-    } as unknown as ProjectData);
+    const deps = makeDeps({ 'src/comp.ts': { '../libs/ui/button': 'libs/ui/button.ts' } });
 
     const used = walkWith(
       deps,
@@ -1127,14 +1081,7 @@ describe('walk', () => {
     ['@org/ui', { '@org/ui': '/ws/libs/ui/index.ts' }],
     ['@legacy/ui', { '@legacy/ui': '/ws/libs/ui/index.ts' }],
   ])('marks the key an import names when two keys share a file (%s)', (specifier, expected) => {
-    const deps = makeDeps({
-      'src/main.ts': {
-        imports: ['libs/ui/index.ts'],
-        rawImports: { 'libs/ui/index.ts': [specifier] },
-        externalLibraries: [],
-        unresolvedImports: [],
-      },
-    } as unknown as ProjectData);
+    const deps = makeDeps({ 'src/main.ts': { [specifier]: 'libs/ui/index.ts' } });
 
     const used = walkWith(
       deps,
@@ -1148,15 +1095,7 @@ describe('walk', () => {
     expect(used.mappings).toEqual(expected);
   });
 
-  const mainImporting = (rawImports: Record<string, string[]>) =>
-    makeDeps({
-      'src/main.ts': {
-        imports: Object.keys(rawImports),
-        rawImports,
-        externalLibraries: [],
-        unresolvedImports: [],
-      },
-    } as unknown as ProjectData);
+  const mainImporting = (row: Scan[string]) => makeDeps({ 'src/main.ts': row });
 
   // `package.json` names src/ui.js, so '@org/ui' and '@org/ui/src/ui' are one file.
   describe('a file imported by its path', () => {
@@ -1165,18 +1104,16 @@ describe('walk', () => {
     const LONG = '@org/ui/src/ui';
     const manifest = { '/ws/libs/ui/package.json': JSON.stringify({ main: 'src/ui.js' }) };
     const names = (
-      data: object,
+      data: Scan,
       publish: Parameters<ReturnType<typeof walkWith>>[1] = reached => reached,
       mappings: Record<string, string> = { '@org/*': '/ws/libs/*' }
     ) => {
-      const deps = makeDeps(data as ProjectData, { ...manifest, [file]: 'export {};' });
+      const deps = makeDeps(data, { ...manifest, [file]: 'export {};' });
       const walked = walkWith(deps, '/ws', ['src/main.ts'], [])(mappingsOf(mappings), publish);
       return Object.keys(walked.mappings);
     };
-    const importing = (...specifiers: string[]) => ({
-      imports: [FILE],
-      rawImports: { [FILE]: specifiers },
-    });
+    const importing = (...specifiers: string[]) =>
+      Object.fromEntries(specifiers.map(specifier => [specifier, FILE]));
 
     it.each([
       ['the name of the library', ['../libs/ui'], ['@org/ui']],
@@ -1198,8 +1135,7 @@ describe('walk', () => {
       ['../libs/b', '../libs/ui'],
     ])('has the name another import publishes, in any order: %s, %s', (...specifiers) => {
       const at: Record<string, string> = { '../libs/ui': FILE, '../libs/b': 'libs/b/index.ts' };
-      const imports = specifiers.map(specifier => at[specifier]!);
-      const rawImports = Object.fromEntries(specifiers.map(s => [at[s]!, [s]]));
+      const row = Object.fromEntries(specifiers.map(s => [s, at[s]!]));
       const legacy = {
         '@legacy/ui': file,
         '@legacy/b': path.join('/ws', 'libs/b/index.ts'),
@@ -1207,7 +1143,7 @@ describe('walk', () => {
       const publish = (reached: object) =>
         '@legacy/b' in reached ? { ...reached, ...legacy } : { ...reached };
       const mappings = { '@legacy/b': '/ws/libs/b/index.ts', '@org/*': '/ws/libs/*' };
-      const found = names({ 'src/main.ts': { imports, rawImports } }, publish, mappings);
+      const found = names({ 'src/main.ts': row }, publish, mappings);
       expect(found.sort()).toEqual(['@legacy/b', '@legacy/ui']);
     });
 
@@ -1219,27 +1155,26 @@ describe('walk', () => {
     // Bundled in, as is any other file of a library that is imported by its path.
     it('has no name when that is no barrel', () => {
       const button = 'libs/ui/a.component.ts';
-      const data = {
-        'src/main.ts': { imports: [button], rawImports: { [button]: ['../libs/ui/a.component'] } },
-      };
+      const data = { 'src/main.ts': { '../libs/ui/a.component': button } };
       expect(names(data)).toEqual([]);
     });
 
     it('does not blame the case of a path that a key with a suffix does not cover', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
       const x = 'libs/ui/src/lib/x.ts';
-      const data = {
-        'src/main.ts': { imports: [x], rawImports: { [x]: ['../libs/ui/src/lib/x'] } },
-      };
+      const data = { 'src/main.ts': { '../libs/ui/src/lib/x': x } };
       expect(names(data, undefined, { '@org/*': '/ws/libs/*/src/index.ts' })).toEqual([]);
       expect(warn).not.toHaveBeenCalled();
     });
 
     it('has the name of a second key on the same path when the first excludes it', () => {
-      const deps = makeDeps({ 'src/main.ts': importing('../libs/ui') } as unknown as ProjectData, {
-        ...manifest,
-        [file]: 'export {};',
-      });
+      const deps = makeDeps(
+        { 'src/main.ts': importing('../libs/ui') },
+        {
+          ...manifest,
+          [file]: 'export {};',
+        }
+      );
       const config = mappingsOf({ '@a/*': '/ws/libs/*', '@b/*': '/ws/libs/*' });
       const excluded = { ...config.mappingPackages['@a/*']!, secondaries: { exclude: ['@a/*'] } };
       const { mappings } = walkWith(
@@ -1256,9 +1191,7 @@ describe('walk', () => {
 
     it('has a name that can be published before one that cannot', () => {
       const button = 'libs/ui/a.component.ts';
-      const data = {
-        'src/main.ts': { imports: [button], rawImports: { [button]: ['../libs/ui/a.component'] } },
-      };
+      const data = { 'src/main.ts': { '../libs/ui/a.component': button } };
       const mappings = { '@org/*': '/ws/libs/*', '@org/ui/a': `/ws/${button}` };
       expect(names(data, undefined, mappings)).toEqual(['@org/ui/a']);
     });
@@ -1282,7 +1215,7 @@ describe('walk', () => {
         '@org/*': '/ws/libs/*',
         '@org/ui/*': '/ws/libs/ui/src/*',
       };
-      const deep = { imports: ['libs/ui/src/a.ts'], rawImports: { 'libs/ui/src/a.ts': ['./a'] } };
+      const deep = { './a': 'libs/ui/src/a.ts' };
       const mappings = Object.fromEntries(keys.map(key => [key, to[key]!]));
       expect(names({ 'src/main.ts': deep }, undefined, mappings)).toEqual(['@org/ui/a']);
     });
@@ -1290,7 +1223,7 @@ describe('walk', () => {
 
   // Nothing names a key, so the path match decides: of two keys on one file, the first.
   it('marks the first key on a file a relative import reaches', () => {
-    const deps = mainImporting({ 'libs/ui/index.ts': ['../libs/ui'] });
+    const deps = mainImporting({ '../libs/ui': 'libs/ui/index.ts' });
     const used = walkWith(
       deps,
       '/ws',
@@ -1304,7 +1237,7 @@ describe('walk', () => {
 
   // The import names '@org/ui', whose file is missing, so the analyzer's file is what is used.
   it('does not mark a key by name when its path names nothing and the import resolved elsewhere', () => {
-    const deps = mainImporting({ 'libs/legacy/index.ts': ['@org/ui'] });
+    const deps = mainImporting({ '@org/ui': 'libs/legacy/index.ts' });
     const used = walkWith(
       deps,
       '/ws',
@@ -1319,12 +1252,12 @@ describe('walk', () => {
     expect(used.mappings).toEqual({ '@legacy/ui': '/ws/libs/legacy/index.ts' });
   });
 
-  // The object wins over the analyzer: both edges named '@org/ui' resolve to its file, so the
-  // file the analyzer gave the first is not reached.
+  // The object wins over the analyzer: '@org/ui' resolves to its file, so the file the analyzer
+  // gave is not reached.
   it('resolves every import of a mapped name from the object, whatever the analyzer says', () => {
-    const deps = mainImporting({
-      'libs/legacy/index.ts': ['@org/ui'],
-      'libs/ui/index.ts': ['@org/ui'],
+    const deps = makeDeps({
+      'src/main.ts': { '@org/ui': 'libs/legacy/index.ts' },
+      'libs/ui/index.ts': {},
     });
     const used = walkWith(
       deps,
@@ -1346,21 +1279,14 @@ describe('walk', () => {
     'one specifier from two keys: %s',
     (_, { files, keys, specifier, resolves }) => {
       const other = files.find(f => f !== resolves)!;
-      const bySpecifier = { [resolves]: [specifier] };
-      const relative = { [other]: ['./' + path.basename(other)] };
+      const bySpecifier = { [specifier]: resolves };
+      const relative = { ['./' + path.basename(other)]: other };
 
       it.each([
         ['specifier first', { ...bySpecifier, ...relative }],
         ['relative first', { ...relative, ...bySpecifier }],
-      ])('marks the file TypeScript resolves (%s)', (_order, rawImports) => {
-        const deps = makeDeps({
-          'src/main.ts': {
-            imports: Object.keys(rawImports),
-            rawImports,
-            externalLibraries: [],
-            unresolvedImports: [],
-          },
-        } as unknown as ProjectData);
+      ])('marks the file TypeScript resolves (%s)', (_order, row) => {
+        const deps = mainImporting(row);
 
         const used = walkWith(
           deps,
@@ -1385,12 +1311,7 @@ describe('walk', () => {
   describe('a mapping reached by path', () => {
     const reachedByPath = (keys: Readonly<Record<string, string>>, file: string) =>
       walkWith(
-        makeDeps({
-          'src/main.ts': {
-            imports: [file],
-            rawImports: { [file]: ['./' + path.basename(file)] },
-          },
-        } as unknown as ProjectData),
+        mainImporting({ ['./' + path.basename(file)]: file }),
         '/ws',
         ['src/main.ts'],
         []
@@ -1429,38 +1350,17 @@ describe('walk', () => {
 
     // The issue's fixture: the host imports @internal/kit, whose barrel republishes
     // @internal/kit/sub through its own alias. Nothing in app code names the sub entry point.
-    // `kitRawImports` is the `rawImports` of the kit barrel: resolved file -> specifiers.
-    function kitFixture(kitRawImports: Record<string, string[]>, kitExternals: string[] = []) {
+    // `kit` is what the kit barrel imports.
+    function kitFixture(kit: Scan[string]) {
       return makeDeps({
-        'src/main.ts': {
-          imports: ['libs/internal/src/kit/index.ts'],
-          rawImports: { 'libs/internal/src/kit/index.ts': ['@internal/kit'] },
-          externalLibraries: [],
-          unresolvedImports: [],
-        },
-        'libs/internal/src/kit/index.ts': {
-          imports: Object.keys(kitRawImports),
-          rawImports: kitRawImports,
-          externalLibraries: kitExternals,
-          unresolvedImports: [],
-        },
-        'libs/internal/src/kit/kit.module.ts': {
-          imports: [],
-          externalLibraries: [],
-          unresolvedImports: [],
-        },
+        'src/main.ts': { '@internal/kit': 'libs/internal/src/kit/index.ts' },
+        'libs/internal/src/kit/index.ts': kit,
+        'libs/internal/src/kit/kit.module.ts': {},
         'libs/internal/src/kit/sub/index.ts': {
-          imports: ['libs/internal/src/kit/sub/widget.component.ts'],
-          rawImports: { 'libs/internal/src/kit/sub/widget.component.ts': ['./widget.component'] },
-          externalLibraries: [],
-          unresolvedImports: [],
+          './widget.component': 'libs/internal/src/kit/sub/widget.component.ts',
         },
-        'libs/internal/src/kit/sub/widget.component.ts': {
-          imports: [],
-          externalLibraries: [],
-          unresolvedImports: [],
-        },
-      } as unknown as ProjectData);
+        'libs/internal/src/kit/sub/widget.component.ts': {},
+      });
     }
 
     const run = (deps: WalkDeps) =>
@@ -1469,8 +1369,8 @@ describe('walk', () => {
     it('keeps a mapping that only another mapping imports by specifier', () => {
       const used = run(
         kitFixture({
-          'libs/internal/src/kit/kit.module.ts': ['./kit.module'],
-          'libs/internal/src/kit/sub/index.ts': ['@internal/kit/sub'],
+          './kit.module': 'libs/internal/src/kit/kit.module.ts',
+          '@internal/kit/sub': 'libs/internal/src/kit/sub/index.ts',
         })
       );
 
@@ -1483,7 +1383,10 @@ describe('walk', () => {
     // A file may be imported in several spellings; one by specifier is enough.
     it('keeps a mapping imported both relatively and by specifier', () => {
       const used = run(
-        kitFixture({ 'libs/internal/src/kit/sub/index.ts': ['./sub', '@internal/kit/sub'] })
+        kitFixture({
+          './sub': 'libs/internal/src/kit/sub/index.ts',
+          '@internal/kit/sub': 'libs/internal/src/kit/sub/index.ts',
+        })
       );
 
       expect(used.mappings['@internal/kit/sub']).toBe('/ws/libs/internal/src/kit/sub/index.ts');
@@ -1495,8 +1398,8 @@ describe('walk', () => {
     it('does not publish files a mapping reaches through relative imports', () => {
       const used = run(
         kitFixture({
-          'libs/internal/src/kit/kit.module.ts': ['./kit.module'],
-          'libs/internal/src/kit/sub/index.ts': ['./sub'],
+          './kit.module': 'libs/internal/src/kit/kit.module.ts',
+          './sub': 'libs/internal/src/kit/sub/index.ts',
         })
       );
 
@@ -1509,7 +1412,7 @@ describe('walk', () => {
     it('does not publish a non-barrel specifier a mapping imports, but reports it', () => {
       const used = run(
         kitFixture({
-          'libs/internal/src/kit/sub/widget.component.ts': ['@internal/kit/sub/widget.component'],
+          '@internal/kit/sub/widget.component': 'libs/internal/src/kit/sub/widget.component.ts',
         })
       );
 
@@ -1520,73 +1423,48 @@ describe('walk', () => {
     });
 
     it('reports external and unresolved specifiers a mapping imports', () => {
-      const used = run(kitFixture({}, ['rxjs']));
+      const used = run(kitFixture({ rxjs: null }));
 
       expect(used.mappingImports).toEqual(new Map([['rxjs', 'libs/internal/src/kit/index.ts']]));
     });
 
     it('reports an asset specifier a mapping imports', () => {
-      const projectData: ProjectData = {
-        'src/main.ts': {
-          imports: ['libs/internal/src/kit/index.ts'],
-          rawImports: { 'libs/internal/src/kit/index.ts': ['@internal/kit'] },
-        },
-      };
-      const deps = makeDeps(projectData, {
-        '/ws/libs/internal/src/kit/index.ts':
-          "import config from '@internal/kit/sub/config.json';\nexport { config };\n",
-      });
-      deps.analyzer = cannedAnalyzer(standInAnalyzer(deps.io), sheriffTable('/ws', projectData));
+      const used = run(kitFixture({ '@internal/kit/sub/config.json': null }));
 
-      expect(run(deps).mappingImports).toEqual(
+      expect(used.mappingImports).toEqual(
         new Map([['@internal/kit/sub/config.json', 'libs/internal/src/kit/index.ts']])
       );
     });
 
     // The compile drops a type import, so neither row below ever reaches the browser.
-    const typeEdge = (specifier: string, file: string): WalkedEdge => ({
-      specifier,
-      file: path.join('/ws', file),
-      kind: 'type',
-    });
+    const withTypeImport = (deps: WalkDeps, file: string, specifier: string): WalkDeps => {
+      const { imports } = deps.analyzer;
+      const row = [{ specifier, kind: 'type' as const }];
+      const analyzer = {
+        ...deps.analyzer,
+        imports: (from: string) => (from === path.join('/ws', file) ? row : imports(from)),
+      };
+      return { ...deps, analyzer };
+    };
 
     it('does not report a type-only subpath import a mapping makes', () => {
-      const deps = kitFixture({});
-      deps.analyzer = cannedAnalyzer(
-        deps.analyzer,
-        new Map([
-          [
-            path.join('/ws', 'libs/internal/src/kit/index.ts'),
-            [
-              typeEdge(
-                '@internal/kit/sub/widget.component',
-                'libs/internal/src/kit/sub/widget.component.ts'
-              ),
-            ],
-          ],
-        ])
+      const deps = withTypeImport(
+        kitFixture({}),
+        'libs/internal/src/kit/index.ts',
+        '@internal/kit/sub/widget.component'
       );
 
       expect(run(deps).mappingImports).toEqual(new Map());
     });
 
     it('does not keep a mapping reached only by a type edge', () => {
-      const deps = kitFixture({});
-      deps.analyzer = cannedAnalyzer(
-        deps.analyzer,
-        new Map([
-          [
-            path.join('/ws', 'src/main.ts'),
-            [typeEdge('@internal/kit', 'libs/internal/src/kit/index.ts')],
-          ],
-        ])
-      );
+      const deps = withTypeImport(kitFixture({}), 'src/main.ts', '@internal/kit');
 
       expect(run(deps).mappings).toEqual({});
     });
 
     it('does not report imports from outside a mapping', () => {
-      const used = run(kitFixture({ 'libs/internal/src/kit/kit.module.ts': ['./kit.module'] }));
+      const used = run(kitFixture({ './kit.module': 'libs/internal/src/kit/kit.module.ts' }));
 
       expect(used.mappingImports).toEqual(new Map());
     });
@@ -1595,22 +1473,12 @@ describe('walk', () => {
     // nested index it reaches relatively, which an exact mapping matches under the same name.
     it('does not publish a relatively imported file under a specifier the file uses elsewhere', () => {
       const deps = makeDeps({
-        'src/main.ts': {
-          imports: ['libs/feature/index.ts'],
-          rawImports: { 'libs/feature/index.ts': ['@org/feature'] },
-          externalLibraries: [],
-          unresolvedImports: [],
-        },
+        'src/main.ts': { '@org/feature': 'libs/feature/index.ts' },
         'libs/feature/index.ts': {
-          imports: ['libs/ui/index.ts', 'libs/ui/deep/index.ts'],
-          rawImports: {
-            'libs/ui/index.ts': ['@org/ui'],
-            'libs/ui/deep/index.ts': ['../ui/deep'],
-          },
-          externalLibraries: [],
-          unresolvedImports: [],
+          '@org/ui': 'libs/ui/index.ts',
+          '../ui/deep': 'libs/ui/deep/index.ts',
         },
-      } as unknown as ProjectData);
+      });
 
       const used = walkWith(
         deps,
@@ -1642,20 +1510,10 @@ describe('walk', () => {
     function runWith(
       sharedMappings: Record<string, string>,
       root = 'c:/ws',
-      imports = ['libs/ui/button.ts']
+      row: Scan[string] = { '../libs/ui/button': 'libs/ui/button.ts' }
     ) {
       const workspaceRoot = path.resolve(root);
-      const deps = makeDeps(
-        {
-          'src/comp.ts': {
-            imports,
-            externalLibraries: [],
-            unresolvedImports: [],
-          },
-        } as unknown as ProjectData,
-        {},
-        workspaceRoot
-      );
+      const deps = makeDeps({ 'src/comp.ts': row }, {}, workspaceRoot);
 
       return walkWith(
         deps,
@@ -1683,10 +1541,10 @@ describe('walk', () => {
     it('names every affected import so the mismatch is visible', () => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-      runWith({ '@org/ui/*': 'C:/ws/libs/ui/*' }, 'c:/ws', [
-        'libs/ui/button.ts',
-        'libs/ui/card.ts',
-      ]);
+      runWith({ '@org/ui/*': 'C:/ws/libs/ui/*' }, 'c:/ws', {
+        '../libs/ui/button': 'libs/ui/button.ts',
+        '../libs/ui/card': 'libs/ui/card.ts',
+      });
 
       expect(warn).toHaveBeenCalledOnce();
       expect(warn.mock.calls[0]?.[0]).toContain(path.join('c:/ws', 'libs/ui/button.ts'));
@@ -1713,9 +1571,7 @@ describe('walk', () => {
   });
 
   it('falls back to the provided entry points when no exposes are present', () => {
-    const deps = makeDeps({
-      'src/main.ts': { imports: [], externalLibraries: ['rxjs'], unresolvedImports: [] },
-    } as unknown as ProjectData);
+    const deps = makeDeps({ 'src/main.ts': { rxjs: null } });
 
     const used = walkWith(
       deps,
@@ -1731,7 +1587,7 @@ describe('walk', () => {
 
   // A cwd root would resolve mappings against the wrong folder when the build runs from elsewhere.
   it('roots the scan at workspaceRoot, not cwd', () => {
-    const deps = makeDeps({} as ProjectData, { '/ws/src/comp.ts': '' });
+    const deps = makeDeps({}, { '/ws/src/comp.ts': '' });
     const imports = vi.fn(() => []);
     deps.analyzer = { ...deps.analyzer, imports };
 
@@ -1750,7 +1606,7 @@ describe('walk', () => {
 
   // Joined onto the root unconditionally, '/ws/src/comp.ts' would become '/ws/ws/src/comp.ts'.
   it('walks from an absolute entry point as given', () => {
-    const deps = makeDeps({} as ProjectData, { '/ws/src/comp.ts': '' });
+    const deps = makeDeps({}, { '/ws/src/comp.ts': '' });
     const imports = vi.fn(() => []);
     deps.analyzer = { ...deps.analyzer, imports };
 
@@ -1773,10 +1629,13 @@ describe('walk', () => {
     ['an extensionless expose', 'src/main', path.join('src', 'main.ts')],
     ['a folder expose', 'src/widget', path.join('src', 'widget', 'index.ts')],
   ])('walks from the file %s resolves to', (_, file, expected) => {
-    const deps = makeDeps({} as ProjectData, {
-      '/ws/src/main.ts': '',
-      '/ws/src/widget/index.ts': '',
-    });
+    const deps = makeDeps(
+      {},
+      {
+        '/ws/src/main.ts': '',
+        '/ws/src/widget/index.ts': '',
+      }
+    );
     const imports = vi.fn(() => []);
     deps.analyzer = { ...deps.analyzer, imports };
 
@@ -1794,7 +1653,7 @@ describe('walk', () => {
   });
 
   it('names the expose file when nothing exists at it', () => {
-    const deps = makeDeps({} as ProjectData);
+    const deps = makeDeps({});
 
     expect(() =>
       walkWith(
@@ -1810,7 +1669,7 @@ describe('walk', () => {
   });
 
   it('throws with nothing to walk from: no exposes, no entryPoints, nothing published unreached', () => {
-    const deps = makeDeps({} as ProjectData);
+    const deps = makeDeps({});
     expect(() => walkWith(deps, '/ws', [], [])({ ...mappingsOf({}) })).toThrow(
       'No file to find the used shared packages from: expose a module in the federation config, ' +
         'pass the adapter option `entryPoints`, or list an entry in `secondaries.include`.'
@@ -1819,9 +1678,9 @@ describe('walk', () => {
 
   it('walks the adapter entry points next to exposes', () => {
     const deps = makeDeps({
-      'src/comp.ts': { imports: [], externalLibraries: ['a'], unresolvedImports: [] },
-      'src/other.ts': { imports: [], externalLibraries: ['b'], unresolvedImports: [] },
-    } as unknown as ProjectData);
+      'src/comp.ts': { a: null },
+      'src/other.ts': { b: null },
+    });
 
     const used = walkWith(
       deps,
@@ -1838,9 +1697,7 @@ describe('walk', () => {
 
   // An adapter that guesses its entry file must hear about a wrong guess, exposes or not.
   it('names the adapter option when an entry point next to exposes does not exist', () => {
-    const deps = makeDeps({
-      'src/comp.ts': { imports: [], externalLibraries: [], unresolvedImports: [] },
-    } as unknown as ProjectData);
+    const deps = makeDeps({ 'src/comp.ts': {} });
 
     expect(() =>
       walkWith(
@@ -1863,22 +1720,15 @@ describe('walk', () => {
     // src/main.ts imports each specifier, which the canned analyzer resolves to `file`; the files
     // listed import `rxjs`, so reaching one shows in `external`.
     const walk = (
-      edges: Record<string, string[]>,
+      row: Scan[string],
       packages: Record<string, MappingPackageConfig>,
       { onDisk = [] as string[], importingRxjs = [] as string[], externals = [] as string[] } = {}
     ) => {
       const deps = makeDeps(
         {
-          'src/main.ts': {
-            imports: Object.keys(edges),
-            rawImports: edges,
-            externalLibraries: [],
-            unresolvedImports: [],
-          },
-          ...Object.fromEntries(
-            importingRxjs.map(file => [file, { imports: [], externalLibraries: ['rxjs'] }])
-          ),
-        } as unknown as ProjectData,
+          'src/main.ts': row,
+          ...Object.fromEntries(importingRxjs.map(file => [file, { rxjs: null }])),
+        },
         Object.fromEntries(onDisk.map(file => [at(file), '']))
       );
       return walkWith(
@@ -1893,7 +1743,7 @@ describe('walk', () => {
     });
 
     it("takes the object's path over the one the analyzer resolves", () => {
-      const used = walk({ 'libs/legacy/index.ts': ['@org/ui'] }, ui('libs/ui/index.ts'), {
+      const used = walk({ '@org/ui': 'libs/legacy/index.ts' }, ui('libs/ui/index.ts'), {
         onDisk: ['libs/ui/index.ts'],
         importingRxjs: ['libs/ui/index.ts'],
       });
@@ -1905,14 +1755,14 @@ describe('walk', () => {
     // Then the check on published names stops the build, instead of the file being inlined.
     it('keeps the slash of a specifier that resolves through a wildcard', () => {
       const packages = { '@org/ui': { entries: { '@org/ui/*': 'libs/ui/*' } } };
-      const used = walk({ 'libs/ui/index.ts': ['@org/ui/'] }, packages);
+      const used = walk({ '@org/ui/': 'libs/ui/index.ts' }, packages);
 
       expect(used.mappings).toEqual({ '@org/ui/': at('libs/ui/index.ts') });
     });
 
     // TypeScript falls back past a missing target; the import is then no mapping (a Limit).
     it('leaves a specifier whose path names nothing to the analyzer, unshared', () => {
-      const used = walk({ 'libs/ui/index.ts': ['@org/ui'] }, ui('libs/missing.ts'), {
+      const used = walk({ '@org/ui': 'libs/ui/index.ts' }, ui('libs/missing.ts'), {
         importingRxjs: ['libs/ui/index.ts'],
       });
 
@@ -1928,7 +1778,7 @@ describe('walk', () => {
           secondaries: { exclude: ['@org/legacy'] },
         },
       };
-      const used = walk({ 'vendor/legacy.ts': ['@org/legacy'] }, packages, {
+      const used = walk({ '@org/legacy': 'vendor/legacy.ts' }, packages, {
         onDisk: ['libs/legacy/index.ts'],
         importingRxjs: ['vendor/legacy.ts'],
       });
@@ -1938,7 +1788,7 @@ describe('walk', () => {
     });
 
     it('lets an external win over the object', () => {
-      const used = walk({ 'libs/ui/index.ts': ['@org/ui'] }, ui('libs/ui/index.ts'), {
+      const used = walk({ '@org/ui': 'libs/ui/index.ts' }, ui('libs/ui/index.ts'), {
         onDisk: ['libs/ui/index.ts'],
         importingRxjs: ['libs/ui/index.ts'],
         externals: ['@org/ui'],
@@ -1953,7 +1803,7 @@ describe('walk', () => {
       ['an extensionless path', 'libs/ui/index'],
       ['a folder', 'libs/ui'],
     ])('resolves %s like an import', (_, target) => {
-      const used = walk({ 'libs/other/index.ts': ['@org/ui'] }, ui(target), {
+      const used = walk({ '@org/ui': 'libs/other/index.ts' }, ui(target), {
         onDisk: ['libs/ui/index.ts'],
       });
 
@@ -1961,7 +1811,7 @@ describe('walk', () => {
     });
 
     it('resolves a path spelled .js to the .ts file it compiles from', () => {
-      const used = walk({ 'libs/other/index.ts': ['@org/ui'] }, ui('libs/ui/index.js'), {
+      const used = walk({ '@org/ui': 'libs/other/index.ts' }, ui('libs/ui/index.js'), {
         onDisk: ['libs/ui/index.ts'],
       });
 
@@ -1970,7 +1820,7 @@ describe('walk', () => {
 
     // A declaration is no module: the analyzer maps it to its script, which the walk must read.
     it('leaves a path naming a .d.ts to the analyzer', () => {
-      const used = walk({ 'dist/ui/index.js': ['@org/ui'] }, ui('dist/ui/index.d.ts'), {
+      const used = walk({ '@org/ui': 'dist/ui/index.js' }, ui('dist/ui/index.d.ts'), {
         onDisk: ['dist/ui/index.d.ts'],
         importingRxjs: ['dist/ui/index.js'],
       });
@@ -1981,7 +1831,7 @@ describe('walk', () => {
     // A relative import never resolves through the object, even beside a catch-all key.
     it('leaves a relative specifier to the analyzer', () => {
       const used = walk(
-        { 'src/shared/x.ts': ['../shared/x'] },
+        { '../shared/x': 'src/shared/x.ts' },
         { '*': { entries: { '*': 'libs/*' } } },
         {
           onDisk: ['shared/x.ts'],
@@ -1994,7 +1844,7 @@ describe('walk', () => {
 
     it("maps a * entry's match through its path", () => {
       const used = walk(
-        { 'libs/other/index.ts': ['@org/ui/button'] },
+        { '@org/ui/button': 'libs/other/index.ts' },
         { '@org/ui/*': { entries: { '@org/ui/*': 'libs/ui/*/index.ts' } } },
         { onDisk: ['libs/ui/button/index.ts'] }
       );
@@ -2005,7 +1855,7 @@ describe('walk', () => {
     // An unshared alias to a mapping's file still counts it through the path table, which is what
     // lets that file evaluate twice (mapping-imports.md, Limits).
     it('counts a mapping file reached through an unshared alias', () => {
-      const used = walk({ 'libs/ui/index.ts': ['@alias/ui'] }, ui('libs/ui/index.ts'), {
+      const used = walk({ '@alias/ui': 'libs/ui/index.ts' }, ui('libs/ui/index.ts'), {
         onDisk: ['libs/ui/index.ts'],
       });
 
