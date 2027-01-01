@@ -109,7 +109,7 @@ describe('walk', () => {
     return { ...deps, analyzer };
   };
 
-  it('collects external libraries and unresolved imports as used dependencies', () => {
+  it('reaches the packages a file imports', () => {
     const deps = makeDeps({
       'src/comp.ts': { rxjs: null, '@angular/core': null },
     });
@@ -130,6 +130,21 @@ describe('walk', () => {
 
   it('reaches no package by a type import', () => {
     const deps = withTypeImport(makeDeps({ 'src/main.ts': {} }), 'src/main.ts', 'rxjs');
+
+    const used = walkWith(deps, '/ws', ['src/main.ts'], [])(mappingsOf({}));
+
+    expect([...used.reached]).toEqual([]);
+  });
+
+  it('reaches no package by a file that is no script', () => {
+    const deps = makeDeps(
+      { 'src/main.ts': { 'pkg/theme.css': null, 'pkg/data.json': null } },
+      {
+        '/ws/node_modules/pkg/package.json': JSON.stringify({ name: 'pkg', version: '1.0.0' }),
+        '/ws/node_modules/pkg/theme.css': '',
+        '/ws/node_modules/pkg/data.json': '{}',
+      }
+    );
 
     const used = walkWith(deps, '/ws', ['src/main.ts'], [])(mappingsOf({}));
 
@@ -1731,7 +1746,7 @@ describe('walk', () => {
     const at = (rel: string) => path.join(ROOT, rel);
 
     // src/main.ts imports each specifier, which the canned analyzer resolves to `file`; the files
-    // listed import `rxjs`, so reaching one shows in `external`.
+    // listed import `rxjs`, so reaching one shows in `reached`.
     const walk = (
       row: Scan[string],
       packages: Record<string, MappingPackageConfig>,
