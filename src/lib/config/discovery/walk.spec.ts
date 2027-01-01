@@ -98,6 +98,17 @@ describe('walk', () => {
     };
   }
 
+  // `file` imports `specifier` as a type only, which a row cannot say.
+  const withTypeImport = (deps: WalkDeps, file: string, specifier: string): WalkDeps => {
+    const { imports } = deps.analyzer;
+    const row = [{ specifier, kind: 'type' as const }];
+    const analyzer = {
+      ...deps.analyzer,
+      imports: (from: string) => (from === path.join('/ws', file) ? row : imports(from)),
+    };
+    return { ...deps, analyzer };
+  };
+
   it('collects external libraries and unresolved imports as used dependencies', () => {
     const deps = makeDeps({
       'src/comp.ts': { rxjs: null, '@angular/core': null },
@@ -115,6 +126,14 @@ describe('walk', () => {
 
     expect(used.reached).toContain('rxjs');
     expect(used.reached).toContain('@angular/core');
+  });
+
+  it('reaches no package by a type import', () => {
+    const deps = withTypeImport(makeDeps({ 'src/main.ts': {} }), 'src/main.ts', 'rxjs');
+
+    const used = walkWith(deps, '/ws', ['src/main.ts'], [])(mappingsOf({}));
+
+    expect([...used.reached]).toEqual([]);
   });
 
   // `buffer/` asks for the npm package instead of Node's own module (readable-stream, tr46).
@@ -1437,16 +1456,6 @@ describe('walk', () => {
     });
 
     // The compile drops a type import, so neither row below ever reaches the browser.
-    const withTypeImport = (deps: WalkDeps, file: string, specifier: string): WalkDeps => {
-      const { imports } = deps.analyzer;
-      const row = [{ specifier, kind: 'type' as const }];
-      const analyzer = {
-        ...deps.analyzer,
-        imports: (from: string) => (from === path.join('/ws', file) ? row : imports(from)),
-      };
-      return { ...deps, analyzer };
-    };
-
     it('does not report a type-only subpath import a mapping makes', () => {
       const deps = withTypeImport(
         kitFixture({}),
