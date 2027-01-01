@@ -10,8 +10,6 @@ import { createMemoryIo } from './io/__test-helpers__/memory-io.js';
 
 const io = createMemoryIo();
 
-const sri = (data: string, algo: 'sha256' | 'sha384' | 'sha512') =>
-  `${algo}-${crypto.createHash(algo).update(data).digest('base64')}`;
 const dense = (data: string) =>
   crypto
     .createHash('sha256')
@@ -54,14 +52,9 @@ describe('hashEntryContent and hashBuildMetadata', () => {
 });
 
 describe('integrityForFileCore', () => {
-  it('defaults to sha384 and formats as "<algo>-<base64>"', () => {
+  it('writes sha384 as "sha384-<base64>"', () => {
     const files = createMemoryIo().setFile('/a.js', 'payload');
-    expect(integrityForFileCore(files, '/a.js')).toBe(sri('payload', 'sha384'));
-  });
-
-  it('honours an explicit algorithm', () => {
-    const files = createMemoryIo().setFile('/a.js', 'payload');
-    expect(integrityForFileCore(files, '/a.js', 'sha256')).toBe(sri('payload', 'sha256'));
-    expect(integrityForFileCore(files, '/a.js', 'sha512')).toBe(sri('payload', 'sha512'));
+    const digest = crypto.createHash('sha384').update('payload').digest('base64');
+    expect(integrityForFileCore(files, '/a.js')).toBe(`sha384-${digest}`);
   });
 });

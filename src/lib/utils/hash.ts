@@ -1,7 +1,5 @@
 import type { FileReaderPort, HashPort } from '../domain/utils/io-port.contract.js';
 
-export type SriAlgorithm = 'sha256' | 'sha384' | 'sha512';
-
 type HashDeps = FileReaderPort & HashPort;
 
 // Single-case, so two names differing only in case cannot exist: on a case-insensitive filesystem
@@ -38,10 +36,6 @@ function dense(io: HashPort, data: string): string {
     .substring(0, 10);
 }
 
-export function integrityForFileCore(
-  io: HashDeps,
-  fileName: string,
-  algorithm: SriAlgorithm = 'sha384'
-): string {
-  return `${algorithm}-${io.hash(algorithm, io.readBytes(fileName)).base64()}`;
+export function integrityForFileCore(io: HashDeps, fileName: string): string {
+  return `sha384-${io.hash('sha384', io.readBytes(fileName)).base64()}`;
 }

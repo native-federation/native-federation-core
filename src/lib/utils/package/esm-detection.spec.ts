@@ -1,19 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasEsmSyntax } from '../lex-imports.js';
-import { classifyByExtension, isCjsCandidate } from './esm-detection.js';
-
-describe('classifyByExtension', () => {
-  it('maps extensions to formats', () => {
-    expect(classifyByExtension('/a/index.mjs')).toBe('esm');
-    expect(classifyByExtension('/a/index.cjs')).toBe('cjs');
-    expect(classifyByExtension('/a/index.js')).toBe('unknown');
-  });
-
-  it('treats unknown/extensionless entries as esm (never blindly required)', () => {
-    expect(classifyByExtension('/a/index')).toBe('esm');
-    expect(classifyByExtension('/a/index.json')).toBe('esm');
-  });
-});
+import { isCjsCandidate } from './esm-detection.js';
 
 describe('hasEsmSyntax', () => {
   it('detects top-level export/import statements', () => {
@@ -84,9 +71,14 @@ describe('isCjsCandidate', () => {
     expect(isCjsCandidate({ entryPoint: '/n/pkg/index.js', packageType: 'module' })).toBe(false);
   });
 
-  it('classifies by extension: .mjs → excluded, .cjs → included', () => {
-    expect(isCjsCandidate({ entryPoint: '/n/pkg/index.mjs' })).toBe(false);
-    expect(isCjsCandidate({ entryPoint: '/n/pkg/index.cjs' })).toBe(true);
+  it.each([
+    ['index.cjs', true],
+    ['index.js', true],
+    ['index.mjs', false],
+    ['index', false],
+    ['index.json', false],
+  ])('takes %s for CommonJS without other metadata: %s', (file, expected) => {
+    expect(isCjsCandidate({ entryPoint: `/n/pkg/${file}` })).toBe(expected);
   });
 
   it('includes a .cjs whatever the metadata says', () => {

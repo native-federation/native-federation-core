@@ -28,7 +28,7 @@ function resolvePackages(
 
 export function resolveSharedPackageDirs(
   config: NormalizedFederationConfig,
-  io: FileReaderPort = nodeIo
+  io: FileReaderPort
 ): Map<string, string> {
   return new Map(resolvePackages(config.shared, io).map(e => [e.name, e.realDir]));
 }
@@ -89,7 +89,7 @@ function maxMtime(io: FileReaderPort, dir: string): number {
 // not watch: that only decides whether an edit is noticed live.
 export function linkedContentSignals(
   shared: Record<string, { packageJson?: string }>,
-  io: FileReaderPort = nodeIo
+  io: FileReaderPort
 ): Record<string, string> {
   const linked = new Map(
     resolvePackages(shared, io)
@@ -107,7 +107,7 @@ export function linkedContentSignals(
 export function affectedSharedKeys(
   modifiedFiles: readonly string[],
   dirs: Map<string, string>,
-  io: FileReaderPort = nodeIo
+  io: FileReaderPort
 ): Set<string> {
   const affected = new Set<string>();
   if (modifiedFiles.length === 0 || dirs.size === 0) return affected;

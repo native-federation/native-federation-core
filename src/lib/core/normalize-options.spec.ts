@@ -1762,7 +1762,7 @@ describe('adapter externals', () => {
       shared: { packages: { 'only-dev': {} } },
     });
     return normalizeFederationOptionsCore(
-      { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
+      { io, loadConfig: loaderFor(config) },
       { ...baseOptions, cacheRoot, analyzer },
       adapter(adapterExternals)
     );
@@ -1795,7 +1795,7 @@ describe('adapter externals', () => {
     });
 
     const { config: result } = await normalizeFederationOptionsCore(
-      { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
+      { io, loadConfig: loaderFor(config) },
       { ...baseOptions, cacheRoot, analyzer },
       adapter(['dev-client'])
     );
@@ -1826,7 +1826,7 @@ describe('adapter externals', () => {
     });
 
     const { config: result } = await normalizeFederationOptionsCore(
-      { io, loadConfig: loaderFor(config), repo: createPackageJsonRepository(io) },
+      { io, loadConfig: loaderFor(config) },
       { ...baseOptions, cacheRoot, analyzer }
     );
 
