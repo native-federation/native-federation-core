@@ -534,107 +534,102 @@ async function buildApp(
 }
 
 // Real watches: core's watcher over a library that is built or moved into place again.
-// Node 22.0.0 throws from its own recursive watch when a file under it is deleted.
-describe.skipIf(process.version === 'v22.0.0')(
-  'real bundler: a watched folder that is replaced',
-  { timeout: 30_000 },
-  () => {
-    const LIB = 'built/ui';
+describe('real bundler: a watched folder that is replaced', { timeout: 30_000 }, () => {
+  const LIB = 'built/ui';
 
-    async function watchLibrary(entry: string, before: Record<string, string>) {
-      const inLib = (files: Record<string, string>, dir = LIB) =>
-        Object.fromEntries(Object.entries(files).map(([file, text]) => [`${dir}/${file}`, text]));
-      const { root, fb, init } = await buildApp(`export { ui } from '@org/ui';`, inLib(before), {
-        '@org/ui': { entries: { '@org/ui': `${LIB}/${entry}` } },
-      });
-      const abs = (file: string) => path.join(root, file);
-      const published = (fb: FederationBuilder, out: string) =>
-        ['remoteEntry.json', ...fb.outputFiles.map(file => file.fileName)]
-          .sort()
-          .map(file => [file, nodeIo.readText(abs(`${out}/${file}`))]);
-
-      const watcher = createNfWatcher({ pollIntervalMs: 100 });
-      onTestFinished(() => watcher.close());
-      watcher.addPaths(sharedMappingDirs(fb.config));
-      await fb.build({ watcher });
-      syncNfFileWatcher(watcher, fb.inputs);
-
-      return {
-        write(files: Record<string, string>, dir?: string) {
-          for (const [file, text] of Object.entries(inLib(files, dir))) {
-            nodeIo.mkdirp(path.dirname(abs(file)));
-            nodeIo.writeText(abs(file), text);
-          }
-        },
-        remove: () => nodeIo.removeDir(abs(LIB)),
-        move: (from: string, to: string) => fs.renameSync(abs(from), abs(to)),
-        reported: (file: string) =>
-          vi.waitFor(() => expect([...watcher.get()]).toContain(toPosix(abs(`${LIB}/${file}`))), {
-            timeout: 10_000,
-            interval: 20,
-          }),
-        // `meanwhile` changes files the build has read, before the watcher hears of its inputs.
-        async rebuild(meanwhile = () => {}) {
-          const modifiedFiles = [...watcher.get()];
-          watcher.clear();
-          await fb.build({ modifiedFiles, watcher });
-          meanwhile();
-          syncNfFileWatcher(watcher, fb.inputs);
-        },
-        expectFresh: async () =>
-          expect(published(fb, 'dist')).toEqual(published(await init('fresh'), 'fresh')),
-      };
-    }
-
-    const ui = (from: string) => `import { text } from '${from}'; export const ui = () => text;`;
-    const text = (value: string) => `export const text = '${value}';`;
-
-    it('when the new build renamed a chunk', async () => {
-      const ws = await watchLibrary('ui.mjs', { 'ui.mjs': ui('./a1.mjs'), 'a1.mjs': text('one') });
-
-      ws.remove();
-      ws.write({ 'ui.mjs': ui('./b2.mjs'), 'b2.mjs': text('two') });
-      await ws.reported('b2.mjs');
-      await ws.rebuild();
-      await ws.expectFresh();
-
-      ws.write({ 'b2.mjs': text('three') });
-      await ws.reported('b2.mjs');
-      await ws.rebuild();
-      await ws.expectFresh();
+  async function watchLibrary(entry: string, before: Record<string, string>) {
+    const inLib = (files: Record<string, string>, dir = LIB) =>
+      Object.fromEntries(Object.entries(files).map(([file, text]) => [`${dir}/${file}`, text]));
+    const { root, fb, init } = await buildApp(`export { ui } from '@org/ui';`, inLib(before), {
+      '@org/ui': { entries: { '@org/ui': `${LIB}/${entry}` } },
     });
+    const abs = (file: string) => path.join(root, file);
+    const published = (fb: FederationBuilder, out: string) =>
+      ['remoteEntry.json', ...fb.outputFiles.map(file => file.fileName)]
+        .sort()
+        .map(file => [file, nodeIo.readText(abs(`${out}/${file}`))]);
 
-    it('when a rebuild read a nested file that was still being written', async () => {
-      const ws = await watchLibrary('ui.mjs', { 'ui.mjs': `export const ui = () => 'one';` });
+    const watcher = createNfWatcher({ pollIntervalMs: 100 });
+    onTestFinished(() => watcher.close());
+    watcher.addPaths(sharedMappingDirs(fb.config));
+    await fb.build({ watcher });
+    syncNfFileWatcher(watcher, fb.inputs);
 
-      ws.remove();
-      await ws.reported('ui.mjs');
-      ws.write({ 'ui.mjs': ui('./new/deep.mjs'), 'new/deep.mjs': text('half') });
-      await ws.rebuild(() => ws.write({ 'new/deep.mjs': text('done') }));
-      await ws.reported('new/deep.mjs');
-      await ws.rebuild();
-      await ws.expectFresh();
-    });
-
-    it('when a rename dropped a file, which comes back later', async () => {
-      const index = `export { text as ui } from './s';`;
-      const ws = await watchLibrary('index.ts', { 'index.ts': index, 's.ts': text('file') });
-
-      ws.write({ 'index.ts': index, 's/index.ts': text('folder') }, 'next');
-      ws.move(LIB, 'old');
-      ws.move('next', LIB);
-      await ws.reported('s/index.ts');
-      await ws.rebuild();
-      await ws.expectFresh();
-
-      // Beside s/index.ts, so it wins: only a file known to be gone counts as created again.
-      ws.write({ 's.ts': text('file again') });
-      await ws.reported('s.ts');
-      await ws.rebuild();
-      await ws.expectFresh();
-    });
+    return {
+      write(files: Record<string, string>, dir?: string) {
+        for (const [file, text] of Object.entries(inLib(files, dir))) {
+          nodeIo.mkdirp(path.dirname(abs(file)));
+          nodeIo.writeText(abs(file), text);
+        }
+      },
+      remove: () => nodeIo.removeDir(abs(LIB)),
+      move: (from: string, to: string) => fs.renameSync(abs(from), abs(to)),
+      reported: (file: string) =>
+        vi.waitFor(() => expect([...watcher.get()]).toContain(toPosix(abs(`${LIB}/${file}`))), {
+          timeout: 10_000,
+          interval: 20,
+        }),
+      // `meanwhile` changes files the build has read, before the watcher hears of its inputs.
+      async rebuild(meanwhile = () => {}) {
+        const modifiedFiles = [...watcher.get()];
+        watcher.clear();
+        await fb.build({ modifiedFiles, watcher });
+        meanwhile();
+        syncNfFileWatcher(watcher, fb.inputs);
+      },
+      expectFresh: async () =>
+        expect(published(fb, 'dist')).toEqual(published(await init('fresh'), 'fresh')),
+    };
   }
-);
+
+  const ui = (from: string) => `import { text } from '${from}'; export const ui = () => text;`;
+  const text = (value: string) => `export const text = '${value}';`;
+
+  it('when the new build renamed a chunk', async () => {
+    const ws = await watchLibrary('ui.mjs', { 'ui.mjs': ui('./a1.mjs'), 'a1.mjs': text('one') });
+
+    ws.remove();
+    ws.write({ 'ui.mjs': ui('./b2.mjs'), 'b2.mjs': text('two') });
+    await ws.reported('b2.mjs');
+    await ws.rebuild();
+    await ws.expectFresh();
+
+    ws.write({ 'b2.mjs': text('three') });
+    await ws.reported('b2.mjs');
+    await ws.rebuild();
+    await ws.expectFresh();
+  });
+
+  it('when a rebuild read a nested file that was still being written', async () => {
+    const ws = await watchLibrary('ui.mjs', { 'ui.mjs': `export const ui = () => 'one';` });
+
+    ws.remove();
+    await ws.reported('ui.mjs');
+    ws.write({ 'ui.mjs': ui('./new/deep.mjs'), 'new/deep.mjs': text('half') });
+    await ws.rebuild(() => ws.write({ 'new/deep.mjs': text('done') }));
+    await ws.reported('new/deep.mjs');
+    await ws.rebuild();
+    await ws.expectFresh();
+  });
+
+  it('when a rename dropped a file, which comes back later', async () => {
+    const index = `export { text as ui } from './s';`;
+    const ws = await watchLibrary('index.ts', { 'index.ts': index, 's.ts': text('file') });
+
+    ws.write({ 'index.ts': index, 's/index.ts': text('folder') }, 'next');
+    ws.move(LIB, 'old');
+    ws.move('next', LIB);
+    await ws.reported('s/index.ts');
+    await ws.rebuild();
+    await ws.expectFresh();
+
+    // Beside s/index.ts, so it wins: only a file known to be gone counts as created again.
+    ws.write({ 's.ts': text('file again') });
+    await ws.reported('s.ts');
+    await ws.rebuild();
+    await ws.expectFresh();
+  });
+});
 
 // In a bundle of one library, core must not rewrite an import to that library's own names: the
 // bundle would import itself and read its own exports before they are set.

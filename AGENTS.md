@@ -10,7 +10,7 @@ modules through a build-tool adapter, and writes `remoteEntry.json`. A runtime,
 The [Glossary](docs/glossary.md) defines the terms (external, dependency, the walk, published).
 
 - One package, `@softarc/native-federation`, published from the repository root (`files: ["dist"]`),
-  managed with pnpm. TypeScript, ES modules only. Runs on Node 22 and newer (`engines.node`).
+  managed with pnpm. TypeScript, ES modules only. Runs on Node 22.12 and newer (`engines.node`).
 - Core imports no bundler and holds no framework-specific code; that belongs in an adapter. It does
   not depend on `typescript` either: an analyzer reads tsconfigs, imports and exports. The one there
   is, `@softarc/native-federation-typescript-analyzer`, has

@@ -226,8 +226,8 @@
   `debounceMs` above `pollIntervalMs` joins them.
 - A watch that opens and fails each time is opened, and its folder listed, at every check: about 12%
   of a core for 5,000 files. It warns once.
-- An error that Node throws inside its own recursive watch still ends the process: on 22.0.0 when a
-  file is deleted, on some 24 and 26 releases when a folder becomes a file or cannot be read.
+- An error that Node throws inside its own recursive watch still ends the process: on some 24
+  and 26 releases when a folder becomes a file or cannot be read.
 - Events the platform itself drops, for example under heavy churn, are not recovered.
 
 Enforced by: `src/lib/utils/file-watcher.spec.ts`, `src/lib/utils/file-watcher-on-disk.spec.ts`,
