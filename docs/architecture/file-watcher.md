@@ -106,9 +106,10 @@
   tells whether the bundle that asked would now build differently. The re-ask is quiet: only a
   bundler's own call warns.
 - A bundler may skip its resolve hook for a file it did not rebuild, so an importer that was not in
-  `modifiedFiles` keeps its decisions when the build did not ask about it. One that was has none of
-  these imports left, edited or not: a compiler leaves out a re-export of what became a type. A flip
-  names the importer, so the bundler asks again.
+  `modifiedFiles` keeps its decisions when the build did not ask about it. One that was, edited or
+  not, has no import left that crosses into another mapping: a compiler leaves out a re-export of
+  what became a type. When such an import comes back without an edit to the importer, core does not
+  see it (Limits). A flip names the importer, so the bundler asks again.
 - A bundler that caches resolutions may still hold an answer core has no record of, so core could not
   tell it when that answer changes. Naming the importer makes the bundler ask again when it next
   reads the file.
