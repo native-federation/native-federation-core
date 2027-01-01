@@ -154,6 +154,7 @@ export async function runExposedAndMappings(
   resolver?.reset();
 
   const outdir = resolveOutputPath(fedOptions);
+  io.mkdirp(outdir);
   const islands = islandNames(plans);
   const paths = selectionPaths(
     io,

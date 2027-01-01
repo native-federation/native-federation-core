@@ -96,7 +96,7 @@ export interface NFBundleOptions {
    * life of the context: core starts its session anew at the start of every run.
    */
   resolveMappingImport?: MappingImportResolver;
-  /** Absolute; every output goes flat into it. */
+  /** Absolute; core creates it, and every output goes flat into it. */
   outdir: string;
   /** Whether the bundle splits shared code into chunks. */
   chunks: boolean;

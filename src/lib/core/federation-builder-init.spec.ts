@@ -47,8 +47,6 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
   beforeEach(() => {
     vi.resetModules();
     workspaceRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-init-'));
-    // The fake adapter writes without creating folders.
-    fs.mkdirSync(path.join(workspaceRoot, 'dist'));
     fs.mkdirSync(path.join(workspaceRoot, 'src'));
     fs.writeFileSync(path.join(workspaceRoot, 'src/home.ts'), 'export const home = 1;\n');
     for (const level of ['info', 'notice', 'measure', 'warn', 'debug'] as const) {
@@ -106,6 +104,19 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
     expect(fb.options).toMatchObject({ workspaceRoot, outputPath: 'dist' });
     expect(fb.options).not.toHaveProperty('federationCache');
     expect(fb.options).not.toHaveProperty('adapter');
+  });
+
+  it('builds a host that shares and exposes nothing into a folder that does not exist', async () => {
+    writeConfig({ exposes: {} });
+    const { federationBuilder } = await import('./federation-builder.js');
+    const fb = await federationBuilder.init({
+      options: options({ outputPath: 'dist/app' }),
+      adapter: createFakeBuildAdapter({ io: nodeIo }),
+    });
+
+    await fb.build();
+
+    expect(nodeIo.isFile(path.join(workspaceRoot, 'dist/app/remoteEntry.json'))).toBe(true);
   });
 
   // Before the config is read: the workspace has none here.
