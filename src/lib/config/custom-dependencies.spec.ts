@@ -63,13 +63,18 @@ describe('a custom entry', () => {
   });
 
   it('takes the config fields of a package, and esm', () => {
-    expect(
-      custom({ 'my-lib': { ...LIB, singleton: false, esm: true, build: 'pool', pool: 'p' } })[
-        'my-lib'
-      ]
-    ).toMatchObject({
+    const fields = {
       singleton: false,
+      strictVersion: false,
       build: 'pool',
+      pool: 'p',
+      chunks: false,
+      shareScope: 'x',
+      preload: true,
+    };
+
+    expect(custom({ 'my-lib': { ...LIB, ...fields, esm: true } })['my-lib']).toMatchObject({
+      ...fields,
       custom: { esm: true },
     });
   });

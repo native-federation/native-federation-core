@@ -152,7 +152,7 @@ Enforced by: `src/lib/config/from-ts-config.spec.ts`,
 `src/lib/config/expand-mappings.spec.ts`, `src/lib/config/match-mapping.spec.ts`,
 `src/lib/config/discovery/published-mappings.spec.ts`,
 `src/lib/config/discovery/walk-imports.spec.ts`, `src/lib/config/drop-mapped-shared.spec.ts`,
-`src/lib/core/characterisation.spec.ts`, `src/lib/utils/module-file.spec.ts`,
+`src/lib/utils/module-file.spec.ts`,
 `src/lib/core/linked-mappings.real-bundler.spec.ts`
 Issues: core#102, core#135, core#149, core#163, core#347
 History (4.x → 5.0): of two keys on one target the later one won → the build fails. Of two keys

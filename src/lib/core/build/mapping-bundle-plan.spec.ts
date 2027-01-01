@@ -56,7 +56,7 @@ describe('planMappingBundles', () => {
   });
 
   // A wildcard mapping is expanded before this runs, and each expansion is a package of its own.
-  // D36: 4.x bundled both under the npm-style name '@org/ui'.
+  // 4.x bundled both under the npm-style name '@org/ui'.
   it('bundles each expansion apart', () => {
     const expanded = { '@org/ui/button': './libs/ui/button', '@org/ui/card': './libs/ui/card' };
     const plans = plan(config(expanded, { '@org/ui/*': mappingCfg({ build: 'package' }) }));
@@ -125,7 +125,7 @@ describe('planMappingBundles', () => {
       ]);
     });
 
-    // D72: '@org/ui/kit' and '@org/ui-kit' both fold to org_ui_kit; the hash keeps them apart.
+    // '@org/ui/kit' and '@org/ui-kit' both fold to org_ui_kit; the hash keeps them apart.
     it('builds two packages that fold alike apart, each with its own chunks', () => {
       const cfg = config(
         { '@org/ui/kit': './libs/a', '@org/ui-kit': './libs/b' },
@@ -231,7 +231,7 @@ describe('planMappingBundles', () => {
     );
   });
 
-  // D74: no kind word tells a mapping bundle from a shared one, so one check covers both; the
+  // No kind word tells a mapping bundle from a shared one, so one check covers both; the
   // two names fold alike, and ['browser', shared] and ['mapping', mapped] collide.
   it("throws on a mapping that takes a shared bundle's name", () => {
     const cfg = {

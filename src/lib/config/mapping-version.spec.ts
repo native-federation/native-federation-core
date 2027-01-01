@@ -158,7 +158,7 @@ describe('versionMappingPackages', () => {
     ).toEqual({ '@org/ui': '1.2.3' });
   });
 
-  // D17: the range is resolved here too, floored; 4.x derived '~1.2.3' at record time.
+  // The range is resolved here too, floored; 4.x derived '~1.2.3' at record time.
   it("derives the floored ~ from the library's version", () => {
     const io = createMemoryIo().setFile(
       '/ws/libs/ui/package.json',
@@ -171,7 +171,7 @@ describe('versionMappingPackages', () => {
     });
   });
 
-  // D62: 4.x published a range written as the version as the record's version, read '' and
+  // 4.x published a range written as the version as the record's version, read '' and
   // 'auto' as unset, and published a library's '1.0' as it was. A top-level version is what the
   // package provides, so only the object form reads 'auto' and '' as unset; it is checked even
   // when requiredVersion: { version } overrides it. A JS config may pass null.

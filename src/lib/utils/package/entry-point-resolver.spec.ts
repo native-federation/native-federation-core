@@ -122,8 +122,8 @@ describe('resolvePackageInfo', () => {
     );
   });
 
-  // INTENDED_DIFFS.D25: 4.x never read the browser field and took './m.mjs'.
-  it('D25: takes a string browser field before module and main on a browser entry', () => {
+  // 4.x never read the browser field and took './m.mjs'.
+  it('takes a string browser field before module and main on a browser entry', () => {
     const repo = repoWith(
       { version: '1.0.0', browser: './b.js', module: './m.mjs', main: './c.js' },
       { 'pkg/b.js': '' }
@@ -226,7 +226,7 @@ describe('resolvePackageInfo', () => {
       });
     });
 
-    it("D25: takes the subpath's own browser field before its module", () => {
+    it("takes the subpath's own browser field before its module", () => {
       expect(
         resolveSub({
           'pkg/sub/package.json': '{"browser":"./b.js","module":"./s.mjs"}',
@@ -265,7 +265,7 @@ describe('resolvePackageInfo', () => {
   });
 
   // Normalize already threw for a shared package without one, unless an override pins it; the
-  // walk opens it too (D64).
+  // walk opens it too.
   // zustand imports 'use-sync-external-store/shim/with-selector.js' from a package without exports.
   it.each([
     ['shim/with-selector.js', false],

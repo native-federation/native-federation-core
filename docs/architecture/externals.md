@@ -78,7 +78,7 @@
   keeps every entry point of `@org/ds` published, although nothing imports them.
 
 Enforced by: `src/lib/utils/path-patterns.spec.ts`, `src/lib/core/normalize-options.spec.ts`,
-`src/lib/config/drop-external-declarations.spec.ts`, `src/lib/config/discovery/walk.spec.ts`, `src/lib/core/characterisation.spec.ts`
+`src/lib/config/drop-external-declarations.spec.ts`, `src/lib/config/discovery/walk.spec.ts`
 Issues: core#183, core#185, core#186
 History: the walk descended into externals → 5.0 it stops at them; a name both declared and
 external was published → 5.0 externals win, with a warning

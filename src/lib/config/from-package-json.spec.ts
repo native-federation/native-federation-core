@@ -406,6 +406,14 @@ describe('the name check', () => {
     await expect(run(builder => builder.skip(['ghost']))).resolves.toBeDefined();
   });
 
+  it('throws for a RegExp in .skip()', async () => {
+    const skip = [/^a$/] as unknown as string[];
+
+    await expect(run(builder => builder.skip(skip))).rejects.toThrow(
+      'A RegExp or function in .skip() was removed in v5.'
+    );
+  });
+
   it.each<[string, Chain]>([
     ['a bare scope', builder => builder.only(['@angular'])],
     ['a runtime package', builder => builder.override({ 'es-module-shims': {} })],
@@ -421,7 +429,7 @@ describe('the name check', () => {
     await expect(run(chain)).resolves.toBeDefined();
   });
 
-  // D58: a `*` is literal text, so it matches no key but one with that name.
+  // A `*` is literal text, so it matches no key but one with that name.
   it.each<[string, Chain]>([
     ['.only()', builder => builder.only(['@angular/*'])],
     ['.skip()', builder => builder.skip(['@angular/*'])],

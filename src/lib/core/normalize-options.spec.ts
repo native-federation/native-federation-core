@@ -111,7 +111,7 @@ function withAliases(io: MemoryIo, aliases: Record<string, string>, root = '/ws'
 }
 
 // The root package.json declares each name, and each is installed: a `shared` key that is not
-// installed throws (D54).
+// installed throws.
 const declaring = (io: MemoryIo, ...names: string[]): MemoryIo => {
   for (const name of names) {
     io.setFile(
@@ -593,6 +593,37 @@ describe('normalizeFederationOptionsCore', () => {
       expect(get.mock.calls).toEqual([[{ workspaceRoot: WS, readAliases: expect.any(Function) }]]);
     });
 
+    // The bare import check reads the reason from the cache.
+    it('keeps a reached package bare that publishes nothing, and leaves the reason on the cache', async () => {
+      const io = installing(createMemoryIo().setFile(CONFIG_PATH, ''), 'lib');
+      const config = makeConfig({
+        shared: { packages: { lib: { secondaries: { exclude: ['.'] } } } },
+      });
+
+      const { config: normalized, federationCache } = await normalizeFederationOptionsCore(
+        { io: importing(io, ['lib']), loadConfig: loaderFor(config) },
+        { ...baseOptions, cacheRoot }
+      );
+
+      expect(getBareImports(normalized)).toEqual(['lib']);
+      expect(federationCache.unpublished).toEqual({
+        lib: { reason: 'excluded', importer: 'src/comp.ts' },
+      });
+    });
+
+    it('publishes what only an adapter entry point imports, also when modules are exposed', async () => {
+      const io = installing(createMemoryIo().setFile(CONFIG_PATH, ''), 'lib', 'ws');
+      importing(io, ['lib']).setFile('/ws/src/main.ts', `import 'ws';`);
+      const config = makeConfig({ shared: { packages: { lib: {}, ws: {} } } });
+
+      const { config: normalized } = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(config) },
+        { ...baseOptions, cacheRoot, entryPoints: ['src/main.ts'] }
+      );
+
+      expect(Object.keys(normalized.shared).sort()).toEqual(['lib', 'ws']);
+    });
+
     // One path through normalize: a builder, what its get() returns, and the same object written
     // by hand publish the same.
     describe('a builder and the object it stands for', () => {
@@ -686,7 +717,7 @@ describe('normalizeFederationOptionsCore', () => {
     expect(entryPoints(result.config)).toEqual({ '@org/ui/x': '/ws/libs/ui/x.ts' });
   });
 
-  // D70: the runtime forms one pool per scope, so one label in two scopes is two pools.
+  // The runtime forms one pool per scope, so one label in two scopes is two pools.
   describe('a pool label in two share scopes', () => {
     afterEach(() => vi.restoreAllMocks());
 
@@ -822,6 +853,106 @@ describe('normalizeFederationOptionsCore', () => {
       expect(warnings).toEqual([
         expect.stringMatching(/^Packages 'lib', '@org\/a' share pool 'p'/),
       ]);
+    });
+  });
+
+  // The walk, the policies and the overlap with `shared` have specs of their own; these rows pin
+  // which of their answers normalize hands on.
+  describe('which mappings are published', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    // `files` maps a file of the workspace to its code. 'lib' is installed and imports '@org/ui',
+    // which is installed too.
+    const normalized = async (
+      files: Record<string, string>,
+      config: Partial<DeclaredFederationConfig>
+    ) => {
+      const io = createMemoryIo().setFile(CONFIG_PATH, '');
+      installing(declaring(io, 'lib', '@org/ui'), 'lib', '@org/ui');
+      io.setFile('/ws/node_modules/lib/index.js', `import '@org/ui';`);
+      for (const [file, code] of Object.entries(files)) io.setFile(path.join('/ws', file), code);
+      vi.spyOn(logger, 'info').mockImplementation(() => undefined);
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+      const { config: result } = await normalizeFederationOptionsCore(
+        { io, loadConfig: loaderFor(makeConfig(config)) },
+        { ...baseOptions, cacheRoot }
+      );
+      return {
+        shared: Object.keys(result.shared).sort(),
+        mappings: Object.keys(entryPoints(result)).sort(),
+        warnings: warn.mock.calls.map(([message]) => message),
+      };
+    };
+    const UI = { '@org/ui': { entries: { '@org/ui': 'libs/ui/index.ts' } } };
+    const APP = { '@org/app': { entries: { '@org/app': 'libs/app/index.ts' } } };
+
+    it('leaves a package to shared when only an installed package imports it', async () => {
+      const published = await normalized(
+        {
+          'src/comp.ts': `import 'lib'; import '@org/app';`,
+          'libs/app/index.ts': '',
+          'libs/ui/index.ts': '',
+        },
+        {
+          shared: { packages: { lib: {}, '@org/ui': {} } },
+          sharedMappings: { packages: { ...UI, ...APP } },
+        }
+      );
+
+      expect(published).toEqual({
+        shared: ['@org/ui', 'lib'],
+        mappings: ['@org/app'],
+        warnings: [],
+      });
+    });
+
+    it('takes a published mapping out of shared', async () => {
+      const published = await normalized(
+        { 'src/comp.ts': `import 'lib'; import '@org/ui';`, 'libs/ui/index.ts': '' },
+        {
+          shared: { packages: { lib: {}, '@org/ui': {} } },
+          sharedMappings: { packages: UI },
+        }
+      );
+
+      expect(published).toMatchObject({ shared: ['lib'], mappings: ['@org/ui'] });
+    });
+
+    it('warns on a subpath of a mapping that is published unreached', async () => {
+      const include = { ...UI['@org/ui'], secondaries: { include: ['@org/ui'] } };
+      const { mappings, warnings } = await normalized(
+        {
+          'src/comp.ts': `import '@org/app';`,
+          'libs/app/index.ts': `import '@org/ui/button.js';`,
+          'libs/ui/index.ts': '',
+        },
+        { sharedMappings: { packages: { '@org/ui': include, ...APP } } }
+      );
+
+      expect(mappings).toEqual(['@org/app', '@org/ui']);
+      expect(warnings).toEqual([
+        "'libs/app/index.ts' imports '@org/ui/button.js', a subpath of the shared mapping " +
+          "'@org/ui'. The bundler keeps it external, but the import map cannot resolve it. Import " +
+          'a mapping by its exact name instead.',
+      ]);
+    });
+
+    // With `prune: false` one reached entry publishes them all, and an external is not reached.
+    it('publishes no group that is reached only through an external', async () => {
+      const group = {
+        entries: { '@org/ui/*': 'libs/ui/*.ts' },
+        secondaries: { glob: true, prune: false },
+      };
+      const { mappings } = await normalized(
+        {
+          'src/comp.ts': `import '../libs/ui/legacy';`,
+          'libs/ui/legacy.ts': '',
+          'libs/ui/button.ts': '',
+        },
+        { externals: ['@org/ui/legacy'], sharedMappings: { packages: { '@org/ui': group } } }
+      );
+
+      expect(mappings).toEqual([]);
     });
   });
 
@@ -1637,21 +1768,21 @@ describe('adapter externals', () => {
     );
   }
 
-  // The control for the D41 row: the same walk without the external reaches `only-dev`.
+  // The control for the next row: the same walk without the external reaches `only-dev`.
   it('leave the walk alone when none is given', async () => {
     const { config } = await walkThroughDevClient([]);
 
     expect(Object.keys(config.shared)).toEqual(['only-dev']);
   });
 
-  it('D41: stop the walk', async () => {
+  it('stop the walk', async () => {
     const { config } = await walkThroughDevClient(['dev-client']);
 
     expect(Object.keys(config.shared)).toEqual([]);
   });
 
   // Externals win: the declaration is dropped before the walk.
-  it('D41: drop a shared declaration they match', async () => {
+  it('drop a shared declaration they match', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const io = installing(
@@ -1676,7 +1807,7 @@ describe('adapter externals', () => {
   });
 
   // An exact external under a wildcard mapping is only known once the wildcard expands on disk.
-  it('D41: drop a mapping a wildcard expands into', async () => {
+  it('drop a mapping a wildcard expands into', async () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
     vi.spyOn(logger, 'info').mockImplementation(() => undefined);
     const io = withAliases(
@@ -1901,7 +2032,7 @@ describe('analyzers', () => {
     expect(aliases.mock.calls).toEqual([[path.join('/ws', 'tsconfig.json')]]);
   });
 
-  it('D20: walks with the aliases of the analyzer, and looks for no tsconfig', async () => {
+  it('walks with the aliases of the analyzer, and looks for no tsconfig', async () => {
     const io = withAliases(createMemoryIo(), UI);
     io.setFile(path.join('/ws', 'tsconfig.base.json'), io.readText('/ws/tsconfig.json'));
     const sharedMappings = { packages: { '@org/ui': { entries: UI } } };

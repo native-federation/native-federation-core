@@ -98,7 +98,7 @@ describe('isPublished', () => {
       { entry: false, package: false },
       true,
     ],
-    // listSecondaries lists 'locales/de' only with glob: true (D52); the pattern then publishes it.
+    // listSecondaries lists 'locales/de' only with glob: true; the pattern then publishes it.
     [
       'an entry a pattern include matches, nothing reaching it',
       'locales/de',

@@ -706,7 +706,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       singleton: false,
       strictVersion: true,
       version: '2.1.3',
-      // Derived from the explicit version, floored (D17).
+      // Derived from the explicit version, floored.
       requiredVersion: '~2.1.0',
       shareScope: 'custom',
     });
@@ -747,7 +747,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       return result.mappings[0]!;
     }
 
-    // D17: 4.x published '~2.1.3'.
+    // 4.x published '~2.1.3'.
     it.each([
       ['unset', {}, '~2.1.0'],
       ["'auto'", { requiredVersion: 'auto' }, '~2.1.0'],
@@ -799,7 +799,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       });
     });
 
-    // D16: 4.x published a range the version fails.
+    // 4.x published a range the version fails.
     it('throws for a range the version fails, naming the package', async () => {
       await expect(mappingFor({ requiredVersion: '^3.0.0' })).rejects.toThrow(
         "'foo' requires '^3.0.0', which its version 2.1.3 does not satisfy."
@@ -813,7 +813,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       );
     });
 
-    // D62: 4.x read '' as 'auto'.
+    // 4.x read '' as 'auto'.
     it.each(['', 'workspace:*', 'latest'])(
       'throws for requiredVersion %j',
       async requiredVersion => {
@@ -823,7 +823,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       }
     );
 
-    // D62: federation.config.js is plain JS, so null gets past the types; 4.x read it as unset.
+    // federation.config.js is plain JS, so null gets past the types; 4.x read it as unset.
     it('throws for a null requiredVersion', async () => {
       await expect(mappingFor({ requiredVersion: null as unknown as undefined })).rejects.toThrow(
         "'foo' sets requiredVersion to null"
@@ -1779,7 +1779,7 @@ describe('mapping output with declared packages', () => {
   );
 
   // The user clustered the libraries into one package, so it publishes one version: normalize reads
-  // it once, from the source entry (D19).
+  // it once, from the source entry.
   describe('versions', () => {
     afterEach(() => vi.restoreAllMocks());
 

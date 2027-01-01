@@ -826,7 +826,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
 
   // A shared bundle leaves bare what its bareImports name, and nothing else: no Node built-ins.
   it.each([
-    { title: 'D8: a browser bundle gets no Node built-ins', platform: 'browser' as const },
+    { title: 'a browser bundle gets no Node built-ins', platform: 'browser' as const },
     { title: 'a node bundle gets no Node built-ins', platform: 'node' as const },
   ])('$title', async ({ platform }) => {
     const mem = createMemoryIo().setFile(ROOT_PKG, '{}');

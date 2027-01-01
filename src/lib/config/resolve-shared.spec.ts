@@ -197,7 +197,18 @@ describe('a fromPackageJson() chain', () => {
 
     expect(await resolveAt(io, { shared })).toEqual({});
     expect(warn).toHaveBeenCalledOnce();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('shared selects no package'));
+    expect(warn).toHaveBeenCalledWith(
+      'shared selects no package, so nothing is shared. Check its .only() and .skip() calls, or ' +
+        'leave shared out.'
+    );
+  });
+
+  it('does not warn when only custom entries are shared', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const custom = { env: { entryPoint: 'vendor/env.js', version: '1.0.0' } };
+
+    expect(await resolveAt(createMemoryIo(), { shared: { custom } })).toHaveProperty('env');
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('builds every dependency per package without a base config', async () => {
@@ -411,7 +422,7 @@ describe("each package's package.json", () => {
     );
   });
 
-  // D54: every key, imported or not, declared or hand-written.
+  // Every key, imported or not, declared or hand-written.
   it('throws for a package that is not installed', async () => {
     await expect(resolved({ shared: { ghost: {} } }, { ghost: null })).rejects.toThrow(
       `Could not resolve 'ghost' from ${WS}, or from the folder of the package.json that declares ` +
@@ -421,7 +432,7 @@ describe("each package's package.json", () => {
 });
 
 describe('normalizing shared', () => {
-  // D26: a hand-written key takes the installed version, floored to ~, as a declared 'auto' would.
+  // A hand-written key takes the installed version, floored to ~, as a declared 'auto' would.
   it('normalizes a hand-written key with the defaults table', async () => {
     const result = await resolved({ shared: { react: {} } });
 
@@ -716,6 +727,15 @@ describe('secondaries', () => {
     }
   );
 
+  it('throws for version, naming requiredVersion and the guide', async () => {
+    const shared = { packages: { rxjs: { version: '7.1.0' } as DependencyConfig } };
+
+    await expect(resolveFrom(declaring(), shared)).rejects.toThrow(
+      'version on a shared package was removed in v5. Use requiredVersion for the range, or ' +
+        `requiredVersion: { version } to override the installed version. See ${MIGRATION_GUIDE}#version.`
+    );
+  });
+
   it('throws for a subpath key in a hand-written map, naming secondaries.include', async () => {
     const shared = { packages: { rxjs: {}, 'rxjs/operators': {} } };
 
@@ -725,7 +745,7 @@ describe('secondaries', () => {
     );
   });
 
-  // D6: only secondaries merges deeply; prune replaces, include and exclude union.
+  // Only secondaries merges deeply; prune replaces, include and exclude union.
   it('merges secondaries of two .patch calls deeply', async () => {
     const io = declaring().setFile(
       path.join(WS, 'node_modules/lib/package.json'),
@@ -750,7 +770,7 @@ describe('secondaries', () => {
     });
   });
 
-  // D6, base cfg and glob: a later .patch keeps the base's glob and its excludes.
+  // Base cfg and glob: a later .patch keeps the base's glob and its excludes.
   it('merges a .patch into the base cfg secondaries, keeping glob', async () => {
     const io = declaring()
       .setFile(

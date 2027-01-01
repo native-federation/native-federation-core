@@ -180,16 +180,11 @@ Watch mode can run on core's own watcher, `createNfWatcher`, fed from `fb.inputs
 - Unit tests live alongside source files (`.spec.ts`).
 - `src/public-api.spec.ts` snapshots every entry point's exports. A surface change fails it until
   the snapshot is updated (`vitest -u`), so the change is reviewed as a diff.
-- `src/lib/core/characterisation.spec.ts` records what the shared and mapping selection publishes.
-  A change to its snapshot cites an id from `INTENDED_DIFFS`
-  (`src/lib/core/__test-helpers__/characterisation/intended-diffs.ts`), or it is a bug. A row an
-  intended diff covers is an assertion named after that id (`D2: …`).
 - Specs in `src/lib/core` and `src/lib/config` run on the small analyzer in
   `src/lib/config/__test-helpers__/stand-in-analyzer.ts`. What only a compiler knows (`extends`,
-  `baseUrl`, injected imports, declaration files) is a spec in the analyzer's repository, whose CI
-  also runs core's specs with that file replaced by the real analyzer: keep its path and exports. It
-  looks files up as a compiler does, never with core's `resolveModuleFile`, or core's specs cannot
-  see where the two differ.
+  `baseUrl`, injected imports, declaration files) is a spec in the analyzer's repository. The
+  stand-in looks files up as a compiler does, never with core's `resolveModuleFile`, or core's specs
+  cannot see where the two differ.
 - `src/lib/core/real-bundler.spec.ts` builds with esbuild and compares random saves with fresh builds;
   `REAL_BUNDLER_SEEDS=1,2,3` and `REAL_BUNDLER_STEPS=200` make it longer or replay a failure.
 - CI checks the emitted types on TypeScript 5.0, see `verify.yml`; it needs a build first.

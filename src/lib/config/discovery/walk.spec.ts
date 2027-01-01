@@ -162,7 +162,7 @@ describe('walk', () => {
     expect([...used.reached].sort()).toEqual(['dep', 'sdk']);
   });
 
-  // D49: a root is a file published unreached; what it imports is reached, it is not.
+  // A root is a file published unreached; what it imports is reached, it is not.
   it('walks what publish names without marking it reached', () => {
     const deps = makeDeps({
       'libs/ui/index.ts': {
@@ -463,7 +463,7 @@ describe('walk', () => {
 
   // The external itself stays reached: the bundler leaves it bare and the check skips it.
   it.each([['pkg-a'], ['pkg-*'], ['@other/*', 'pkg-b'], ['pkg', 'pkg-b']])(
-    'D41: walks into pkg-a only when no external matches it (externals: %s)',
+    'walks into pkg-a only when no external matches it (externals: %s)',
     (external, ...reached) => {
       const deps = makeDeps(
         {
@@ -499,7 +499,7 @@ describe('walk', () => {
     [[], ['only-sdk'], { '@org/auth': '/ws/libs/auth/index.ts' }],
     [['@org/shell-sdk'], ['@org/shell-sdk'], {}],
   ])(
-    'D41: walks into an aliased workspace lib only when no external matches it (externals: %j)',
+    'walks into an aliased workspace lib only when no external matches it (externals: %j)',
     (externals, external, internal) => {
       const deps = makeDeps({
         'src/main.ts': {
@@ -773,7 +773,7 @@ describe('walk', () => {
       expect(scan(io)).toEqual(['a', 'b', 'c', 'd']);
     });
 
-    // D64: a private workspace library or a link may have no version; its imports still count.
+    // A private workspace library or a link may have no version; its imports still count.
     it('reports what a package without a version imports', () => {
       const io = createMemoryIo();
       io.setFile(
@@ -1340,7 +1340,7 @@ describe('walk', () => {
     expect(used.mappings).toEqual({ '@org/ui': '/ws/libs/ui/index.ts' });
   });
 
-  // D40: the import by specifier resolves through the key TypeScript picks; a relative import of
+  // The import by specifier resolves through the key TypeScript picks; a relative import of
   // the other key's file must not overwrite it, in either walk order.
   describe.each(TWO_KEY_ORDERS)(
     'one specifier from two keys: %s',
@@ -1408,7 +1408,7 @@ describe('walk', () => {
       ).toEqual({ '@org/ui': path.join('/ws', 'libs/ui/index.ts') });
     });
 
-    // D40: TypeScript never falls back to the weaker key, so its file is not that name.
+    // TypeScript never falls back to the weaker key, so its file is not that name.
     it.each(TWO_KEY_ORDERS)(
       'publishes nothing for the file only the weaker key names: %s',
       (_, { files, keys, resolves }) => {
@@ -1543,14 +1543,14 @@ describe('walk', () => {
       );
     });
 
-    // The compile drops a type import, so neither row below ever reaches the browser (D39).
+    // The compile drops a type import, so neither row below ever reaches the browser.
     const typeEdge = (specifier: string, file: string): WalkedEdge => ({
       specifier,
       file: path.join('/ws', file),
       kind: 'type',
     });
 
-    it('D39: does not report a type-only subpath import a mapping makes', () => {
+    it('does not report a type-only subpath import a mapping makes', () => {
       const deps = kitFixture({});
       deps.analyzer = cannedAnalyzer(
         deps.analyzer,
@@ -1570,7 +1570,7 @@ describe('walk', () => {
       expect(run(deps).mappingImports).toEqual(new Map());
     });
 
-    it('D39: does not keep a mapping reached only by a type edge', () => {
+    it('does not keep a mapping reached only by a type edge', () => {
       const deps = kitFixture({});
       deps.analyzer = cannedAnalyzer(
         deps.analyzer,

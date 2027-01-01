@@ -165,7 +165,7 @@ describe('withNativeFederation', () => {
     );
   });
 
-  // D19: every mapping package has a version.
+  // Every mapping package has a version.
   it.each([true, false])('throws for features.mappingVersion: %s', mappingVersion => {
     expect(() =>
       declare({
@@ -246,7 +246,7 @@ describe('withNativeFederation', () => {
     expect(result.externals).toEqual(['rxjs']);
   });
 
-  // D46: each builder's .skip() replaces it; an empty list throws too, so the field can go.
+  // Each builder's .skip() replaces it; an empty list throws too, so the field can go.
   it.each([[['rxjs']], [[]]])('throws for a top-level skip %o, naming the guide', skip => {
     const run = () => declare({ skip } as Partial<FederationConfig>);
 
@@ -254,7 +254,7 @@ describe('withNativeFederation', () => {
     expect(run).toThrow(`${MIGRATION_GUIDE}#skip-list`);
   });
 
-  // D75: chunks is set per package; the exposed modules always split.
+  // `chunks` is set per package; the exposed modules always split.
   it.each([true, false])('throws for a top-level chunks: %s, naming the guide', chunks => {
     const run = () => declare({ chunks } as Partial<FederationConfig>);
 

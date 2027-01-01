@@ -904,8 +904,8 @@ describe('createMappingImportResolverCore — the unpublished-target warning', (
     expect(warn).not.toHaveBeenCalled();
   });
 
-  // The compile drops `export type`, so the barrel publishes nothing of the target (D39).
-  it('D39: warns about an unreadable target the barrel reaches only through export type', () => {
+  // The compile drops `export type`, so the barrel publishes nothing of the target.
+  it('warns about an unreadable target the barrel reaches only through export type', () => {
     const io = createMemoryIo()
       .setFile(f('libs/ui/src/index.ts'), `export type { Theme } from './theme';`)
       .setFile(

@@ -141,11 +141,17 @@ describe('findOptimalExport', () => {
   });
 });
 
-// INTENDED_DIFFS.D25: 4.x took an ESM key wherever it was listed, then `default`, then the first
-// key that was not `types` or the other platform's. Each row's 4.x pick is in its comment; the
-// characterisation rows for D25 pin the rest.
-describe('D25: findOptimalExport takes the first listed condition of the platform set', () => {
+// 4.x took an ESM key wherever it was listed, then `default`, then the first key that was not
+// `types` or the other platform's. Each row's 4.x pick is in its comment.
+describe('findOptimalExport takes the first listed condition of the platform set', () => {
   it.each([
+    {
+      // 4.x: i.mjs
+      title: 'default before import',
+      target: { default: './d.js', import: './i.mjs' },
+      browser: 'd.js',
+      node: 'd.js',
+    },
     {
       // 4.x: the same
       title: 'development and production before default',

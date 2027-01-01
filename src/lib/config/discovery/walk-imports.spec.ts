@@ -94,7 +94,7 @@ describe('walkImports', () => {
     ]);
   });
 
-  it('D39: follows value edges only, never a type or an asset edge', () => {
+  it('follows value edges only, never a type or an asset edge', () => {
     const table = {
       'main.ts': [
         edge('./types', 'types.ts', 'type'),
@@ -202,7 +202,7 @@ describe('walkImports', () => {
     expect(order(walk({ 'main.ts': [] }, ['missing.ts', 'main.ts']))).toEqual(['main.ts']);
   });
 
-  it('D39: counts a bare value edge without a file as a package, never a type or asset edge', () => {
+  it('counts a bare value edge without a file as a package, never a type or asset edge', () => {
     const walked = walk(
       {
         'main.ts': [

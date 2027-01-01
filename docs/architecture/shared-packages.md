@@ -343,8 +343,7 @@ Enforced by: `src/lib/config/with-native-federation.spec.ts`, `src/lib/config/ch
 `src/lib/utils/package/declaration-script.spec.ts`,
 `src/lib/core/package-imports.real-bundler.spec.ts`,
 `src/lib/core/output/validate-bare-imports.spec.ts`,
-`src/lib/config/required-version.spec.ts`, `src/lib/core/cache/cache-persistence.spec.ts`,
-`src/lib/core/characterisation.spec.ts`
+`src/lib/config/required-version.spec.ts`, `src/lib/core/cache/cache-persistence.spec.ts`
 Issues: core#104, core#120, core#169, core#233, core#234, core#245
 History: `shared` read while the config evaluated → 5.0 read when the build starts. A missing
 `shared` shared every dependency → 5.0 nothing. A hand-written key defaulted `singleton` and
