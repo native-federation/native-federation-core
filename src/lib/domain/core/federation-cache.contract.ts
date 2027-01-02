@@ -56,8 +56,6 @@ export type FederationCache = {
   integrity?: IntegrityMap;
   // Keyed by bundle name, so re-running a bundle replaces its files instead of adding them again.
   sharedFiles?: Record<string, OutputFile[]>;
-  // What the adapter's cacheData returned, by shared bundle.
-  adapterData?: Record<string, unknown>;
   // Keyed by mapping or exposed bundle name; a full build starts it without decisions.
   builtBundles?: Record<string, BuiltBundle>;
   // Keyed like builtBundles: the entry files the adapter's context was set up with.

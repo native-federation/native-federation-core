@@ -92,7 +92,7 @@ describe('federationBuilder: init, build, rebuild on the real path', () => {
       fs.readFileSync(path.join(workspaceRoot, 'dist/remoteEntry.json'), 'utf-8')
     );
     expect(fb.federationInfo).toEqual(published);
-    expect(fb.federationInfo.name).toBe('mfe1');
+    expect(fb.federationInfo!.name).toBe('mfe1');
     expect(published.version).toBe('1.2.3');
 
     // The adapter's externals reach the config once, next to the user's.

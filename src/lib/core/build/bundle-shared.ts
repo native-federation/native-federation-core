@@ -49,7 +49,6 @@ export interface SharedBundleResult {
   entries: PackageFiles;
   integrity?: IntegrityMap;
   outputFiles: OutputFile[];
-  adapterData?: unknown;
 }
 
 export async function bundleShared(
@@ -117,9 +116,7 @@ export async function bundleSharedCore(
     dependenciesCore(deps.io, roots, stopAt, deps.repo);
 
   const cacheMetadata = bundleCache.getMetadata(checksum);
-  const stale =
-    cacheMetadata &&
-    staleCacheReason(cacheMetadata, bareImports, dependencies, !!fedOptions.adapter.cacheData);
+  const stale = cacheMetadata && staleCacheReason(cacheMetadata, bareImports, dependencies);
   if (stale) {
     logger.info(`Cached ${bundleName} shared bundle is stale (${stale}), rebuilding.`);
   } else if (cacheMetadata) {
@@ -133,7 +130,6 @@ export async function bundleSharedCore(
       entries: cacheMetadata.entries,
       integrity,
       outputFiles: toOutputFiles(cacheMetadata.files, platform, cacheMetadata.chunks),
-      adapterData: fedOptions.adapter.cacheData ? deepFreeze(cacheMetadata.adapterData) : undefined,
     };
   }
 
@@ -195,12 +191,8 @@ export async function bundleSharedCore(
   );
 
   let bundleResult: NFBundleResult;
-  let adapterData: unknown;
   try {
     bundleResult = await blamingPackage(() => fedOptions.adapter.build(bundleName));
-    if (fedOptions.adapter.cacheData) {
-      adapterData = toCacheData(await fedOptions.adapter.cacheData(bundleName), bundleName);
-    }
   } finally {
     await fedOptions.adapter.dispose(bundleName);
   }
@@ -251,7 +243,6 @@ export async function bundleSharedCore(
     keptBareImports: keptBareImportsCore(deps.io, bundleCache.dir, persistedFiles, bareImports),
     loadedForNames,
     installedDependencies,
-    adapterData,
   };
   // Without its metadata the entry misses, so the next build reads the names again.
   if (!namesMayBeOld) bundleCache.persist(metadata);
@@ -261,7 +252,6 @@ export async function bundleSharedCore(
     entries,
     integrity,
     outputFiles: toOutputFiles(persistedFiles, platform, persistedChunks),
-    adapterData,
   };
 }
 
@@ -290,34 +280,6 @@ function reportSharedBundleFailure(e: unknown, packages: NormalizedSharedDepende
   logger.notice('Run in verbose mode for the full error. More details: https://bit.ly/nf-issue');
 
   logger.verbose(e);
-}
-
-// Round-tripped on a fresh build too, so the adapter reads the shape a cache hit hands back (a Set
-// becomes {}). null keeps the key, whose absence marks an entry written without the data.
-function toCacheData(data: unknown, bundleName: string): unknown {
-  const notSerializable = (reason: string, cause?: unknown) =>
-    new Error(
-      `The build adapter's cacheData for '${bundleName}' is not JSON-serializable: ${reason}`,
-      { cause }
-    );
-
-  let json: string | undefined;
-  try {
-    json = JSON.stringify(data ?? null);
-  } catch (e) {
-    throw notSerializable((e as Error).message, e);
-  }
-  // A function or symbol stringifies to undefined instead of throwing.
-  if (json === undefined) throw notSerializable(`it returned a ${typeof data}`);
-  return deepFreeze(JSON.parse(json));
-}
-
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === 'object') {
-    Object.values(value).forEach(deepFreeze);
-    Object.freeze(value);
-  }
-  return value;
 }
 
 function packagesPublishedUnreached(packages: NormalizedSharedDependenciesConfig): string[] {

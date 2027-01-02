@@ -58,7 +58,7 @@ async function start(workspaceRoot: string, adapter: NFBuildAdapter) {
     adapter,
   });
   const published = (name: string) => {
-    const { entries } = fb.federationInfo.shared.find(({ packageName }) => packageName === name)!;
+    const { entries } = fb.federationInfo!.shared.find(({ packageName }) => packageName === name)!;
     return nodeIo.readText(path.join(workspaceRoot, 'dist', entries[name]!));
   };
   return { fb, published };

@@ -46,12 +46,6 @@ export interface NFBuildAdapter {
 
   /** Disposes the context under `name`; without one, every context. */
   dispose(name?: string): Promise<void>;
-
-  /**
-   * Shared bundles only. Small JSON, no absolute paths: the cache may be restored into another
-   * checkout.
-   */
-  cacheData?(name: string): unknown | Promise<unknown>;
 }
 
 export interface EntryPoint {
@@ -104,9 +98,6 @@ export interface NFBundleOptions {
   platform?: 'browser' | 'node';
 }
 
-/** @deprecated Renamed to `NFBundleOptions`. */
-export type NFBuildAdapterOptions = NFBundleOptions;
-
 /**
  * `fileName` is absolute and directly in `outdir`: core lists and hashes files by base name. A
  * chunk is a script the entries reach by import, a module only imported dynamically included;
@@ -131,6 +122,3 @@ export interface NFBundleResult {
    */
   inputs: string[];
 }
-
-/** @deprecated Renamed to `NFBundleOutput`. */
-export type NFBuildAdapterResult = NFBundleOutput;

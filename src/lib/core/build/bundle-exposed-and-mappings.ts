@@ -13,7 +13,7 @@ import { readBundleOutputs, type BundleOutputs } from './read-bundle-outputs.js'
 import { computeIntegrityMapCore } from './compute-integrity.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { logger } from '../../utils/logger.js';
-import { EXPOSED_BUNDLE, normalize } from '../../utils/normalize.js';
+import { EXPOSED_BUNDLE } from '../../utils/normalize.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { AbortedError } from '../../utils/errors.js';
 import type {
@@ -293,7 +293,6 @@ export async function runExposedAndMappings(
       key: item.key,
       outFileName: entries.get(item.outName)!,
       ...(item.element && { element: item.element }),
-      dev: !fedOptions.dev ? undefined : { entryPoint: normalize(item.fileName) },
     }));
     const exposed = { ...record, exposes: exposedResult };
     commitBuiltBundle(cache, EXPOSED_BUNDLE, exposed, paths.canonicalFile, told);

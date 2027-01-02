@@ -122,7 +122,6 @@ export type CacheMetadata = {
   // Loading a CommonJS package runs what the bundle keeps bare too, so its dependencies count.
   loadedForNames: boolean;
   installedDependencies: string[];
-  adapterData?: unknown;
 };
 
 type CachePort = FileReaderPort & FileWriterPort;

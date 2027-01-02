@@ -1,7 +1,6 @@
 export type {
   BundleChunks,
   SharedInfo,
-  DenseSharedInfo,
   FederationInfo,
   ExposesInfo,
   FileImports,
@@ -12,16 +11,14 @@ export type {
   OutputFile,
 } from './federation-info.contract.js';
 export { BuildNotificationType } from './build-notification-options.contract.js';
-export type { FederationOptions, NFAdapterOptions } from './federation-options.contract.js';
+export type { NFAdapterOptions } from './federation-options.contract.js';
 export type {
   EntryPoint,
   MappingImportResolver,
   NFBundleOptions,
-  NFBuildAdapterOptions,
   NFBuildAdapter,
   NFBundleOutput,
   NFBundleResult,
-  NFBuildAdapterResult,
   NFBundleKind,
   SharedCacheKey,
 } from './build-adapter.contract.js';

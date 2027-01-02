@@ -19,8 +19,8 @@
   [Mapping packages](architecture/mapping-packages.md).
 - **Declared / normalized config**: the config as `withNativeFederation` returns it, its builders
   not yet called (`DeclaredFederationConfig`), and after normalize has read, selected and pruned it
-  (`NormalizedFederationConfig`, `fb.config`). Both are core's derived views on `./internal`, not
-  frozen within 5.x. See [Public API](architecture/public-api.md).
+  (`NormalizedFederationConfig`, `fb.config`). Both are core's derived views, not frozen within
+  5.x; `./internal` exports only the second. See [Public API](architecture/public-api.md).
 - **Chunk import**: an import of a split-out chunk, relative as the bundler wrote it
   (`./chunk-x.js`), or the chunk's bare file stem (`chunk-x`) with `chunkFiles.relative: false`.
   `chunkImports` in `remoteEntry.json` maps the bare names; `chunks` lists by bundle

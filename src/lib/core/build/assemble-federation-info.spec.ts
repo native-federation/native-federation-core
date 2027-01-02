@@ -165,24 +165,23 @@ describe('assembleFederationInfo', () => {
         entries: { '@org/a': 'a.js' },
       }),
     ]);
-    expect(info.shared[0]).not.toHaveProperty('dev');
   });
 
-  it("gives a dev mapping record its first built entry's source", () => {
-    const config = makeConfig({
-      shared: {},
-      sharedMappings: mappingPackages(
-        { '@org/ui/table': '/ws/ui/table.ts', '@org/ui/row': '/ws/ui/row.ts' },
-        { '@org/ui': {} }
-      ),
-    });
+  it.each([
+    ['gives every record `dev: true` in a dev build', true, { dev: true }],
+    ['gives no record `dev` in a production build', false, {}],
+  ])('%s', (_, dev, mark) => {
+    const config = makeConfig({ sharedMappings: mappingPackages({ '@org/a': '/ws/a.ts' }) });
+    const files = { shared: RXJS, mappings: { '@org/a': { '@org/a': 'a.js' } } };
 
-    const info = assemble(
-      config,
-      { mappings: { '@org/ui': { '@org/ui/table': 'table.js', '@org/ui/row': 'row.js' } } },
-      true
-    );
+    const marks = assemble(config, files, dev).shared.map(({ packageName, ...record }) => [
+      packageName,
+      'dev' in record ? { dev: record.dev } : {},
+    ]);
 
-    expect(info.shared[0]!.dev).toEqual({ entryPoint: '/ws/ui/table.ts' });
+    expect(marks).toEqual([
+      ['rxjs', mark],
+      ['@org/a', mark],
+    ]);
   });
 });

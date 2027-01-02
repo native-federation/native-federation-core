@@ -40,8 +40,8 @@ export interface FederationBuilder {
      */
     modifiedFiles?: string[];
     /**
-     * Aborting rejects the build: with `AbortedError` (`./internal`), or with what the adapter's
-     * `build` threw.
+     * Aborting rejects the build once the adapter's `build` has settled: with `AbortedError`
+     * (`./internal`), or with what the adapter's `build` threw.
      */
     signal?: AbortSignal;
     /**
@@ -61,13 +61,12 @@ export interface FederationBuilder {
    * Undefined when nothing is mapped.
    */
   createMappingImportResolver(): MappingImportResolver | undefined;
-  /** Set once a build succeeds. */
-  readonly federationInfo: FederationInfo;
+  /** Undefined until a build succeeds. */
+  readonly federationInfo: FederationInfo | undefined;
   /** Empty before the first build. */
   readonly outputFiles: readonly OutputFile[];
   /** What the mapping and exposed bundles' latest builds read: feed it to the watcher. */
   readonly inputs: readonly string[];
-  readonly adapterData: Readonly<Record<string, unknown>> | undefined;
   readonly bareImports: readonly string[];
   /** Its shape may change in a minor; the type is on `./internal`. */
   readonly config: NormalizedFederationConfig;
@@ -91,7 +90,7 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
   ).catch(failWith);
   const context: BuildContext = { ...options, federationCache, adapter: params.adapter };
   const bareImports = getBareImports(config);
-  let fedInfo!: FederationInfo;
+  let fedInfo: FederationInfo | undefined;
   let built = false;
 
   return {
@@ -129,9 +128,6 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
     },
     get inputs() {
       return collectInputs(federationCache);
-    },
-    get adapterData() {
-      return federationCache.adapterData;
     },
     bareImports,
     config,

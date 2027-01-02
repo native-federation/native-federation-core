@@ -9,7 +9,6 @@ import type { SharedInfo, FederationInfo } from '../../domain/core/federation-in
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { logger } from '../../utils/logger.js';
 import { mappingBundleOf, sharedBundleOf } from '../../utils/normalize.js';
-import { toPosix } from '../../utils/path-patterns.js';
 import { createFederationCache } from '../cache/federation-cache.js';
 import {
   createFakeBuildAdapter,
@@ -312,9 +311,8 @@ const remoteEntry = (platform: 'browser' | 'node' = 'browser'): FederationInfo =
   ],
 });
 
-// Dev entry names hash the config instead of the bytes, and dev records name their source. The
-// fixture's mapping path is relative, so the config hash moves with the cwd: only the shape of a
-// shared dev name is pinned.
+// Dev entry names hash the config instead of the bytes. The fixture's mapping path is relative, so
+// the config hash moves with the cwd: only the shape of a shared dev name is pinned.
 function devRemoteEntry(): FederationInfo {
   const info = remoteEntry();
   const devName = (stem: string) =>
@@ -330,12 +328,12 @@ function devRemoteEntry(): FederationInfo {
     for (const key of Object.keys(record.entries)) {
       record.entries[key] = devNames[record.entries[key]!]!;
     }
+    record.dev = true;
   }
-  info.shared[3]!.dev = { entryPoint: MY_LIB };
   const [home, cart] = info.exposes;
   info.exposes = [
-    { ...home!, outFileName: 'Home.js', dev: { entryPoint: toPosix(sourceOf('src/home.ts')) } },
-    { ...cart!, outFileName: 'Cart.js', dev: { entryPoint: toPosix(sourceOf('src/cart.ts')) } },
+    { ...home!, outFileName: 'Home.js' },
+    { ...cart!, outFileName: 'Cart.js' },
   ];
   return info;
 }

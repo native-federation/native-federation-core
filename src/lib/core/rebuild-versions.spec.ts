@@ -62,7 +62,7 @@ async function session(packages: Record<string, DependencyConfig>, mapping = {})
   await builder.build();
 
   const published = (name: string) => {
-    const record = builder.federationInfo.shared.find(({ packageName }) => packageName === name)!;
+    const record = builder.federationInfo!.shared.find(({ packageName }) => packageName === name)!;
     const text = fs.readFileSync(abs(`dist/${record.entries[name]}`), 'utf8');
     return [record.version, record.requiredVersion, /code of [\w.+-]+/.exec(text)?.[0]];
   };

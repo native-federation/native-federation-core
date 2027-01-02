@@ -1,4 +1,3 @@
-import * as path from 'path';
 import type {
   FederationInfo,
   ArtifactInfo,
@@ -7,12 +6,8 @@ import type {
 import type { NormalizedFederationConfig } from '../../domain/config/federation-config.contract.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import type { PackageFiles } from '../../domain/core/federation-cache.contract.js';
-import { normalize } from '../../utils/normalize.js';
 import { packageRecord } from './shared-record.js';
-import {
-  versionMappingPackages,
-  type VersionedMappingPackage,
-} from '../../config/mapping-version.js';
+import { versionMappingPackages } from '../../config/mapping-version.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 
 export function assembleFederationInfo(
@@ -22,17 +17,16 @@ export function assembleFederationInfo(
 ): FederationInfo {
   const federationCache = fedOptions.federationCache;
 
-  const records = <P extends Parameters<typeof packageRecord>[1]>(
-    packages: Record<string, P>,
-    files: PackageFiles = {},
-    extra?: (pkg: P, entries: Record<string, string>) => Partial<SharedInfo>
+  const records = (
+    packages: Record<string, Parameters<typeof packageRecord>[1]>,
+    files: PackageFiles = {}
   ): SharedInfo[] =>
     Object.entries(packages).flatMap(([name, pkg]) =>
       Object.hasOwn(files, name)
         ? [
             {
               ...packageRecord(name, pkg, files[name]!),
-              ...extra?.(pkg, files[name]!),
+              ...(fedOptions.dev && { dev: true as const }),
             },
           ]
         : []
@@ -42,11 +36,6 @@ export function assembleFederationInfo(
     Object.entries(config.shared).map(([name, pkg]) => [name, { ...pkg, ...versions[name]! }])
   );
   const mappings = versionMappingPackages(nodeIo, config.sharedMappings, fedOptions.workspaceRoot);
-  const devOf = fedOptions.dev
-    ? (pkg: VersionedMappingPackage, entries: Record<string, string>) => ({
-        dev: { entryPoint: normalize(path.normalize(pkg.entryPoints[Object.keys(entries)[0]!]!)) },
-      })
-    : undefined;
 
   const federationInfo: FederationInfo = {
     $version: 'v5',
@@ -54,7 +43,7 @@ export function assembleFederationInfo(
     ...(config.version && { version: config.version }),
     shared: [
       ...records(shared, federationCache.sharedEntryFiles),
-      ...records(mappings, federationCache.mappingEntryFiles, devOf),
+      ...records(mappings, federationCache.mappingEntryFiles),
     ],
     exposes: artifactInfo.exposes,
     buildNotificationsEndpoint: fedOptions.dev ? fedOptions.buildNotificationsEndpoint : undefined,

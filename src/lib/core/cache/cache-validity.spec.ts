@@ -356,12 +356,7 @@ describe('staleCacheReason', () => {
     ...fields,
   });
   const none = () => walked();
-  const stale = (
-    metadata: CacheMetadata,
-    bareImports: string[],
-    dependencies: (stopAt: readonly string[]) => Dependencies,
-    expectsAdapterData?: boolean
-  ) => staleCacheReason(metadata, bareImports, dependencies, expectsAdapterData);
+  const stale = staleCacheReason;
 
   it('accepts the list it was built against, in any order', () => {
     expect(stale(meta({}), ['@angular/core', 'rxjs'], none)).toBeUndefined();
@@ -410,13 +405,5 @@ describe('staleCacheReason', () => {
     const broken = () => walked({ unreadable: '/ws/node_modules/foo/package.json' });
     expect(stale(meta({}), ['rxjs', '@angular/core'], broken)).toBeUndefined();
     expect(stale(meta({}), ['rxjs', '@angular/core', 'new'], broken)).toMatch(/could not be read/);
-  });
-
-  // An entry from before the adapter provided the data would otherwise serve none, silently.
-  it('rejects an entry without adapter data only when the adapter provides it', () => {
-    const current = ['rxjs', '@angular/core'];
-    expect(stale(meta({}), current, none, true)).toMatch(/cacheData/);
-    expect(stale(meta({}), current, none)).toBeUndefined();
-    expect(stale(meta({ adapterData: null }), current, none, true)).toBeUndefined();
   });
 });
