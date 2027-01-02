@@ -11,12 +11,10 @@ import type { Unpublished } from '../domain/core/federation-cache.contract.js';
 import { findOptimalExport, leavesOut, NOT_EXPORTED } from '../utils/package/exports-resolver.js';
 import { resolveInstalledPackageInfo } from '../utils/package/entry-point-resolver.js';
 import { resolvePackageJsonExportsWildcardCore } from '../utils/package/resolve-wildcard-keys.js';
-import { matchesWildcard, toPosix } from '../utils/path-patterns.js';
+import { matchesAnyWildcard, matchesWildcard, toPosix } from '../utils/path-patterns.js';
 import { resolveModuleFile } from '../utils/module-file.js';
-import { subpathOf } from '../utils/normalize.js';
+import { inferPackageFromSecondary, subpathOf } from '../utils/normalize.js';
 import { logger } from '../utils/logger.js';
-
-const toSubpath = (entry: string): string => entry.replace(/^\.\//, '') || '.';
 
 const SECONDARIES_FIELDS = new Set(['prune', 'glob', 'include', 'exclude']);
 
@@ -46,8 +44,11 @@ export const kindOf = (value: unknown): string =>
         ? `an instance of ${(value as object).constructor?.name ?? 'a class'}`
         : `a ${typeof value}`;
 
-const isPathList = (value: unknown): boolean =>
-  value === undefined || (Array.isArray(value) && value.every(item => typeof item === 'string'));
+const isEntryName = (value: unknown): boolean =>
+  typeof value === 'string' && !value.startsWith('.');
+
+const isNameList = (value: unknown): boolean =>
+  value === undefined || (Array.isArray(value) && value.every(isEntryName));
 
 const isFlag = (value: unknown): boolean => value === undefined || typeof value === 'boolean';
 
@@ -56,8 +57,8 @@ const isSecondariesConfig = (value: unknown): value is SecondariesConfig =>
   Object.keys(value).every(key => SECONDARIES_FIELDS.has(key)) &&
   isFlag(value['prune']) &&
   isFlag(value['glob']) &&
-  isPathList(value['include']) &&
-  isPathList(value['exclude']);
+  isNameList(value['include']) &&
+  isNameList(value['exclude']);
 
 export function normalizeSecondaries(
   name: string,
@@ -65,16 +66,16 @@ export function normalizeSecondaries(
 ): NormalizedSecondaries & { glob: boolean } {
   if (secondaries !== undefined && !isSecondariesConfig(secondaries)) {
     throw new Error(
-      `Shared package '${name}' sets secondaries: ${JSON.stringify(secondaries)}; it takes ` +
+      `Package '${name}' sets secondaries: ${JSON.stringify(secondaries)}; it takes ` +
         `{ prune, glob, include, exclude }, with prune and glob as booleans and include and ` +
-        `exclude as arrays of paths.`
+        `exclude as arrays of full names, such as 'rxjs/testing'.`
     );
   }
   return {
     prune: secondaries?.prune ?? true,
     glob: secondaries?.glob ?? false,
-    include: (secondaries?.include ?? []).map(toSubpath),
-    exclude: (secondaries?.exclude ?? []).map(toSubpath),
+    include: secondaries?.include ?? [],
+    exclude: secondaries?.exclude ?? [],
   };
 }
 
@@ -102,41 +103,35 @@ export function listSecondaries(
 ): string[] {
   const exports = readExports(ctx.repo.readJson(packageJson)['exports'], ctx.platform);
   const libPath = path.dirname(packageJson);
-  const listed = new Set(['.', ...exports.explicit]);
+  const listed = new Set([name, ...exports.explicit.map(subpath => `${name}/${subpath}`)]);
   if (policy.glob) {
     for (const wildcard of exports.wildcards) {
-      expand(wildcard, libPath, ctx.io).forEach(subpath => listed.add(subpath));
+      expand(wildcard, libPath, ctx.io).forEach(subpath => listed.add(`${name}/${subpath}`));
     }
   }
-  const isExcluded = (subpath: string) =>
-    policy.exclude.some(pattern => matchesWildcard(subpath, pattern));
+  const isExcluded = (entry: string) => matchesAnyWildcard(entry, policy.exclude);
   const included = policy.include.filter(pattern => !isExcluded(pattern));
-  for (const subpath of included.filter(pattern => !pattern.includes('*'))) {
-    if (!listed.has(subpath) && !resolves(name, subpath, packageJson, ctx)) {
+  for (const entry of included.filter(pattern => !pattern.includes('*'))) {
+    const isOwn = inferPackageFromSecondary(entry) === name;
+    if (!listed.has(entry) && (!isOwn || unresolvable(entry, packageJson, ctx))) {
       throw new Error(
-        `secondaries.include of '${name}' names '${subpath}', which does not resolve in ` +
-          `${packageJson}. Name an entry point the package exports.`
+        `secondaries.include of '${name}' names '${entry}', which is no entry point of ` +
+          `${packageJson}. Name entry points in full, such as '${name}/sub', or '${name}' for the ` +
+          `main one, each in a .patch of its own package.`
       );
     }
-    listed.add(subpath);
+    listed.add(entry);
   }
   for (const pattern of included.filter(pattern => pattern.includes('*'))) {
-    if (![...listed].some(subpath => matchesWildcard(subpath, pattern))) {
+    if (![...listed].some(entry => matchesWildcard(entry, pattern))) {
       logger.warn(
-        `secondaries.include of '${name}' has '${pattern}', which matches no listed entry point ` +
-          `(glob: true lists the files under a wildcard export).`
+        `secondaries.include of '${name}' has '${pattern}', which matches no listed entry point. ` +
+          `Names are written in full, such as '${name}/*', and the files under a wildcard export ` +
+          `need glob: true.`
       );
     }
   }
-  // A full name is the likely mistake. Any other path may come from a base cfg, for another package.
-  for (const subpath of policy.exclude.filter(path => path.startsWith(`${name}/`))) {
-    if (subpath.includes('*') || resolves(name, subpath, packageJson, ctx)) continue;
-    logger.warn(
-      `secondaries.exclude of '${name}' has '${subpath}'. Paths are relative to the package: ` +
-        `'${subpath.slice(name.length + 1)}', not '${subpath}'.`
-    );
-  }
-  return [...listed].filter(subpath => !isExcluded(subpath));
+  return [...listed].filter(entry => !isExcluded(entry));
 }
 
 function readExports(exports: unknown, platform: 'browser' | 'node'): PackageExports {
@@ -171,9 +166,6 @@ function expand(
     .filter(({ value }) => isScriptFile(value))
     .map(({ key: subpath }) => subpath);
 }
-
-const resolves = (name: string, subpath: string, packageJson: string, ctx: ResolveContext) =>
-  !unresolvable(subpath === '.' ? name : `${name}/${subpath}`, packageJson, ctx);
 
 // Null when the specifier names a file; one with a query (`lib/x?raw`) never does.
 export function unresolvable(

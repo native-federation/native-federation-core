@@ -417,7 +417,7 @@ describe('walk', () => {
         shared: clustered({
           'pkg-a': {
             packageJson,
-            secondaries: { prune: false, include: ['ajax'], exclude: [] },
+            secondaries: { prune: false, include: ['pkg-a/ajax'], exclude: [] },
           },
           'pkg-a/extra': { packageJson },
           'pkg-a/ajax': { packageJson },
@@ -428,7 +428,7 @@ describe('walk', () => {
     }
   );
 
-  // exclude: ['.'] leaves the record no main entry, yet an unlisted subpath still opens at the
+  // exclude: ['vendor-ui'] leaves the record no main entry, yet an unlisted subpath still opens at the
   // package.json normalize recorded: Node resolution from src/ never finds this folder.
   it('opens an unlisted subpath at its package record when the main entry is excluded', () => {
     const deps = makeDeps(
@@ -459,7 +459,7 @@ describe('walk', () => {
           requiredVersion: '^1.0.0',
           build: 'package',
           packageJson: '/ws/vendor/node_modules/vendor-ui/package.json',
-          secondaries: { prune: true, include: [], exclude: ['.'] },
+          secondaries: { prune: true, include: [], exclude: ['vendor-ui'] },
           entryPoints: {},
         },
       },

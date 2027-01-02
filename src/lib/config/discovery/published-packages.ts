@@ -4,8 +4,8 @@ import type {
   NormalizedSharedPackage,
 } from '../../domain/config/dependency-config.contract.js';
 import type { Unpublished } from '../../domain/core/federation-cache.contract.js';
-import { inferPackageFromSecondary, subpathOf } from '../../utils/normalize.js';
-import { matchesName, matchesWildcard } from '../../utils/path-patterns.js';
+import { inferPackageFromSecondary } from '../../utils/normalize.js';
+import { matchesAnyWildcard, matchesName } from '../../utils/path-patterns.js';
 import { logger } from '../../utils/logger.js';
 import { type ResolveContext, unresolvable } from '../package-secondaries.js';
 import { sharedPackage } from '../shared-entries.js';
@@ -32,19 +32,13 @@ export function classify(
   return pkg && !pkg.custom ? 'package' : 'inline';
 }
 
-const matchesAny = (subpath: string, patterns: readonly string[]) =>
-  patterns.some(pattern => matchesWildcard(subpath, pattern));
-
-const isExcluded = (subpath: string, policy: NormalizedSecondaries) =>
-  matchesAny(subpath, policy.exclude);
-
 export function isPublished(
-  subpath: string,
+  specifier: string,
   policy: NormalizedSecondaries,
   reached: { entry: boolean; package: boolean }
 ): boolean {
-  if (isExcluded(subpath, policy)) return false;
-  if (reached.entry || matchesAny(subpath, policy.include)) return true;
+  if (matchesAnyWildcard(specifier, policy.exclude)) return false;
+  if (reached.entry || matchesAnyWildcard(specifier, policy.include)) return true;
   return !policy.prune && reached.package;
 }
 
@@ -52,7 +46,7 @@ export function alwaysPublished(shared: NormalizedSharedDependenciesConfig): str
   return Object.values(shared).flatMap(({ entryPoints, secondaries }) =>
     Object.entries(entryPoints)
       .filter(
-        ([key, entry]) => entry.prune === false || matchesAny(subpathOf(key), secondaries.include)
+        ([key, entry]) => entry.prune === false || matchesAnyWildcard(key, secondaries.include)
       )
       .map(([key]) => key)
   );
@@ -93,7 +87,7 @@ export function publishedPackages(
         continue;
       }
       const reachedSoFar = { entry: isReached, package: reachedPackages.has(name) };
-      if (!isPublished(subpathOf(key), pkg.secondaries, reachedSoFar)) continue;
+      if (!isPublished(key, pkg.secondaries, reachedSoFar)) continue;
       // The bundle-failure notice names what was published unreached.
       publish(name, key, isReached ? entry : { ...entry, prune: false });
     }
@@ -109,7 +103,7 @@ export function publishedPackages(
     const name = inferPackageFromSecondary(specifier);
     // Only a custom entry has no packageJson, and it is never classified a package.
     const pkg = shared[name]!;
-    const reason = isExcluded(subpathOf(specifier), pkg.secondaries)
+    const reason = matchesAnyWildcard(specifier, pkg.secondaries.exclude)
       ? 'excluded'
       : unresolvable(specifier, pkg.packageJson!, ctx);
     if (reason) {

@@ -61,7 +61,7 @@ describe('fromPackageJson(from, base)', () => {
   it('returns the config object from get(), with what is declared written in', async () => {
     const shared = await fromPackageJsonCore(ABC(), 'package.json', { singleton: false })
       .skip(['b'])
-      .patch(['c'], { pool: 'p', secondaries: { include: ['x'] } })
+      .patch(['c'], { pool: 'p', secondaries: { include: ['c/x'] } })
       .override({ d: { requiredVersion: '^4.0.0', packageJson: 'vendor/d/package.json' } })
       .get(ctx);
 
@@ -73,7 +73,7 @@ describe('fromPackageJson(from, base)', () => {
           singleton: false,
           requiredVersion: DECLARED,
           pool: 'p',
-          secondaries: { include: ['x'] },
+          secondaries: { include: ['c/x'] },
         },
         d: {
           ...PACKAGE_DEFAULTS,
@@ -316,11 +316,11 @@ describe('the calls, in the order written', () => {
   it('merges secondaries of two .patch calls, leaving unset fields out', async () => {
     const packages = await packagesOf(builder =>
       builder
-        .patch(['a'], { secondaries: { prune: false, exclude: ['x'] } })
-        .patch(['a'], { secondaries: { exclude: ['y'] } })
+        .patch(['a'], { secondaries: { prune: false, exclude: ['a/x'] } })
+        .patch(['a'], { secondaries: { exclude: ['a/y'] } })
     );
 
-    expect(packages['a']!.secondaries).toStrictEqual({ prune: false, exclude: ['x', 'y'] });
+    expect(packages['a']!.secondaries).toStrictEqual({ prune: false, exclude: ['a/x', 'a/y'] });
   });
 });
 
@@ -480,16 +480,16 @@ describe('the name check', () => {
 
   // A call names whole packages; an entry point is chosen with the package's secondaries.
   it.each<[string, (builder: PackageJsonDependenciesBuilder) => unknown, string, string]>([
-    ['.only', builder => builder.only(['p/sub']), 'include', 'sub'],
-    ['.skip', builder => builder.skip(['p/sub']), 'exclude', 'sub'],
-    ['.patch', builder => builder.patch(['p/sub/*'], {}), 'include', 'sub/*'],
-    ['.override', builder => builder.override({ 'p/sub': {} }), 'include', 'sub'],
-  ])('throws at the call for a subpath in %s, naming secondaries', (call, chain, field, sub) => {
+    ['.only', builder => builder.only(['p/sub']), 'include', 'p/sub'],
+    ['.skip', builder => builder.skip(['p/sub']), 'exclude', 'p/sub'],
+    ['.patch', builder => builder.patch(['p/sub/*'], {}), 'include', 'p/sub/*'],
+    ['.override', builder => builder.override({ 'p/sub': {} }), 'include', 'p/sub'],
+  ])('throws at the call for a subpath in %s, naming secondaries', (call, chain, field, name) => {
     const message = thrown(() => chain(fromPackageJsonCore(declaring(declared), 'package.json')));
 
     expect(message).toBe(
-      `A subpath in ${call}() ('p/${sub}') was removed in v5. Use secondaries: ` +
-        `{ ${field}: ['${sub}'] } on 'p'. See ${MIGRATION_GUIDE}#secondaries.`
+      `A subpath in ${call}() ('${name}') was removed in v5. Use secondaries: ` +
+        `{ ${field}: ['${name}'] } on 'p'. See ${MIGRATION_GUIDE}#secondaries.`
     );
   });
 });

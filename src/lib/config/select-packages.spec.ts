@@ -379,7 +379,7 @@ describe('versions and secondaries of what the calls select', () => {
 
         await expect(run()).rejects.toThrow(
           `A subpath in .override() ('${name}/sub') was removed in v5. Use secondaries: ` +
-            `{ include: ['sub'] } on '${name}'. See ${MIGRATION_GUIDE}#secondaries.`
+            `{ include: ['${name}/sub'] } on '${name}'. See ${MIGRATION_GUIDE}#secondaries.`
         );
       }
     );

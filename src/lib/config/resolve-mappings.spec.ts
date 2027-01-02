@@ -188,20 +188,17 @@ describe('mappingPackagesOf', () => {
   describe('secondaries', () => {
     it('throws for an unknown key', () => {
       expect(one({ ...ENTRIES, secondaries: { keepAll: true } })).toThrow(
-        'Shared package \'@org/ui\' sets secondaries: {"keepAll":true}; it takes ' +
+        'Package \'@org/ui\' sets secondaries: {"keepAll":true}; it takes ' +
           '{ prune, glob, include, exclude }'
       );
     });
 
-    it.each([['include'], ['exclude']])(
-      "throws for '.' in %s, naming the full-name form",
-      field => {
-        expect(one({ ...ENTRIES, secondaries: { [field]: ['.'] } })).toThrow(
-          "Shared mapping package '@org/ui' lists '.' in secondaries, which in sharedMappings take " +
-            "full names, such as '@org/ui'."
-        );
-      }
-    );
+    it.each([['include'], ['exclude']])("throws for '.' in %s, naming full names", field => {
+      expect(one({ ...ENTRIES, secondaries: { [field]: ['.'] } })).toThrow(
+        `Package '@org/ui' sets secondaries: {"${field}":["."]}; it takes { prune, glob, include, ` +
+          'exclude }, with prune and glob as booleans and include and exclude as arrays of full names'
+      );
+    });
   });
 });
 

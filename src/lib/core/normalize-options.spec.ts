@@ -598,7 +598,7 @@ describe('normalizeFederationOptionsCore', () => {
     it('keeps a reached package bare that publishes nothing, and leaves the reason on the cache', async () => {
       const io = installing(createMemoryIo().setFile(CONFIG_PATH, ''), 'lib');
       const config = makeConfig({
-        shared: { packages: { lib: { secondaries: { exclude: ['.'] } } } },
+        shared: { packages: { lib: { secondaries: { exclude: ['lib'] } } } },
       });
 
       const { config: normalized, federationCache } = await normalizeFederationOptionsCore(
@@ -934,6 +934,23 @@ describe('normalizeFederationOptionsCore', () => {
           "'@org/ui'. The bundler keeps it external, but the import map cannot resolve it. Import " +
           'a mapping by its exact name instead.',
       ]);
+    });
+
+    it('matches an exclude at every star, also in the walk', async () => {
+      const ui = {
+        entries: { '@org/ui': 'libs/ui/index.ts', '@org/ui/internal': 'libs/ui/internal.ts' },
+        secondaries: { exclude: ['*/ui/*'] },
+      };
+      const { shared, mappings } = await normalized(
+        {
+          'src/comp.ts': `import '@org/ui'; import '@org/ui/internal';`,
+          'libs/ui/index.ts': '',
+          'libs/ui/internal.ts': `import 'lib';`,
+        },
+        { shared: { packages: { lib: {} } }, sharedMappings: { packages: { '@org/ui': ui } } }
+      );
+
+      expect({ shared, mappings }).toEqual({ shared: [], mappings: ['@org/ui'] });
     });
 
     // With `prune: false` one reached entry publishes them all, and an external is not reached.

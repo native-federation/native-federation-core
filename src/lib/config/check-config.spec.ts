@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as path from 'path';
 import { withNativeFederation } from './with-native-federation.js';
 import { mappingPackagesOf, readMappings } from './resolve-mappings.js';
@@ -196,32 +196,5 @@ describe('unknown options on a package', () => {
     expect(await messageOf(() => readMappingsOf(h => h.fromTsConfig('tsconfig.json', cfg)))).toBe(
       `Unknown option 'singelton' in '@org/ui'. ${MAPPING}`
     );
-  });
-});
-
-describe('a full name in secondaries.exclude', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  const warningsFor = async (exclude: string[]) => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    await readSharedOf(h => h.fromPackageJson('package.json', { secondaries: { exclude } }));
-    return warn.mock.calls.map(([message]) => message);
-  };
-
-  it('warns for its own package only', async () => {
-    expect(await warningsFor(['rxjs/ajax'])).toEqual([
-      "secondaries.exclude of 'rxjs' has 'rxjs/ajax'. Paths are relative to the package: 'ajax', not 'rxjs/ajax'.",
-    ]);
-  });
-
-  it.each([
-    ['a relative path', ['ajax']],
-    ['a path no package has', ['testing']],
-    ['a path under a folder with the name of the package', ['c/sub']],
-    ['a pattern', ['rxjs/*']],
-  ])('is silent for %s', async (_, exclude) => {
-    expect(await warningsFor(exclude)).toEqual([]);
   });
 });

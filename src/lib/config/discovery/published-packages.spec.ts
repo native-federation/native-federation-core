@@ -75,53 +75,53 @@ function publish(
 
 describe('isPublished', () => {
   it.each([
-    ['a reached entry', '.', {}, { entry: true, package: true }, true],
-    ['an unreached entry', 'sub', {}, { entry: false, package: true }, false],
+    ['a reached entry', 'p', {}, { entry: true, package: true }, true],
+    ['an unreached entry', 'p/sub', {}, { entry: false, package: true }, false],
     [
       'an unreached entry under prune: false',
-      'sub',
+      'p/sub',
       { prune: false },
       { entry: false, package: true },
       true,
     ],
     [
       'prune: false on an unreached package',
-      'sub',
+      'p/sub',
       { prune: false },
       { entry: false, package: false },
       false,
     ],
     [
       'an included entry nothing reaches',
-      'sub',
-      { include: ['sub'] },
+      'p/sub',
+      { include: ['p/sub'] },
       { entry: false, package: false },
       true,
     ],
-    // listSecondaries lists 'locales/de' only with glob: true; the pattern then publishes it.
+    // listSecondaries lists 'p/locales/de' only with glob: true; the pattern then publishes it.
     [
       'an entry a pattern include matches, nothing reaching it',
-      'locales/de',
-      { include: ['locales/*'] },
+      'p/locales/de',
+      { include: ['p/locales/*'] },
       { entry: false, package: false },
       true,
     ],
     [
       'an excluded entry that is reached',
-      'sub',
-      { exclude: ['sub'] },
+      'p/sub',
+      { exclude: ['p/sub'] },
       { entry: true, package: true },
       false,
     ],
     [
       'an entry both included and excluded',
-      'sub',
-      { include: ['sub'], exclude: ['*'] },
+      'p/sub',
+      { include: ['p/sub'], exclude: ['*'] },
       { entry: false, package: true },
       false,
     ],
-  ])('%s', (_title, subpath, overrides, reached, published) => {
-    expect(isPublished(subpath, policy(overrides), reached)).toBe(published);
+  ])('%s', (_title, specifier, overrides, reached, published) => {
+    expect(isPublished(specifier, policy(overrides), reached)).toBe(published);
   });
 });
 
@@ -161,7 +161,7 @@ it('alwaysPublished lists custom prune: false entries and included ones', () => 
     'a/sub': entry('a'),
     'my-lib': entry('my-lib', { prune: false }),
   };
-  expect(alwaysPublished(packages(shared, { a: policy({ include: ['sub'] }) }))).toEqual([
+  expect(alwaysPublished(packages(shared, { a: policy({ include: ['a/sub'] }) }))).toEqual([
     'a/sub',
     'my-lib',
   ]);
@@ -253,7 +253,7 @@ describe('publishedPackages', () => {
     const result = publish(
       ['p', 'p/a'],
       { p: entry('p') },
-      { p: policy({ exclude: ['a'] }) },
+      { p: policy({ exclude: ['p/a'] }) },
       {
         io,
       }
@@ -272,7 +272,7 @@ describe('publishedPackages', () => {
     const result = publish(
       ['p', 'p/http'],
       { 'p/http': entry('p/http') },
-      { p: policy({ exclude: ['.'] }) },
+      { p: policy({ exclude: ['p'] }) },
       { io }
     );
 
@@ -285,7 +285,7 @@ describe('publishedPackages', () => {
 
     const result = publishedPackages(
       { reached: new Set(['p']), importers: new Map([['p', 'src/main.ts']]) },
-      packages({}, { p: policy({ exclude: ['*', '.'] }) }),
+      packages({}, { p: policy({ exclude: ['*', 'p'] }) }),
       { io, repo: createPackageJsonRepository(io), externals: [], platform: 'browser' }
     );
 
@@ -298,7 +298,7 @@ describe('publishedPackages', () => {
 
     const result = publishedPackages(
       { reached: new Set(), importers: new Map() },
-      packages({}, { p: policy({ exclude: ['.'] }) }),
+      packages({}, { p: policy({ exclude: ['p'] }) }),
       { io, repo: createPackageJsonRepository(io), externals: [], platform: 'browser' }
     );
 
@@ -354,19 +354,19 @@ describe('publishedPackages', () => {
       [],
       { p: entry('p'), 'p/sub': entry('p') },
       {
-        p: policy({ include: ['sub'] }),
+        p: policy({ include: ['p/sub'] }),
       }
     );
 
     expect(Object.keys(shared)).toEqual(['p/sub']);
   });
 
-  // rxjs with `{ prune: false, include: ['ajax'] }` and no rxjs import: only ajax is published.
+  // rxjs with `{ prune: false, include: ['rxjs/ajax'] }` and no rxjs import: only ajax is published.
   it('publishes only the included entry of a prune: false package nothing reaches', () => {
     const { shared } = publish(
       [],
       { p: entry('p'), 'p/ajax': entry('p'), 'p/operators': entry('p') },
-      { p: policy({ prune: false, include: ['ajax'] }) }
+      { p: policy({ prune: false, include: ['p/ajax'] }) }
     );
 
     expect(Object.keys(shared)).toEqual(['p/ajax']);

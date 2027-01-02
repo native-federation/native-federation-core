@@ -22,13 +22,23 @@ export function parseWildcard(pattern: string): WildcardPattern {
   return { prefix: pattern.slice(0, i), suffix: pattern.slice(i + 1), hasWildcard: true };
 }
 
-// Exact unless the pattern has a '*', and without matchesName's overlap guard: mapping keys
-// and `secondaries` paths are matched this way, not the way a bundler reads `bareImports`.
+// Exact without a '*'; each '*' matches any characters. No RegExp: many stars make it backtrack.
 export function matchesWildcard(value: string, pattern: string): boolean {
-  const { prefix, suffix, hasWildcard } = parseWildcard(pattern);
-  if (!hasWildcard) return value === pattern;
-  return value.startsWith(prefix) && value.endsWith(suffix);
+  const [first = '', ...middle] = pattern.split('*');
+  const last = middle.pop();
+  if (last === undefined) return value === pattern;
+  if (!value.startsWith(first) || !value.endsWith(last)) return false;
+  let end = first.length;
+  for (const text of middle) {
+    const at = value.indexOf(text, end);
+    if (at === -1) return false;
+    end = at + text.length;
+  }
+  return end + last.length <= value.length;
 }
+
+export const matchesAnyWildcard = (value: string, patterns: readonly string[] = []): boolean =>
+  patterns.some(pattern => matchesWildcard(value, pattern));
 
 /**
  * Core's reading of a name in `bareImports` or `externals`, on the unresolved specifier: a name

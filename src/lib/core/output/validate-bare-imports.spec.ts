@@ -132,7 +132,7 @@ describe('findUnresolvedImportsCore', () => {
       importers: ['_angular_platform_browser_animations_async.js'],
     });
     expect(result[0]!.reason).toContain(
-      "Add 'browser' to secondaries.include of '@angular/animations'. Import a stylesheet by its path."
+      "Add '@angular/animations/browser' to secondaries.include of '@angular/animations'. Import a stylesheet by its path."
     );
   });
 
@@ -148,14 +148,14 @@ describe('findUnresolvedImportsCore', () => {
 
     it('names the exclude that leaves it out, and the importer', () => {
       expect(reasonFor({ reason: 'excluded', importer: 'src/main.ts' })).toBe(
-        "'p' is shared, but its secondaries.exclude leaves out 'a'. 'src/main.ts' imports it. " +
+        "'p' is shared, but its secondaries.exclude leaves out 'p/a'. 'src/main.ts' imports it. " +
           'Remove it from exclude, or stop importing it.'
       );
     });
 
     it('names the exports that do not export it', () => {
       expect(reasonFor({ reason: 'unexported', importer: 'src/main.ts' })).toContain(
-        "its package.json exports do not export 'a'"
+        "its package.json exports do not export 'p/a'"
       );
     });
 

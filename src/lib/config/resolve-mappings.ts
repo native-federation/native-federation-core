@@ -91,13 +91,6 @@ function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
   assertBuild(where, pkg);
   assertEntries(where, pkg.entries);
   normalizeSecondaries(name, pkg.secondaries);
-  const listed = [...(pkg.secondaries?.include ?? []), ...(pkg.secondaries?.exclude ?? [])];
-  if (listed.includes('.')) {
-    throw new Error(
-      `${where} lists '.' in secondaries, which in sharedMappings take full names, such as ` +
-        `'${Object.keys(pkg.entries)[0]}'.`
-    );
-  }
 }
 
 function assertBuild(where: string, { build = 'package', pool }: MappingPackageConfig): void {

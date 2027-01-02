@@ -2323,7 +2323,9 @@ describe('bundleSharedCore error notice', () => {
     expect(output).toContain(
       "Entry points of '@pkg/browser' are published though nothing imports them"
     );
-    expect(output).toContain('optional peer');
+    expect(output).toContain(
+      "optional peer: leave it out with secondaries.exclude, by its full name such as '@pkg/browser/sub'."
+    );
     expect(output).not.toContain("'rxjs'");
     expect(output).toContain('Node.js package');
   });

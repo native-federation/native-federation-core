@@ -24,9 +24,10 @@ function lib(manifest: Record<string, unknown>, files: string[] = []): MemoryIo 
 const list = (
   io: MemoryIo,
   secondaries: SecondariesConfig = {},
-  platform: 'browser' | 'node' = 'browser'
+  platform: 'browser' | 'node' = 'browser',
+  name = 'lib'
 ) =>
-  listSecondaries('lib', PKG, normalizeSecondaries('lib', secondaries), {
+  listSecondaries(name, PKG, normalizeSecondaries(name, secondaries), {
     io,
     repo: createPackageJsonRepository(io),
     platform,
@@ -59,15 +60,6 @@ describe('normalizeSecondaries', () => {
     });
   });
 
-  it("writes paths without './', and './' as '.'", () => {
-    expect(
-      normalizeSecondaries('lib', {
-        include: ['./locales/fr', 'locales/de', './'],
-        exclude: ['./x'],
-      })
-    ).toMatchObject({ include: ['locales/fr', 'locales/de', '.'], exclude: ['x'] });
-  });
-
   it.each([
     [false],
     [true],
@@ -77,27 +69,31 @@ describe('normalizeSecondaries', () => {
     [{ keepAll: true }],
     [{ skip: ['testing'] }],
     [{ resolveGlob: true }],
-    [{ include: 'locales/de' }],
+    [{ include: 'lib/locales/de' }],
     [{ exclude: [1] }],
     // A string is truthy, so 'false' would silently mean prune.
     [{ prune: 'false' }],
     [{ glob: 'no' }],
+    [{ include: ['.'] }],
+    [{ exclude: ['./testing'] }],
   ])('throws for secondaries: %j', secondaries => {
     expect(() => normalizeSecondaries('lib', secondaries as SecondariesConfig)).toThrow(
-      "Shared package 'lib' sets secondaries"
+      `Package 'lib' sets secondaries: ${JSON.stringify(secondaries)}; it takes { prune, glob, ` +
+        'include, exclude }, with prune and glob as booleans and include and exclude as arrays of ' +
+        "full names, such as 'rxjs/testing'."
     );
   });
 });
 
 describe('listSecondaries', () => {
   it('lists the main entry and every explicit exports key that names a script', () => {
-    expect(list(angularCommon())).toEqual(['.', 'http', 'testing', 'upgrade']);
+    expect(list(angularCommon())).toEqual(['lib', 'lib/http', 'lib/testing', 'lib/upgrade']);
   });
 
   it('lists only the main entry of a package without exports, and crawls nothing', () => {
     const io = lib({ main: 'index.js' }, ['sub/package.json', 'sub/index.js']);
 
-    expect(list(io)).toEqual(['.']);
+    expect(list(io)).toEqual(['lib']);
   });
 
   it('glob: lists the scripts under each wildcard export, sorted, keeping the suffix', () => {
@@ -107,96 +103,123 @@ describe('listSecondaries', () => {
       'components/styles.css',
     ]);
 
-    expect(list(io, { glob: true })).toEqual(['.', 'components/button.js', 'components/icon.mjs']);
+    expect(list(io, { glob: true })).toEqual([
+      'lib',
+      'lib/components/button.js',
+      'lib/components/icon.mjs',
+    ]);
   });
 
   it('glob: lists the locales of @angular/common too', () => {
     expect(list(angularCommon(), { glob: true })).toEqual([
-      '.',
-      'http',
-      'testing',
-      'upgrade',
-      'locales/global/de',
-      'locales/de',
-      'locales/extra/en-GB',
-      'locales/fr',
+      'lib',
+      'lib/http',
+      'lib/testing',
+      'lib/upgrade',
+      'lib/locales/global/de',
+      'lib/locales/de',
+      'lib/locales/extra/en-GB',
+      'lib/locales/fr',
     ]);
   });
 
   it("include: ['*'] matches the explicit keys and leaves a wildcard export alone", () => {
-    expect(list(angularCommon(), { include: ['*'] })).toEqual(['.', 'http', 'testing', 'upgrade']);
+    expect(list(angularCommon(), { include: ['*'] })).toEqual([
+      'lib',
+      'lib/http',
+      'lib/testing',
+      'lib/upgrade',
+    ]);
   });
 
   it('include: a pattern lists nothing, so a wildcard export stays unlisted without glob', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    expect(list(angularCommon(), { include: ['locales/*'] })).toEqual([
-      '.',
-      'http',
-      'testing',
-      'upgrade',
+    expect(list(angularCommon(), { include: ['lib/locales/*'] })).toEqual([
+      'lib',
+      'lib/http',
+      'lib/testing',
+      'lib/upgrade',
     ]);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('glob: true lists the files'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('wildcard export need glob: true'));
   });
 
   // The include does not narrow what glob lists; it marks what matches as published unreached.
   it('include: with glob: true, a pattern matches the files glob lists', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    expect(list(angularCommon(), { glob: true, include: ['locales/*'] })).toEqual([
-      '.',
-      'http',
-      'testing',
-      'upgrade',
-      'locales/global/de',
-      'locales/de',
-      'locales/extra/en-GB',
-      'locales/fr',
+    expect(list(angularCommon(), { glob: true, include: ['lib/locales/*'] })).toEqual([
+      'lib',
+      'lib/http',
+      'lib/testing',
+      'lib/upgrade',
+      'lib/locales/global/de',
+      'lib/locales/de',
+      'lib/locales/extra/en-GB',
+      'lib/locales/fr',
     ]);
     expect(warn).not.toHaveBeenCalled();
   });
 
   it('include: a pattern that only a wildcard export could match lists nothing', () => {
-    expect(list(angularCommon(), { include: ['loc*'] })).toEqual([
-      '.',
-      'http',
-      'testing',
-      'upgrade',
+    expect(list(angularCommon(), { include: ['lib/loc*'] })).toEqual([
+      'lib',
+      'lib/http',
+      'lib/testing',
+      'lib/upgrade',
     ]);
   });
 
   it('include: an exact path through a wildcard export whose file exists', () => {
-    expect(list(angularCommon(), { include: ['./locales/de'] })).toContain('locales/de');
+    expect(list(angularCommon(), { include: ['lib/locales/de'] })).toContain('lib/locales/de');
   });
 
   it('include: throws for an exact path that does not resolve', () => {
-    expect(() => list(angularCommon(), { include: ['locales/xx'] })).toThrow(
-      `secondaries.include of 'lib' names 'locales/xx', which does not resolve in ${PKG}.`
+    expect(() => list(angularCommon(), { include: ['lib/locales/xx'] })).toThrow(
+      `secondaries.include of 'lib' names 'lib/locales/xx', which is no entry point of ${PKG}. ` +
+        "Name entry points in full, such as 'lib/sub', or 'lib' for the main one, each in a .patch " +
+        'of its own package.'
     );
   });
 
   it('include: throws for an exact path the exports do not export', () => {
-    expect(() => list(angularCommon(), { include: ['private'] })).toThrow(
-      "secondaries.include of 'lib' names 'private'"
+    expect(() => list(angularCommon(), { include: ['lib/private'] })).toThrow(
+      "secondaries.include of 'lib' names 'lib/private'"
     );
   });
 
   it('include: throws for a file the exports leave out', () => {
     const io = lib({ exports: { '.': './index.js' } }, ['internal/x.js']);
 
-    expect(() => list(io, { include: ['internal/x'] })).toThrow(
-      "secondaries.include of 'lib' names 'internal/x'"
+    expect(() => list(io, { include: ['lib/internal/x'] })).toThrow(
+      "secondaries.include of 'lib' names 'lib/internal/x'"
     );
+  });
+
+  // Resolved in this package it would be published as an entry point of it.
+  it('include: throws for a name of another package, also when this one has that subpath', () => {
+    const io = lib({ exports: { './http': './http.js' } }, ['http.js']);
+
+    expect(() => list(io, { include: ['react/http'] })).toThrow(
+      "secondaries.include of 'lib' names 'react/http'"
+    );
+  });
+
+  it('include: takes the package name for the main entry', () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+
+    expect(list(lib({ main: 'index.js' }), { include: ['lib'] })).toEqual(['lib']);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('include: takes any file of a package without exports, as Node does', () => {
     const io = lib({ main: 'index.js' }, ['internal/x.js', 'sub/index.js']);
 
-    expect(list(io, { include: ['internal/x', 'internal/x.js', 'sub'] })).toEqual([
-      '.',
-      'internal/x',
-      'internal/x.js',
-      'sub',
+    expect(list(io, { include: ['lib/internal/x', 'lib/internal/x.js', 'lib/sub'] })).toEqual([
+      'lib',
+      'lib/internal/x',
+      'lib/internal/x.js',
+      'lib/sub',
     ]);
   });
 
@@ -206,36 +229,37 @@ describe('listSecondaries', () => {
       JSON.stringify({ main: './main' })
     );
 
-    expect(list(io, { include: ['sub'] })).toEqual(['.', 'sub']);
+    expect(list(io, { include: ['lib/sub'] })).toEqual(['lib', 'lib/sub']);
   });
 
   it('include: a pattern that matches nothing warns', () => {
     const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
-    expect(list(angularCommon(), { include: ['nothing/*'] })).toEqual([
-      '.',
-      'http',
-      'testing',
-      'upgrade',
+    expect(list(angularCommon(), { include: ['lib/nothing/*'] })).toEqual([
+      'lib',
+      'lib/http',
+      'lib/testing',
+      'lib/upgrade',
     ]);
     expect(warn).toHaveBeenCalledWith(
-      "secondaries.include of 'lib' has 'nothing/*', which matches no listed entry point " +
-        '(glob: true lists the files under a wildcard export).'
+      "secondaries.include of 'lib' has 'lib/nothing/*', which matches no listed entry point. " +
+        "Names are written in full, such as 'lib/*', and the files under a wildcard export need " +
+        'glob: true.'
     );
   });
 
   // A pattern sees every exact path, wherever it is written.
-  it.each([[['loc*', 'locales/de']], [['locales/de', 'loc*']]])(
+  it.each([[['lib/loc*', 'lib/locales/de']], [['lib/locales/de', 'lib/loc*']]])(
     'include: %j matches the exact path whatever the order, without a note',
     include => {
       const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
 
       expect(list(angularCommon(), { include })).toEqual([
-        '.',
-        'http',
-        'testing',
-        'upgrade',
-        'locales/de',
+        'lib',
+        'lib/http',
+        'lib/testing',
+        'lib/upgrade',
+        'lib/locales/de',
       ]);
       expect(warn).not.toHaveBeenCalled();
     }
@@ -245,10 +269,10 @@ describe('listSecondaries', () => {
     expect(
       list(angularCommon(), {
         glob: true,
-        include: ['locales/de', 'http'],
-        exclude: ['locales/*', 'http'],
+        include: ['lib/locales/de', 'lib/http'],
+        exclude: ['lib/locales/*', 'lib/http'],
       })
-    ).toEqual(['.', 'testing', 'upgrade']);
+    ).toEqual(['lib', 'lib/testing', 'lib/upgrade']);
   });
 
   // The exclude drops the include before its missing-file check.
@@ -257,16 +281,41 @@ describe('listSecondaries', () => {
 
     expect(
       list(angularCommon(), {
-        include: ['x', 'locales/xx', 'nothing/*'],
-        exclude: ['x', 'locales/*', 'nothing/*'],
+        include: ['lib/x', 'lib/locales/xx', 'lib/nothing/*'],
+        exclude: ['lib/x', 'lib/locales/*', 'lib/nothing/*'],
       })
-    ).toEqual(['.', 'http', 'testing', 'upgrade']);
+    ).toEqual(['lib', 'lib/http', 'lib/testing', 'lib/upgrade']);
     // An excluded pattern is dropped too, so it gets no 'matches nothing' note.
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("exclude: '.' leaves out the main entry", () => {
-    expect(list(angularCommon(), { exclude: ['./'] })).toEqual(['http', 'testing', 'upgrade']);
+  it('exclude: the package name leaves out the main entry only', () => {
+    expect(list(angularCommon(), { exclude: ['lib'] })).toEqual([
+      'lib/http',
+      'lib/testing',
+      'lib/upgrade',
+    ]);
+  });
+
+  it("exclude: another package's name, or a path without this one's, leaves nothing out", () => {
+    expect(list(angularCommon(), { exclude: ['react/http', 'http', 'testing'] })).toEqual([
+      'lib',
+      'lib/http',
+      'lib/testing',
+      'lib/upgrade',
+    ]);
+  });
+
+  it.each(['*/testing/*', '**/testing/**'])('exclude: %s matches at every star', pattern => {
+    const exports = { '.': './i.js', './a/testing': './t.js', './a/testing/b': './b.js' };
+
+    expect(list(lib({ exports }), { exclude: [pattern] })).toEqual(['lib', 'lib/a/testing']);
+  });
+
+  it.each(['lib', '@org/lib'])('exclude: */testing leaves out %s/testing', name => {
+    const io = lib({ exports: { '.': './index.js', './a': './a.js', './testing': './t.js' } });
+
+    expect(list(io, { exclude: ['*/testing'] }, 'browser', name)).toEqual([name, `${name}/a`]);
   });
 
   it('lists an explicit key whose target for the platform is a script', () => {
@@ -280,15 +329,21 @@ describe('listSecondaries', () => {
       './styles': { browser: './x.css', default: './b.js' },
     };
 
-    expect(list(lib({ exports }))).toEqual(['.', 'both', 'nested', 'module', 'array']);
+    expect(list(lib({ exports }))).toEqual([
+      'lib',
+      'lib/both',
+      'lib/nested',
+      'lib/module',
+      'lib/array',
+    ]);
     expect(list(lib({ exports }), {}, 'node')).toEqual([
-      '.',
-      'both',
-      'module',
-      'array',
-      'node',
-      'node-import',
-      'styles',
+      'lib',
+      'lib/both',
+      'lib/module',
+      'lib/array',
+      'lib/node',
+      'lib/node-import',
+      'lib/styles',
     ]);
   });
 
@@ -303,7 +358,7 @@ describe('listSecondaries', () => {
       ['node/a.js', 'browser/b.js']
     );
 
-    expect(list(io, { glob: true })).toEqual(['.', 'x/b']);
-    expect(list(io, { glob: true }, 'node')).toEqual(['.', 'x/a']);
+    expect(list(io, { glob: true })).toEqual(['lib', 'lib/x/b']);
+    expect(list(io, { glob: true }, 'node')).toEqual(['lib', 'lib/x/a']);
   });
 });

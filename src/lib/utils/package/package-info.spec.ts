@@ -71,7 +71,7 @@ describe('package-info facade (with injected repository)', () => {
     );
     // A blocked entry point stays blocked wherever the package is listed in package.json.
     expect(warn).toHaveBeenCalledWith(
-      "Exclude it with secondaries: { exclude: ['.'] } on 'lib', or remove 'lib' from shared"
+      "Exclude it with secondaries: { exclude: ['lib'] } on 'lib', or remove 'lib' from shared"
     );
     expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();
@@ -91,7 +91,7 @@ describe('package-info facade (with injected repository)', () => {
     expect(getPackageInfo('lib/sub', own(repo, 'lib'), repo, 'browser')).toBeNull();
 
     expect(warn).toHaveBeenCalledWith(
-      "Exclude it with secondaries: { exclude: ['sub'] } on 'lib', or remove 'lib' from shared"
+      "Exclude it with secondaries: { exclude: ['lib/sub'] } on 'lib', or remove 'lib' from shared"
     );
     warn.mockRestore();
   });

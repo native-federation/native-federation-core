@@ -3,7 +3,6 @@ import type { NormalizedSharedDependenciesConfig } from '../domain/config/depend
 import type { MappingLookup } from './select-mappings.js';
 import { keptShared } from './shared-entries.js';
 import { logger } from '../utils/logger.js';
-import { subpathOf } from '../utils/normalize.js';
 
 export function dropMappedShared(
   shared: NormalizedSharedDependenciesConfig,
@@ -22,7 +21,7 @@ export function dropMappedShared(
         ? 'its .custom() key'
         : taken === name
           ? `fromPackageJson(...).skip(['${name}'])`
-          : `secondaries: { exclude: ['${subpathOf(taken)}'] } on '${name}'`;
+          : `secondaries: { exclude: ['${taken}'] } on '${name}'`;
       logger.warn(
         `'${taken}' is both a shared mapping and a shared package, so it is built from ` +
           `source as a mapping. Remove it from shared (${leaveOut}) to silence this.`
