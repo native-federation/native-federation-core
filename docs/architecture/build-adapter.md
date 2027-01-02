@@ -25,6 +25,10 @@ page holds how core works with it.
   `NFBuildAdapter.externals` name what the adapter adds to every app it builds (a dev client, a
   polyfill). Both are externals in one list (see [Externals](externals.md)).
 - When core needs a fact only the bundler knows, the adapter reports it through a contract field.
+- Core says what a `require()` of a shared name gives, since that reads back the entry core generates
+  for a CommonJS package: `toRequireResultSource` (`./internal`). The adapter wires it into its
+  bundler. It is a string in ES5 syntax, so core's own build cannot change code that runs in a
+  browser.
 
 **Starting core**
 
@@ -123,6 +127,11 @@ page holds how core works with it.
 - Guessing per bundler from its conventions (file naming, chunk naming, output layout): they differ,
   and a wrong guess fails silently. Matching entries by file name (4.x) read an exposed `./chunk` as
   the bundler's `chunk-<hash>` file.
+- A `'module.exports'` export on the entries core generates, to tell a CommonJS package from an ES
+  module: remotes built by 4.x lack it, so the test by name stays, and some browser targets do not
+  allow a string as an export name.
+- Counting an inherited property as a key in that test: core lists a package's own keys only, so it
+  would only take more ES modules for CommonJS.
 - The tsconfig the build compiles with as an adapter option of core: core only passed it on, and it
   means nothing to an analyzer that reads no tsconfig.
 - An analyzer inside core: every install brings a compiler, and core has to release for each new
@@ -175,7 +184,8 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`,
 `src/lib/core/federation-builder-init.spec.ts`, `src/lib/core/rebuild-queue.spec.ts`,
 `src/lib/core/normalize-options.spec.ts`,
 `src/lib/core/build/build-for-federation-chunks.spec.ts`,
-`src/lib/core/build/read-bundle-outputs.spec.ts`, `src/lib/core/real-bundler.spec.ts`
+`src/lib/core/build/read-bundle-outputs.spec.ts`, `src/lib/core/real-bundler.spec.ts`,
+`src/lib/utils/package/cjs-named-exports.spec.ts`
 Issues: core#193, core#200, core#203, core#204, core#218, core#219, core#226, core#227
 History: `FederationOptions` and one builder per process → 5.0 `NFAdapterOptions` and a new builder
 per `init`; `build` returned a list of files → 5.0 `NFBundleResult`; `externalsCacheKey`, optional → 5.0 `sharedCacheKey`, required.

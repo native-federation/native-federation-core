@@ -440,7 +440,8 @@ async function buildApp(
   app: string,
   libs: Record<string, string>,
   packages: Record<string, MappingPackageConfig>,
-  features: { strictImports?: boolean } = {}
+  features: { strictImports?: boolean } = {},
+  shared?: Record<string, object>
 ) {
   const root = fs.mkdtempSync(path.join(nodeIo.realpath(os.tmpdir()), 'nf-real-bundler-'));
   onTestFinished(() => nodeIo.removeDir(root));
@@ -450,6 +451,7 @@ async function buildApp(
   const config = withNativeFederation({
     name: 'app',
     exposes: { './App': './app.ts' },
+    shared: shared && { packages: shared },
     sharedMappings: { packages },
     features,
   });
@@ -739,6 +741,61 @@ describe('real bundler: a bundle of one library and its own names', () => {
     expect(ws.read('_org_b.js')).toContain('from "@org/a"');
     if (canRun) expect(ws.run()).toEqual([true]);
   });
+});
+
+// Each package is a bundle of its own, so a `require()` between two of them crosses the import map.
+it.skipIf(!canRun)('real bundler: a shared package requires other shared ones', async () => {
+  const packages: Record<string, string> = {
+    callable: `
+      module.exports = () => 'called';
+      module.exports.version = '1';`,
+    compiled: `
+      Object.defineProperty(exports, '__esModule', { value: true });
+      exports.default = () => 'the default';
+      exports.named = 'the name';`,
+    text: `module.exports = 'text';`,
+    'es-module': `
+      export let count = 0;
+      export default () => ++count;`,
+    requires: `
+      const interop = m => (m && m.__esModule ? m : { default: m });
+      const callable = require('callable');
+      const compiled = require('compiled');
+      const esModule = require('es-module');
+      exports.results = () => [
+        callable(),
+        callable.version,
+        interop(compiled).default(),
+        compiled.named,
+        require('text'),
+        interop(esModule).default(),
+        esModule.count,
+      ];`,
+  };
+  const files = Object.entries(packages).flatMap(([name, code]) => [
+    [
+      `node_modules/${name}/package.json`,
+      JSON.stringify({
+        name,
+        version: '1.0.0',
+        type: name === 'es-module' ? 'module' : 'commonjs',
+      }),
+    ],
+    [`node_modules/${name}/index.js`, code],
+  ]);
+  const ws = await buildApp(
+    `
+      import { results } from 'requires';
+      export const run = results;`,
+    Object.fromEntries(files),
+    {},
+    {},
+    Object.fromEntries(Object.keys(packages).map(name => [name, {}]))
+  );
+
+  const { shared }: FederationInfo = JSON.parse(ws.read('remoteEntry.json'));
+  expect(shared.map(({ packageName }) => packageName).sort()).toEqual(Object.keys(packages).sort());
+  expect(ws.run()).toEqual(['called', '1', 'the default', 'the name', 'text', 1, 1]);
 });
 
 // A bundler keeps a re-exported type of a bare import, since it can't see that it is one.

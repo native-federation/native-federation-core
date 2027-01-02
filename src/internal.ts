@@ -19,6 +19,8 @@ export type {
 export { toDiskCase } from './lib/utils/disk-case.js';
 export { logger, setLogLevel } from './lib/utils/logger.js';
 
+export { toRequireResultSource } from './lib/utils/package/cjs-named-exports.js';
+
 export { RebuildQueue, type TrackResult } from './lib/core/rebuild-queue.js';
 
 export { getDefaultCachePath } from './lib/core/cache/cache-persistence.js';

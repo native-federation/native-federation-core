@@ -110,7 +110,11 @@ bundler, and:
 1. leaves every name in `bareImports` a bare import, subpaths included (`matchesName`). It drops a
    slash at the end before matching: `require('buffer/')` asks for `buffer`;
 2. turns a `require()` of such a name into an import that gives back what `require()` would:
-   `module.exports` for a plain CommonJS package, otherwise the whole module;
+   `module.exports` for a plain CommonJS package, otherwise the whole module.
+   `toRequireResultSource` (`./internal`) is the source of a function that does this, given the
+   namespace. A package is plain CommonJS to it when `default` has every other export as a key of its
+   own. Its limit: `module.exports = 'text'` and an ES module with only `export default 'text'` look
+   the same, so an ES module that passes this test gives its `default`;
 3. replaces `process.env.NODE_ENV`, following the `dev` it passes to core;
 4. asks `resolveMappingImport` about every relative import, `import()` included, with the file the
    bundler resolves it to. It does not ask when the bundler finds no file, leaves the import

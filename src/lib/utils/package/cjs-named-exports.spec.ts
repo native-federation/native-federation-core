@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { planCjsWrap, buildSyntheticCjsEntry, isEsmInteropError } from './cjs-named-exports.js';
+import {
+  planCjsWrap,
+  buildSyntheticCjsEntry,
+  isEsmInteropError,
+  toRequireResultSource,
+} from './cjs-named-exports.js';
 
 // Runs a synthetic entry with its one import bound to `namespace` and returns its exports.
 const evaluateEntry = (code: string, namespace: object): Record<string, unknown> => {
@@ -170,6 +175,108 @@ describe('buildSyntheticCjsEntry', () => {
     const out = buildSyntheticCjsEntry('/n/x/index.js', planCjsWrap({}));
     expect(out).toContain('export default _nfModule;');
     expect(out).not.toContain('export {');
+  });
+});
+
+describe('toRequireResultSource', () => {
+  const toRequireResult = new Function(`return (${toRequireResultSource});`)() as (
+    namespace: object
+  ) => unknown;
+
+  // What a bundle that requires the package sees of the entry core writes for it, in each interop mode.
+  const published = (cjs: unknown): object[] => {
+    const entry = buildSyntheticCjsEntry('/n/x/index.js', planCjsWrap(cjs));
+    const own = { ...Object(cjs) };
+    return [{ ...own, default: cjs }, ...(own.__esModule ? [own] : [])].map(namespace =>
+      Object.assign(Object.create(null), evaluateEntry(entry, namespace))
+    );
+  };
+
+  class Emitter {
+    on() {
+      return 'on';
+    }
+  }
+
+  it.each<[string, unknown]>([
+    ['a function', () => 'called'],
+    ['a function with properties', Object.assign(() => 'called', { version: '1' })],
+    ['a class with a static', Object.assign(class {}, { Op: 'op' })],
+    ['a function that is its own default', ownDefault({})],
+    ['a function that is its own default, with a name', ownDefault({ Op: 'op' })],
+    ['an object', { a: 1, b: undefined }],
+    ['an object with a key that is no name', { a: 1, 'b-c': 2 }],
+    ['an object with a default', { a: 1, default: 'D' }],
+    ['an empty object', {}],
+    ['an instance with only inherited methods', new Emitter()],
+    ['an instance with a property of its own', Object.assign(new Emitter(), { a: 1 })],
+    ['a string', 'text'],
+    ['a falsy primitive', 0],
+    ['null', null],
+  ])('gives the module.exports of a CommonJS package that exports %s', (_, cjs) => {
+    for (const namespace of published(cjs)) expect(toRequireResult(namespace)).toBe(cjs);
+  });
+
+  it.each<[string, { default?: unknown; named?: string }]>([
+    ['a default and a name', { default: () => 'default', named: 'named' }],
+    ['only a default', { default: () => 'default' }],
+    ['a primitive default', { default: 'text' }],
+    ['a default that holds its names', { default: { named: 'named' }, named: 'named' }],
+    ['a default that is an __esModule object', { default: { __esModule: true, a: 1 } }],
+    ['a name but no default', { named: 'named' }],
+  ])('gives the exports of a compiled ES module with %s', (_, own) => {
+    const cjs = { __esModule: true, ...own };
+    for (const namespace of published(cjs)) {
+      const result = { ...Object(toRequireResult(namespace)) };
+      expect(result).toStrictEqual({ default: undefined, ...cjs });
+      expect(result.default).toBe(own.default);
+    }
+  });
+
+  it('gives the module.exports of a package that changed after it loaded', () => {
+    const cjs: Record<string, unknown> = { state: 'initial' };
+    const [namespace] = published(cjs);
+    cjs['state'] = 'changed';
+    expect(toRequireResult(namespace!)).toBe(cjs);
+  });
+
+  it('gives the module.exports of a package that lacks a name it had in Node', () => {
+    const entry = buildSyntheticCjsEntry('/n/x/index.js', planCjsWrap({ a: 1, act: 2 }));
+    const cjs = { a: 1 };
+    expect(toRequireResult(evaluateEntry(entry, { default: cjs }))).toBe(cjs);
+  });
+
+  // The namespace of a CommonJS file that Node loads itself.
+  it('takes the name Node gives to module.exports', () => {
+    expect(toRequireResult({ default: 'D', a: 1, 'module.exports': 'exports' })).toBe('exports');
+  });
+
+  it('marks an ES module with a default, and keeps its exports live', () => {
+    const fn = () => 'called';
+    const namespace = { default: fn, count: 0 };
+    const result = toRequireResult(namespace);
+    namespace.count++;
+    expect(result).toEqual({ __esModule: true, default: fn, count: 1 });
+  });
+
+  // Core lists a package's own keys only, so an inherited one tells it from a CommonJS package.
+  it('marks an ES module whose names are inherited by its default', () => {
+    const emitter = new Emitter();
+    const result = toRequireResult({ default: emitter, on: emitter.on });
+    expect(result).toEqual({ __esModule: true, default: emitter, on: emitter.on });
+  });
+
+  it('returns an ES module without a default as it is', () => {
+    const namespace = { a: 1 };
+    expect(toRequireResult(namespace)).toBe(namespace);
+  });
+
+  // The limit in docs/contract.md.
+  it.each<[string, { default: unknown; a?: number }]>([
+    ['only a default', { default: 'text' }],
+    ['a default that has its other exports', { default: { a: 1 }, a: 1 }],
+  ])('takes an ES module with %s for a CommonJS package', (_, namespace) => {
+    expect(toRequireResult(namespace)).toBe(namespace.default);
   });
 });
 
