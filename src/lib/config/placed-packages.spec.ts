@@ -154,7 +154,9 @@ describe('a package placed with packageJson', () => {
           lib: { packageJson: 'vendor/lib/package.json', version: '2.0.0' } as never,
         })
       )
-    ).rejects.toThrow('version on a shared package was removed in v5. Use requiredVersion');
+    ).rejects.toThrow(
+      'version on a shared or mapping package was removed in v5. Use requiredVersion'
+    );
   });
 
   // The calls reduce to one result, and placement is read from it, not from the calls.

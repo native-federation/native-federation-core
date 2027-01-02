@@ -29,9 +29,18 @@
   under it at a `/`, and a `*` in a name is literal text. `.only`, `.skip` and `.patch` keep,
   remove or configure keys; `.patch` merges `secondaries` deeply.
 - `.package(name, cfg)` moves every entry at or under `name` still in the state into one package
-  `name`, in call order: the package starts from the base with `cfg` patched on, and earlier
-  configs of the moved entries are dropped. An outer `.package` written later takes an inner one
-  in; an inner one written later carves its entries out, again from the base.
+  `name`, in call order. It keeps the settings of the packages it takes in, with `cfg` patched on
+  each. When the results differ it throws, so a field they disagree on belongs in `cfg`, or in a
+  `.patch` of `name` after the call instead of on the keys. A default that is spelled out is no
+  difference, except inside `requiredVersion`.
+- An outer `.package` written later takes an inner one in, and throws when the inner one has
+  settings the other keys lack. To keep the two apart, write the outer call first: an inner one
+  written later carves its entries out, also when it takes all of them. It keeps the settings of the
+  outer package, but takes `requiredVersion` and `secondaries` from the base: the outer package's are
+  about its own entries. So one of these two that a `.patch` set before the outer call does not
+  reach the inner package, or throws at the outer call when only the inner keys have it. Set it in
+  the inner `cfg` or in a `.patch` after it; one for a whole scope goes on the base, which reaches
+  both.
 - A call takes whole packages. A name inside a package (a member, or a name a `*` entry yields)
   throws, naming the ways out: a paths key of its own, the package, or a `.patch` that excludes the
   name. `.package()` groups paths keys; it does not carve a library out of a `*` key, so
@@ -53,10 +62,8 @@
   - `'pool'` builds the mappings of one `pool` label in one bundle, as for shared packages: they
     must agree on `shareScope`, and the runtime treats them as one family. A `pool` label without
     it is published and builds nothing together.
-  - `'all'` on any mapping builds every mapping that sets no `build` in one bundle; set it on the
-    `fromTsConfig` base. An explicit `'package'` or `'pool'` keeps a mapping out. Normalize fills it
-    in from the declared packages, before the prune, so removing the last import of the library that
-    sets it does not regroup the others.
+  - `'all'` builds every mapping that sets it in one bundle; set it on the `fromTsConfig` base. A
+    `.patch` to `'package'` or `'pool'` keeps a mapping out.
 - Packages that hold shared state and depend on each other are coupled explicitly: as one package,
   with `.package()` for keys at or under one package name, else as one hand-written packages key; or
   as a pool, when each keeps its own version and config. Core never infers coupling.
@@ -64,12 +71,12 @@
   `secondaries`, and `entryPoints` as specifier -> file, the shape of the package's record in
   `remoteEntry.json`. Nothing in it but `entryPoints` is absolute, so output names do not depend
   on the workspace root.
-- Every mapping package has a version: `requiredVersion: { version }`,
-  else its explicit `version`, else the first `package.json` with a `version` from its source
-  entry's file up to the workspace root. The source entry is the one named like the package, else
-  the first listed; a package of several entries publishes its version, whatever the other
-  libraries' `package.json` files say. A version that is not exact fails the build, and so does a
-  package with none, also with `strictVersion: false`.
+- Every mapping package has a version: `requiredVersion: { version }`, else the first
+  `package.json` with a `version` from its source entry's file up to the workspace root. The source
+  entry is the one named like the package, else the first listed; a package of several entries
+  publishes its version, whatever the other libraries' `package.json` files say. A version that is
+  not exact fails the build, and so does a package with none, also with `strictVersion: false`.
+  `version` directly on a mapping throws, naming `requiredVersion`.
 - Its `requiredVersion` is resolved along with it, as a shared package's is (see
   [Shared packages](shared-packages.md#versions)), with no declared range: `'auto'` takes `~` on
   the version, floored (`1.2.3` gives `~1.2.0`).
@@ -101,9 +108,15 @@
 - Reading a `*` key's folder whenever its bare name is included: a second listing trigger beside
   `glob`.
 - `.package()` applied before every other call, whatever the call order (4.x): a later call could
-  not change its config, and a carve-out inherited the outer package's config.
+  not change its config, and a carve-out inherited the outer package's version too.
+- A carve-out that starts from the base: a `.patch` of the whole scope no longer reached the inner
+  package once an outer `.package()` stood in between.
 - Grouping mappings under their npm-style name (`@scope/name`, 4.x): independent libraries such as
   `@org/ui/table` and `@org/ui/button` were published as one package.
+- `.package()` that starts from the base and drops the settings of the keys it groups: a `.patch`
+  written before it was lost without a word.
+- `'all'` on one mapping for every mapping without a `build`: a setting of one package changed how
+  the others are built.
 - tsconfig `paths` keys as package identity alone, without `.package()`: tools that write one exact
   key per entry point would split one library into packages served from different remotes.
 - Failing the build when the libraries of one package read different versions (4.x): the user made
@@ -117,8 +130,8 @@
   package through the catch-all.
 - `.skip(n)` removes only the keys at or under `n`, so a remaining `*` entry that yields `n` still
   makes it a mapping, as does `.only` with a `*` name for the literal keys it drops. Leave it out
-  with `.patch(['<* key>'], { secondaries: { exclude: ['<n>', '<n>/*'] } })`, written after any
-  `.package` above that entry or in its cfg, since `.package` starts from the base.
+  with `.patch(['<* key>'], { secondaries: { exclude: ['<n>', '<n>/*'] } })`, in the cfg of a
+  `.package` above that entry, or after it.
 - A hand-written literal packages key need not relate to its entries' names.
 - Code two mapping packages share by relative import is copied into each package's bundle and runs
   once per copy. Give the shared code a paths key of its own, or make them one package.
@@ -173,8 +186,8 @@ Enforced by: `src/lib/config/from-ts-config.spec.ts`,
 `src/lib/config/expand-mappings.spec.ts`, `src/lib/config/discovery/published-mappings.spec.ts`,
 `src/lib/core/real-bundler.spec.ts`, `src/lib/core/rebuild-versions.spec.ts`
 Issues: core#198, core#213, core#214, core#215
-History (4.x → 5.0): a mapping without a version, or with `features.mappingVersion: false`,
-published `version: ''` → every package has a version. A record's `'auto'` range was `~` unfloored → floored. All mappings built in
+History (4.x → 5.0): `version` on a mapping → `requiredVersion: { version }`. A mapping without a
+version, or with `features.mappingVersion: false`, published `version: ''` → every package has a version. A record's `'auto'` range was `~` unfloored → floored. All mappings built in
 one bundle unless `build` was set → a bundle per package. `build: 'separate'`, a bundle per entry →
 removed. `.package()` was identity only → it may set `build`. A `*` key whose path has no `*`
 published the literal key → it throws. A `package.json` that does not parse was skipped with a

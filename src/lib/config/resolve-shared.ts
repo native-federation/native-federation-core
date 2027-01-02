@@ -203,9 +203,9 @@ const REMOVED_FIELDS: Record<string, Parameters<typeof removedInV5>> = {
     'package-info',
   ],
   version: [
-    'version on a shared package',
-    'requiredVersion for the range, or requiredVersion: { version } to override the installed ' +
-      'version',
+    'version on a shared or mapping package',
+    'requiredVersion for the range, or requiredVersion: { version } to override the version in ' +
+      'its package.json',
     'version',
   ],
   includeSecondaries: [

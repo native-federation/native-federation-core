@@ -57,11 +57,7 @@ const PACKAGE = {
 
 const SHARED_PACKAGE = { ...PACKAGE, packageJson: true } satisfies Options<DependencyConfig>;
 
-const MAPPING_PACKAGE = {
-  ...PACKAGE,
-  version: true,
-  entries: true,
-} satisfies Options<MappingPackageConfig>;
+const MAPPING_PACKAGE = { ...PACKAGE, entries: true } satisfies Options<MappingPackageConfig>;
 
 type Removed = Record<string, Parameters<typeof removedInV5>>;
 
@@ -78,8 +74,8 @@ const REMOVED: Removed = {
 const REMOVED_FEATURES: Removed = {
   mappingVersion: [
     'features.mappingVersion',
-    "a version in the library's package.json, or .patch([name], { version }); strictVersion: " +
-      'false only relaxes the check',
+    "a version in the library's package.json, or .patch([name], { requiredVersion: { version } }); " +
+      'strictVersion: false only relaxes the check',
     'shared-mappings',
   ],
   ignoreUnusedDeps: [

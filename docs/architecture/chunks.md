@@ -17,7 +17,7 @@
 - Every package, shared or mapping, is built in a bundle of its own, all its entry points together,
   unless its `build` says otherwise: `'pool'` builds the packages of one `pool` label in one bundle,
   shared packages and mappings apart, and `'all'`, for mappings only, builds every mapping that sets
-  no `build` in one (see [Mapping packages](mapping-packages.md)). A `pool` label alone builds
+  it in one (see [Mapping packages](mapping-packages.md)). A `pool` label alone builds
   nothing together.
 - Every bundle is named `<segment>-<hash>`. The segment is the package name or pool label
   (`mappings` for `'all'`), lowercased, with `_` for every character outside `[a-z0-9]`, a leading
@@ -199,7 +199,7 @@
 - Every package is a bundle, so more packages cost more cold-build time and memory: shared
   bundles run at once, mapping bundles one after another. A watch save rebuilds only the
   bundles it reaches ([File watcher](file-watcher.md)), each as a whole. `build: 'pool'` puts several
-  packages in one, and `build: 'all'` the mappings (see
+  packages in one, and `build: 'all'` the mappings that set it (see
   [Mapping packages](mapping-packages.md#limits)).
 - A remote whose exposed modules must not share chunks exposes them from separate builds.
 - Without code splitting, the entry points of a bundle import each other by name, but each inlines

@@ -23,25 +23,15 @@ export function versionMappingPackages(
   const versioned: Record<string, VersionedMappingPackage> = {};
   const versionless: Array<[name: string, folder: string]> = [];
   for (const [name, pkg] of Object.entries(packages)) {
-    const { requiredVersion = 'auto', version } = pkg;
+    const { requiredVersion = 'auto' } = pkg;
     const file = sourceFile(name, pkg);
-    // A written version is checked even when an override wins over it.
-    const written = version === undefined ? undefined : exactMappingVersion(name, version);
-    const provided =
-      pinOf(name, requiredVersion) ?? written ?? libraryVersion(name, io, file, workspaceRoot);
+    const provided = pinOf(name, requiredVersion) ?? libraryVersion(name, io, file, workspaceRoot);
     if (!provided) versionless.push([name, relativeFolder(file, workspaceRoot)]);
     else versioned[name] = { ...pkg, ...resolveVersions(name, requiredVersion, () => provided) };
   }
   if (versionless.length > 0) throw versionlessError(versionless, patchName(versionless[0]![0]));
   return versioned;
 }
-
-const exactMappingVersion = (name: string, value: unknown): string =>
-  exactVersion(
-    `Shared mapping package '${name}' has version`,
-    value,
-    "Set an exact version such as '1.2.3' in its package.json or as version, or leave version out."
-  );
 
 // '' when no package.json up to the root sets one: the versionless error lists it.
 function libraryVersion(
@@ -51,7 +41,14 @@ function libraryVersion(
   workspaceRoot: string
 ): string {
   const read = readMappingVersion(io, file, workspaceRoot);
-  return read && exactMappingVersion(name, read);
+  return (
+    read &&
+    exactVersion(
+      `Shared mapping package '${name}' has version`,
+      read,
+      "Set one such as '1.2.3' in its package.json, or with requiredVersion: { version }."
+    )
+  );
 }
 
 function sourceFile(name: string, pkg: Pick<NormalizedMappingPackage, 'entryPoints'>): string {
@@ -71,7 +68,8 @@ function versionlessError(
     'These shared mapping packages have no version: no package.json from their library up to ' +
       `the workspace root sets one.\n${lines.join('\n')}\nAdd a version to the workspace root ` +
       "package.json, which covers all of them, or to each library's, or set one with " +
-      `.patch(['${patchName}'], { version }), written after any .package() that groups it.`
+      `.patch(['${patchName}'], { requiredVersion: { version } }), written after any .package() ` +
+      'that groups it.'
   );
 }
 

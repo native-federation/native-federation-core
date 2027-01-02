@@ -154,7 +154,6 @@ describe('planMappingBundles', () => {
     for (const name of names) expect(name).toMatch(/^exposed-[0-9a-f]{8}$/);
   });
 
-  // Normalize has already given 'all' to every mapping without a `build`.
   describe('several packages in one bundle', () => {
     const LIBS = { '@org/a': './a', '@org/b': './b', '@org/c': './c', '@org/d': './d' };
     const ALL = { build: 'all' } as const;

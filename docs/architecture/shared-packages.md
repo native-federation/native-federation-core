@@ -206,7 +206,8 @@
 
 - `requiredVersion` is the one version input, and it gives the record both fields: `version`, what
   this build provides, and `requiredVersion`, the range it accepts. A package has one of each for
-  all its entry points. `version` directly on a shared package throws, naming `requiredVersion`.
+  all its entry points. `version` directly on a shared package or a mapping throws, naming
+  `requiredVersion`.
 - `version` is the installed one, read from the package's recorded `package.json` as semver
   normalizes it, unless `requiredVersion: { version }` overrides it; the record then publishes the
   override. A `package.json` without a version throws, naming the override, which builds such

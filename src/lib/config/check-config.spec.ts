@@ -34,7 +34,7 @@ const SHARED =
   'shareScope, preload, packageJson.';
 const MAPPING =
   'The options are singleton, strictVersion, requiredVersion, secondaries, build, pool, chunks, ' +
-  'shareScope, preload, version, entries.';
+  'shareScope, preload, entries.';
 
 // Four installed packages; `c` has a folder with its own name.
 const NAMES = ['rxjs', 'c', 'd', 'e'];

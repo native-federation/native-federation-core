@@ -200,7 +200,11 @@ describe('a version that changes during a session', () => {
 
   it.each([
     ['its own version', {}, ['2.0.0', '~2.0.0', 'code of 2.0.0']],
-    ['a version the config sets', { version: '1.5.0' }, ['1.5.0', '~1.5.0', 'code of 2.0.0']],
+    [
+      'a version the config sets',
+      { requiredVersion: { version: '1.5.0' } },
+      ['1.5.0', '~1.5.0', 'code of 2.0.0'],
+    ],
   ])('publishes an edited mapping under %s', async (_, mapping, expected) => {
     const { builder, release, published } = await session({ lib: {}, dep: LINKED }, mapping);
 
