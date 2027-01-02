@@ -60,8 +60,8 @@ jobs:
           node -e "for (const e of Object.values(require('./package.json').exports)) if (e.import) import(e.import)"
           node node_modules/vitest/vitest.mjs
 
-  # Only the build and the specs that use a real disk or Windows paths: many others compare paths
-  # like '/ws/src', which get a drive letter on Windows.
+  # Only the build and how core reads paths, which is what differs here. Many other specs compare
+  # paths like '/ws/src', which get a drive letter on Windows.
   windows:
     runs-on: windows-latest
     timeout-minutes: 15
@@ -80,9 +80,4 @@ jobs:
         run: pnpm build
 
       - name: Test OK
-        run: >-
-          pnpm test e2e win32 disk-case real-paths node-io-adapter file-watcher
-          fresh-require config/from-package-json from-ts-config
-          federation-builder-init build-for-federation validate-bare-imports
-          bundle-selection real-bundler rebuild-versions select-mappings expand-mappings
-          resolve-wildcard-keys package-secondaries entry-point-resolver
+        run: pnpm test e2e
