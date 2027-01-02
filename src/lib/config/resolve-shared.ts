@@ -112,16 +112,11 @@ function listEntryPoints(
   return Object.entries(roots).map(([name, cfg]) => {
     const packageJson = packageJsonOf(name);
     const { glob: _glob, ...secondaries } = policies[name]!;
-    const subpaths = listSecondaries(name, packageJson, policies[name]!, {
-      io,
-      repo,
-      platform,
-    });
     return {
       name,
       cfg,
       packageJson,
-      entryPoints: subpaths.map(subpath => (subpath === '.' ? name : `${name}/${subpath}`)),
+      entryPoints: listSecondaries(name, packageJson, policies[name]!, { io, repo, platform }),
       secondaries,
     };
   });

@@ -103,6 +103,11 @@ describe('matchesWildcard', () => {
     expect(matchesWildcard('a/x/b.js', 'a/*.js')).toBe(true);
     expect(matchesWildcard('a/x/b.ts', 'a/*.js')).toBe(false);
   });
+
+  it('does not match when prefix and suffix overlap', () => {
+    expect(matchesWildcard('@org/testing', '@org/*/testing')).toBe(false);
+    expect(matchesWildcard('@org/ui/testing', '@org/*/testing')).toBe(true);
+  });
 });
 
 describe('matchesName', () => {

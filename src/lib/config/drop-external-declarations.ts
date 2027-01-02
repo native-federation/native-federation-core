@@ -1,7 +1,6 @@
 import type { UnresolvedFederationConfig } from '../domain/config/federation-config.contract.js';
 import { matchesName } from '../utils/path-patterns.js';
 import { logger } from '../utils/logger.js';
-import { subpathOf } from '../utils/normalize.js';
 import { keptShared } from './shared-entries.js';
 
 type Declarations = Pick<UnresolvedFederationConfig, 'shared' | 'sharedMappings'>;
@@ -46,7 +45,7 @@ export function dropExternalDeclarations(
   const leaveOutShared = (name: string, key: string, custom: boolean) => () =>
     custom
       ? 'remove it from .custom(), or from shared.custom in a hand-written map'
-      : `exclude it with secondaries: { exclude: ['${subpathOf(key)}'] } on '${name}'`;
+      : `exclude it with secondaries: { exclude: ['${key}'] } on '${name}'`;
   return config => ({
     ...config,
     shared: keptShared(config.shared, (key, name, custom) =>

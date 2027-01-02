@@ -2,7 +2,7 @@ import type { DependencyConfig } from '../domain/config/dependency-config.contra
 import type { ConfigBuilder } from '../domain/config/config-builders.contract.js';
 import type { AliasMap } from '../domain/core/analyzer.contract.js';
 import { toPosix } from '../utils/path-patterns.js';
-import { inferPackageFromSecondary, subpathOf } from '../utils/normalize.js';
+import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
 import { isPlainObject, kindOf } from './package-secondaries.js';
 
@@ -36,7 +36,7 @@ export function assertWholePackages(
   if (name === undefined) return;
   throw removedInV5(
     `A subpath in ${where} ('${name}')`,
-    `secondaries: { ${field}: ['${subpathOf(name)}'] } on '${inferPackageFromSecondary(name)}'`,
+    `secondaries: { ${field}: ['${name}'] } on '${inferPackageFromSecondary(name)}'`,
     'secondaries'
   );
 }

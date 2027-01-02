@@ -741,7 +741,7 @@ describe('secondaries', () => {
 
     await expect(resolveFrom(declaring(), shared)).rejects.toThrow(
       "A subpath in shared.packages ('rxjs/operators') was removed in v5. Use secondaries: " +
-        `{ include: ['operators'] } on 'rxjs'. See ${MIGRATION_GUIDE}#secondaries.`
+        `{ include: ['rxjs/operators'] } on 'rxjs'. See ${MIGRATION_GUIDE}#secondaries.`
     );
   });
 
@@ -759,14 +759,14 @@ describe('secondaries', () => {
       h
         .fromPackageJson('package.json', AUTO)
         .only(['lib'])
-        .patch(['lib'], { secondaries: { prune: false, exclude: ['a'], include: ['b'] } })
-        .patch(['lib'], { secondaries: { prune: true, exclude: ['c'] } })
+        .patch(['lib'], { secondaries: { prune: false, exclude: ['lib/a'], include: ['lib/b'] } })
+        .patch(['lib'], { secondaries: { prune: true, exclude: ['lib/c'] } })
     );
 
     expect(shared['lib']!.secondaries).toEqual({
       prune: true,
-      include: ['b'],
-      exclude: ['a', 'c'],
+      include: ['lib/b'],
+      exclude: ['lib/a', 'lib/c'],
     });
   });
 
@@ -784,13 +784,16 @@ describe('secondaries', () => {
 
     const shared = await resolveShared(io, h =>
       h
-        .fromPackageJson('package.json', { ...AUTO, secondaries: { glob: true, exclude: ['a'] } })
+        .fromPackageJson('package.json', {
+          ...AUTO,
+          secondaries: { glob: true, exclude: ['lib/a'] },
+        })
         .only(['lib'])
         .patch(['lib'], { secondaries: { prune: false } })
     );
 
     expect(Object.keys(flattened(shared))).toEqual(['lib', 'lib/w/x']);
-    expect(shared['lib']!.secondaries).toEqual({ prune: false, include: [], exclude: ['a'] });
+    expect(shared['lib']!.secondaries).toEqual({ prune: false, include: [], exclude: ['lib/a'] });
   });
 
   it.each<[string, Shared]>([
@@ -801,41 +804,45 @@ describe('secondaries', () => {
     ],
     [
       'a string include',
-      h => h.fromPackageJson('package.json', { secondaries: { include: 'locales/de' as never } }),
+      h =>
+        h.fromPackageJson('package.json', { secondaries: { include: 'lib/locales/de' as never } }),
     ],
     [
       'a string patched over an object',
       h =>
         h
-          .fromPackageJson('package.json', { secondaries: { include: ['a'] } })
-          .patch(['lib'], { secondaries: 'locales' as never }),
+          .fromPackageJson('package.json', { secondaries: { include: ['lib/a'] } })
+          .patch(['lib'], { secondaries: 'lib/locales' as never }),
     ],
     [
       'a string include patched over an array',
       h =>
         h
-          .fromPackageJson('package.json', { secondaries: { include: ['a'] } })
-          .patch(['lib'], { secondaries: { include: 'b' as never } }),
+          .fromPackageJson('package.json', { secondaries: { include: ['lib/a'] } })
+          .patch(['lib'], { secondaries: { include: 'lib/b' as never } }),
     ],
   ])('throws for secondaries as %s, naming the package and the fields', async (_, shared) => {
     await expect(resolveFrom(declaring(), shared)).rejects.toThrow(
-      /^Shared package '(lib|rxjs)' sets secondaries: .*; it takes \{ prune, glob, include, exclude \}/
+      /^Package '(lib|rxjs)' sets secondaries: .*; it takes \{ prune, glob, include, exclude \}/
     );
   });
 
   // An include is an explicit request, so it throws before any walk.
   it('throws for a secondaries.include that does not resolve', async () => {
     const shared: Shared = h =>
-      h.fromPackageJson('package.json', AUTO).patch(['lib'], { secondaries: { include: ['sub'] } });
+      h
+        .fromPackageJson('package.json', AUTO)
+        .patch(['lib'], { secondaries: { include: ['lib/sub'] } });
 
     await expect(resolveFrom(declaring(), shared)).rejects.toThrow(
-      `secondaries.include of 'lib' names 'sub', which does not resolve in ` +
-        `${path.join(WS, 'node_modules/lib/package.json')}. Name an entry point the package exports.`
+      `secondaries.include of 'lib' names 'lib/sub', which is no entry point of ` +
+        `${path.join(WS, 'node_modules/lib/package.json')}. Name one in full, such as 'lib' for ` +
+        'the main one, in a .patch of its own package.'
     );
   });
 
   // The record and its policy survive, so the prune can record what reaches the package.
-  it.each([[['.']], [['*', '.']]])(
+  it.each([[['lib']], [['*', 'lib']]])(
     'keeps the record of a package exclude: %j leaves without an entry point',
     async exclude => {
       const io = declaring().setFile(

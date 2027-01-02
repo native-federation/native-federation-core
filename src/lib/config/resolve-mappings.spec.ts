@@ -23,13 +23,17 @@ describe('mappingPackagesOf', () => {
     expect(info.mock.calls).toEqual([['No mapping is shared: sharedMappings lists no packages.']]);
   });
 
-  it('passes a valid object on as written', () => {
-    const packages = {
-      '@org/ui': { singleton: false, ...ENTRIES, secondaries: { exclude: ['@org/ui/x'] } },
-      '@app/*': { build: 'package' as const, entries: { '@app/*': 'apps/*' } },
-    };
+  // The walk reads `exclude` from here, so a `**` must be gone.
+  it('passes a valid object on, with its secondaries normalized', () => {
+    const ui = { singleton: false, ...ENTRIES };
+    const app = { build: 'package' as const, entries: { '@app/*': 'apps/*' } };
+    const packages = { '@org/ui': { ...ui, secondaries: { exclude: ['**/x'] } }, '@app/*': app };
+    const secondaries = { prune: true, glob: false, include: [], exclude: [] };
 
-    expect(mappingPackagesOf({ packages })).toBe(packages);
+    expect(mappingPackagesOf({ packages })).toEqual({
+      '@org/ui': { ...ui, secondaries: { ...secondaries, exclude: ['*/x'] } },
+      '@app/*': { ...app, secondaries },
+    });
   });
 
   describe('throws for the shape', () => {
@@ -177,20 +181,17 @@ describe('mappingPackagesOf', () => {
   describe('secondaries', () => {
     it('throws for an unknown key', () => {
       expect(one({ ...ENTRIES, secondaries: { keepAll: true } })).toThrow(
-        'Shared package \'@org/ui\' sets secondaries: {"keepAll":true}; it takes ' +
+        'Package \'@org/ui\' sets secondaries: {"keepAll":true}; it takes ' +
           '{ prune, glob, include, exclude }'
       );
     });
 
-    it.each([['include'], ['exclude']])(
-      "throws for '.' in %s, naming the full-name form",
-      field => {
-        expect(one({ ...ENTRIES, secondaries: { [field]: ['.'] } })).toThrow(
-          "Shared mapping package '@org/ui' lists '.' in secondaries, which in sharedMappings take " +
-            "full names, such as '@org/ui'."
-        );
-      }
-    );
+    it.each([['include'], ['exclude']])("throws for '.' in %s, naming full names", field => {
+      expect(one({ ...ENTRIES, secondaries: { [field]: ['.'] } })).toThrow(
+        `Package '@org/ui' sets secondaries: {"${field}":["."]}; it takes { prune, glob, include, ` +
+          'exclude }, with prune and glob as booleans and include and exclude as arrays of full names'
+      );
+    });
   });
 });
 

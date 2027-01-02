@@ -40,8 +40,8 @@ export interface DependencyConfig {
 }
 
 /**
- * Paths are relative to the package in `shared` ('.' is the main entry), full names in
- * `sharedMappings`; `*` matches any characters.
+ * Full names, as in an import; the package's own name is its main entry. One `*` matches any
+ * characters, `/` included.
  */
 export interface SecondariesConfig {
   /**
@@ -79,7 +79,7 @@ export interface Versions {
 
 export type SharedEntryConfig = DependencyConfig & { prune?: false };
 
-// Paths relative to the package, without './'; '.' is the main entry.
+// Full names, with `**` read as `*`.
 export interface NormalizedSecondaries {
   prune: boolean;
   include: string[];

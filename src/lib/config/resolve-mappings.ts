@@ -34,7 +34,14 @@ export function mappingPackagesOf(sharedMappings: SharedMappingsConfig | undefin
   for (const [name, pkg] of Object.entries(packages)) assertMappingPackage(name, pkg);
   checkMappingPackages(packages);
   assertEntryKeysUnique(packages);
-  return withBuildAll(packages);
+  return withBuildAll(
+    Object.fromEntries(
+      Object.entries(packages).map(([name, pkg]) => [
+        name,
+        { ...pkg, secondaries: normalizeSecondaries(name, pkg.secondaries) },
+      ])
+    )
+  );
 }
 
 // Read from the declared packages, so pruning the one that sets 'all' does not regroup the rest.
@@ -97,14 +104,6 @@ function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
   assertNoRemovedFields([pkg], ['includeSecondaries']);
   assertBuild(where, pkg);
   assertEntries(where, pkg.entries);
-  normalizeSecondaries(name, pkg.secondaries);
-  const listed = [...(pkg.secondaries?.include ?? []), ...(pkg.secondaries?.exclude ?? [])];
-  if (listed.includes('.')) {
-    throw new Error(
-      `${where} lists '.' in secondaries, which in sharedMappings take full names, such as ` +
-        `'${Object.keys(pkg.entries)[0]}'.`
-    );
-  }
 }
 
 function assertBuild(where: string, { build = 'package', pool }: MappingPackageConfig): void {

@@ -7,7 +7,7 @@
 - `sharedMappings` is `{ packages }`: each key a package, each value its config plus `entries`,
   a map of specifier (or a pattern with one `*`) to a path relative to the workspace root with the
   same `*`. A package is what its `entries` list: membership is explicit, the counterpart of
-  `exports` for an npm package. `secondaries` (full names) says which of them it publishes.
+  `exports` for an npm package. `secondaries` says which of them it publishes.
 - A package publishes by the rule of a shared package: a reached entry is published, `exclude`
   always wins, an `include` is published unreached, and `prune: false` publishes every listed entry
   once one is reached. It lists its literal entry keys and, with `glob: true`, the matches of its

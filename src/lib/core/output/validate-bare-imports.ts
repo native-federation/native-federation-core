@@ -10,7 +10,7 @@ import type { BuildContext } from '../../domain/core/federation-options.contract
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import type { FederationCache, Unpublished } from '../../domain/core/federation-cache.contract.js';
 import { isScript } from '../../utils/script-file.js';
-import { inferPackageFromSecondary, subpathOf } from '../../utils/normalize.js';
+import { inferPackageFromSecondary } from '../../utils/normalize.js';
 import { resolveOutputPath } from '../../utils/output-path.js';
 import { allImports, isBare, isRelative, readImports } from '../../utils/bare-specifier.js';
 import { sameStamp, stampOf } from '../../utils/file-stamp.js';
@@ -269,22 +269,21 @@ function unpublishedReason(
   root: string,
   unpublished: Unpublished | undefined
 ): string {
-  const subpath = subpathOf(specifier);
   const by = unpublished?.importer ? ` '${unpublished.importer}' imports it.` : '';
   switch (unpublished?.reason) {
     case 'excluded':
       return (
-        `'${root}' is shared, but its secondaries.exclude leaves out '${subpath}'.${by} Remove ` +
+        `'${root}' is shared, but its secondaries.exclude leaves out '${specifier}'.${by} Remove ` +
         `it from exclude, or stop importing it.`
       );
     case 'unexported':
-      return `'${root}' is shared, but its package.json exports do not export '${subpath}'.${by}`;
+      return `'${root}' is shared, but its package.json exports do not export '${specifier}'.${by}`;
     case 'unresolved':
       return `'${root}' is shared, but no file resolves '${specifier}'.${by} Check what the package ships.`;
     default:
       return (
         `'${root}' is shared, but the import scan did not reach this entry point. Add ` +
-        `'${subpath}' to secondaries.include of '${root}'. Import a stylesheet by its path.`
+        `'${specifier}' to secondaries.include of '${root}'. Import a stylesheet by its path.`
       );
   }
 }

@@ -126,24 +126,28 @@
 ### Entry points
 
 - `secondaries: { prune, glob, include, exclude }` on a package says which of its entry points are
-  published; paths are relative to the package, written without `./` (a leading `./` is
-  stripped, `'./'` is `'.'`, the main entry), and `*` matches any characters, `/` included. It is a
-  plain object with those four keys, `prune` and `glob` booleans, `include` and `exclude` arrays of
-  strings; anything else throws, naming the package.
+  published. It is a plain object with those four keys, `prune` and `glob` booleans, `include` and
+  `exclude` arrays of names; anything else throws, naming the package.
+- A name is written in full, as in an import: `'rxjs/testing'`, and the package's own name for its
+  main entry. It takes one `*`, which matches any characters, `/` included, so `**` is read as `*`.
+  A name with two separate stars or a leading dot (`'.'`, `'./testing'`) throws.
+- A pattern sees the whole name, the package's part too: `'*/testing'` leaves out the `testing` entry
+  point of every package, and also a package called `@org/testing`. An import of that one fails the
+  build, naming the exclude; a mapping of that name is bundled into its importer, without a message.
 - Normalize lists the main entry, every explicit `exports` key whose target is a script, and with
   `glob: true` the script files under each wildcard export, sorted. The target is the one
   `exports` gives for the config's platform. A key without one is not listed, though an import of it
   can still be published (see [Strategy chain](package-resolution.md#strategy-chain)). A package
   without `exports` lists only its main entry; nothing crawls its folder.
-- An exact `include` path is listed too, and throws when it resolves to no file or when the
-  package's `exports` leaves it out; a package without `exports` takes any file that resolves, as in
-  Node. A pattern matches the listed entry points only; it lists nothing, so a wildcard export's
-  files need `glob: true` (`{ glob: true, include: ['locales/*'] }`). A pattern that matches nothing
-  warns, naming `glob: true`.
-- `exclude` always wins and is never an error; an `include` path an `exclude` matches is not
-  checked. An exact `exclude` path that starts with the package's own name and does not exist warns
-  (`'rxjs/ajax'` on `rxjs`); no other path is checked, since one in a base cfg may be meant for a
-  package this project does not share.
+- An exact `include` is listed too, and throws when it names another package, resolves to no file or
+  is left out by the package's `exports`; a package without `exports` takes any file that resolves,
+  as in Node. A pattern matches the listed entry points only; it lists nothing, so a wildcard export's
+  files need `glob: true` (`{ glob: true, include: ['@angular/common/locales/*'] }`). A pattern
+  that matches nothing warns, naming `glob: true`. An `include` that names one package therefore
+  goes in a `.patch` of that package, not in the base cfg.
+- `exclude` always wins and is never an error; an `include` an `exclude` matches is not checked. Nor
+  is a name in `exclude`, since one in a base cfg may be meant for another package: `'testing'`
+  names a package called testing, so on `rxjs` it leaves nothing out.
 - `.patch` merges `secondaries` deeply: `prune` and `glob` replace, `include` and `exclude` union,
   the base cfg's value included.
 - The walk decides what is published. A reached entry point is published unless excluded, listed or
@@ -297,6 +301,8 @@
   secondary into its importer and so split a shared package.
 - A `*` include that also lists the files under a wildcard export: a second lister beside `glob`,
   whose reach would depend on where the `*` sits.
+- `secondaries` paths relative to the package: a mapping package needs full names, since its key need
+  not relate to its entries' names, so one field would read in two ways.
 - Crawling a package without `exports` for folders with a `package.json` (4.x): it publishes
   folders nothing imports as entry points and reads the disk on every normalize.
 
@@ -308,8 +314,9 @@
   A package it misses as a whole is bundled into its importers, without a message.
 - An import that resolves to a `.d.ts` with no script beside it, and none its package.json names
   for it, is not followed: a package only that script imports is not marked used and is bundled
-  into the importer, without a message. Publish it anyway with `secondaries: { include: ['.'] }`
-  on it, or `prune: false` for every entry point of a reached package.
+  into the importer, without a message. Publish it anyway with
+  `secondaries: { include: ['<package>'] }` on it, or `prune: false` for every entry point of a
+  reached package.
 - A reached path that only a wildcard export covers, or of a package without `exports`, whose file is
   not there when the build starts stays unpublished until a restart. A linked package that is still
   being built can have one.

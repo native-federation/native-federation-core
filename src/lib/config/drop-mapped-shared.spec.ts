@@ -51,7 +51,7 @@ describe('dropMappedShared', () => {
 
     expect(Object.keys(flattened(result))).toEqual(['@org/x']);
     expect(warn).toHaveBeenCalledWith(
-      "'@org/x/y' is both a shared mapping and a shared package, so it is built from source as a mapping. Remove it from shared (secondaries: { exclude: ['y'] } on '@org/x') to silence this."
+      "'@org/x/y' is both a shared mapping and a shared package, so it is built from source as a mapping. Remove it from shared (secondaries: { exclude: ['@org/x/y'] } on '@org/x') to silence this."
     );
   });
 

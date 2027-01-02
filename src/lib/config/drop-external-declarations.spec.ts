@@ -43,7 +43,7 @@ describe('dropExternalDeclarations', () => {
     expect(Object.keys(flattened(result.shared))).toEqual(['lib']);
     expect(warn.mock.calls).toEqual([
       [
-        "'lib/sub' is declared in shared but matches the external 'lib/sub'; externals win, so it is not built or published. To silence this, exclude it with secondaries: { exclude: ['sub'] } on 'lib'.",
+        "'lib/sub' is declared in shared but matches the external 'lib/sub'; externals win, so it is not built or published. To silence this, exclude it with secondaries: { exclude: ['lib/sub'] } on 'lib'.",
       ],
     ]);
   });

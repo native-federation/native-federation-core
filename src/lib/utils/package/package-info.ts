@@ -5,7 +5,7 @@ import type {
 } from '../../domain/utils/package-json.contract.js';
 import { resolveInstalledPackageInfo } from './entry-point-resolver.js';
 import { NOT_EXPORTED } from './exports-resolver.js';
-import { inferPackageFromSecondary, subpathOf } from '../normalize.js';
+import { inferPackageFromSecondary } from '../normalize.js';
 
 export { sharedPackageJsonRepository } from '../io/package-json-repository.js';
 export type { PackageInfo } from '../../domain/utils/package-json.contract.js';
@@ -28,7 +28,7 @@ export function getPackageInfo(
     );
     const pkg = inferPackageFromSecondary(packageName);
     logger.warn(
-      `Exclude it with secondaries: { exclude: ['${subpathOf(packageName)}'] } on '${pkg}', or remove '${pkg}' from shared`
+      `Exclude it with secondaries: { exclude: ['${packageName}'] } on '${pkg}', or remove '${pkg}' from shared`
     );
     return null;
   }
