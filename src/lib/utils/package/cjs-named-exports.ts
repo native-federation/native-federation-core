@@ -66,9 +66,11 @@ export const toRequireResultSource: string = `function (namespace) {
   if (namespace.__esModule || !('default' in namespace)) return namespace;
   var names = Object.keys(namespace);
   var keys = Object.keys(Object(namespace.default));
+  var isKey = function (name) { return name !== 'default' && keys.indexOf(name) >= 0; };
   // By name, not by value: a package may change a property after it loaded, or lack one it has in Node.
-  var isCommonJs = names.every(function (name) {
-    return name === 'default' || keys.indexOf(name) >= 0 || namespace[name] === undefined;
+  // That one is undefined, but so is an export an ES module assigns later: another name has to match.
+  var isCommonJs = names.length === 1 || names.some(isKey) && names.every(function (name) {
+    return name === 'default' || isKey(name) || namespace[name] === undefined;
   });
   if (isCommonJs) return namespace.default;
   // Getters, since an ES module can change an export after it loaded.

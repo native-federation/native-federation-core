@@ -266,6 +266,17 @@ describe('toRequireResultSource', () => {
     expect(result).toEqual({ __esModule: true, default: emitter, on: emitter.on });
   });
 
+  // An undefined name alone does not make it a CommonJS package.
+  it.each<[string, unknown]>([
+    ['a function', () => 'called'],
+    ['an object', { init: () => 'called' }],
+  ])('keeps an export that an ES module assigns later, with %s as its default', (_, value) => {
+    const namespace: Record<string, unknown> = { default: value, app: undefined };
+    const result = toRequireResult(namespace);
+    namespace['app'] = 'ready';
+    expect(result).toEqual({ __esModule: true, default: value, app: 'ready' });
+  });
+
   it('returns an ES module without a default as it is', () => {
     const namespace = { a: 1 };
     expect(toRequireResult(namespace)).toBe(namespace);

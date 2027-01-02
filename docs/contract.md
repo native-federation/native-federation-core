@@ -113,8 +113,9 @@ bundler, and:
    `module.exports` for a plain CommonJS package, otherwise the whole module.
    `toRequireResultSource` (`./internal`) is the source of a function that does this, given the
    namespace. A package is plain CommonJS to it when `default` has every other export as a key of its
-   own. Its limit: `module.exports = 'text'` and an ES module with only `export default 'text'` look
-   the same, so an ES module that passes this test gives its `default`;
+   own. An export that is undefined may be missing there, as long as another one is not. Its limit:
+   `module.exports = 'text'` and an ES module with only `export default 'text'` look the same, so an
+   ES module that passes this test gives its `default`;
 3. replaces `process.env.NODE_ENV`, following the `dev` it passes to core;
 4. asks `resolveMappingImport` about every relative import, `import()` included, with the file the
    bundler resolves it to. It does not ask when the bundler finds no file, leaves the import
