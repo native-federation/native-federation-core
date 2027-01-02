@@ -730,23 +730,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
   });
 
-  it('takes the range beside an explicit version', async () => {
-    const config = makeConfig({
-      sharedMappings: { foo: './libs/foo' },
-      packages: {
-        foo: {
-          singleton: true,
-          strictVersion: true,
-          requiredVersion: { version: '2.1.3', range: '^' },
-        },
-      },
-    });
-
-    const result = await published(inMemory(), config, makeFedOptions({ dev: false }), []);
-
-    expect(result.mappings[0]).toMatchObject({ requiredVersion: '^2.0.0', version: '2.1.3' });
-  });
-
   // Normalize resolves both fields (required-version.ts); the record copies them. The base is
   // 2.1.3, not x.y.0, so a floored range differs from an unfloored one.
   describe('requiredVersion as a range format', () => {

@@ -8,6 +8,7 @@ import { logger } from '../utils/logger.js';
 import { quotedList } from '../utils/format-list.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { removedInV5 } from './migration-guide.js';
+import { normalizeSecondaries } from './package-secondaries.js';
 import {
   assertSkipNames,
   type BuilderContext,
@@ -107,11 +108,13 @@ function chain(source: Source, steps: readonly Step[]): TsConfigMappingsBuilder 
 }
 
 // With the defaults written out, so that spelling one out is no difference.
-const inFull = (cfg: BaseConfig): BaseConfig => ({
+const inFull = (name: string, cfg: BaseConfig): BaseConfig => ({
   ...PACKAGE_DEFAULTS,
   chunks: true,
   preload: false,
+  shareScope: '',
   ...cfg,
+  secondaries: normalizeSecondaries(name, cfg.secondaries),
 });
 
 function regrouped(packages: Packages, name: string, base: BaseConfig, cfg: BaseConfig): Packages {
@@ -132,7 +135,7 @@ function regrouped(packages: Packages, name: string, base: BaseConfig, cfg: Base
       : definedFields({ ...own, requiredVersion, secondaries });
     settings.push(patched(taken, cfg));
   }
-  if (settings.some(one => !isDeepStrictEqual(inFull(one), inFull(settings[0]!)))) {
+  if (settings.some(one => !isDeepStrictEqual(inFull(name, one), inFull(name, settings[0]!)))) {
     throw new Error(
       `fromTsConfig(...).package('${name}') groups paths keys whose settings differ. Set them in ` +
         `its cfg, or in a .patch(['${name}'], cfg) written after it, instead of on the keys.`

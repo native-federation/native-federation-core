@@ -68,7 +68,8 @@ function versionlessError(
     'These shared mapping packages have no version: no package.json from their library up to ' +
       `the workspace root sets one.\n${lines.join('\n')}\nAdd a version to the workspace root ` +
       "package.json, which covers all of them, or to each library's, or set one with " +
-      `.patch(['${patchName}'], { requiredVersion: { version } }).`
+      `.patch(['${patchName}'], { requiredVersion: { version } }), written after any .package() ` +
+      'that groups it.'
   );
 }
 

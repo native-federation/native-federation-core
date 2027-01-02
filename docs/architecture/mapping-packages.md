@@ -32,13 +32,15 @@
   `name`, in call order. It keeps the settings of the packages it takes in, with `cfg` patched on
   each. When the results differ it throws, so a field they disagree on belongs in `cfg`, or in a
   `.patch` of `name` after the call instead of on the keys. A default that is spelled out is no
-  difference.
+  difference, except inside `requiredVersion`.
 - An outer `.package` written later takes an inner one in, and throws when the inner one has
   settings the other keys lack. To keep the two apart, write the outer call first: an inner one
   written later carves its entries out, also when it takes all of them. It keeps the settings of the
   outer package, but takes `requiredVersion` and `secondaries` from the base: the outer package's are
-  about its own entries. So one of these two that a `.patch` set on the inner keys before the outer
-  call is gone; set it in the inner `cfg`, or in a `.patch` after it.
+  about its own entries. So one of these two that a `.patch` set before the outer call does not
+  reach the inner package, or throws at the outer call when only the inner keys have it. Set it in
+  the inner `cfg` or in a `.patch` after it; one for a whole scope goes on the base, which reaches
+  both.
 - A call takes whole packages. A name inside a package (a member, or a name a `*` entry yields)
   throws, naming the ways out: a paths key of its own, the package, or a `.patch` that excludes the
   name. `.package()` groups paths keys; it does not carve a library out of a `*` key, so

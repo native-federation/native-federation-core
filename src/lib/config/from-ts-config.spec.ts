@@ -209,10 +209,23 @@ describe('fromTsConfig', () => {
         [{ build: 'package' as const }],
         [{ chunks: true }],
         [{ preload: false }],
+        [{ shareScope: '' }],
+        [{ secondaries: {} }],
+        [{ secondaries: { prune: true } }],
+        [{ secondaries: { glob: false } }],
+        [{ secondaries: { include: [], exclude: [] } }],
       ])('takes %j on one key for the default it is', async cfg => {
         await expect(
           settingsOf(b => b.patch(['@org/ui/*'], cfg).package('@org/ui'))
         ).resolves.toBeDefined();
+      });
+
+      // An invalid value must not pass for the default and be lost.
+      it('throws for secondaries that are no object on one key', async () => {
+        const cfg = { secondaries: false as unknown as object };
+        await expect(
+          settingsOf(b => b.patch(['@org/ui/*'], cfg).package('@org/ui'))
+        ).rejects.toThrow("'@org/ui' sets secondaries: false; it takes");
       });
 
       it.each<[string, Chain]>([
@@ -226,6 +239,14 @@ describe('fromTsConfig', () => {
           "fromTsConfig(...).package('@org/ui') groups paths keys whose settings differ. Set them " +
             "in its cfg, or in a .patch(['@org/ui'], cfg) written after it, instead of on the keys."
         );
+      });
+    });
+
+    it('makes no package when an earlier call removed all its keys', async () => {
+      const io = workspace({ ...UI, '@app': 'app.ts' });
+
+      expect(await keysOf(read(io, b => b.skip(['@org/ui']).package('@org/ui')))).toEqual({
+        '@app': ['@app'],
       });
     });
 
