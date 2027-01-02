@@ -60,8 +60,8 @@ jobs:
           node -e "for (const e of Object.values(require('./package.json').exports)) if (e.import) import(e.import)"
           node node_modules/vitest/vitest.mjs
 
-  # Only the build and how core reads paths, which is what differs here. Many other specs compare
-  # paths like '/ws/src', which get a drive letter on Windows.
+  # Only the build and how core reads paths, which is most of what differs here. Many other specs
+  # compare paths like '/ws/src', which get a drive letter on Windows.
   windows:
     runs-on: windows-latest
     timeout-minutes: 15

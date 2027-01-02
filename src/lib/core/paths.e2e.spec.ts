@@ -154,6 +154,7 @@ describe('a mapped library', () => {
         exposes: { './App': './app.ts' },
         sharedMappings: {
           packages: {
+            // With glob, core also has to find the library on disk.
             '@org/*': { entries: { '@org/*': `${libs}/*` }, secondaries: { glob: true } },
           },
         },
@@ -180,6 +181,9 @@ describe('a mapped library', () => {
       writeFiles(lib, { 'impl.ts': `export const impl = 'after';` });
       await fb.build({ modifiedFiles: [path.join(opened, libs, 'ui/impl.ts')] });
       expect(published('@org/ui')).toContain('after');
+      // Both bundles, then only the library: a path core does not recognise counts as a new file, which
+      // would rebuild more.
+      expect(adapter.calls.build).toHaveLength(3);
     }
   );
 });

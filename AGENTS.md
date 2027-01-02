@@ -192,8 +192,8 @@ Watch mode can run on core's own watcher, `createNfWatcher`, fed from `fb.inputs
 - The last steps of `verify.yml` load the build and run the suite on the lowest version of
   `engines.node`. pnpm and some dev dependencies need a newer Node, so they start vitest with `node`.
 - The `windows` job runs the build and `pnpm test e2e`: `src/lib/core/paths.e2e.spec.ts`, whole builds
-  in a temp folder. Add a case there only for a path that can fail on Windows, and compare paths with
-  `path.join` or `toPosix`.
+  in a temp folder. Add a case there only for a path that Windows or a real disk treats differently,
+  and compare paths with `path.join` or `toPosix`.
 - CI runs the suite on pushes to `main` and `v5-release` and on pull requests against either (a
   stacked PR is checked once it is retargeted), so a flaky spec blocks merges: fix it rather than
   retrying it.
