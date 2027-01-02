@@ -20,7 +20,7 @@ function resolvePackages(
   for (const [name, { packageJson }] of Object.entries(shared)) {
     if (!packageJson) continue;
     const pkgDir = path.dirname(packageJson);
-    const realDir = toPosix(io.realpath(pkgDir));
+    const realDir = toPosix(realPathCore(io, pkgDir));
     // pnpm's default linker symlinks every dep into node_modules/.pnpm, so a link proves nothing.
     out.push({ name, realDir, isLinkedCheckout: isOutsideNodeModules(realDir) });
   }

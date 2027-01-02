@@ -31,6 +31,20 @@ describe('affectedSharedKeys', () => {
     expect([...affected]).toEqual(['@scope/lib']);
   });
 
+  it('flags a package whose folder is gone, below a linked node_modules', () => {
+    const io = createMemoryIo()
+      .setDir('/main/node_modules')
+      .setSymlink('/ws/node_modules', '/main/node_modules')
+      .setSymlink('/main/node_modules/lib', '/dev/lib/dist');
+    const config = {
+      shared: clustered({ lib: { packageJson: '/ws/node_modules/lib/package.json' } }),
+    } as unknown as NormalizedFederationConfig;
+
+    const modified = ['/ws/node_modules/lib/a.js'];
+    const affected = affectedSharedKeys(modified, resolveSharedPackageDirs(config, io), io);
+    expect([...affected]).toEqual(['lib']);
+  });
+
   it('returns empty when no modified file matches a shared dir', () => {
     const io = createMemoryIo();
     expect(affectedSharedKeys(['/somewhere/else/a.js'], dirs, io).size).toBe(0);
@@ -53,7 +67,9 @@ describe('resolveSharedPackageDirs', () => {
   } as unknown as NormalizedFederationConfig;
 
   it('maps each package to its realpath, following symlinks', () => {
-    const io = createMemoryIo().setSymlink('/ws/node_modules/@scope/lib', '/dev/lib');
+    const io = createMemoryIo()
+      .setDir('/dev/lib')
+      .setSymlink('/ws/node_modules/@scope/lib', '/dev/lib');
 
     const dirs = resolveSharedPackageDirs(config, io);
     expect(dirs.get('@scope/lib')).toBe('/dev/lib');
@@ -61,7 +77,9 @@ describe('resolveSharedPackageDirs', () => {
 
   // The watch identity is the package: a secondary adds no key of its own.
   it('keys a package with a secondary once, by its name', () => {
-    const io = createMemoryIo().setSymlink('/ws/node_modules/@scope/lib', '/dev/lib');
+    const io = createMemoryIo()
+      .setDir('/dev/lib')
+      .setSymlink('/ws/node_modules/@scope/lib', '/dev/lib');
     const withSecondary = {
       shared: clustered({
         '@scope/lib': { packageJson: '/ws/node_modules/@scope/lib/package.json' },
@@ -92,6 +110,7 @@ describe('linkedSharedDirsCore', () => {
 
   it('returns realpath dirs of packages outside node_modules, deduped', () => {
     const io = createMemoryIo()
+      .setDir('/dev/lib')
       .setSymlink('/ws/node_modules/@scope/lib', '/dev/lib')
       .setSymlink('/ws/node_modules/@scope/lib/sub', '/dev/lib');
     const cfg = sharing({
@@ -108,6 +127,8 @@ describe('linkedSharedDirsCore', () => {
   // store, so a bare lstat test classifies the whole graph as npm-linked. angular-adapter#130.
   it('does not treat a package-manager symlink into node_modules as linked', () => {
     const io = createMemoryIo()
+      .setDir('/ws/node_modules/.pnpm/rxjs@7.8.1/node_modules/rxjs')
+      .setDir('/dev/lib/dist')
       .setSymlink('/ws/node_modules/rxjs', '/ws/node_modules/.pnpm/rxjs@7.8.1/node_modules/rxjs')
       .setSymlink('/ws/node_modules/@scope/lib', '/dev/lib/dist');
     const cfg = sharing({
@@ -121,10 +142,12 @@ describe('linkedSharedDirsCore', () => {
   // The virtual store can sit above the Angular workspace root in a monorepo, so the
   // rule matches a node_modules segment anywhere rather than under workspaceRoot.
   it('rejects a store that sits above the workspace root', () => {
-    const io = createMemoryIo().setSymlink(
-      '/repo/apps/host/node_modules/rxjs',
-      '/repo/node_modules/.pnpm/rxjs@7.8.1/node_modules/rxjs'
-    );
+    const io = createMemoryIo()
+      .setDir('/repo/node_modules/.pnpm/rxjs@7.8.1/node_modules/rxjs')
+      .setSymlink(
+        '/repo/apps/host/node_modules/rxjs',
+        '/repo/node_modules/.pnpm/rxjs@7.8.1/node_modules/rxjs'
+      );
     const cfg = sharing({ rxjs: '/repo/apps/host/node_modules/rxjs/package.json' });
 
     expect(linkedSharedDirsCore(cfg, io)).toEqual([]);
@@ -133,10 +156,9 @@ describe('linkedSharedDirsCore', () => {
   // Substring matching would read this checkout as an installed package and silently
   // switch the feature off for it.
   it('treats a checkout whose path merely contains the text node_modules as linked', () => {
-    const io = createMemoryIo().setSymlink(
-      '/ws/node_modules/my-lib',
-      '/dev/node_modules_backup/my-lib/dist'
-    );
+    const io = createMemoryIo()
+      .setDir('/dev/node_modules_backup/my-lib/dist')
+      .setSymlink('/ws/node_modules/my-lib', '/dev/node_modules_backup/my-lib/dist');
     const cfg = sharing({ 'my-lib': '/ws/node_modules/my-lib/package.json' });
 
     expect(linkedSharedDirsCore(cfg, io)).toEqual(['/dev/node_modules_backup/my-lib/dist']);
@@ -146,6 +168,7 @@ describe('linkedSharedDirsCore', () => {
   // no node_modules segment.
   it('follows a two-hop npm-link chain to the dev checkout', () => {
     const io = createMemoryIo()
+      .setDir('/dev/mylib-checkout/dist')
       .setSymlink('/ws/node_modules/my-lib', '/usr/lib/node_modules/my-lib')
       .setSymlink('/usr/lib/node_modules/my-lib', '/dev/mylib-checkout/dist');
     const cfg = sharing({ 'my-lib': '/ws/node_modules/my-lib/package.json' });
