@@ -3,7 +3,7 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import type { FileReaderPort, StatInfo } from '../../domain/utils/io-port.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { isOutsideNodeModules, isUnderDir, toPosix } from '../../utils/path-patterns.js';
-import { realPathCore } from '../../utils/real-paths.js';
+import { canonicalPaths } from './select-islands.js';
 
 interface SharedDir {
   name: string;
@@ -20,7 +20,7 @@ function resolvePackages(
   for (const [name, { packageJson }] of Object.entries(shared)) {
     if (!packageJson) continue;
     const pkgDir = path.dirname(packageJson);
-    const realDir = toPosix(realPathCore(io, pkgDir));
+    const realDir = toPosix(io.realpath(pkgDir));
     // pnpm's default linker symlinks every dep into node_modules/.pnpm, so a link proves nothing.
     out.push({ name, realDir, isLinkedCheckout: isOutsideNodeModules(realDir) });
   }
@@ -113,10 +113,12 @@ export function affectedSharedKeys(
   const affected = new Set<string>();
   if (modifiedFiles.length === 0 || dirs.size === 0) return affected;
 
-  const realFiles = modifiedFiles.map(f => toPosix(realPathCore(io, f)));
+  const { canonicalDir } = canonicalPaths(io);
+  const files = modifiedFiles.map(canonicalDir);
 
   for (const [key, dir] of dirs) {
-    if (realFiles.some(f => isUnderDir(f, dir))) affected.add(key);
+    const canonical = canonicalDir(dir);
+    if (files.some(f => isUnderDir(f, canonical))) affected.add(key);
   }
   return affected;
 }
