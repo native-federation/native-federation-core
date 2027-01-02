@@ -137,7 +137,8 @@ get wrong:
 - The builders read no file while the config evaluates: normalize calls their `get` when the build
   starts. Never call `.get()` in a config.
 - Builder calls apply in the order written. A name is a package key that covers the keys under it at
-  a `/` (`'@angular'`), and a `*` in it is literal. A typo throws, except in `.skip`.
+  a `/` (`'@angular'`), and a `*` in it is literal. A typo throws when its call runs, except in
+  `.skip`, where only a name with a `*` is checked.
 - `.package()` keeps the settings its keys share and throws when they differ: set those in its cfg.
 - Config is per package, never per entry point: a subpath of a shared package in a call or a key throws. `secondaries`
   (`{ prune, glob, include, exclude }`) says which entry points are published, by paths relative to

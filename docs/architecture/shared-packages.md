@@ -52,10 +52,11 @@
   keys under it at a `/` (`'@angular'` covers `@angular/core`), and a `*` in it is literal text. An
   `.override` key covers only itself. `*` keeps its pattern meaning in `secondaries` and
   `externals`.
-- A name in `.only`, `.patch` or `.override` must match a dependency of the files `from` names,
-  or `get()` throws, naming them; a package the result places needs none. Of the `.skip`
-  names only one with a `*` is checked: removing what is absent is what the others ask for. Nothing
-  is checked against what earlier calls left. A hand-written key is not checked against any
+- A call's names are checked when it runs: a name in `.only`, `.patch` or `.override` must match a
+  dependency of the files `from` names or a package an earlier `.override` added, removed since or
+  not, else `get()` throws, naming the files. So an `.override` that places an undeclared package
+  comes before the calls that name it. Of the `.skip` names only one with a `*` is checked:
+  removing what is absent is what the others ask for. A hand-written key is not checked against any
   `package.json`.
 - A call and a key name whole packages. A subpath in one throws, naming `secondaries.include` or
   `exclude` on its package. `.skip()` takes only strings; a RegExp or a function throws.
@@ -102,10 +103,10 @@
   `node_modules` (vendored, a prebuilt checkout): it is resolved from the workspace root and must
   exist, so the package keeps its `exports`, its secondaries and its own version; a declared
   protocol value (`workspace:*`, `catalog:`) reads that version too. Such a key needs no
-  declaration, and any call may name it while the result still places it: a later `.override`
-  without `packageJson` unplaces it. In `.patch()` or the base cfg it throws: it would point every
-  package the call names at one file. A package outside every `node_modules`, placed or linked, is
-  watched and keyed on its content.
+  declaration, and any call after it may name it; a later `.override` without `packageJson`
+  unplaces it. In `.patch()` or the base cfg it throws: it would point every package the call names
+  at one file. A package outside every `node_modules`, placed or linked, is watched and keyed on its
+  content.
 - Which file an entry point bundles follows the package's `exports` and the config's `platform`: see
   [Package resolution](package-resolution.md).
 
@@ -115,9 +116,9 @@
   workspace root) and `version` (exact semver) are required, `esm` and `prune` optional, plus the
   package config fields. It is never looked up in `node_modules`. Any other field, `secondaries`,
   `requiredVersion` and `packageJson` included, throws.
-- `.custom(map)` adds entries; a later call wins per name. A key equal to or under a package the
-  calls left throws, since one specifier would be published twice; a name they removed, a runtime
-  package included, is fine.
+- `.custom(map)` adds entries; a later call wins per name. The other calls neither see nor change
+  them: `.skip` of one keeps it. A key equal to or under a package the calls left throws, since one
+  specifier would be published twice; a name they removed, a runtime package included, is fine.
 - A custom key is a package of its own, also when it reads like a subpath of an npm name. It is one
   file: an import of a subpath under it is bundled into its importer.
 - A reached entry is walked from its `entryPoint`. One nothing reaches is pruned, unless it
@@ -275,6 +276,9 @@
   it, and a call takes keys, as the mapping builder does.
 - Selection independent of call order (4.x: `.only` calls added up, an override survived every
   skip): no later call can take back an earlier one.
+- Checking the calls' names against what all calls leave: a `.patch` before the `.override` that
+  places its package was lost without a word, and a placed package a later call skips could not be
+  named at all.
 - A default skip list in core (4.x): it guesses which packages an app never loads, and a user cannot
   undo it. The walk leaves out what nothing imports.
 - A top-level `skip` (4.x): a second place to leave something out, beside each builder's `.skip()`

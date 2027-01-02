@@ -16,6 +16,7 @@ import {
   isBareScope,
   isPackageName,
   matchesAny,
+  namesToCheck,
   PACKAGE_DEFAULTS,
   patched,
   workspaceRootOf,
@@ -174,12 +175,11 @@ async function read(
   if (seeded.size === 0)
     logger.warn(`${file} has no paths, so fromTsConfig('${from}') shares no mapping.`);
 
-  const packages = steps.reduce((state, step) => {
+  return steps.reduce((state, step) => {
+    assertNamesKnown(step, seeded, { from, file });
     assertOutsidePackages(step, state, from);
     return step.run(state);
   }, seeded);
-  assertNamesKnown(steps, seeded, { from, file });
-  return packages;
 }
 
 function assertOutsidePackages(step: Step, packages: Packages, from: string): void {
@@ -201,7 +201,7 @@ function assertOutsidePackages(step: Step, packages: Packages, from: string): vo
   }
 }
 
-const covered = (step: Pick<Step, 'verb'>, name: string, packages: Packages): boolean =>
+const covered = (step: Step, name: string, packages: Packages): boolean =>
   step.verb === 'package'
     ? [...packages.values()].some(pkg => Object.keys(pkg.entries).some(e => matchesAny(e, [name])))
     : [...packages.keys()].some(key => matchesAny(key, [name]));
@@ -221,22 +221,17 @@ function ownerOf(name: string, packages: Packages): string | undefined {
 
 // Checked against the paths keys, not the current set: a name an earlier call removed is no typo.
 function assertNamesKnown(
-  steps: readonly Step[],
+  step: Step,
   seeded: Packages,
   { from, file }: { from: string; file: string }
 ): void {
-  for (const { verb, names } of steps) {
-    if (verb === 'skip') continue;
-    const unknown = names.filter(
-      name => !covered({ verb }, name, seeded) && ownerOf(name, seeded) === undefined
-    );
-    if (unknown.length === 0) continue;
-    throw new Error(
-      `fromTsConfig('${from}').${verb}() names ${quotedList(unknown)}, which no paths key in ` +
-        `${file} yields. Fix the name, or add a paths key for it; a name covers the keys under ` +
-        "it at '/', and a '*' in it is literal."
-    );
-  }
+  const unknown = namesToCheck(step).filter(name => ownerOf(name, seeded) === undefined);
+  if (unknown.length === 0) return;
+  throw new Error(
+    `fromTsConfig('${from}').${step.verb}() names ${quotedList(unknown)}, which no paths key in ` +
+      `${file} yields. Fix the name, or add a paths key for it; a name covers the keys under ` +
+      "it at '/', and a '*' in it is literal."
+  );
 }
 
 function assertNoEntries(cfg: object, where: string): void {

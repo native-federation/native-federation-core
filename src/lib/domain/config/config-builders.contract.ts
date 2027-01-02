@@ -12,12 +12,13 @@ export interface ConfigBuilder<T> {
 }
 
 /**
- * Calls apply in the order written. A name is a package key that covers the keys under it at a '/';
- * a `*` in it is literal.
+ * Calls apply in the order written, and each name is checked when its call runs. A name is a package
+ * key that covers the keys under it at a '/'; a `*` in it is literal.
  */
 export interface PackageJsonDependenciesBuilder extends ConfigBuilder<SharedDependenciesConfig> {
   /** Keeps only these packages. Throws on a name that matches nothing. */
   only(names: string[]): PackageJsonDependenciesBuilder;
+  /** Leaves these packages out. Throws on a name with a `*` that matches nothing. */
   skip(names: string[]): PackageJsonDependenciesBuilder;
   /** Replaces each package's config with its own, without the base, adding it if missing. */
   override(packages: Record<string, DependencyConfig>): PackageJsonDependenciesBuilder;
@@ -26,14 +27,21 @@ export interface PackageJsonDependenciesBuilder extends ConfigBuilder<SharedDepe
     names: string[],
     cfg: Partial<Omit<DependencyConfig, 'packageJson'>>
   ): PackageJsonDependenciesBuilder;
-  /** Shares single files with no package around them; a later call wins per key. */
+  /**
+   * Shares single files with no package around them; a later call wins per key. The other calls leave
+   * them alone.
+   */
   custom(entries: Record<string, CustomDependencyConfig>): PackageJsonDependenciesBuilder;
 }
 
-/** Calls apply in the order written; names are package keys, as in `fromPackageJson`. */
+/**
+ * Calls apply in the order written, and each name is checked when its call runs; names are package
+ * keys, as in `fromPackageJson`.
+ */
 export interface TsConfigMappingsBuilder extends ConfigBuilder<SharedMappingsConfig> {
   /** Keeps only these packages. Throws on a name no paths key yields. */
   only(names: string[]): TsConfigMappingsBuilder;
+  /** Leaves these packages out. Throws on a name with a `*` that no paths key yields. */
   skip(names: string[]): TsConfigMappingsBuilder;
   /** Merges `cfg` into these packages' config. Throws on a name no paths key yields. */
   patch(names: string[], cfg: Omit<MappingPackageConfig, 'entries'>): TsConfigMappingsBuilder;

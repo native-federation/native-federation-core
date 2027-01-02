@@ -159,11 +159,11 @@ describe('a package placed with packageJson', () => {
     );
   });
 
-  // The calls reduce to one result, and placement is read from it, not from the calls.
+  // Each .override starts the package over, so the last one decides where it is.
   describe('and then overridden again', () => {
     const placed = { packageJson: 'vendor/lib/package.json' };
 
-    it('is unplaced by a later .override, so an undeclared name fails the name check', async () => {
+    it('is unplaced by a later .override, so one that is not installed throws', async () => {
       await expect(
         resolve(h =>
           h
@@ -171,7 +171,7 @@ describe('a package placed with packageJson', () => {
             .override({ lib: placed })
             .override({ lib: { singleton: false } })
         )
-      ).rejects.toThrow(".override() names 'lib', which the dependencies of");
+      ).rejects.toThrow("Could not resolve 'lib'");
     });
 
     it('is shared from node_modules when declared and installed', async () => {
@@ -196,11 +196,13 @@ describe('a package placed with packageJson', () => {
     });
 
     it('keeps the placement the later .override sets', async () => {
-      const result = await resolve(h =>
-        h
-          .fromPackageJson('package.json')
-          .override({ lib: { singleton: false } })
-          .override({ lib: placed })
+      const result = await resolve(
+        h =>
+          h
+            .fromPackageJson('package.json')
+            .override({ lib: { singleton: false } })
+            .override({ lib: placed }),
+        workspace({ lib: '^2.0.0' })
       );
 
       expect(result['lib']).toMatchObject({ packageJson: PLACED });
