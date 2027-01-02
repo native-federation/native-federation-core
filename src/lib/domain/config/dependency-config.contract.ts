@@ -20,9 +20,9 @@ export interface DependencyConfig {
    * shared one anyway. Default: `true`.
    */
   strictVersion?: boolean;
-  /** The accepted range. Default: `'auto'`: the declared range, else `~` on that version. */
+  /** The accepted range. Default: `'auto'`: the declared range, else `~` on the version found. */
   requiredVersion?: string | RequiredVersionConfig;
-  /** Which entry points besides the main one are published. */
+  /** Which entry points are published. Default: those the build reaches. */
   secondaries?: SecondariesConfig;
   /** `'pool'` builds the packages of one `pool` label in one bundle. Default: `'package'`. */
   build?: 'package' | 'pool';
