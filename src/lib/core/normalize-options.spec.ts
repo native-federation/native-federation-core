@@ -937,10 +937,10 @@ describe('normalizeFederationOptionsCore', () => {
       ]);
     });
 
-    it('reads ** in an exclude as *, also in the walk', async () => {
+    it('matches an exclude at every star, also in the walk', async () => {
       const ui = {
         entries: { '@org/ui': 'libs/ui/index.ts', '@org/ui/internal': 'libs/ui/internal.ts' },
-        secondaries: { exclude: ['**/internal'] },
+        secondaries: { exclude: ['*/ui/*'] },
       };
       const { shared, mappings } = await normalized(
         {

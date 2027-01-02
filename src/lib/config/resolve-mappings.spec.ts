@@ -23,17 +23,13 @@ describe('mappingPackagesOf', () => {
     expect(info.mock.calls).toEqual([['No mapping is shared: sharedMappings lists no packages.']]);
   });
 
-  // The walk reads `exclude` from here, so a `**` must be gone.
-  it('passes a valid object on, with its secondaries normalized', () => {
-    const ui = { singleton: false, ...ENTRIES };
-    const app = { build: 'package' as const, entries: { '@app/*': 'apps/*' } };
-    const packages = { '@org/ui': { ...ui, secondaries: { exclude: ['**/x'] } }, '@app/*': app };
-    const secondaries = { prune: true, glob: false, include: [], exclude: [] };
+  it('passes a valid object on as written', () => {
+    const packages = {
+      '@org/ui': { singleton: false, ...ENTRIES, secondaries: { exclude: ['@org/ui/x'] } },
+      '@app/*': { build: 'package' as const, entries: { '@app/*': 'apps/*' } },
+    };
 
-    expect(mappingPackagesOf({ packages })).toEqual({
-      '@org/ui': { ...ui, secondaries: { ...secondaries, exclude: ['*/x'] } },
-      '@app/*': { ...app, secondaries },
-    });
+    expect(mappingPackagesOf({ packages })).toBe(packages);
   });
 
   describe('throws for the shape', () => {

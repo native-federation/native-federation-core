@@ -22,15 +22,19 @@ export function parseWildcard(pattern: string): WildcardPattern {
   return { prefix: pattern.slice(0, i), suffix: pattern.slice(i + 1), hasWildcard: true };
 }
 
-// Exact unless the pattern has a '*', whose prefix and suffix may not overlap.
+// Exact without a '*'; each '*' matches any characters. No RegExp: many stars make it backtrack.
 export function matchesWildcard(value: string, pattern: string): boolean {
-  const { prefix, suffix, hasWildcard } = parseWildcard(pattern);
-  if (!hasWildcard) return value === pattern;
-  return (
-    value.length >= prefix.length + suffix.length &&
-    value.startsWith(prefix) &&
-    value.endsWith(suffix)
-  );
+  const [first = '', ...middle] = pattern.split('*');
+  const last = middle.pop();
+  if (last === undefined) return value === pattern;
+  if (!value.startsWith(first) || !value.endsWith(last)) return false;
+  let end = first.length;
+  for (const text of middle) {
+    const at = value.indexOf(text, end);
+    if (at === -1) return false;
+    end = at + text.length;
+  }
+  return end + last.length <= value.length;
 }
 
 /**
@@ -38,9 +42,12 @@ export function matchesWildcard(value: string, pattern: string): boolean {
  * also covers its subpaths, and the one '*' matches only where prefix and suffix do not overlap.
  */
 export function matchesName(specifier: string, pattern: string): boolean {
+  const { prefix, suffix, hasWildcard } = parseWildcard(pattern);
+  if (!hasWildcard) return specifier === pattern || specifier.startsWith(pattern + '/');
   return (
-    matchesWildcard(specifier, pattern) ||
-    (!pattern.includes('*') && specifier.startsWith(pattern + '/'))
+    specifier.length >= prefix.length + suffix.length &&
+    specifier.startsWith(prefix) &&
+    specifier.endsWith(suffix)
   );
 }
 

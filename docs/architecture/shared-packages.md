@@ -129,11 +129,12 @@
   published. It is a plain object with those four keys, `prune` and `glob` booleans, `include` and
   `exclude` arrays of names; anything else throws, naming the package.
 - A name is written in full, as in an import: `'rxjs/testing'`, and the package's own name for its
-  main entry. It takes one `*`, which matches any characters, `/` included, so `**` is read as `*`.
-  A name with two separate stars or a leading dot (`'.'`, `'./testing'`) throws.
+  main entry. Each `*` in it matches any characters, `/` included. A name with a leading dot (`'.'`,
+  `'./testing'`) throws. `'rxjs/*'` is every entry point of `rxjs` but the main one.
 - A pattern sees the whole name, the package's part too: `'*/testing'` leaves out the `testing` entry
-  point of every package, and also a package called `@org/testing`. An import of that one fails the
-  build, naming the exclude; a mapping of that name is bundled into its importer, without a message.
+  points of every package, `@angular/common/http/testing` included, and also a package called
+  `@org/testing`. An import of that one fails the build, naming the exclude; a mapping of that name is
+  bundled into its importer, without a message.
 - Normalize lists the main entry, every explicit `exports` key whose target is a script, and with
   `glob: true` the script files under each wildcard export, sorted. The target is the one
   `exports` gives for the config's platform. A key without one is not listed, though an import of it

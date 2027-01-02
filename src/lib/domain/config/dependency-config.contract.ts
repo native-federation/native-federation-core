@@ -40,8 +40,8 @@ export interface DependencyConfig {
 }
 
 /**
- * Full names, as in an import; the package's own name is its main entry. One `*` matches any
- * characters, `/` included.
+ * Full names, as in an import; the package's own name is its main entry. Each `*` matches
+ * any characters, `/` included.
  */
 export interface SecondariesConfig {
   /**
@@ -79,7 +79,6 @@ export interface Versions {
 
 export type SharedEntryConfig = DependencyConfig & { prune?: false };
 
-// Full names, with `**` read as `*`.
 export interface NormalizedSecondaries {
   prune: boolean;
   include: string[];

@@ -16,9 +16,6 @@ import { resolveModuleFile } from '../utils/module-file.js';
 import { inferPackageFromSecondary, subpathOf } from '../utils/normalize.js';
 import { logger } from '../utils/logger.js';
 
-// A `*` matches slashes too, so `**` says nothing more.
-const withSingleStars = (name: string): string => name.replace(/\*+/g, '*');
-
 const SECONDARIES_FIELDS = new Set(['prune', 'glob', 'include', 'exclude']);
 
 export const DEFAULT_SECONDARIES: NormalizedSecondaries = { prune: true, include: [], exclude: [] };
@@ -48,9 +45,7 @@ export const kindOf = (value: unknown): string =>
         : `a ${typeof value}`;
 
 const isEntryName = (value: unknown): boolean =>
-  typeof value === 'string' &&
-  !value.startsWith('.') &&
-  withSingleStars(value).split('*').length <= 2;
+  typeof value === 'string' && !value.startsWith('.');
 
 const isNameList = (value: unknown): boolean =>
   value === undefined || (Array.isArray(value) && value.every(isEntryName));
@@ -73,14 +68,14 @@ export function normalizeSecondaries(
     throw new Error(
       `Package '${name}' sets secondaries: ${JSON.stringify(secondaries)}; it takes ` +
         `{ prune, glob, include, exclude }, with prune and glob as booleans and include and ` +
-        `exclude as arrays of full names, such as 'rxjs/testing', each with at most one '*'.`
+        `exclude as arrays of full names, such as 'rxjs/testing'.`
     );
   }
   return {
     prune: secondaries?.prune ?? true,
     glob: secondaries?.glob ?? false,
-    include: (secondaries?.include ?? []).map(withSingleStars),
-    exclude: (secondaries?.exclude ?? []).map(withSingleStars),
+    include: secondaries?.include ?? [],
+    exclude: secondaries?.exclude ?? [],
   };
 }
 
@@ -122,8 +117,8 @@ export function listSecondaries(
     if (!listed.has(entry) && (!isOwn || unresolvable(entry, packageJson, ctx))) {
       throw new Error(
         `secondaries.include of '${name}' names '${entry}', which is no entry point of ` +
-          `${packageJson}. Name one in full, such as '${name}' for the main one, in a .patch of ` +
-          `its own package.`
+          `${packageJson}. Name entry points in full, such as '${name}/sub', or '${name}' for the ` +
+          `main one, each in a .patch of its own package.`
       );
     }
     listed.add(entry);

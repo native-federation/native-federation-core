@@ -836,8 +836,8 @@ describe('secondaries', () => {
 
     await expect(resolveFrom(declaring(), shared)).rejects.toThrow(
       `secondaries.include of 'lib' names 'lib/sub', which is no entry point of ` +
-        `${path.join(WS, 'node_modules/lib/package.json')}. Name one in full, such as 'lib' for ` +
-        'the main one, in a .patch of its own package.'
+        `${path.join(WS, 'node_modules/lib/package.json')}. Name entry points in full, such ` +
+        "as 'lib/sub', or 'lib' for the main one, each in a .patch of its own package."
     );
   });
 
@@ -857,10 +857,8 @@ describe('secondaries', () => {
           .patch(['lib'], { secondaries: { exclude } })
       );
 
-      expect(shared['lib']).toMatchObject({
-        entryPoints: {},
-        secondaries: { prune: true, include: [], exclude },
-      });
+      expect(shared['lib']!.entryPoints).toEqual({});
+      expect(shared['lib']!.secondaries).toEqual({ prune: true, include: [], exclude });
     }
   );
 

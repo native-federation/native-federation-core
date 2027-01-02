@@ -108,6 +108,24 @@ describe('matchesWildcard', () => {
     expect(matchesWildcard('@org/testing', '@org/*/testing')).toBe(false);
     expect(matchesWildcard('@org/ui/testing', '@org/*/testing')).toBe(true);
   });
+
+  it.each([
+    ['@org/ui/testing/a/b', '*/testing/*', true],
+    ['@org/ui/testing', '*/testing/*', false],
+    ['@org/ui/x/testing/y', '@org/**/testing/*', true],
+    ['a/b/c', 'a/*/b/*c', false],
+    ['abc', 'ab*bc*', false],
+    ['aXbYbc', 'a*b*bc', true],
+    ['abc', 'a*b*bc', false],
+    ['abc', '**', true],
+    ['', '**', true],
+  ])('matches %j against %s at every star: %j', (value, pattern, expected) => {
+    expect(matchesWildcard(value, pattern)).toBe(expected);
+  });
+
+  it('answers at once for a pattern of many stars', () => {
+    expect(matchesWildcard('a'.repeat(200), 'a*'.repeat(50) + 'b')).toBe(false);
+  });
 });
 
 describe('matchesName', () => {

@@ -60,12 +60,6 @@ describe('normalizeSecondaries', () => {
     });
   });
 
-  it('reads ** as *', () => {
-    expect(
-      normalizeSecondaries('lib', { include: ['lib/**', 'lib'], exclude: ['**/testing'] })
-    ).toMatchObject({ include: ['lib/*', 'lib'], exclude: ['*/testing'] });
-  });
-
   it.each([
     [false],
     [true],
@@ -82,13 +76,11 @@ describe('normalizeSecondaries', () => {
     [{ glob: 'no' }],
     [{ include: ['.'] }],
     [{ exclude: ['./testing'] }],
-    [{ include: ['*/testing/*'] }],
-    [{ exclude: ['**/testing/**'] }],
   ])('throws for secondaries: %j', secondaries => {
     expect(() => normalizeSecondaries('lib', secondaries as SecondariesConfig)).toThrow(
       `Package 'lib' sets secondaries: ${JSON.stringify(secondaries)}; it takes { prune, glob, ` +
         'include, exclude }, with prune and glob as booleans and include and exclude as arrays of ' +
-        "full names, such as 'rxjs/testing', each with at most one '*'."
+        "full names, such as 'rxjs/testing'."
     );
   });
 });
@@ -185,7 +177,8 @@ describe('listSecondaries', () => {
   it('include: throws for an exact path that does not resolve', () => {
     expect(() => list(angularCommon(), { include: ['lib/locales/xx'] })).toThrow(
       `secondaries.include of 'lib' names 'lib/locales/xx', which is no entry point of ${PKG}. ` +
-        "Name one in full, such as 'lib' for the main one, in a .patch of its own package."
+        "Name entry points in full, such as 'lib/sub', or 'lib' for the main one, each in a .patch " +
+        'of its own package.'
     );
   });
 
@@ -310,6 +303,12 @@ describe('listSecondaries', () => {
       'lib/testing',
       'lib/upgrade',
     ]);
+  });
+
+  it.each(['*/testing/*', '**/testing/**'])('exclude: %s matches at every star', pattern => {
+    const exports = { '.': './i.js', './a/testing': './t.js', './a/testing/b': './b.js' };
+
+    expect(list(lib({ exports }), { exclude: [pattern] })).toEqual(['lib', 'lib/a/testing']);
   });
 
   it.each(['lib', '@org/lib'])('exclude: */testing leaves out %s/testing', name => {

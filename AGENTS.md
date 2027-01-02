@@ -139,7 +139,7 @@ get wrong:
   a `/` (`'@angular'`), and a `*` in it is literal. A typo throws, except in `.skip`.
 - Config is per package, never per entry point: a subpath of a shared package in a call or a key throws. `secondaries`
   (`{ prune, glob, include, exclude }`) says which entry points are published, by full names, the
-  package's own name for the main one; one `*` matches any characters, `/` too
+  package's own name for the main one; each `*` matches any characters, `/` too
   ([Shared packages](docs/architecture/shared-packages.md)).
 - Only what the build reaches is published. `secondaries.include` publishes what nothing reaches; a
   `*` in it only matches what is listed, so files under a wildcard export need `glob: true`.
