@@ -1,7 +1,7 @@
 import * as path from 'path';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { readMappingVersion, versionMappingPackages } from './mapping-version.js';
-import { mappingPackages } from './__test-helpers__/mapping-packages.js';
+import { versionedMappings } from './__test-helpers__/mapping-packages.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
 import type { ImportToPath } from '../domain/utils/mapped-path.contract.js';
@@ -80,7 +80,7 @@ describe('versionMappingPackages', () => {
     configs: Record<string, Cfg> = {},
     declared?: Record<string, Cfg>
   ) =>
-    mappingPackages(
+    versionedMappings(
       mappings,
       {
         ...Object.fromEntries(
@@ -118,12 +118,8 @@ describe('versionMappingPackages', () => {
     });
   });
 
-  it.each([
-    ['version', cfg({ version: '3.0.0' })],
-    ['requiredVersion: { version }', cfg({ requiredVersion: { version: '3.0.0', range: '^' } })],
-    // The explicit object form drives the version ahead of a written one, as in 4.x.
-    ['both', cfg({ version: '2.0.0', requiredVersion: { version: '3.0.0' } })],
-  ])('takes an explicit %s without reading the disk', (_label, config) => {
+  it('takes requiredVersion: { version } without reading the disk', () => {
+    const config = cfg({ requiredVersion: { version: '3.0.0', range: '^' } });
     const io = createMemoryIo();
     const isFile = vi.spyOn(io, 'isFile');
 
@@ -171,35 +167,18 @@ describe('versionMappingPackages', () => {
     });
   });
 
-  // 4.x published a range written as the version as the record's version, read '' and
-  // 'auto' as unset, and published a library's '1.0' as it was. A top-level version is what the
-  // package provides, so only the object form reads 'auto' and '' as unset; it is checked even
-  // when requiredVersion: { version } overrides it. A JS config may pass null.
-  it.each([
-    ['a written version', cfg({ version: '^2.0.0' }), createMemoryIo()],
-    ["a written 'auto'", cfg({ version: 'auto' }), createMemoryIo()],
-    ["a written ''", cfg({ version: '' }), createMemoryIo()],
-    ['a written null', cfg({ version: null as unknown as string }), createMemoryIo()],
-    [
-      "a written 'auto' beside an override",
-      cfg({ version: 'auto', requiredVersion: { version: '1.0.0' } }),
-      createMemoryIo(),
-    ],
-    [
-      "the library's",
-      cfg(),
-      createMemoryIo().setFile('/ws/libs/ui/package.json', JSON.stringify({ version: '1.0' })),
-    ],
-  ])(
-    'throws for %s that is not exact, naming the package and where to fix it',
-    (_label, config, io) => {
-      expect(() =>
-        version(io, { '@org/ui': '/ws/libs/ui/index.ts' }, { '@org/ui': config })
-      ).toThrow(
-        /^Shared mapping package '@org\/ui' has version .*, which is not an exact version\. Set an exact version such as '1\.2\.3' in its package\.json or as version, or leave version out\.$/
-      );
-    }
-  );
+  // 4.x published it as it was.
+  it("throws for a library's version that is not exact, naming the package and where to fix it", () => {
+    const io = createMemoryIo().setFile(
+      '/ws/libs/ui/package.json',
+      JSON.stringify({ version: '1.0' })
+    );
+
+    expect(() => version(io, { '@org/ui': '/ws/libs/ui/index.ts' })).toThrow(
+      `Shared mapping package '@org/ui' has version "1.0", which is not an exact version. Set one ` +
+        "such as '1.2.3' in its package.json, or with requiredVersion: { version }."
+    );
+  });
 
   // The source entry is the one named like the package, else the first: packageSources' rule.
   describe('a declared package', () => {
@@ -274,8 +253,8 @@ describe('versionMappingPackages', () => {
         "- '@org/ui', read from libs/ui/src\n" +
         "- '@org/auth', read from libs/auth\n" +
         'Add a version to the workspace root package.json, which covers all of them, or to each ' +
-        "library's, or set one with .patch(['@org/ui'], { version }), written after any " +
-        '.package() that groups it.'
+        "library's, or set one with .patch(['@org/ui'], { requiredVersion: { version } }), " +
+        'written after any .package() that groups it.'
     );
   });
 
@@ -299,7 +278,7 @@ describe('versionMappingPackages', () => {
         '/ws',
         () => Object.keys(packages)[0]!
       )
-    ).toThrow(".patch(['@org/ui/*'], { version }), written after");
+    ).toThrow(".patch(['@org/ui/*'], { requiredVersion: { version } }), written after");
   });
 
   it('keeps strictVersion: false, which only relaxes the runtime check', () => {

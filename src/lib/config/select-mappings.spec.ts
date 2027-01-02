@@ -253,7 +253,7 @@ describe('groupMappingPackages', () => {
   it('gives an entry of a literal key that package, with its config', () => {
     const packages = {
       '@org/data': {
-        version: '3.0.0',
+        requiredVersion: { version: '3.0.0' },
         secondaries: { exclude: ['@org/data/x'] },
         entries: { '@org/data/core': 'libs/core', '@org/data/http': 'libs/http' },
       },
@@ -262,7 +262,7 @@ describe('groupMappingPackages', () => {
       '@org/data': {
         singleton: true,
         strictVersion: true,
-        version: '3.0.0',
+        requiredVersion: { version: '3.0.0' },
         entryPoints: { '@org/data/core': '/c.ts', '@org/data/http': '/h.ts' },
       },
     });

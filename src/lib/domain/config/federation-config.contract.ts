@@ -16,12 +16,10 @@ export type ExposeConfig = {
 
 export type MappingPackageConfig = Omit<DependencyConfig, 'packageJson' | 'build'> & {
   /**
-   * `'pool'` builds the mappings of one `pool` label in one bundle. `'all'`, on any mapping, builds
-   * every mapping that sets no `build` in one bundle. Default: `'package'`.
+   * `'pool'` builds the mappings of one `pool` label in one bundle, `'all'` every mapping that sets
+   * `'all'`. Default: `'package'`.
    */
   build?: 'package' | 'pool' | 'all';
-  /** The exact version the library provides. Default: its package.json version. */
-  version?: string;
   /** Specifier, or a pattern with one '*', -> path from the workspace root with the same '*'. */
   entries: Record<string, string>;
 };

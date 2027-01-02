@@ -27,7 +27,7 @@ it.each([
     .setFile(`${UI}\\button.ts`, 'export const button = 1;');
   const mappings = mappingPackages(
     { '@org/ui': `${UI}\\index.ts` },
-    { '@org/ui': { version: '1.0.0' } }
+    { '@org/ui': { requiredVersion: { version: '1.0.0' } } }
   );
   const resolve = createMappingImportResolverCore(mappings, io, standInAnalyzer(io));
 

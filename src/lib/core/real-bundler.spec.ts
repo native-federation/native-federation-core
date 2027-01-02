@@ -397,7 +397,11 @@ describe.each<Mode & { mode: string }>([
 describe.each<Pick<Mode, 'libraries'> & { grouping: string; bundles: string[][] }>([
   {
     grouping: "'all' with one 'package'",
-    libraries: { a: { build: 'all', preload: true }, c: { build: 'package' } },
+    libraries: {
+      a: { build: 'all', preload: true },
+      b: { build: 'all' },
+      c: { build: 'package' },
+    },
     bundles: [['_org_a.js', '_org_b.js'], ['_org_c.js']],
   },
   {

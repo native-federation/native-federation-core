@@ -1,5 +1,8 @@
 export interface RequiredVersionConfig {
-  /** Overrides the installed version: the range derives from it and the record publishes it. */
+  /**
+   * Overrides the version in the `package.json` of the package, or of a mapping's library: the range
+   * derives from it and the record publishes it.
+   */
   version?: string;
   /** Default: `'~'`. */
   range?: 'exact' | '^' | '~';
@@ -17,7 +20,7 @@ export interface DependencyConfig {
    * shared one anyway. Default: `true`.
    */
   strictVersion?: boolean;
-  /** The accepted range. Default: `'auto'`: the declared range, else `~` on the installed one. */
+  /** The accepted range. Default: `'auto'`: the declared range, else `~` on that version. */
   requiredVersion?: string | RequiredVersionConfig;
   /** Which entry points besides the main one are published. */
   secondaries?: SecondariesConfig;

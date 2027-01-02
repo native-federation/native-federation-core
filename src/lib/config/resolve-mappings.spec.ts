@@ -85,7 +85,10 @@ describe('mappingPackagesOf', () => {
       ['platform', 'a mapping is built for the browser'],
       ['entryPoint', 'its files are its entries'],
       ['packageInfo', 'its files are its entries'],
-      ['packageJson', "its version comes from its library's package.json, or from version"],
+      [
+        'packageJson',
+        "its version comes from its library's package.json, or from requiredVersion: { version }",
+      ],
     ])('%s', (field, why) => {
       expect(one({ ...ENTRIES, [field]: 'x' })).toThrow(
         `Shared mapping package '@org/ui' sets ${field}, which a mapping does not take: ${why}.`
@@ -95,6 +98,14 @@ describe('mappingPackagesOf', () => {
     it('includeSecondaries, naming secondaries', () => {
       expect(one({ ...ENTRIES, includeSecondaries: true })).toThrow(
         'includeSecondaries was removed in v5. Use secondaries: { prune, glob, include, exclude }.'
+      );
+    });
+
+    it('version, naming requiredVersion', () => {
+      expect(one({ ...ENTRIES, version: '1.2.3' })).toThrow(
+        'version on a shared or mapping package was removed in v5. Use requiredVersion for the ' +
+          'range, or requiredVersion: { version } to override the version in its package.json. ' +
+          `See ${MIGRATION_GUIDE}#version.`
       );
     });
 

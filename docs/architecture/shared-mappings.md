@@ -117,7 +117,8 @@
 - For a folder imported by its path, bundlers read `browser`, `module` and `main`, before any index file
   and without `exports`. Where that is another file than the published one, such an import is a second copy.
 - The version is looked for from the published file upwards. A `package.json` that names a file outside
-  its library (`../../dist/libs/ui/index.js`) does not give its own version; set the mapping's `version`.
+  its library (`../../dist/libs/ui/index.js`) does not give its own version; set the mapping's
+  `requiredVersion: { version }`.
 - An object `browser` field is not read. A library that uses it to replace a file only Node can load may
   fail the build; `.skip` it.
 - With a `*` key on a folder (`'@org/*': ['libs/*']`), the file a `package.json` names has two names,

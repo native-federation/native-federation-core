@@ -131,21 +131,23 @@ get wrong:
   the typecheck fails.
 - Most 4.x forms throw, naming their replacement: `shareAll()`, `share()`, `mappingsFromWorkspace()`,
   `.filter()`, `fromPackageJson(cfg)` without a file, a `sharedMappings` array, a top-level `skip`
-  or `chunks`, `version: 'auto'`, `features.ignoreUnusedDeps` and `features.mappingVersion`, and on
-  a shared package `version`, `platform`, `packageInfo` and `includeSecondaries`.
+  or `chunks`, `version: 'auto'`, `features.ignoreUnusedDeps` and `features.mappingVersion`, on a
+  shared package `platform` and `packageInfo`, and on a shared package or a mapping `version` and
+  `includeSecondaries`.
 - The builders read no file while the config evaluates: normalize calls their `get` when the build
   starts. Never call `.get()` in a config.
 - Builder calls apply in the order written. A name is a package key that covers the keys under it at
   a `/` (`'@angular'`), and a `*` in it is literal. A typo throws when its call runs, except in
   `.skip`, where only a name with a `*` is checked.
+- `.package()` keeps the settings its keys share and throws when they differ: set those in its cfg.
 - Config is per package, never per entry point: a subpath of a shared package in a call or a key throws. `secondaries`
   (`{ prune, glob, include, exclude }`) says which entry points are published, by paths relative to
   the package; on a mapping package by full names
   ([Shared packages](docs/architecture/shared-packages.md)).
 - Only what the build reaches is published. `secondaries.include` publishes what nothing reaches; a
   `*` in it only matches what is listed, so files under a wildcard export need `glob: true`.
-- `requiredVersion` is the one version input of a shared package; on a mapping, `version` is the
-  exact version the library provides.
+- `requiredVersion` is the one version input of a shared package and of a mapping; `{ version }` in
+  it overrides the version in the `package.json`.
 - `externals` win over `shared` and `sharedMappings`, and a published mapping wins over `shared`. Both
   only warn. The walk stops at an external, so what only an external imports is not shared.
 - `platform` is one per build and applies to shared packages only; mappings and exposed modules are

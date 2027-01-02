@@ -1335,7 +1335,7 @@ describe('bundleSharedCore (via injected io, repo and build adapter)', () => {
           ...makeConfig(),
           sharedMappings: mappingPackages(
             { '@org/a': '/ws/libs/a/index.ts' },
-            { '@org/a': { singleton: true, strictVersion: true, version } }
+            { '@org/a': { singleton: true, strictVersion: true, requiredVersion: { version } } }
           ),
         },
         makeFedOptions()

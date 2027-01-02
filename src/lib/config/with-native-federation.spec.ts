@@ -173,8 +173,8 @@ describe('withNativeFederation', () => {
       })
     ).toThrow(
       "features.mappingVersion was removed in v5. Use a version in the library's package.json, " +
-        'or .patch([name], { version }); strictVersion: false only relaxes the check. See ' +
-        'https://native-federation.com/docs/v5/migration#shared-mappings.'
+        'or .patch([name], { requiredVersion: { version } }); strictVersion: false only relaxes ' +
+        'the check. See https://native-federation.com/docs/v5/migration#shared-mappings.'
     );
   });
 

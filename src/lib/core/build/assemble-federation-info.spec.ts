@@ -151,7 +151,7 @@ describe('assembleFederationInfo', () => {
       shared: {},
       sharedMappings: mappingPackages(
         { '@org/a': '/ws/a.ts' },
-        { '@org/a': { requiredVersion: '^2.0.0', version: '2.1.0' } }
+        { '@org/a': { requiredVersion: { version: '2.1.0', range: '^' } } }
       ),
     });
 

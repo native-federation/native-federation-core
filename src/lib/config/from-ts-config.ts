@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { isDeepStrictEqual } from 'util';
 import type { TsConfigMappingsBuilder } from '../domain/config/config-builders.contract.js';
 import type { MappingPackageConfig } from '../domain/config/federation-config.contract.js';
 import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
@@ -7,6 +8,7 @@ import { logger } from '../utils/logger.js';
 import { quotedList } from '../utils/format-list.js';
 import { matchesName, toPosix } from '../utils/path-patterns.js';
 import { removedInV5 } from './migration-guide.js';
+import { normalizeSecondaries } from './package-secondaries.js';
 import {
   assertSkipNames,
   type BuilderContext,
@@ -15,6 +17,7 @@ import {
   isPackageName,
   matchesAny,
   namesToCheck,
+  PACKAGE_DEFAULTS,
   patched,
   workspaceRootOf,
 } from './select-packages.js';
@@ -90,7 +93,7 @@ function chain(source: Source, steps: readonly Step[]): TsConfigMappingsBuilder 
       return add({
         verb: 'package',
         names: [name],
-        run: packages => regrouped(packages, name, patched(source.base, cfg)),
+        run: packages => regrouped(packages, name, source.base, cfg),
       });
     },
     filter: () => {
@@ -105,18 +108,41 @@ function chain(source: Source, steps: readonly Step[]): TsConfigMappingsBuilder 
   return builder;
 }
 
-function regrouped(packages: Packages, name: string, cfg: BaseConfig): Packages {
+// With the defaults written out, so that spelling one out is no difference.
+const inFull = (name: string, cfg: BaseConfig): BaseConfig => ({
+  ...PACKAGE_DEFAULTS,
+  chunks: true,
+  preload: false,
+  shareScope: '',
+  ...cfg,
+  secondaries: normalizeSecondaries(name, cfg.secondaries),
+});
+
+function regrouped(packages: Packages, name: string, base: BaseConfig, cfg: BaseConfig): Packages {
+  const { requiredVersion, secondaries } = base;
   const moved: Record<string, string> = {};
+  const settings: BaseConfig[] = [];
   const rest: Packages = new Map();
-  for (const [key, pkg] of packages) {
-    const kept = Object.entries(pkg.entries).filter(([entry, target]) => {
-      if (!matchesAny(entry, [name])) return true;
-      moved[entry] = target;
-      return false;
-    });
-    if (kept.length > 0) rest.set(key, { ...pkg, entries: Object.fromEntries(kept) });
+  for (const [key, { entries, ...own }] of packages) {
+    const all = Object.entries(entries);
+    const inside = all.filter(([entry]) => matchesAny(entry, [name]));
+    const kept = all.filter(([entry]) => !matchesAny(entry, [name]));
+    if (kept.length > 0) rest.set(key, { ...own, entries: Object.fromEntries(kept) });
+    if (inside.length === 0) continue;
+    Object.assign(moved, Object.fromEntries(inside));
+    // The version and `secondaries` of an outer package are about its own entries.
+    const taken = matchesAny(key, [name])
+      ? own
+      : definedFields({ ...own, requiredVersion, secondaries });
+    settings.push(patched(taken, cfg));
   }
-  if (Object.keys(moved).length > 0) rest.set(name, { ...cfg, entries: moved });
+  if (settings.some(one => !isDeepStrictEqual(inFull(name, one), inFull(name, settings[0]!)))) {
+    throw new Error(
+      `fromTsConfig(...).package('${name}') groups paths keys whose settings differ. Set them in ` +
+        `its cfg, or in a .patch(['${name}'], cfg) written after it, instead of on the keys.`
+    );
+  }
+  if (settings.length > 0) rest.set(name, { ...settings[0], entries: moved });
   return rest;
 }
 
