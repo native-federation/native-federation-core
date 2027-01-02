@@ -279,23 +279,26 @@ describe('fromTsConfig', () => {
       const io = workspace({ '@org/a': 'a.ts', '@org/*': 'libs/*' });
 
       expect(await keysOf(read(io, b => b.skip(['@org/*'])))).toEqual({ '@org/a': ['@org/a'] });
-      expect(await keysOf(read(workspace({ '@org/a': 'a.ts' }), b => b.skip(['@org/*'])))).toEqual({
-        '@org/a': ['@org/a'],
-      });
     });
 
-    it('throw as a typo for a * name over exact keys', async () => {
-      await expect(
-        read(workspace({ '@org/a': 'a.ts', '@org/b': 'b.ts' }), b => b.only(['@org/*']))
-      ).rejects.toThrow(".only() names '@org/*', which no paths key in");
-    });
+    it.each(['only', 'skip'] as const)(
+      'throw as a typo for a * name over exact keys in .%s()',
+      async verb => {
+        await expect(
+          read(workspace({ '@org/a': 'a.ts', '@org/b': 'b.ts' }), b => b[verb](['@org/*']))
+        ).rejects.toThrow(`.${verb}() names '@org/*', which no paths key in`);
+      }
+    );
 
     // A name with a `*` is never a specifier, so no `*` entry yields it.
-    it('throw as a typo, not inside a package, for a * name a * entry would match', async () => {
-      await expect(
-        read(workspace({ '@org/*': 'libs/*' }), b => b.only(['@org/ui/*']))
-      ).rejects.toThrow(".only() names '@org/ui/*', which no paths key in");
-    });
+    it.each(['only', 'skip'] as const)(
+      'throw as a typo, not inside a package, for a * name a * entry would match in .%s()',
+      async verb => {
+        await expect(
+          read(workspace({ '@org/*': 'libs/*' }), b => b[verb](['@org/ui/*']))
+        ).rejects.toThrow(`.${verb}() names '@org/ui/*', which no paths key in`);
+      }
+    );
 
     it('name the tsconfig in a typo, for .only and .patch alike', async () => {
       await expect(
@@ -306,7 +309,7 @@ describe('fromTsConfig', () => {
       );
     });
 
-    it('stay silent for a .skip name no key matches', async () => {
+    it('stay silent for a .skip name without a * that no key matches', async () => {
       expect(await keysOf(read(workspace({ '@a': 'a.ts' }), b => b.skip(['@nope'])))).toEqual({
         '@a': ['@a'],
       });

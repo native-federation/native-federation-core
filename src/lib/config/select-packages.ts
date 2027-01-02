@@ -50,6 +50,10 @@ export function assertSkipNames(names: readonly unknown[]): void {
   );
 }
 
+// Skipping what is absent is fine, but a `*` is literal, so one that matches nothing is a mistake.
+export const namesToCheck = ({ verb, names }: { verb: string; names: readonly string[] }) =>
+  verb === 'skip' ? names.filter(name => name.includes('*')) : names;
+
 export function patched<T extends Pick<DependencyConfig, 'secondaries'>>(
   entry: T,
   cfg: Partial<T>

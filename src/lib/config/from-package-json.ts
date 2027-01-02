@@ -11,7 +11,6 @@ import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { createPackageJsonRepository } from '../utils/io/package-json-repository.js';
 import { quotedList } from '../utils/format-list.js';
 import { isUnderDir } from '../utils/path-patterns.js';
-import { inferPackageFromSecondary } from '../utils/normalize.js';
 import { removedInV5 } from './migration-guide.js';
 import { readDependencySources, type DependencySource } from './dependency-sources.js';
 import { assertNotPlacedMany } from './placed-packages.js';
@@ -19,6 +18,7 @@ import {
   assertSkipNames,
   assertWholePackages,
   matchesAny,
+  namesToCheck,
   patched,
   withPackageDefaults,
   workspaceRootOf,
@@ -162,8 +162,10 @@ function read(
   const seeded: Packages = new Map(
     [...sources.keys()].filter(name => !matchesAny(name, RUNTIME_PACKAGES)).map(name => [name, cfg])
   );
-  const packages = steps.reduce((state, step) => step.run(state), seeded);
-  assertNamesDeclared(steps, packages, { names: new Set(sources.keys()), files: absolute });
+  const packages = steps.reduce((state, step) => {
+    assertNamesKnown(step, [...sources.keys(), ...state.keys()], absolute);
+    return step.run(state);
+  }, seeded);
   const repo = createPackageJsonRepository(io);
   const folders = new Map(absolute.map(file => [file, realFolder(io, workspaceRoot, file)]));
   return Object.fromEntries(
@@ -205,42 +207,16 @@ function withDeclaredRange(
   return { ...cfg, requiredVersion: { declared: source.range.trim() } };
 }
 
-interface DeclaredDependencies {
-  names: ReadonlySet<string>;
-  files: readonly string[];
-}
-
-// Checked against the source, not the current set: a name an earlier call removed is no typo.
-function assertNamesDeclared(
-  steps: readonly Step[],
-  packages: Packages,
-  declared: DeclaredDependencies
-): void {
-  // A package placed in the result brings its own package.json, so any call may name it.
-  const placed = [...packages]
-    .filter(([, cfg]) => cfg.packageJson !== undefined)
-    .map(([key]) => inferPackageFromSecondary(key));
-  const known = [...declared.names, ...placed];
-  for (const { verb, names } of steps) {
-    // Skipping what is absent is fine, but a `*` is literal, so one that matches nothing is a mistake.
-    const checked = verb === 'skip' ? names.filter(name => name.includes('*')) : names;
-    const unknown = checked.filter(name =>
-      verb === 'override' ? !known.includes(name) : !known.some(key => matchesAny(key, [name]))
-    );
-    assertDeclared(unknown, `.${verb}()`, declared);
-  }
-}
-
-function assertDeclared(
-  unknown: readonly string[],
-  where: string,
-  { files }: DeclaredDependencies
-): void {
+// `known` includes every declared name, so one an earlier call removed is no typo.
+function assertNamesKnown(step: Step, known: readonly string[], files: readonly string[]): void {
+  const unknown = namesToCheck(step).filter(name =>
+    step.verb === 'override' ? !known.includes(name) : !known.some(key => matchesAny(key, [name]))
+  );
   if (unknown.length === 0) return;
   throw new Error(
-    `${where} names ${quotedList(unknown)}, which the dependencies of ${files.join(', ')} do ` +
-      "not declare. In .only, .skip and .patch, '@scope' covers every package of that scope and " +
-      "a '*' is literal."
+    `.${step.verb}() names ${quotedList(unknown)}, which the dependencies of ${files.join(', ')} do ` +
+      "not declare and no .override before it adds. In .only, .skip and .patch, '@scope' covers " +
+      "every package of that scope and a '*' is literal."
   );
 }
 

@@ -379,10 +379,12 @@ describe('the declared range', () => {
   });
 });
 
-// Checked against what the package.json files declare, never against the current set.
+// When a call runs: against what the package.json files declare, and what the calls before it added.
 describe('the name check', () => {
   const declared = ['a', 'p', '@angular/core', 'es-module-shims'];
   const run = (chain: Chain) => packagesOf(chain, declared);
+  const PLACED = { v: { packageJson: 'v/package.json' } };
+  const CUSTOM = { q: { entryPoint: 'q.js', version: '1.0.0' } };
 
   it.each<[string, Chain]>([
     ['.only()', builder => builder.only(['a', 'ghost'])],
@@ -391,14 +393,14 @@ describe('the name check', () => {
   ])('rejects a name %s gives that matches no dependency', async (where, chain) => {
     await expect(run(chain)).rejects.toThrow(
       `${where} names '${where === '.patch()' ? 'ghost-*' : 'ghost'}', which the dependencies of ` +
-        `${PACKAGE_JSON} do not declare. In .only, .skip and .patch, '@scope' covers ` +
-        "every package of that scope and a '*' is literal."
+        `${PACKAGE_JSON} do not declare and no .override before it adds. In .only, .skip and ` +
+        ".patch, '@scope' covers every package of that scope and a '*' is literal."
     );
   });
 
   it('names every unknown name once', async () => {
     await expect(run(builder => builder.only(['x', 'a', 'y']))).rejects.toThrow(
-      `.only() names 'x', 'y', which the dependencies of ${PACKAGE_JSON} do not declare. In`
+      `.only() names 'x', 'y', which the dependencies of ${PACKAGE_JSON} do not declare and`
     );
   });
 
@@ -421,12 +423,35 @@ describe('the name check', () => {
       'a name an earlier call removed',
       builder => builder.skip(['a']).patch(['a'], {}).only(['a', 'p']),
     ],
+    ['a package an earlier .override places', builder => builder.override(PLACED).only(['v'])],
     [
-      'a package a later .override places',
-      builder => builder.patch(['v'], {}).override({ v: { packageJson: 'v/package.json' } }),
+      'a placed package a later call removes',
+      builder => builder.override(PLACED).patch(['v'], {}).skip(['v']),
     ],
   ])('accepts %s', async (_, chain) => {
     await expect(run(chain)).resolves.toBeDefined();
+  });
+
+  it.each<[string, Chain]>([
+    ['.only() names', builder => builder.only(['a', 'v']).override(PLACED)],
+    ['.patch() names', builder => builder.patch(['v'], {}).override(PLACED)],
+    ['.patch() names', builder => builder.override(PLACED).skip(['v']).patch(['v'], {})],
+  ])('rejects %s a package no call before it places', async (where, chain) => {
+    await expect(run(chain)).rejects.toThrow(`${where} 'v', which the dependencies of`);
+  });
+
+  // `.custom` is no step: the calls see no custom entry.
+  it.each<[string, Chain]>([
+    ['.only()', builder => builder.custom(CUSTOM).only(['a', 'q'])],
+    ['.patch()', builder => builder.custom(CUSTOM).patch(['q'], {})],
+  ])('rejects a custom entry in %s', async (where, chain) => {
+    await expect(run(chain)).rejects.toThrow(`${where} names 'q', which the dependencies of`);
+  });
+
+  it('keeps a custom entry a later .skip names', async () => {
+    const builder = fromPackageJsonCore(declaring(declared), 'package.json').custom(CUSTOM);
+
+    expect((await builder.skip(['q']).get(ctx)).custom).toEqual(CUSTOM);
   });
 
   // A `*` is literal text, so it matches no key but one with that name.

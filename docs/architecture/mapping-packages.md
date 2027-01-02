@@ -36,8 +36,8 @@
   throws, naming the ways out: a paths key of its own, the package, or a `.patch` that excludes the
   name. `.package()` groups paths keys; it does not carve a library out of a `*` key, so
   `.package()` of a name only a `*` key yields throws too. A `.only`, `.patch` or `.package` name
-  that no paths key yields throws as a typo; `.skip` of such a name is silent. `.package` refuses a
-  bare scope (`@org`) and a `*`; a hand-written object may use either as a key.
+  that no paths key yields throws as a typo; `.skip` of such a name is silent, unless it has a `*`.
+  `.package` refuses a bare scope (`@org`) and a `*`; a hand-written object may use either as a key.
 - Normalize checks the object, written by hand or by the helper, the same way and never against a
   tsconfig: `entries` required and non-empty, at most one `*` per key and per path, a `*` key's path
   with a `*` (else every name it matches would load one file), one entry key in one package only, no
