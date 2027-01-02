@@ -11,7 +11,7 @@ import type { PackageFiles } from '../../domain/core/federation-cache.contract.j
 import type { HashPort, IoPort } from '../../domain/utils/io-port.contract.js';
 import type { BuildContext } from '../../domain/core/federation-options.contract.js';
 import { logger } from '../../utils/logger.js';
-import { formatList } from '../../utils/format-list.js';
+import { formatList, quotedList } from '../../utils/format-list.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { packageEntryPoints } from './shared-record.js';
 import { renameByContentCore } from './rename-by-content.js';
@@ -281,9 +281,10 @@ function reportSharedBundleFailure(e: unknown, packages: NormalizedSharedDepende
   const unreached = packagesPublishedUnreached(packages);
   if (unreached.length > 0) {
     logger.notice(
-      `Entry points of ${unreached.join(', ')} are published though nothing imports them ` +
+      `Entry points of ${quotedList(unreached)} are published though nothing imports them ` +
         '(secondaries.prune: false or include). One of them may import an uninstalled package, ' +
-        'e.g. an optional peer: leave it out with secondaries.exclude.'
+        'e.g. an optional peer: leave it out with secondaries.exclude, by its full name such as ' +
+        `'${unreached[0]}/sub'.`
     );
   }
   logger.notice('Run in verbose mode for the full error. More details: https://bit.ly/nf-issue');
@@ -323,7 +324,7 @@ function packagesPublishedUnreached(packages: NormalizedSharedDependenciesConfig
   return Object.entries(packages)
     .filter(([, pkg]) => !pkg.custom)
     .filter(([, pkg]) => Object.values(pkg.entryPoints).some(ep => ep.prune === false))
-    .map(([name]) => `'${name}'`);
+    .map(([name]) => name);
 }
 
 function finalizeSharedOutputs(

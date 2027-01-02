@@ -19,7 +19,7 @@ import {
   captureWildcard,
   isOutsideNodeModules,
   matchesName,
-  matchesWildcard,
+  matchesAnyWildcard,
   parseWildcard,
   substituteWildcard,
   toPosix,
@@ -128,7 +128,7 @@ function namedModule(io: FileReaderPort, folder: string): string | null {
 }
 
 export const isExcluded = (specifier: string, pkg: MappingPackageConfig): boolean =>
-  (pkg.secondaries?.exclude ?? []).some(pattern => matchesWildcard(specifier, pattern));
+  matchesAnyWildcard(specifier, pkg.secondaries?.exclude);
 
 // Every published specifier comes from an entry, so the lookup always finds its package.
 export function groupMappingPackages(

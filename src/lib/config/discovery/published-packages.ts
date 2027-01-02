@@ -5,7 +5,7 @@ import type {
 } from '../../domain/config/dependency-config.contract.js';
 import type { Unpublished } from '../../domain/core/federation-cache.contract.js';
 import { inferPackageFromSecondary } from '../../utils/normalize.js';
-import { matchesName, matchesWildcard } from '../../utils/path-patterns.js';
+import { matchesAnyWildcard, matchesName } from '../../utils/path-patterns.js';
 import { logger } from '../../utils/logger.js';
 import { type ResolveContext, unresolvable } from '../package-secondaries.js';
 import { sharedPackage } from '../shared-entries.js';
@@ -32,26 +32,22 @@ export function classify(
   return pkg && !pkg.custom ? 'package' : 'inline';
 }
 
-const matchesAny = (specifier: string, patterns: readonly string[]) =>
-  patterns.some(pattern => matchesWildcard(specifier, pattern));
-
-const isExcluded = (specifier: string, policy: NormalizedSecondaries) =>
-  matchesAny(specifier, policy.exclude);
-
 export function isPublished(
   specifier: string,
   policy: NormalizedSecondaries,
   reached: { entry: boolean; package: boolean }
 ): boolean {
-  if (isExcluded(specifier, policy)) return false;
-  if (reached.entry || matchesAny(specifier, policy.include)) return true;
+  if (matchesAnyWildcard(specifier, policy.exclude)) return false;
+  if (reached.entry || matchesAnyWildcard(specifier, policy.include)) return true;
   return !policy.prune && reached.package;
 }
 
 export function alwaysPublished(shared: NormalizedSharedDependenciesConfig): string[] {
   return Object.values(shared).flatMap(({ entryPoints, secondaries }) =>
     Object.entries(entryPoints)
-      .filter(([key, entry]) => entry.prune === false || matchesAny(key, secondaries.include))
+      .filter(
+        ([key, entry]) => entry.prune === false || matchesAnyWildcard(key, secondaries.include)
+      )
       .map(([key]) => key)
   );
 }
@@ -107,7 +103,7 @@ export function publishedPackages(
     const name = inferPackageFromSecondary(specifier);
     // Only a custom entry has no packageJson, and it is never classified a package.
     const pkg = shared[name]!;
-    const reason = isExcluded(specifier, pkg.secondaries)
+    const reason = matchesAnyWildcard(specifier, pkg.secondaries.exclude)
       ? 'excluded'
       : unresolvable(specifier, pkg.packageJson!, ctx);
     if (reason) {

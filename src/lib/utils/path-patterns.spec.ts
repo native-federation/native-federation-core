@@ -124,7 +124,7 @@ describe('matchesWildcard', () => {
   });
 
   it('answers at once for a pattern of many stars', () => {
-    expect(matchesWildcard('a'.repeat(200), 'a*'.repeat(50) + 'b')).toBe(false);
+    expect(matchesWildcard('a'.repeat(200) + 'b', 'a*'.repeat(50) + 'c*b')).toBe(false);
   });
 });
 

@@ -37,6 +37,9 @@ export function matchesWildcard(value: string, pattern: string): boolean {
   return end + last.length <= value.length;
 }
 
+export const matchesAnyWildcard = (value: string, patterns: readonly string[] = []): boolean =>
+  patterns.some(pattern => matchesWildcard(value, pattern));
+
 /**
  * Core's reading of a name in `bareImports` or `externals`, on the unresolved specifier: a name
  * also covers its subpaths, and the one '*' matches only where prefix and suffix do not overlap.

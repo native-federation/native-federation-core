@@ -141,7 +141,7 @@ describe('listSecondaries', () => {
       'lib/testing',
       'lib/upgrade',
     ]);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('glob: true lists the files'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('wildcard export need glob: true'));
   });
 
   // The include does not narrow what glob lists; it marks what matches as published unreached.
@@ -242,8 +242,9 @@ describe('listSecondaries', () => {
       'lib/upgrade',
     ]);
     expect(warn).toHaveBeenCalledWith(
-      "secondaries.include of 'lib' has 'lib/nothing/*', which matches no listed entry point " +
-        '(glob: true lists the files under a wildcard export).'
+      "secondaries.include of 'lib' has 'lib/nothing/*', which matches no listed entry point. " +
+        "Names are written in full, such as 'lib/*', and the files under a wildcard export need " +
+        'glob: true.'
     );
   });
 

@@ -11,7 +11,7 @@ import type { Unpublished } from '../domain/core/federation-cache.contract.js';
 import { findOptimalExport, leavesOut, NOT_EXPORTED } from '../utils/package/exports-resolver.js';
 import { resolveInstalledPackageInfo } from '../utils/package/entry-point-resolver.js';
 import { resolvePackageJsonExportsWildcardCore } from '../utils/package/resolve-wildcard-keys.js';
-import { matchesWildcard, toPosix } from '../utils/path-patterns.js';
+import { matchesAnyWildcard, matchesWildcard, toPosix } from '../utils/path-patterns.js';
 import { resolveModuleFile } from '../utils/module-file.js';
 import { inferPackageFromSecondary, subpathOf } from '../utils/normalize.js';
 import { logger } from '../utils/logger.js';
@@ -109,8 +109,7 @@ export function listSecondaries(
       expand(wildcard, libPath, ctx.io).forEach(subpath => listed.add(`${name}/${subpath}`));
     }
   }
-  const isExcluded = (entry: string) =>
-    policy.exclude.some(pattern => matchesWildcard(entry, pattern));
+  const isExcluded = (entry: string) => matchesAnyWildcard(entry, policy.exclude);
   const included = policy.include.filter(pattern => !isExcluded(pattern));
   for (const entry of included.filter(pattern => !pattern.includes('*'))) {
     const isOwn = inferPackageFromSecondary(entry) === name;
@@ -126,8 +125,9 @@ export function listSecondaries(
   for (const pattern of included.filter(pattern => pattern.includes('*'))) {
     if (![...listed].some(entry => matchesWildcard(entry, pattern))) {
       logger.warn(
-        `secondaries.include of '${name}' has '${pattern}', which matches no listed entry point ` +
-          `(glob: true lists the files under a wildcard export).`
+        `secondaries.include of '${name}' has '${pattern}', which matches no listed entry point. ` +
+          `Names are written in full, such as '${name}/*', and the files under a wildcard export ` +
+          `need glob: true.`
       );
     }
   }
