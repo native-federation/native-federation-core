@@ -1,10 +1,11 @@
 import * as path from 'path';
 import * as esbuild from 'esbuild';
 import type { NFBuildAdapter } from '../../domain/core/build-adapter.contract.js';
+import { toRequireResultSource } from '../../utils/package/cjs-named-exports.js';
 import { matchesName } from '../../utils/path-patterns.js';
 
-// A small adapter over a real bundler, not an example of docs/contract.md: it leaves a `require()` of
-// a shared package as it is, and lists no config files in `inputs`.
+// A small adapter over a real bundler, not an example of docs/contract.md: it lists no config files
+// in `inputs`.
 export function createRealBundlerAdapter(options: {
   root: string;
   minify: boolean;
@@ -27,6 +28,7 @@ export function createRealBundlerAdapter(options: {
             if (kind === 'entry-point' || pluginData === 'resolving') return undefined;
             const name = specifier.replace(/(?<=[^./])\/$/, '');
             if (bareImports.some(bare => matchesName(name, bare))) {
+              if (kind === 'require-call') return { path: name, namespace: 'shared-require' };
               return { path: name, external: true };
             }
             const isImport = kind === 'import-statement' || kind === 'dynamic-import';
@@ -37,6 +39,11 @@ export function createRealBundlerAdapter(options: {
             const mapped = found.path && resolveMappingImport(found.path, importer);
             return mapped ? { path: mapped, external: true } : undefined;
           });
+          build.onLoad({ filter: /.*/, namespace: 'shared-require' }, ({ path: name }) => ({
+            contents: `
+              import * as namespace from ${JSON.stringify(name)};
+              module.exports = (${toRequireResultSource})(namespace);`,
+          }));
         },
       };
       const context = await esbuild.context({
