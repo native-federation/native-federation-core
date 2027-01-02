@@ -159,16 +159,15 @@ function read(
   const absolute = files.map(file => path.resolve(workspaceRoot, file));
   const sources = readDependencySources(io, absolute);
   const cfg = withPackageDefaults(base);
-  const seeded: Packages = new Map(
+  let packages: Packages = new Map(
     [...sources.keys()].filter(name => !matchesAny(name, RUNTIME_PACKAGES)).map(name => [name, cfg])
   );
   const known = [...sources.keys()];
-  const packages = steps.reduce((state, step) => {
+  for (const step of steps) {
     assertNamesKnown(step, known, absolute);
-    const next = step.run(state);
-    known.push(...next.keys());
-    return next;
-  }, seeded);
+    packages = step.run(packages);
+    known.push(...packages.keys());
+  }
   const repo = createPackageJsonRepository(io);
   const folders = new Map(absolute.map(file => [file, realFolder(io, workspaceRoot, file)]));
   return Object.fromEntries(
@@ -218,8 +217,8 @@ function assertNamesKnown(step: Step, known: readonly string[], files: readonly 
   if (unknown.length === 0) return;
   throw new Error(
     `.${step.verb}() names ${quotedList(unknown)}, which the dependencies of ${files.join(', ')} do ` +
-      "not declare and no .override before it adds. In .only, .skip and .patch, '@scope' covers " +
-      "every package of that scope and a '*' is literal."
+      'not declare and no .override with a packageJson before it adds. In .only, .skip and ' +
+      ".patch, '@scope' covers every package of that scope and a '*' is literal."
   );
 }
 

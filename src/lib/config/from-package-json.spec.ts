@@ -393,8 +393,8 @@ describe('the name check', () => {
   ])('rejects a name %s gives that matches no dependency', async (where, chain) => {
     await expect(run(chain)).rejects.toThrow(
       `${where} names '${where === '.patch()' ? 'ghost-*' : 'ghost'}', which the dependencies of ` +
-        `${PACKAGE_JSON} do not declare and no .override before it adds. In .only, .skip and ` +
-        ".patch, '@scope' covers every package of that scope and a '*' is literal."
+        `${PACKAGE_JSON} do not declare and no .override with a packageJson before it adds. In ` +
+        ".only, .skip and .patch, '@scope' covers every package of that scope and a '*' is literal."
     );
   });
 
