@@ -103,9 +103,6 @@ export type SharedInfo = {
   entries: Record<string, string>;
 };
 
-/** @deprecated Renamed to `SharedInfo`. */
-export type DenseSharedInfo = SharedInfo;
-
 export type IntegrityMap = Record<string, string>;
 
 export interface OutputFile {

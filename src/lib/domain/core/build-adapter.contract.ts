@@ -104,9 +104,6 @@ export interface NFBundleOptions {
   platform?: 'browser' | 'node';
 }
 
-/** @deprecated Renamed to `NFBundleOptions`. */
-export type NFBuildAdapterOptions = NFBundleOptions;
-
 /**
  * `fileName` is absolute and directly in `outdir`: core lists and hashes files by base name. A
  * chunk is a script the entries reach by import, a module only imported dynamically included;
@@ -131,6 +128,3 @@ export interface NFBundleResult {
    */
   inputs: string[];
 }
-
-/** @deprecated Renamed to `NFBundleOutput`. */
-export type NFBuildAdapterResult = NFBundleOutput;

@@ -31,9 +31,6 @@ export interface NFAdapterOptions {
   analyzer?: (options: AnalyzerOptions) => Promise<ModuleAnalyzer>;
 }
 
-/** @deprecated Renamed to `NFAdapterOptions`. */
-export type FederationOptions = NFAdapterOptions;
-
 export interface NormalizedFederationOptions extends Omit<
   NFAdapterOptions,
   'cacheRoot' | 'analyzer'

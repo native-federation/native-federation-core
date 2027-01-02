@@ -2,10 +2,7 @@
 // ports: a `*Core` variant keeps the port and stays unexported.
 
 export { AbortedError } from './lib/utils/errors.js';
-export type {
-  DeclaredFederationConfig,
-  NormalizedFederationConfig,
-} from './lib/domain/config/federation-config.contract.js';
+export type { NormalizedFederationConfig } from './lib/domain/config/federation-config.contract.js';
 
 export type {
   AliasMap,

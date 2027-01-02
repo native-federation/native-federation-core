@@ -6,17 +6,7 @@ import { globSync } from 'tinyglobby';
 import ts from 'typescript';
 import { lexImports } from './lib/utils/lex-imports.js';
 import { matchesName } from './lib/utils/path-patterns.js';
-import type {
-  DenseSharedInfo,
-  FederationInfo,
-  FederationOptions,
-  NFAdapterOptions,
-  NFBuildAdapterOptions,
-  NFBuildAdapterResult,
-  NFBundleOptions,
-  NFBundleOutput,
-  SharedInfo,
-} from './domain.js';
+import type { FederationInfo } from './domain.js';
 
 // Every export of every package.json entry, so a change to the public surface shows up as a snapshot
 // diff in review. See core#157 for what each entry is for.
@@ -184,12 +174,5 @@ describe('frozen within 5.x', () => {
 
   it('keeps the format remoteEntry.json names', () => {
     expectTypeOf<FederationInfo['$version']>().toEqualTypeOf<'v5'>();
-  });
-
-  it('keeps the deprecated aliases', () => {
-    expectTypeOf<FederationOptions>().toEqualTypeOf<NFAdapterOptions>();
-    expectTypeOf<NFBuildAdapterOptions>().toEqualTypeOf<NFBundleOptions>();
-    expectTypeOf<NFBuildAdapterResult>().toEqualTypeOf<NFBundleOutput>();
-    expectTypeOf<DenseSharedInfo>().toEqualTypeOf<SharedInfo>();
   });
 });

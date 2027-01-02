@@ -23,7 +23,7 @@
   that names the file is frozen.
 - Core's derived views are not frozen: the declared config, the normalized config and the
   normalized options. `fb.config` and `fb.options` hand out the last two, and `./internal` exports
-  only the two adapters use, `NormalizedFederationConfig` and `DeclaredFederationConfig`.
+  only the type an adapter names, `NormalizedFederationConfig`.
 - The analyzer contract is not frozen: what an `analyzer` takes, implements and returns. Its types are
   on `./internal`. A patch never changes it, a minor may. Passing on what the factory of an analyzer
   package returns stays stable.
@@ -59,13 +59,12 @@
 - Something is exported only when it has a known consumer, or a contract tells adapters to use it.
   Review enforces this, not the snapshot.
 - Every export of every entry point is snapshotted. Adding, removing or renaming an export means
-  updating the snapshot on purpose. Deprecations show in the snapshot; the chunk fields of
-  `remoteEntry.json` and the deprecated aliases are pinned by type as well.
+  updating the snapshot on purpose. Deprecations show in the snapshot; the chunk fields and the
+  `$version` of `remoteEntry.json` are pinned by type as well.
 - On `.`, `./config` and `./domain`, removals go through a deprecation and land in a major version.
-- No name the 5.0 dependency vocabulary renamed (`external` → dependency, bare import, shared)
-  keeps an alias: an old name fails to compile. The adapter's cache key, which a JS adapter
-  bypasses the types for, fails loudly: `federationBuilder.init` rejects an adapter that sets
-  `externalsCacheKey` instead of `sharedCacheKey`.
+- No name 5.0 renamed keeps an alias: an old name fails to compile. The adapter's cache key, which a
+  JS adapter bypasses the types for, fails loudly: `federationBuilder.init` rejects an adapter that
+  sets `externalsCacheKey` instead of `sharedCacheKey`.
 - A removed config helper a config calls (`shareAll()`, `share()`, `fromPackageJson().filter()`,
   `mappingsFromWorkspace()`) stays as a stub that throws, naming what replaces it and its anchor in
   the v5 migration guide. Any other removed export (`DEFAULT_SKIP_LIST`, `setInferVersion()`,
@@ -113,5 +112,8 @@ History: 4.x also had `./internal/browser` → 5.0 `./domain` is the browser-saf
 exported the build steps from `./internal` → 5.0 only `federationBuilder` runs them. 4.x exported
 `BuildNotificationOptions`, `MappingConfigInput`, `SharedMappingEntry` and
 `NormalizedFederationOptions` from `./domain`, not marked deprecated → 5.0 has none of them there.
+4.x named `NFAdapterOptions` `FederationOptions`, `NFBundleOptions` `NFBuildAdapterOptions`,
+`NFBundleOutput` `NFBuildAdapterResult`, and had `DenseSharedInfo` beside a flat `SharedInfo` → 5.0
+has only the new names, and `SharedInfo` is the dense record.
 `linkedSharedDirs` took `fedOptions` too → 5.0 takes only the config
 Related: [Build adapter](build-adapter.md)

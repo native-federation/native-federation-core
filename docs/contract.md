@@ -95,6 +95,16 @@ one file.
 - A row without `packages`, or whose `packages` hold a name that is not in `shared`, always counts as
   in use.
 
+### `buildNotificationsEndpoint`
+
+Every message is JSON with a `type`. Ignore a type you don't know.
+
+| `type`                         | Meaning                                         |
+| ------------------------------ | ----------------------------------------------- |
+| `federation-rebuild-complete`  | A rebuild wrote new files: reload the page.     |
+| `federation-rebuild-error`     | A rebuild failed. Don't reload.                 |
+| `federation-rebuild-cancelled` | A newer change stopped a rebuild. Don't reload. |
+
 ## What a runtime does
 
 It reads the `remoteEntry.json` of every remote, chooses which copy of each shared package to use,
