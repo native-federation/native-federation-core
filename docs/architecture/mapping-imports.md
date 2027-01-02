@@ -10,6 +10,10 @@
   only when the config maps anything.
 - It rewrites only when the entry point exports every value of the imported file as the same binding
   (the same name is not enough), and no code is skipped.
+- An import of an entry point's own file needs no such proof: in a bundle core builds it always becomes
+  that entry point's name, also from a file in the same folder. The exception is a ring: when that entry
+  point runs the importer, and the importer is in or below its folder, the file is bundled in. An import
+  of any other file from inside its library's folder is left to the bundler.
 - Same binding: the analyzer lists what one file exports, and core follows the names into other files
   by the rules of ES modules (`src/lib/config/link-exports.ts`). It resolves no package, so a file with
   `export * from '<package>'` cannot be listed.
@@ -26,7 +30,8 @@
   from its resolver: the import stays relative, and the bundler links to the file it already has.
 - A bundle core does not build (an app build the adapter runs itself) takes a resolver from
   `fb.createMappingImportResolver()` at the start of each of its runs. One kept longer answers from
-  stale barrels.
+  stale barrels. There an import of an entry point from in or below its own folder is always bundled
+  in: both can be the app's own files, which may run before the import map exists.
 
 ## Why
 
@@ -37,14 +42,18 @@
 - Every adapter needs the same answer, so core owns the rule. Every analyzer does too, so core follows
   the exports and the analyzer reads one file at a time.
 - A bundle that imports its own name would import itself, and read an export before it is set.
+- No config says which files of a folder belong to which of its entry points, so only an import of an
+  entry point's own file says for certain that it crosses into another one.
 
 ## Rejected
 
 - Fixing it in the barrel: the compiler emits the same deep import either way.
-- In a bundle of several packages, inlining a deep import when the library it belongs to loads the
-  importing file: it removes the circle, but a walk over imports cannot tell one used at load from
-  one used later. The second works, and would get a copy of its own when the page takes the library
-  from another remote.
+- In a bundle of several packages, inlining a deep import from another folder when the library it
+  belongs to loads the importing file: it removes the circle, but a walk over imports cannot tell one
+  used at load from one used later. The second works, and would get a copy of its own when the page
+  takes the library from another remote.
+- Always using the name inside an entry point's own folder: a file that imports the barrel that loads it
+  then runs first, and reads an export before it is set. Many libraries are written that way.
 - Failing the build on deep imports: it breaks working builds and blames the app author.
 - Widening the mapping bundle to cover the file: it widens the remote's public surface, and the
   mapping is bundled before the app build that finds the import.
@@ -65,6 +74,20 @@
   point.
 - An import of a type without `type` counts as running its file, so code can still be skipped. Write
   `import type`.
+- Entry points in one folder that need each other are still copied into each other's bundle. As one package
+  with `chunks` on they share one copy, but one that reads the other while it loads can then be too early.
+- A file without a name that two entry points import is copied into both bundles, also when one of them
+  re-exports the other: `TOKEN` from the barrel is then not the `TOKEN` its `./models` uses. Make them one
+  package, with `chunks` on, or give the file a paths key and import it by that name.
+- A bundle of its own runs before the code of the bundle that imports it. So in a file with
+  `import './setup'; import { api } from './api'`, `./api` runs first when it is an entry point. Import the
+  setup in the file that needs it.
+- An app file that runs before the import map exists cannot import a name. With `@/*` on `src/*`, a
+  static `./env/env` in `src/main.ts` becomes `@/env/env` once that is published, and the page does not
+  start: core cannot tell `src/env` from a library's folder. Import it after the runtime has started, or
+  list it in the mapping's `secondaries.exclude`.
+- In an app build, a published file that a file in or below its folder imports by path is a copy.
+- A ring through a file the analyzer does not read, such as a single-file component, is not seen.
 - A bundle can read `undefined`, with a green build, when a file relies on what an entry point sets up at
   load, or imports back into a bundle with `chunks: false`. For several packages in one bundle, see
   [Mapping packages](mapping-packages.md#limits).
@@ -82,6 +105,7 @@ Enforced by: `src/lib/config/link-exports.spec.ts`, `src/lib/config/link-exports
 Issues: core#122, core#133, core#134, core#227, core#299, core#334
 History (4.x → 5.0): adapters built the resolver themselves → core passes it to `setup` and owns its
 lifetime. The analysis read an installed package's declarations → it resolves no package. A rewrite
-could skip code of a file its entry point goes around → it declines.
+could skip code of a file its entry point goes around → it declines. An entry point imported by its path
+from its own folder was bundled in → it gets its name.
 Related: [Shared mappings](shared-mappings.md), [Published imports](published-imports.md),
 [Build adapter](build-adapter.md)

@@ -155,13 +155,20 @@ describe('createMappingImportResolverCore', () => {
       expect(resolve(f('libs/ui/src/index.ts'), APP)).toBe('@myorg/ui');
     });
 
-    // The exact-hit path skips the surface guard, not the self-import check: a mapped lib
-    // relatively importing its own barrel must stay internal, or its bundle imports itself.
-    it('still leaves the lib’s own file importing its barrel alone', () => {
+    // The exact-hit path skips the surface guard, not the ring check: the barrel would wait for a
+    // file that waits for the barrel.
+    it('declines for a file of the lib that the barrel runs', () => {
+      const io = facade(`export * from '@angular/core'; export * from './badge.component';`);
+      const resolve = createMappingImportResolverCore(MAPPINGS, io);
+      const importer = f('libs/ui/src/badge.component.ts');
+      expect(resolve.decide(f('libs/ui/src/index.ts'), importer)).toBeNull();
+    });
+
+    it('rewrites for a file of the lib that the barrel does not run', () => {
       const io = facade(`export * from '@angular/core';`);
       const resolve = createMappingImportResolverCore(MAPPINGS, io);
       const importer = f('libs/ui/src/badge.component.ts');
-      expect(resolve(f('libs/ui/src/index.ts'), importer)).toBeNull();
+      expect(resolve(f('libs/ui/src/index.ts'), importer)).toBe('@myorg/ui');
     });
 
     it('rewrites a deep import whose names the incomplete barrel does list', () => {
@@ -334,6 +341,51 @@ describe('createMappingImportResolverCore', () => {
         io()
       );
       expect(resolve(f('libs/ui/src/models'), APP)).toBe('@myorg/ui/models');
+    });
+
+    it.each(['index.ts', 'helper.ts'])('rewrites an entry point imported by %s beside it', file => {
+      const resolve = createMappingImportResolverCore(
+        {
+          [f('libs/ui/src/index.ts')]: '@myorg/ui',
+          [f('libs/ui/src/models.ts')]: '@myorg/ui/models',
+        },
+        io().setFile(f('libs/ui/src/helper.ts'), `import './models';`)
+      );
+      expect(resolve(f('libs/ui/src/models'), f(`libs/ui/src/${file}`))).toBe('@myorg/ui/models');
+    });
+
+    // Only from its own folder: across folders a ring keeps the names, which work when used later.
+    it('rewrites two barrels in different folders that run each other', () => {
+      const a = f('libs/a/index.ts');
+      const b = f('libs/b/index.ts');
+      const resolve = createMappingImportResolverCore(
+        { [a]: '@myorg/a', [b]: '@myorg/b' },
+        createMemoryIo().setFile(a, `import '../b/index';`).setFile(b, `import '../a/index';`)
+      );
+      expect([resolve(b, a), resolve(a, b)]).toEqual(['@myorg/b', '@myorg/a']);
+    });
+
+    // The answer for an import of the barrel in models.ts. Null rather than undefined when it
+    // declines, so a rebuild asks again and sees the ring open.
+    it.each([
+      ['runs it', `export * from './models';`, null],
+      ['runs it through another file', `export * from './badge.component';`, null],
+      ['runs it through another library', `export * from '@myorg/kit';`, null],
+      ['loads it with `import()`', `export const load = () => import('./models');`, '@myorg/ui'],
+      ['takes a type from it', `export type { Model } from './models';`, '@myorg/ui'],
+    ])('when the barrel %s', (_, barrel, answer) => {
+      const resolve = createMappingImportResolverCore(
+        {
+          [f('libs/ui/src/index.ts')]: '@myorg/ui',
+          [f('libs/ui/src/models.ts')]: '@myorg/ui/models',
+          [f('libs/kit/index.ts')]: '@myorg/kit',
+        },
+        io()
+          .setFile(f('libs/ui/src/index.ts'), barrel)
+          .setFile(f('libs/ui/src/badge.component.ts'), `export * from './models';`)
+          .setFile(f('libs/kit/index.ts'), `export * from '@myorg/ui/models';`)
+      );
+      expect(resolve.decide(f('libs/ui/src/index'), f('libs/ui/src/models.ts'))).toBe(answer);
     });
   });
 });

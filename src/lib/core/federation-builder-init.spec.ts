@@ -678,6 +678,21 @@ describe('federationBuilder: the mapping resolver across runs', () => {
     expect(first(b, app)).toBeNull();
   });
 
+  // main.ts runs before the import map exists, so a name would keep the page from starting.
+  it("leaves the app's own files to the app build, but not to an exposed bundle", async () => {
+    const config = path.join(workspaceRoot, 'src/config.ts');
+    fs.writeFileSync(config, `export const config = {};\n`);
+    fs.writeFileSync(path.join(workspaceRoot, 'package.json'), '{"version":"1.0.0"}');
+    const { fb, adapter } = await init({ [config]: '@app/config' });
+    const main = path.join(workspaceRoot, 'src/main.ts');
+
+    await fb.build();
+    const exposed = adapter.calls.setup.find(c => c.options.kind === 'exposed')!;
+
+    expect(fb.createMappingImportResolver()!(config, main)).toBeNull();
+    expect(exposed.options.resolveMappingImport!(config, main)).toBe('@app/config');
+  });
+
   // An adapter installs no hook then, as it gives its bundles none.
   it('hands out none when nothing is mapped', async () => {
     const { fb, adapter } = await init({});

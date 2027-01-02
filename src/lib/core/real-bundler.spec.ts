@@ -737,6 +737,115 @@ describe('real bundler: a bundle of one library and its own names', () => {
   });
 });
 
+// Entry points that import each other by path: each file runs once, unless the two need each other.
+describe('real bundler: entry points in one folder', () => {
+  const each = (entries: Record<string, string>, cfg: Omit<MappingPackageConfig, 'entries'> = {}) =>
+    Object.fromEntries(
+      Object.entries(entries).map(([name, file]) => [name, { ...cfg, entries: { [name]: file } }])
+    );
+
+  const counter = {
+    'shared/utils.ts': `
+      let n = 0;
+      export const increment = () => ++n;
+      export const count = () => n;`,
+    'shared/state.ts': `
+      import { count } from './utils';
+      export const state = () => count();`,
+    'shared/helper.ts': `
+      import { count } from './utils';
+      export const help = () => count();`,
+  };
+  const perFile = { '@shared/utils': 'shared/utils.ts', '@shared/state': 'shared/state.ts' };
+
+  it.skipIf(!canRun).each<[string, Record<string, MappingPackageConfig>]>([
+    ['a key per file, and a file without one', each(perFile)],
+    ['a `*` key', each({ '@shared/*': 'shared/*' })],
+    ["`build: 'all'`", each(perFile, { build: 'all' })],
+    ["`build: 'all'` without chunks", each(perFile, { build: 'all', chunks: false })],
+  ])('keep one state: %s', async (_, packages) => {
+    const ws = await buildApp(
+      `
+        import { increment } from '@shared/utils';
+        import { state } from '@shared/state';
+        import { help } from './shared/helper';
+        export const run = () => [increment(), state(), help()];`,
+      counter,
+      packages
+    );
+
+    expect(ws.run()).toEqual([1, 1, 1]);
+  });
+
+  const barrelAndModels = { '@org/ui': 'libs/ui/index.ts', '@org/ui/models': 'libs/ui/models.ts' };
+
+  it.skipIf(!canRun).each<[string, Record<string, MappingPackageConfig>]>([
+    ['a package each', each(barrelAndModels)],
+    ['one package without chunks', { '@org/ui': { entries: barrelAndModels, chunks: false } }],
+  ])('keep one class when the barrel re-exports the other: %s', async (_, packages) => {
+    const ws = await buildApp(
+      `
+        import { Model } from '@org/ui';
+        import { Model as Same } from '@org/ui/models';
+        export const run = () => [Model === Same];`,
+      {
+        'libs/ui/index.ts': `export { Model } from './models';`,
+        'libs/ui/models.ts': `export class Model {}`,
+      },
+      packages
+    );
+
+    expect(ws.run()).toEqual([true]);
+  });
+
+  // Loaded by name, button.js would read `theme` before the barrel sets it.
+  it.skipIf(!canRun)('run when one reads the barrel that loads it', async () => {
+    const ws = await buildApp(
+      `
+        import { theme, button } from '@org/ui';
+        import { button as same } from '@org/ui/button';
+        export const run = () => [theme.color, button, same];`,
+      {
+        'libs/ui/index.ts': `
+          export { theme } from './theme';
+          export { button } from './button';`,
+        'libs/ui/theme.ts': `export const theme = { color: 'red' };`,
+        'libs/ui/button/index.ts': `
+          import { theme } from '../index';
+          export const button = theme.color;`,
+      },
+      each({ '@org/ui': 'libs/ui/index.ts', '@org/ui/button': 'libs/ui/button/index.ts' })
+    );
+
+    expect(ws.run()).toEqual(['red', 'red', 'red']);
+  });
+
+  it.skipIf(!canRun)('run when a file another library inlines reads its own barrel', async () => {
+    const ws = await buildApp(
+      `
+        import { a } from '@org/a';
+        import { b } from '@org/b';
+        export const run = () => [a, b];`,
+      {
+        'libs/a/index.ts': `
+          export { x } from './x';
+          import { v } from './v';
+          export const a = v.name;`,
+        'libs/a/x.ts': `export const x = { name: 'x' };`,
+        'libs/a/v.ts': `
+          import { x } from './index';
+          export const v = { name: 'v' + x.name };`,
+        'libs/b/index.ts': `
+          import { v } from '../a/v';
+          export const b = v.name;`,
+      },
+      each({ '@org/a': 'libs/a/index.ts', '@org/b': 'libs/b/index.ts' }, { build: 'all' })
+    );
+
+    expect(ws.run()).toEqual(['vx', 'vx']);
+  });
+});
+
 // A bundler keeps a re-exported type of a bare import, since it can't see that it is one.
 describe('real bundler: a name the shared file does not export', () => {
   const libs = { 'libs/a/index.ts': `export interface Props {}\nexport const a = 'a';` };

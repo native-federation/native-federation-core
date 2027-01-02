@@ -73,18 +73,20 @@ function openSession(
 export function mappingImportResolverFor(
   sharedMappings: NormalizedSharedMappingsConfig,
   io: FileReaderPort,
-  { analyzer }: Pick<FederationCache, 'analyzer'>
+  { analyzer }: Pick<FederationCache, 'analyzer'>,
+  options?: { isAppBuild: boolean }
 ): ResettableMappingResolver | undefined {
   if (Object.keys(sharedMappings).length === 0) return undefined;
   if (!analyzer) throw new Error('Internal: a shared mapping without an analyzer');
-  return createMappingImportResolverCore(sharedMappings, io, analyzer);
+  return createMappingImportResolverCore(sharedMappings, io, analyzer, options);
 }
 
 // Takes the pruned mappings: an unpruned key rewrites onto an unpublished specifier.
 export function createMappingImportResolverCore(
   sharedMappings: NormalizedSharedMappingsConfig,
   io: FileReaderPort,
-  analyzer: ModuleAnalyzer
+  analyzer: ModuleAnalyzer,
+  { isAppBuild } = { isAppBuild: false }
 ): ResettableMappingResolver {
   const entries = Object.values(sharedMappings).flatMap(pkg => Object.entries(pkg.entryPoints));
   // Normalize lets no two specifiers share a file.
@@ -182,18 +184,25 @@ export function createMappingImportResolverCore(
     const containing = mappings.filter(m => tail === m.tail || tail.startsWith(m.tailPrefix));
     if (containing.length === 0) return undefined;
 
-    // Excluded, or the mapped lib's own bundle would import itself.
     const importer = real.file(importerFile);
-    const reachableFrom = containing.filter(m => !isUnderDir(importer, m.dir));
-    if (reachableFrom.length === 0) return undefined;
-
     const target = resolvePath(resolve, imported);
-    if (!target) return null;
 
     // A file mapped onto its own specifier needs no test, and the one below would wrongly decline
     // a barrel re-exporting a specifier it cannot read.
-    const exact = reachableFrom.find(m => m.entryPoint === target);
-    if (exact) return exact.importName;
+    const exact = containing.find(m => m.entryPoint === target);
+    if (exact) {
+      // An app file may run before the import map exists, and two bundles that wait for each other can
+      // read an export before it is set.
+      const isBundledIn =
+        isUnderDir(importer, exact.dir) &&
+        (isAppBuild || session.runBy(exact.entryPoint).has(importer));
+      return isBundledIn ? null : exact.importName;
+    }
+
+    // Excluded, or the mapped lib's own bundle would import itself.
+    const reachableFrom = containing.filter(m => !isUnderDir(importer, m.dir));
+    if (reachableFrom.length === 0) return undefined;
+    if (!target) return null;
 
     const surface = session.exports(target);
     const runsTarget = (m: { entryPoint: string }) => session.runBy(m.entryPoint).has(target);

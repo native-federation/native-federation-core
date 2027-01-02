@@ -119,7 +119,9 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
       await disposeAnalyzer();
     },
     createMappingImportResolver() {
-      return mappingImportResolverFor(config.sharedMappings, nodeIo, federationCache);
+      return mappingImportResolverFor(config.sharedMappings, nodeIo, federationCache, {
+        isAppBuild: true,
+      });
     },
     get federationInfo() {
       return fedInfo;

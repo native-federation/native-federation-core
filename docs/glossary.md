@@ -28,9 +28,9 @@
 - **Island**: a mapping bundle, of one or several mapping packages, or the exposed bundle: the unit
   a watch rebuild builds. It builds only the islands a change reaches. See
   [File watcher](architecture/file-watcher.md).
-- **Mapping import**: a relative import into a mapping's folder from outside it. Core's resolver
-  rewrites it to the mapping's specifier or declines, and the bundler inlines the file. See
-  [Mapping imports](architecture/mapping-imports.md).
+- **Mapping import**: a relative import into a mapping's folder from outside it, or of a mapping's own
+  file from anywhere. Core's resolver rewrites it to the mapping's specifier or declines, and the
+  bundler inlines the file. See [Mapping imports](architecture/mapping-imports.md).
 - **Decision**: the resolver's answer to one mapping import, rewrite or decline, recorded per
   island by importer and imported file, and re-asked at the start of every watch rebuild. See
   [File watcher](architecture/file-watcher.md).

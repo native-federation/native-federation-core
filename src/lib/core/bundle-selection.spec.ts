@@ -47,6 +47,7 @@ const B_AWAY = `export const b = 'b';\n`;
 const B_BACK = `import { w } from '../../shared/w';\nexport const b = w;\n`;
 const C_AWAY = `export { q as c } from '../../shared/q';\n`;
 const NO_X = barrel.replace(`export { x } from './x';\n`, '');
+const SUB_TAKES_A = `import { z } from '../index';\nexport const st = () => z;\n`;
 const NO_WATCHER = { watcher: false } as const;
 
 const ROWS: Row[] = [
@@ -374,6 +375,30 @@ const ROWS: Row[] = [
       }),
       step([], { 'docs/guide.md': '# guide, edited twice\n' }),
       step(['sub', 'A'], { 'libs/a/sub/index.ts': `export const st = 'st';\n` }),
+    ],
+  },
+  {
+    // sub's bundle has not read internal.ts when it closes the ring.
+    id: 'ring',
+    change: "sub imports A's barrel by its path, then A's internal file imports sub, and stops",
+    steps: [
+      step(['sub'], { 'libs/a/sub/index.ts': SUB_TAKES_A }),
+      step(['A', 'sub'], {
+        'libs/a/internal.ts': `import { st } from './sub/index';\nexport const inner = st;\n`,
+      }),
+      step(['A', 'sub'], { 'libs/a/internal.ts': FIXTURE['libs/a/internal.ts']! }),
+    ],
+  },
+  {
+    // N stays a bare import, so sub never reads the file that closes and opens the ring.
+    id: 'ring, by name',
+    change: "sub imports A's barrel by its path, then the N that A loads imports sub, and stops",
+    steps: [
+      step(['sub'], { 'libs/a/sub/index.ts': SUB_TAKES_A }),
+      step(['N', 'sub'], {
+        'libs/n/index.ts': `import { st } from '@org/a/sub';\nexport const n = st;\n`,
+      }),
+      step(['N', 'sub'], { 'libs/n/index.ts': FIXTURE['libs/n/index.ts']! }),
     ],
   },
   {
