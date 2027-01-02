@@ -45,6 +45,10 @@
   importing file: it removes the circle, but a walk over imports cannot tell one used at load from
   one used later. The second works, and would get a copy of its own when the page takes the library
   from another remote.
+- Rewriting to an entry point's name within one folder too: between folders it corrects what a compiler
+  emits, within one it overrules the config, which made them two libraries. It also broke working builds:
+  a bundler may not know the names of an external `export *` behind a second one, and two bundles could
+  wait for each other, so that one read `undefined`.
 - Failing the build on deep imports: it breaks working builds and blames the app author.
 - Widening the mapping bundle to cover the file: it widens the remote's public surface, and the
   mapping is bundled before the app build that finds the import.
@@ -60,6 +64,12 @@
 ## Limits
 
 - An adapter that does not use the resolver keeps the duplication, and nothing checks for it.
+- Two mapping packages in one folder are two libraries, and a file one of them imports by path is bundled
+  into it, also when it is the other's entry point. Make them one package with `.package()`, or import by
+  name.
+- A library that is only imported by path is not published, so each importer bundles a copy, without a
+  message. From another folder, `secondaries.include` on that library is enough: it is then published, and
+  those imports become its name.
 - A file with code of its own that its entry point goes around is loaded a second time, with a copy of
   its own of what it imports from the library, services included. Re-export from that file in the entry
   point.

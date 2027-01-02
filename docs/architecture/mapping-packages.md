@@ -134,7 +134,8 @@
   `.package` above that entry, or after it.
 - A hand-written literal packages key need not relate to its entries' names.
 - Code two mapping packages share by relative import is copied into each package's bundle and runs
-  once per copy. Give the shared code a paths key of its own, or make them one package.
+  once per copy. Make them one package, or give the shared code a paths key and import it by that name; a
+  key alone is not always enough ([Mapping imports](mapping-imports.md#limits)).
 - In one bundle, `'all'` or a pool, with splitting on, such code is one chunk, so the libraries of
   one build share its instance. `'all'` is no way to share state: the runtime may still take one of
   the mappings from another remote, with a copy of its own.
