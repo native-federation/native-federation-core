@@ -202,6 +202,19 @@ describe('fromTsConfig', () => {
         expect(await settingsOf(chain)).toStrictEqual(expected);
       });
 
+      it.each([
+        [{ singleton: true }],
+        [{ strictVersion: true }],
+        [{ requiredVersion: 'auto' }],
+        [{ build: 'package' as const }],
+        [{ chunks: true }],
+        [{ preload: false }],
+      ])('takes %j on one key for the default it is', async cfg => {
+        await expect(
+          settingsOf(b => b.patch(['@org/ui/*'], cfg).package('@org/ui'))
+        ).resolves.toBeDefined();
+      });
+
       it.each<[string, Chain]>([
         ['one key was patched', b => b.patch(['@org/ui/*'], { singleton: false })],
         // Lists merge, so a cfg cannot take an exclude back.
@@ -227,23 +240,51 @@ describe('fromTsConfig', () => {
     });
 
     // The outer package's include names an entry of its own, which the inner one cannot resolve.
-    it('carves an inner package out of an outer one written before it, from the base', async () => {
+    it.each<[string, Record<string, string>]>([
+      ['some entries', { '@org/ui/a': 'a.ts' }],
+      ['no entry', {}],
+    ])(
+      'carves an inner package out without the secondaries and version of the outer one, which keeps %s',
+      async (_, others) => {
+        const io = workspace({ ...others, '@org/ui/forms/b': 'b.ts' });
+        const base = {
+          requiredVersion: { range: '^' as const },
+          secondaries: { exclude: ['*/testing'] },
+        };
+        const { packages } = await fromTsConfigCore(io, 'tsconfig.json', base)
+          .patch(['@org'], { singleton: false })
+          .package('@org/ui', {
+            preload: true,
+            requiredVersion: { version: '1.0.0' },
+            secondaries: { include: ['@org/ui/a'] },
+          })
+          .package('@org/ui/forms', { chunks: false })
+          .get(context(io));
+
+        expect(packages['@org/ui/forms']).toStrictEqual({
+          ...base,
+          singleton: false,
+          preload: true,
+          chunks: false,
+          entries: { '@org/ui/forms/b': 'b.ts' },
+        });
+        expect(packages['@org/ui']?.entries ?? {}).toStrictEqual(others);
+      }
+    );
+
+    it('leaves a carved-out package without secondaries and version when the base has none', async () => {
       const io = workspace({ '@org/ui/a': 'a.ts', '@org/ui/forms/b': 'b.ts' });
       const outer = {
         requiredVersion: { version: '1.0.0' },
         secondaries: { include: ['@org/ui/a'] },
       };
-      const result = await fromTsConfigCore(io, 'tsconfig.json', { singleton: false })
-        .package('@org/ui', outer)
-        .package('@org/ui/forms', { chunks: false })
-        .get(context(io));
 
-      expect(result.packages).toStrictEqual({
-        '@org/ui': { singleton: false, ...outer, entries: { '@org/ui/a': 'a.ts' } },
-        '@org/ui/forms': {
-          singleton: false,
-          chunks: false,
-          entries: { '@org/ui/forms/b': 'b.ts' },
+      expect(
+        await read(io, b => b.package('@org/ui', outer).package('@org/ui/forms'))
+      ).toStrictEqual({
+        packages: {
+          '@org/ui': { ...outer, entries: { '@org/ui/a': 'a.ts' } },
+          '@org/ui/forms': { entries: { '@org/ui/forms/b': 'b.ts' } },
         },
       });
     });

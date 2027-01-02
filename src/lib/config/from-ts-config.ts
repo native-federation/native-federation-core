@@ -15,6 +15,7 @@ import {
   isBareScope,
   isPackageName,
   matchesAny,
+  PACKAGE_DEFAULTS,
   patched,
   workspaceRootOf,
 } from './select-packages.js';
@@ -105,9 +106,16 @@ function chain(source: Source, steps: readonly Step[]): TsConfigMappingsBuilder 
   return builder;
 }
 
-// What is carved out of a package that keeps entries starts from the base: that package's
-// `secondaries` and version are about its own entries.
+// With the defaults written out, so that spelling one out is no difference.
+const inFull = (cfg: BaseConfig): BaseConfig => ({
+  ...PACKAGE_DEFAULTS,
+  chunks: true,
+  preload: false,
+  ...cfg,
+});
+
 function regrouped(packages: Packages, name: string, base: BaseConfig, cfg: BaseConfig): Packages {
+  const { requiredVersion, secondaries } = base;
   const moved: Record<string, string> = {};
   const settings: BaseConfig[] = [];
   const rest: Packages = new Map();
@@ -118,9 +126,13 @@ function regrouped(packages: Packages, name: string, base: BaseConfig, cfg: Base
     if (kept.length > 0) rest.set(key, { ...own, entries: Object.fromEntries(kept) });
     if (inside.length === 0) continue;
     Object.assign(moved, Object.fromEntries(inside));
-    settings.push(patched(kept.length > 0 ? base : own, cfg));
+    // The version and `secondaries` of an outer package are about its own entries.
+    const taken = matchesAny(key, [name])
+      ? own
+      : definedFields({ ...own, requiredVersion, secondaries });
+    settings.push(patched(taken, cfg));
   }
-  if (settings.some(one => !isDeepStrictEqual(one, settings[0]))) {
+  if (settings.some(one => !isDeepStrictEqual(inFull(one), inFull(settings[0]!)))) {
     throw new Error(
       `fromTsConfig(...).package('${name}') groups paths keys whose settings differ. Set them in ` +
         `its cfg, or in a .patch(['${name}'], cfg) written after it, instead of on the keys.`

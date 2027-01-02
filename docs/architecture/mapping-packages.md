@@ -31,11 +31,14 @@
 - `.package(name, cfg)` moves every entry at or under `name` still in the state into one package
   `name`, in call order. It keeps the settings of the packages it takes in, with `cfg` patched on
   each. When the results differ it throws, so a field they disagree on belongs in `cfg`, or in a
-  `.patch` of `name` after the call instead of on the keys.
+  `.patch` of `name` after the call instead of on the keys. A default that is spelled out is no
+  difference.
 - An outer `.package` written later takes an inner one in, and throws when the inner one has
-  settings the other keys lack. To keep the two apart, write the outer call first: an inner one written later carves its
-  entries out. It starts from the base, so what an earlier call set on its keys or on the outer
-  package is gone; a `.patch` of the outer name after both calls covers both.
+  settings the other keys lack. To keep the two apart, write the outer call first: an inner one
+  written later carves its entries out, also when it takes all of them. It keeps the settings of the
+  outer package, but takes `requiredVersion` and `secondaries` from the base: the outer package's are
+  about its own entries. So one of these two that a `.patch` set on the inner keys before the outer
+  call is gone; set it in the inner `cfg`, or in a `.patch` after it.
 - A call takes whole packages. A name inside a package (a member, or a name a `*` entry yields)
   throws, naming the ways out: a paths key of its own, the package, or a `.patch` that excludes the
   name. `.package()` groups paths keys; it does not carve a library out of a `*` key, so
@@ -103,7 +106,9 @@
 - Reading a `*` key's folder whenever its bare name is included: a second listing trigger beside
   `glob`.
 - `.package()` applied before every other call, whatever the call order (4.x): a later call could
-  not change its config, and a carve-out inherited the outer package's config.
+  not change its config, and a carve-out inherited the outer package's version too.
+- A carve-out that starts from the base: a `.patch` of the whole scope no longer reached the inner
+  package once an outer `.package()` stood in between.
 - Grouping mappings under their npm-style name (`@scope/name`, 4.x): independent libraries such as
   `@org/ui/table` and `@org/ui/button` were published as one package.
 - `.package()` that starts from the base and drops the settings of the keys it groups: a `.patch`
