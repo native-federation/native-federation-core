@@ -53,9 +53,9 @@
   `.override` key covers only itself. `*` keeps its pattern meaning in `secondaries` and
   `externals`.
 - A call's names are checked when it runs: a name in `.only`, `.patch` or `.override` must match a
-  dependency of the files `from` names, removed by an earlier call or not, or a package the calls
-  before it left, else `get()` throws, naming the files. So an `.override` that places an undeclared
-  package comes before the calls that name it. Of the `.skip` names only one with a `*` is checked:
+  dependency of the files `from` names or a package an earlier `.override` added, removed since or
+  not, else `get()` throws, naming the files. So an `.override` that places an undeclared package
+  comes before the calls that name it. Of the `.skip` names only one with a `*` is checked:
   removing what is absent is what the others ask for. A hand-written key is not checked against any
   `package.json`.
 - A call and a key name whole packages. A subpath in one throws, naming `secondaries.include` or

@@ -199,9 +199,7 @@ function assertNamesKnown(
   seeded: Packages,
   { from, file }: { from: string; file: string }
 ): void {
-  const unknown = namesToCheck(step).filter(
-    name => !covered(step, name, seeded) && ownerOf(name, seeded) === undefined
-  );
+  const unknown = namesToCheck(step).filter(name => ownerOf(name, seeded) === undefined);
   if (unknown.length === 0) return;
   throw new Error(
     `fromTsConfig('${from}').${step.verb}() names ${quotedList(unknown)}, which no paths key in ` +

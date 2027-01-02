@@ -162,9 +162,12 @@ function read(
   const seeded: Packages = new Map(
     [...sources.keys()].filter(name => !matchesAny(name, RUNTIME_PACKAGES)).map(name => [name, cfg])
   );
+  const known = [...sources.keys()];
   const packages = steps.reduce((state, step) => {
-    assertNamesKnown(step, [...sources.keys(), ...state.keys()], absolute);
-    return step.run(state);
+    assertNamesKnown(step, known, absolute);
+    const next = step.run(state);
+    known.push(...next.keys());
+    return next;
   }, seeded);
   const repo = createPackageJsonRepository(io);
   const folders = new Map(absolute.map(file => [file, realFolder(io, workspaceRoot, file)]));
@@ -207,7 +210,7 @@ function withDeclaredRange(
   return { ...cfg, requiredVersion: { declared: source.range.trim() } };
 }
 
-// `known` includes every declared name, so one an earlier call removed is no typo.
+// `known` only grows, so a name an earlier call removed is no typo.
 function assertNamesKnown(step: Step, known: readonly string[], files: readonly string[]): void {
   const unknown = namesToCheck(step).filter(name =>
     step.verb === 'override' ? !known.includes(name) : !known.some(key => matchesAny(key, [name]))

@@ -428,6 +428,10 @@ describe('the name check', () => {
       'a placed package a later call removes',
       builder => builder.override(PLACED).patch(['v'], {}).skip(['v']),
     ],
+    [
+      'a placed package an earlier call removed',
+      builder => builder.override(PLACED).skip(['v']).patch(['v'], {}).only(['a', 'v']),
+    ],
   ])('accepts %s', async (_, chain) => {
     await expect(run(chain)).resolves.toBeDefined();
   });
@@ -435,7 +439,6 @@ describe('the name check', () => {
   it.each<[string, Chain]>([
     ['.only() names', builder => builder.only(['a', 'v']).override(PLACED)],
     ['.patch() names', builder => builder.patch(['v'], {}).override(PLACED)],
-    ['.patch() names', builder => builder.override(PLACED).skip(['v']).patch(['v'], {})],
   ])('rejects %s a package no call before it places', async (where, chain) => {
     await expect(run(chain)).rejects.toThrow(`${where} 'v', which the dependencies of`);
   });
