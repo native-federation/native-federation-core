@@ -96,9 +96,8 @@ export type SharedInfo = {
   pool?: string;
   /** A hint to fetch it early; see docs/architecture/shared-packages.md. */
   preload?: true;
-  dev?: {
-    entryPoint: string;
-  };
+  /** Built in a dev build; a runtime can be told to prefer such a copy. */
+  dev?: true;
   /** Every import name it publishes -> its file. */
   entries: Record<string, string>;
 };
@@ -118,9 +117,6 @@ export interface ExposesInfo {
   outFileName: string;
   /** The custom element tag it is meant for; for the host, a runtime does nothing with it. */
   element?: string;
-  dev?: {
-    entryPoint: string;
-  };
 }
 
 export interface ArtifactInfo {

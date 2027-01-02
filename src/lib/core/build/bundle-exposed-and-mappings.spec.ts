@@ -493,16 +493,10 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({ exposes: { './Comp': { file: './src/comp.ts' } } });
     const adapter = createFakeBuildAdapter();
 
-    const result = await bundleExposedAndMappingsCore(
-      onDisk(adapter),
-      config,
-      makeFedOptions(),
-      []
-    );
+    await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), []);
 
     const resolved = path.resolve('/ws', 'src/comp.ts');
     expect(adapter.calls.setup[0]!.options.entryPoints[0]!.fileName).toBe(resolved);
-    expect(result.exposes[0]!.dev).toEqual({ entryPoint: resolved.replace(/\\/g, '/') });
   });
 
   // An adapter may match the bundler's outputs to its entries by source file.
@@ -520,7 +514,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       const io = createMemoryIo().setFile(onDiskFile, '');
       const adapter = createFakeBuildAdapter({ io });
 
-      const result = await bundleExposedAndMappingsCore(
+      await bundleExposedAndMappingsCore(
         { io, adapter },
         makeConfig({ exposes: { './Comp': { file } } }),
         makeFedOptions(),
@@ -528,10 +522,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       );
 
       expect(entriesOf(adapter)).toEqual([[path.resolve(expected)]]);
-      // The published record keeps the path the config names.
-      expect(result.exposes[0]!.dev!.entryPoint).toBe(
-        path.resolve('/ws', file).replace(/\\/g, '/')
-      );
     });
 
     it('resolves a mapping entry', async () => {
@@ -600,15 +590,9 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     const config = makeConfig({ exposes: { './Comp': { file } } });
     const adapter = createFakeBuildAdapter();
 
-    const result = await bundleExposedAndMappingsCore(
-      onDisk(adapter),
-      config,
-      makeFedOptions(),
-      []
-    );
+    await bundleExposedAndMappingsCore(onDisk(adapter), config, makeFedOptions(), []);
 
     expect(adapter.calls.setup[0]!.options.entryPoints[0]!.fileName).toBe(file);
-    expect(result.exposes[0]!.dev).toEqual({ entryPoint: file.replace(/\\/g, '/') });
   });
 
   describe('exposed outNames', () => {

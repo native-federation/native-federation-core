@@ -55,6 +55,7 @@ folder of `remoteEntry.json`, without `./` or `../`. Read them from here, never 
 | `integrity`                      | File name to hash.                                                                                                                                    |
 | `chunks`                         | What was built together, see below.                                                                                                                   |
 | `preload`                        | `true`, on a `shared` record: a hint to load the package early. Ignoring it is safe.                                                                  |
+| `dev`                            | `true`, on a `shared` record of a dev build. With `devtools.preferDevBuilds`, the orchestrator picks it over another remote's copy of that version.   |
 | `version` (top level)            | The version of your app, for information. `$version` is the format of this file.                                                                      |
 | `element` (on an exposed module) | The custom element tag this module is meant for. Information for the host; the runtime does nothing with it.                                          |
 | `importGraph`                    | A file in this folder, such as `nf-graph.json`: who imports what, and what was built together. Only for devtools, and it may be missing.              |
