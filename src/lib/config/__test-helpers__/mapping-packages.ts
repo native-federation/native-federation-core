@@ -6,7 +6,7 @@ import type {
 import type { ImportToPath } from '../../domain/utils/mapped-path.contract.js';
 import type { FileReaderPort } from '../../domain/utils/io-port.contract.js';
 import { groupMappingPackages, mappingEntryOf } from '../select-mappings.js';
-import { versionMappingPackages } from '../mapping-version.js';
+import { versionMappingPackages, type VersionedMappingPackage } from '../mapping-version.js';
 import { createMemoryIo } from '../../utils/io/__test-helpers__/memory-io.js';
 import { matchesName } from '../../utils/path-patterns.js';
 
@@ -28,13 +28,13 @@ export interface VersionSource {
 }
 
 // Fixtures build packages through the production steps, never by hand: hand-written records drift
-// from their defaults, their package rule and their version lookup. An explicit version goes in the
-// cfg, as a user would write it.
-export function mappingPackages(
+// from their defaults, their package rule and their version lookup. An explicit version goes in
+// `requiredVersion`, as a user would write it.
+export function versionedMappings(
   mappings: ImportToPath,
   packages: FixturePackages = {},
   { io, workspaceRoot }: VersionSource = atDiskRoot()
-): NormalizedSharedMappingsConfig {
+): Record<string, VersionedMappingPackage> {
   const withEntries = Object.fromEntries(
     Object.entries(packages).map(([key, pkg]) => [
       key,
@@ -57,6 +57,19 @@ export function mappingPackages(
     name => name
   );
 }
+
+// A build reads the versions again, from the real disk; the pair written here gives it the same two.
+export const mappingPackages = (
+  ...args: Parameters<typeof versionedMappings>
+): NormalizedSharedMappingsConfig =>
+  Object.fromEntries(
+    Object.entries(versionedMappings(...args)).map(
+      ([name, { version, requiredVersion, ...pkg }]) => [
+        name,
+        { ...pkg, requiredVersion: { version, declared: requiredVersion } },
+      ]
+    )
+  );
 
 function atDiskRoot(): VersionSource {
   const root = path.parse(process.cwd()).root;

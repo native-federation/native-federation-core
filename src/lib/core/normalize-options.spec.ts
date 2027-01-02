@@ -13,6 +13,7 @@ import { getBareImports } from './build/get-bare-imports.js';
 import { findUnresolvedImportsCore } from './output/validate-bare-imports.js';
 import type { NFBuildAdapter } from '../domain/core/build-adapter.contract.js';
 import { createMemoryIo, type MemoryIo } from '../utils/io/__test-helpers__/memory-io.js';
+import { planMappingBundles } from './build/mapping-bundle-plan.js';
 import { versionFromPackageJsonCore } from '../config/version-from-package-json.js';
 import { nodeIo } from '../utils/io/node-io-adapter.js';
 import { logger } from '../utils/logger.js';
@@ -803,20 +804,18 @@ describe('normalizeFederationOptionsCore', () => {
       return { config, warnings: warn.mock.calls.map(([message]) => message) };
     };
 
-    it("gives 'all' to every mapping without a build, also when the one that sets it is pruned", async () => {
-      const { config } = await normalized(['@org/a', '@org/b', '@org/c'], {
-        ...library('a'),
-        ...library('b', { build: 'package' }),
-        ...library('c', { build: 'pool', pool: 'p' }),
-        ...library('d', { build: 'all' }),
+    it("builds only the mappings that set 'all' together", async () => {
+      const { config } = await normalized(['@org/a', '@org/b', '@org/c', '@org/d'], {
+        ...library('a', { build: 'all' }),
+        ...library('b'),
+        ...library('c', { build: 'all' }),
+        ...library('d'),
       });
 
-      expect(
-        Object.entries(config.sharedMappings).map(([name, { build }]) => [name, build])
-      ).toEqual([
-        ['@org/a', 'all'],
-        ['@org/b', 'package'],
-        ['@org/c', 'pool'],
+      expect(planMappingBundles(config).map(({ packages }) => Object.keys(packages))).toEqual([
+        ['@org/a', '@org/c'],
+        ['@org/b'],
+        ['@org/d'],
       ]);
     });
 
@@ -1116,13 +1115,14 @@ describe('normalizeFederationOptionsCore', () => {
       >([
         [
           'a .package group',
-          b => b.only(['@org/data']).package('@org/data', { version: '3.0.0' }),
+          b =>
+            b.only(['@org/data']).package('@org/data', { requiredVersion: { version: '3.0.0' } }),
           {
             packages: {
               '@org/data': {
                 singleton: true,
                 strictVersion: true,
-                version: '3.0.0',
+                requiredVersion: { version: '3.0.0' },
                 entries: {
                   '@org/data/core': 'libs/data/core/index.ts',
                   '@org/data/http': 'libs/data/http/index.ts',
@@ -1276,8 +1276,7 @@ describe('normalizeFederationOptionsCore', () => {
       ).rejects.toThrow(
         "- '@org/ui/button', read from libs/ui/button\n" +
           'Add a version to the workspace root package.json, which covers all of them, or to ' +
-          "each library's, or set one with .patch(['@org/ui/*'], { version }), written after " +
-          'any .package() that groups it.'
+          "each library's, or set one with .patch(['@org/ui/*'], { requiredVersion: { version } })."
       );
     });
 

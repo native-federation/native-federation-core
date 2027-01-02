@@ -37,6 +37,9 @@ export interface TsConfigMappingsBuilder extends ConfigBuilder<SharedMappingsCon
   skip(names: string[]): TsConfigMappingsBuilder;
   /** Merges `cfg` into these packages' config. Throws on a name no paths key yields. */
   patch(names: string[], cfg: Omit<MappingPackageConfig, 'entries'>): TsConfigMappingsBuilder;
-  /** Moves every entry at or under `name` into one package, from the base cfg. */
+  /**
+   * Moves every entry at or under `name` into one package, with the settings its keys share and `cfg`
+   * merged in. Throws when their settings differ.
+   */
   package(name: string, cfg?: Omit<MappingPackageConfig, 'entries'>): TsConfigMappingsBuilder;
 }

@@ -409,8 +409,11 @@ describe('features.importGraph', () => {
             entries: { '@org/data': 'libs/data.ts' },
             secondaries: { include: ['@org/data'] },
           },
-          // Joins the bundle of 'all', since it sets no `build`.
-          '@org/a': { entries: { '@org/a': 'libs/a.ts' }, secondaries: { include: ['@org/a'] } },
+          '@org/a': {
+            build: 'all',
+            entries: { '@org/a': 'libs/a.ts' },
+            secondaries: { include: ['@org/a'] },
+          },
           '@org/b': {
             build: 'pool',
             pool: 'ui',

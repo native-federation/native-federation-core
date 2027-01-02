@@ -731,8 +731,9 @@ describe('secondaries', () => {
     const shared = { packages: { rxjs: { version: '7.1.0' } as DependencyConfig } };
 
     await expect(resolveFrom(declaring(), shared)).rejects.toThrow(
-      'version on a shared package was removed in v5. Use requiredVersion for the range, or ' +
-        `requiredVersion: { version } to override the installed version. See ${MIGRATION_GUIDE}#version.`
+      'version on a shared or mapping package was removed in v5. Use requiredVersion for the ' +
+        'range, or requiredVersion: { version } to override the version in its package.json. ' +
+        `See ${MIGRATION_GUIDE}#version.`
     );
   });
 

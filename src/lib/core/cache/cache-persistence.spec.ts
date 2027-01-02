@@ -557,7 +557,12 @@ describe('getChecksumCore parity with bundleShared', () => {
 describe('a workspace at two roots', () => {
   // Through normalize's mapping steps, from an `entries` path relative to the root.
   const mappingsAt = (root: string) => {
-    const packages = { '@ws/ui': { version: '1.0.0', entries: { '@ws/ui': 'libs/ui/index.ts' } } };
+    const packages = {
+      '@ws/ui': {
+        requiredVersion: { version: '1.0.0' },
+        entries: { '@ws/ui': 'libs/ui/index.ts' },
+      },
+    };
     const io = createMemoryIo();
     return versionMappingPackages(
       io,

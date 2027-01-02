@@ -711,7 +711,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
         foo: {
           singleton: false,
           strictVersion: true,
-          version: '2.1.3',
+          requiredVersion: { version: '2.1.3' },
           shareScope: 'custom',
         },
       },
@@ -730,11 +730,15 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     });
   });
 
-  it('lets an explicit requiredVersion win over the derived one', async () => {
+  it('takes the range beside an explicit version', async () => {
     const config = makeConfig({
       sharedMappings: { foo: './libs/foo' },
       packages: {
-        foo: { singleton: true, strictVersion: true, version: '2.1.3', requiredVersion: '^2.0.0' },
+        foo: {
+          singleton: true,
+          strictVersion: true,
+          requiredVersion: { version: '2.1.3', range: '^' },
+        },
       },
     });
 
@@ -783,20 +787,8 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
       expect(await mappingFor(cfg)).toMatchObject({ requiredVersion, version: '2.1.3' });
     });
 
-    it('takes an explicit version over the library one', async () => {
-      expect(await mappingFor({ version: '3.0.0' })).toMatchObject({
-        requiredVersion: '~3.0.0',
-        version: '3.0.0',
-      });
-    });
-
-    it.each([
-      [
-        'beside a version',
-        { version: '2.1.3', requiredVersion: { version: '3.0.0', range: '^' as const } },
-      ],
-      ['alone', { requiredVersion: { version: '3.0.0', range: '^' as const } }],
-    ])('lets the version inside requiredVersion drive both fields, %s', async (_, cfg) => {
+    it('lets the version inside requiredVersion drive both fields', async () => {
+      const cfg = { requiredVersion: { version: '3.0.0', range: '^' as const } };
       expect(await mappingFor(cfg)).toMatchObject({ requiredVersion: '^3.0.0', version: '3.0.0' });
     });
 
@@ -821,13 +813,6 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     it('throws for a range the version fails, naming the package', async () => {
       await expect(mappingFor({ requiredVersion: '^3.0.0' })).rejects.toThrow(
         "'foo' requires '^3.0.0', which its version 2.1.3 does not satisfy."
-      );
-    });
-
-    // 4.x published the range as the record's version.
-    it('throws for a version that is not exact, naming the package', async () => {
-      await expect(mappingFor({ version: '^2.0.0' })).rejects.toThrow(
-        `Shared mapping package 'foo' has version "^2.0.0", which is not an exact version.`
       );
     });
 
@@ -1026,8 +1011,7 @@ describe('bundleExposedAndMappingsCore (via injected build adapter)', () => {
     config.sharedMappings['@org/empty'] = {
       singleton: true,
       strictVersion: true,
-      version: '1.0.0',
-      requiredVersion: '~1.0.0',
+      requiredVersion: { version: '1.0.0' },
       entryPoints: {},
     };
     const { adapter, io } = inMemory();
@@ -1806,8 +1790,8 @@ describe('mapping output with declared packages', () => {
       const config = makeConfig({
         sharedMappings: { '@org/a': './libs/a', '@org/b': './libs/b' },
         packages: {
-          '@org/a': { ...cfg, version: '1.0.0' },
-          '@org/b': { ...cfg, version: '2.0.0', singleton: false },
+          '@org/a': { ...cfg, requiredVersion: { version: '1.0.0' } },
+          '@org/b': { ...cfg, requiredVersion: { version: '2.0.0' }, singleton: false },
         },
       });
       const artifacts = await bundleExposedAndMappingsCore({ adapter, io }, config, fedOptions, []);

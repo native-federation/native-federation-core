@@ -34,15 +34,7 @@ export function mappingPackagesOf(sharedMappings: SharedMappingsConfig | undefin
   for (const [name, pkg] of Object.entries(packages)) assertMappingPackage(name, pkg);
   checkMappingPackages(packages);
   assertEntryKeysUnique(packages);
-  return withBuildAll(packages);
-}
-
-// Read from the declared packages, so pruning the one that sets 'all' does not regroup the rest.
-function withBuildAll(packages: Packages): Packages {
-  if (!Object.values(packages).some(pkg => pkg.build === 'all')) return packages;
-  return Object.fromEntries(
-    Object.entries(packages).map(([name, pkg]) => [name, { ...pkg, build: pkg.build ?? 'all' }])
-  );
+  return packages;
 }
 
 function assertMappingsShape(sharedMappings: SharedMappingsConfig): void {
@@ -81,7 +73,8 @@ const REFUSED: Record<string, string> = {
   platform: 'a mapping is built for the browser',
   entryPoint: 'its files are its entries',
   packageInfo: 'its files are its entries',
-  packageJson: "its version comes from its library's package.json, or from version",
+  packageJson:
+    "its version comes from its library's package.json, or from requiredVersion: { version }",
 };
 
 function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
@@ -94,7 +87,7 @@ function assertMappingPackage(name: string, pkg: MappingPackageConfig): void {
       `${where} sets ${refused}, which a mapping does not take: ${REFUSED[refused]}.`
     );
   }
-  assertNoRemovedFields([pkg], ['includeSecondaries']);
+  assertNoRemovedFields([pkg], ['includeSecondaries', 'version']);
   assertBuild(where, pkg);
   assertEntries(where, pkg.entries);
   normalizeSecondaries(name, pkg.secondaries);
