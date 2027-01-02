@@ -67,7 +67,6 @@ export interface FederationBuilder {
   readonly outputFiles: readonly OutputFile[];
   /** What the mapping and exposed bundles' latest builds read: feed it to the watcher. */
   readonly inputs: readonly string[];
-  readonly adapterData: Readonly<Record<string, unknown>> | undefined;
   readonly bareImports: readonly string[];
   /** Its shape may change in a minor; the type is on `./internal`. */
   readonly config: NormalizedFederationConfig;
@@ -129,9 +128,6 @@ async function init(params: BuildHelperParams): Promise<FederationBuilder> {
     },
     get inputs() {
       return collectInputs(federationCache);
-    },
-    get adapterData() {
-      return federationCache.adapterData;
     },
     bareImports,
     config,

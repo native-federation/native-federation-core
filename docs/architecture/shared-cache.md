@@ -72,8 +72,8 @@
     entry.
   - A bundle with a CommonJS package core loaded for its export names is walked past the names kept
     bare as well: loading it ran those too, and it can re-export them.
-- A hit runs no build, so data an adapter needs from that build is stored with the cache entry
-  (`cacheData`).
+- A hit calls no adapter method, so an adapter that needs data from a bundle's build stores it itself,
+  outside `<cacheRoot>/<name>`.
 
 ### A shared run
 
@@ -165,6 +165,7 @@ Enforced by: `src/lib/core/build/bundle-shared.spec.ts`, `src/lib/utils/fresh-re
 `src/lib/core/cache/cache-persistence.spec.ts`, `src/lib/core/cache/cache-validity.spec.ts`
 Issues: core#103, core#113, core#152, core#154, core#179, core#190
 History: 4.x folder `'shell'` when neither `projectName` nor `name` is set → 5.0 a missing `name`
-throws. 4.x the adapter creates the cache → 5.0 it passes `cacheRoot`
+throws. 4.x the adapter creates the cache → 5.0 it passes `cacheRoot`. 4.x stores an adapter's
+`cacheData` with the entry → 5.0 the adapter keeps its own
 Related: [Shared packages](shared-packages.md) (versions), [Build adapter](build-adapter.md),
 [Output files](output-files.md), [File watcher](file-watcher.md)

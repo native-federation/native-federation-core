@@ -357,55 +357,14 @@ describe('withStagedShared', () => {
     expect(cache.sharedEntryFiles).toEqual({ ...entries('b'), ...entries('a') });
   });
 
-  it('keeps the adapter data of every bundle in a run', async () => {
-    const cache = createFederationCache('/cache');
-
-    await withStagedShared(cache, async staged => {
-      addSharedToCache(staged, 'vendor-bundle', {
-        entries: {},
-        outputFiles: [],
-        adapterData: ['a'],
-      });
-      addSharedToCache(staged, 'lodash', { entries: {}, outputFiles: [], adapterData: ['b'] });
-      addSharedToCache(staged, 'no-data', { entries: {}, outputFiles: [] });
-    });
-
-    expect(cache.adapterData).toEqual({ 'vendor-bundle': ['a'], lodash: ['b'] });
-  });
-
-  // The adapter reads its data from the cache, so a failed run must not leave it describing
-  // bundles that are not the ones being served.
-  it('keeps the last complete adapter data when a run throws', async () => {
-    const cache = createFederationCache('/cache');
-    addSharedToCache(cache, 'vendor-bundle', {
-      entries: {},
-      outputFiles: [],
-      adapterData: ['old'],
-    });
-
-    await expect(
-      withStagedShared(cache, async staged => {
-        addSharedToCache(staged, 'vendor-bundle', {
-          entries: {},
-          outputFiles: [],
-          adapterData: ['new'],
-        });
-        throw new Error('aborted');
-      })
-    ).rejects.toThrow('aborted');
-
-    expect(cache.adapterData).toEqual({ 'vendor-bundle': ['old'] });
-  });
-
   // The staged copy starts from the cache, so any field it does not reset explicitly would carry
   // the previous run's files and hashes into the new set.
-  it('starts a run from empty integrity, sharedFiles and adapterData', async () => {
+  it('starts a run from empty integrity and sharedFiles', async () => {
     const cache = seeded();
     addSharedToCache(cache, 'lib-bundle', {
       entries: {},
       integrity: { 'c-OLD.js': 'sha384-OLD' },
       outputFiles: browser('c-OLD.js'),
-      adapterData: ['old'],
     });
 
     await withStagedShared(cache, async staged => {
@@ -418,7 +377,6 @@ describe('withStagedShared', () => {
 
     expect(cache.integrity).toEqual({ 'c-NEW.js': 'sha384-NEW' });
     expect(cache.sharedFiles).toEqual({ 'vendor-bundle': browser('new.js', 'c-NEW.js') });
-    expect(cache.adapterData).toBeUndefined();
   });
 
   it('does not add a retried run to the previous one', async () => {

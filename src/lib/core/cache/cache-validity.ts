@@ -137,13 +137,8 @@ export function dependenciesCore(
 export function staleCacheReason(
   metadata: CacheMetadata,
   bareImports: readonly string[],
-  dependencies: (stopAt: readonly string[]) => Dependencies,
-  expectsAdapterData = false
+  dependencies: (stopAt: readonly string[]) => Dependencies
 ): string | undefined {
-  if (expectsAdapterData && !('adapterData' in metadata)) {
-    return "it holds no data from the adapter's cacheData";
-  }
-
   const dropped = metadata.keptBareImports.find(s => !bareImports.some(e => matchesName(s, e)));
   if (dropped) return `it imports '${dropped}', which is no longer kept bare`;
 

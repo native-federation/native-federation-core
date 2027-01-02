@@ -9,13 +9,10 @@ export function createFederationCache(cachePath: string): FederationCache {
 export function addSharedToCache(
   cache: FederationCache,
   bundleName: string,
-  { entries, integrity, outputFiles, adapterData }: SharedBundleResult
+  { entries, integrity, outputFiles }: SharedBundleResult
 ) {
   cache.sharedEntryFiles = { ...cache.sharedEntryFiles, ...entries };
   cache.sharedFiles = { ...cache.sharedFiles, [bundleName]: outputFiles };
-  if (adapterData !== undefined) {
-    cache.adapterData = { ...cache.adapterData, [bundleName]: adapterData };
-  }
   if (integrity) {
     if (!cache.integrity) cache.integrity = {};
     cache.integrity = { ...cache.integrity, ...integrity };
@@ -24,21 +21,14 @@ export function addSharedToCache(
 
 type SharedState = Pick<
   FederationCache,
-  'sharedEntryFiles' | 'sharedVersions' | 'integrity' | 'sharedFiles' | 'adapterData'
+  'sharedEntryFiles' | 'sharedVersions' | 'integrity' | 'sharedFiles'
 >;
 
-const pickShared = ({
+const pickShared = ({ sharedEntryFiles, sharedVersions, integrity, sharedFiles }: SharedState) => ({
   sharedEntryFiles,
   sharedVersions,
   integrity,
   sharedFiles,
-  adapterData,
-}: SharedState) => ({
-  sharedEntryFiles,
-  sharedVersions,
-  integrity,
-  sharedFiles,
-  adapterData,
 });
 
 const emptyShared = (): SharedState => ({
@@ -46,7 +36,6 @@ const emptyShared = (): SharedState => ({
   sharedVersions: undefined,
   integrity: undefined,
   sharedFiles: undefined,
-  adapterData: undefined,
 });
 
 // A failed run leaves the last complete results in place, but must not be skipped next time: it may
