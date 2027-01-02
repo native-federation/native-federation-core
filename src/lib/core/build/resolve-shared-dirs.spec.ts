@@ -24,8 +24,15 @@ describe('affectedSharedKeys', () => {
   });
 
   it('resolves symlinked modified paths before matching', () => {
-    const io = createMemoryIo().setSymlink('/ws/node_modules/@scope/lib', '/dev/lib/dist');
+    const io = createMemoryIo()
+      .setDir('/dev/lib/dist')
+      .setSymlink('/ws/node_modules/@scope/lib', '/dev/lib/dist');
     const affected = affectedSharedKeys(['/ws/node_modules/@scope/lib/src/a.js'], dirs, io);
+    expect([...affected]).toEqual(['@scope/lib']);
+  });
+
+  it('matches a path reported in another letter case', () => {
+    const affected = affectedSharedKeys(['/Dev/Lib/dist/src/a.js'], dirs, createMemoryIo());
     expect([...affected]).toEqual(['@scope/lib']);
   });
 

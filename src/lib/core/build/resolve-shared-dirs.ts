@@ -3,6 +3,7 @@ import type { NormalizedFederationConfig } from '../../domain/config/federation-
 import type { FileReaderPort, StatInfo } from '../../domain/utils/io-port.contract.js';
 import { nodeIo } from '../../utils/io/node-io-adapter.js';
 import { isOutsideNodeModules, isUnderDir, toPosix } from '../../utils/path-patterns.js';
+import { canonicalPaths } from './select-islands.js';
 
 interface SharedDir {
   name: string;
@@ -112,10 +113,12 @@ export function affectedSharedKeys(
   const affected = new Set<string>();
   if (modifiedFiles.length === 0 || dirs.size === 0) return affected;
 
-  const realFiles = modifiedFiles.map(f => toPosix(io.realpath(f)));
+  const { canonicalDir } = canonicalPaths(io);
+  const files = modifiedFiles.map(canonicalDir);
 
   for (const [key, dir] of dirs) {
-    if (realFiles.some(f => isUnderDir(f, dir))) affected.add(key);
+    const canonical = canonicalDir(dir);
+    if (files.some(f => isUnderDir(f, canonical))) affected.add(key);
   }
   return affected;
 }
