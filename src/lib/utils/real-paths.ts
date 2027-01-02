@@ -3,7 +3,7 @@ import type { FileReaderPort } from '../domain/utils/io-port.contract.js';
 import { toDiskCaseCore } from './disk-case.js';
 
 // A deleted path keeps its missing tail, below its nearest existing ancestor's real path.
-export function realPathCore(io: FileReaderPort, p: string): string {
+function realPathCore(io: FileReaderPort, p: string): string {
   let existing = path.resolve(p);
   const missing: string[] = [];
   while (!io.exists(existing) && path.dirname(existing) !== existing) {
